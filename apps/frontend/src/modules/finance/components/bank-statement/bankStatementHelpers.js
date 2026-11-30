@@ -3,12 +3,29 @@ import { api } from '@/lib/axios';
 export const GST_TREATMENTS = [
   'Unreviewed',
   'Sales receipt',
+  'Export / Zero-rated receipt (LUT / IGST)',
+  'Advance received from customer',
   'Purchase: ITC to verify',
+  'Asset / Capital Goods (ITC to verify)',
+  'Import / BOE IGST (ITC to verify)',
+  'Reverse charge check',
+  'Advance paid to supplier',
+  'Composition / Unregistered supplier (No ITC)',
   'ITC blocked / not eligible',
-  'Exempt / Non-GST',
-  'Not a supply (capital / loan / own transfer)',
+  'Supplier refund / Purchase return (Dr Note)',
+  'Customer refund / Sales return (Cr Note)',
+  'Salary / Wages / Payroll (Schedule III)',
   'Government fee / tax',
-  'Reverse charge check'
+  'Exempt / Non-GST',
+  'Not a supply (capital / loan / own transfer)'
+];
+
+export const GSTR2B_MATCH_OPTIONS = [
+  'Not Checked',
+  'Yes',
+  'No',
+  'Mismatch (Amt / GSTIN)',
+  'Deferred to Next Period'
 ];
 
 export const MONTHS_LIST = [

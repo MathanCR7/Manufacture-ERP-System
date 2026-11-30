@@ -26,12 +26,32 @@ const SHORT_MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Au
 const VALID_TREATMENTS = [
   'Unreviewed',
   'Sales receipt',
+  'Export / Zero-rated receipt (LUT / IGST)',
+  'Advance received from customer',
   'Purchase: ITC to verify',
+  'Asset / Capital Goods (ITC to verify)',
+  'Import / BOE IGST (ITC to verify)',
+  'Reverse charge check',
+  'Advance paid to supplier',
+  'Composition / Unregistered supplier (No ITC)',
   'ITC blocked / not eligible',
-  'Exempt / Non-GST',
-  'Not a supply (capital / loan / own transfer)',
+  'Supplier refund / Purchase return (Dr Note)',
+  'Customer refund / Sales return (Cr Note)',
+  'Salary / Wages / Payroll (Schedule III)',
   'Government fee / tax',
-  'Reverse charge check'
+  'Exempt / Non-GST',
+  'Not a supply (capital / loan / own transfer)'
+];
+
+const ITC_ELIGIBLE_TREATMENTS = [
+  'Purchase: ITC to verify',
+  'Asset / Capital Goods (ITC to verify)',
+  'Import / BOE IGST (ITC to verify)'
+];
+
+const SALES_RECEIPT_TREATMENTS = [
+  'Sales receipt',
+  'Export / Zero-rated receipt (LUT / IGST)'
 ];
 
 /**
@@ -437,10 +457,34 @@ function suggestGstTreatment({ description = '', remarks = '', debitPaise = 0, c
       reason: 'Business purchase / service — verify tax invoice, GSTIN, and GSTR-2B for ITC'
     };
   }
-  if (haystack.includes('fssai') || haystack.includes('treasury') || haystack.includes('mod charge') || haystack.includes('govt') || haystack.includes('challan')) {
+  if (haystack.includes('salary') || haystack.includes('wages') || haystack.includes('payroll') || haystack.includes('epf') || haystack.includes('esic') || haystack.includes('provident fund')) {
+    return {
+      treatment: 'Salary / Wages / Payroll (Schedule III)',
+      reason: 'Employee payroll / statutory PF/ESI — outside GST scope (Schedule III)'
+    };
+  }
+  if (haystack.includes('machinery') || haystack.includes('equipment') || haystack.includes('capital goods') || haystack.includes('asset po')) {
+    return {
+      treatment: 'Asset / Capital Goods (ITC to verify)',
+      reason: 'Capital goods / machinery purchase — verify tax invoice & GSTR-2B for Capital Goods ITC'
+    };
+  }
+  if (haystack.includes('customs') || haystack.includes('bill of entry') || haystack.includes('boe') || haystack.includes('import duty')) {
+    return {
+      treatment: 'Import / BOE IGST (ITC to verify)',
+      reason: 'Import / customs IGST — verify Bill of Entry (BOE) on ICEGATE / GSTR-2B'
+    };
+  }
+  if (haystack.includes('fssai') || haystack.includes('treasury') || haystack.includes('mod charge') || haystack.includes('govt') || haystack.includes('challan') || haystack.includes('pmt-06') || haystack.includes('tds') || haystack.includes('gst payment')) {
     return {
       treatment: 'Government fee / tax',
-      reason: 'Government / statutory fee — check reverse charge applicability'
+      reason: 'Government / statutory tax or challan — verify RCM if applicable'
+    };
+  }
+  if (creditPaise > 0 && debitPaise === 0 && (haystack.includes('export') || haystack.includes('lut') || haystack.includes('forex'))) {
+    return {
+      treatment: 'Export / Zero-rated receipt (LUT / IGST)',
+      reason: 'Export / inward remittance keyword — verify LUT / Shipping Bill'
     };
   }
   if (creditPaise > 0 && debitPaise === 0 && (haystack.includes('customer') || haystack.includes('sales') || haystack.includes('inv'))) {
@@ -1813,6 +1857,8 @@ function sanitizeSpreadsheetCell(val) {
 module.exports = {
   MONTH_NAMES,
   VALID_TREATMENTS,
+  ITC_ELIGIBLE_TREATMENTS,
+  SALES_RECEIPT_TREATMENTS,
   getKolkataTodayParts,
   isValidCalendarDate,
   parseStatementDate,

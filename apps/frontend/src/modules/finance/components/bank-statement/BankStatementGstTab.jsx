@@ -7,6 +7,7 @@ import { api } from '@/lib/axios';
 import useCompanyStore from '@/app/store/companyStore';
 import {
   GST_TREATMENTS,
+  GSTR2B_MATCH_OPTIONS,
   MONTHS_LIST,
   formatINRBank,
   formatBankDisplayDate,
@@ -15,6 +16,7 @@ import {
 } from './bankStatementHelpers';
 import { exportGstFilingPdf } from '../../utils/gstFilingPdfGenerator';
 import BankStatementPagination from './BankStatementPagination';
+import { filterAndRankFuzzy } from '@/utils/smartFuzzyMatch';
 
 const FY_MONTHS_ORDER = [...MONTHS_LIST.slice(3), ...MONTHS_LIST.slice(0, 3)];
 
@@ -78,6 +80,8 @@ export default function BankStatementGstTab({
   const [erpInvoiceQuery, setErpInvoiceQuery] = useState('');
   const [erpInvoiceSource, setErpInvoiceSource] = useState('ALL');
   const [erpInvoices, setErpInvoices] = useState([]);
+  const [erpInvoiceMeta, setErpInvoiceMeta] = useState({ totalRecords: 0, totalMatched: 0, sourceCounts: {} });
+  const [showAllInvoices, setShowAllInvoices] = useState(false);
   const [loadingInvoices, setLoadingInvoices] = useState(false);
 
   const canReview = Boolean(permissions.gstReview);
@@ -228,7 +232,14 @@ export default function BankStatementGstTab({
       const res = await api.get(
         `/finance/bank-statement/erp-invoices?search=${encodeURIComponent(q)}&source=${encodeURIComponent(src || 'ALL')}`
       );
-      if (res.data?.success) setErpInvoices(res.data.data || []);
+      if (res.data?.success) {
+        setErpInvoices(res.data.data || []);
+        setErpInvoiceMeta({
+          totalRecords: Number(res.data.totalRecords || 0),
+          totalMatched: Number(res.data.totalMatched || (res.data.data || []).length),
+          sourceCounts: res.data.sourceCounts || {}
+        });
+      }
     } catch (err) {
       console.error(err);
     } finally {
@@ -240,6 +251,7 @@ export default function BankStatementGstTab({
     setReviewError('');
     setErpInvoiceQuery('');
     setErpInvoiceSource('ALL');
+    setShowAllInvoices(false);
     setReviewingEntry({
       txnId: entry.id,
       txnDateDisplay: entry.txn_date_display,
@@ -306,11 +318,27 @@ export default function BankStatementGstTab({
 
     const nextAllocs = [...reviewingEntry.allocations, newAlloc];
     const first = nextAllocs[0];
+    let inferredTreatment = reviewingEntry.treatment;
+    if (!inferredTreatment || inferredTreatment === 'Unreviewed') {
+      if (inv.invoice_source === 'ASSET_PO' || inv.invoice_source === 'ASSET_AP_INVOICE') {
+        inferredTreatment = 'Asset / Capital Goods (ITC to verify)';
+      } else if (inv.invoice_source === 'SALES_ORDER') {
+        inferredTreatment = 'Sales receipt';
+      } else if (inv.invoice_source === 'SALES_RETURN') {
+        inferredTreatment = 'Customer refund / Sales return (Cr Note)';
+      } else if (inv.invoice_source === 'PURCHASE_RETURN') {
+        inferredTreatment = 'Supplier refund / Purchase return (Dr Note)';
+      } else if (inv.invoice_source === 'PURCHASE_ORDER' || inv.invoice_source === 'EXPENSE' || inv.invoice_source === 'GSTR2B') {
+        inferredTreatment = 'Purchase: ITC to verify';
+      }
+    }
     setReviewingEntry({
       ...reviewingEntry,
+      treatment: inferredTreatment,
       invoiceNo: reviewingEntry.invoiceNo || first.invoiceNo,
       invoiceDate: reviewingEntry.invoiceDate || first.invoiceDate,
       gstin: reviewingEntry.gstin || first.partyGstin || '',
+      hsnSac: reviewingEntry.hsnSac || inv.hsn_sac || '',
       taxableAmount: reviewingEntry.taxableAmount || String(first.invoiceTaxable || ''),
       cgstAmount: reviewingEntry.cgstAmount || String(first.invoiceCgst || ''),
       sgstAmount: reviewingEntry.sgstAmount || String(first.invoiceSgst || ''),
@@ -396,22 +424,34 @@ export default function BankStatementGstTab({
   };
 
   const filteredReviewEntries = useMemo(() => {
-    const q = gstSearch.trim().toLowerCase();
-    return entries.filter((e) => {
-      if (treatmentFilter !== 'ALL' && e.treatment !== treatmentFilter) return false;
-      if (!q) return true;
-      const hay = `${e.remarks || ''} ${e.description || ''} ${e.party_name || ''} ${e.invoice_no || ''} ${e.gstin || ''} ${e.utr || ''} ${e.hsn_sac || ''}`.toLowerCase();
-      return hay.includes(q);
-    });
+    const byTreatment = entries.filter(
+      (e) => treatmentFilter === 'ALL' || e.treatment === treatmentFilter
+    );
+    if (!gstSearch.trim()) return byTreatment;
+    return filterAndRankFuzzy(byTreatment, gstSearch, (e) => [
+      e.remarks,
+      e.description,
+      e.party_name,
+      e.invoice_no,
+      e.gstin,
+      e.utr,
+      e.ref_no,
+      e.hsn_sac,
+      e.debit,
+      e.credit
+    ]);
   }, [entries, treatmentFilter, gstSearch]);
 
   const filteredItcRegister = useMemo(() => {
-    const q = gstSearch.trim().toLowerCase();
-    if (!q) return itcRegister;
-    return itcRegister.filter((inv) => {
-      const hay = `${inv.invoice_no || ''} ${inv.party_name || ''} ${inv.gstin || ''} ${inv.hsn_sac || ''} ${inv.invoice_source || ''}`.toLowerCase();
-      return hay.includes(q);
-    });
+    if (!gstSearch.trim()) return itcRegister;
+    return filterAndRankFuzzy(itcRegister, gstSearch, (inv) => [
+      inv.invoice_no,
+      inv.party_name,
+      inv.gstin,
+      inv.hsn_sac,
+      inv.invoice_source,
+      inv.total_tax
+    ]);
   }, [itcRegister, gstSearch]);
 
   const activeRows = gstViewSection === 'REVIEW' ? filteredReviewEntries : filteredItcRegister;
@@ -734,8 +774,8 @@ export default function BankStatementGstTab({
               </div>
               <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                 {gstViewSection === 'REVIEW'
-                  ? 'Classify each bank entry & link tax invoices'
-                  : 'Unique invoice level (split payments deduplicated)'}
+                  ? `Showing ${filteredReviewEntries.length} of ${entries.length} total entries`
+                  : `Showing ${filteredItcRegister.length} of ${itcRegister.length} unique invoice(s)`}
               </span>
             </div>
 
@@ -1073,9 +1113,9 @@ export default function BankStatementGstTab({
                   onChange={(e) => setReviewingEntry({ ...reviewingEntry, foundInGstr2b: e.target.value })}
                   className="w-full h-9 px-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
                 >
-                  <option value="Not Checked">Not Checked</option>
-                  <option value="Yes">Yes</option>
-                  <option value="No">No</option>
+                  {GSTR2B_MATCH_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>{opt}</option>
+                  ))}
                 </select>
               </div>
               <div>
@@ -1145,31 +1185,54 @@ export default function BankStatementGstTab({
 
               {canReview && (
                 <div className="space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-1">
-                    {[
-                      { id: 'ALL', label: 'All Sources' },
-                      { id: 'PURCHASE_ORDER', label: 'Purchase PO' },
-                      { id: 'EXPENSE', label: 'Expense' },
-                      { id: 'SALES_ORDER', label: 'Sales' },
-                      { id: 'ASSET', label: 'Asset PO / AP' },
-                      { id: 'GSTR2B', label: 'GSTR-2B' }
-                    ].map((srcTab) => (
-                      <button
-                        key={srcTab.id}
-                        type="button"
-                        onClick={() => {
-                          setErpInvoiceSource(srcTab.id);
-                          fetchMatchingErpInvoices(erpInvoiceQuery, srcTab.id);
-                        }}
-                        className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold transition-colors cursor-pointer ${
-                          erpInvoiceSource === srcTab.id
-                            ? 'bg-[#3646C9] text-white'
-                            : 'bg-white dark:bg-slate-900 border border-[#E3E8F0] dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                        }`}
-                      >
-                        {srcTab.label}
-                      </button>
-                    ))}
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1">
+                      {[
+                        { id: 'ALL', label: 'All Sources' },
+                        { id: 'PURCHASE_ORDER', label: 'Purchase PO' },
+                        { id: 'EXPENSE', label: 'Expense' },
+                        { id: 'SALES_ORDER', label: 'Sales' },
+                        { id: 'ASSET', label: 'Asset PO / AP' },
+                        { id: 'GSTR2B', label: 'GSTR-2B' }
+                      ].map((srcTab) => {
+                        const cnt = erpInvoiceMeta.sourceCounts?.[srcTab.id];
+                        return (
+                          <button
+                            key={srcTab.id}
+                            type="button"
+                            onClick={() => {
+                              setErpInvoiceSource(srcTab.id);
+                              setShowAllInvoices(false);
+                              fetchMatchingErpInvoices(erpInvoiceQuery, srcTab.id);
+                            }}
+                            className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold transition-colors inline-flex items-center gap-1 cursor-pointer ${
+                              erpInvoiceSource === srcTab.id
+                                ? 'bg-[#3646C9] text-white'
+                                : 'bg-white dark:bg-slate-900 border border-[#E3E8F0] dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            <span>{srcTab.label}</span>
+                            {cnt !== undefined && (
+                              <span className={`px-1 rounded text-[9.5px] tabular-nums ${
+                                erpInvoiceSource === srcTab.id
+                                  ? 'bg-white/20 text-white'
+                                  : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                              }`}>
+                                {cnt}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <span className="text-[10.5px] font-bold text-slate-500 dark:text-slate-400 tabular-nums">
+                      Total: <strong className="text-[#14213D] dark:text-slate-100">{erpInvoices.length}</strong>
+                      {erpInvoiceMeta.totalRecords > 0 && erpInvoiceMeta.totalRecords !== erpInvoices.length
+                        ? ` of ${erpInvoiceMeta.totalRecords}`
+                        : ''}{' '}
+                      record(s)
+                    </span>
                   </div>
 
                   <div className="relative">
@@ -1181,17 +1244,29 @@ export default function BankStatementGstTab({
                         setErpInvoiceQuery(e.target.value);
                         fetchMatchingErpInvoices(e.target.value, erpInvoiceSource);
                       }}
-                      placeholder="Search supplier/customer name, phone, PO / Asset / Expense / Sales running no, GSTIN, or amount..."
-                      className="w-full h-8 pl-8 pr-2.5 rounded-lg border border-[#E3E8F0] dark:border-slate-800 bg-white dark:bg-slate-950 text-xs dark:text-slate-100"
+                      placeholder="Search supplier/customer name, phone, PO / Asset / Expense / Sales running no, GSTIN, or amount (typo tolerant)..."
+                      className="w-full h-8 pl-8 pr-8 rounded-lg border border-[#E3E8F0] dark:border-slate-800 bg-white dark:bg-slate-950 text-xs dark:text-slate-100"
                     />
+                    {erpInvoiceQuery && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setErpInvoiceQuery('');
+                          fetchMatchingErpInvoices('', erpInvoiceSource);
+                        }}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
-                  <div className="max-h-40 overflow-y-auto space-y-1">
+                  <div className="max-h-44 overflow-y-auto space-y-1">
                     {loadingInvoices ? (
                       <div className="text-[11px] text-slate-400 dark:text-slate-400 py-2">Searching ERP invoices...</div>
                     ) : erpInvoices.length === 0 ? (
                       <div className="text-[11px] text-slate-400 dark:text-slate-400 py-2 text-center">No matching invoices found.</div>
                     ) : (
-                      erpInvoices.slice(0, 30).map((inv, idx) => (
+                      (showAllInvoices ? erpInvoices : erpInvoices.slice(0, 40)).map((inv, idx) => (
                         <div key={`${inv.invoice_source}-${inv.invoice_id}-${idx}`} className="bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded-lg border border-[#E3E8F0] dark:border-slate-800 flex items-center justify-between gap-2 text-[11px]">
                           <div className="min-w-0 flex-1">
                             <div className="truncate">
@@ -1220,6 +1295,15 @@ export default function BankStatementGstTab({
                           </div>
                         </div>
                       ))
+                    )}
+                    {!loadingInvoices && erpInvoices.length > 40 && !showAllInvoices && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllInvoices(true)}
+                        className="w-full py-1.5 rounded-lg border border-dashed border-[#CBD5E1] dark:border-slate-700 text-[11px] font-bold text-[#3646C9] dark:text-indigo-400 hover:bg-white dark:hover:bg-slate-900 cursor-pointer"
+                      >
+                        Show all {erpInvoices.length} matching records
+                      </button>
                     )}
                   </div>
                 </div>

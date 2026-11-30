@@ -10,6 +10,7 @@ import { formatINR } from '@/utils/financeFormatters';
 import { formatBankDisplayDate } from '../components/bank-statement/bankStatementHelpers';
 import BankStatementPagination from '../components/bank-statement/BankStatementPagination';
 import { exportPartyLedgerPdf, exportAgingPdf } from '../utils/partyLedgerPdfGenerator';
+import { filterAndRankFuzzy } from '@/utils/smartFuzzyMatch';
 
 const DATE_PRESETS = [
   { id: 'all', label: 'All Dates' },
@@ -248,18 +249,26 @@ export default function PartyLedgerAgingPage() {
     [parties, selectedPartyId, ledgerData?.party]
   );
 
-  // Filter parties by name, type, GSTIN, phone/customer number, email, address, party ID, bill refs, and bill names
+  // Filter parties by name, type, GSTIN, phone/customer number, email, address, party ID, bill refs, and bill names (typo & space tolerant)
   const filteredParties = useMemo(() => {
-    const q = partySearch.trim().toLowerCase();
-    return parties.filter((p) => {
+    const typeScoped = parties.filter((p) => {
       if (partyTypeFilter === 'CUSTOMER' && p.type !== 'CUSTOMER' && p.type !== 'BOTH') return false;
       if (partyTypeFilter === 'SUPPLIER' && p.type !== 'SUPPLIER' && p.type !== 'BOTH') return false;
       if (partyTypeFilter === 'ACTIVE' && (p.txns_count || 0) === 0 && Math.abs(p.closing_balance || 0) < 0.01) return false;
-      if (!q) return true;
-      const refsText = Array.isArray(p.bill_refs) ? p.bill_refs.join(' ') : '';
-      const hay = `${p.name || ''} ${p.type || ''} ${p.phone || ''} ${p.gstin || ''} ${p.email || ''} ${p.address || ''} ${p.id || ''} ${refsText} ${p.bill_descriptions || ''}`.toLowerCase();
-      return hay.includes(q);
+      return true;
     });
+    if (!partySearch.trim()) return typeScoped;
+    return filterAndRankFuzzy(typeScoped, partySearch, (p) => [
+      p.name,
+      p.type,
+      p.phone,
+      p.gstin,
+      p.email,
+      p.address,
+      p.id,
+      Array.isArray(p.bill_refs) ? p.bill_refs.join(' ') : '',
+      p.bill_descriptions
+    ]);
   }, [parties, partySearch, partyTypeFilter]);
 
   const partyCounts = useMemo(() => ({
@@ -277,13 +286,15 @@ export default function PartyLedgerAgingPage() {
 
   const filteredLedgerRows = useMemo(() => {
     const rows = ledgerData?.ledger || [];
-    const q = rowSearch.trim().toLowerCase();
-    return rows.filter((r) => {
-      if (txnTypeFilter !== 'ALL' && r.txn_type !== txnTypeFilter) return false;
-      if (!q) return true;
-      const hay = `${r.ref_no || ''} ${r.txn_type || ''} ${r.description || ''} ${r.debit || ''} ${r.credit || ''}`.toLowerCase();
-      return hay.includes(q);
-    });
+    const byType = rows.filter((r) => txnTypeFilter === 'ALL' || r.txn_type === txnTypeFilter);
+    if (!rowSearch.trim()) return byType;
+    return filterAndRankFuzzy(byType, rowSearch, (r) => [
+      r.ref_no,
+      r.txn_type,
+      r.description,
+      r.debit,
+      r.credit
+    ]);
   }, [ledgerData?.ledger, txnTypeFilter, rowSearch]);
 
   const ledgerTotalPages = Math.max(1, Math.ceil(filteredLedgerRows.length / ledgerPageSize));
@@ -295,17 +306,21 @@ export default function PartyLedgerAgingPage() {
 
   // Aging filtering & pagination
   const filteredAgingRows = useMemo(() => {
-    const q = agingSearch.trim().toLowerCase();
-    return agingRows.filter((r) => {
+    const byRisk = agingRows.filter((r) => {
       if (agingRiskFilter === 'OVERDUE_30') {
         if ((r.bucket_31_60 + r.bucket_61_90 + r.bucket_90_plus) <= 0.01) return false;
       } else if (agingRiskFilter === 'CRITICAL_90') {
         if (r.bucket_90_plus <= 0.01) return false;
       }
-      if (!q) return true;
-      const hay = `${r.party_name || ''} ${r.phone || ''} ${r.gstin || ''} ${r.email || ''}`.toLowerCase();
-      return hay.includes(q);
+      return true;
     });
+    if (!agingSearch.trim()) return byRisk;
+    return filterAndRankFuzzy(byRisk, agingSearch, (r) => [
+      r.party_name,
+      r.phone,
+      r.gstin,
+      r.email
+    ]);
   }, [agingRows, agingSearch, agingRiskFilter]);
 
   const agingTotalPages = Math.max(1, Math.ceil(filteredAgingRows.length / agingPageSize));

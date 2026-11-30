@@ -1,9 +1,12 @@
 const crypto = require('crypto');
 const ExcelJS = require('exceljs');
 const prisma = require('../../database/prisma');
+const { compactNormalize, filterAndRankFuzzy } = require('../../utils/smartFuzzyMatch');
 const {
   MONTH_NAMES,
   VALID_TREATMENTS,
+  ITC_ELIGIBLE_TREATMENTS,
+  SALES_RECEIPT_TREATMENTS,
   parseStatementDate,
   formatDisplayDate,
   getMonthAndFY,
@@ -1018,10 +1021,12 @@ function buildTransactionFilterWhere(companyId, query = {}) {
     params.push(String(txnType).trim());
     idx++;
   }
+  const compactQ = compactNormalize(search);
   if (search && String(search).trim()) {
-    const q = String(search).trim();
-    const numericSearch = q.replace(/[₹,\s]/g, '');
-    const likeParam = `%${q}%`;
+    const trimmed = String(search).trim();
+    const numericSearch = trimmed.replace(/[₹,\s]/g, '');
+    const likeParam = `%${trimmed}%`;
+    const compactLike = `%${compactQ}%`;
     if (/^\d+(\.\d+)?$/.test(numericSearch)) {
       conditions.push(`(
         t.description ILIKE $${idx} OR
@@ -1029,21 +1034,23 @@ function buildTransactionFilterWhere(companyId, query = {}) {
         t.ref_no ILIKE $${idx} OR
         t.utr ILIKE $${idx} OR
         t.party_name ILIKE $${idx} OR
+        REGEXP_REPLACE(LOWER(COALESCE(t.description, '') || ' ' || COALESCE(t.remarks, '') || ' ' || COALESCE(t.ref_no, '') || ' ' || COALESCE(t.utr, '') || ' ' || COALESCE(t.party_name, '')), '[^a-z0-9]+', '', 'g') LIKE $${idx + 2} OR
         t.debit = $${idx + 1}::decimal OR
         t.credit = $${idx + 1}::decimal
       )`);
-      params.push(likeParam, numericSearch);
-      idx += 2;
+      params.push(likeParam, numericSearch, compactLike);
+      idx += 3;
     } else {
       conditions.push(`(
         t.description ILIKE $${idx} OR
         t.remarks ILIKE $${idx} OR
         t.ref_no ILIKE $${idx} OR
         t.utr ILIKE $${idx} OR
-        t.party_name ILIKE $${idx}
+        t.party_name ILIKE $${idx} OR
+        REGEXP_REPLACE(LOWER(COALESCE(t.description, '') || ' ' || COALESCE(t.remarks, '') || ' ' || COALESCE(t.ref_no, '') || ' ' || COALESCE(t.utr, '') || ' ' || COALESCE(t.party_name, '')), '[^a-z0-9]+', '', 'g') LIKE $${idx + 1}
       )`);
-      params.push(likeParam);
-      idx += 1;
+      params.push(likeParam, compactLike);
+      idx += 2;
     }
   }
 
@@ -1096,15 +1103,15 @@ async function listTransactions(req, res) {
       WHERE ${whereSql};
     `, ...params);
 
-    const totalCount = summaryRows[0]?.total_count || 0;
-    const totalDebitPaise = parseAmountToPaise(summaryRows[0]?.total_debit || '0').paise;
-    const totalCreditPaise = parseAmountToPaise(summaryRows[0]?.total_credit || '0').paise;
-    const netPaise = totalCreditPaise - totalDebitPaise;
+    let totalCount = summaryRows[0]?.total_count || 0;
+    let totalDebitPaise = parseAmountToPaise(summaryRows[0]?.total_debit || '0').paise;
+    let totalCreditPaise = parseAmountToPaise(summaryRows[0]?.total_credit || '0').paise;
+    let netPaise = totalCreditPaise - totalDebitPaise;
 
-    // 2. Paginated rows
+    // 2. Paginated rows (with typo-tolerant fuzzy fallback when SQL LIKE/compact finds 0 matches)
     const limitIdx = params.length + 1;
     const offsetIdx = params.length + 2;
-    const rows = await prisma.$queryRawUnsafe(`
+    let rows = await prisma.$queryRawUnsafe(`
       SELECT
         t.id::text as id,
         t.bank_account_id::text as bank_account_id,
@@ -1138,6 +1145,63 @@ async function listTransactions(req, res) {
       ORDER BY ${orderCol} ${orderDirection}, t.sort_order ${orderDirection}, t.created_at DESC
       LIMIT $${limitIdx} OFFSET $${offsetIdx};
     `, ...params, limitNum, offset);
+
+    if (totalCount === 0 && req.query.search && String(req.query.search).trim()) {
+      const noSearchQuery = { ...req.query, search: '' };
+      const baseWhere = buildTransactionFilterWhere(companyId, noSearchQuery);
+      const allCandidateRows = await prisma.$queryRawUnsafe(`
+        SELECT
+          t.id::text as id,
+          t.bank_account_id::text as bank_account_id,
+          a.account_name,
+          a.account_number,
+          t.txn_date::text as txn_date,
+          t.value_date::text as value_date,
+          t.description,
+          t.ref_no,
+          t.branch_code,
+          t.debit::text as debit,
+          t.credit::text as credit,
+          t.balance::text as balance,
+          t.remarks,
+          t.txn_month,
+          t.fin_year,
+          t.txn_type,
+          t.mode,
+          t.utr,
+          t.party_name,
+          t.version,
+          t.balance_gap_flag,
+          t.balance_gap_diff::text as balance_gap_diff,
+          COALESCE(g.treatment, 'Unreviewed') as gst_treatment,
+          COALESCE(g.is_reviewed, false) as gst_reviewed,
+          COALESCE(g.needs_recheck, false) as gst_needs_recheck
+        FROM bank_txn t
+        JOIN bank_statement_accounts a ON a.id = t.bank_account_id
+        LEFT JOIN bank_txn_gst g ON g.txn_id = t.id
+        WHERE ${baseWhere.whereSql}
+        ORDER BY ${orderCol} ${orderDirection}, t.sort_order ${orderDirection}, t.created_at DESC
+        LIMIT 1500;
+      `, ...baseWhere.params);
+
+      const fuzzyMatched = filterAndRankFuzzy(allCandidateRows, req.query.search, (r) => [
+        r.description,
+        r.remarks,
+        r.ref_no,
+        r.utr,
+        r.party_name,
+        r.account_name,
+        r.txn_type,
+        r.mode,
+        r.debit,
+        r.credit
+      ]);
+      totalCount = fuzzyMatched.length;
+      totalDebitPaise = fuzzyMatched.reduce((acc, r) => acc + parseAmountToPaise(r.debit || '0').paise, 0);
+      totalCreditPaise = fuzzyMatched.reduce((acc, r) => acc + parseAmountToPaise(r.credit || '0').paise, 0);
+      netPaise = totalCreditPaise - totalDebitPaise;
+      rows = fuzzyMatched.slice(offset, offset + limitNum);
+    }
 
     // Distinct types for filter dropdown
     const typeRows = await prisma.$queryRawUnsafe(`
@@ -1969,7 +2033,7 @@ async function computeGstWorkingPaper(companyId, { finYear = 'ALL', month = 'ALL
     const allocs = allocMap.get(r.id) || [];
     const gstinCheck = r.gstin ? validateGstin(r.gstin) : { valid: false, isBlank: true };
 
-    const isItcVerify = r.treatment === 'Purchase: ITC to verify';
+    const isItcVerify = ITC_ELIGIBLE_TREATMENTS.includes(r.treatment);
     const isDocsComplete = Boolean(
       r.is_reviewed &&
       isItcVerify &&
@@ -1987,7 +2051,7 @@ async function computeGstWorkingPaper(companyId, { finYear = 'ALL', month = 'ALL
     if (needsReview) needsReviewCount++;
     if (docsPending) docsPendingCount++;
 
-    if (r.is_reviewed && r.treatment === 'Sales receipt') {
+    if (r.is_reviewed && SALES_RECEIPT_TREATMENTS.includes(r.treatment)) {
       salesReceiptsPaise += creditPaise;
     }
 
@@ -2107,7 +2171,7 @@ async function computeGstWorkingPaper(companyId, { finYear = 'ALL', month = 'ALL
     mAgg.entries += 1;
     mAgg.creditPaise += creditPaise;
     mAgg.debitPaise += debitPaise;
-    if (r.is_reviewed && r.treatment === 'Sales receipt') mAgg.salesReceiptsPaise += creditPaise;
+    if (r.is_reviewed && SALES_RECEIPT_TREATMENTS.includes(r.treatment)) mAgg.salesReceiptsPaise += creditPaise;
     if (isDocsComplete) mAgg.itcCompletePaise += rowItcTaxPaise;
     else if (isItcVerify) mAgg.itcPendingPaise += rowItcTaxPaise;
     if (needsReview) mAgg.needsReviewCount += 1;
@@ -2456,10 +2520,9 @@ async function updateGstReview(req, res) {
  * Query unified ERP Invoices (Sales, Purchases, Asset PO & AP Invoices, Expenses, Credit/Debit Notes, GSTR-2B)
  * Supports searching by Supplier/Customer Name, Phone Number, GSTIN, PO/SO/Asset/Expense Running Nos, HSN/SAC, and Amount.
  */
-async function fetchUnifiedErpInvoices(companyId, { search = '', source = 'ALL', from = null, to = null } = {}) {
+async function fetchUnifiedErpInvoices(companyId, { search = '', source = 'ALL', from = null, to = null, withMeta = false } = {}) {
   const searchTrim = String(search || '').trim();
   const hasSearch = searchTrim.length > 0;
-  const like = `%${searchTrim}%`;
   const sourceFilter = String(source || 'ALL').trim().toUpperCase();
 
   const rows = await prisma.$queryRawUnsafe(`
@@ -2696,6 +2759,7 @@ async function fetchUnifiedErpInvoices(companyId, { search = '', source = 'ALL',
       igst_amount,
       invoice_total,
       payment_status,
+      search_blob,
       EXISTS (
         SELECT 1 FROM bank_gstr2b_entries gb
         WHERE gb.company_id = $1
@@ -2703,28 +2767,81 @@ async function fetchUnifiedErpInvoices(companyId, { search = '', source = 'ALL',
           AND (erp_inv.party_gstin = '' OR UPPER(gb.supplier_gstin) = UPPER(erp_inv.party_gstin))
       ) as in_gstr2b
     FROM erp_inv
-    WHERE ($2::boolean = false OR search_blob ILIKE $3 OR invoice_total::text ILIKE $3)
-      AND ($4::date IS NULL OR invoice_date >= $4::date)
-      AND ($5::date IS NULL OR invoice_date <= $5::date)
-      AND (
-        $6 = 'ALL'
-        OR invoice_source = $6
-        OR ($6 = 'ASSET' AND invoice_source IN ('ASSET_PO', 'ASSET_AP_INVOICE'))
-      )
+    WHERE ($2::date IS NULL OR invoice_date >= $2::date)
+      AND ($3::date IS NULL OR invoice_date <= $3::date)
     ORDER BY invoice_date DESC NULLS LAST, invoice_no ASC
-    LIMIT 250;
-  `, companyId, hasSearch, like, from || null, to || null, sourceFilter);
+    LIMIT 1000;
+  `, companyId, from || null, to || null);
 
-  return rows.map((r) => ({
-    ...r,
+  const normalized = rows.map((r) => ({
+    invoice_source: r.invoice_source,
+    invoice_id: r.invoice_id,
+    invoice_no: r.invoice_no,
+    running_ref: r.running_ref,
     invoice_date: r.invoice_date ? String(r.invoice_date).slice(0, 10) : '',
+    party_name: r.party_name,
+    party_phone: r.party_phone,
+    party_gstin: r.party_gstin,
+    hsn_sac: r.hsn_sac,
+    nature: r.nature,
     taxable_amount: Number(r.taxable_amount || 0),
     cgst_amount: Number(r.cgst_amount || 0),
     sgst_amount: Number(r.sgst_amount || 0),
     igst_amount: Number(r.igst_amount || 0),
     invoice_total: Number(r.invoice_total || 0),
-    in_gstr2b: Boolean(r.in_gstr2b)
+    payment_status: r.payment_status,
+    in_gstr2b: Boolean(r.in_gstr2b),
+    _searchBlob: r.search_blob || ''
   }));
+
+  // Typo-tolerant, space-in/out & case-insensitive filtering across ALL records
+  const searchMatched = hasSearch
+    ? filterAndRankFuzzy(normalized, searchTrim, (r) => [
+        r.invoice_no,
+        r.running_ref,
+        r.party_name,
+        r.party_phone,
+        r.party_gstin,
+        r.hsn_sac,
+        r.nature,
+        r.invoice_total,
+        r._searchBlob
+      ])
+    : normalized;
+
+  const sourceCounts = {
+    ALL: searchMatched.length,
+    PURCHASE_ORDER: 0,
+    EXPENSE: 0,
+    SALES_ORDER: 0,
+    ASSET: 0,
+    GSTR2B: 0
+  };
+  for (const r of searchMatched) {
+    if (r.invoice_source === 'PURCHASE_ORDER') sourceCounts.PURCHASE_ORDER += 1;
+    else if (r.invoice_source === 'EXPENSE') sourceCounts.EXPENSE += 1;
+    else if (r.invoice_source === 'SALES_ORDER') sourceCounts.SALES_ORDER += 1;
+    else if (r.invoice_source === 'ASSET_PO' || r.invoice_source === 'ASSET_AP_INVOICE') sourceCounts.ASSET += 1;
+    else if (r.invoice_source === 'GSTR2B') sourceCounts.GSTR2B += 1;
+  }
+
+  const finalRows = searchMatched
+    .filter((r) => {
+      if (sourceFilter === 'ALL') return true;
+      if (sourceFilter === 'ASSET') return r.invoice_source === 'ASSET_PO' || r.invoice_source === 'ASSET_AP_INVOICE';
+      return r.invoice_source === sourceFilter;
+    })
+    .map(({ _searchBlob, ...clean }) => clean);
+
+  if (withMeta) {
+    return {
+      rows: finalRows,
+      totalRecords: normalized.length,
+      totalMatched: searchMatched.length,
+      sourceCounts
+    };
+  }
+  return finalRows;
 }
 
 /**
@@ -2734,8 +2851,14 @@ async function searchErpInvoices(req, res) {
   try {
     const companyId = await resolveCompanyId(req);
     const { search = '', source = 'ALL', from = null, to = null } = req.query;
-    const rows = await fetchUnifiedErpInvoices(companyId, { search, source, from, to });
-    return res.json({ success: true, data: rows });
+    const result = await fetchUnifiedErpInvoices(companyId, { search, source, from, to, withMeta: true });
+    return res.json({
+      success: true,
+      data: result.rows,
+      totalRecords: result.totalRecords,
+      totalMatched: result.totalMatched,
+      sourceCounts: result.sourceCounts
+    });
   } catch (err) {
     console.error('[bankStatement.searchErpInvoices]', err.message);
     return res.status(500).json({ success: false, error: 'Failed to search ERP invoices.' });
@@ -3088,7 +3211,7 @@ async function exportGstExcel(req, res) {
     const s4 = wb.addWorksheet('Sales Receipts');
     addBanner(s4, 'Sales Receipts');
     styleHeader(s4.addRow(['Account', 'Txn Date', 'Party', 'UTR', 'Credit', 'Invoice No', 'GSTIN', 'Taxable', 'CGST', 'SGST', 'IGST', 'Notes']));
-    for (const e of wp.allEntries.filter((x) => x.is_reviewed && x.treatment === 'Sales receipt')) {
+    for (const e of wp.allEntries.filter((x) => x.is_reviewed && SALES_RECEIPT_TREATMENTS.includes(x.treatment))) {
       const row = s4.addRow([
         sanitizeSpreadsheetCell(e.account_name),
         e.txn_date_display,

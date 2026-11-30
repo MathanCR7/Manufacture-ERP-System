@@ -4,6 +4,7 @@ const prisma = require('../../database/prisma');
 const notificationService = require('../notifications/notifications.service');
 const expenseStorage = require('../../utils/expenseFileStorage');
 const paymentStorage = require('../../utils/paymentFileStorage');
+const { compactNormalize, filterAndRankFuzzy } = require('../../utils/smartFuzzyMatch');
 
 const parseFloatOrDefault = (val, fallback = 0) => {
   if (val === undefined || val === null || val === '') return fallback;
@@ -1289,8 +1290,8 @@ const getFinanceDashboard = async (req, res, next) => {
           COALESCE(SUM(t.debit), 0)::numeric(14,2) as total_outward,
           COUNT(CASE WHEN COALESCE(g.is_reviewed, false) = false OR COALESCE(g.treatment, 'Unreviewed') = 'Unreviewed' OR COALESCE(g.needs_recheck, false) = true THEN 1 END)::int as needs_review_count,
           COUNT(CASE WHEN COALESCE(g.is_reviewed, false) = true AND COALESCE(g.treatment, 'Unreviewed') <> 'Unreviewed' THEN 1 END)::int as reviewed_count,
-          COALESCE(SUM(CASE WHEN COALESCE(g.is_reviewed, false) = true AND g.treatment = 'Sales receipt' THEN t.credit ELSE 0 END), 0)::numeric(14,2) as sales_receipts_total,
-          COALESCE(SUM(CASE WHEN g.treatment = 'Purchase: ITC to verify' THEN COALESCE(g.total_tax, 0) ELSE 0 END), 0)::numeric(14,2) as itc_tax_total
+          COALESCE(SUM(CASE WHEN COALESCE(g.is_reviewed, false) = true AND g.treatment IN ('Sales receipt', 'Export / Zero-rated receipt (LUT / IGST)') THEN t.credit ELSE 0 END), 0)::numeric(14,2) as sales_receipts_total,
+          COALESCE(SUM(CASE WHEN g.treatment IN ('Purchase: ITC to verify', 'Asset / Capital Goods (ITC to verify)', 'Import / BOE IGST (ITC to verify)') THEN COALESCE(g.total_tax, 0) ELSE 0 END), 0)::numeric(14,2) as itc_tax_total
         FROM bank_txn t
         LEFT JOIN bank_txn_gst g ON g.txn_id = t.id
         WHERE t.company_id = $1 AND t.is_deleted = false${stmtDateCond};
@@ -1481,10 +1482,17 @@ const getFinanceDocuments = async (req, res, next) => {
       pIdx += 1;
     }
     if (search && String(search).trim()) {
-      const q = `%${String(search).trim()}%`;
-      conditions.push(`(doc_no ILIKE $${pIdx} OR party_name ILIKE $${pIdx} OR doc_type ILIKE $${pIdx})`);
-      params.push(q);
-      pIdx += 1;
+      const trimmedQ = String(search).trim();
+      const q = `%${trimmedQ}%`;
+      const compactQ = `%${compactNormalize(trimmedQ)}%`;
+      conditions.push(`(
+        doc_no ILIKE $${pIdx} OR
+        party_name ILIKE $${pIdx} OR
+        doc_type ILIKE $${pIdx} OR
+        REGEXP_REPLACE(LOWER(COALESCE(doc_no, '') || ' ' || COALESCE(party_name, '') || ' ' || COALESCE(doc_type, '')), '[^a-z0-9]+', '', 'g') LIKE $${pIdx + 1}
+      )`);
+      params.push(q, compactQ);
+      pIdx += 2;
     }
 
     const baseWhereClause = conditions.join(' AND ');
@@ -1524,7 +1532,7 @@ const getFinanceDocuments = async (req, res, next) => {
       WHERE ${whereClause};
     `, ...fullParams);
 
-    const total = summaryRows[0]?.total || 0;
+    let total = summaryRows[0]?.total || 0;
 
     // Sort SQL mapping across all columns
     const SORT_SQL_MAP = {
@@ -1544,7 +1552,7 @@ const getFinanceDocuments = async (req, res, next) => {
     const resolvedSortSql = SORT_SQL_MAP[sortBy] || 'doc_date';
     const resolvedDir = String(sortDir).toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
 
-    const rows = await prisma.$queryRawUnsafe(`
+    let rows = await prisma.$queryRawUnsafe(`
       SELECT *
       FROM v_finance_documents
       WHERE ${whereClause}
@@ -1552,19 +1560,98 @@ const getFinanceDocuments = async (req, res, next) => {
       LIMIT ${limitNum} OFFSET ${offset};
     `, ...fullParams);
 
+    let effectiveSummary = summaryRows[0];
+
+    // Typo-tolerant spelling mistake fallback when SQL ILIKE / compact returns 0 rows
+    if (total === 0 && search && String(search).trim()) {
+      const nonSearchConds = ['1=1'];
+      const nonSearchParams = [];
+      let nsIdx = 1;
+      if (direction && ['PAYABLE', 'RECEIVABLE'].includes(String(direction).toUpperCase())) {
+        nonSearchConds.push(`direction = $${nsIdx}`);
+        nonSearchParams.push(String(direction).toUpperCase());
+        nsIdx += 1;
+      }
+      if (status && String(status).toUpperCase() !== 'ALL') {
+        const st = String(status).toUpperCase();
+        if (st === 'OVERDUE') nonSearchConds.push(`is_overdue = true`);
+        else {
+          nonSearchConds.push(`payment_status = $${nsIdx}`);
+          nonSearchParams.push(st);
+          nsIdx += 1;
+        }
+      }
+      if (fulfilment && String(fulfilment).toUpperCase() !== 'ALL') {
+        nonSearchConds.push(`UPPER(COALESCE(fulfilment_status, '')) = $${nsIdx}`);
+        nonSearchParams.push(String(fulfilment).toUpperCase());
+        nsIdx += 1;
+      }
+      if (party_id && String(party_id).trim()) {
+        const pv = String(party_id).trim();
+        nonSearchConds.push(`(party_id = $${nsIdx} OR LOWER(TRIM(party_name)) = LOWER(TRIM($${nsIdx})))`);
+        nonSearchParams.push(pv);
+        nsIdx += 1;
+      }
+      if (from && /^\d{4}-\d{2}-\d{2}$/.test(String(from).trim())) {
+        nonSearchConds.push(`doc_date >= $${nsIdx}::date`);
+        nonSearchParams.push(String(from).trim());
+        nsIdx += 1;
+      }
+      if (to && /^\d{4}-\d{2}-\d{2}$/.test(String(to).trim())) {
+        nonSearchConds.push(`doc_date <= $${nsIdx}::date`);
+        nonSearchParams.push(String(to).trim());
+        nsIdx += 1;
+      }
+      if (type && String(type).toUpperCase() !== 'ALL') {
+        nonSearchConds.push(`doc_type = $${nsIdx}`);
+        nonSearchParams.push(String(type).toUpperCase());
+      }
+
+      const candidateDocs = await prisma.$queryRawUnsafe(`
+        SELECT *
+        FROM v_finance_documents
+        WHERE ${nonSearchConds.join(' AND ')}
+        ORDER BY ${resolvedSortSql} ${resolvedDir} NULLS LAST, doc_id DESC
+        LIMIT 1000;
+      `, ...nonSearchParams);
+
+      const fuzzyDocs = filterAndRankFuzzy(candidateDocs, search, (d) => [
+        d.doc_no,
+        d.party_name,
+        d.doc_type,
+        d.grand_total,
+        d.balance
+      ]);
+      total = fuzzyDocs.length;
+      rows = fuzzyDocs.slice(offset, offset + limitNum);
+      effectiveSummary = fuzzyDocs.reduce(
+        (acc, d) => {
+          acc.overdue_count += d.is_overdue ? 1 : 0;
+          acc.total_subtotal += Number(d.subtotal || 0);
+          acc.total_tax += Number(d.tax_cgst || 0) + Number(d.tax_sgst || 0) + Number(d.tax_igst || 0);
+          acc.total_grand += Number(d.grand_total || 0);
+          acc.total_paid += Number(d.paid_amount || 0);
+          acc.total_advance += Number(d.advance_amount || 0);
+          acc.total_balance += Number(d.balance || 0);
+          return acc;
+        },
+        { overdue_count: 0, total_subtotal: 0, total_tax: 0, total_grand: 0, total_paid: 0, total_advance: 0, total_balance: 0 }
+      );
+    }
+
     return res.json({
       success: true,
       data: rows,
       typeCounts,
       summary: {
         totalCount: total,
-        overdueCount: Number(summaryRows[0]?.overdue_count || 0),
-        totalBilled: Number(summaryRows[0]?.total_grand || 0),
-        totalSubtotal: Number(summaryRows[0]?.total_subtotal || 0),
-        totalTax: Number(summaryRows[0]?.total_tax || 0),
-        totalPaid: Number(summaryRows[0]?.total_paid || 0),
-        totalAdvance: Number(summaryRows[0]?.total_advance || 0),
-        totalBalance: Number(summaryRows[0]?.total_balance || 0)
+        overdueCount: Number(effectiveSummary?.overdue_count || 0),
+        totalBilled: Number(effectiveSummary?.total_grand || 0),
+        totalSubtotal: Number(effectiveSummary?.total_subtotal || 0),
+        totalTax: Number(effectiveSummary?.total_tax || 0),
+        totalPaid: Number(effectiveSummary?.total_paid || 0),
+        totalAdvance: Number(effectiveSummary?.total_advance || 0),
+        totalBalance: Number(effectiveSummary?.total_balance || 0)
       },
       meta: {
         total,

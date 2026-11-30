@@ -500,4 +500,25 @@ describe('Bank Statement & GST Review — Unit + 12 Acceptance Tests', () => {
       return 999;
     }
   });
+
+  test('Smart Fuzzy Search: typo tolerance, case insensitivity, space-in/out, and running number matching', () => {
+    const { scoreFuzzyMatch, filterAndRankFuzzy } = require('../src/utils/smartFuzzyMatch');
+    const items = [
+      { id: 1, name: 'SATNAM PRINT N PAC', ref: 'PO-2026-11-19-00004', phone: '8308880005', amt: '58823' },
+      { id: 2, name: 'TIRUMALA PACKAGING', ref: '1387/26-27', phone: '9894149518', amt: '7200' },
+      { id: 3, name: 'MANDIV FOODS', ref: '12066/26-27', phone: '9000012345', amt: '1566' }
+    ];
+
+    // Spelling mistake + lowercase
+    expect(scoreFuzzyMatch('satnm', ['SATNAM PRINT N PAC']).matched).toBe(true);
+    expect(scoreFuzzyMatch('tirumalla pakaging', ['TIRUMALA PACKAGING']).matched).toBe(true);
+    // Spaces in / spaces out / punctuation removed
+    expect(filterAndRankFuzzy(items, 'satnamprint', (x) => [x.name, x.ref]).map((x) => x.id)).toEqual([1]);
+    expect(filterAndRankFuzzy(items, 'po 2026 11 19 00004', (x) => [x.name, x.ref]).map((x) => x.id)).toEqual([1]);
+    expect(filterAndRankFuzzy(items, '1387 26 27', (x) => [x.name, x.ref]).map((x) => x.id)).toEqual([2]);
+    // Misspelled name with extra spaces
+    expect(filterAndRankFuzzy(items, 'mandev foodz', (x) => [x.name, x.ref]).map((x) => x.id)).toEqual([3]);
+    // Phone number partial
+    expect(filterAndRankFuzzy(items, '83088 80005', (x) => [x.name, x.phone]).map((x) => x.id)).toEqual([1]);
+  });
 });

@@ -32,7 +32,7 @@ function resolveBadgeStyle(rawText) {
   if (txt === 'docs pending' || txt === 'no' || txt === 'rejected') {
     return { bg: [253, 236, 236], border: [245, 189, 195], text: [180, 35, 47] };
   }
-  if (txt === 'pending' || txt === 'needs review' || txt === 're-check') {
+  if (txt === 'pending' || txt === 'needs review' || txt === 're-check' || txt.includes('mismatch') || txt.includes('deferred')) {
     return { bg: [254, 244, 230], border: [245, 208, 155], text: [138, 83, 0] };
   }
   return { bg: [241, 245, 249], border: [203, 213, 225], text: [71, 85, 105] };
@@ -474,7 +474,9 @@ export function exportGstFilingPdf({
   );
 
   // SECTION 3: Sales Receipts Register
-  const salesEntries = (allEntries || []).filter((e) => e.is_reviewed && e.treatment === 'Sales receipt');
+  const salesEntries = (allEntries || []).filter(
+    (e) => e.is_reviewed && (e.treatment === 'Sales receipt' || e.treatment === 'Export / Zero-rated receipt (LUT / IGST)')
+  );
   drawSectionHeading(
     '3. Confirmed Sales Receipts Register',
     'Bank credits classified as Sales Receipts (statutory output turnover reconciles against ERP sales invoices)',
