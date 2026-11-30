@@ -76,6 +76,7 @@ export default function BankStatementGstTab({
   const [savingReview, setSavingReview] = useState(false);
   const [reviewError, setReviewError] = useState('');
   const [erpInvoiceQuery, setErpInvoiceQuery] = useState('');
+  const [erpInvoiceSource, setErpInvoiceSource] = useState('ALL');
   const [erpInvoices, setErpInvoices] = useState([]);
   const [loadingInvoices, setLoadingInvoices] = useState(false);
 
@@ -221,10 +222,12 @@ export default function BankStatementGstTab({
     }
   };
 
-  const fetchMatchingErpInvoices = async (q = '') => {
+  const fetchMatchingErpInvoices = async (q = '', src = erpInvoiceSource) => {
     try {
       setLoadingInvoices(true);
-      const res = await api.get(`/finance/bank-statement/erp-invoices?search=${encodeURIComponent(q)}`);
+      const res = await api.get(
+        `/finance/bank-statement/erp-invoices?search=${encodeURIComponent(q)}&source=${encodeURIComponent(src || 'ALL')}`
+      );
       if (res.data?.success) setErpInvoices(res.data.data || []);
     } catch (err) {
       console.error(err);
@@ -236,6 +239,7 @@ export default function BankStatementGstTab({
   const openReviewModal = (entry) => {
     setReviewError('');
     setErpInvoiceQuery('');
+    setErpInvoiceSource('ALL');
     setReviewingEntry({
       txnId: entry.id,
       txnDateDisplay: entry.txn_date_display,
@@ -274,7 +278,7 @@ export default function BankStatementGstTab({
         allocatedAmount: a.allocated_amount
       })) : []
     });
-    fetchMatchingErpInvoices('');
+    fetchMatchingErpInvoices('', 'ALL');
   };
 
   const linkErpInvoiceToReview = (inv) => {
@@ -1141,6 +1145,33 @@ export default function BankStatementGstTab({
 
               {canReview && (
                 <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-1">
+                    {[
+                      { id: 'ALL', label: 'All Sources' },
+                      { id: 'PURCHASE_ORDER', label: 'Purchase PO' },
+                      { id: 'EXPENSE', label: 'Expense' },
+                      { id: 'SALES_ORDER', label: 'Sales' },
+                      { id: 'ASSET', label: 'Asset PO / AP' },
+                      { id: 'GSTR2B', label: 'GSTR-2B' }
+                    ].map((srcTab) => (
+                      <button
+                        key={srcTab.id}
+                        type="button"
+                        onClick={() => {
+                          setErpInvoiceSource(srcTab.id);
+                          fetchMatchingErpInvoices(erpInvoiceQuery, srcTab.id);
+                        }}
+                        className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold transition-colors cursor-pointer ${
+                          erpInvoiceSource === srcTab.id
+                            ? 'bg-[#3646C9] text-white'
+                            : 'bg-white dark:bg-slate-900 border border-[#E3E8F0] dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {srcTab.label}
+                      </button>
+                    ))}
+                  </div>
+
                   <div className="relative">
                     <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
                     <input
@@ -1148,22 +1179,34 @@ export default function BankStatementGstTab({
                       value={erpInvoiceQuery}
                       onChange={(e) => {
                         setErpInvoiceQuery(e.target.value);
-                        fetchMatchingErpInvoices(e.target.value);
+                        fetchMatchingErpInvoices(e.target.value, erpInvoiceSource);
                       }}
-                      placeholder="Search ERP Sales, Purchase, Expense, Asset AP, Credit/Debit Notes or GSTR-2B..."
-                      className="w-full h-8 pl-8 pr-2.5 rounded-lg border border-[#E3E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 text-xs dark:bg-slate-950 dark:text-slate-100"
+                      placeholder="Search supplier/customer name, phone, PO / Asset / Expense / Sales running no, GSTIN, or amount..."
+                      className="w-full h-8 pl-8 pr-2.5 rounded-lg border border-[#E3E8F0] dark:border-slate-800 bg-white dark:bg-slate-950 text-xs dark:text-slate-100"
                     />
                   </div>
-                  <div className="max-h-32 overflow-y-auto space-y-1">
+                  <div className="max-h-40 overflow-y-auto space-y-1">
                     {loadingInvoices ? (
                       <div className="text-[11px] text-slate-400 dark:text-slate-400 py-2">Searching ERP invoices...</div>
+                    ) : erpInvoices.length === 0 ? (
+                      <div className="text-[11px] text-slate-400 dark:text-slate-400 py-2 text-center">No matching invoices found.</div>
                     ) : (
-                      erpInvoices.slice(0, 20).map((inv, idx) => (
+                      erpInvoices.slice(0, 30).map((inv, idx) => (
                         <div key={`${inv.invoice_source}-${inv.invoice_id}-${idx}`} className="bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded-lg border border-[#E3E8F0] dark:border-slate-800 flex items-center justify-between gap-2 text-[11px]">
-                          <div className="min-w-0 truncate">
-                            <span className="font-bold text-[#14213D] dark:text-slate-100">{inv.invoice_no}</span> • <span className="text-slate-600 dark:text-slate-300">{inv.party_name}</span>
-                            <span className="ml-1.5 text-[10px] px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">{inv.nature}</span>
-                            {inv.in_gstr2b && <span className="ml-1 text-[10px] font-bold text-[#087A55] dark:text-emerald-400">GSTR-2B ✓</span>}
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate">
+                              <span className="font-bold text-[#14213D] dark:text-slate-100">{inv.invoice_no}</span> • <span className="text-slate-600 dark:text-slate-300">{inv.party_name}</span>
+                              <span className="ml-1.5 text-[10px] px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">{inv.nature}</span>
+                              {inv.in_gstr2b && <span className="ml-1 text-[10px] font-bold text-[#087A55] dark:text-emerald-400">GSTR-2B ✓</span>}
+                            </div>
+                            <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate font-mono">
+                              {[
+                                inv.running_ref && inv.running_ref !== inv.invoice_no ? `Ref: ${inv.running_ref}` : '',
+                                inv.party_phone ? `Ph: ${inv.party_phone}` : '',
+                                inv.party_gstin ? `GSTIN: ${inv.party_gstin}` : '',
+                                inv.invoice_date ? inv.invoice_date : ''
+                              ].filter(Boolean).join(' • ')}
+                            </div>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
                             <span className="font-mono font-bold tabular-nums">{formatINRBank(inv.invoice_total)}</span>

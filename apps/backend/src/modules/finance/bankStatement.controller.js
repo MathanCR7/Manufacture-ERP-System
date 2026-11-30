@@ -2453,30 +2453,39 @@ async function updateGstReview(req, res) {
 }
 
 /**
- * Query unified ERP Invoices (Sales, Purchases, Asset AP Invoices, Expenses, Credit/Debit Notes, GSTR-2B)
+ * Query unified ERP Invoices (Sales, Purchases, Asset PO & AP Invoices, Expenses, Credit/Debit Notes, GSTR-2B)
+ * Supports searching by Supplier/Customer Name, Phone Number, GSTIN, PO/SO/Asset/Expense Running Nos, HSN/SAC, and Amount.
  */
-async function fetchUnifiedErpInvoices(companyId, { search = '', from = null, to = null } = {}) {
+async function fetchUnifiedErpInvoices(companyId, { search = '', source = 'ALL', from = null, to = null } = {}) {
   const searchTrim = String(search || '').trim();
   const hasSearch = searchTrim.length > 0;
   const like = `%${searchTrim}%`;
+  const sourceFilter = String(source || 'ALL').trim().toUpperCase();
 
   const rows = await prisma.$queryRawUnsafe(`
     WITH erp_inv AS (
-      -- Sales Orders / Invoices (including unpaid & cash invoices)
+      -- Sales Orders / Invoices (including doc_no, reference_no, customer_ref_no, phone)
       SELECT
         'SALES_ORDER'::text as invoice_source,
         co.id as invoice_id,
         COALESCE(co.doc_no, co.reference_no) as invoice_no,
+        CONCAT_WS(' | ', NULLIF(co.reference_no, ''), NULLIF(co.doc_no, ''), NULLIF(co.customer_ref_no, ''), NULLIF(co.eway_bill_no, '')) as running_ref,
         co.created_at::date as invoice_date,
         COALESCE(c.name, co.customer_name, 'Customer') as party_name,
-        COALESCE(c.gstin, p.gstin, '') as party_gstin,
+        COALESCE(NULLIF(c.phone, ''), NULLIF(co.customer_phone, ''), NULLIF(p.phone, ''), '') as party_phone,
+        COALESCE(NULLIF(c.gstin, ''), NULLIF(p.gstin, ''), '') as party_gstin,
+        ''::text as hsn_sac,
         'Sales / Output'::text as nature,
         ROUND(COALESCE(co.total_subtotal, 0), 2) as taxable_amount,
         ROUND(COALESCE(co.cgst, 0), 2) as cgst_amount,
         ROUND(COALESCE(co.sgst, 0), 2) as sgst_amount,
         ROUND(COALESCE(co.igst, 0), 2) as igst_amount,
         ROUND(COALESCE(co.grand_total, 0), 2) as invoice_total,
-        COALESCE(co.payment_status, 'UNPAID') as payment_status
+        COALESCE(co.payment_status, 'UNPAID') as payment_status,
+        CONCAT_WS(' ',
+          co.doc_no, co.reference_no, co.customer_ref_no, co.eway_bill_no, co.lr_no, co.vehicle_no,
+          c.name, co.customer_name, c."contactPerson", c.phone, co.customer_phone, p.phone, c.gstin, p.gstin, co.internal_note
+        ) as search_blob
       FROM customer_orders co
       LEFT JOIN "Customer" c ON c.id = co.customer_id
       LEFT JOIN parties p ON p.id = co.customer_id
@@ -2484,21 +2493,28 @@ async function fetchUnifiedErpInvoices(companyId, { search = '', from = null, to
 
       UNION ALL
 
-      -- Raw Material Purchase Orders / Supplier Invoices
+      -- Raw Material Purchase Orders / Supplier Invoices (search by referenceNo, supplier_invoice_no, phone, payment_ref, item name)
       SELECT
         'PURCHASE_ORDER'::text as invoice_source,
         po.id as invoice_id,
-        COALESCE(po.supplier_invoice_no, po."referenceNo") as invoice_no,
+        COALESCE(NULLIF(po.supplier_invoice_no, ''), po."referenceNo") as invoice_no,
+        CONCAT_WS(' | ', NULLIF(po."referenceNo", ''), NULLIF(po.supplier_invoice_no, ''), NULLIF(po.payment_ref, ''), NULLIF(po.eway_bill_no, '')) as running_ref,
         COALESCE(po.supplier_invoice_date::date, po."createdAt"::date) as invoice_date,
         COALESCE(s.name, p.name, 'Supplier') as party_name,
-        COALESCE(s.gstin, p.gstin, '') as party_gstin,
+        COALESCE(NULLIF(s.phone, ''), NULLIF(p.phone, ''), '') as party_phone,
+        COALESCE(NULLIF(s.gstin, ''), NULLIF(p.gstin, ''), '') as party_gstin,
+        ''::text as hsn_sac,
         'Purchase / Input'::text as nature,
         ROUND(COALESCE(po.subtotal, 0), 2) as taxable_amount,
         ROUND(COALESCE(po.cgst, 0), 2) as cgst_amount,
         ROUND(COALESCE(po.sgst, 0), 2) as sgst_amount,
         ROUND(COALESCE(po.igst, 0), 2) as igst_amount,
         ROUND(COALESCE(po.grand_total, 0), 2) as invoice_total,
-        COALESCE(po."paymentStatus", 'UNPAID') as payment_status
+        COALESCE(po."paymentStatus", 'UNPAID') as payment_status,
+        CONCAT_WS(' ',
+          po."referenceNo", po.supplier_invoice_no, po.name, po.payment_ref, po.eway_bill_no, po.mfg_batch_no, po.notes,
+          s.name, p.name, s."contactPerson", s.phone, p.phone, s.gstin, p.gstin, po."supplierId"
+        ) as search_blob
       FROM "RawMaterialPO" po
       LEFT JOIN "Supplier" s ON s.id = po."supplierId"
       LEFT JOIN parties p ON p.id = po."supplierId"
@@ -2506,41 +2522,89 @@ async function fetchUnifiedErpInvoices(companyId, { search = '', from = null, to
 
       UNION ALL
 
+      -- Asset Purchase Orders (search by po_no, pq_no, pr_no, vendor_code, vendor_name, phone)
+      SELECT
+        'ASSET_PO'::text as invoice_source,
+        ap.id::text as invoice_id,
+        ap.po_no as invoice_no,
+        CONCAT_WS(' | ', NULLIF(ap.po_no, ''), NULLIF(ap.pq_no, ''), NULLIF(ap.pr_no, ''), NULLIF(ap.vendor_code, ''), NULLIF(ap.supplier_quote_ref, '')) as running_ref,
+        ap.po_date::date as invoice_date,
+        COALESCE(ap.vendor_name, 'Asset Vendor') as party_name,
+        COALESCE(NULLIF(s.phone, ''), NULLIF(p.phone, ''), '') as party_phone,
+        COALESCE(ap.vendor_gstin, '') as party_gstin,
+        ''::text as hsn_sac,
+        'Asset PO / Input'::text as nature,
+        ROUND(COALESCE(ap.subtotal, 0), 2) as taxable_amount,
+        ROUND(COALESCE(ap.cgst, 0), 2) as cgst_amount,
+        ROUND(COALESCE(ap.sgst, 0), 2) as sgst_amount,
+        ROUND(COALESCE(ap.igst, 0), 2) as igst_amount,
+        ROUND(COALESCE(ap.grand_total, 0), 2) as invoice_total,
+        COALESCE(ap.status, 'OPEN') as payment_status,
+        CONCAT_WS(' ',
+          ap.po_no, ap.pq_no, ap.pr_no, ap.vendor_code, ap.vendor_name, ap.vendor_gstin, ap.supplier_quote_ref,
+          ap.po_type, ap.purchase_type, ap.gl_account, ap.cost_center, ap.project_code, s.phone, p.phone
+        ) as search_blob
+      FROM asset_pos ap
+      LEFT JOIN LATERAL (
+        SELECT phone FROM "Supplier" sp WHERE LOWER(TRIM(sp.name)) = LOWER(TRIM(ap.vendor_name)) LIMIT 1
+      ) s ON true
+      LEFT JOIN LATERAL (
+        SELECT phone FROM parties pt WHERE LOWER(TRIM(pt.name)) = LOWER(TRIM(ap.vendor_name)) LIMIT 1
+      ) p ON true
+
+      UNION ALL
+
       -- Asset A/P Invoices
       SELECT
         'ASSET_AP_INVOICE'::text as invoice_source,
         ai.id as invoice_id,
-        COALESCE(ai.vendor_invoice_no, ai.invoice_no) as invoice_no,
+        COALESCE(NULLIF(ai.vendor_invoice_no, ''), ai.invoice_no) as invoice_no,
+        CONCAT_WS(' | ', NULLIF(ai.invoice_no, ''), NULLIF(ai.vendor_invoice_no, '')) as running_ref,
         ai.vendor_invoice_date::date as invoice_date,
         ai.vendor_name as party_name,
+        COALESCE(NULLIF(p.phone, ''), '') as party_phone,
         COALESCE(ai.vendor_gstin, '') as party_gstin,
-        'Asset Purchase / Input'::text as nature,
+        ''::text as hsn_sac,
+        'Asset Invoice / Input'::text as nature,
         ROUND(COALESCE(ai.taxable_amount, 0), 2) as taxable_amount,
         ROUND(COALESCE(ai.total_cgst, 0), 2) as cgst_amount,
         ROUND(COALESCE(ai.total_sgst, 0), 2) as sgst_amount,
         ROUND(COALESCE(ai.total_igst, 0), 2) as igst_amount,
         ROUND(COALESCE(ai.invoice_total, 0), 2) as invoice_total,
-        COALESCE(ai.status, 'Open') as payment_status
+        COALESCE(ai.status, 'Open') as payment_status,
+        CONCAT_WS(' ', ai.invoice_no, ai.vendor_invoice_no, ai.vendor_name, ai.vendor_gstin, p.phone) as search_blob
       FROM asset_ap_invoices ai
+      LEFT JOIN LATERAL (
+        SELECT phone FROM parties pt WHERE LOWER(TRIM(pt.name)) = LOWER(TRIM(ai.vendor_name)) LIMIT 1
+      ) p ON true
 
       UNION ALL
 
-      -- Operating / Supplier Expenses with GST
+      -- Operating / Supplier Expenses with GST (search by expenseNumber, invoiceNo, title, category, supplierName, phone, HSN/SAC, paymentRef)
       SELECT
         'EXPENSE'::text as invoice_source,
         e.id as invoice_id,
-        COALESCE(e."invoiceNo", e."expenseNumber", e.id) as invoice_no,
+        COALESCE(NULLIF(e."invoiceNo", ''), NULLIF(e."expenseNumber", ''), e.id) as invoice_no,
+        CONCAT_WS(' | ', NULLIF(e."expenseNumber", ''), NULLIF(e."invoiceNo", ''), NULLIF(e."paymentRef", '')) as running_ref,
         COALESCE(e."invoiceDate"::date, e.date::date) as invoice_date,
-        COALESCE(e."supplierName", e.title, e.category) as party_name,
+        COALESCE(NULLIF(e."supplierName", ''), NULLIF(e.title, ''), e.category) as party_name,
+        COALESCE(NULLIF(s.phone, ''), NULLIF(p.phone, ''), '') as party_phone,
         COALESCE(e."supplierGstin", '') as party_gstin,
+        COALESCE(e."hsnSacCode", '') as hsn_sac,
         'Expense / Input'::text as nature,
         ROUND(COALESCE(e."taxableAmount", e.amount, 0), 2) as taxable_amount,
         ROUND(COALESCE(e."cgstAmount", 0), 2) as cgst_amount,
         ROUND(COALESCE(e."sgstAmount", 0), 2) as sgst_amount,
         ROUND(COALESCE(e."igstAmount", 0), 2) as igst_amount,
         ROUND(COALESCE(e."totalAmount", e.amount, 0), 2) as invoice_total,
-        COALESCE(e."paymentStatus", 'PAID') as payment_status
+        COALESCE(e."paymentStatus", 'PAID') as payment_status,
+        CONCAT_WS(' ',
+          e."expenseNumber", e."invoiceNo", e."supplierName", e.title, e.category, e."supplierGstin",
+          e."hsnSacCode", e."paymentRef", e.notes, s.phone, p.phone
+        ) as search_blob
       FROM "Expense" e
+      LEFT JOIN "Supplier" s ON s.id = e."supplierId"
+      LEFT JOIN parties p ON p.id = e."supplierId"
 
       UNION ALL
 
@@ -2549,16 +2613,20 @@ async function fetchUnifiedErpInvoices(companyId, { search = '', from = null, to
         'SALES_RETURN'::text as invoice_source,
         sr.id as invoice_id,
         sr.return_no as invoice_no,
+        CONCAT_WS(' | ', NULLIF(sr.return_no, ''), NULLIF(co.doc_no, ''), NULLIF(co.reference_no, '')) as running_ref,
         sr.created_at::date as invoice_date,
         COALESCE(co.customer_name, 'Customer Return') as party_name,
+        COALESCE(co.customer_phone, '') as party_phone,
         ''::text as party_gstin,
+        ''::text as hsn_sac,
         'Credit Note'::text as nature,
         ROUND(COALESCE(sr.refund_amount, 0), 2) as taxable_amount,
         0::decimal as cgst_amount,
         0::decimal as sgst_amount,
         0::decimal as igst_amount,
         ROUND(COALESCE(sr.refund_amount, 0), 2) as invoice_total,
-        sr.status as payment_status
+        sr.status as payment_status,
+        CONCAT_WS(' ', sr.return_no, co.customer_name, co.customer_phone, co.doc_no, co.reference_no) as search_blob
       FROM sales_returns sr
       LEFT JOIN customer_orders co ON co.id = sr.invoice_id
 
@@ -2568,17 +2636,21 @@ async function fetchUnifiedErpInvoices(companyId, { search = '', from = null, to
       SELECT
         'PURCHASE_RETURN'::text as invoice_source,
         pr.id as invoice_id,
-        COALESCE(pr."debitNoteNumber", pr."referenceNo") as invoice_no,
+        COALESCE(NULLIF(pr."debitNoteNumber", ''), pr."referenceNo") as invoice_no,
+        CONCAT_WS(' | ', NULLIF(pr."referenceNo", ''), NULLIF(pr."debitNoteNumber", ''), NULLIF(po."referenceNo", '')) as running_ref,
         pr."returnDate"::date as invoice_date,
         COALESCE(s.name, 'Supplier Return') as party_name,
+        COALESCE(s.phone, '') as party_phone,
         COALESCE(s.gstin, '') as party_gstin,
+        ''::text as hsn_sac,
         'Debit Note'::text as nature,
         0::decimal as taxable_amount,
         0::decimal as cgst_amount,
         0::decimal as sgst_amount,
         0::decimal as igst_amount,
         0::decimal as invoice_total,
-        pr.status as payment_status
+        pr.status as payment_status,
+        CONCAT_WS(' ', pr."debitNoteNumber", pr."referenceNo", po."referenceNo", s.name, s.phone, s.gstin) as search_blob
       FROM "PurchaseReturn" pr
       LEFT JOIN "RawMaterialPO" po ON po.id = pr."poId"
       LEFT JOIN "Supplier" s ON s.id = po."supplierId"
@@ -2590,21 +2662,40 @@ async function fetchUnifiedErpInvoices(companyId, { search = '', from = null, to
         'GSTR2B'::text as invoice_source,
         g2.id::text as invoice_id,
         g2.invoice_no,
+        g2.invoice_no as running_ref,
         g2.invoice_date,
         g2.supplier_name as party_name,
+        ''::text as party_phone,
         g2.supplier_gstin as party_gstin,
+        ''::text as hsn_sac,
         'GSTR-2B Portal'::text as nature,
         g2.taxable_amount,
         g2.cgst_amount,
         g2.sgst_amount,
         g2.igst_amount,
         g2.invoice_value as invoice_total,
-        g2.itc_availability as payment_status
+        g2.itc_availability as payment_status,
+        CONCAT_WS(' ', g2.invoice_no, g2.supplier_name, g2.supplier_gstin, g2.return_period) as search_blob
       FROM bank_gstr2b_entries g2
       WHERE g2.company_id = $1
     )
     SELECT
-      *,
+      invoice_source,
+      invoice_id,
+      invoice_no,
+      running_ref,
+      invoice_date::text as invoice_date,
+      party_name,
+      party_phone,
+      party_gstin,
+      hsn_sac,
+      nature,
+      taxable_amount,
+      cgst_amount,
+      sgst_amount,
+      igst_amount,
+      invoice_total,
+      payment_status,
       EXISTS (
         SELECT 1 FROM bank_gstr2b_entries gb
         WHERE gb.company_id = $1
@@ -2612,12 +2703,17 @@ async function fetchUnifiedErpInvoices(companyId, { search = '', from = null, to
           AND (erp_inv.party_gstin = '' OR UPPER(gb.supplier_gstin) = UPPER(erp_inv.party_gstin))
       ) as in_gstr2b
     FROM erp_inv
-    WHERE ($2::boolean = false OR invoice_no ILIKE $3 OR party_name ILIKE $3 OR party_gstin ILIKE $3)
+    WHERE ($2::boolean = false OR search_blob ILIKE $3 OR invoice_total::text ILIKE $3)
       AND ($4::date IS NULL OR invoice_date >= $4::date)
       AND ($5::date IS NULL OR invoice_date <= $5::date)
+      AND (
+        $6 = 'ALL'
+        OR invoice_source = $6
+        OR ($6 = 'ASSET' AND invoice_source IN ('ASSET_PO', 'ASSET_AP_INVOICE'))
+      )
     ORDER BY invoice_date DESC NULLS LAST, invoice_no ASC
     LIMIT 250;
-  `, companyId, hasSearch, like, from || null, to || null);
+  `, companyId, hasSearch, like, from || null, to || null, sourceFilter);
 
   return rows.map((r) => ({
     ...r,
@@ -2637,8 +2733,8 @@ async function fetchUnifiedErpInvoices(companyId, { search = '', from = null, to
 async function searchErpInvoices(req, res) {
   try {
     const companyId = await resolveCompanyId(req);
-    const { search = '', from = null, to = null } = req.query;
-    const rows = await fetchUnifiedErpInvoices(companyId, { search, from, to });
+    const { search = '', source = 'ALL', from = null, to = null } = req.query;
+    const rows = await fetchUnifiedErpInvoices(companyId, { search, source, from, to });
     return res.json({ success: true, data: rows });
   } catch (err) {
     console.error('[bankStatement.searchErpInvoices]', err.message);
