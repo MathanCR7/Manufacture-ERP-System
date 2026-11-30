@@ -34,7 +34,7 @@ export default function CostOeePanel({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
       {/* Col 6: Production Cost Per Litre / Piece */}
-      <div className="lg:col-span-6 flex flex-col h-full">
+      <div className="lg:col-span-6 flex flex-col h-full min-w-0">
         <FioriCard
           eyebrow="Cost Intelligence"
           title="Batch Cost Per Unit & BOM Variance"
@@ -49,14 +49,14 @@ export default function CostOeePanel({
           ) : (
             <div className="flex-1 flex flex-col justify-between space-y-3">
               {/* Cost Summary Header */}
-              <div className="flex items-baseline justify-between p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
+              <div className="flex flex-wrap items-baseline justify-between gap-2 p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
                 <div>
                   <div className="text-[10px] font-bold text-slate-400 uppercase">Actual Cost / Unit</div>
                   <div className="text-xl sm:text-2xl font-mono font-black text-slate-900 dark:text-slate-100">
                     ₹{costData.totalCostPerUnit?.toFixed(2) || '54.00'}
                   </div>
                 </div>
-                <div className="text-right">
+                <div className="text-left min-[380px]:text-right">
                   <div className="text-[10px] font-bold text-slate-400 uppercase">Standard BOM Target</div>
                   <div className="text-sm font-mono font-bold text-slate-600 dark:text-slate-300">
                     ₹{costData.standardCostPerUnit?.toFixed(2) || '52.00'}
@@ -70,7 +70,7 @@ export default function CostOeePanel({
               {/* Stacked Breakdown Row */}
               <div className="space-y-1.5 text-xs">
                 <div className="text-[10.5px] font-bold text-slate-500 uppercase">Absorption Components</div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2">
                   <div className="p-2 rounded bg-slate-50 dark:bg-slate-800/30 border border-slate-100 dark:border-slate-800">
                     <span className="text-[10px] text-slate-400">Raw Material:</span>
                     <div className="font-mono font-bold text-slate-800 dark:text-slate-200">
@@ -103,7 +103,7 @@ export default function CostOeePanel({
       </div>
 
       {/* Col 6: OEE Gauge & 14-Day Scrap Trend */}
-      <div className="lg:col-span-6 flex flex-col h-full">
+      <div className="lg:col-span-6 flex flex-col h-full min-w-0">
         <FioriCard
           eyebrow="Plant Productivity"
           title="OEE Score & 14-Day Scrap Rate"
@@ -118,7 +118,7 @@ export default function CostOeePanel({
           ) : (
             <div className="flex-1 flex flex-col justify-between space-y-3">
               {/* OEE Component Bars */}
-              <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 flex items-center justify-between">
+              <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="text-[10px] font-bold text-slate-400 uppercase">Overall Equipment Effectiveness</div>
                   <div className="text-2xl font-mono font-black text-slate-900 dark:text-slate-100 flex items-baseline gap-1.5">

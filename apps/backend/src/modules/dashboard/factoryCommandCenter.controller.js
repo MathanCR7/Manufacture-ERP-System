@@ -1314,13 +1314,15 @@ class FactoryCommandCenterController {
         select: { id: true }
       })).map(o => o.id);
 
-      const totalSalesAgg = await prisma.customerOrderItem.aggregate({
-        _sum: { quantity: true },
-        where: { orderId: { in: invoicedOrderIds } }
-      });
+      const totalSalesAgg = invoicedOrderIds.length > 0
+        ? await prisma.customerOrderItem.aggregate({
+            _sum: { quantity: true },
+            where: { orderId: { in: invoicedOrderIds } }
+          })
+        : { _sum: { quantity: 0 } };
       const returnWhere = {};
       if (start && end) {
-        returnWhere.createdAt = { gte: start, lte: end };
+        returnWhere.return = { createdAt: { gte: start, lte: end } };
       }
       const totalReturnsAgg = await prisma.salesReturnItem.aggregate({
         _sum: { quantity: true },

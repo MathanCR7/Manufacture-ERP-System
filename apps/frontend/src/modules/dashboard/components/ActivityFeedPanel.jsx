@@ -40,10 +40,10 @@ export default function ActivityFeedPanel({ activities = [], isLoading, isError,
               onClick={() => navigate(log.route || '/dashboard')}
               className="p-2 rounded bg-slate-50/70 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 hover:border-[#0A6ED1] dark:hover:border-blue-400 flex items-center justify-between gap-2 text-xs transition-colors cursor-pointer group"
             >
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="font-bold text-slate-800 dark:text-slate-100">{log.userName}</span>
-                  <span className="font-mono text-[9px] px-1 py-0.2 rounded bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-bold text-slate-800 dark:text-slate-100 truncate">{log.userName}</span>
+                  <span className="font-mono text-[9px] px-1 py-0.2 rounded bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 shrink-0">
                     {log.userRole}
                   </span>
                 </div>

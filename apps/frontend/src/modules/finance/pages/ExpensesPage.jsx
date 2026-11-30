@@ -658,7 +658,7 @@ function MultiSelectCategoryDropdown({ categories = [], selectedValues = [], onC
   const isNoneSelected = selectedValues.length === 0;
 
   return (
-    <div className="relative inline-block">
+    <div className="relative inline-block w-full sm:w-auto">
       <button
         ref={buttonRef}
         type="button"
@@ -1211,7 +1211,7 @@ function ExpenseChargesAndSummarySection({
         </div>
 
         {!summary.isInterState ? (
-          <div className="grid grid-cols-2 gap-2 pt-0.5 text-[11px]">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5 text-[11px]">
             <div className="flex justify-between items-center text-slate-600 dark:text-slate-400 bg-white/70 dark:bg-slate-900/60 px-2 py-1 rounded-lg border border-slate-200/60 dark:border-slate-800">
               <span className="inline-flex items-center gap-1">
                 <span>CGST</span>
@@ -1291,7 +1291,7 @@ function ExpenseChargesAndSummarySection({
           </div>
         )}
 
-        <div className="pt-2 border-t border-indigo-200 dark:border-indigo-800/80 flex justify-between items-baseline">
+        <div className="pt-2 border-t border-indigo-200 dark:border-indigo-800/80 flex flex-wrap justify-between items-baseline gap-1.5">
           <div>
             <span className="text-[11px] font-black uppercase tracking-wider text-indigo-700 dark:text-indigo-400 block">
               EXPENSE GRAND TOTAL
@@ -2323,7 +2323,7 @@ export default function ExpensesPage() {
   }, [summary, getCategoryMeta]);
 
   return (
-    <div className="w-full px-2 sm:px-3 py-2 space-y-2">
+    <div className="w-full overflow-x-hidden px-2 sm:px-3 py-2 space-y-2">
       {/* Top Header - Ultra-Compact Single Row */}
       <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/80 dark:border-slate-800">
         <div className="flex items-center gap-2 min-w-0">
@@ -2331,7 +2331,7 @@ export default function ExpensesPage() {
             <DollarSign className="w-3.5 h-3.5 stroke-[2.5]" />
           </div>
           <div className="flex items-baseline gap-1.5 truncate">
-            <h1 className="text-sm sm:text-base font-black text-slate-900 dark:text-white tracking-tight">
+            <h1 className="text-sm sm:text-base font-black text-slate-900 dark:text-white tracking-tight truncate">
               Expenses
             </h1>
             <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 hidden sm:inline">
@@ -2370,7 +2370,7 @@ export default function ExpensesPage() {
           <Button
             size="sm"
             onClick={handleOpenMultiModal}
-            className="h-7 px-2.5 rounded-lg bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-bold text-[11px] shadow-xs"
+            className="h-7 px-2 sm:px-2.5 rounded-lg bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-bold text-[11px] shadow-xs"
           >
             <Plus className="w-3 h-3 mr-1" />
             <span>Add Expenses</span>
@@ -2380,14 +2380,14 @@ export default function ExpensesPage() {
 
       {/* KPI Cards - Ultra-Compact Reduced Height Row */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5">
-        <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 px-2.5 py-1 flex items-center justify-between shadow-2xs">
-          <div className="min-w-0 pr-1">
-            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block leading-tight">Total Expenses</span>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-sm font-black font-mono text-slate-900 dark:text-white leading-tight">
+        <div className="min-w-0 rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 px-2 sm:px-2.5 py-1 flex items-center justify-between shadow-2xs">
+          <div className="min-w-0 pr-1 flex-1">
+            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block leading-tight truncate">Total Expenses</span>
+            <div className="flex flex-wrap items-baseline gap-x-1.5 min-w-0">
+              <span className="text-xs sm:text-sm font-black font-mono text-slate-900 dark:text-white leading-tight truncate">
                 ₹{summary?.total ? summary.total.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00'}
               </span>
-              <span className="text-[9px] text-slate-400 leading-tight">({expenses.length} entries)</span>
+              <span className="text-[9px] text-slate-400 leading-tight shrink-0">({expenses.length} entries)</span>
             </div>
           </div>
           <div className="w-5 h-5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
@@ -2395,14 +2395,14 @@ export default function ExpensesPage() {
           </div>
         </div>
 
-        <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 px-2.5 py-1 flex items-center justify-between shadow-2xs">
-          <div className="min-w-0 pr-1">
-            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block leading-tight">This Month's Spend</span>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-sm font-black font-mono text-emerald-600 dark:text-emerald-400 leading-tight">
+        <div className="min-w-0 rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 px-2 sm:px-2.5 py-1 flex items-center justify-between shadow-2xs">
+          <div className="min-w-0 pr-1 flex-1">
+            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block leading-tight truncate">This Month's Spend</span>
+            <div className="flex flex-wrap items-baseline gap-x-1.5 min-w-0">
+              <span className="text-xs sm:text-sm font-black font-mono text-emerald-600 dark:text-emerald-400 leading-tight truncate">
                 ₹{summary?.monthly ? summary.monthly.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00'}
               </span>
-              <span className="text-[9px] text-emerald-600/80 dark:text-emerald-400/80 leading-tight">(Current cycle)</span>
+              <span className="text-[9px] text-emerald-600/80 dark:text-emerald-400/80 leading-tight shrink-0">(Current cycle)</span>
             </div>
           </div>
           <div className="w-5 h-5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
@@ -2410,14 +2410,14 @@ export default function ExpensesPage() {
           </div>
         </div>
 
-        <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 px-2.5 py-1 flex items-center justify-between shadow-2xs">
-          <div className="min-w-0 pr-1">
-            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block leading-tight">Supplier Tagged</span>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-sm font-black font-mono text-purple-600 dark:text-purple-400 leading-tight">
+        <div className="min-w-0 rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 px-2 sm:px-2.5 py-1 flex items-center justify-between shadow-2xs">
+          <div className="min-w-0 pr-1 flex-1">
+            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block leading-tight truncate">Supplier Tagged</span>
+            <div className="flex flex-wrap items-baseline gap-x-1.5 min-w-0">
+              <span className="text-xs sm:text-sm font-black font-mono text-purple-600 dark:text-purple-400 leading-tight">
                 {expenses.filter(e => e.isSupplierExpense || e.supplierId || e.supplierName).length}
               </span>
-              <span className="text-[9px] text-purple-500/80 dark:text-purple-400/80 leading-tight">(With vendor inv)</span>
+              <span className="text-[9px] text-purple-500/80 dark:text-purple-400/80 leading-tight shrink-0">(With vendor inv)</span>
             </div>
           </div>
           <div className="w-5 h-5 rounded bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
@@ -2425,11 +2425,11 @@ export default function ExpensesPage() {
           </div>
         </div>
 
-        <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 px-2.5 py-1 flex items-center justify-between shadow-2xs">
-          <div className="min-w-0 pr-1">
-            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block leading-tight">Top Cost Center</span>
-            <div className="flex items-baseline gap-1.5 truncate">
-              <span className="text-xs font-black text-amber-600 dark:text-amber-400 leading-tight truncate">
+        <div className="min-w-0 rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 px-2 sm:px-2.5 py-1 flex items-center justify-between shadow-2xs">
+          <div className="min-w-0 pr-1 flex-1">
+            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block leading-tight truncate">Top Cost Center</span>
+            <div className="flex flex-wrap items-baseline gap-x-1.5 min-w-0">
+              <span className="text-xs font-black text-amber-600 dark:text-amber-400 leading-tight truncate max-w-full">
                 {summary?.categoryBreakdown && summary.categoryBreakdown.length > 0
                   ? [...summary.categoryBreakdown].sort((a, b) => b.amount - a.amount)[0]?.category
                   : 'None'}
@@ -2445,8 +2445,8 @@ export default function ExpensesPage() {
 
       {/* Filter and Control Bar */}
       <div className="p-2 sm:p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2 text-xs">
-        <div className="flex flex-1 items-center gap-2">
-          <div className="relative flex-1 max-w-sm">
+        <div className="flex flex-1 flex-col sm:flex-row items-stretch sm:items-center gap-2 min-w-0">
+          <div className="relative flex-1 sm:max-w-sm min-w-0">
             <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
             <Input
               value={searchTerm}
@@ -2478,7 +2478,7 @@ export default function ExpensesPage() {
           />
         </div>
 
-        <div className="flex items-center flex-wrap gap-2 justify-end">
+        <div className="flex items-center flex-wrap gap-2 justify-between sm:justify-start md:justify-end">
           {/* Date Presets */}
           <select
             value={datePreset}
@@ -2486,7 +2486,7 @@ export default function ExpensesPage() {
               setDatePreset(e.target.value);
               setCurrentPage(1);
             }}
-            className="h-8 px-2.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-medium"
+            className="flex-1 sm:flex-none h-8 px-2.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-medium"
           >
             {DATE_PRESETS.map(preset => (
               <option key={preset.id} value={preset.id}>{preset.label}</option>
@@ -2494,7 +2494,7 @@ export default function ExpensesPage() {
           </select>
 
           {datePreset === 'CUSTOM' && (
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1 w-full sm:w-auto">
               <input
                 type="date"
                 value={customStartDate}
@@ -2502,7 +2502,7 @@ export default function ExpensesPage() {
                   setCustomStartDate(e.target.value);
                   setCurrentPage(1);
                 }}
-                className="h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
+                className="flex-1 sm:flex-none min-w-0 h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
               />
               <span className="text-slate-400">-</span>
               <input
@@ -2512,7 +2512,7 @@ export default function ExpensesPage() {
                   setCustomEndDate(e.target.value);
                   setCurrentPage(1);
                 }}
-                className="h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
+                className="flex-1 sm:flex-none min-w-0 h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
               />
             </div>
           )}
@@ -2570,8 +2570,248 @@ export default function ExpensesPage() {
               <p className="mt-1">Click &quot;Add Expenses&quot; to record expenses with supplier details, charges &amp; payment modes.</p>
             </div>
           ) : (
-            <div className="w-full overflow-x-auto">
-              <Table className="text-xs w-full">
+            <>
+              {/* Mobile / Tablet Card View (< 1024px) */}
+              <div className="lg:hidden">
+                <div className="flex items-center justify-between px-3 py-2 bg-slate-50/90 dark:bg-slate-950/80 border-b border-slate-100 dark:border-slate-800 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  <button
+                    type="button"
+                    onClick={handleToggleSelectAll}
+                    className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:text-indigo-600"
+                  >
+                    {selectedExpenseIds.length === expenses.length && expenses.length > 0 ? (
+                      <CheckSquare className="w-3.5 h-3.5 text-indigo-600" />
+                    ) : (
+                      <Square className="w-3.5 h-3.5" />
+                    )}
+                    <span>Select All ({selectedExpenseIds.length}/{expenses.length})</span>
+                  </button>
+                  <span>{sortedExpenses.length} {sortedExpenses.length === 1 ? 'record' : 'records'}</span>
+                </div>
+
+                <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                  {paginatedExpenses.map((exp) => {
+                    const isSelected = selectedExpenseIds.includes(exp.id);
+                    const catMeta = getCategoryMeta(exp.category);
+                    const attachmentsCount = Array.isArray(exp.attachments) ? exp.attachments.length : 0;
+                    const hasSupplier = Boolean(exp.isSupplierExpense || exp.supplierId || exp.supplierName);
+                    const gstRate = Number(exp.gstPercentage || 0);
+                    const totalTax = Number(exp.cgstAmount || 0) + Number(exp.sgstAmount || 0) + Number(exp.igstAmount || 0);
+                    const chargeBadges = getExpenseChargesBadges(exp);
+                    const totalExp = Number(exp.totalAmount || exp.amount || 0);
+                    const status = exp.paymentStatus || 'PAID';
+                    const paidVal = exp.paidAmount != null
+                      ? Number(exp.paidAmount)
+                      : (status === 'PAID' ? totalExp : 0);
+                    const dueVal = Math.max(0, totalExp - paidVal);
+
+                    return (
+                      <div
+                        key={exp.id}
+                        className={`p-3 space-y-2 text-xs transition-colors ${
+                          isSelected
+                            ? 'bg-indigo-50/50 dark:bg-indigo-950/30'
+                            : 'bg-white dark:bg-slate-900'
+                        }`}
+                      >
+                        {/* Top Row: Checkbox + Exp# + Date + Category + Actions */}
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-start gap-2 min-w-0 flex-1">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleSelectRow(exp.id)}
+                              className="mt-0.5 text-slate-400 hover:text-indigo-600 shrink-0"
+                            >
+                              {isSelected ? (
+                                <CheckSquare className="w-4 h-4 text-indigo-600" />
+                              ) : (
+                                <Square className="w-4 h-4" />
+                              )}
+                            </button>
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="inline-block font-mono font-bold text-[10px] text-indigo-600 dark:text-indigo-400 px-1.5 py-0.5 rounded bg-indigo-50/80 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/80">
+                                  {exp.expenseNumber || 'EXP-—'}
+                                </span>
+                                <span className="font-semibold text-slate-500 dark:text-slate-400 text-[10px]">
+                                  {new Date(exp.date).toLocaleDateString('en-IN', {
+                                    day: '2-digit',
+                                    month: 'short',
+                                    year: 'numeric'
+                                  })}
+                                </span>
+                                <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-bold border max-w-[140px] truncate ${catMeta.bg}`}>
+                                  <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: catMeta.color }} />
+                                  <span className="truncate">{catMeta.label}</span>
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setViewingExpense(exp)}
+                              className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-indigo-600 hover:bg-slate-50 dark:hover:bg-slate-800"
+                              title="View Details"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEditModal(exp)}
+                              className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-amber-600 hover:bg-slate-50 dark:hover:bg-slate-800"
+                              title="Edit Expense"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteSingle(exp.id, exp.title)}
+                              className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-rose-600 hover:bg-slate-50 dark:hover:bg-slate-800"
+                              title="Delete Expense"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Title, SAC & Notes */}
+                        <div className="space-y-0.5 pl-6">
+                          <div className="font-bold text-slate-900 dark:text-slate-100 text-xs uppercase break-words">
+                            {exp.title}
+                          </div>
+                          {(exp.hsnSacCode || exp.notes) && (
+                            <div className="flex items-center flex-wrap gap-1.5 text-[10px] text-slate-400">
+                              {exp.hsnSacCode && <span className="font-mono shrink-0">SAC:{exp.hsnSacCode}</span>}
+                              {exp.notes && <span className="italic break-words">{exp.notes}</span>}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Supplier & Charges Strip */}
+                        <div className="pl-6 flex flex-wrap items-center justify-between gap-1.5">
+                          {hasSupplier ? (
+                            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                              <span className="font-bold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1 text-[11px] truncate max-w-full">
+                                <Building2 className="w-3 h-3 text-indigo-500 shrink-0" />
+                                <span className="truncate">{exp.supplierName || 'Vendor Assigned'}</span>
+                              </span>
+                              {exp.supplierGstin && (
+                                <span className="font-mono text-[9px] px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
+                                  {exp.supplierGstin}
+                                </span>
+                              )}
+                              {exp.invoiceNo && (
+                                <span className="font-mono text-[9px] px-1 py-0.5 rounded bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
+                                  #{exp.invoiceNo}
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-slate-400 text-[10px] italic">Internal Operational Expense</span>
+                          )}
+
+                          {chargeBadges.length > 0 && (
+                            <div className="flex flex-wrap gap-1">
+                              {chargeBadges.map((b) => (
+                                <span
+                                  key={b.key}
+                                  className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold border font-mono ${b.tone}`}
+                                >
+                                  <span>{b.label}</span>
+                                  {b.gst && <span className="text-indigo-600 dark:text-indigo-400">{b.gst}</span>}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* 3-Col Financials: Taxable / GST / Total */}
+                        <div className="ml-6 grid grid-cols-3 gap-1.5">
+                          <div className="min-w-0 rounded-lg bg-slate-50 dark:bg-slate-800/70 px-2 py-1">
+                            <span className="text-[9px] font-bold uppercase text-slate-400 block truncate">Taxable</span>
+                            <span className="font-mono font-semibold text-slate-700 dark:text-slate-300 text-[11px] truncate block">
+                              ₹{Number(exp.taxableAmount || exp.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </span>
+                          </div>
+                          <div className="min-w-0 rounded-lg bg-slate-50 dark:bg-slate-800/70 px-2 py-1">
+                            <span className="text-[9px] font-bold uppercase text-slate-400 block truncate">
+                              {gstRate > 0 ? (exp.isInterState ? `IGST ${gstRate}%` : `GST ${gstRate}%`) : 'GST'}
+                            </span>
+                            <span className="font-mono font-semibold text-indigo-600 dark:text-indigo-400 text-[11px] truncate block">
+                              {gstRate > 0 || totalTax > 0 ? `+₹${totalTax.toFixed(2)}` : '0%'}
+                            </span>
+                          </div>
+                          <div className="min-w-0 rounded-lg bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/50 px-2 py-1 text-right">
+                            <span className="text-[9px] font-bold uppercase text-indigo-600 dark:text-indigo-400 block truncate">Total</span>
+                            <span className="font-mono font-black text-slate-900 dark:text-white text-[11px] truncate block">
+                              ₹{totalExp.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Bottom Bar: Payment Status + Mode + Proof + Attachments */}
+                        <div className="pl-6 flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800/70">
+                          <div className="flex items-center flex-wrap gap-1.5 min-w-0">
+                            <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-bold border uppercase tracking-wider ${
+                              status === 'PAID'
+                                ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
+                                : status === 'PARTIALLY_PAID'
+                                ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800'
+                                : 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800'
+                            }`}>
+                              {status === 'PAID' ? 'PAID' : status === 'PARTIALLY_PAID' ? 'PARTIAL' : 'UNPAID'}
+                            </span>
+                            <span className="text-[10px] font-bold text-slate-700 dark:text-slate-300">
+                              {getPaymentModeShortLabel(exp.paymentMode)}
+                            </span>
+                            <span className={`text-[9.5px] font-mono ${status !== 'PAID' ? 'text-amber-600 dark:text-amber-400 font-semibold' : 'text-emerald-600/80 dark:text-emerald-400/80'}`}>
+                              {status !== 'PAID'
+                                ? `Paid ₹${paidVal.toLocaleString('en-IN', { maximumFractionDigits: 0 })} • Due ₹${dueVal.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
+                                : `₹${paidVal.toLocaleString('en-IN', { maximumFractionDigits: 2 })} settled`}
+                            </span>
+                            {exp.paymentRef && (
+                              <span className="text-[9px] font-mono text-slate-400 truncate max-w-[140px]">
+                                Ref: {exp.paymentRef}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {exp.paymentImage && (
+                              <button
+                                type="button"
+                                onClick={() => handlePreviewAttachment({ url: exp.paymentImage, name: `Payment Receipt - ${exp.expenseNumber || exp.title}` })}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 text-[10px] font-bold"
+                                title="View Payment Proof Image"
+                              >
+                                <Eye className="w-3 h-3" /> Proof
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setViewingAttachmentsExpense(exp)}
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors ${
+                                attachmentsCount > 0
+                                  ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100'
+                                  : 'bg-slate-50 dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-700 hover:text-indigo-600'
+                              }`}
+                            >
+                              <Paperclip className="w-2.5 h-2.5" />
+                              <span>{attachmentsCount}</span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Desktop Table View (>= 1024px) */}
+              <div className="hidden lg:block w-full overflow-x-auto">
+                <Table className="text-xs w-full">
                 <TableHeader className="bg-slate-50/90 dark:bg-slate-950/80 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
                   <TableRow className="border-b border-slate-100 dark:border-slate-800">
                     <TableHead className="w-8 px-1.5 py-2 text-center">
@@ -2903,12 +3143,13 @@ export default function ExpensesPage() {
                   })}
                 </TableBody>
               </Table>
-            </div>
+              </div>
+            </>
           )}
 
           {/* Pagination */}
           {totalPages > 1 && (
-            <div className="flex items-center justify-between px-3 py-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/20 text-xs">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-3 py-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/20 text-xs">
               <span className="text-[11px] text-slate-400">
                 Showing {(currentPage - 1) * itemsPerPage + 1} to {Math.min(currentPage * itemsPerPage, sortedExpenses.length)} of {sortedExpenses.length}
               </span>
@@ -3153,11 +3394,260 @@ export default function ExpensesPage() {
               </div>
             </div>
 
-            {/* Scrollable Content: Compact Overflow-Free Grid + Side-by-Side Section 4 & Section 5 */}
+            {/* Scrollable Content: Mobile/Tablet Row Cards + Desktop Zero-Overflow Spreadsheet Grid */}
             <div className="flex-1 overflow-y-auto p-2.5 sm:p-3.5 space-y-3 bg-slate-50/40 dark:bg-slate-950/30">
-              {/* Zero-Overflow Spreadsheet Grid Table */}
+              {/* Mobile & Tablet Per-Row Cards (< 1024px) */}
+              <div className="lg:hidden space-y-2">
+                {batchRows.map((row, idx) => {
+                  const isSupp = Boolean(row.isSupplierExpense);
+                  const isActive = idx === safeActiveRowIdx;
+                  const rowFin = rowSummaries[idx] || computeExpenseFinancials(row, idx);
+                  const rowChargeBadges = getExpenseChargesBadges(row);
+                  const payStatus = rowFin.paymentStatus;
+
+                  return (
+                    <div
+                      key={row.id}
+                      onMouseDown={() => setActiveBatchRowIdx(idx)}
+                      onFocusCapture={() => setActiveBatchRowIdx(idx)}
+                      className={`rounded-xl border p-2.5 space-y-2 text-xs transition-all bg-white dark:bg-slate-900 ${
+                        isActive
+                          ? 'border-indigo-500 ring-1 ring-indigo-500/30 shadow-xs'
+                          : 'border-slate-200 dark:border-slate-800'
+                      }`}
+                    >
+                      {/* Row Top Bar */}
+                      <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-100 dark:border-slate-800">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => setActiveBatchRowIdx(idx)}
+                            className={`h-6 px-2 rounded-md text-[11px] font-mono font-bold inline-flex items-center gap-1 ${
+                              isActive
+                                ? 'bg-indigo-600 text-white'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            Row #{idx + 1}
+                          </button>
+                          <span className="font-mono font-black text-xs text-slate-900 dark:text-white truncate">
+                            ₹{rowFin.grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setRowAttachmentModalIdx(idx)}
+                            className={`h-6.5 px-1.5 rounded text-[10px] font-bold inline-flex items-center gap-0.5 border ${
+                              row.attachments && row.attachments.length > 0
+                                ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800'
+                                : 'bg-slate-50 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700'
+                            }`}
+                            title="Upload Attachments"
+                          >
+                            <Paperclip className="w-3 h-3" />
+                            <span>{row.attachments?.length || 0}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDuplicateBatchRow(idx)}
+                            className="p-1 rounded border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-indigo-600"
+                            title="Duplicate Row"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveBatchRow(idx)}
+                            className="p-1 rounded border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-rose-600"
+                            title="Delete Row"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Date & Category */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div>
+                          <label className="text-[10px] font-bold text-slate-500 uppercase block mb-0.5">Date *</label>
+                          <input
+                            type="date"
+                            value={row.date}
+                            onChange={(e) => handleUpdateBatchRow(idx, 'date', e.target.value)}
+                            className="w-full h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-medium"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] font-bold text-slate-500 uppercase block mb-0.5">Category *</label>
+                          <select
+                            value={row.categoryId || row.category}
+                            onChange={(e) => handleUpdateBatchRow(idx, 'categorySelect', e.target.value)}
+                            className="w-full h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-semibold"
+                          >
+                            {activeMasterCategories.map(cat => (
+                              <option key={cat.id || cat.name} value={cat.id || cat.name}>
+                                {cat.name}{cat.expenseWithSupplier ? ' (Vendor)' : ''}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      {/* Vendor / Internal Toggle + Select + Invoice # */}
+                      <div className="space-y-1.5">
+                        <label className="text-[10px] font-bold text-slate-500 uppercase block">Vendor &amp; Invoice #</label>
+                        <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5">
+                          <label className={`inline-flex items-center gap-1 cursor-pointer select-none px-2 h-8 rounded-lg border shrink-0 transition-colors ${
+                            isSupp
+                              ? 'border-indigo-300 bg-indigo-50 dark:border-indigo-700 dark:bg-indigo-950/60'
+                              : 'border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/80'
+                          }`}>
+                            <input
+                              type="checkbox"
+                              checked={isSupp}
+                              onChange={(e) => handleUpdateBatchRow(idx, 'isSupplierExpense', e.target.checked)}
+                              className="w-3.5 h-3.5 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                            />
+                            <span className={`text-[10px] font-extrabold uppercase ${isSupp ? 'text-indigo-700 dark:text-indigo-300' : 'text-slate-500'}`}>
+                              {isSupp ? 'Vendor' : 'Internal'}
+                            </span>
+                          </label>
+                          {isSupp ? (
+                            <>
+                              <div className="flex-1 min-w-[150px]">
+                                <SupplierSelect
+                                  suppliers={suppliers}
+                                  value={row.selectedSupplier}
+                                  onChange={(s) => handleUpdateBatchRow(idx, 'supplierSelect', s)}
+                                  onAddNew={() => {
+                                    setTargetRowIdxForNewSupplier(idx);
+                                    setShowAddSupplierModal(true);
+                                  }}
+                                  placeholder="Select vendor..."
+                                  isInterStateForSupplier={isInterStateForSupplier}
+                                  compact={true}
+                                />
+                              </div>
+                              <input
+                                type="text"
+                                placeholder="Inv #"
+                                value={row.invoiceNo}
+                                onChange={(e) => handleUpdateBatchRow(idx, 'invoiceNo', e.target.value)}
+                                className="w-24 sm:w-28 h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
+                              />
+                            </>
+                          ) : (
+                            <input
+                              type="text"
+                              placeholder="Ref #"
+                              value={row.invoiceNo}
+                              onChange={(e) => handleUpdateBatchRow(idx, 'invoiceNo', e.target.value)}
+                              className="flex-1 min-w-[120px] h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
+                            />
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Title & Taxable + GST */}
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                        <div className="sm:col-span-6">
+                          <label className="text-[10px] font-bold text-slate-500 uppercase block mb-0.5">Title / Purpose *</label>
+                          <input
+                            type="text"
+                            placeholder="PURPOSE (A-Z)..."
+                            value={row.title}
+                            onChange={(e) => handleUpdateBatchRow(idx, 'title', e.target.value.toUpperCase())}
+                            className="w-full h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-medium uppercase font-mono"
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 sm:col-span-6">
+                          <div>
+                            <label className="text-[10px] font-bold text-slate-500 uppercase block mb-0.5">Taxable (₹) *</label>
+                            <input
+                              type="number"
+                              step="0.01"
+                              placeholder="0.00"
+                              value={row.taxableAmount}
+                              onChange={(e) => handleUpdateBatchRow(idx, 'taxableAmount', e.target.value)}
+                              className="w-full h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono font-bold text-right"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[10px] font-bold text-slate-500 uppercase block mb-0.5">GST %</label>
+                            {isSupp ? (
+                              <select
+                                value={row.gstPercentage}
+                                onChange={(e) => handleUpdateBatchRow(idx, 'gstPercentage', Number(e.target.value))}
+                                className="w-full h-8 px-2 text-xs rounded-lg border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-950 text-indigo-700 dark:text-indigo-300 font-bold text-center"
+                              >
+                                <option value={0}>0%</option>
+                                <option value={5}>5%</option>
+                                <option value={12}>12%</option>
+                                <option value={18}>18%</option>
+                                <option value={28}>28%</option>
+                              </select>
+                            ) : (
+                              <div className="h-8 px-2 rounded-lg border border-dashed border-slate-200 dark:border-slate-800 flex items-center justify-center text-xs text-slate-400 font-mono">
+                                0%
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Quick Triggers: Charges & Payment */}
+                      <div className="grid grid-cols-2 gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleFocusRowSection(idx, 'charges');
+                          }}
+                          className={`h-8 px-2 rounded-lg border text-[10.5px] font-bold flex items-center justify-center gap-1 truncate ${
+                            isActive
+                              ? 'border-indigo-400 bg-indigo-50/40 dark:bg-indigo-950/30'
+                              : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800'
+                          }`}
+                        >
+                          <Calculator className="w-3 h-3 text-indigo-500 shrink-0" />
+                          <span className="truncate">
+                            {rowChargeBadges.length > 0 ? rowChargeBadges.map(b => b.label).join('+') : 'Edit Charges'}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleFocusRowSection(idx, 'payment');
+                          }}
+                          className={`h-8 px-2 rounded-lg border text-[10.5px] font-bold flex items-center justify-center gap-1 truncate ${
+                            isActive
+                              ? 'border-indigo-400 bg-indigo-50/40 dark:bg-indigo-950/30'
+                              : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800'
+                          }`}
+                        >
+                          <span className={`px-1 py-0.2 rounded text-[8.5px] font-extrabold uppercase shrink-0 ${
+                            payStatus === 'PAID'
+                              ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400'
+                              : payStatus === 'PARTIALLY_PAID'
+                              ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-400'
+                              : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400'
+                          }`}>
+                            {payStatus === 'PAID' ? 'PAID' : payStatus === 'PARTIALLY_PAID' ? 'PART' : 'DUE'}
+                          </span>
+                          <span className="truncate">{getPaymentModeShortLabel(rowFin.paymentMode)}</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Zero-Overflow Spreadsheet Grid Table (Desktop >= 1024px) */}
               <div
-                className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-y-auto overflow-x-auto lg:overflow-x-hidden shadow-xs bg-white dark:bg-slate-900"
+                className="hidden lg:block border border-slate-200 dark:border-slate-800 rounded-xl overflow-y-auto overflow-x-auto lg:overflow-x-hidden shadow-xs bg-white dark:bg-slate-900"
                 style={{
                   maxHeight: isMultiModalFullScreen ? 'calc(100vh - 510px)' : '310px',
                   minHeight: '190px'
@@ -3594,7 +4084,7 @@ export default function ExpensesPage() {
             </div>
 
             {/* Compact Modal Footer */}
-            <div className="px-4 py-2 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md flex flex-col sm:flex-row items-center justify-between gap-2 shadow-sm shrink-0">
+            <div className="px-3 sm:px-4 py-2 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 shadow-sm shrink-0">
               <div className="flex items-center gap-2 text-xs text-slate-500 flex-wrap">
                 <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 font-bold font-mono text-[11px]">
                   {batchSummary.validCount} Valid Row{batchSummary.validCount !== 1 ? 's' : ''}
@@ -3608,12 +4098,12 @@ export default function ExpensesPage() {
                 <span className="hidden lg:inline text-[11px]">• Per-expense Charges &amp; Payment Modes saved independently</span>
               </div>
 
-              <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+              <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto justify-end">
                 <Button
                   type="button"
                   variant="outline"
                   onClick={handleCloseMultiModal}
-                  className="rounded-xl border-slate-300 dark:border-slate-700 text-xs font-bold h-8.5 px-4 hover:bg-slate-100"
+                  className="rounded-xl border-slate-300 dark:border-slate-700 text-xs font-bold h-8.5 px-4 hover:bg-slate-100 w-full sm:w-auto"
                 >
                   Cancel
                 </Button>
@@ -3621,7 +4111,7 @@ export default function ExpensesPage() {
                   type="button"
                   onClick={handleSaveBatchExpenses}
                   disabled={bulkCreateMutation.isPending || updateMutation.isPending || batchSummary.validCount === 0}
-                  className="rounded-xl text-xs font-black h-8.5 px-5 bg-gradient-to-r from-indigo-600 via-indigo-700 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white shadow-md hover:shadow-indigo-500/25 transition-all flex items-center gap-1.5"
+                  className="rounded-xl text-xs font-black h-8.5 px-4 sm:px-5 bg-gradient-to-r from-indigo-600 via-indigo-700 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white shadow-md hover:shadow-indigo-500/25 transition-all flex items-center justify-center gap-1.5 w-full sm:w-auto"
                 >
                   {bulkCreateMutation.isPending || updateMutation.isPending ? (
                     <>
@@ -3709,7 +4199,7 @@ export default function ExpensesPage() {
                     key={file.id || fIdx}
                     className="flex items-center justify-between p-2 rounded-lg bg-slate-50 dark:bg-slate-800/80 border border-slate-100 dark:border-slate-700 text-xs"
                   >
-                    <div className="flex items-center gap-2 truncate mr-2">
+                    <div className="flex items-center gap-2 min-w-0 flex-1 mr-2">
                       {file.type?.includes('pdf') ? (
                         <FileText className="w-4 h-4 text-rose-500 shrink-0" />
                       ) : (
@@ -4131,7 +4621,7 @@ export default function ExpensesPage() {
                       key={file.id || idx}
                       className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-3 shadow-2xs"
                     >
-                      <div className="flex items-center gap-3 truncate">
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
                         <FileText className="w-5 h-5 text-indigo-500 shrink-0" />
                         <span className="font-bold text-xs text-slate-900 dark:text-white truncate">
                           {file.name || file.originalName || 'Document'}
@@ -4184,7 +4674,7 @@ export default function ExpensesPage() {
         <div className={`fixed inset-0 z-50 flex ${isViewFullScreen ? 'p-0' : 'items-center justify-center p-2 sm:p-4'} bg-black/60 backdrop-blur-xs animate-in fade-in duration-150`}>
           <div className={`bg-white dark:bg-slate-900 ${isViewFullScreen ? 'w-screen h-screen rounded-none' : 'rounded-2xl max-w-4xl w-full max-h-[92vh]'} border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden transition-all duration-200`}>
             {/* Header */}
-            <div className="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 bg-gradient-to-r from-slate-50 via-white to-slate-50 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 shrink-0">
+            <div className="px-3 sm:px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 bg-gradient-to-r from-slate-50 via-white to-slate-50 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-900 shrink-0">
                   <FileText className="w-4 h-4 stroke-[2.5]" />
@@ -4525,14 +5015,14 @@ export default function ExpensesPage() {
                       )}
 
                       {/* Grand Total */}
-                      <div className="pt-2.5 mt-2 border-t border-slate-200 dark:border-slate-800 flex justify-between items-center bg-indigo-50/50 dark:bg-indigo-950/30 p-2.5 rounded-xl">
+                      <div className="pt-2.5 mt-2 border-t border-slate-200 dark:border-slate-800 flex flex-wrap justify-between items-center gap-2 bg-indigo-50/50 dark:bg-indigo-950/30 p-2.5 rounded-xl">
                         <div>
                           <span className="font-black text-slate-900 dark:text-white uppercase text-xs block">
                             Net Grand Total
                           </span>
                           <span className="text-[10px] text-slate-400">Inclusive of all taxes &amp; charges</span>
                         </div>
-                        <span className="text-xl font-black font-mono text-indigo-600 dark:text-indigo-400">
+                        <span className="text-lg sm:text-xl font-black font-mono text-indigo-600 dark:text-indigo-400">
                           ₹{Number(viewingExpense.totalAmount || viewingExpense.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </span>
                       </div>
@@ -4559,39 +5049,39 @@ export default function ExpensesPage() {
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 text-xs">
-                      <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                      <div className="min-w-0 p-2 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800">
                         <span className="text-[10px] text-slate-400 block uppercase font-bold">Payment Mode</span>
-                        <span className="font-bold text-slate-800 dark:text-slate-200 mt-0.5 block">
+                        <span className="font-bold text-slate-800 dark:text-slate-200 mt-0.5 block truncate">
                           {getPaymentModeShortLabel(viewingExpense.paymentMode || 'CASH')}
                         </span>
                       </div>
-                      <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800">
+                      <div className="min-w-0 p-2 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800">
                         <span className="text-[10px] text-slate-400 block uppercase font-bold">Paid Amount</span>
-                        <span className="font-black font-mono text-emerald-600 dark:text-emerald-400 mt-0.5 block">
+                        <span className="font-black font-mono text-emerald-600 dark:text-emerald-400 mt-0.5 block truncate">
                           ₹{Number(viewingExpense.paidAmount ?? (viewingExpense.paymentStatus === 'UNPAID' ? 0 : (viewingExpense.totalAmount || viewingExpense.amount || 0))).toFixed(2)}
                         </span>
                       </div>
-                      <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800">
+                      <div className="min-w-0 p-2 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800">
                         <span className="text-[10px] text-slate-400 block uppercase font-bold">Balance Due</span>
-                        <span className="font-black font-mono text-amber-600 dark:text-amber-400 mt-0.5 block">
+                        <span className="font-black font-mono text-amber-600 dark:text-amber-400 mt-0.5 block truncate">
                           ₹{Math.max(0, Number(viewingExpense.totalAmount || viewingExpense.amount || 0) - Number(viewingExpense.paidAmount ?? (viewingExpense.paymentStatus === 'UNPAID' ? 0 : (viewingExpense.totalAmount || viewingExpense.amount || 0)))).toFixed(2)}
                         </span>
                       </div>
 
                       {viewingExpense.paymentRef && (
-                        <div className="col-span-3 p-2 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800">
+                        <div className="sm:col-span-3 p-2 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800">
                           <span className="text-[10px] text-slate-400 block uppercase font-bold">Reference / Cheque / UTR #</span>
-                          <span className="font-mono text-xs font-semibold text-slate-800 dark:text-slate-200 mt-0.5 block">
+                          <span className="font-mono text-xs font-semibold text-slate-800 dark:text-slate-200 mt-0.5 block break-all">
                             {viewingExpense.paymentRef}
                           </span>
                         </div>
                       )}
 
                       {viewingExpense.paymentNotes && (
-                        <div className="col-span-3 p-2 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800">
+                        <div className="sm:col-span-3 p-2 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800">
                           <span className="text-[10px] text-slate-400 block uppercase font-bold">Payment Notes</span>
-                          <span className="text-xs text-slate-700 dark:text-slate-300 mt-0.5 block">
+                          <span className="text-xs text-slate-700 dark:text-slate-300 mt-0.5 block break-words">
                             {viewingExpense.paymentNotes}
                           </span>
                         </div>
@@ -4603,7 +5093,7 @@ export default function ExpensesPage() {
             </div>
 
             {/* Modal Footer */}
-            <div className="px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-2 shrink-0">
+            <div className="px-3 sm:px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 shrink-0">
               <Button
                 type="button"
                 onClick={() => {

@@ -1189,13 +1189,13 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
         </div>
       )}
 
-      {/* 2. TOP BAR (Fully Responsive for Mobile, Tablet, and Desktop) */}
-      <header className="min-h-[56px] py-2 px-2.5 sm:px-4 md:px-6 bg-white dark:bg-[#171d24] border-b border-slate-200 dark:border-slate-800 flex flex-col xl:flex-row xl:flex-nowrap items-stretch xl:items-center justify-between gap-2.5 sm:gap-3 z-10 shrink-0">
+      {/* 2. TOP BAR (Fully Responsive for Mobile, Tablet, and Desktop - Desktop xl: Unchanged) */}
+      <header className="min-h-[52px] xl:min-h-[56px] py-2 px-2.5 sm:px-4 md:px-6 bg-white dark:bg-[#171d24] border-b border-slate-200 dark:border-slate-800 flex flex-col xl:flex-row xl:flex-nowrap items-stretch xl:items-center justify-between gap-2 sm:gap-3 z-10 shrink-0 min-w-0">
         
         {/* Brand & Period Nav (Row 1 on Mobile/Tablet, Left section on Desktop) */}
-        <div className="flex items-center justify-between gap-2 sm:gap-3 min-w-0 w-full xl:w-auto">
+        <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 sm:gap-3 min-w-0 w-full xl:w-auto">
           
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 sm:flex-initial">
             {/* Desktop Filter Rail Toggle (>= 1280px) */}
             <button
               onClick={() => setRailOpen(r => !r)}
@@ -1211,13 +1211,13 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
               className="flex xl:hidden p-1.5 rounded-lg border border-slate-200 dark:border-slate-700/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition cursor-pointer shrink-0 relative"
               title="Open calendar filters & legend"
             >
-              <SlidersHorizontal className="w-4 h-4" />
+              <SlidersHorizontal className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               <span className="w-2 h-2 rounded-full bg-indigo-600 absolute -top-0.5 -right-0.5"></span>
             </button>
 
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               <div className="p-1.5 sm:p-2 rounded-lg bg-indigo-600 text-white shadow-xs shrink-0">
-                <CalendarIcon className="w-4 h-4" />
+                <CalendarIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </div>
               <div className="min-w-0">
                 <h1 className="font-bold text-xs sm:text-sm md:text-base tracking-tight font-display flex items-center gap-1.5 sm:gap-2 leading-tight">
@@ -1239,7 +1239,7 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
           </div>
 
           {/* Month Steppers & Label */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto sm:ml-0">
             <div className="flex items-center bg-slate-100 dark:bg-[#1f2732] p-0.5 sm:p-1 rounded-lg border border-slate-200 dark:border-slate-700/60 shrink-0">
               <button
                 onClick={() => {
@@ -1256,7 +1256,7 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
                   setCurrentDate(now);
                   setSelectedMobileDate(formatISODate(now));
                 }}
-                className="px-1.5 sm:px-2.5 h-6 sm:h-7 text-[11px] sm:text-xs font-semibold rounded text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 transition cursor-pointer"
+                className="px-1.5 sm:px-2.5 h-6 sm:h-7 text-[10.5px] sm:text-xs font-semibold rounded text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 transition cursor-pointer"
               >
                 Today
               </button>
@@ -1271,15 +1271,15 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
               </button>
             </div>
 
-            <div className="text-xs sm:text-sm md:text-base font-bold tracking-tight shrink-0 whitespace-nowrap min-w-[70px] sm:min-w-[120px] text-right sm:text-left">
+            <div className="text-[11.5px] sm:text-sm md:text-base font-bold tracking-tight shrink-0 whitespace-nowrap min-w-0 sm:min-w-[120px] text-right sm:text-left">
               <span className="sm:hidden">{currentDate.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}</span>
               <span className="hidden sm:inline">{currentDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</span>
             </div>
           </div>
         </div>
 
-        {/* View Switcher, Search, Scenario Mode & Export Actions (Row 2 on Mobile/Tablet, Right section on Desktop) */}
-        <div className="flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 w-full xl:w-auto xl:ml-auto overflow-x-auto pb-0.5 sm:pb-0">
+        {/* View Switcher, Search, Scenario Mode & Export Actions (Zero Horizontal Scroll on Mobile/Tablet; Desktop xl: Unchanged) */}
+        <div className="flex flex-wrap xl:flex-nowrap items-center justify-between xl:justify-end gap-1.5 sm:gap-2 shrink-0 w-full xl:w-auto xl:ml-auto min-w-0">
           
           {/* Scenario Sandbox Mode Toggle */}
           <button
@@ -1293,23 +1293,23 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
                 discardScenario();
               }
             }}
-            className={`flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer shrink-0 ${
+            className={`flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 py-1 sm:py-1.5 rounded-lg border text-[11px] sm:text-xs font-semibold transition cursor-pointer shrink-0 ${
               isScenarioMode
                 ? 'bg-purple-100 dark:bg-purple-950/60 border-purple-400 text-purple-800 dark:text-purple-300 shadow-xs'
                 : 'bg-slate-100 dark:bg-[#1f2732] border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
             }`}
             title="Toggle What-If Scenario Sandbox"
           >
-            <Sparkles className="w-3.5 h-3.5 text-purple-500 shrink-0" />
+            <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-purple-500 shrink-0" />
             <span className="hidden md:inline">{isScenarioMode ? 'Exit Scenario' : 'What-If Mode'}</span>
             <span className="md:hidden">{isScenarioMode ? 'Exit' : 'What-If'}</span>
           </button>
 
           {/* Primary View Switcher: Month | Agenda */}
-          <div className="flex bg-slate-100 dark:bg-[#1f2732] p-0.5 sm:p-1 rounded-lg border border-slate-200 dark:border-slate-700/60 text-xs font-semibold shrink-0">
+          <div className="flex bg-slate-100 dark:bg-[#1f2732] p-0.5 sm:p-1 rounded-lg border border-slate-200 dark:border-slate-700/60 text-[11px] sm:text-xs font-semibold shrink-0">
             <button
               onClick={() => setActiveView('month')}
-              className={`px-2 sm:px-3 py-1 rounded transition cursor-pointer text-xs ${
+              className={`px-1.5 sm:px-3 py-0.5 sm:py-1 rounded transition cursor-pointer ${
                 activeView === 'month'
                   ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
                   : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
@@ -1319,7 +1319,7 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
             </button>
             <button
               onClick={() => setActiveView('list')}
-              className={`px-2 sm:px-3 py-1 rounded transition cursor-pointer text-xs ${
+              className={`px-1.5 sm:px-3 py-0.5 sm:py-1 rounded transition cursor-pointer ${
                 activeView === 'list'
                   ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
                   : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
@@ -1331,10 +1331,10 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
 
           {/* Mobile-Only Sub-Mode Switcher: Fit Screen Compact vs Traditional Grid */}
           {activeView === 'month' && (
-            <div className="flex md:hidden bg-slate-100 dark:bg-[#1f2732] p-0.5 rounded-lg border border-slate-200 dark:border-slate-700/60 text-[11px] font-semibold shrink-0">
+            <div className="flex md:hidden bg-slate-100 dark:bg-[#1f2732] p-0.5 rounded-lg border border-slate-200 dark:border-slate-700/60 text-[10.5px] font-semibold shrink-0">
               <button
                 onClick={() => setMobileMonthMode('compact')}
-                className={`px-2 py-1 rounded transition cursor-pointer ${
+                className={`px-1.5 py-0.5 rounded transition cursor-pointer ${
                   mobileMonthMode === 'compact'
                     ? 'bg-indigo-600 text-white shadow-xs'
                     : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
@@ -1345,7 +1345,7 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
               </button>
               <button
                 onClick={() => setMobileMonthMode('grid')}
-                className={`px-2 py-1 rounded transition cursor-pointer ${
+                className={`px-1.5 py-0.5 rounded transition cursor-pointer ${
                   mobileMonthMode === 'grid'
                     ? 'bg-indigo-600 text-white shadow-xs'
                     : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
@@ -1357,60 +1357,62 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
             </div>
           )}
 
-          {/* Live Search */}
-          <div className="relative flex-1 sm:flex-none min-w-[70px] sm:w-36 md:w-40 xl:w-48 shrink-0">
-            <Search className="w-3.5 h-3.5 absolute left-2 sm:left-2.5 top-2 sm:top-2.5 text-slate-400" />
+          {/* Live Search (Full clean row below compact buttons on < 640px mobile, inline on sm: / md: / xl:) */}
+          <div className="relative order-last sm:order-none w-full sm:w-36 md:w-40 xl:w-48 min-w-0 shrink-0">
+            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
-              placeholder="Search..."
+              placeholder="Search events..."
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              className="w-full pl-7 sm:pl-8 pr-6 sm:pr-7 py-1 sm:py-1.5 text-xs bg-slate-100 dark:bg-[#1f2732] border border-slate-200 dark:border-slate-700/60 rounded-lg outline-none focus:border-indigo-500 transition"
+              className="w-full pl-8 pr-7 py-1 sm:py-1.5 text-xs bg-slate-100 dark:bg-[#1f2732] border border-slate-200 dark:border-slate-700/60 rounded-lg outline-none focus:border-indigo-500 transition"
             />
             {searchQuery && (
-              <button onClick={() => setSearchQuery('')} className="absolute right-1.5 sm:right-2 top-1.5 sm:top-2 text-slate-400 hover:text-slate-600">
+              <button onClick={() => setSearchQuery('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer">
                 <X className="w-3 h-3" />
               </button>
             )}
           </div>
 
-          {/* Export iCal .ics */}
-          <button
-            onClick={exportICalendar}
-            className="p-1.5 sm:p-2 rounded-lg border border-slate-200 dark:border-slate-700/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white transition cursor-pointer shrink-0"
-            title="Export iCalendar (.ics)"
-          >
-            <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-          </button>
+          <div className="flex items-center gap-1 sm:gap-1.5 ml-auto sm:ml-0 shrink-0">
+            {/* Export iCal .ics */}
+            <button
+              onClick={exportICalendar}
+              className="p-1.5 sm:p-2 rounded-lg border border-slate-200 dark:border-slate-700/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white transition cursor-pointer shrink-0"
+              title="Export iCalendar (.ics)"
+            >
+              <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            </button>
 
-          {/* Live Refresh Button */}
-          <button
-            onClick={() => fetchLiveCalendarData()}
-            disabled={loading}
-            className="p-1.5 sm:p-2 rounded-lg border border-slate-200 dark:border-slate-700/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 transition cursor-pointer shrink-0"
-            title="Refresh Live Data"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${loading ? 'animate-spin text-indigo-600' : ''}`} />
-          </button>
+            {/* Live Refresh Button */}
+            <button
+              onClick={() => fetchLiveCalendarData()}
+              disabled={loading}
+              className="p-1.5 sm:p-2 rounded-lg border border-slate-200 dark:border-slate-700/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 transition cursor-pointer shrink-0"
+              title="Refresh Live Data"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${loading ? 'animate-spin text-indigo-600' : ''}`} />
+            </button>
 
-          {/* Fullscreen Toggle (Hidden on small mobile) */}
-          <button
-            onClick={toggleNativeFullScreen}
-            className="hidden sm:flex p-1.5 sm:p-2 rounded-lg border border-slate-200 dark:border-slate-700/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white transition cursor-pointer shrink-0"
-            title={isNativeFullScreen ? 'Exit Full Screen' : 'Enter Full Screen'}
-          >
-            {isNativeFullScreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-          </button>
+            {/* Fullscreen Toggle (Hidden on small mobile) */}
+            <button
+              onClick={toggleNativeFullScreen}
+              className="hidden sm:flex p-1.5 sm:p-2 rounded-lg border border-slate-200 dark:border-slate-700/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white transition cursor-pointer shrink-0"
+              title={isNativeFullScreen ? 'Exit Full Screen' : 'Enter Full Screen'}
+            >
+              {isNativeFullScreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            </button>
 
-          {/* New Event Button */}
-          <Button
-            onClick={() => openDrawer(null)}
-            className="h-7 sm:h-8 md:h-9 px-2.5 sm:px-3 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:opacity-90 flex items-center gap-1 sm:gap-1.5 text-xs font-semibold shadow-xs cursor-pointer shrink-0"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">New Event</span>
-            <span className="sm:hidden">New</span>
-          </Button>
+            {/* New Event Button */}
+            <Button
+              onClick={() => openDrawer(null)}
+              className="h-7 sm:h-8 md:h-9 px-2 sm:px-3 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:opacity-90 flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs font-semibold shadow-xs cursor-pointer shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">New Event</span>
+              <span className="sm:hidden">New</span>
+            </Button>
+          </div>
         </div>
       </header>
 
@@ -1464,10 +1466,10 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
               {/* MOBILE COMPACT VIEW (< 768px and mobileMonthMode === 'compact') */}
               {/* Fits 100% of mobile screen width with zero horizontal scroll  */}
               {/* ============================================================== */}
-              <div className={`${mobileMonthMode === 'compact' ? 'flex' : 'hidden'} md:hidden flex-1 flex-col overflow-hidden min-w-0 select-none`}>
+              <div className={`${mobileMonthMode === 'compact' ? 'flex' : 'hidden'} md:hidden flex-1 flex-col overflow-y-auto min-w-0 select-none`}>
                 
                 {/* 1. Compact 7-Day Header */}
-                <div className="grid grid-cols-7 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#171d24] text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 py-1.5 shrink-0 text-center">
+                <div className="grid grid-cols-7 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#171d24] text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 py-1 shrink-0 text-center">
                   {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => (
                     <div key={i} className="text-center">{d}</div>
                   ))}
@@ -1477,7 +1479,6 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
                 <div className="grid grid-cols-7 grid-rows-6 divide-x divide-y divide-slate-200/60 dark:divide-slate-800/60 bg-white dark:bg-[#12171e] shrink-0 border-b border-slate-200 dark:border-slate-800">
                   {monthGridData.map((cell, idx) => {
                     const isSelected = selectedMobileDate === cell.dateStr;
-                    const totalItems = cell.events.length + cell.holidays.length;
                     const load = cell.workload;
                     const isOverload = load && load.totalMinutes > 480;
 
@@ -1486,7 +1487,7 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
                         key={`mob-cell-${cell.dateStr}-${idx}`}
                         type="button"
                         onClick={() => setSelectedMobileDate(cell.dateStr)}
-                        className={`h-11 sm:h-12 p-0.5 flex flex-col items-center justify-start transition-colors relative cursor-pointer ${
+                        className={`h-9 sm:h-11 p-0.5 flex flex-col items-center justify-start transition-colors relative cursor-pointer min-w-0 overflow-hidden ${
                           isSelected
                             ? 'bg-indigo-50/70 dark:bg-indigo-950/40 ring-2 ring-indigo-500 ring-inset z-10'
                             : cell.isCurrentMonth
@@ -1496,7 +1497,7 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
                       >
                         {/* Day Number */}
                         <span
-                          className={`w-5 h-5 flex items-center justify-center rounded-full text-[11px] font-semibold shrink-0 ${
+                          className={`w-4.5 h-4.5 sm:w-5 sm:h-5 flex items-center justify-center rounded-full text-[10.5px] sm:text-[11px] font-semibold shrink-0 ${
                             cell.isToday
                               ? 'bg-indigo-600 text-white font-bold shadow-xs'
                               : isSelected
@@ -1513,7 +1514,7 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
                         <div className="flex items-center justify-center gap-0.5 mt-0.5 max-w-full overflow-hidden px-0.5">
                           {/* Gazette Holiday icon/dot */}
                           {cell.holidays.length > 0 && (
-                            <span className="text-[9px] leading-none shrink-0" title="Holiday">
+                            <span className="text-[8px] leading-none shrink-0" title="Holiday">
                               🏛️
                             </span>
                           )}
@@ -1524,7 +1525,7 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
                             return (
                               <span
                                 key={`dot-${ev.id}-${evIdx}`}
-                                className="w-1.5 h-1.5 rounded-full shrink-0"
+                                className="w-1 h-1 sm:w-1.5 sm:h-1.5 rounded-full shrink-0"
                                 style={{ backgroundColor: modColor }}
                               />
                             );
@@ -1532,12 +1533,12 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
 
                           {/* Bottleneck Warning */}
                           {showBottlenecks && isOverload && (
-                            <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0 animate-pulse" title="Shift Overload" />
+                            <span className="w-1 h-1 sm:w-1.5 sm:h-1.5 rounded-full bg-rose-500 shrink-0 animate-pulse" title="Shift Overload" />
                           )}
 
                           {/* Overflow Count */}
                           {cell.events.length > 3 && (
-                            <span className="text-[8px] font-mono font-bold text-slate-400 leading-none">
+                            <span className="text-[7.5px] font-mono font-bold text-slate-400 leading-none">
                               +{cell.events.length - 3}
                             </span>
                           )}
@@ -1548,10 +1549,10 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
                 </div>
 
                 {/* 3. Selected Day Schedule Viewer & Action Panel (Mobile Only) */}
-                <div className="flex-1 flex flex-col overflow-hidden bg-slate-50/70 dark:bg-[#12171e]/70">
+                <div className="flex-1 min-h-[190px] flex flex-col overflow-hidden bg-slate-50/70 dark:bg-[#12171e]/70">
                   
                   {/* Selected Day Header Bar */}
-                  <div className="px-3 py-2 bg-white dark:bg-[#171d24] border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0 shadow-2xs">
+                  <div className="px-3 py-2 bg-white dark:bg-[#171d24] border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-1.5 shrink-0 shadow-2xs">
                     <div className="flex items-center gap-2 min-w-0">
                       <div className="p-1 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 shrink-0">
                         <CalendarDays className="w-3.5 h-3.5" />
@@ -1763,7 +1764,7 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
                               openDrawer(null, cell.dateStr);
                             }
                           }}
-                          className={`min-h-[95px] sm:min-h-[105px] p-1 sm:p-1.5 flex flex-col gap-1 transition-colors relative group cursor-pointer ${
+                          className={`min-h-[82px] md:min-h-[92px] xl:min-h-[105px] p-1 xl:p-1.5 flex flex-col gap-1 transition-colors relative group cursor-pointer min-w-0 overflow-hidden ${
                             cell.isCurrentMonth
                               ? 'bg-white dark:bg-[#12171e]'
                               : 'bg-slate-50/70 dark:bg-[#0d1015]/60 text-slate-400 dark:text-slate-600'
@@ -1799,7 +1800,7 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
                                       load: load
                                     });
                                   }}
-                                  className="text-[9px] font-mono font-bold px-1.5 py-0.2 sm:py-0.5 rounded-full bg-slate-100 hover:bg-indigo-100 dark:bg-slate-800 dark:hover:bg-indigo-950/80 text-slate-700 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 border border-slate-200 dark:border-slate-700 transition cursor-pointer shrink-0"
+                                  className="text-[8.5px] xl:text-[9px] font-mono font-bold px-1 xl:px-1.5 py-0.2 sm:py-0.5 rounded-full bg-slate-100 hover:bg-indigo-100 dark:bg-slate-800 dark:hover:bg-indigo-950/80 text-slate-700 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 border border-slate-200 dark:border-slate-700 transition cursor-pointer shrink-0"
                                   title={`Click to open popup with all ${cell.events.length + cell.holidays.length} scheduled items on ${cell.dateStr}`}
                                 >
                                   <span className="xl:hidden">{cell.events.length + cell.holidays.length}</span>
@@ -1870,7 +1871,7 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
                                           e.stopPropagation();
                                           setSelectedHoliday(h);
                                         }}
-                                        className={`text-[10px] sm:text-[10.5px] py-0.5 sm:py-1 px-1 sm:px-1.5 rounded-md font-semibold border flex items-center gap-1 sm:gap-1.5 shadow-2xs select-none transition cursor-pointer hover:opacity-85 shrink-0 ${
+                                        className={`text-[9.5px] xl:text-[10.5px] py-0.5 xl:py-1 px-1 xl:px-1.5 rounded-md font-semibold border flex items-center gap-1 xl:gap-1.5 shadow-2xs select-none transition cursor-pointer hover:opacity-85 shrink-0 min-w-0 ${
                                           isGazetted
                                             ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700/60'
                                             : 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-700/60'
@@ -1906,7 +1907,7 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
                                           e.stopPropagation();
                                           openDrawer(ev.id);
                                         }}
-                                        className={`text-[10px] sm:text-[10.5px] py-0.5 sm:py-1 px-1 sm:px-1.5 rounded-md font-medium border shadow-2xs flex items-center gap-1 sm:gap-1.5 cursor-pointer active:cursor-grabbing hover:-translate-y-0.5 transition shrink-0 ${
+                                        className={`text-[9.5px] xl:text-[10.5px] py-0.5 xl:py-1 px-1 xl:px-1.5 rounded-md font-medium border shadow-2xs flex items-center gap-1 xl:gap-1.5 cursor-pointer active:cursor-grabbing hover:-translate-y-0.5 transition shrink-0 min-w-0 ${
                                           isStaged ? 'ring-2 ring-purple-500 border-purple-400' : 'border-transparent'
                                         }`}
                                         style={{
@@ -2095,17 +2096,17 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
           <div className="relative w-full sm:max-w-md bg-white dark:bg-[#171d24] border-l border-slate-200 dark:border-slate-800 h-full flex flex-col shadow-2xl z-10 animate-in slide-in-from-right duration-200">
             
             {/* Drawer Header */}
-            <div className="px-4 sm:px-5 py-3 sm:py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-[#1f2732]/40 shrink-0">
-              <div className="flex items-center gap-2.5">
+            <div className="px-4 sm:px-5 py-3 sm:py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/50 dark:bg-[#1f2732]/40 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
                 <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: ERP_MODULES[formData.module]?.color }}></span>
-                <div>
-                  <h2 className="font-bold text-sm tracking-tight">
+                <div className="min-w-0">
+                  <h2 className="font-bold text-sm tracking-tight truncate">
                     {editingEventId ? (formData.isSystemMilestone ? 'ERP Milestone Details' : 'Edit Event Details') : 'New Event'}
                   </h2>
-                  <p className="text-[10px] text-slate-400 font-medium">Review and configure operational parameters</p>
+                  <p className="text-[10px] text-slate-400 font-medium truncate">Review and configure operational parameters</p>
                 </div>
               </div>
-              <button onClick={closeDrawer} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400 cursor-pointer">
+              <button onClick={closeDrawer} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400 cursor-pointer shrink-0">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -2426,19 +2427,19 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
             </form>
 
             {/* Drawer Footer Actions */}
-            <div className="p-3 sm:p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-[#1f2732]/40 flex items-center justify-between gap-2 sm:gap-3 shrink-0">
+            <div className="p-3 sm:p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-[#1f2732]/40 flex flex-wrap items-center justify-between gap-2 sm:gap-3 shrink-0">
               {editingEventId ? (
                 <button
                   type="button"
                   onClick={handleDelete}
-                  className="px-3 py-2 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer"
+                  className="px-3 py-2 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer shrink-0"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>{formData.isSystemMilestone ? 'Hide' : 'Delete'}</span>
                 </button>
               ) : <div></div>}
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 ml-auto">
                 <button
                   type="button"
                   onClick={closeDrawer}
@@ -2524,40 +2525,40 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
 
       {/* 6. OFFICIAL GAZETTE HOLIDAY DETAIL MODAL */}
       {selectedHoliday && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
           <div className="fixed inset-0 bg-black/50 backdrop-blur-xs transition-opacity" onClick={() => setSelectedHoliday(null)}></div>
-          <div className="relative w-full max-w-md bg-white dark:bg-[#171d24] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-6 shadow-2xl z-10 animate-in zoom-in-95 duration-150 mx-1 sm:mx-auto max-h-[90vh] overflow-y-auto">
+          <div className="relative w-full max-w-md bg-white dark:bg-[#171d24] border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-2xl p-4 sm:p-6 shadow-2xl z-10 animate-in zoom-in-95 duration-150 sm:mx-auto max-h-[90dvh] sm:max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-3 mb-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-xl">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-xl shrink-0">
                   🏛️
                 </div>
-                <div>
-                  <h3 className="font-bold text-base text-slate-900 dark:text-white leading-tight">{selectedHoliday.name}</h3>
+                <div className="min-w-0">
+                  <h3 className="font-bold text-base text-slate-900 dark:text-white leading-tight break-words">{selectedHoliday.name}</h3>
                   <span className="inline-block mt-0.5 text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200">
                     {selectedHoliday.type || 'Official Gazette Holiday'}
                   </span>
                 </div>
               </div>
-              <button onClick={() => setSelectedHoliday(null)} className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+              <button onClick={() => setSelectedHoliday(null)} className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0">
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="space-y-3 text-xs text-slate-600 dark:text-slate-300 py-3 border-y border-slate-100 dark:border-slate-800">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-1">
                 <span className="text-slate-400 font-semibold">Scheduled Date:</span>
                 <span className="font-mono font-bold text-slate-900 dark:text-white">{selectedHoliday.date}</span>
               </div>
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-1">
                 <span className="text-slate-400 font-semibold">Classification:</span>
                 <span className="font-medium text-emerald-700 dark:text-emerald-300">
                   {selectedHoliday.gazetted ? 'Mandatory National Gazetted' : 'Public Holiday'}
                 </span>
               </div>
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-1">
                 <span className="text-slate-400 font-semibold">Official Source:</span>
-                <span className="font-mono text-slate-500 truncate max-w-[200px]">{selectedHoliday.source || 'Govt Gazette Feed'}</span>
+                <span className="font-mono text-slate-500 truncate max-w-full sm:max-w-[200px]">{selectedHoliday.source || 'Govt Gazette Feed'}</span>
               </div>
               {selectedHoliday.note && (
                 <div className="pt-1">
@@ -2580,12 +2581,12 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
 
       {/* 7. DAY DETAIL POPUP MODAL (When clicking + more button or view details) */}
       {dayDetailModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
           <div 
             className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity animate-in fade-in-0 duration-150" 
             onClick={() => setDayDetailModal(null)}
           ></div>
-          <div className="relative w-full max-w-xl bg-white dark:bg-[#171d24] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl z-10 flex flex-col max-h-[90vh] sm:max-h-[85vh] overflow-hidden animate-in zoom-in-95 duration-150 mx-1 sm:mx-auto">
+          <div className="relative w-full max-w-xl bg-white dark:bg-[#171d24] border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-2xl shadow-2xl z-10 flex flex-col max-h-[92dvh] sm:max-h-[85vh] overflow-hidden animate-in zoom-in-95 duration-150 sm:mx-auto">
             
             {/* Modal Header */}
             <div className="px-3 sm:px-5 py-3 sm:py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-[#1f2732]/50 shrink-0 gap-2">
@@ -2662,7 +2663,7 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
 
               {/* Machine / Workload Shift Bar if High Load */}
               {dayDetailModal.load && dayDetailModal.load.totalMinutes > 0 && (
-                <div className="p-2.5 sm:p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 flex items-center justify-between text-xs">
+                <div className="p-2.5 sm:p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-1.5 text-xs">
                   <div className="flex items-center gap-2">
                     <Factory className="w-4 h-4 text-indigo-500 shrink-0" />
                     <span className="font-semibold text-slate-700 dark:text-slate-300">Shift Queue Load:</span>

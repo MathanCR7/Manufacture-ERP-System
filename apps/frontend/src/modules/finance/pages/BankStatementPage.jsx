@@ -135,7 +135,7 @@ export default function BankStatementPage() {
   const isUploadExpanded = showUploadPanel || Boolean(previewState?.rows?.length);
 
   return (
-    <div className="min-h-screen w-full bg-[#F4F6FA] dark:bg-slate-950 text-[#14213D] dark:text-slate-100 transition-colors p-2 sm:p-2.5">
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-[#F4F6FA] dark:bg-slate-950 text-[#14213D] dark:text-slate-100 transition-colors p-2 sm:p-2.5">
       <div className="w-full space-y-2.5">
         {/* Top Bar (#111A36) — Single-page Bank Statement (Transactions Primary + Top Upload Button) */}
         <header className="bg-[#111A36] dark:bg-slate-900 dark:border dark:border-slate-800 text-white rounded-[14px] px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-2.5">
@@ -226,7 +226,7 @@ export default function BankStatementPage() {
                     setSelectedAccountId(String(a.id));
                     setFilterAccountId((prev) => (String(prev) === String(a.id) ? 'ALL' : String(a.id)));
                   }}
-                  className={`shrink-0 text-left rounded-xl border px-3 py-2 flex flex-wrap sm:flex-nowrap items-center gap-3 text-xs shadow-2xs transition-all cursor-pointer ${
+                  className={`shrink-0 text-left rounded-xl border p-2.5 sm:px-3 sm:py-2 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 text-xs shadow-2xs transition-all cursor-pointer max-w-[90vw] sm:max-w-none ${
                     isSelected
                       ? 'bg-indigo-50/70 dark:bg-indigo-950/50 border-[#3646C9] ring-1 ring-[#3646C9]/30'
                       : 'bg-white dark:bg-slate-900 border-[#E3E8F0] dark:border-slate-800 hover:border-[#3646C9]/50'
@@ -234,15 +234,15 @@ export default function BankStatementPage() {
                 >
                   <div className="min-w-0 pr-1">
                     <div className="flex items-center gap-1.5">
-                      <span className="font-black text-[#14213D] dark:text-slate-100 text-xs leading-tight">{a.account_name}</span>
-                      <span className="text-[9.5px] px-1.5 py-0.2 rounded-full bg-[#F4F6FA] dark:bg-slate-800 border border-[#E3E8F0] dark:border-slate-800 text-slate-600 dark:text-slate-300 font-bold">
+                      <span className="font-black text-[#14213D] dark:text-slate-100 text-xs leading-tight truncate">{a.account_name}</span>
+                      <span className="text-[9.5px] px-1.5 py-0.2 rounded-full bg-[#F4F6FA] dark:bg-slate-800 border border-[#E3E8F0] dark:border-slate-800 text-slate-600 dark:text-slate-300 font-bold shrink-0">
                         {a.txn_count || 0} txns
                       </span>
                     </div>
-                    <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono mt-0.5">{a.account_number || a.account_type}</div>
+                    <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono mt-0.5 truncate">{a.account_number || a.account_type}</div>
                   </div>
 
-                  <div className="flex items-center gap-2 border-l border-[#E3E8F0] dark:border-slate-800 pl-2.5">
+                  <div className="grid grid-cols-3 sm:flex items-center gap-1.5 sm:gap-2 border-t sm:border-t-0 sm:border-l border-[#E3E8F0] dark:border-slate-800 pt-1.5 sm:pt-0 sm:pl-2.5">
                     <div className="px-2 py-1 rounded-lg bg-orange-50 dark:bg-orange-500/15 border border-orange-200 dark:border-orange-500/30 text-right dark:bg-slate-950 dark:text-slate-100">
                       <div className="text-[9px] font-bold uppercase tracking-wide text-[#EA580C] dark:text-orange-400">Total Bal</div>
                       <div className="text-[11px] font-black text-[#EA580C] dark:text-orange-400 tabular-nums font-mono">
@@ -314,18 +314,18 @@ export default function BankStatementPage() {
 
       {/* Quick Add Bank Account Modal (Full Details matching Bank Master) */}
       {showAddAccountModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-2xs flex items-center justify-center p-4" onClick={() => !creatingAccount && setShowAddAccountModal(false)}>
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-2xs flex items-center justify-center p-2.5 sm:p-4" onClick={() => !creatingAccount && setShowAddAccountModal(false)}>
           <form
             onSubmit={handleCreateAccount}
             onClick={(e) => e.stopPropagation()}
-            className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 w-full max-w-lg p-4 sm:p-5 space-y-3.5 shadow-xl max-h-[92vh] overflow-y-auto"
+            className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 w-full max-w-lg p-3.5 sm:p-5 space-y-3.5 shadow-xl max-h-[92vh] overflow-y-auto"
           >
-            <div className="flex items-center justify-between border-b border-[#E3E8F0] dark:border-slate-800 pb-2.5 gap-2">
+            <div className="flex items-start sm:items-center justify-between border-b border-[#E3E8F0] dark:border-slate-800 pb-2.5 gap-2 flex-wrap">
               <div>
                 <h3 className="text-sm font-black text-[#14213D] dark:text-slate-100">Add Bank / Cash Account</h3>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">Quick create with full Bank Master details</p>
               </div>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => {

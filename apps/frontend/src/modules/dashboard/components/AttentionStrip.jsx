@@ -51,7 +51,7 @@ export default function AttentionStrip({ items = [] }) {
               ) : (
                 <AlertTriangle className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
               )}
-              <span className="truncate max-w-[240px] sm:max-w-[320px]">{titleStr}</span>
+              <span className="truncate max-w-full sm:max-w-[320px]">{titleStr}</span>
               <ArrowRight className="w-2.5 h-2.5 opacity-60 shrink-0" />
             </button>
           );

@@ -22,7 +22,7 @@ export default function QualityPanel({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
       {/* Col 7: Lab Quality & Chemical/Physical Parameters */}
-      <div className="lg:col-span-7 flex flex-col h-full">
+      <div className="lg:col-span-7 flex flex-col h-full min-w-0">
         <FioriCard
           eyebrow="HACCP & Compliance"
           title="Quality Assurance & Lab Clearance"
@@ -37,7 +37,7 @@ export default function QualityPanel({
           ) : (
             <div className="flex-1 flex flex-col justify-between space-y-3">
               {/* Parameter Cards Grid */}
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2">
                 {Object.entries(params).map(([key, item]) => {
                   if (!item || typeof item !== 'object') return null;
                   const label = typeof item.label === 'string' ? item.label : key;
@@ -72,20 +72,20 @@ export default function QualityPanel({
               </div>
 
               {/* Weekly Clearance Counts Strip */}
-              <div className="p-2 rounded bg-slate-100/60 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-around text-center text-xs">
-                <div>
-                  <div className="font-mono text-base font-black text-[#107E3E] dark:text-emerald-400">{weekly.approved}</div>
-                  <div className="text-[10px] font-bold text-slate-500 uppercase">Approved</div>
+              <div className="p-2 rounded bg-slate-100/60 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-around gap-1 text-center text-xs">
+                <div className="min-w-0">
+                  <div className="font-mono text-sm sm:text-base font-black text-[#107E3E] dark:text-emerald-400">{weekly.approved}</div>
+                  <div className="text-[9px] sm:text-[10px] font-bold text-slate-500 uppercase">Approved</div>
                 </div>
-                <div className="w-px h-6 bg-slate-200 dark:bg-slate-700" />
-                <div>
-                  <div className="font-mono text-base font-black text-[#A65800] dark:text-amber-400">{weekly.quarantine}</div>
-                  <div className="text-[10px] font-bold text-slate-500 uppercase">Quarantine</div>
+                <div className="w-px h-6 bg-slate-200 dark:bg-slate-700 shrink-0" />
+                <div className="min-w-0">
+                  <div className="font-mono text-sm sm:text-base font-black text-[#A65800] dark:text-amber-400">{weekly.quarantine}</div>
+                  <div className="text-[9px] sm:text-[10px] font-bold text-slate-500 uppercase">Quarantine</div>
                 </div>
-                <div className="w-px h-6 bg-slate-200 dark:bg-slate-700" />
-                <div>
-                  <div className="font-mono text-base font-black text-[#BB0000] dark:text-rose-400">{weekly.rejected}</div>
-                  <div className="text-[10px] font-bold text-slate-500 uppercase">Rejected</div>
+                <div className="w-px h-6 bg-slate-200 dark:bg-slate-700 shrink-0" />
+                <div className="min-w-0">
+                  <div className="font-mono text-sm sm:text-base font-black text-[#BB0000] dark:text-rose-400">{weekly.rejected}</div>
+                  <div className="text-[9px] sm:text-[10px] font-bold text-slate-500 uppercase">Rejected</div>
                 </div>
               </div>
             </div>
@@ -94,7 +94,7 @@ export default function QualityPanel({
       </div>
 
       {/* Col 5: Cold Room Temperature */}
-      <div className="lg:col-span-5 flex flex-col h-full">
+      <div className="lg:col-span-5 flex flex-col h-full min-w-0">
         <FioriCard
           eyebrow="Cold Chain Monitoring"
           title="Cold Room Storage Temperature"
@@ -125,18 +125,18 @@ export default function QualityPanel({
 
               {/* Thresholds Radar */}
               <div className="space-y-1.5 text-xs">
-                <div className="flex items-center justify-between p-1.5 px-2 rounded bg-slate-50 dark:bg-slate-800/40">
+                <div className="flex flex-wrap items-center justify-between gap-1 p-1.5 px-2 rounded bg-slate-50 dark:bg-slate-800/40">
                   <span className="text-slate-500">Standard Storage Range</span>
                   <span className="font-mono font-bold text-slate-700 dark:text-slate-200">-18°C to -24°C</span>
                 </div>
-                <div className="flex items-center justify-between p-1.5 px-2 rounded bg-slate-50 dark:bg-slate-800/40">
+                <div className="flex flex-wrap items-center justify-between gap-1 p-1.5 px-2 rounded bg-slate-50 dark:bg-slate-800/40">
                   <span className="text-slate-500">Critical Alert Threshold</span>
                   <span className="font-mono font-bold text-rose-600 dark:text-rose-400">&gt; -15°C</span>
                 </div>
               </div>
 
               {/* IoT Hardware Setup Note */}
-              <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10px] text-slate-400">
+              <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-1.5 text-[10px] text-slate-400">
                 <span>Hardware: IoT Thermocouple #CR-01</span>
                 <button
                   type="button"

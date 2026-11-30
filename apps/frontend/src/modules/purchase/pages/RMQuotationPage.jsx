@@ -51,30 +51,30 @@ function MultiSupplierSelect({ suppliers, selectedIds, onChange, onAddNew }) {
   const selectedSuppliers = suppliers.filter(s => selectedIds.includes(s.id));
 
   return (
-    <div className="flex gap-2 w-full">
-      <div ref={containerRef} className="relative flex-1">
+    <div className="flex gap-1.5 sm:gap-2 w-full min-w-0">
+      <div ref={containerRef} className="relative flex-1 min-w-0">
         <button
           type="button"
           onClick={() => setOpen(!open)}
-          className={`w-full px-4 min-h-[46px] py-2 border rounded-2xl text-left flex items-center justify-between transition-all duration-200 shadow-sm ${
+          className={`w-full px-3 sm:px-4 min-h-[42px] sm:min-h-[46px] py-1.5 sm:py-2 border rounded-xl sm:rounded-2xl text-left flex items-center justify-between gap-2 transition-all duration-200 shadow-sm ${
             open 
               ? 'bg-indigo-50/50 border-indigo-400 ring-4 ring-indigo-500/10 dark:bg-indigo-900/10 dark:border-indigo-500' 
               : 'bg-slate-50/50 dark:bg-slate-900/50 border-slate-300 dark:border-slate-700 hover:border-indigo-400 hover:bg-white dark:hover:bg-slate-800'
           }`}
         >
-          <div className="flex flex-wrap gap-1.5 items-center max-w-[90%]">
+          <div className="flex flex-wrap gap-1.5 items-center min-w-0 flex-1">
             {selectedSuppliers.length === 0 ? (
-              <span className="text-slate-400 text-xs">Select one or more suppliers...</span>
+              <span className="text-slate-400 text-xs truncate">Select one or more suppliers...</span>
             ) : (
               selectedSuppliers.map(s => (
-                <span key={s.id} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 font-bold text-xs">
-                  {s.name}
-                  <X className="w-3 h-3 cursor-pointer hover:text-rose-500" onClick={(e) => { e.stopPropagation(); toggleSupplier(s.id); }} />
+                <span key={s.id} className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 font-bold text-[11px] sm:text-xs max-w-full">
+                  <span className="truncate max-w-[160px] sm:max-w-none">{s.name}</span>
+                  <X className="w-3 h-3 cursor-pointer hover:text-rose-500 shrink-0" onClick={(e) => { e.stopPropagation(); toggleSupplier(s.id); }} />
                 </span>
               ))
             )}
           </div>
-          <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${open ? 'rotate-180 text-indigo-500' : ''}`} />
+          <ChevronDown className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${open ? 'rotate-180 text-indigo-500' : ''}`} />
         </button>
 
         {open && (
@@ -102,25 +102,25 @@ function MultiSupplierSelect({ suppliers, selectedIds, onChange, onAddNew }) {
                     <li
                       key={s.id}
                       onClick={() => toggleSupplier(s.id)}
-                      className={`px-3.5 py-2.5 rounded-xl text-xs cursor-pointer flex items-center justify-between transition-colors ${
+                      className={`px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-xl text-xs cursor-pointer flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 transition-colors ${
                         isChecked 
                           ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-bold' 
                           : 'hover:bg-slate-50 dark:hover:bg-slate-850 text-slate-700 dark:text-slate-300'
                       }`}
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
                         <input
                           type="checkbox"
                           checked={isChecked}
                           onChange={() => {}} // handled by row click
-                          className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 dark:border-slate-700"
+                          className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 dark:border-slate-700 shrink-0"
                         />
-                        <div>
-                          <div className="font-bold text-slate-800 dark:text-slate-200">{s.name}</div>
-                          <div className="text-[11px] text-slate-400 font-mono">{s.email || 'No Email Registered'}</div>
+                        <div className="min-w-0">
+                          <div className="font-bold text-slate-800 dark:text-slate-200 truncate">{s.name}</div>
+                          <div className="text-[11px] text-slate-400 font-mono truncate">{s.email || 'No Email Registered'}</div>
                         </div>
                       </div>
-                      {s.phone && <span className="text-[11px] text-slate-400 font-mono">{s.phone}</span>}
+                      {s.phone && <span className="text-[10.5px] sm:text-[11px] text-slate-400 font-mono shrink-0">{s.phone}</span>}
                     </li>
                   );
                 })
@@ -129,7 +129,7 @@ function MultiSupplierSelect({ suppliers, selectedIds, onChange, onAddNew }) {
           </div>
         )}
       </div>
-      <Button type="button" onClick={onAddNew} className="bg-indigo-600 hover:bg-indigo-700 text-white shrink-0 px-4 rounded-2xl shadow-sm h-[46px]">
+      <Button type="button" onClick={onAddNew} className="bg-indigo-600 hover:bg-indigo-700 text-white shrink-0 px-3 sm:px-4 rounded-xl sm:rounded-2xl shadow-sm h-[42px] sm:h-[46px]">
         <Plus className="w-5 h-5" />
       </Button>
     </div>
@@ -171,7 +171,7 @@ function QuotationItemSelect({ items, value, onChange }) {
       <button
         type="button"
         onClick={() => setOpen(!open)}
-        className={`w-full px-4 h-[44px] border rounded-2xl text-left flex items-center justify-between transition-all duration-200 shadow-sm ${
+        className={`w-full px-3 sm:px-4 min-h-[42px] sm:h-[44px] py-1.5 sm:py-0 border rounded-2xl text-left flex items-center justify-between gap-2 transition-all duration-200 shadow-sm ${
           open 
             ? 'bg-indigo-50/50 border-indigo-400 ring-4 ring-indigo-500/10 dark:bg-indigo-900/10 dark:border-indigo-500' 
             : 'bg-slate-50/50 dark:bg-slate-900/50 border-slate-300 dark:border-slate-700 hover:border-indigo-400 hover:bg-white dark:hover:bg-slate-800'
@@ -199,7 +199,7 @@ function QuotationItemSelect({ items, value, onChange }) {
             </div>
 
             {/* Filter Tabs */}
-            <div className="flex gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl text-[11px] font-semibold">
+            <div className="flex gap-1 sm:gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl text-[10px] sm:text-[11px] font-semibold">
               <button
                 type="button"
                 onClick={() => setTypeTab('ALL')}
@@ -244,7 +244,7 @@ function QuotationItemSelect({ items, value, onChange }) {
                 <li
                   key={`${it.itemType}-${it.id}`}
                   onClick={() => { onChange(it); setOpen(false); setSearch(''); }}
-                  className="px-3.5 py-2.5 rounded-xl text-xs cursor-pointer hover:bg-indigo-50 hover:text-indigo-700 dark:hover:bg-indigo-950/40 dark:hover:text-indigo-300 transition-colors flex items-center justify-between gap-2"
+                  className="px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-xl text-[11px] sm:text-xs cursor-pointer hover:bg-indigo-50 hover:text-indigo-700 dark:hover:bg-indigo-950/40 dark:hover:text-indigo-300 transition-colors flex items-center justify-between gap-2"
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <span className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase shrink-0 ${
@@ -617,28 +617,28 @@ export default function RMQuotationPage() {
   };
 
   return (
-    <div className="p-3 sm:p-5 lg:p-6 space-y-4 sm:space-y-6 max-w-[1600px] mx-auto min-h-screen">
+    <div className="p-2.5 sm:p-5 lg:p-6 space-y-3.5 sm:space-y-6 max-w-[1600px] w-full overflow-x-hidden mx-auto min-h-screen">
       
       {/* HEADER BAR WITH TOP-RIGHT "+ NEW QUOTATION" BUTTON */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-sm">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
-              <FileText className="w-5 h-5" />
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl p-3.5 sm:p-6 shadow-sm">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 sm:gap-2.5">
+            <div className="p-2 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 shrink-0">
+              <FileText className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
-            <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">RM Quotations</h1>
+            <h1 className="text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight truncate">RM Quotations</h1>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+          <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-1">
             Request raw material pricing from multiple suppliers via secure links & compare submitted quotes.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto justify-end">
+        <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto justify-end shrink-0">
           <Button
             onClick={() => refetch()}
             variant="outline"
             size="icon"
-            className="rounded-xl border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 shrink-0"
+            className="rounded-xl border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 shrink-0 h-9 w-9 sm:h-10 sm:w-10"
             title="Refresh List"
           >
             <RefreshCw className="w-4 h-4" />
@@ -647,7 +647,7 @@ export default function RMQuotationPage() {
           {/* "+ New Quotation" Button matching "+" button style next to Supplier on Direct Order */}
           <Button
             onClick={() => setShowCreatePanel(true)}
-            className="bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-extrabold text-xs rounded-2xl px-4 sm:px-5 h-10 sm:h-11 shadow-lg shadow-indigo-600/20 transition-all hover:scale-105 flex items-center justify-center gap-2 flex-1 sm:flex-none"
+            className="bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-extrabold text-xs rounded-xl sm:rounded-2xl px-4 sm:px-5 h-9 sm:h-11 shadow-lg shadow-indigo-600/20 transition-all hover:scale-105 flex items-center justify-center gap-2 flex-1 sm:flex-none cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>New Quotation</span>
@@ -656,11 +656,11 @@ export default function RMQuotationPage() {
       </div>
 
       {/* FILTER BAR */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 sm:gap-4 shadow-sm">
-        <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-2.5 sm:p-4 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5 sm:gap-4 shadow-sm">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap lg:flex-nowrap items-stretch sm:items-center gap-2.5 sm:gap-3 w-full lg:w-auto min-w-0">
           
           {/* Search filter */}
-          <div className="relative w-full sm:w-64 flex-1">
+          <div className="relative w-full sm:w-64 shrink-0">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -671,13 +671,13 @@ export default function RMQuotationPage() {
             />
           </div>
 
-          {/* Status Filter Tabs */}
-          <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-950 p-1 rounded-xl border border-slate-200 dark:border-slate-800 text-xs overflow-x-auto max-w-full w-full sm:w-auto scrollbar-none">
+          {/* Status Filter Tabs - Wraps cleanly on Mobile/Tablet (Zero Horizontal Overflow); Single Row on Desktop */}
+          <div className="flex flex-wrap lg:flex-nowrap items-center gap-1 bg-slate-100 dark:bg-slate-950 p-1 rounded-xl border border-slate-200 dark:border-slate-800 text-[10.5px] sm:text-xs max-w-full w-full lg:w-auto">
             {['SENT', 'PARTIALLY_RESPONDED', 'CONVERTED', 'ALL_RESPONDED', 'EXPIRED', 'ALL'].map(st => (
               <button
                 key={st}
                 onClick={() => setStatusFilter(st)}
-                className={`px-3 py-1.5 rounded-lg font-bold transition-all whitespace-nowrap cursor-pointer ${
+                className={`px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg font-bold transition-all whitespace-nowrap cursor-pointer ${
                   statusFilter === st 
                     ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-xs' 
                     : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
@@ -689,7 +689,7 @@ export default function RMQuotationPage() {
           </div>
         </div>
 
-        <div className="text-xs text-slate-400 font-medium">
+        <div className="text-[11px] sm:text-xs text-slate-400 font-medium shrink-0">
           Showing <span className="font-bold text-slate-700 dark:text-slate-200">{quotationsData.length}</span> quotation requests
         </div>
       </div>
@@ -716,7 +716,295 @@ export default function RMQuotationPage() {
             </Button>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+            {/* MOBILE & TABLET COMPACT EXPANDABLE CARDS (< lg) */}
+            <div className="lg:hidden divide-y divide-slate-200 dark:divide-slate-800">
+              {quotationsData.map(q => {
+                const isExpanded = expandedRowId === q.id;
+                const sortedSuppliers = [...q.suppliers].sort((a, b) => {
+                  const totalA = a.responses[0] ? Number(a.responses[0].grandTotal) : Infinity;
+                  const totalB = b.responses[0] ? Number(b.responses[0].grandTotal) : Infinity;
+                  return sortAsc ? totalA - totalB : totalB - totalA;
+                });
+
+                return (
+                  <div key={q.id} className={isExpanded ? 'bg-indigo-50/40 dark:bg-indigo-950/15' : ''}>
+                    <div
+                      onClick={() => setExpandedRowId(isExpanded ? null : q.id)}
+                      className="p-3 sm:p-4 cursor-pointer transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-850/40 space-y-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start gap-2 min-w-0">
+                          <ChevronRight className={`w-4 h-4 mt-0.5 shrink-0 text-slate-400 transition-transform duration-200 ${isExpanded ? 'rotate-90 text-indigo-500' : ''}`} />
+                          <div className="min-w-0">
+                            <div className="font-extrabold text-indigo-600 dark:text-indigo-400 font-mono text-sm truncate">
+                              {q.quotationNo}
+                            </div>
+                            <div className="text-[11px] text-slate-400 mt-0.5">
+                              {q.items?.length || 0} items requested
+                              {q.items?.some(i => i.itemType === 'NON_INVENTORY') && (
+                                <span className="ml-1 text-purple-600 dark:text-purple-400 font-semibold">
+                                  ({q.items.filter(i => i.itemType === 'NON_INVENTORY').length} non-inv)
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="shrink-0">{getStatusBadge(q.status)}</div>
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] bg-slate-50/80 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800/80 rounded-xl p-2.5">
+                        <div>
+                          <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Created</div>
+                          <div className="font-mono font-semibold text-slate-700 dark:text-slate-300 mt-0.5">
+                            {format(new Date(q.createdAt), 'dd MMM yyyy')}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Expires</div>
+                          <div className="font-mono font-semibold text-slate-700 dark:text-slate-300 mt-0.5">
+                            {format(new Date(q.expiryAt), 'dd MMM, HH:mm')}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Responses</div>
+                          <div className="mt-0.5">
+                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold font-mono ${
+                              q.responsesIn > 0 ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
+                            }`}>
+                              {q.responsesIn} / {q.totalSent}
+                            </span>
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Lowest Total</div>
+                          <div className="font-mono font-extrabold text-xs mt-0.5">
+                            {q.lowestTotal !== null ? (
+                              <span className="text-emerald-600 dark:text-emerald-400">
+                                ₹ {q.lowestTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </span>
+                            ) : (
+                              <span className="text-slate-400 font-normal">Pending</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <TimeRemainingChip expiryAt={q.expiryAt} createdAt={q.createdAt} status={q.status} />
+                        <span className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
+                          {isExpanded ? 'Hide quotes' : 'View items & quotes'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {isExpanded && (
+                      <div className="px-3 pb-4 pt-2 sm:px-4 bg-slate-50/90 dark:bg-slate-950/60 border-t border-slate-200 dark:border-slate-800 space-y-4">
+                        {/* SECTION 1: REQUESTED ITEMS */}
+                        <div className="space-y-2">
+                          <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">
+                            <Boxes className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400 shrink-0" />
+                            <span>Requested Items Catalog ({q.items?.length || 0})</span>
+                          </div>
+                          <div className="space-y-1.5">
+                            {q.items?.length === 0 ? (
+                              <div className="px-3 py-3 text-center text-xs text-slate-400 italic bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
+                                No item details found
+                              </div>
+                            ) : (
+                              q.items?.map((it, idx) => (
+                                <div key={it.id || idx} className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-start justify-between gap-2">
+                                  <div className="min-w-0 space-y-1">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <span className="text-[10px] font-mono text-slate-400">#{idx + 1}</span>
+                                      <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase ${
+                                        it.itemType === 'NON_INVENTORY'
+                                          ? 'bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border border-purple-200 dark:border-purple-800'
+                                          : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800'
+                                      }`}>
+                                        {it.itemType === 'NON_INVENTORY' ? 'Non-Inventory' : 'Raw Material'}
+                                      </span>
+                                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                        it.gstApplicable ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
+                                      }`}>
+                                        GST: {it.gstApplicable ? 'Yes' : 'No'}
+                                      </span>
+                                    </div>
+                                    <div className="text-xs font-bold text-slate-800 dark:text-slate-200 break-words">
+                                      {it.materialName}
+                                    </div>
+                                    <div className="text-[10px] font-mono text-slate-400">
+                                      {it.materialCode ? `${it.materialCode} • ` : ''}{it.category || 'General'}
+                                    </div>
+                                  </div>
+                                  <div className="shrink-0 text-right font-mono text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                                    {it.quantity} {it.unit}
+                                  </div>
+                                </div>
+                              ))
+                            )}
+                          </div>
+                        </div>
+
+                        {/* SECTION 2: SUPPLIER QUOTES */}
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">
+                              <Building2 className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                              <span>Supplier Quotes ({sortedSuppliers.length})</span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); setSortAsc(!sortAsc); }}
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                            >
+                              <ArrowUpDown className="w-3 h-3" />
+                              <span>Sort ({sortAsc ? 'Cheapest' : 'Highest'})</span>
+                            </button>
+                          </div>
+
+                          <div className="space-y-2.5">
+                            {sortedSuppliers.map((supRow, idx) => {
+                              const resp = supRow.responses[0];
+                              const isCheapest = idx === 0 && resp;
+
+                              return (
+                                <div
+                                  key={supRow.id}
+                                  className={`p-3 rounded-xl border space-y-2.5 ${
+                                    isCheapest
+                                      ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/70'
+                                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+                                  }`}
+                                >
+                                  <div className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0">
+                                      <div className="font-bold text-xs text-slate-800 dark:text-slate-200 flex items-center gap-1.5 flex-wrap">
+                                        <span>{supRow.supplier?.name}</span>
+                                        {supRow.status === 'RESUBMISSION_REQUESTED' && (
+                                          <span className="px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[10px] font-extrabold border border-amber-500/20 animate-pulse">
+                                            Resubmission Requested
+                                          </span>
+                                        )}
+                                        {isCheapest && (
+                                          <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-extrabold border border-emerald-500/20">
+                                            Lowest Quote
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="text-[11px] font-mono text-slate-400 truncate mt-0.5">
+                                        {supRow.supplierEmail || supRow.supplier?.email || 'N/A'}
+                                      </div>
+                                      <div className="text-[10px] font-mono text-slate-500 mt-0.5">
+                                        {supRow.respondedAt ? `Responded: ${format(new Date(supRow.respondedAt), 'dd MMM, HH:mm')}` : 'No response yet'}
+                                      </div>
+                                    </div>
+                                    <div className="shrink-0 text-right font-mono font-extrabold text-sm">
+                                      {resp ? (
+                                        <span className={isCheapest ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 dark:text-white'}>
+                                          ₹ {Number(resp.grandTotal).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                        </span>
+                                      ) : (
+                                        <span className="text-slate-400 text-xs font-normal">Pending</span>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  {resp && (
+                                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80 text-[11px]">
+                                      <div>
+                                        <div className="text-[10px] text-slate-400">Subtotal</div>
+                                        <div className="font-mono font-semibold text-slate-700 dark:text-slate-300">₹ {Number(resp.subtotal).toFixed(2)}</div>
+                                      </div>
+                                      <div>
+                                        <div className="text-[10px] text-slate-400">Discount</div>
+                                        <div className="font-mono font-semibold text-rose-500">
+                                          {Number(resp.discount) > 0 ? `- ₹ ${Number(resp.discount).toFixed(2)}` : '—'}
+                                        </div>
+                                      </div>
+                                      <div>
+                                        <div className="text-[10px] text-slate-400">Shipping</div>
+                                        <div className="font-mono font-semibold text-slate-700 dark:text-slate-300">
+                                          {Number(resp.shipping) > 0 ? `₹ ${Number(resp.shipping).toFixed(2)}` : '—'}
+                                        </div>
+                                      </div>
+                                      <div>
+                                        <div className="text-[10px] text-slate-400">Other</div>
+                                        <div className="font-mono font-semibold text-slate-700 dark:text-slate-300">
+                                          {Number(resp.otherCharges) > 0 ? `₹ ${Number(resp.otherCharges).toFixed(2)}` : '—'}
+                                        </div>
+                                      </div>
+                                      <div>
+                                        <div className="text-[10px] text-slate-400">GST Tax</div>
+                                        <div className="font-mono font-semibold text-slate-700 dark:text-slate-300">₹ {Number(resp.taxTotal).toFixed(2)}</div>
+                                      </div>
+                                    </div>
+                                  )}
+
+                                  <div className="flex items-center justify-end gap-2 pt-1 flex-wrap">
+                                    {supRow.status === 'RESUBMISSION_REQUESTED' ? (
+                                      <Button
+                                        type="button"
+                                        disabled={q.status === 'CONVERTED'}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          if (q.status === 'CONVERTED') return;
+                                          handleResendSupplierLink(q.id, supRow.supplierId);
+                                        }}
+                                        className="bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-extrabold text-[11px] rounded-xl px-3 py-1.5 h-8 shadow-sm flex items-center gap-1.5"
+                                      >
+                                        <RotateCcw className="w-3.5 h-3.5" />
+                                        <span>Approve Resubmission</span>
+                                      </Button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        disabled={q.status === 'CONVERTED'}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          if (q.status === 'CONVERTED') return;
+                                          handleResendSupplierLink(q.id, supRow.supplierId);
+                                        }}
+                                        className="inline-flex items-center gap-1 px-2.5 h-8 text-[11px] font-semibold text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:text-indigo-600 dark:hover:text-indigo-400 disabled:opacity-30 disabled:cursor-not-allowed rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                                        title={q.status === 'CONVERTED' ? 'Quotation already converted to PO' : 'Re-send access link to supplier'}
+                                      >
+                                        <Send className="w-3.5 h-3.5" />
+                                        <span>Re-send Link</span>
+                                      </button>
+                                    )}
+
+                                    <Button
+                                      type="button"
+                                      disabled={!resp || q.status === 'CONVERTED'}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        if (q.status === 'CONVERTED') return;
+                                        handleTurnIntoDirectOrder(q, supRow, resp);
+                                      }}
+                                      className={
+                                        q.status === 'CONVERTED'
+                                          ? "bg-purple-500/10 text-purple-600 dark:text-purple-400 font-extrabold text-[11px] rounded-xl px-3 py-1.5 h-8 border border-purple-500/20 flex items-center gap-1.5 cursor-not-allowed opacity-80"
+                                          : "bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white font-extrabold text-[11px] rounded-xl px-3 py-1.5 h-8 shadow-sm flex items-center gap-1.5"
+                                      }
+                                    >
+                                      <span>{q.status === 'CONVERTED' ? 'Converted to Order' : 'Turn into Direct Order'}</span>
+                                      {q.status !== 'CONVERTED' && <ArrowRight className="w-3.5 h-3.5" />}
+                                    </Button>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* DESKTOP TABLE (UNCHANGED) */}
+            <div className="hidden lg:block overflow-x-auto">
             <table className="w-full min-w-[940px] lg:min-w-full text-left text-xs text-slate-700 dark:text-slate-300">
               <thead className="bg-slate-50 dark:bg-slate-950/80 text-slate-400 uppercase font-semibold text-[11px] tracking-wider border-b border-slate-200 dark:border-slate-800">
                 <tr>
@@ -1021,7 +1309,8 @@ export default function RMQuotationPage() {
                 })}
               </tbody>
             </table>
-          </div>
+            </div>
+          </>
         )}
       </div>
 
@@ -1042,7 +1331,7 @@ export default function RMQuotationPage() {
             >
             
             {/* 1. FIXED PANEL HEADER (ALWAYS VISIBLE AT TOP) */}
-            <div className="shrink-0 bg-gradient-to-r from-purple-700 via-indigo-600 to-violet-700 p-4 sm:p-6 text-white relative overflow-hidden shadow-md z-20">
+            <div className="shrink-0 bg-gradient-to-r from-purple-700 via-indigo-600 to-violet-700 p-3.5 sm:p-6 text-white relative overflow-hidden shadow-md z-20">
               <div className="absolute -right-10 -top-10 w-36 h-36 bg-white/10 rounded-full blur-2xl pointer-events-none"></div>
               <div className="absolute right-20 -bottom-10 w-28 h-28 bg-pink-500/20 rounded-full blur-xl pointer-events-none"></div>
               
@@ -1053,18 +1342,18 @@ export default function RMQuotationPage() {
                   e.stopPropagation();
                   setShowCreatePanel(false);
                 }}
-                className="absolute top-4 sm:top-5 right-4 sm:right-5 p-2.5 rounded-xl bg-white/10 hover:bg-white/20 active:bg-white/30 text-white transition-all active:scale-95 cursor-pointer z-30 pointer-events-auto shadow-sm"
+                className="absolute top-3.5 sm:top-5 right-3.5 sm:right-5 p-2 sm:p-2.5 rounded-xl bg-white/10 hover:bg-white/20 active:bg-white/30 text-white transition-all active:scale-95 cursor-pointer z-30 pointer-events-auto shadow-sm"
                 title="Close panel"
                 aria-label="Close panel"
               >
-                <X className="w-5 h-5 pointer-events-none" />
+                <X className="w-4 h-4 sm:w-5 sm:h-5 pointer-events-none" />
               </button>
-              <div className="flex items-center gap-3 sm:gap-3.5 relative z-10 pr-14">
-                <div className="p-2.5 sm:p-3 rounded-2xl bg-white/15 border border-white/25 shadow-inner shrink-0">
+              <div className="flex items-center gap-2.5 sm:gap-3.5 relative z-10 pr-12 sm:pr-14">
+                <div className="p-2 sm:p-3 rounded-2xl bg-white/15 border border-white/25 shadow-inner shrink-0">
                   <FileText className="w-5 h-5 sm:w-6 sm:h-6 text-white drop-shadow-sm" />
                 </div>
                 <div className="min-w-0">
-                  <h2 className="text-lg sm:text-xl font-black tracking-tight truncate">Create RM Quotation Request</h2>
+                  <h2 className="text-base sm:text-xl font-black tracking-tight truncate">Create RM Quotation Request</h2>
                   <p className="text-[11px] sm:text-xs text-purple-200/90 font-medium mt-0.5 truncate sm:whitespace-normal">
                     Send pricing requests to multiple suppliers via secure link
                   </p>
@@ -1073,16 +1362,16 @@ export default function RMQuotationPage() {
             </div>
 
             {/* 2. SCROLLABLE FORM BODY (SCROLLS SMOOTHLY BETWEEN HEADER & FOOTER) */}
-            <form id="createQuoteForm" onSubmit={handleSendQuotationRequest} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 sm:space-y-6">
+            <form id="createQuoteForm" onSubmit={handleSendQuotationRequest} className="flex-1 overflow-y-auto p-3 sm:p-6 space-y-4 sm:space-y-6">
               
               {/* SECTION A: GENERAL DETAILS */}
-              <div className="bg-slate-50/80 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs">
+              <div className="bg-slate-50/80 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-3 sm:p-5 space-y-3.5 sm:space-y-4 shadow-xs">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-2">
                   <Building2 className="w-4 h-4" />
                   <span>General Details</span>
                 </h3>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                   <div>
                     <Label className="text-xs text-slate-500 dark:text-slate-400">Quotation Date</Label>
                     <Input
@@ -1096,7 +1385,7 @@ export default function RMQuotationPage() {
 
                   <div>
                     <Label className="text-xs text-indigo-600 dark:text-indigo-400 font-bold">Expiry Date & Time* (Deadline)</Label>
-                    <div className="grid grid-cols-2 gap-2 mt-1">
+                    <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2 mt-1">
                       <Input
                         type="date"
                         value={expiryDate}
@@ -1130,13 +1419,13 @@ export default function RMQuotationPage() {
               </div>
 
               {/* SECTION B: SELECT ITEMS TO ADD (INVENTORY & NON-INVENTORY) */}
-              <div className="bg-slate-50/80 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs">
-                <div className="flex items-center justify-between">
+              <div className="bg-slate-50/80 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-3 sm:p-5 space-y-3.5 sm:space-y-4 shadow-xs">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-2">
-                    <Package className="w-4 h-4" />
+                    <Package className="w-4 h-4 shrink-0" />
                     <span>Select Items to Add (Inventory & Non-Inventory)</span>
                   </h3>
-                  <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                  <div className="flex items-center gap-2.5 text-[11px] text-slate-400">
                     <span className="inline-flex items-center gap-1 font-medium">
                       <span className="w-2 h-2 rounded-full bg-indigo-500"></span> Raw Material
                     </span>
@@ -1156,7 +1445,82 @@ export default function RMQuotationPage() {
 
                 {/* Responsive Requested Items Table */}
                 <div className="border border-slate-200/80 dark:border-slate-800/80 rounded-xl overflow-hidden bg-white dark:bg-slate-900 shadow-inner">
-                  <div className="overflow-x-auto">
+                  {/* MOBILE ITEM CARDS (< sm) */}
+                  <div className="sm:hidden divide-y divide-slate-100 dark:divide-slate-800/60">
+                    {quotationItems.length === 0 ? (
+                      <div className="px-4 py-6 text-center text-xs text-slate-400 italic">
+                        No items added yet. Select a raw material or non-inventory item above to add to request.
+                      </div>
+                    ) : (
+                      quotationItems.map((item, index) => (
+                        <div key={index} className="p-3 space-y-2.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-mono text-[10px] text-slate-400">#{index + 1}</span>
+                                <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase ${
+                                  item.itemType === 'NON_INVENTORY'
+                                    ? 'bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border border-purple-200 dark:border-purple-800'
+                                    : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800'
+                                }`}>
+                                  {item.itemType === 'NON_INVENTORY' ? 'Non-Inv' : 'RM'}
+                                </span>
+                              </div>
+                              <div className="font-bold text-xs text-slate-800 dark:text-slate-200 break-words">
+                                {item.materialName}
+                              </div>
+                              <div className="text-[10px] font-mono text-slate-400">
+                                {item.materialCode ? `${item.materialCode} • ` : ''}{item.category || 'General'}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => removeItem(index)}
+                              className="text-rose-400 hover:text-rose-600 p-1 transition-colors cursor-pointer shrink-0"
+                              title="Remove item"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                          <div className="grid grid-cols-3 gap-2 items-end">
+                            <div>
+                              <div className="text-[10px] font-semibold text-slate-400 mb-1">Qty</div>
+                              <Input
+                                type="number"
+                                min="0.01"
+                                step="0.01"
+                                value={item.quantity}
+                                onChange={e => updateItemQty(index, e.target.value)}
+                                className="h-8 font-mono text-xs text-center rounded-lg bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700"
+                              />
+                            </div>
+                            <div>
+                              <div className="text-[10px] font-semibold text-slate-400 mb-1">Unit</div>
+                              <div className="h-8 flex items-center px-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-600 dark:text-slate-300">
+                                {item.unit}
+                              </div>
+                            </div>
+                            <div>
+                              <div className="text-[10px] font-semibold text-slate-400 mb-1">GST</div>
+                              <button
+                                type="button"
+                                onClick={() => toggleItemGst(index)}
+                                className={`w-full h-8 px-2.5 rounded-lg text-[11px] font-extrabold border transition-all cursor-pointer ${
+                                  item.gstApplicable 
+                                    ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800 shadow-xs' 
+                                    : 'bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'
+                                }`}
+                              >
+                                {item.gstApplicable ? 'Yes' : 'No'}
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  <div className="hidden sm:block overflow-x-auto">
                     <table className="w-full min-w-[540px] sm:min-w-full text-left text-xs">
                       <thead className="bg-slate-100/80 dark:bg-slate-950/80 text-slate-500 dark:text-slate-400 uppercase font-bold text-[10px] tracking-wider border-b border-slate-200 dark:border-slate-800">
                         <tr>
@@ -1239,7 +1603,7 @@ export default function RMQuotationPage() {
               </div>
 
               {/* SECTION C: ADDITIONAL NOTE / INSTRUCTIONS */}
-              <div className="bg-slate-50/80 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 sm:p-5 space-y-2 shadow-xs">
+              <div className="bg-slate-50/80 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-3 sm:p-5 space-y-2 shadow-xs">
                 <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
                   Instructions visible to supplier (Optional)
                 </Label>
@@ -1254,7 +1618,7 @@ export default function RMQuotationPage() {
             </form>
 
             {/* 3. FIXED PANEL FOOTER (ALWAYS VISIBLE AT BOTTOM) */}
-            <div className="shrink-0 p-4 sm:p-5 border-t border-slate-200/80 dark:border-slate-800/80 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md flex items-center justify-between gap-3 shadow-lg z-20">
+            <div className="shrink-0 p-3 sm:p-5 border-t border-slate-200/80 dark:border-slate-800/80 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md flex flex-col-reverse min-[400px]:flex-row items-stretch min-[400px]:items-center justify-between gap-2.5 sm:gap-3 shadow-lg z-20">
               <Button
                 type="button"
                 variant="outline"
@@ -1263,7 +1627,7 @@ export default function RMQuotationPage() {
                   e.stopPropagation();
                   setShowCreatePanel(false);
                 }}
-                className="rounded-xl text-xs border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors h-10 px-4 cursor-pointer"
+                className="rounded-xl text-xs border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors h-9 sm:h-10 px-4 cursor-pointer w-full min-[400px]:w-auto"
               >
                 Cancel
               </Button>
@@ -1272,7 +1636,7 @@ export default function RMQuotationPage() {
                 type="submit"
                 form="createQuoteForm"
                 disabled={createMutation.isPending}
-                className="bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-extrabold text-xs rounded-xl px-5 sm:px-6 h-10 sm:h-11 shadow-lg shadow-indigo-600/25 transition-all hover:scale-[1.02] active:scale-[0.98] flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                className="bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-extrabold text-xs rounded-xl px-4 sm:px-6 h-10 sm:h-11 shadow-lg shadow-indigo-600/25 transition-all hover:scale-[1.02] active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 w-full min-[400px]:w-auto"
               >
                 {createMutation.isPending ? (
                   <>

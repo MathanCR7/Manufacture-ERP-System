@@ -42,8 +42,9 @@ function GRNStatusPill({ status }) {
   const cfg = GRN_STATUS_CONFIG[status] || { label: status || 'Unknown', color: 'bg-slate-100 text-slate-605 border-slate-200', icon: Clock };
   const Icon = cfg.icon;
   return (
-    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold border ${cfg.color} select-none shadow-sm`}>
-      <Icon className="w-3 h-3 animate-pulse" /> {cfg.label}
+    <span className={`inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-lg text-[10px] sm:text-[11px] font-bold border ${cfg.color} select-none shadow-sm max-w-full`}>
+      <Icon className="w-3 h-3 animate-pulse shrink-0" />
+      <span className="truncate">{cfg.label}</span>
     </span>
   );
 }
@@ -51,22 +52,25 @@ function GRNStatusPill({ status }) {
 function POStatusPill({ d }) {
   if (d.deliveredStatus === 'FULLY_DELIVERED' || d.isFullyDelivered) {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shadow-sm select-none">
-        <CheckCircle2 className="w-3 h-3" /> Fully Delivered
+      <span className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-lg text-[10px] sm:text-[11px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shadow-sm select-none max-w-full">
+        <CheckCircle2 className="w-3 h-3 shrink-0" />
+        <span className="truncate">Fully Delivered</span>
       </span>
     );
   }
   if (d.isPartiallyReceived || d.status === 'PARTIALLY_RECEIVED' || (d.totalReceivedQty > 0 && d.pendingQty > 0)) {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 shadow-sm select-none animate-pulse">
-        <RefreshCw className="w-3 h-3 text-amber-500" /> Receive Pending ({d.pendingQty} {d.uom?.abbreviation || ''})
+      <span className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-lg text-[10px] sm:text-[11px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 shadow-sm select-none animate-pulse max-w-full">
+        <RefreshCw className="w-3 h-3 text-amber-500 shrink-0" />
+        <span className="truncate">Receive Pending ({d.pendingQty} {d.uom?.abbreviation || ''})</span>
       </span>
     );
   }
   if (!d.hasGrn) {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 select-none shadow-sm">
-        <Clock className="w-3 h-3" /> Awaiting Delivery
+      <span className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-lg text-[10px] sm:text-[11px] font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 select-none shadow-sm max-w-full">
+        <Clock className="w-3 h-3 shrink-0" />
+        <span className="truncate">Awaiting Delivery</span>
       </span>
     );
   }
@@ -92,18 +96,18 @@ function QRDetailModal({ delivery, onClose }) {
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-md p-4" onClick={onClose}>
-      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4 border border-slate-200 dark:border-slate-800" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-md p-2.5 sm:p-4" onClick={onClose}>
+      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-sm w-full max-h-[90vh] overflow-y-auto p-4 sm:p-5 space-y-3.5 sm:space-y-4 border border-slate-200 dark:border-slate-800" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-            <QrCode className="w-4.5 h-4.5 text-indigo-500" /> QR Details
+            <QrCode className="w-4.5 h-4.5 text-indigo-500 shrink-0" /> QR Details
           </h3>
-          <button onClick={onClose} className="text-slate-450 hover:text-slate-700 dark:hover:text-slate-200 text-xl font-bold">×</button>
+          <button onClick={onClose} className="text-slate-450 hover:text-slate-700 dark:hover:text-slate-200 text-xl font-bold leading-none px-1">×</button>
         </div>
 
         <div className="flex justify-center py-1">
-          <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-inner flex items-center justify-center">
-            <QRCode value={qrPayload} size={150} level="M" fgColor="#0f172a" />
+          <div className="bg-white p-2.5 sm:p-3 rounded-xl border border-slate-200 shadow-inner flex items-center justify-center">
+            <QRCode value={qrPayload} size={140} level="M" fgColor="#0f172a" />
           </div>
         </div>
 
@@ -123,18 +127,18 @@ function QRDetailModal({ delivery, onClose }) {
               { label: 'Latest Delivery Date', value: safeFormatDate(delivery.receivedDate) },
             ] : []),
           ].map(({ label, value }) => (
-            <div key={label} className="flex justify-between items-center py-1.5 border-b border-slate-100 dark:border-slate-800 last:border-0">
-              <span className="text-slate-500 dark:text-slate-400">{label}</span>
-              <span className="font-bold text-slate-850 dark:text-slate-100 text-right">{value}</span>
+            <div key={label} className="flex justify-between items-start gap-3 py-1.5 border-b border-slate-100 dark:border-slate-800 last:border-0">
+              <span className="text-slate-500 dark:text-slate-400 shrink-0">{label}</span>
+              <span className="font-bold text-slate-850 dark:text-slate-100 text-right min-w-0 break-words">{value}</span>
             </div>
           ))}
         </div>
 
-        <div className="flex gap-2 pt-2">
-          <Button size="sm" variant="outline" onClick={() => window.print()} className="flex-1 gap-1.5 rounded-xl h-9 text-xs border-slate-205">
+        <div className="flex flex-col-reverse sm:flex-row gap-2 pt-2">
+          <Button size="sm" variant="outline" onClick={() => window.print()} className="w-full sm:flex-1 gap-1.5 rounded-xl h-9 text-xs border-slate-205">
             <Printer className="w-3.5 h-3.5" /> Print
           </Button>
-          <Button size="sm" onClick={onClose} className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl h-9 text-xs">Close</Button>
+          <Button size="sm" onClick={onClose} className="w-full sm:flex-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl h-9 text-xs">Close</Button>
         </div>
       </div>
     </div>
@@ -154,27 +158,27 @@ function ConfirmFullyDeliveredModal({ delivery, onClose, onConfirm, isSubmitting
 
   return (
     <div 
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/65 backdrop-blur-sm animate-in fade-in duration-200"
       onClick={onClose}
     >
       <div 
-        className="relative w-full max-w-md bg-white dark:bg-[#0f172a] border border-slate-200/90 dark:border-slate-800 rounded-3xl p-6 shadow-2xl shadow-emerald-500/10 z-10 animate-in zoom-in-95 duration-200 overflow-hidden"
+        className="relative w-full max-w-md max-h-[90vh] overflow-y-auto bg-white dark:bg-[#0f172a] border border-slate-200/90 dark:border-slate-800 rounded-3xl p-4 sm:p-6 shadow-2xl shadow-emerald-500/10 z-10 animate-in zoom-in-95 duration-200"
         onClick={e => e.stopPropagation()}
       >
         {/* Top vibrant gradient accent line */}
         <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-emerald-500 via-teal-400 to-indigo-500" />
 
         {/* Header with Icon, Title, and Close Button */}
-        <div className="flex items-start justify-between gap-3 mb-5">
-          <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/80 dark:border-emerald-800/60 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shadow-sm shrink-0">
-              <PackageCheck className="w-6 h-6" />
+        <div className="flex items-start justify-between gap-2.5 sm:gap-3 mb-4 sm:mb-5">
+          <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
+            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/80 dark:border-emerald-800/60 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shadow-sm shrink-0">
+              <PackageCheck className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
-            <div>
-              <h3 className="font-extrabold text-base sm:text-lg text-slate-900 dark:text-white leading-tight">
+            <div className="min-w-0">
+              <h3 className="font-extrabold text-sm sm:text-lg text-slate-900 dark:text-white leading-tight">
                 Mark as Fully Delivered?
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Conclude order and move to Delivered
               </p>
             </div>
@@ -183,31 +187,31 @@ function ConfirmFullyDeliveredModal({ delivery, onClose, onConfirm, isSubmitting
             type="button"
             onClick={onClose}
             disabled={isSubmitting}
-            className="w-8 h-8 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* PO Details Card */}
-        <div className="bg-slate-50/80 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800/80 rounded-2xl p-4 space-y-3">
+        <div className="bg-slate-50/80 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800/80 rounded-2xl p-3 sm:p-4 space-y-3">
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-2">
-              <span className="font-mono text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-2 py-0.5 rounded-lg border border-indigo-200/60 dark:border-indigo-800/60">
+            <div className="flex items-center gap-2 min-w-0 flex-wrap">
+              <span className="font-mono text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-2 py-0.5 rounded-lg border border-indigo-200/60 dark:border-indigo-800/60 shrink-0">
                 {delivery.referenceNo || 'PO'}
               </span>
-              <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 truncate max-w-[180px]">
+              <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 truncate max-w-[160px] sm:max-w-[180px]">
                 {delivery.supplierName || 'Supplier'}
               </span>
             </div>
-            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate max-w-[140px]">
+            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate max-w-full sm:max-w-[140px]">
               {delivery.name}
             </span>
           </div>
 
           {/* Quantity Progress Bar & Stats */}
           <div className="space-y-1.5 pt-1">
-            <div className="flex justify-between items-center text-xs">
+            <div className="flex justify-between items-center gap-2 flex-wrap text-xs">
               <span className="text-slate-500 dark:text-slate-400 font-medium">Received Fulfillment</span>
               <span className="font-bold text-slate-900 dark:text-slate-100 font-mono">
                 {totalReceived.toLocaleString()} / {totalOrdered.toLocaleString()} {uom} ({pct}%)
@@ -223,7 +227,7 @@ function ConfirmFullyDeliveredModal({ delivery, onClose, onConfirm, isSubmitting
                 style={{ width: `${pct}%` }}
               />
             </div>
-            <div className="flex justify-between text-[11px] font-medium pt-0.5">
+            <div className="flex justify-between gap-2 flex-wrap text-[11px] font-medium pt-0.5">
               <span className={isAllArrived ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-amber-600 dark:text-amber-400 font-semibold'}>
                 {isAllArrived ? '✓ 100% of quantity has arrived' : `⚠ ${pendingQty.toLocaleString()} ${uom} still pending`}
               </span>
@@ -246,13 +250,13 @@ function ConfirmFullyDeliveredModal({ delivery, onClose, onConfirm, isSubmitting
         </div>
 
         {/* Action Buttons */}
-        <div className="mt-6 flex items-center justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+        <div className="mt-5 sm:mt-6 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 sm:gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
           <Button
             type="button"
             variant="outline"
             onClick={onClose}
             disabled={isSubmitting}
-            className="rounded-xl h-10 px-4 text-xs font-semibold border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 cursor-pointer"
+            className="w-full sm:w-auto rounded-xl h-9 sm:h-10 px-4 text-xs font-semibold border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 cursor-pointer"
           >
             Cancel
           </Button>
@@ -261,7 +265,7 @@ function ConfirmFullyDeliveredModal({ delivery, onClose, onConfirm, isSubmitting
             type="button"
             onClick={() => onConfirm(delivery.id)}
             disabled={isSubmitting}
-            className="rounded-xl h-10 px-5 text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 shadow-md shadow-emerald-600/25 active:scale-95 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-70 disabled:pointer-events-none"
+            className="w-full sm:w-auto rounded-xl h-9 sm:h-10 px-4 sm:px-5 text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 shadow-md shadow-emerald-600/25 active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70 disabled:pointer-events-none"
           >
             {isSubmitting ? (
               <>
@@ -307,35 +311,35 @@ function POGRNsListModal({ delivery, onClose, onQRView }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200"
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-2xl bg-white dark:bg-[#0f172a] border border-slate-200/90 dark:border-slate-800 rounded-3xl shadow-2xl z-10 animate-in zoom-in-95 duration-200 overflow-hidden flex flex-col max-h-[88vh]"
+        className="relative w-full max-w-2xl bg-white dark:bg-[#0f172a] border border-slate-200/90 dark:border-slate-800 rounded-2xl sm:rounded-3xl shadow-2xl z-10 animate-in zoom-in-95 duration-200 overflow-hidden flex flex-col max-h-[90vh] sm:max-h-[88vh]"
         onClick={e => e.stopPropagation()}
       >
         {/* Top vibrant gradient accent line */}
         <div className="h-1.5 bg-gradient-to-r from-indigo-500 via-purple-500 to-emerald-500 shrink-0" />
 
         {/* Modal Header */}
-        <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/50 flex items-start justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/60 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shadow-sm shrink-0">
-              <Layers className="w-5 h-5" />
+        <div className="p-3.5 sm:p-5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/50 flex items-start justify-between gap-2.5 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/60 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shadow-sm shrink-0">
+              <Layers className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="font-extrabold text-base sm:text-lg text-slate-900 dark:text-white leading-tight">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                <h3 className="font-extrabold text-sm sm:text-lg text-slate-900 dark:text-white leading-tight">
                   Shipment Receipts (GRNs)
                 </h3>
-                <span className="font-mono text-xs font-extrabold px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800">
+                <span className="font-mono text-[11px] sm:text-xs font-extrabold px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800">
                   {delivery.referenceNo}
                 </span>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                   {shipments.length} {shipments.length === 1 ? 'Shipment' : 'Shipments'} Logged
                 </span>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-1 truncate">
                 Supplier: <strong className="text-slate-700 dark:text-slate-200">{delivery.supplierName || '—'}</strong>
               </p>
             </div>
@@ -351,8 +355,8 @@ function POGRNsListModal({ delivery, onClose, onQRView }) {
         </div>
 
         {/* PO Progress bar summary banner */}
-        <div className="px-4 sm:px-5 py-3 bg-indigo-50/30 dark:bg-indigo-950/20 border-b border-indigo-100/60 dark:border-indigo-900/40 shrink-0">
-          <div className="flex items-center justify-between text-xs mb-1.5">
+        <div className="px-3.5 sm:px-5 py-2.5 sm:py-3 bg-indigo-50/30 dark:bg-indigo-950/20 border-b border-indigo-100/60 dark:border-indigo-900/40 shrink-0">
+          <div className="flex items-center justify-between gap-2 flex-wrap text-xs mb-1.5">
             <span className="text-slate-600 dark:text-slate-400 font-medium">Fulfillment Progress</span>
             <span className="font-mono font-extrabold text-slate-900 dark:text-slate-100">
               {totalReceived.toLocaleString()} / {totalOrdered.toLocaleString()} {uom} ({pct}%)
@@ -368,7 +372,7 @@ function POGRNsListModal({ delivery, onClose, onQRView }) {
               style={{ width: `${pct}%` }}
             />
           </div>
-          <div className="flex justify-between items-center text-[11px] pt-1">
+          <div className="flex justify-between items-center gap-2 flex-wrap text-[11px] pt-1">
             <span className={isAllArrived ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-amber-600 dark:text-amber-400 font-semibold'}>
               {isAllArrived ? '✓ All quantities received for this order' : `⚠ ${pendingQty.toLocaleString()} ${uom} pending`}
             </span>
@@ -379,7 +383,7 @@ function POGRNsListModal({ delivery, onClose, onQRView }) {
         </div>
 
         {/* Shipment Cards Body - Scrollable */}
-        <div className="p-4 sm:p-5 overflow-y-auto space-y-3.5 flex-1">
+        <div className="p-3 sm:p-5 overflow-y-auto space-y-3 sm:space-y-3.5 flex-1">
           {shipments.length === 0 ? (
             <div className="text-center py-10 text-slate-400">
               <Package className="w-10 h-10 mx-auto mb-2 opacity-30" />
@@ -394,7 +398,7 @@ function POGRNsListModal({ delivery, onClose, onQRView }) {
               return (
                 <div
                   key={grn.id || idx}
-                  className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs hover:shadow-xs transition-all space-y-3 relative group"
+                  className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-2xs hover:shadow-xs transition-all space-y-2.5 sm:space-y-3 relative group"
                 >
                   {/* Top line of shipment card */}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -477,7 +481,7 @@ function POGRNsListModal({ delivery, onClose, onQRView }) {
                   )}
 
                   {/* Actions for this GRN */}
-                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 flex-wrap">
                     <Button
                       type="button"
                       variant="ghost"
@@ -505,7 +509,7 @@ function POGRNsListModal({ delivery, onClose, onQRView }) {
         </div>
 
         {/* Modal Footer */}
-        <div className="p-4 sm:p-5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/50 flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0">
+        <div className="p-3.5 sm:p-5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/50 flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-3 shrink-0">
           <Button
             type="button"
             variant="outline"
@@ -545,20 +549,20 @@ function DeliveryCard({ d, navigate, onQRView, canReceive, onMarkFullyDelivered,
             : 'bg-indigo-500'
       }`} />
 
-      <div className="flex-1 p-4 min-w-0 flex flex-col justify-between">
+      <div className="flex-1 p-3 sm:p-4 min-w-0 flex flex-col justify-between">
         <div>
           {/* Top row */}
-          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5 mb-3">
+          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 sm:gap-2.5 mb-2.5 sm:mb-3">
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex items-center gap-1.5 flex-wrap">
                 <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 text-xs tracking-tight">{d.referenceNo}</span>
                 <POStatusPill d={d} />
               </div>
               {d.items && Array.isArray(d.items) && d.items.length > 1 ? (
-                <div className="mt-2.5 space-y-1.5 bg-slate-50/50 dark:bg-slate-900/50 p-3 rounded-xl border border-slate-100 dark:border-slate-800/80">
-                  <div className="flex items-center justify-between">
+                <div className="mt-2 sm:mt-2.5 space-y-1.5 bg-slate-50/50 dark:bg-slate-900/50 p-2.5 sm:p-3 rounded-xl border border-slate-100 dark:border-slate-800/80">
+                  <div className="flex items-center justify-between gap-1.5 flex-wrap">
                     <p className="text-[9px] uppercase font-extrabold text-indigo-600 dark:text-indigo-400 tracking-wider flex items-center gap-1">
-                      <Package className="w-3 h-3" /> Items ({d.items.length})
+                      <Package className="w-3 h-3 shrink-0" /> Items ({d.items.length})
                     </p>
                     {d.totalReceivedQty > 0 && (
                       <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400">
@@ -575,12 +579,12 @@ function DeliveryCard({ d, navigate, onQRView, canReceive, onMarkFullyDelivered,
                       const isDone = item.isComplete || (rcv >= ord && ord > 0);
 
                       return (
-                        <div key={idx} className="flex justify-between items-center text-[11px] py-1 border-b border-dashed border-slate-100 dark:border-slate-800 last:border-b-0">
-                          <div className="flex items-center gap-1.5 min-w-0 flex-1 truncate pr-2">
+                        <div key={idx} className="flex justify-between items-start sm:items-center gap-1.5 text-[10.5px] sm:text-[11px] py-1 border-b border-dashed border-slate-100 dark:border-slate-800 last:border-b-0">
+                          <div className="flex items-center gap-1.5 min-w-0 flex-1 pr-1 sm:pr-2">
                             <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isDone ? 'bg-emerald-500' : (rcv > 0 ? 'bg-amber-500' : 'bg-slate-300')}`} />
                             <span className="font-bold text-slate-700 dark:text-slate-300 truncate" title={item.name}>{item.name}</span>
                           </div>
-                          <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 flex-wrap justify-end">
                             {d.totalReceivedQty > 0 ? (
                               <>
                                 <span className="font-mono text-slate-650 dark:text-slate-400 font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-1.5 py-0.5 rounded text-[10px]">
@@ -608,9 +612,9 @@ function DeliveryCard({ d, navigate, onQRView, canReceive, onMarkFullyDelivered,
                   </div>
                 </div>
               ) : (
-                <div className="flex items-baseline gap-1.5 flex-wrap">
-                  <span className="font-bold text-slate-800 dark:text-slate-200 text-sm leading-tight truncate max-w-[180px]" title={d.name}>{d.name}</span>
-                  <span className="font-mono text-slate-500 font-bold text-xs bg-slate-50 dark:bg-slate-800/80 border border-slate-150 dark:border-slate-800 px-1 py-0.2 rounded">
+                <div className="flex items-baseline gap-1.5 flex-wrap min-w-0">
+                  <span className="font-bold text-slate-800 dark:text-slate-200 text-sm leading-tight truncate max-w-full sm:max-w-[180px]" title={d.name}>{d.name}</span>
+                  <span className="font-mono text-slate-500 font-bold text-xs bg-slate-50 dark:bg-slate-800/80 border border-slate-150 dark:border-slate-800 px-1 py-0.2 rounded shrink-0">
                     {d.totalReceivedQty > 0 
                       ? `${d.totalReceivedQty} / ${Number(d.quantity).toLocaleString()} ${d.uom?.abbreviation || ''}`
                       : `${Number(d.quantity).toLocaleString()} ${d.uom?.abbreviation || ''}`}
@@ -620,7 +624,7 @@ function DeliveryCard({ d, navigate, onQRView, canReceive, onMarkFullyDelivered,
                   )}
                 </div>
               )}
-              <div className="text-[11px] text-slate-550 dark:text-slate-400 font-semibold">{d.supplierName}</div>
+              <div className="text-[11px] text-slate-550 dark:text-slate-400 font-semibold break-words">{d.supplierName}</div>
             </div>
             
             <div className="text-left sm:text-right shrink-0">
@@ -633,8 +637,8 @@ function DeliveryCard({ d, navigate, onQRView, canReceive, onMarkFullyDelivered,
 
           {/* Multi-Shipment Progress Bar if any deliveries received */}
           {d.totalReceivedQty > 0 && (
-            <div className="my-2 bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-700/60 text-[11px] space-y-1.5">
-              <div className="flex justify-between items-center text-xs">
+            <div className="my-2 bg-slate-50 dark:bg-slate-800/60 p-2 sm:p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-700/60 text-[11px] space-y-1.5">
+              <div className="flex justify-between items-center gap-2 flex-wrap text-[11px] sm:text-xs">
                 <span className="text-slate-500 font-medium">Delivery Progress:</span>
                 <span className="font-bold text-slate-800 dark:text-slate-200">
                   {d.totalReceivedQty} / {d.totalOrderedQty} {d.uom?.abbreviation || ''} ({Math.min(100, Math.round((d.totalReceivedQty / (d.totalOrderedQty || 1)) * 100))}%)
@@ -646,7 +650,7 @@ function DeliveryCard({ d, navigate, onQRView, canReceive, onMarkFullyDelivered,
                   style={{ width: `${Math.min(100, (d.totalReceivedQty / (d.totalOrderedQty || 1)) * 100)}%` }} 
                 />
               </div>
-              <div className="flex justify-between items-center text-[10px] text-slate-400 pt-0.5">
+              <div className="flex justify-between items-center gap-2 flex-wrap text-[10px] text-slate-400 pt-0.5">
                 <span>{d.receiptCount || 1} shipment{d.receiptCount === 1 ? '' : 's'} logged</span>
                 <span className="font-bold text-amber-600 dark:text-amber-400">
                   {isFullyDelivered ? '0 pending' : `${d.pendingQty} ${d.uom?.abbreviation || ''} pending`}
@@ -656,7 +660,7 @@ function DeliveryCard({ d, navigate, onQRView, canReceive, onMarkFullyDelivered,
           )}
           
           <div className="text-2xs text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1 my-1 flex-wrap">
-            <Calendar className="w-3.5 h-3.5" />
+            <Calendar className="w-3.5 h-3.5 shrink-0" />
             {!d.hasGrn ? (
               <span>Expected: {safeFormatDate(d.expectedDelivery)}</span>
             ) : (
@@ -669,12 +673,12 @@ function DeliveryCard({ d, navigate, onQRView, canReceive, onMarkFullyDelivered,
         </div>
 
         {/* Actions bar */}
-        <div className="flex items-center gap-1.5 pt-3 border-t border-slate-100 dark:border-slate-800 mt-1 flex-wrap">
+        <div className="flex items-center gap-1 sm:gap-1.5 pt-2.5 sm:pt-3 border-t border-slate-100 dark:border-slate-800 mt-1 flex-wrap">
           <Button
             variant="ghost"
             size="sm"
             onClick={() => navigate(`/purchase-orders/${d.id}`)}
-            className="h-8 px-2 text-[11px] font-bold gap-1 text-slate-500 hover:text-indigo-655 dark:text-slate-400 dark:hover:text-indigo-400 rounded-lg"
+            className="h-7 sm:h-8 px-2 text-[10.5px] sm:text-[11px] font-bold gap-1 text-slate-500 hover:text-indigo-655 dark:text-slate-400 dark:hover:text-indigo-400 rounded-lg"
           >
             <Eye className="w-3.5 h-3.5" /> 
             <span>View PO</span>
@@ -684,7 +688,7 @@ function DeliveryCard({ d, navigate, onQRView, canReceive, onMarkFullyDelivered,
             variant="ghost"
             size="sm"
             onClick={() => onQRView(d)}
-            className="h-8 px-2 text-[11px] font-bold gap-1 text-slate-500 hover:text-purple-650 dark:text-slate-400 dark:hover:text-purple-400 rounded-lg"
+            className="h-7 sm:h-8 px-2 text-[10.5px] sm:text-[11px] font-bold gap-1 text-slate-500 hover:text-purple-650 dark:text-slate-400 dark:hover:text-purple-400 rounded-lg"
           >
             <QrCode className="w-3.5 h-3.5" /> 
             <span>QR</span>
@@ -695,7 +699,7 @@ function DeliveryCard({ d, navigate, onQRView, canReceive, onMarkFullyDelivered,
               variant="outline"
               size="sm"
               onClick={() => onOpenGRNModal(d)}
-              className="h-8 px-2.5 text-[11px] font-bold gap-1 text-indigo-600 dark:text-indigo-400 border-indigo-200/80 dark:border-indigo-900/60 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-lg transition-all cursor-pointer shadow-3xs hover:border-indigo-300"
+              className="h-7 sm:h-8 px-2 sm:px-2.5 text-[10.5px] sm:text-[11px] font-bold gap-1 text-indigo-600 dark:text-indigo-400 border-indigo-200/80 dark:border-indigo-900/60 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-lg transition-all cursor-pointer shadow-3xs hover:border-indigo-300"
               title={d.grnList && d.grnList.length > 1 ? `View all ${d.grnList.length} GRN shipments for this PO` : 'View Goods Received Note'}
             >
               <ChevronRight className="w-3.5 h-3.5" /> 
@@ -712,7 +716,7 @@ function DeliveryCard({ d, navigate, onQRView, canReceive, onMarkFullyDelivered,
                   variant="outline"
                   onClick={() => onMarkFullyDelivered(d)}
                   title="Mark PO as Fully Delivered (Close Order)"
-                  className="h-8 px-2 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40 border-emerald-300 rounded-lg cursor-pointer"
+                  className="h-7 sm:h-8 px-2 text-[10.5px] sm:text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40 border-emerald-300 rounded-lg cursor-pointer"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                   <span>Mark Done</span>
@@ -723,7 +727,7 @@ function DeliveryCard({ d, navigate, onQRView, canReceive, onMarkFullyDelivered,
               <Button
                 size="sm"
                 onClick={() => navigate(`/grn/receive/${d.id}`)}
-                className="h-8 px-3 text-[11px] font-bold gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg active:scale-95 shadow-sm shadow-indigo-500/10 transition-all cursor-pointer"
+                className="h-7 sm:h-8 px-2.5 sm:px-3 text-[10.5px] sm:text-[11px] font-bold gap-1 sm:gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg active:scale-95 shadow-sm shadow-indigo-500/10 transition-all cursor-pointer"
               >
                 <ClipboardCheck className="w-3.5 h-3.5" /> 
                 <span>{d.totalReceivedQty > 0 ? "Receive Next" : "Receive"}</span>
@@ -734,7 +738,7 @@ function DeliveryCard({ d, navigate, onQRView, canReceive, onMarkFullyDelivered,
           {/* Completed badge and Undo action if fully delivered */}
           {isFullyDelivered && (
             <div className="flex items-center gap-1.5 ml-auto flex-wrap">
-              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded-lg border border-emerald-200 dark:border-emerald-800">
+              <span className="inline-flex items-center gap-1 text-[10.5px] sm:text-[11px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded-lg border border-emerald-200 dark:border-emerald-800">
                 <CheckCircle2 className="w-3.5 h-3.5" /> Fulfilled
               </span>
 
@@ -744,7 +748,7 @@ function DeliveryCard({ d, navigate, onQRView, canReceive, onMarkFullyDelivered,
                   variant="ghost"
                   onClick={() => onUndoReceive?.(d, 'ORDERED')}
                   title="Undo Receipt: removes GRNs and batches, reverses inventory stock, and moves PO back to Upcoming Deliveries starting from 0 received stock"
-                  className="h-8 px-2 text-[11px] font-semibold text-amber-600 hover:text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/40 rounded-lg cursor-pointer flex items-center gap-1"
+                  className="h-7 sm:h-8 px-2 text-[10.5px] sm:text-[11px] font-semibold text-amber-600 hover:text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/40 rounded-lg cursor-pointer flex items-center gap-1"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Undo Receive</span>
@@ -983,16 +987,16 @@ export default function UpcomingDeliveriesPage() {
   );
 
   return (
-    <div className="w-full max-w-full px-3 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-4 mx-auto transition-all duration-300">
+    <div className="w-full max-w-full overflow-x-hidden px-2.5 sm:px-6 lg:px-8 py-3 sm:py-5 space-y-3 sm:space-y-4 mx-auto transition-all duration-300">
       {/* Page Header (Compact & Professional) */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 sm:gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 sm:gap-3 pb-2.5 sm:pb-3 border-b border-slate-200 dark:border-slate-800">
+        <div className="flex items-center gap-2 min-w-0">
           <div className="p-1.5 bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/20 rounded-lg text-indigo-650 dark:text-indigo-400 shrink-0">
-            <Truck className="w-5 h-5" />
+            <Truck className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">GRN Deliveries</h1>
-            <p className="text-xs text-slate-505 dark:text-slate-400">Manage PO receipts (lab rejected items excluded).</p>
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white truncate">GRN Deliveries</h1>
+            <p className="text-[11px] sm:text-xs text-slate-505 dark:text-slate-400">Manage PO receipts (lab rejected items excluded).</p>
           </div>
         </div>
         <Button variant="outline" size="sm" onClick={() => refetch()} className="w-full sm:w-auto gap-1.5 rounded-xl h-8 text-xs border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 shrink-0 self-end sm:self-auto">
@@ -1001,7 +1005,7 @@ export default function UpcomingDeliveriesPage() {
       </div>
 
       {/* Stats Cards Grid (Tighter & Compact) */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-4">
         {[
           { icon: Package, label: 'Total Active Orders', value: deliveries.length, color: 'blue' },
           { icon: Clock, label: 'Pending Deliveries', value: upcoming.length, color: 'amber' },
@@ -1009,16 +1013,16 @@ export default function UpcomingDeliveriesPage() {
         ].map(({ icon: Icon, label, value, color }) => {
           const colors = STATS_COLORS[color] || STATS_COLORS.blue;
           return (
-            <div key={label} className={`bg-white dark:bg-slate-900 border ${colors.border} rounded-xl p-3.5 flex items-center gap-3.5 shadow-sm hover:shadow transition-all duration-200 hover:-translate-y-0.5 group`}>
-              <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${colors.bg} ${colors.text} shrink-0 shadow-inner group-hover:scale-105 transition-transform duration-200`}>
-                <Icon className="w-5 h-5" />
+            <div key={label} className={`bg-white dark:bg-slate-900 border ${colors.border} rounded-xl p-3 sm:p-3.5 flex items-center gap-3 sm:gap-3.5 shadow-sm hover:shadow transition-all duration-200 hover:-translate-y-0.5 group`}>
+              <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-lg flex items-center justify-center ${colors.bg} ${colors.text} shrink-0 shadow-inner group-hover:scale-105 transition-transform duration-200`}>
+                <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-[9px] font-extrabold text-slate-450 dark:text-slate-500 uppercase tracking-widest truncate">{label}</p>
                 {isLoading ? (
                   <Skeleton className="h-6 w-16 mt-0.5" />
                 ) : (
-                  <p className="text-lg font-black text-slate-900 dark:text-white mt-0.5 truncate tracking-tight">{value}</p>
+                  <p className="text-base sm:text-lg font-black text-slate-900 dark:text-white mt-0.5 truncate tracking-tight">{value}</p>
                 )}
               </div>
             </div>
@@ -1027,9 +1031,9 @@ export default function UpcomingDeliveriesPage() {
       </div>
 
       {/* Tabs + Search + Sort Toolbar Panel (Compact) */}
-      <div className="flex flex-col gap-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-805 p-4 rounded-2xl shadow-sm">
+      <div className="flex flex-col gap-3 sm:gap-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-805 p-3 sm:p-4 rounded-2xl shadow-sm">
         {/* Tab switch buttons */}
-        <div className="flex items-center bg-slate-100 dark:bg-slate-850 rounded-xl p-0.5 self-start shadow-inner">
+        <div className="grid grid-cols-2 sm:inline-flex items-center bg-slate-100 dark:bg-slate-850 rounded-xl p-0.5 w-full sm:w-auto sm:self-start shadow-inner">
           {[
             { id: 'upcoming', label: 'Upcoming', count: upcoming.length },
             { id: 'delivered', label: 'Delivered', count: delivered.length },
@@ -1037,7 +1041,7 @@ export default function UpcomingDeliveriesPage() {
             <button
               key={tab.id}
               onClick={() => handleTabChange(tab.id)}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all duration-150 ${
+              className={`flex items-center justify-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-all duration-150 ${
                 activeTab === tab.id
                   ? 'bg-white dark:bg-slate-900 text-indigo-605 dark:text-indigo-400 shadow'
                   : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
@@ -1054,8 +1058,8 @@ export default function UpcomingDeliveriesPage() {
         </div>
 
         {/* Inputs row */}
-        <div className="flex flex-col sm:flex-row items-center gap-3 w-full justify-between pt-1">
-          <div className="relative w-full sm:w-80">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 w-full justify-between pt-0.5 sm:pt-1">
+          <div className="relative w-full sm:w-80 min-w-0">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <Input
               placeholder="Search PO ref, material, supplier..."
@@ -1076,9 +1080,9 @@ export default function UpcomingDeliveriesPage() {
 
       {/* Responsive Cards Grid */}
       {isLoading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4">
           {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="flex rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+            <div key={i} className="flex rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 sm:p-4 space-y-3">
               <div className="flex-1 space-y-2">
                 <Skeleton className="h-4 w-28" />
                 <Skeleton className="h-5 w-40" />
@@ -1088,12 +1092,12 @@ export default function UpcomingDeliveriesPage() {
           ))}
         </div>
       ) : paginatedDeliveries.length === 0 ? (
-        <div className="flex rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-850 bg-white dark:bg-slate-900 py-20 shadow-sm">
-          <div className="flex flex-col items-center gap-3 w-full text-center p-5">
-            <div className="w-16 h-16 bg-slate-100/80 dark:bg-slate-800 rounded-full flex items-center justify-center">
-              <Truck className="w-8 h-8 text-slate-400" />
+        <div className="flex rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-850 bg-white dark:bg-slate-900 py-14 sm:py-20 shadow-sm">
+          <div className="flex flex-col items-center gap-3 w-full text-center p-4 sm:p-5">
+            <div className="w-14 h-14 sm:w-16 sm:h-16 bg-slate-100/80 dark:bg-slate-800 rounded-full flex items-center justify-center">
+              <Truck className="w-7 h-7 sm:w-8 sm:h-8 text-slate-400" />
             </div>
-            <h3 className="text-base font-bold text-slate-805 dark:text-slate-100">
+            <h3 className="text-sm sm:text-base font-bold text-slate-805 dark:text-slate-100">
               {activeTab === 'upcoming' ? 'No upcoming deliveries found' : 'No delivered items found'}
             </h3>
             <p className="text-xs text-slate-450 max-w-sm leading-relaxed">
@@ -1104,8 +1108,8 @@ export default function UpcomingDeliveriesPage() {
           </div>
         </div>
       ) : (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="space-y-3 sm:space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4">
             {paginatedDeliveries.map((d) => (
               <DeliveryCard 
                 key={d.id} 
@@ -1121,12 +1125,12 @@ export default function UpcomingDeliveriesPage() {
           </div>
           
           {/* Pagination Controls Footer */}
-          <div className="flex flex-col sm:flex-row justify-between items-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-4 py-3 rounded-2xl shadow-sm gap-3">
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium order-2 sm:order-1">
+          <div className="flex flex-col sm:flex-row justify-between items-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 sm:px-4 py-2.5 sm:py-3 rounded-2xl shadow-sm gap-2.5 sm:gap-3">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium order-2 sm:order-1 text-center sm:text-left">
               Showing {(currentPage - 1) * ITEMS_PER_PAGE + 1} to {Math.min(currentPage * ITEMS_PER_PAGE, sorted.length)} of {sorted.length} deliveries
             </div>
 
-            <div className="order-1 sm:order-2">
+            <div className="order-1 sm:order-2 w-full sm:w-auto flex justify-center max-w-full overflow-x-auto">
               <Pagination 
                 currentPage={currentPage} 
                 totalPages={totalPages} 
@@ -1134,7 +1138,7 @@ export default function UpcomingDeliveriesPage() {
               />
             </div>
             
-            <div className="text-xs font-bold text-slate-800 dark:text-slate-250 bg-slate-100/50 dark:bg-slate-950 px-3 py-1 rounded-lg border border-slate-200/50 dark:border-slate-850 order-3">
+            <div className="text-[11px] sm:text-xs font-bold text-slate-800 dark:text-slate-250 bg-slate-100/50 dark:bg-slate-950 px-3 py-1 rounded-lg border border-slate-200/50 dark:border-slate-850 order-3 text-center max-w-full break-words">
               Total Listed Value: ₹{filtered.reduce((sum, d) => sum + (isNaN(Number(d.amount)) ? 0 : Number(d.amount)), 0).toLocaleString('en-IN', { minimumFractionDigits: 1 })}
             </div>
           </div>

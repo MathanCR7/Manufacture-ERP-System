@@ -6,8 +6,9 @@ import {
 import { api } from '@/lib/axios';
 import useCompanyStore from '@/app/store/companyStore';
 import {
-  GST_TREATMENTS,
-  GSTR2B_MATCH_OPTIONS,
+  GST_TREATMENT_OPTIONS,
+  GSTR2B_OPTION_ITEMS,
+  IMS_STATUS_OPTION_ITEMS,
   MONTHS_LIST,
   formatINRBank,
   formatBankDisplayDate,
@@ -16,6 +17,7 @@ import {
 } from './bankStatementHelpers';
 import { exportGstFilingPdf } from '../../utils/gstFilingPdfGenerator';
 import BankStatementPagination from './BankStatementPagination';
+import ResponsiveSearchDropdown from './ResponsiveSearchDropdown';
 import { filterAndRankFuzzy } from '@/utils/smartFuzzyMatch';
 
 const FY_MONTHS_ORDER = [...MONTHS_LIST.slice(3), ...MONTHS_LIST.slice(0, 3)];
@@ -471,6 +473,41 @@ export default function BankStatementGstTab({
     }));
   }, [availableMonths]);
 
+  const finYearSelectOptions = useMemo(() => [
+    { value: 'ALL', label: 'All Financial Years', tone: 'slate' },
+    ...availableFinYears.map((fy) => ({
+      value: fy,
+      label: `FY ${fy}`,
+      badge: 'FY',
+      tone: 'indigo'
+    }))
+  ], [availableFinYears]);
+
+  const monthSelectOptions = useMemo(() => [
+    { value: 'ALL', label: 'All Months', tone: 'slate' },
+    ...monthOptions.map((mo) => ({
+      value: mo.value,
+      label: mo.value,
+      badge: mo.hasData ? 'Has data' : '',
+      tone: mo.hasData ? 'emerald' : 'slate'
+    }))
+  ], [monthOptions]);
+
+  const accountSelectOptions = useMemo(() => [
+    { value: 'ALL', label: 'All Bank Accounts', tone: 'slate' },
+    ...accounts.map((a) => ({
+      value: String(a.id),
+      label: a.account_name,
+      subLabel: [a.bank_name, a.account_number ? `••••${String(a.account_number).slice(-4)}` : ''].filter(Boolean).join(' • '),
+      tone: 'indigo'
+    }))
+  ], [accounts]);
+
+  const treatmentFilterOptions = useMemo(() => [
+    { value: 'ALL', label: 'All Treatments', badge: 'All', category: 'Filter', tone: 'slate', subLabel: 'Show every GST classification' },
+    ...GST_TREATMENT_OPTIONS
+  ], []);
+
   const reviewedCount = Math.max(0, Number(kpis.entries || 0) - Number(kpis.needsReview || 0));
   const readinessPct = Number(kpis.entries || 0) > 0
     ? Math.round((reviewedCount / Number(kpis.entries || 0)) * 100)
@@ -479,56 +516,74 @@ export default function BankStatementGstTab({
   return (
     <div className="space-y-2.5">
       {/* Unified Edge-to-Edge Filters & Exports Toolbar */}
-      <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 p-2 flex flex-wrap items-center gap-1.5 shadow-2xs">
-        <select
-          value={finYear}
-          onChange={(e) => { setFinYear(e.target.value); setPage(1); }}
-          aria-label="Filter by Financial Year"
-          className="h-8 px-2 rounded-lg border border-[#E3E8F0] dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-bold text-[#14213D] dark:text-slate-100 cursor-pointer shrink-0"
-        >
-          <option value="ALL">All Financial Years</option>
-          {availableFinYears.map((fy) => (
-            <option key={fy} value={fy}>FY {fy}</option>
-          ))}
-        </select>
+      <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 p-2 sm:p-2.5 flex flex-wrap items-center gap-2 shadow-2xs">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 w-full lg:w-auto">
+          <div className="sm:w-[155px]">
+            <ResponsiveSearchDropdown
+              options={finYearSelectOptions}
+              value={finYear}
+              onChange={(val) => { setFinYear(val || 'ALL'); setPage(1); }}
+              title="Financial Year"
+              ariaLabel="Filter by Financial Year"
+              placeholder="All Financial Years"
+              searchPlaceholder="Search financial year..."
+              showSearch={availableFinYears.length > 5}
+              clearable
+              clearValue="ALL"
+              size="sm"
+              minMenuWidth={210}
+            />
+          </div>
 
-        <select
-          value={month}
-          onChange={(e) => { setMonth(e.target.value); setPage(1); }}
-          aria-label="Filter by Month"
-          className="h-8 px-2 rounded-lg border border-[#E3E8F0] dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-bold text-[#14213D] dark:text-slate-100 cursor-pointer shrink-0"
-        >
-          <option value="ALL">All Months</option>
-          {monthOptions.map((mo) => (
-            <option key={mo.value} value={mo.value}>
-              {mo.value}{mo.hasData ? ' ●' : ''}
-            </option>
-          ))}
-        </select>
+          <div className="sm:w-[140px]">
+            <ResponsiveSearchDropdown
+              options={monthSelectOptions}
+              value={month}
+              onChange={(val) => { setMonth(val || 'ALL'); setPage(1); }}
+              title="Month"
+              ariaLabel="Filter by Month"
+              placeholder="All Months"
+              searchPlaceholder="Search month (Apr, Nov)..."
+              clearable
+              clearValue="ALL"
+              size="sm"
+              minMenuWidth={220}
+            />
+          </div>
 
-        <select
-          value={accountId}
-          onChange={(e) => { setAccountId(e.target.value); setPage(1); }}
-          aria-label="Filter by Account"
-          className="h-8 px-2 rounded-lg border border-[#E3E8F0] dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-bold text-[#14213D] dark:text-slate-100 cursor-pointer shrink-0"
-        >
-          <option value="ALL">All Bank Accounts</option>
-          {accounts.map((a) => (
-            <option key={a.id} value={a.id}>{a.account_name}</option>
-          ))}
-        </select>
+          <div className="sm:w-[175px]">
+            <ResponsiveSearchDropdown
+              options={accountSelectOptions}
+              value={String(accountId)}
+              onChange={(val) => { setAccountId(val || 'ALL'); setPage(1); }}
+              title="Bank Account"
+              ariaLabel="Filter by Account"
+              placeholder="All Bank Accounts"
+              searchPlaceholder="Search bank or account..."
+              clearable
+              clearValue="ALL"
+              size="sm"
+              minMenuWidth={260}
+            />
+          </div>
 
-        <select
-          value={treatmentFilter}
-          onChange={(e) => { setTreatmentFilter(e.target.value); setPage(1); }}
-          aria-label="Filter by GST Treatment"
-          className="h-8 px-2 rounded-lg border border-[#E3E8F0] dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-bold text-[#14213D] dark:text-slate-100 cursor-pointer max-w-[165px] shrink-0"
-        >
-          <option value="ALL">All Treatments</option>
-          {GST_TREATMENTS.map((t) => (
-            <option key={t} value={t}>{t}</option>
-          ))}
-        </select>
+          <div className="sm:w-[195px]">
+            <ResponsiveSearchDropdown
+              options={treatmentFilterOptions}
+              value={treatmentFilter}
+              onChange={(val) => { setTreatmentFilter(val || 'ALL'); setPage(1); }}
+              title="Filter by GST Treatment"
+              ariaLabel="Filter by GST Treatment"
+              placeholder="All Treatments"
+              searchPlaceholder="Search treatment (ITC, RCM, asset, salary)..."
+              groupByCategory
+              clearable
+              clearValue="ALL"
+              size="sm"
+              minMenuWidth={330}
+            />
+          </div>
+        </div>
 
         <label className="h-8 inline-flex items-center gap-1.5 text-xs font-bold text-[#14213D] dark:text-slate-100 cursor-pointer px-2.5 rounded-lg border border-[#E3E8F0] dark:border-slate-700 bg-[#F4F6FA] dark:bg-slate-800 shrink-0 whitespace-nowrap">
           <input
@@ -540,7 +595,7 @@ export default function BankStatementGstTab({
           <span>Pending only</span>
         </label>
 
-        <div className="relative flex-1 min-w-[180px]">
+        <div className="relative w-full sm:flex-1 sm:min-w-[180px] min-w-0">
           <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
@@ -552,7 +607,7 @@ export default function BankStatementGstTab({
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 ml-auto shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto sm:ml-auto shrink-0">
           {canReview && (
             <>
               <input
@@ -566,9 +621,9 @@ export default function BankStatementGstTab({
                 type="button"
                 disabled={importing2B}
                 onClick={() => gstr2bInputRef.current?.click()}
-                className="h-8 px-2.5 rounded-lg border border-[#E3E8F0] dark:border-slate-700 hover:bg-[#F4F6FA] dark:hover:bg-slate-800 text-xs font-bold text-[#14213D] dark:text-slate-100 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="h-8 px-2 sm:px-2.5 rounded-lg border border-[#E3E8F0] dark:border-slate-700 hover:bg-[#F4F6FA] dark:hover:bg-slate-800 text-[11px] sm:text-xs font-bold text-[#14213D] dark:text-slate-100 inline-flex items-center gap-1.5 cursor-pointer"
               >
-                {importing2B ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5 text-[#3646C9] dark:text-indigo-400" />}
+                {importing2B ? <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> : <Upload className="w-3.5 h-3.5 text-[#3646C9] dark:text-indigo-400 shrink-0" />}
                 <span>Import GSTR-2B</span>
               </button>
             </>
@@ -578,9 +633,9 @@ export default function BankStatementGstTab({
             type="button"
             disabled={exportingTxns || kpis.entries === 0}
             onClick={handleExportTxnsExcel}
-            className="h-8 px-2.5 rounded-lg border border-[#E3E8F0] dark:border-slate-700 hover:bg-[#F4F6FA] dark:hover:bg-slate-800 disabled:opacity-50 text-xs font-bold text-[#14213D] dark:text-slate-100 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="h-8 px-2 sm:px-2.5 rounded-lg border border-[#E3E8F0] dark:border-slate-700 hover:bg-[#F4F6FA] dark:hover:bg-slate-800 disabled:opacity-50 text-[11px] sm:text-xs font-bold text-[#14213D] dark:text-slate-100 inline-flex items-center gap-1.5 cursor-pointer"
           >
-            {exportingTxns ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" />}
+            {exportingTxns ? <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> : <Download className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300 shrink-0" />}
             <span>Txns Excel</span>
           </button>
 
@@ -588,9 +643,9 @@ export default function BankStatementGstTab({
             type="button"
             disabled={exporting || kpis.entries === 0}
             onClick={handleExportGstExcel}
-            className="h-8 px-2.5 rounded-lg border border-[#087A55]/30 dark:border-emerald-500/30 bg-[#E6F5EF] dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 disabled:opacity-50 text-[#087A55] dark:text-emerald-400 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="h-8 px-2 sm:px-2.5 rounded-lg border border-[#087A55]/30 dark:border-emerald-500/30 bg-[#E6F5EF] dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 disabled:opacity-50 text-[#087A55] dark:text-emerald-400 text-[11px] sm:text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
           >
-            {exporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+            {exporting ? <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> : <Download className="w-3.5 h-3.5 shrink-0" />}
             <span>GST Working Paper Excel (6 Sheets)</span>
           </button>
 
@@ -598,9 +653,9 @@ export default function BankStatementGstTab({
             type="button"
             disabled={exportingPdf || kpis.entries === 0}
             onClick={handleExportGstPdf}
-            className="h-8 px-3 rounded-lg bg-[#3646C9] hover:bg-[#2b39ab] disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-xs whitespace-nowrap"
+            className="h-8 px-2.5 sm:px-3 rounded-lg bg-[#3646C9] hover:bg-[#2b39ab] disabled:opacity-50 text-white text-[11px] sm:text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
           >
-            {exportingPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />}
+            {exportingPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> : <FileText className="w-3.5 h-3.5 shrink-0" />}
             <span>Export GST Filing PDF</span>
           </button>
         </div>
@@ -626,53 +681,53 @@ export default function BankStatementGstTab({
       )}
 
       {/* Compact 6 KPI Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-            <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 px-3 py-2">
-              <div className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">Entries</div>
-              <div className="text-lg font-black text-[#14213D] dark:text-slate-100 tabular-nums">{kpis.entries}</div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-2.5">
+            <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 px-2.5 sm:px-3 py-2 min-w-0">
+              <div className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 truncate">Entries</div>
+              <div className="text-base sm:text-lg font-black text-[#14213D] dark:text-slate-100 tabular-nums truncate">{kpis.entries}</div>
             </div>
-            <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 px-3 py-2">
-              <div className="text-[10px] font-bold uppercase text-[#8A5300] dark:text-amber-300">Needs Review</div>
-              <div className="text-lg font-black text-[#8A5300] dark:text-amber-300 tabular-nums">{kpis.needsReview}</div>
+            <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 px-2.5 sm:px-3 py-2 min-w-0">
+              <div className="text-[10px] font-bold uppercase text-[#8A5300] dark:text-amber-300 truncate">Needs Review</div>
+              <div className="text-base sm:text-lg font-black text-[#8A5300] dark:text-amber-300 tabular-nums truncate">{kpis.needsReview}</div>
             </div>
-            <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 px-3 py-2">
-              <div className="text-[10px] font-bold uppercase text-[#B4232F] dark:text-rose-400">Docs Pending</div>
-              <div className="text-lg font-black text-[#B4232F] dark:text-rose-400 tabular-nums">{kpis.docsPending}</div>
+            <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 px-2.5 sm:px-3 py-2 min-w-0">
+              <div className="text-[10px] font-bold uppercase text-[#B4232F] dark:text-rose-400 truncate">Docs Pending</div>
+              <div className="text-base sm:text-lg font-black text-[#B4232F] dark:text-rose-400 tabular-nums truncate">{kpis.docsPending}</div>
             </div>
-            <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 px-3 py-2">
-              <div className="text-[10px] font-bold uppercase text-[#087A55] dark:text-emerald-400">ITC Docs Complete</div>
-              <div className="text-base font-black text-[#087A55] dark:text-emerald-400 tabular-nums">{formatINRBank(kpis.itcDocsComplete)}</div>
+            <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 px-2.5 sm:px-3 py-2 min-w-0">
+              <div className="text-[10px] font-bold uppercase text-[#087A55] dark:text-emerald-400 truncate">ITC Docs Complete</div>
+              <div className="text-sm sm:text-base font-black text-[#087A55] dark:text-emerald-400 tabular-nums truncate">{formatINRBank(kpis.itcDocsComplete)}</div>
             </div>
-            <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 px-3 py-2">
-              <div className="text-[10px] font-bold uppercase text-[#8A5300] dark:text-amber-300">ITC Docs Pending</div>
-              <div className="text-base font-black text-[#8A5300] dark:text-amber-300 tabular-nums">{formatINRBank(kpis.itcDocsPending)}</div>
+            <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 px-2.5 sm:px-3 py-2 min-w-0">
+              <div className="text-[10px] font-bold uppercase text-[#8A5300] dark:text-amber-300 truncate">ITC Docs Pending</div>
+              <div className="text-sm sm:text-base font-black text-[#8A5300] dark:text-amber-300 tabular-nums truncate">{formatINRBank(kpis.itcDocsPending)}</div>
             </div>
-            <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 px-3 py-2">
-              <div className="text-[10px] font-bold uppercase text-[#3646C9] dark:text-indigo-400">Sales Receipts</div>
-              <div className="text-base font-black text-[#3646C9] dark:text-indigo-400 tabular-nums">{formatINRBank(kpis.salesReceipts)}</div>
+            <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 px-2.5 sm:px-3 py-2 min-w-0">
+              <div className="text-[10px] font-bold uppercase text-[#3646C9] dark:text-indigo-400 truncate">Sales Receipts</div>
+              <div className="text-sm sm:text-base font-black text-[#3646C9] dark:text-indigo-400 tabular-nums truncate">{formatINRBank(kpis.salesReceipts)}</div>
             </div>
           </div>
 
           {/* Tax-Head Breakup & Filing Readiness Bar */}
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 px-3.5 py-2.5 shadow-2xs">
-            <div>
-              <div className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">CGST (Unique ITC)</div>
-              <div className="text-sm font-black text-[#14213D] dark:text-slate-100 font-mono tabular-nums">{formatINRBank(taxBreakup.cgst)}</div>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 px-3 sm:px-3.5 py-2.5 shadow-2xs">
+            <div className="min-w-0">
+              <div className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 truncate">CGST (Unique ITC)</div>
+              <div className="text-sm font-black text-[#14213D] dark:text-slate-100 font-mono tabular-nums truncate">{formatINRBank(taxBreakup.cgst)}</div>
             </div>
-            <div>
-              <div className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">SGST (Unique ITC)</div>
-              <div className="text-sm font-black text-[#14213D] dark:text-slate-100 font-mono tabular-nums">{formatINRBank(taxBreakup.sgst)}</div>
+            <div className="min-w-0">
+              <div className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 truncate">SGST (Unique ITC)</div>
+              <div className="text-sm font-black text-[#14213D] dark:text-slate-100 font-mono tabular-nums truncate">{formatINRBank(taxBreakup.sgst)}</div>
             </div>
-            <div>
-              <div className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">IGST (Unique ITC)</div>
-              <div className="text-sm font-black text-[#14213D] dark:text-slate-100 font-mono tabular-nums">{formatINRBank(taxBreakup.igst)}</div>
+            <div className="min-w-0">
+              <div className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 truncate">IGST (Unique ITC)</div>
+              <div className="text-sm font-black text-[#14213D] dark:text-slate-100 font-mono tabular-nums truncate">{formatINRBank(taxBreakup.igst)}</div>
             </div>
-            <div>
-              <div className="text-[10px] font-bold uppercase text-[#087A55] dark:text-emerald-400">Total Registered ITC</div>
-              <div className="text-sm font-black text-[#087A55] dark:text-emerald-400 font-mono tabular-nums">{formatINRBank(taxBreakup.totalTax)}</div>
+            <div className="min-w-0">
+              <div className="text-[10px] font-bold uppercase text-[#087A55] dark:text-emerald-400 truncate">Total Registered ITC</div>
+              <div className="text-sm font-black text-[#087A55] dark:text-emerald-400 font-mono tabular-nums truncate">{formatINRBank(taxBreakup.totalTax)}</div>
             </div>
-            <div>
-              <div className="text-[10px] font-bold uppercase text-[#3646C9] dark:text-indigo-400">Review Readiness</div>
+            <div className="col-span-2 sm:col-span-1 min-w-0">
+              <div className="text-[10px] font-bold uppercase text-[#3646C9] dark:text-indigo-400 truncate">Review Readiness</div>
               <div className="flex items-center gap-2 mt-0.5">
                 <div className="flex-1 h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
                   <div className="h-full rounded-full bg-[#3646C9] dark:bg-indigo-400 transition-all" style={{ width: `${readinessPct}%` }} />
@@ -682,9 +737,9 @@ export default function BankStatementGstTab({
             </div>
           </div>
 
-          {/* Month Summary Table */}
+          {/* Month Summary Table + Mobile Cards */}
           <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 overflow-hidden shadow-xs">
-            <div className="px-3.5 py-2 border-b border-[#CBD5E1] dark:border-slate-700 bg-[#EEF2F8] dark:bg-slate-800/95 flex items-center justify-between gap-2">
+            <div className="px-3 sm:px-3.5 py-2 border-b border-[#CBD5E1] dark:border-slate-700 bg-[#EEF2F8] dark:bg-slate-800/95 flex items-center justify-between gap-2">
               <span className="text-[11px] font-black text-[#14213D] dark:text-slate-100 uppercase tracking-wide">
                 Month Summary {month !== 'ALL' ? `— ${month}` : ''}
               </span>
@@ -698,7 +753,64 @@ export default function BankStatementGstTab({
                 </button>
               )}
             </div>
-            <div className="overflow-x-auto">
+
+            {/* Mobile / Tablet Month Summary Cards (< lg) */}
+            <div className="lg:hidden divide-y divide-[#E3E8F0] dark:divide-slate-800">
+              {monthlySummary.length === 0 ? (
+                <div className="py-6 text-center text-xs text-slate-400">No monthly data for selected filter.</div>
+              ) : (
+                monthlySummary.map((m, idx) => (
+                  <div
+                    key={`${m.month}-${m.finYear}`}
+                    onClick={() => {
+                      setFinYear(m.finYear || 'ALL');
+                      setMonth(month === m.month ? 'ALL' : m.month);
+                      setPage(1);
+                    }}
+                    className={`p-3 space-y-2 cursor-pointer transition-colors ${
+                      idx % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-[#F3F6FB]/70 dark:bg-slate-800/35'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-xs text-[#14213D] dark:text-slate-100">{m.month} ({m.finYear})</span>
+                      <div className="flex items-center gap-2 text-[10.5px] font-mono">
+                        <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold">
+                          {m.entries} txns
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 text-[#8A5300] dark:text-amber-300 font-bold">
+                          {m.needsReviewCount} pend
+                        </span>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 text-[10.5px] font-mono tabular-nums">
+                      <div className="min-w-0">
+                        <div className="text-[9px] font-sans uppercase text-slate-400">Credit</div>
+                        <div className="font-semibold text-[#087A55] dark:text-emerald-400 truncate">{formatINRBank(m.credit)}</div>
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-[9px] font-sans uppercase text-slate-400">Debit</div>
+                        <div className="font-semibold text-[#B4232F] dark:text-rose-400 truncate">{formatINRBank(m.debit)}</div>
+                      </div>
+                      <div className="min-w-0 text-right">
+                        <div className="text-[9px] font-sans uppercase text-slate-400">Sales</div>
+                        <div className="font-semibold text-[#3646C9] dark:text-indigo-400 truncate">{formatINRBank(m.salesReceipts)}</div>
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-[9px] font-sans uppercase text-slate-400">ITC Complete</div>
+                        <div className="font-semibold text-[#087A55] dark:text-emerald-400 truncate">{formatINRBank(m.itcComplete)}</div>
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-[9px] font-sans uppercase text-slate-400">ITC Pending</div>
+                        <div className="font-semibold text-[#8A5300] dark:text-amber-300 truncate">{formatINRBank(m.itcPending)}</div>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Desktop Month Summary Table (UNCHANGED) */}
+            <div className="hidden lg:block overflow-x-auto">
               <table className="w-full text-left border-collapse min-w-[780px] [&_th]:border-r [&_th]:border-[#CBD5E1] dark:border-slate-700 [&_th:last-child]:border-r-0 [&_td]:border-r [&_td]:border-[#E2E8F0] dark:border-slate-800 [&_td:last-child]:border-r-0">
                 <thead className="bg-[#EEF2F8] dark:bg-slate-800/95 border-b-2 border-[#CBD5E1] dark:border-slate-700 text-[10.5px] font-bold uppercase text-[#14213D] dark:text-slate-100">
                   <tr>
@@ -747,12 +859,12 @@ export default function BankStatementGstTab({
 
           {/* Interactive Entry Review vs Verified ITC Invoice Register Table */}
           <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 overflow-hidden shadow-xs">
-            <div className="px-3.5 py-2 border-b border-[#CBD5E1] dark:border-slate-700 bg-[#EEF2F8] dark:bg-slate-800/95 flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex rounded-xl border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 p-0.5">
+            <div className="px-3 sm:px-3.5 py-2 border-b border-[#CBD5E1] dark:border-slate-700 bg-[#EEF2F8] dark:bg-slate-800/95 flex flex-wrap items-center justify-between gap-2">
+              <div className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto rounded-xl border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 p-0.5">
                 <button
                   type="button"
                   onClick={() => { setGstViewSection('REVIEW'); setPage(1); }}
-                  className={`px-3 py-1 rounded-lg text-[11px] font-black transition-colors cursor-pointer ${
+                  className={`px-2 sm:px-3 py-1 rounded-lg text-[10.5px] sm:text-[11px] font-black transition-colors cursor-pointer text-center ${
                     gstViewSection === 'REVIEW'
                       ? 'bg-[#3646C9] text-white shadow-2xs'
                       : 'text-[#14213D] dark:text-slate-200 hover:bg-[#F3F6FB] dark:hover:bg-slate-800'
@@ -763,7 +875,7 @@ export default function BankStatementGstTab({
                 <button
                   type="button"
                   onClick={() => { setGstViewSection('ITC_REGISTER'); setPage(1); }}
-                  className={`px-3 py-1 rounded-lg text-[11px] font-black transition-colors cursor-pointer ${
+                  className={`px-2 sm:px-3 py-1 rounded-lg text-[10.5px] sm:text-[11px] font-black transition-colors cursor-pointer text-center ${
                     gstViewSection === 'ITC_REGISTER'
                       ? 'bg-[#3646C9] text-white shadow-2xs'
                       : 'text-[#14213D] dark:text-slate-200 hover:bg-[#F3F6FB] dark:hover:bg-slate-800'
@@ -779,7 +891,151 @@ export default function BankStatementGstTab({
               </span>
             </div>
 
-            <div className="overflow-x-auto max-h-[55vh]">
+            {/* MOBILE & TABLET GST ENTRY / ITC CARDS (< lg) */}
+            <div className="lg:hidden divide-y divide-[#E3E8F0] dark:divide-slate-800 max-h-[60vh] overflow-y-auto">
+              {loading ? (
+                <div className="py-8 text-center text-xs text-slate-400">
+                  {gstViewSection === 'REVIEW' ? 'Loading GST entries...' : 'Loading ITC register...'}
+                </div>
+              ) : paginatedRows.length === 0 ? (
+                <div className="py-8 px-4 text-center text-xs text-slate-400">
+                  {gstViewSection === 'REVIEW'
+                    ? 'No entries match this filter.'
+                    : 'No ITC invoices linked or entered for this period.'}
+                </div>
+              ) : gstViewSection === 'REVIEW' ? (
+                paginatedRows.map((e, idx) => (
+                  <div key={e.id} className={`p-3 space-y-2 ${idx % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-[#F3F6FB]/70 dark:bg-slate-800/35'}`}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-mono text-[11px] font-bold text-slate-700 dark:text-slate-200">{e.txn_date_display}</span>
+                          {e.needs_review ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FEF4E6] dark:bg-amber-500/15 text-[#8A5300] dark:text-amber-300 border border-[#8A5300]/25 dark:border-amber-500/30">
+                              <Clock className="w-2.5 h-2.5" /> {e.needs_recheck ? 'Re-check' : 'Needs review'}
+                            </span>
+                          ) : e.docs_complete ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#E6F5EF] dark:bg-emerald-500/15 text-[#087A55] dark:text-emerald-400 border border-[#087A55]/25 dark:border-emerald-500/30">
+                              <CheckCircle2 className="w-2.5 h-2.5" /> Docs complete
+                            </span>
+                          ) : e.docs_pending ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FDECEC] dark:bg-rose-500/15 text-[#B4232F] dark:text-rose-400 border border-[#B4232F]/25 dark:border-rose-500/30">
+                              <AlertTriangle className="w-2.5 h-2.5" /> Docs pending
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#E6F5EF] dark:bg-emerald-500/15 text-[#087A55] dark:text-emerald-400 border border-[#087A55]/25 dark:border-emerald-500/30">
+                              <FileCheck2 className="w-2.5 h-2.5" /> Reviewed
+                            </span>
+                          )}
+                        </div>
+                        <div className="font-semibold text-xs text-[#14213D] dark:text-slate-100 break-words">
+                          {e.remarks || e.party_name || '—'}
+                        </div>
+                        <div className="text-[10.5px] text-slate-500 dark:text-slate-400 break-words">{e.description}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openReviewModal(e)}
+                        className="px-2.5 py-1 rounded-lg bg-[#3646C9] hover:bg-[#2b39ab] text-white text-[11px] font-bold cursor-pointer shrink-0"
+                      >
+                        {canReview ? 'Review' : 'View'}
+                      </button>
+                    </div>
+
+                    <div className="text-[11px] space-y-0.5">
+                      <div className="font-bold text-[#14213D] dark:text-slate-100">{e.treatment}</div>
+                      {e.suggested_treatment && e.suggested_treatment !== 'Unreviewed' && e.treatment === 'Unreviewed' && (
+                        <div className="text-[10px] font-semibold text-[#8A5300] dark:text-amber-300">
+                          Suggested: {e.suggested_treatment}
+                        </div>
+                      )}
+                      {(e.invoice_no || e.allocations?.length > 0 || e.gstin) && (
+                        <div className="text-[10.5px] font-mono text-slate-500 dark:text-slate-400 flex flex-wrap gap-x-2">
+                          <span>Inv: {e.invoice_no || (e.allocations?.length > 0 ? `${e.allocations.length} linked` : '—')}</span>
+                          {e.gstin && <span>GSTIN: {e.gstin}</span>}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 text-[11px] bg-slate-50/80 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800 rounded-xl p-2 font-mono tabular-nums">
+                      <div className="min-w-0">
+                        <div className="text-[9px] font-sans font-bold uppercase text-slate-400">Debit</div>
+                        <div className="font-bold text-[#B4232F] dark:text-rose-400 truncate">{e.debit > 0 ? formatINRBank(e.debit) : '—'}</div>
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-[9px] font-sans font-bold uppercase text-slate-400">Credit</div>
+                        <div className="font-bold text-[#087A55] dark:text-emerald-400 truncate">{e.credit > 0 ? formatINRBank(e.credit) : '—'}</div>
+                      </div>
+                      <div className="min-w-0 text-right">
+                        <div className="text-[9px] font-sans font-bold uppercase text-slate-400">GST</div>
+                        <div className="font-bold text-[#14213D] dark:text-slate-100 truncate">{e.total_tax > 0 ? formatINRBank(e.total_tax) : '—'}</div>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                paginatedRows.map((inv, idx) => (
+                  <div
+                    key={`${inv.invoice_source}-${inv.invoice_no}-${idx}`}
+                    className={`p-3 space-y-2 ${idx % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-[#F3F6FB]/70 dark:bg-slate-800/35'}`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-mono font-bold text-xs text-[#14213D] dark:text-slate-100">
+                          {inv.invoice_no || '—'}
+                        </div>
+                        <div className="font-semibold text-xs text-slate-700 dark:text-slate-200 break-words">
+                          {inv.party_name || '—'}
+                        </div>
+                        <div className="text-[10.5px] font-mono text-slate-500 dark:text-slate-400 flex flex-wrap gap-x-2">
+                          <span>{inv.invoice_date ? formatBankDisplayDate(inv.invoice_date) : '—'}</span>
+                          {inv.gstin && <span>GSTIN: {inv.gstin}</span>}
+                          {inv.hsn_sac && <span>HSN: {inv.hsn_sac}</span>}
+                        </div>
+                      </div>
+                      <div className="flex flex-col items-end gap-1 shrink-0">
+                        <span className={`inline-flex px-2 py-0.5 rounded-full text-[9.5px] font-bold border ${
+                          inv.found_in_gstr2b === 'Yes'
+                            ? 'bg-[#E6F5EF] dark:bg-emerald-500/15 text-[#087A55] dark:text-emerald-400 border-[#087A55]/25 dark:border-emerald-500/30'
+                            : inv.found_in_gstr2b === 'No'
+                              ? 'bg-[#FDECEC] dark:bg-rose-500/15 text-[#B4232F] dark:text-rose-400 border-[#B4232F]/25 dark:border-rose-500/30'
+                              : 'bg-[#FEF4E6] dark:bg-amber-500/15 text-[#8A5300] dark:text-amber-300 border-[#8A5300]/25 dark:border-amber-500/30'
+                        }`}>
+                          2B: {inv.found_in_gstr2b || 'Not Checked'}
+                        </span>
+                        {inv.docs_complete ? (
+                          <span className="inline-flex px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-[#E6F5EF] dark:bg-emerald-500/15 text-[#087A55] dark:text-emerald-400 border border-[#087A55]/25 dark:border-emerald-500/30">
+                            Complete
+                          </span>
+                        ) : (
+                          <span className="inline-flex px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-[#FDECEC] dark:bg-rose-500/15 text-[#B4232F] dark:text-rose-400 border border-[#B4232F]/25 dark:border-rose-500/30">
+                            Docs Pending
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 text-[10.5px] bg-slate-50/80 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800 rounded-xl p-2 font-mono tabular-nums">
+                      <div className="min-w-0">
+                        <div className="text-[9px] font-sans uppercase text-slate-400">Taxable</div>
+                        <div className="font-semibold truncate">{formatINRBank(inv.taxable)}</div>
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-[9px] font-sans uppercase text-slate-400">CGST/SGST</div>
+                        <div className="font-semibold truncate">{formatINRBank((inv.cgst || 0) + (inv.sgst || 0))}</div>
+                      </div>
+                      <div className="min-w-0 text-right">
+                        <div className="text-[9px] font-sans uppercase text-slate-400">IGST / Total Tax</div>
+                        <div className="font-bold text-[#087A55] dark:text-emerald-400 truncate">{formatINRBank(inv.total_tax)}</div>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* DESKTOP TABLE (UNCHANGED) */}
+            <div className="hidden lg:block overflow-x-auto max-h-[55vh]">
               {gstViewSection === 'REVIEW' ? (
                 <table className="w-full text-left border-collapse min-w-[1050px] [&_th]:border-r [&_th]:border-[#CBD5E1] dark:border-slate-700 [&_th:last-child]:border-r-0 [&_td]:border-r [&_td]:border-[#E2E8F0] dark:border-slate-800 [&_td:last-child]:border-r-0">
                   <thead className="sticky top-0 z-10 bg-[#EEF2F8] dark:bg-slate-800/95 border-b-2 border-[#CBD5E1] dark:border-slate-700 text-[10.5px] font-bold uppercase text-[#14213D] dark:text-slate-100">
@@ -956,27 +1212,38 @@ export default function BankStatementGstTab({
 
       {/* Review Popup Modal */}
       {reviewingEntry && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-2xs flex items-center justify-center p-4" onClick={() => !savingReview && setReviewingEntry(null)}>
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-2xs flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={() => !savingReview && setReviewingEntry(null)}>
           <form
             onSubmit={handleSaveReview}
             onClick={(e) => e.stopPropagation()}
-            className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 w-full max-w-3xl p-4 sm:p-5 space-y-3.5 shadow-xl max-h-[92vh] overflow-y-auto"
+            className="bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 w-full max-w-3xl p-3.5 sm:p-5 space-y-3.5 shadow-xl max-h-[94dvh] sm:max-h-[92vh] overflow-y-auto"
           >
             <div className="flex items-start justify-between border-b border-[#E3E8F0] dark:border-slate-800 pb-2.5 gap-2">
-              <div>
+              <div className="min-w-0 flex-1">
                 <h3 className="text-sm font-black text-[#14213D] dark:text-slate-100">GST Entry Review (Working Paper)</h3>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 break-words">
                   {reviewingEntry.txnDateDisplay} • {reviewingEntry.debit > 0 ? `Debit ${formatINRBank(reviewingEntry.debit)}` : `Credit ${formatINRBank(reviewingEntry.credit)}`} • {reviewingEntry.description}
                 </p>
               </div>
-              <button type="button" onClick={() => setReviewingEntry(null)} className="p-1 rounded-lg hover:bg-[#F4F6FA] dark:hover:bg-slate-800">
+              <button type="button" onClick={() => setReviewingEntry(null)} className="p-1.5 rounded-lg hover:bg-[#F4F6FA] dark:hover:bg-slate-800 shrink-0 cursor-pointer" aria-label="Close modal">
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {reviewingEntry.suggestedTreatment && reviewingEntry.suggestedTreatment !== 'Unreviewed' && (
-              <div className="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 text-xs text-[#3646C9] dark:text-indigo-400 font-semibold">
-                Suggestion: <strong>{reviewingEntry.suggestedTreatment}</strong> — {reviewingEntry.suggestionReason}
+              <div className="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 text-xs text-[#3646C9] dark:text-indigo-400 font-semibold flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  Suggestion: <strong>{reviewingEntry.suggestedTreatment}</strong> — {reviewingEntry.suggestionReason}
+                </span>
+                {canReview && reviewingEntry.treatment !== reviewingEntry.suggestedTreatment && (
+                  <button
+                    type="button"
+                    onClick={() => setReviewingEntry({ ...reviewingEntry, treatment: reviewingEntry.suggestedTreatment })}
+                    className="px-2 py-0.5 rounded-lg bg-[#3646C9] text-white text-[10.5px] font-bold cursor-pointer shrink-0"
+                  >
+                    Apply Suggestion
+                  </button>
+                )}
               </div>
             )}
 
@@ -996,14 +1263,18 @@ export default function BankStatementGstTab({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
               <div>
                 <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Treatment</label>
-                <select
+                <ResponsiveSearchDropdown
                   disabled={!canReview}
+                  options={GST_TREATMENT_OPTIONS}
                   value={reviewingEntry.treatment}
-                  onChange={(e) => setReviewingEntry({ ...reviewingEntry, treatment: e.target.value })}
-                  className="w-full h-9 px-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 font-semibold dark:bg-slate-950 dark:text-slate-100"
-                >
-                  {GST_TREATMENTS.map((t) => <option key={t} value={t}>{t}</option>)}
-                </select>
+                  onChange={(val) => setReviewingEntry({ ...reviewingEntry, treatment: val })}
+                  title="Select GST Treatment"
+                  ariaLabel="Select GST Treatment"
+                  placeholder="Select treatment..."
+                  searchPlaceholder="Search treatment, ITC, asset, RCM, salary..."
+                  groupByCategory
+                  minMenuWidth={360}
+                />
               </div>
               <div>
                 <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Invoice No</label>
@@ -1107,30 +1378,31 @@ export default function BankStatementGstTab({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
               <div>
                 <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Found in GSTR-2B</label>
-                <select
+                <ResponsiveSearchDropdown
                   disabled={!canReview}
+                  options={GSTR2B_OPTION_ITEMS}
                   value={reviewingEntry.foundInGstr2b}
-                  onChange={(e) => setReviewingEntry({ ...reviewingEntry, foundInGstr2b: e.target.value })}
-                  className="w-full h-9 px-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
-                >
-                  {GSTR2B_MATCH_OPTIONS.map((opt) => (
-                    <option key={opt} value={opt}>{opt}</option>
-                  ))}
-                </select>
+                  onChange={(val) => setReviewingEntry({ ...reviewingEntry, foundInGstr2b: val })}
+                  title="Found in GSTR-2B"
+                  ariaLabel="Found in GSTR-2B"
+                  placeholder="Select status..."
+                  searchPlaceholder="Search 2B match status..."
+                  minMenuWidth={280}
+                />
               </div>
               <div>
                 <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">IMS Status</label>
-                <select
+                <ResponsiveSearchDropdown
                   disabled={!canReview}
+                  options={IMS_STATUS_OPTION_ITEMS}
                   value={reviewingEntry.imsStatus}
-                  onChange={(e) => setReviewingEntry({ ...reviewingEntry, imsStatus: e.target.value })}
-                  className="w-full h-9 px-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
-                >
-                  <option value="Pending">Pending</option>
-                  <option value="Accepted">Accepted</option>
-                  <option value="Rejected">Rejected</option>
-                  <option value="Not Applicable">Not Applicable</option>
-                </select>
+                  onChange={(val) => setReviewingEntry({ ...reviewingEntry, imsStatus: val })}
+                  title="IMS Status"
+                  ariaLabel="IMS Status"
+                  placeholder="Select IMS status..."
+                  searchPlaceholder="Search IMS action..."
+                  minMenuWidth={260}
+                />
               </div>
               <div>
                 <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Notes</label>
@@ -1310,12 +1582,12 @@ export default function BankStatementGstTab({
               )}
             </div>
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-[#E3E8F0] dark:border-slate-800">
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2.5 border-t border-[#E3E8F0] dark:border-slate-800">
               <button
                 type="button"
                 disabled={savingReview}
                 onClick={() => setReviewingEntry(null)}
-                className="px-4 py-1.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 text-xs font-bold text-[#14213D] dark:text-slate-100"
+                className="w-full sm:w-auto px-4 py-2 sm:py-1.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 text-xs font-bold text-[#14213D] dark:text-slate-100 text-center cursor-pointer"
               >
                 Cancel
               </button>
@@ -1323,7 +1595,7 @@ export default function BankStatementGstTab({
                 <button
                   type="submit"
                   disabled={savingReview}
-                  className="px-4 py-1.5 rounded-xl bg-[#3646C9] hover:bg-[#2b39ab] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  className="w-full sm:w-auto px-4 py-2 sm:py-1.5 rounded-xl bg-[#3646C9] hover:bg-[#2b39ab] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   {savingReview && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>Save review</span>

@@ -3,11 +3,11 @@ import { createPortal } from 'react-dom';
 import { Calendar, X } from 'lucide-react';
 
 export const DASHBOARD_PERIOD_OPTIONS = [
-  { key: '7d', label: 'Last 7D' },
-  { key: 'this_month', label: 'This Month' },
-  { key: 'last_month', label: 'Last Month' },
-  { key: 'this_year', label: 'This Year' },
-  { key: 'all_time', label: 'All Time' }
+  { key: '7d', label: 'Last 7D', shortLabel: '7D' },
+  { key: 'this_month', label: 'This Month', shortLabel: 'This Mo' },
+  { key: 'last_month', label: 'Last Month', shortLabel: 'Last Mo' },
+  { key: 'this_year', label: 'This Year', shortLabel: 'Year' },
+  { key: 'all_time', label: 'All Time', shortLabel: 'All' }
 ];
 
 export default function DashboardDatePeriodFilter({
@@ -107,28 +107,29 @@ export default function DashboardDatePeriodFilter({
   const isMobile = typeof window !== 'undefined' && window.innerWidth < 640;
 
   return (
-    <div className={`flex items-center gap-1 sm:gap-1.5 relative max-w-full ${className}`}>
+    <div className={`flex flex-wrap lg:flex-nowrap items-center gap-1 lg:gap-1.5 relative max-w-full min-w-0 ${className}`}>
       {badge}
 
-      {/* Pill Group - Desktop Clean Row / Mobile Touch-Scrollable Strip */}
-      <div className="flex items-center gap-0.5 bg-slate-100 dark:bg-slate-800 p-0.5 rounded border border-slate-200 dark:border-slate-700 max-w-full sm:overflow-visible overflow-x-auto scrollbar-none touch-pan-x">
+      {/* Pill Group - Desktop Single Row / Mobile & Tablet Compact Wrap (Zero Horizontal Overflow) */}
+      <div className="flex flex-wrap lg:flex-nowrap items-center gap-0.5 bg-slate-100 dark:bg-slate-800 p-0.5 rounded border border-slate-200 dark:border-slate-700 max-w-full min-w-0">
         {DASHBOARD_PERIOD_OPTIONS.map((item) => (
           <button
             key={item.key}
             type="button"
             onClick={() => handleSelectPeriod(item.key)}
-            className={`px-1.5 py-0.5 text-[9px] sm:text-[9.5px] font-bold rounded cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+            className={`px-1 sm:px-1.5 py-0.5 text-[8.5px] sm:text-[9px] lg:text-[9.5px] font-bold rounded cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
               activePeriod === item.key
                 ? 'bg-[#0A6ED1] text-white shadow-2xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
-            {item.label}
+            <span className="sm:hidden">{item.shortLabel}</span>
+            <span className="hidden sm:inline">{item.label}</span>
           </button>
         ))}
 
         {/* Set Date Range Button */}
-        <div className="relative shrink-0">
+        <div className="relative shrink-0 max-w-full">
           <button
             ref={buttonRef}
             type="button"
@@ -138,19 +139,24 @@ export default function DashboardDatePeriodFilter({
               updatePosition();
               setShowCustomPopover((prev) => !prev);
             }}
-            className={`px-1.5 py-0.5 text-[9px] sm:text-[9.5px] font-bold rounded cursor-pointer transition-colors flex items-center gap-1 whitespace-nowrap shrink-0 ${
+            className={`px-1 sm:px-1.5 py-0.5 text-[8.5px] sm:text-[9px] lg:text-[9.5px] font-bold rounded cursor-pointer transition-colors flex items-center gap-1 whitespace-nowrap max-w-full ${
               activePeriod === 'custom'
                 ? 'bg-[#0A6ED1] text-white shadow-2xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
             title="Set Custom Date Range"
           >
-            <Calendar className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0" />
-            <span>
-              {activePeriod === 'custom' && activeCustomRange?.startDate && activeCustomRange?.endDate
-                ? `${activeCustomRange.startDate} → ${activeCustomRange.endDate}`
-                : 'Set Date Range'}
-            </span>
+            <Calendar className="w-2.5 h-2.5 lg:w-3 lg:h-3 shrink-0" />
+            {activePeriod === 'custom' && activeCustomRange?.startDate && activeCustomRange?.endDate ? (
+              <span className="truncate max-w-[130px] sm:max-w-none">
+                {activeCustomRange.startDate} → {activeCustomRange.endDate}
+              </span>
+            ) : (
+              <>
+                <span className="sm:hidden">Range</span>
+                <span className="hidden sm:inline">Set Date Range</span>
+              </>
+            )}
             {activePeriod === 'custom' && (
               <span
                 role="button"
@@ -159,7 +165,7 @@ export default function DashboardDatePeriodFilter({
                   e.stopPropagation();
                   handleSelectPeriod('7d');
                 }}
-                className="hover:bg-blue-600/70 p-0.5 rounded transition-colors ml-0.5 cursor-pointer"
+                className="hover:bg-blue-600/70 p-0.5 rounded transition-colors ml-0.5 cursor-pointer shrink-0"
                 title="Reset to default period"
               >
                 <X className="w-2.5 h-2.5" />

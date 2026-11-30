@@ -20,12 +20,183 @@ export const GST_TREATMENTS = [
   'Not a supply (capital / loan / own transfer)'
 ];
 
+export const GST_TREATMENT_OPTIONS = [
+  {
+    value: 'Unreviewed',
+    label: 'Unreviewed',
+    badge: 'Pending',
+    category: 'Pending Review',
+    tone: 'amber',
+    subLabel: 'Yet to be classified for GST working paper',
+    keywords: 'pending todo unreviewed blank check'
+  },
+  {
+    value: 'Sales receipt',
+    label: 'Sales receipt',
+    badge: 'GSTR-1',
+    category: 'Outward / Sales',
+    tone: 'indigo',
+    subLabel: 'Taxable domestic customer receipt / outward supply',
+    keywords: 'customer receipt outward gstr1 sales revenue'
+  },
+  {
+    value: 'Export / Zero-rated receipt (LUT / IGST)',
+    label: 'Export / Zero-rated receipt (LUT / IGST)',
+    badge: 'LUT / 0%',
+    category: 'Outward / Sales',
+    tone: 'indigo',
+    subLabel: 'Export of goods/services under LUT or IGST refund',
+    keywords: 'export forex zero rated lut shipping bill'
+  },
+  {
+    value: 'Advance received from customer',
+    label: 'Advance received from customer',
+    badge: 'Advance',
+    category: 'Outward / Sales',
+    tone: 'teal',
+    subLabel: 'Customer advance receipt before final tax invoice',
+    keywords: 'customer advance booking token receipt'
+  },
+  {
+    value: 'Purchase: ITC to verify',
+    label: 'Purchase: ITC to verify',
+    badge: 'ITC',
+    category: 'Inward / ITC',
+    tone: 'emerald',
+    subLabel: 'Raw material, packing, or eligible vendor expense ITC',
+    keywords: 'purchase po expense input tax credit gstr2b vendor'
+  },
+  {
+    value: 'Asset / Capital Goods (ITC to verify)',
+    label: 'Asset / Capital Goods (ITC to verify)',
+    badge: 'Capex ITC',
+    category: 'Inward / ITC',
+    tone: 'emerald',
+    subLabel: 'Plant, machinery, equipment, or fixed asset purchase ITC',
+    keywords: 'asset po machinery equipment mould capex capital goods'
+  },
+  {
+    value: 'Import / BOE IGST (ITC to verify)',
+    label: 'Import / BOE IGST (ITC to verify)',
+    badge: 'BOE IGST',
+    category: 'Inward / ITC',
+    tone: 'emerald',
+    subLabel: 'Bill of Entry IGST & customs duty paid on imports',
+    keywords: 'import customs boe bill of entry igst duty'
+  },
+  {
+    value: 'Reverse charge check',
+    label: 'Reverse charge check',
+    badge: 'RCM',
+    category: 'Inward / ITC',
+    tone: 'violet',
+    subLabel: 'GTA freight, advocate, import of services (9(3)/9(4))',
+    keywords: 'rcm reverse charge gta freight legal advocate'
+  },
+  {
+    value: 'Advance paid to supplier',
+    label: 'Advance paid to supplier',
+    badge: 'Supplier Adv',
+    category: 'Inward / ITC',
+    tone: 'teal',
+    subLabel: 'Supplier advance — ITC allowed upon invoice & goods receipt',
+    keywords: 'advance supplier vendor pre-payment po advance'
+  },
+  {
+    value: 'Composition / Unregistered supplier (No ITC)',
+    label: 'Composition / Unregistered supplier (No ITC)',
+    badge: 'No ITC',
+    category: 'No ITC / Blocked',
+    tone: 'slate',
+    subLabel: 'Bill of supply / unregistered vendor (zero ITC)',
+    keywords: 'composition unregistered urd bill of supply no itc'
+  },
+  {
+    value: 'ITC blocked / not eligible',
+    label: 'ITC blocked / not eligible',
+    badge: 'Sec 17(5)',
+    category: 'No ITC / Blocked',
+    tone: 'rose',
+    subLabel: 'Blocked credit under Section 17(5) (food, motor car, etc.)',
+    keywords: 'blocked 17 5 ineligible food motor car fuel club'
+  },
+  {
+    value: 'Supplier refund / Purchase return (Dr Note)',
+    label: 'Supplier refund / Purchase return (Dr Note)',
+    badge: 'Dr Note',
+    category: 'Returns & Notes',
+    tone: 'violet',
+    subLabel: 'ITC reversal / credit adjustment against supplier debit note',
+    keywords: 'debit note dr note purchase return supplier refund reversal'
+  },
+  {
+    value: 'Customer refund / Sales return (Cr Note)',
+    label: 'Customer refund / Sales return (Cr Note)',
+    badge: 'Cr Note',
+    category: 'Returns & Notes',
+    tone: 'violet',
+    subLabel: 'Outward liability adjustment against customer credit note',
+    keywords: 'credit note cr note sales return customer refund'
+  },
+  {
+    value: 'Salary / Wages / Payroll (Schedule III)',
+    label: 'Salary / Wages / Payroll (Schedule III)',
+    badge: 'Sch III',
+    category: 'Non-GST & Statutory',
+    tone: 'slate',
+    subLabel: 'Staff salary, labour wages, PF / ESIC — out of GST scope',
+    keywords: 'salary wages payroll staff pf esic employee schedule 3'
+  },
+  {
+    value: 'Government fee / tax',
+    label: 'Government fee / tax',
+    badge: 'Challan / Tax',
+    category: 'Non-GST & Statutory',
+    tone: 'amber',
+    subLabel: 'PMT-06 GST challan, TDS, ROC, municipal or statutory fees',
+    keywords: 'government challan pmt06 tds income tax roc stamp duty'
+  },
+  {
+    value: 'Exempt / Non-GST',
+    label: 'Exempt / Non-GST',
+    badge: 'Exempt',
+    category: 'Non-GST & Statutory',
+    tone: 'slate',
+    subLabel: '0% exempt goods, electricity bill, diesel/petrol, interest',
+    keywords: 'exempt nil rated non gst diesel petrol electricity interest'
+  },
+  {
+    value: 'Not a supply (capital / loan / own transfer)',
+    label: 'Not a supply (capital / loan / own transfer)',
+    badge: 'Contra / Loan',
+    category: 'Non-GST & Statutory',
+    tone: 'slate',
+    subLabel: 'Self bank transfer, EMI principal, director loan or capital',
+    keywords: 'contra self own transfer loan emi director capital'
+  }
+];
+
 export const GSTR2B_MATCH_OPTIONS = [
   'Not Checked',
   'Yes',
   'No',
   'Mismatch (Amt / GSTIN)',
   'Deferred to Next Period'
+];
+
+export const GSTR2B_OPTION_ITEMS = [
+  { value: 'Not Checked', label: 'Not Checked', badge: 'Pending', tone: 'slate', subLabel: 'Yet to reconcile against GSTR-2B' },
+  { value: 'Yes', label: 'Yes', badge: 'Matched', tone: 'emerald', subLabel: 'Verified & available in GSTR-2B' },
+  { value: 'No', label: 'No', badge: 'Missing', tone: 'rose', subLabel: 'Not appearing in GSTR-2B — follow up with vendor' },
+  { value: 'Mismatch (Amt / GSTIN)', label: 'Mismatch (Amt / GSTIN)', badge: 'Mismatch', tone: 'amber', subLabel: 'Tax amount, invoice no, or GSTIN differs' },
+  { value: 'Deferred to Next Period', label: 'Deferred to Next Period', badge: 'Deferred', tone: 'indigo', subLabel: 'Claim deferred to next return period' }
+];
+
+export const IMS_STATUS_OPTION_ITEMS = [
+  { value: 'Pending', label: 'Pending', badge: 'Open', tone: 'amber', subLabel: 'No IMS action taken yet' },
+  { value: 'Accepted', label: 'Accepted', badge: 'Accepted', tone: 'emerald', subLabel: 'Invoice accepted for eligible ITC' },
+  { value: 'Rejected', label: 'Rejected', badge: 'Rejected', tone: 'rose', subLabel: 'Incorrect / duplicate invoice rejected' },
+  { value: 'Not Applicable', label: 'Not Applicable', badge: 'N/A', tone: 'slate', subLabel: 'Outward / Non-GST / Schedule III entry' }
 ];
 
 export const MONTHS_LIST = [

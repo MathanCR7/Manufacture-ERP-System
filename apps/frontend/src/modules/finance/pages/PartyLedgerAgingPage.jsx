@@ -444,20 +444,20 @@ export default function PartyLedgerAgingPage() {
   const creditUtilPct = creditLimit > 0 ? Math.min(100, Math.round((absClosing / creditLimit) * 100)) : 0;
 
   return (
-    <div className="min-h-screen w-full bg-[#F4F6FA] dark:bg-slate-950 text-[#14213D] dark:text-slate-100 transition-colors p-2 sm:p-2.5 text-xs">
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-[#F4F6FA] dark:bg-slate-950 text-[#14213D] dark:text-slate-100 transition-colors p-2 sm:p-2.5 text-xs">
       <div className="w-full space-y-2.5">
         {/* Executive Dark Top Header Bar */}
-        <header className="bg-[#111A36] dark:bg-slate-900 dark:border dark:border-slate-800 text-white rounded-[14px] px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 print:hidden">
+        <header className="bg-[#111A36] dark:bg-slate-900 dark:border dark:border-slate-800 text-white rounded-[14px] px-3 py-2.5 sm:px-4 sm:py-3 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 print:hidden">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
-              <Users className="w-4.5 h-4.5 text-emerald-300" />
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
+              <Users className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-emerald-300" />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-sm sm:text-base font-black tracking-tight truncate">
                   Party Ledger &amp; Aging Analysis
                 </h1>
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-white/10 text-[10px] font-bold text-emerald-300 border border-white/15">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-white/10 text-[10px] font-bold text-emerald-300 border border-white/15 shrink-0">
                   {parties.length} Parties Indexed
                 </span>
               </div>
@@ -467,12 +467,12 @@ export default function PartyLedgerAgingPage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <div className="inline-flex rounded-xl border border-white/15 p-0.5 bg-white/10">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0 w-full lg:w-auto">
+            <div className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto rounded-xl border border-white/15 p-0.5 bg-white/10">
               <button
                 type="button"
                 onClick={() => setViewMode('LEDGER')}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                className={`px-2 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition-colors cursor-pointer text-center ${
                   viewMode === 'LEDGER'
                     ? 'bg-white text-[#111A36] shadow-xs'
                     : 'text-slate-200 hover:bg-white/10'
@@ -483,7 +483,7 @@ export default function PartyLedgerAgingPage() {
               <button
                 type="button"
                 onClick={() => setViewMode('AGING')}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                className={`px-2 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition-colors cursor-pointer text-center ${
                   viewMode === 'AGING'
                     ? 'bg-white text-[#111A36] shadow-xs'
                     : 'text-slate-200 hover:bg-white/10'
@@ -496,7 +496,7 @@ export default function PartyLedgerAgingPage() {
             <button
               type="button"
               onClick={handleExportCsv}
-              className="h-8 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-7 sm:h-8 px-2 sm:px-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-[11px] sm:text-xs font-bold inline-flex items-center gap-1 sm:gap-1.5 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5 text-emerald-300" />
               <span>Export CSV</span>
@@ -505,7 +505,7 @@ export default function PartyLedgerAgingPage() {
             <button
               type="button"
               onClick={handleExportPdf}
-              className="h-8 px-3 rounded-xl bg-[#3646C9] hover:bg-[#4657de] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+              className="h-7 sm:h-8 px-2.5 sm:px-3 rounded-xl bg-[#3646C9] hover:bg-[#4657de] text-white text-[11px] sm:text-xs font-bold inline-flex items-center gap-1 sm:gap-1.5 cursor-pointer shadow-xs"
             >
               <FileText className="w-3.5 h-3.5" />
               <span>PDF Statement</span>
@@ -514,7 +514,7 @@ export default function PartyLedgerAgingPage() {
             <button
               type="button"
               onClick={() => window.print()}
-              className="h-8 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-7 sm:h-8 px-2 sm:px-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-[11px] sm:text-xs font-bold inline-flex items-center gap-1 sm:gap-1.5 cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print</span>
@@ -523,7 +523,7 @@ export default function PartyLedgerAgingPage() {
             <button
               type="button"
               onClick={() => navigate('/finance/bank-statement')}
-              className="h-8 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+              className="h-7 sm:h-8 px-2 sm:px-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-[11px] sm:text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
             >
               <Landmark className="w-3.5 h-3.5" />
               <span className="hidden xl:inline">Bank</span>
@@ -532,7 +532,7 @@ export default function PartyLedgerAgingPage() {
             <button
               type="button"
               onClick={() => navigate('/finance/gst')}
-              className="h-8 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+              className="h-7 sm:h-8 px-2 sm:px-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-[11px] sm:text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
             >
               <ReceiptIndianRupee className="w-3.5 h-3.5" />
               <span className="hidden xl:inline">GST</span>
@@ -546,20 +546,20 @@ export default function PartyLedgerAgingPage() {
             <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 p-2.5 space-y-2.5 shadow-2xs print:hidden">
               <div className="flex flex-col xl:flex-row xl:items-center gap-2.5">
                 {/* Smart Searchable Party Selector */}
-                <div className="relative flex-1 min-w-[300px]" ref={dropdownRef}>
+                <div className="relative flex-1 min-w-0 w-full xl:min-w-[300px]" ref={dropdownRef}>
                   <button
                     type="button"
                     onClick={() => setDropdownOpen((o) => !o)}
                     aria-expanded={dropdownOpen}
-                    className="w-full min-h-10 px-3 py-1.5 rounded-xl border border-[#CBD5E1] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-950 hover:border-[#3646C9] dark:hover:border-indigo-500 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                    className="w-full min-h-10 px-2.5 sm:px-3 py-1.5 rounded-xl border border-[#CBD5E1] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-950 hover:border-[#3646C9] dark:hover:border-indigo-500 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer"
                   >
-                    <div className="min-w-0 flex items-center gap-2 flex-wrap">
+                    <div className="min-w-0 flex items-center gap-1.5 sm:gap-2 flex-wrap">
                       <Search className="w-4 h-4 text-[#3646C9] dark:text-indigo-400 shrink-0" />
                       {loadingParties ? (
                         <span className="text-slate-400 font-semibold">Loading parties &amp; bill refs...</span>
                       ) : selectedPartyObj ? (
                         <>
-                          <span className="font-black text-[#14213D] dark:text-slate-100 truncate max-w-[260px] sm:max-w-[360px]">
+                          <span className="font-black text-[#14213D] dark:text-slate-100 truncate max-w-full sm:max-w-[360px]">
                             {selectedPartyObj.name}
                           </span>
                           <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-black border ${
@@ -695,7 +695,7 @@ export default function PartyLedgerAgingPage() {
                                   <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10.5px] text-slate-500 dark:text-slate-400">
                                     {p.phone && <span className="font-mono text-slate-700 dark:text-slate-200">📞 {p.phone}</span>}
                                     {p.gstin && <span className="font-mono">GSTIN: {p.gstin}</span>}
-                                    {p.address && <span className="truncate max-w-[320px]">📍 {p.address}</span>}
+                                    {p.address && <span className="truncate max-w-full sm:max-w-[320px]">📍 {p.address}</span>}
                                     {!p.phone && !p.gstin && !p.address && <span className="font-mono text-[10px]">ID: {p.id}</span>}
                                   </div>
 
@@ -749,7 +749,7 @@ export default function PartyLedgerAgingPage() {
                       key={pr.id}
                       type="button"
                       onClick={() => handlePresetClick(pr.id)}
-                      className={`h-8 px-2.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                      className={`h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg text-[10.5px] sm:text-[11px] font-bold border transition-colors cursor-pointer ${
                         datePreset === pr.id
                           ? 'bg-[#3646C9] border-[#3646C9] text-white'
                           : 'bg-[#F8FAFC] dark:bg-slate-800 border-[#E2E8F0] dark:border-slate-700 text-[#14213D] dark:text-slate-200 hover:bg-[#EEF2F8] dark:hover:bg-slate-700'
@@ -759,21 +759,23 @@ export default function PartyLedgerAgingPage() {
                     </button>
                   ))}
 
-                  <input
-                    type="date"
-                    value={dateFrom}
-                    aria-label="From Date"
-                    onChange={(e) => { setDatePreset('custom'); setDateFrom(e.target.value); setLedgerPage(1); }}
-                    className="h-8 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-[11px]"
-                  />
-                  <span className="text-slate-400 font-bold">–</span>
-                  <input
-                    type="date"
-                    value={dateTo}
-                    aria-label="To Date"
-                    onChange={(e) => { setDatePreset('custom'); setDateTo(e.target.value); setLedgerPage(1); }}
-                    className="h-8 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-[11px]"
-                  />
+                  <div className="grid grid-cols-[1fr_auto_1fr] sm:inline-flex items-center gap-1.5 w-full sm:w-auto">
+                    <input
+                      type="date"
+                      value={dateFrom}
+                      aria-label="From Date"
+                      onChange={(e) => { setDatePreset('custom'); setDateFrom(e.target.value); setLedgerPage(1); }}
+                      className="w-full sm:w-auto min-w-0 h-8 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-[11px]"
+                    />
+                    <span className="text-slate-400 font-bold text-center">–</span>
+                    <input
+                      type="date"
+                      value={dateTo}
+                      aria-label="To Date"
+                      onChange={(e) => { setDatePreset('custom'); setDateTo(e.target.value); setLedgerPage(1); }}
+                      className="w-full sm:w-auto min-w-0 h-8 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-[11px]"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -783,7 +785,7 @@ export default function PartyLedgerAgingPage() {
                   value={txnTypeFilter}
                   onChange={(e) => { setTxnTypeFilter(e.target.value); setLedgerPage(1); }}
                   aria-label="Filter by Transaction Type"
-                  className="h-8 px-2.5 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-bold text-[#14213D] dark:text-slate-100 cursor-pointer"
+                  className="w-full sm:w-auto h-8 px-2.5 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-bold text-[#14213D] dark:text-slate-100 cursor-pointer"
                 >
                   <option value="ALL">All Document Types</option>
                   {availableTxnTypes.map((t) => (
@@ -791,7 +793,7 @@ export default function PartyLedgerAgingPage() {
                   ))}
                 </select>
 
-                <div className="relative flex-1 min-w-[200px]">
+                <div className="relative w-full sm:flex-1 sm:min-w-[200px] min-w-0">
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
@@ -821,11 +823,11 @@ export default function PartyLedgerAgingPage() {
             {/* Selected Party Profile & 5 KPI Summary Cards */}
             {activeParty && (
               <div className="space-y-2.5">
-                <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 px-3.5 py-2.5 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 px-3 sm:px-3.5 py-2.5 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
                   <div className="space-y-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <Building2 className="w-4 h-4 text-[#3646C9] dark:text-indigo-400 shrink-0" />
-                      <h2 className="text-sm font-black text-[#14213D] dark:text-white">{activeParty.name}</h2>
+                      <h2 className="text-sm font-black text-[#14213D] dark:text-white break-words">{activeParty.name}</h2>
                       <span className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${
                         activeParty.type === 'CUSTOMER'
                           ? 'bg-[#E6F5EF] dark:bg-emerald-500/15 text-[#087A55] dark:text-emerald-400 border-[#087A55]/25 dark:border-emerald-500/30'
@@ -840,25 +842,25 @@ export default function PartyLedgerAgingPage() {
 
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-600 dark:text-slate-300">
                       <span className="inline-flex items-center gap-1">
-                        <Phone className="w-3 h-3 text-slate-400" />
+                        <Phone className="w-3 h-3 text-slate-400 shrink-0" />
                         <span className="font-mono">{activeParty.phone || 'No phone'}</span>
                       </span>
                       {activeParty.email && (
-                        <span className="inline-flex items-center gap-1">
-                          <Mail className="w-3 h-3 text-slate-400" />
-                          <span>{activeParty.email}</span>
+                        <span className="inline-flex items-center gap-1 min-w-0">
+                          <Mail className="w-3 h-3 text-slate-400 shrink-0" />
+                          <span className="truncate">{activeParty.email}</span>
                         </span>
                       )}
                       {activeParty.address && (
-                        <span className="inline-flex items-center gap-1">
+                        <span className="inline-flex items-center gap-1 min-w-0 max-w-full">
                           <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
-                          <span className="truncate max-w-[420px]">{activeParty.address}</span>
+                          <span className="truncate max-w-full sm:max-w-[420px]">{activeParty.address}</span>
                         </span>
                       )}
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-4 shrink-0 border-t lg:border-t-0 lg:border-l border-[#E2E8F0] dark:border-slate-800 pt-2 lg:pt-0 lg:pl-4">
+                  <div className="flex flex-wrap items-center justify-between lg:justify-start gap-3 lg:gap-4 shrink-0 border-t lg:border-t-0 lg:border-l border-[#E2E8F0] dark:border-slate-800 pt-2 lg:pt-0 lg:pl-4">
                     <div>
                       <div className="text-[10px] font-bold uppercase text-slate-400">Credit Terms</div>
                       <div className="font-bold text-[#14213D] dark:text-slate-100">
@@ -885,35 +887,35 @@ export default function PartyLedgerAgingPage() {
                 </div>
 
                 {/* 5 Summary KPI Cards */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-                  <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 px-3 py-2 border-t-2 border-t-slate-400">
-                    <div className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">Opening Balance</div>
-                    <div className="text-base font-black font-mono tabular-nums text-[#14213D] dark:text-slate-100 mt-0.5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-2.5">
+                  <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 px-2.5 sm:px-3 py-2 border-t-2 border-t-slate-400 min-w-0">
+                    <div className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 truncate">Opening Balance</div>
+                    <div className="text-sm sm:text-base font-black font-mono tabular-nums text-[#14213D] dark:text-slate-100 mt-0.5 truncate">
                       {formatINR(Math.abs(ledgerData?.openingBalance || 0))}{' '}
                       <span className="text-xs font-bold">{(ledgerData?.openingBalance || 0) >= 0 ? 'Dr' : 'Cr'}</span>
                     </div>
                   </div>
-                  <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 px-3 py-2 border-t-2 border-t-[#B4232F]">
-                    <div className="text-[10px] font-bold uppercase text-[#B4232F] dark:text-rose-400">Period Debit (Dr)</div>
-                    <div className="text-base font-black font-mono tabular-nums text-[#B4232F] dark:text-rose-400 mt-0.5">
+                  <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 px-2.5 sm:px-3 py-2 border-t-2 border-t-[#B4232F] min-w-0">
+                    <div className="text-[10px] font-bold uppercase text-[#B4232F] dark:text-rose-400 truncate">Period Debit (Dr)</div>
+                    <div className="text-sm sm:text-base font-black font-mono tabular-nums text-[#B4232F] dark:text-rose-400 mt-0.5 truncate">
                       {formatINR(ledgerData?.totalDebit || 0)}
                     </div>
                   </div>
-                  <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 px-3 py-2 border-t-2 border-t-[#087A55]">
-                    <div className="text-[10px] font-bold uppercase text-[#087A55] dark:text-emerald-400">Period Credit (Cr)</div>
-                    <div className="text-base font-black font-mono tabular-nums text-[#087A55] dark:text-emerald-400 mt-0.5">
+                  <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 px-2.5 sm:px-3 py-2 border-t-2 border-t-[#087A55] min-w-0">
+                    <div className="text-[10px] font-bold uppercase text-[#087A55] dark:text-emerald-400 truncate">Period Credit (Cr)</div>
+                    <div className="text-sm sm:text-base font-black font-mono tabular-nums text-[#087A55] dark:text-emerald-400 mt-0.5 truncate">
                       {formatINR(ledgerData?.totalCredit || 0)}
                     </div>
                   </div>
-                  <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 px-3 py-2 border-t-2 border-t-[#3646C9]">
-                    <div className="text-[10px] font-bold uppercase text-[#3646C9] dark:text-indigo-400">Statement Lines</div>
-                    <div className="text-base font-black font-mono tabular-nums text-[#3646C9] dark:text-indigo-400 mt-0.5">
+                  <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 px-2.5 sm:px-3 py-2 border-t-2 border-t-[#3646C9] min-w-0">
+                    <div className="text-[10px] font-bold uppercase text-[#3646C9] dark:text-indigo-400 truncate">Statement Lines</div>
+                    <div className="text-sm sm:text-base font-black font-mono tabular-nums text-[#3646C9] dark:text-indigo-400 mt-0.5 truncate">
                       {filteredLedgerRows.length}
                     </div>
                   </div>
-                  <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 px-3 py-2 border-t-2 border-t-amber-500 col-span-2 sm:col-span-1">
-                    <div className="text-[10px] font-bold uppercase text-[#EA580C] dark:text-amber-300">Net Closing Balance</div>
-                    <div className={`text-base font-black font-mono tabular-nums mt-0.5 ${
+                  <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 px-2.5 sm:px-3 py-2 border-t-2 border-t-amber-500 col-span-2 sm:col-span-1 min-w-0">
+                    <div className="text-[10px] font-bold uppercase text-[#EA580C] dark:text-amber-300 truncate">Net Closing Balance</div>
+                    <div className={`text-sm sm:text-base font-black font-mono tabular-nums mt-0.5 truncate ${
                       (ledgerData?.closingBalance || 0) > 0
                         ? 'text-[#B4232F] dark:text-rose-400'
                         : 'text-[#087A55] dark:text-emerald-400'
@@ -926,9 +928,90 @@ export default function PartyLedgerAgingPage() {
               </div>
             )}
 
-            {/* Statement of Account Gridded Zebra Table */}
+            {/* Statement of Account Gridded Zebra Table + Mobile/Tablet Cards */}
             <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 overflow-hidden shadow-xs">
-              <div className="overflow-x-auto max-h-[62vh]">
+              {/* MOBILE & TABLET LEDGER CARDS (< lg) */}
+              <div className="lg:hidden">
+                {loadingLedger ? (
+                  <div className="py-12 text-center text-slate-400">
+                    <Loader2 className="w-5 h-5 animate-spin mx-auto mb-1.5 text-[#3646C9] dark:text-indigo-400" />
+                    Loading statement of account...
+                  </div>
+                ) : paginatedLedgerRows.length === 0 ? (
+                  <div className="py-12 px-4 text-center text-slate-400">
+                    No transactions recorded for this party matching the selected filters.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-[#E3E8F0] dark:divide-slate-800 max-h-[64vh] overflow-y-auto">
+                    {paginatedLedgerRows.map((row, idx) => (
+                      <div
+                        key={`${row.ref_no}-${row.txn_date}-${idx}`}
+                        onClick={() => handleLedgerRowRedirect(row)}
+                        className={`p-3 space-y-2 cursor-pointer transition-colors ${
+                          idx % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-[#F3F6FB]/70 dark:bg-slate-800/35'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-mono font-bold text-xs text-[#3646C9] dark:text-indigo-400">
+                                {row.ref_no || '—'}
+                              </span>
+                              <span className={`inline-flex px-2 py-0.5 rounded-full text-[9.5px] font-bold border ${txnTypeBadgeClass(row.txn_type)}`}>
+                                {row.txn_type}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-slate-700 dark:text-slate-200 break-words">
+                              {row.description || '—'}
+                            </div>
+                          </div>
+                          <div className="text-[11px] font-mono text-slate-500 dark:text-slate-300 shrink-0">
+                            {formatBankDisplayDate(row.txn_date)}
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2 text-[11px] bg-slate-50/80 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800 rounded-xl p-2 font-mono tabular-nums">
+                          <div className="min-w-0">
+                            <div className="text-[9.5px] font-sans font-bold uppercase text-slate-400">Debit</div>
+                            <div className="font-bold text-[#B4232F] dark:text-rose-400 truncate">
+                              {row.debit > 0 ? formatINR(row.debit) : '—'}
+                            </div>
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-[9.5px] font-sans font-bold uppercase text-slate-400">Credit</div>
+                            <div className="font-bold text-[#087A55] dark:text-emerald-400 truncate">
+                              {row.credit > 0 ? formatINR(row.credit) : '—'}
+                            </div>
+                          </div>
+                          <div className="min-w-0 text-right">
+                            <div className="text-[9.5px] font-sans font-bold uppercase text-slate-400">Balance</div>
+                            <div className="font-black text-[#14213D] dark:text-slate-100 truncate">
+                              {formatINR(Math.abs(row.running_balance))}{' '}
+                              <span className={row.running_balance >= 0 ? 'text-[#B4232F] dark:text-rose-400' : 'text-[#087A55] dark:text-emerald-400'}>
+                                {row.running_balance >= 0 ? 'Dr' : 'Cr'}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="px-3 py-2 bg-[#EEF2F8] dark:bg-slate-800/95 border-t-2 border-[#CBD5E1] dark:border-slate-700 text-[11px] font-black text-[#14213D] dark:text-slate-100 flex flex-wrap items-center justify-between gap-2">
+                  <span className="uppercase tracking-wide">PERIOD ({filteredLedgerRows.length})</span>
+                  <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums">
+                    <span className="text-[#B4232F] dark:text-rose-400">Dr {formatINR(ledgerData?.totalDebit || 0)}</span>
+                    <span className="text-[#087A55] dark:text-emerald-400">Cr {formatINR(ledgerData?.totalCredit || 0)}</span>
+                    <span>
+                      Bal {formatINR(Math.abs(ledgerData?.closingBalance || 0))} {(ledgerData?.closingBalance || 0) >= 0 ? 'Dr' : 'Cr'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* DESKTOP TABLE (UNCHANGED) */}
+              <div className="hidden lg:block overflow-x-auto max-h-[62vh]">
                 <table className="w-full text-left border-collapse [&_th]:border-r [&_th]:border-[#CBD5E1] dark:border-slate-700 [&_th:last-child]:border-r-0 [&_td]:border-r [&_td]:border-[#E2E8F0] dark:border-slate-800 [&_td:last-child]:border-r-0">
                   <thead className="sticky top-0 z-10 bg-[#EEF2F8] dark:bg-slate-800/95 border-b-2 border-[#CBD5E1] dark:border-slate-700 text-[10.5px] font-bold uppercase text-[#14213D] dark:text-slate-100">
                     <tr>
@@ -1033,12 +1116,12 @@ export default function PartyLedgerAgingPage() {
           <div className="space-y-2.5">
             {/* Aging Controls Bar */}
             <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 p-2.5 flex flex-wrap items-center justify-between gap-2 shadow-2xs print:hidden">
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex rounded-xl border border-[#CBD5E1] dark:border-slate-700 p-0.5 bg-[#F4F6FA] dark:bg-slate-800">
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                <div className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:inline-flex w-full sm:w-auto rounded-xl border border-[#CBD5E1] dark:border-slate-700 p-0.5 bg-[#F4F6FA] dark:bg-slate-800">
                   <button
                     type="button"
                     onClick={() => { setAgingDirection('PAYABLE'); setAgingPage(1); }}
-                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    className={`px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition-colors cursor-pointer text-center ${
                       agingDirection === 'PAYABLE'
                         ? 'bg-[#3646C9] text-white shadow-2xs'
                         : 'text-[#14213D] dark:text-slate-200 hover:bg-white/60 dark:hover:bg-slate-700'
@@ -1049,7 +1132,7 @@ export default function PartyLedgerAgingPage() {
                   <button
                     type="button"
                     onClick={() => { setAgingDirection('RECEIVABLE'); setAgingPage(1); }}
-                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    className={`px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition-colors cursor-pointer text-center ${
                       agingDirection === 'RECEIVABLE'
                         ? 'bg-[#087A55] text-white shadow-2xs'
                         : 'text-[#14213D] dark:text-slate-200 hover:bg-white/60 dark:hover:bg-slate-700'
@@ -1063,7 +1146,7 @@ export default function PartyLedgerAgingPage() {
                   value={agingRiskFilter}
                   onChange={(e) => { setAgingRiskFilter(e.target.value); setAgingPage(1); }}
                   aria-label="Filter by Overdue Bucket"
-                  className="h-8 px-2.5 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-bold text-[#14213D] dark:text-slate-100 cursor-pointer"
+                  className="w-full sm:w-auto h-8 px-2.5 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-bold text-[#14213D] dark:text-slate-100 cursor-pointer"
                 >
                   <option value="ALL">All Outstanding Balances</option>
                   <option value="OVERDUE_30">Overdue 30+ Days</option>
@@ -1071,7 +1154,7 @@ export default function PartyLedgerAgingPage() {
                 </select>
               </div>
 
-              <div className="relative flex-1 min-w-[220px] max-w-md">
+              <div className="relative w-full sm:flex-1 sm:min-w-[220px] sm:max-w-md min-w-0">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
@@ -1084,48 +1167,137 @@ export default function PartyLedgerAgingPage() {
             </div>
 
             {/* Aging 6 Summary KPI Cards */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-              <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 px-3 py-2 border-t-2 border-t-[#3646C9]">
-                <div className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">Total Outstanding</div>
-                <div className="text-base font-black font-mono tabular-nums text-[#14213D] dark:text-slate-100 mt-0.5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-2.5">
+              <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 px-2.5 sm:px-3 py-2 border-t-2 border-t-[#3646C9] min-w-0">
+                <div className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 truncate">Total Outstanding</div>
+                <div className="text-sm sm:text-base font-black font-mono tabular-nums text-[#14213D] dark:text-slate-100 mt-0.5 truncate">
                   {formatINR(agingSummary.totalOutstanding)}
                 </div>
               </div>
-              <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 px-3 py-2 border-t-2 border-t-[#087A55]">
-                <div className="text-[10px] font-bold uppercase text-[#087A55] dark:text-emerald-400">Current (0d)</div>
-                <div className="text-base font-black font-mono tabular-nums text-[#087A55] dark:text-emerald-400 mt-0.5">
+              <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 px-2.5 sm:px-3 py-2 border-t-2 border-t-[#087A55] min-w-0">
+                <div className="text-[10px] font-bold uppercase text-[#087A55] dark:text-emerald-400 truncate">Current (0d)</div>
+                <div className="text-sm sm:text-base font-black font-mono tabular-nums text-[#087A55] dark:text-emerald-400 mt-0.5 truncate">
                   {formatINR(agingSummary.currentDue)}
                 </div>
               </div>
-              <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 px-3 py-2 border-t-2 border-t-sky-500">
-                <div className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">1–30 Days</div>
-                <div className="text-base font-black font-mono tabular-nums text-[#14213D] dark:text-slate-100 mt-0.5">
+              <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 px-2.5 sm:px-3 py-2 border-t-2 border-t-sky-500 min-w-0">
+                <div className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 truncate">1–30 Days</div>
+                <div className="text-sm sm:text-base font-black font-mono tabular-nums text-[#14213D] dark:text-slate-100 mt-0.5 truncate">
                   {formatINR(agingSummary.bucket0_30)}
                 </div>
               </div>
-              <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 px-3 py-2 border-t-2 border-t-amber-500">
-                <div className="text-[10px] font-bold uppercase text-[#8A5300] dark:text-amber-300">31–60 Days</div>
-                <div className="text-base font-black font-mono tabular-nums text-[#8A5300] dark:text-amber-300 mt-0.5">
+              <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 px-2.5 sm:px-3 py-2 border-t-2 border-t-amber-500 min-w-0">
+                <div className="text-[10px] font-bold uppercase text-[#8A5300] dark:text-amber-300 truncate">31–60 Days</div>
+                <div className="text-sm sm:text-base font-black font-mono tabular-nums text-[#8A5300] dark:text-amber-300 mt-0.5 truncate">
                   {formatINR(agingSummary.bucket31_60)}
                 </div>
               </div>
-              <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 px-3 py-2 border-t-2 border-t-orange-600">
-                <div className="text-[10px] font-bold uppercase text-[#EA580C] dark:text-orange-400">61–90 Days</div>
-                <div className="text-base font-black font-mono tabular-nums text-[#EA580C] dark:text-orange-400 mt-0.5">
+              <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 px-2.5 sm:px-3 py-2 border-t-2 border-t-orange-600 min-w-0">
+                <div className="text-[10px] font-bold uppercase text-[#EA580C] dark:text-orange-400 truncate">61–90 Days</div>
+                <div className="text-sm sm:text-base font-black font-mono tabular-nums text-[#EA580C] dark:text-orange-400 mt-0.5 truncate">
                   {formatINR(agingSummary.bucket61_90)}
                 </div>
               </div>
-              <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 px-3 py-2 border-t-2 border-t-[#B4232F]">
-                <div className="text-[10px] font-bold uppercase text-[#B4232F] dark:text-rose-400">90+ Days Overdue</div>
-                <div className="text-base font-black font-mono tabular-nums text-[#B4232F] dark:text-rose-400 mt-0.5">
+              <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 px-2.5 sm:px-3 py-2 border-t-2 border-t-[#B4232F] min-w-0">
+                <div className="text-[10px] font-bold uppercase text-[#B4232F] dark:text-rose-400 truncate">90+ Days Overdue</div>
+                <div className="text-sm sm:text-base font-black font-mono tabular-nums text-[#B4232F] dark:text-rose-400 mt-0.5 truncate">
                   {formatINR(agingSummary.bucket90Plus)}
                 </div>
               </div>
             </div>
 
-            {/* Aging Gridded Zebra Table */}
+            {/* Aging Gridded Zebra Table + Mobile/Tablet Card View */}
             <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 overflow-hidden shadow-xs">
-              <div className="overflow-x-auto max-h-[64vh]">
+              {/* MOBILE & TABLET AGING CARDS (< lg) */}
+              <div className="lg:hidden">
+                {loadingAging ? (
+                  <div className="py-12 text-center text-slate-400">
+                    <Loader2 className="w-5 h-5 animate-spin mx-auto mb-1.5 text-[#3646C9] dark:text-indigo-400" />
+                    Calculating aging brackets...
+                  </div>
+                ) : paginatedAgingRows.length === 0 ? (
+                  <div className="py-12 px-4 text-center text-slate-400">
+                    No outstanding balances match this filter.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-[#E3E8F0] dark:divide-slate-800 max-h-[68vh] overflow-y-auto">
+                    {paginatedAgingRows.map((r, idx) => (
+                      <div
+                        key={`${r.party_name}-${idx}`}
+                        className={`p-3 space-y-2.5 ${
+                          idx % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-[#F3F6FB]/70 dark:bg-slate-800/35'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-black text-xs text-[#14213D] dark:text-white break-words">
+                              {r.party_name}
+                            </div>
+                            {(r.phone || r.gstin) && (
+                              <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 mt-0.5 break-words">
+                                {[r.phone, r.gstin].filter(Boolean).join(' • ')}
+                              </div>
+                            )}
+                          </div>
+                          {r.party_id && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedPartyId(r.party_id);
+                                setViewMode('LEDGER');
+                                setLedgerPage(1);
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-[#3646C9] hover:bg-[#2b39ab] text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                            >
+                              <span>Ledger</span>
+                              <ArrowUpRight className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2 text-[10.5px] bg-slate-50/80 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800 rounded-xl p-2 font-mono tabular-nums">
+                          <div className="min-w-0">
+                            <div className="text-[9px] font-sans font-bold uppercase text-slate-400">Total</div>
+                            <div className="font-black text-[#14213D] dark:text-white truncate">{formatINR(r.total_outstanding)}</div>
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-[9px] font-sans font-bold uppercase text-[#087A55] dark:text-emerald-400">Current (0d)</div>
+                            <div className="font-bold text-[#087A55] dark:text-emerald-400 truncate">{formatINR(r.current_due)}</div>
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-[9px] font-sans font-bold uppercase text-slate-400">1–30d</div>
+                            <div className="font-semibold truncate">{formatINR(r.bucket_0_30)}</div>
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-[9px] font-sans font-bold uppercase text-[#8A5300] dark:text-amber-300">31–60d</div>
+                            <div className="font-bold text-[#8A5300] dark:text-amber-300 truncate">{formatINR(r.bucket_31_60)}</div>
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-[9px] font-sans font-bold uppercase text-[#EA580C] dark:text-orange-400">61–90d</div>
+                            <div className="font-bold text-[#EA580C] dark:text-orange-400 truncate">{formatINR(r.bucket_61_90)}</div>
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-[9px] font-sans font-bold uppercase text-[#B4232F] dark:text-rose-400">90+ Days</div>
+                            <div className="font-black text-[#B4232F] dark:text-rose-400 truncate">{formatINR(r.bucket_90_plus)}</div>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="px-3 py-2 bg-[#EEF2F8] dark:bg-slate-800/95 border-t-2 border-[#CBD5E1] dark:border-slate-700 text-[11px] font-black text-[#14213D] dark:text-slate-100 flex flex-wrap items-center justify-between gap-2">
+                  <span className="uppercase tracking-wide">TOTAL ({filteredAgingRows.length} PARTIES)</span>
+                  <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums">
+                    <span>Out: {formatINR(agingSummary.totalOutstanding)}</span>
+                    <span className="text-[#087A55] dark:text-emerald-400">Cur: {formatINR(agingSummary.currentDue)}</span>
+                    <span className="text-[#B4232F] dark:text-rose-400">90+: {formatINR(agingSummary.bucket90Plus)}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* DESKTOP TABLE (UNCHANGED) */}
+              <div className="hidden lg:block overflow-x-auto max-h-[64vh]">
                 <table className="w-full text-left border-collapse [&_th]:border-r [&_th]:border-[#CBD5E1] dark:border-slate-700 [&_th:last-child]:border-r-0 [&_td]:border-r [&_td]:border-[#E2E8F0] dark:border-slate-800 [&_td:last-child]:border-r-0">
                   <thead className="sticky top-0 z-10 bg-[#EEF2F8] dark:bg-slate-800/95 border-b-2 border-[#CBD5E1] dark:border-slate-700 text-[10.5px] font-bold uppercase text-[#14213D] dark:text-slate-100">
                     <tr>

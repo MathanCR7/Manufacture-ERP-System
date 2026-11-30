@@ -63,8 +63,8 @@ export default function RmHealthPanel({
       ) : (
         <div className="flex-1 flex flex-col justify-between space-y-3">
           {/* Top Metric Cards Row */}
-          <div className="grid grid-cols-2 gap-2 bg-slate-50/70 dark:bg-slate-800/40 p-2.5 rounded-lg border border-slate-200 dark:border-slate-700/80">
-            <div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50/70 dark:bg-slate-800/40 p-2.5 rounded-lg border border-slate-200 dark:border-slate-700/80">
+            <div className="min-w-0">
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                 Total RM Available Qty
               </div>
@@ -74,7 +74,7 @@ export default function RmHealthPanel({
               <div className="text-[10px] text-slate-400">{totalItems} active catalog items</div>
             </div>
 
-            <div>
+            <div className="min-w-0">
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                 Total RM Valuation
               </div>
@@ -87,7 +87,7 @@ export default function RmHealthPanel({
 
           {/* Critical / Low / Healthy Stacked Meter */}
           <div>
-            <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+            <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
               <span>Stock Status Distribution</span>
               <span className="text-[10px] text-slate-400">
                 {counts.critical} Critical • {counts.low} Low • {counts.healthy} Healthy
@@ -101,47 +101,75 @@ export default function RmHealthPanel({
           </div>
 
           {/* At-Risk Materials Table with Raise PO Action */}
-          <div className="flex-1 overflow-x-auto">
-            <table className="w-full text-left text-xs whitespace-nowrap" aria-label="At Risk Raw Materials">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-700/80 text-[10px] font-bold text-slate-500 uppercase">
-                  <th className="py-1 px-1">Raw Material</th>
-                  <th className="py-1 px-1">Current Stock</th>
-                  <th className="py-1 px-1">Alert Level</th>
-                  <th className="py-1 px-1">Rate</th>
-                  <th className="py-1 px-1 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                {atRisk.slice(0, 4).map((rm) => (
-                  <tr key={rm.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40">
-                    <td className="py-1.5 px-1 truncate max-w-[130px]">
-                      <div className="font-semibold text-slate-800 dark:text-slate-200 truncate">{rm.name}</div>
-                      <div className="font-mono text-[9.5px] text-slate-400">{rm.code}</div>
-                    </td>
-                    <td className="py-1.5 px-1 font-mono font-bold text-rose-600 dark:text-rose-400">
-                      {rm.currentStock?.toLocaleString('en-IN')} {rm.uom}
-                    </td>
-                    <td className="py-1.5 px-1 font-mono text-slate-500">
-                      {rm.alertLevel?.toLocaleString('en-IN')} {rm.uom}
-                    </td>
-                    <td className="py-1.5 px-1 font-mono text-slate-700 dark:text-slate-300">
-                      ₹{rm.ratePerUnit?.toFixed(2)}
-                    </td>
-                    <td className="py-1.5 px-1 text-right">
-                      <button
-                        type="button"
-                        onClick={() => navigate(`/purchase-orders/create?rmId=${rm.id}&name=${encodeURIComponent(rm.name)}`)}
-                        className="px-2 py-0.5 rounded bg-amber-50 hover:bg-amber-100 border border-amber-300 dark:bg-amber-950 dark:border-amber-700 text-[#A65800] dark:text-amber-300 text-[10px] font-bold cursor-pointer transition-colors"
-                        title="Prefill new purchase order for this item"
-                      >
-                        Raise PO
-                      </button>
-                    </td>
+          <div className="flex-1 min-w-0">
+            {/* Compact Mobile/Small-Tablet Card View */}
+            <div className="md:hidden space-y-1.5">
+              {atRisk.slice(0, 4).map((rm) => (
+                <div
+                  key={rm.id}
+                  className="p-2 rounded-lg bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 flex items-center justify-between gap-2 text-xs"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold text-slate-800 dark:text-slate-200 truncate">{rm.name}</div>
+                    <div className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                      {rm.code} • Stock: <strong className="text-rose-600 dark:text-rose-400">{rm.currentStock?.toLocaleString('en-IN')}</strong> / Alert: {rm.alertLevel?.toLocaleString('en-IN')} {rm.uom} • ₹{rm.ratePerUnit?.toFixed(2)}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/purchase-orders/create?rmId=${rm.id}&name=${encodeURIComponent(rm.name)}`)}
+                    className="px-2 py-1 rounded bg-amber-50 hover:bg-amber-100 border border-amber-300 dark:bg-amber-950 dark:border-amber-700 text-[#A65800] dark:text-amber-300 text-[10px] font-bold cursor-pointer transition-colors shrink-0"
+                    title="Prefill new purchase order for this item"
+                  >
+                    Raise PO
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            {/* Tablet/Desktop Table View (Desktop Unchanged) */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left text-[11px] lg:text-xs whitespace-nowrap" aria-label="At Risk Raw Materials">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-700/80 text-[10px] font-bold text-slate-500 uppercase">
+                    <th className="py-1 px-1">Raw Material</th>
+                    <th className="py-1 px-1">Current Stock</th>
+                    <th className="py-1 px-1">Alert Level</th>
+                    <th className="py-1 px-1">Rate</th>
+                    <th className="py-1 px-1 text-right">Action</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                  {atRisk.slice(0, 4).map((rm) => (
+                    <tr key={rm.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40">
+                      <td className="py-1.5 px-1 truncate max-w-[115px] lg:max-w-[130px]">
+                        <div className="font-semibold text-slate-800 dark:text-slate-200 truncate">{rm.name}</div>
+                        <div className="font-mono text-[9.5px] text-slate-400">{rm.code}</div>
+                      </td>
+                      <td className="py-1.5 px-1 font-mono font-bold text-rose-600 dark:text-rose-400">
+                        {rm.currentStock?.toLocaleString('en-IN')} {rm.uom}
+                      </td>
+                      <td className="py-1.5 px-1 font-mono text-slate-500">
+                        {rm.alertLevel?.toLocaleString('en-IN')} {rm.uom}
+                      </td>
+                      <td className="py-1.5 px-1 font-mono text-slate-700 dark:text-slate-300">
+                        ₹{rm.ratePerUnit?.toFixed(2)}
+                      </td>
+                      <td className="py-1.5 px-1 text-right">
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/purchase-orders/create?rmId=${rm.id}&name=${encodeURIComponent(rm.name)}`)}
+                          className="px-2 py-0.5 rounded bg-amber-50 hover:bg-amber-100 border border-amber-300 dark:bg-amber-950 dark:border-amber-700 text-[#A65800] dark:text-amber-300 text-[10px] font-bold cursor-pointer transition-colors"
+                          title="Prefill new purchase order for this item"
+                        >
+                          Raise PO
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}

@@ -282,10 +282,10 @@ export default function BankMasterPage() {
   };
 
   return (
-    <div className="min-h-screen w-full bg-[#F4F6FA] dark:bg-slate-950 text-[#14213D] dark:text-slate-100 transition-colors p-2 sm:p-2.5">
+    <div className="min-h-screen w-full overflow-x-hidden bg-[#F4F6FA] dark:bg-slate-950 text-[#14213D] dark:text-slate-100 transition-colors p-2 sm:p-2.5">
       <div className="w-full space-y-2.5">
         {/* Top Bar (#111A36) */}
-        <header className="bg-[#111A36] dark:bg-slate-900 dark:border dark:border-slate-800 text-white rounded-[14px] px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <header className="bg-[#111A36] dark:bg-slate-900 dark:border dark:border-slate-800 text-white rounded-[14px] px-3 py-2.5 sm:px-4 sm:py-3 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center shrink-0 dark:bg-slate-950 dark:text-slate-100">
               <Landmark className="w-4.5 h-4.5 text-emerald-300" />
@@ -294,28 +294,28 @@ export default function BankMasterPage() {
               <h1 className="text-sm sm:text-base font-black tracking-tight truncate">
                 Bank Master &amp; Cash Accounts
               </h1>
-              <p className="text-[11px] text-slate-300/90 truncate">
+              <p className="text-[11px] text-slate-300/90 line-clamp-2 sm:truncate">
                 Manage Bank, Cash, UPI &amp; OD registers — edit details, reorder priority, move transactions &amp; archive accounts
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
             <button
               type="button"
               onClick={() => navigate('/finance/bank-statement')}
-              className="h-8.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              className="flex-1 sm:flex-none justify-center h-8.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <ExternalLink className="w-3.5 h-3.5" />
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
               <span>Bank Statement</span>
             </button>
             {permissions.upload && (
               <button
                 type="button"
                 onClick={openCreateModal}
-                className="h-8.5 px-3.5 rounded-xl bg-[#3646C9] hover:bg-[#2b39ab] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+                className="flex-1 sm:flex-none justify-center h-8.5 px-3.5 rounded-xl bg-[#3646C9] hover:bg-[#2b39ab] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-3.5 h-3.5 shrink-0" />
                 <span>Add Bank / Account</span>
               </button>
             )}
@@ -337,69 +337,258 @@ export default function BankMasterPage() {
         )}
 
         {/* 4 KPI Strip */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-          <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 border-t-2 border-t-[#3646C9] px-3.5 py-2.5">
-            <div className="text-[10.5px] font-bold uppercase text-slate-500 dark:text-slate-400">Active Accounts</div>
-            <div className="text-lg sm:text-xl font-black text-[#14213D] dark:text-slate-100 tabular-nums">
-              {stats.activeCount} <span className="text-xs font-semibold text-slate-400 dark:text-slate-400">/ {stats.totalCount} total</span>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5">
+          <div className="min-w-0 bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 border-t-2 border-t-[#3646C9] px-3 py-2 sm:px-3.5 sm:py-2.5">
+            <div className="text-[10px] sm:text-[10.5px] font-bold uppercase text-slate-500 dark:text-slate-400 truncate">Active Accounts</div>
+            <div className="text-base sm:text-xl font-black text-[#14213D] dark:text-slate-100 tabular-nums truncate">
+              {stats.activeCount} <span className="text-[11px] sm:text-xs font-semibold text-slate-400 dark:text-slate-400">/ {stats.totalCount} total</span>
             </div>
           </div>
-          <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 border-t-2 border-t-[#111A36] dark:border-t-slate-600 px-3.5 py-2.5">
-            <div className="text-[10.5px] font-bold uppercase text-slate-500 dark:text-slate-400">Banks / Cash &amp; UPI</div>
-            <div className="text-lg sm:text-xl font-black text-[#14213D] dark:text-slate-100 tabular-nums">
+          <div className="min-w-0 bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 border-t-2 border-t-[#111A36] dark:border-t-slate-600 px-3 py-2 sm:px-3.5 sm:py-2.5">
+            <div className="text-[10px] sm:text-[10.5px] font-bold uppercase text-slate-500 dark:text-slate-400 truncate">Banks / Cash &amp; UPI</div>
+            <div className="text-sm sm:text-xl font-black text-[#14213D] dark:text-slate-100 tabular-nums truncate">
               {stats.bankCount} Bank • {stats.cashUpiCount} Cash/UPI
             </div>
           </div>
-          <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 border-t-2 border-t-[#087A55] px-3.5 py-2.5">
-            <div className="text-[10.5px] font-bold uppercase text-[#087A55] dark:text-emerald-400">Combined Balance</div>
-            <div className="text-lg sm:text-xl font-black text-[#087A55] dark:text-emerald-400 tabular-nums">{formatINRBank(stats.totalBalance)}</div>
+          <div className="min-w-0 bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 border-t-2 border-t-[#087A55] px-3 py-2 sm:px-3.5 sm:py-2.5">
+            <div className="text-[10px] sm:text-[10.5px] font-bold uppercase text-[#087A55] dark:text-emerald-400 truncate">Combined Balance</div>
+            <div className="text-base sm:text-xl font-black text-[#087A55] dark:text-emerald-400 tabular-nums truncate">{formatINRBank(stats.totalBalance)}</div>
           </div>
-          <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 border-t-2 border-t-[#8A5300] px-3.5 py-2.5">
-            <div className="text-[10.5px] font-bold uppercase text-slate-500 dark:text-slate-400">Statement Entries</div>
-            <div className="text-lg sm:text-xl font-black text-[#14213D] dark:text-slate-100 tabular-nums">{stats.totalTxns} txns</div>
+          <div className="min-w-0 bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 border-t-2 border-t-[#8A5300] px-3 py-2 sm:px-3.5 sm:py-2.5">
+            <div className="text-[10px] sm:text-[10.5px] font-bold uppercase text-slate-500 dark:text-slate-400 truncate">Statement Entries</div>
+            <div className="text-base sm:text-xl font-black text-[#14213D] dark:text-slate-100 tabular-nums truncate">{stats.totalTxns} txns</div>
           </div>
         </div>
 
         {/* Search & Filter Toolbar */}
         <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 p-2.5 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
-          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
-            <div className="relative flex-1 max-w-sm">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:flex-1 min-w-0">
+            <div className="relative w-full sm:flex-1 sm:max-w-sm">
               <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search account name, number, bank or IFSC..."
-                className="w-full h-8 pl-8 pr-2.5 rounded-lg border border-[#E3E8F0] dark:border-slate-800 text-xs text-[#14213D] dark:text-slate-100 dark:bg-slate-950 dark:text-slate-100"
+                className="w-full h-8 pl-8 pr-2.5 rounded-lg border border-[#E3E8F0] dark:border-slate-800 text-xs text-[#14213D] dark:text-slate-100 dark:bg-slate-950"
               />
             </div>
 
-            <select
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
-              aria-label="Filter by account type"
-              className="h-8 px-2.5 rounded-lg border border-[#E3E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-[#14213D] dark:text-slate-100 dark:bg-slate-950 dark:text-slate-100"
-            >
-              <option value="ALL">All Types</option>
-              {ACCOUNT_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-            </select>
+            <div className="grid grid-cols-2 gap-2 w-full sm:contents">
+              <select
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value)}
+                aria-label="Filter by account type"
+                className="w-full sm:w-auto h-8 px-2.5 rounded-lg border border-[#E3E8F0] dark:border-slate-800 bg-white dark:bg-slate-950 text-xs font-semibold text-[#14213D] dark:text-slate-100"
+              >
+                <option value="ALL">All Types</option>
+                {ACCOUNT_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+              </select>
 
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              aria-label="Filter by status"
-              className="h-8 px-2.5 rounded-lg border border-[#E3E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-[#14213D] dark:text-slate-100 dark:bg-slate-950 dark:text-slate-100"
-            >
-              <option value="ACTIVE">Active Only</option>
-              <option value="INACTIVE">Inactive Only</option>
-              <option value="ALL">All Statuses</option>
-            </select>
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                aria-label="Filter by status"
+                className="w-full sm:w-auto h-8 px-2.5 rounded-lg border border-[#E3E8F0] dark:border-slate-800 bg-white dark:bg-slate-950 text-xs font-semibold text-[#14213D] dark:text-slate-100"
+              >
+                <option value="ACTIVE">Active Only</option>
+                <option value="INACTIVE">Inactive Only</option>
+                <option value="ALL">All Statuses</option>
+              </select>
+            </div>
           </div>
         </div>
 
-        {/* Bank Master Table */}
+        {/* Bank Master Table & Mobile/Tablet Cards */}
         <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 overflow-hidden shadow-xs">
-          <div className="overflow-x-auto">
+          {/* Mobile / Tablet Card List (< 1024px) */}
+          <div className="lg:hidden divide-y divide-[#E3E8F0] dark:divide-slate-800">
+            {loading ? (
+              <div className="py-12 px-4 text-center text-slate-400 dark:text-slate-400 text-xs">
+                <Loader2 className="w-5 h-5 animate-spin mx-auto mb-1.5 text-[#3646C9] dark:text-indigo-400" />
+                Loading Bank Master...
+              </div>
+            ) : filteredAccounts.length === 0 ? (
+              <div className="py-12 px-4 text-center space-y-2.5">
+                <div className="text-slate-600 dark:text-slate-300 font-bold text-xs">
+                  {accounts.length === 0
+                    ? 'No bank, cash, or UPI accounts added yet.'
+                    : 'No bank or cash accounts match this filter.'}
+                </div>
+                {accounts.length === 0 && permissions.upload && (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={openCreateModal}
+                      className="h-8.5 px-3.5 rounded-xl bg-[#3646C9] hover:bg-[#2b39ab] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Add Bank Account Manually
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              filteredAccounts.map((a, idx) => (
+                <div
+                  key={a.id}
+                  className={`p-3 space-y-2.5 ${
+                    !a.is_active
+                      ? 'opacity-70 bg-slate-100/80 dark:bg-slate-800/70'
+                      : idx % 2 === 0
+                        ? 'bg-white dark:bg-slate-900'
+                        : 'bg-[#F8FAFD] dark:bg-slate-800/35'
+                  }`}
+                >
+                  {/* Card Top: Reorder + Name + Badges + Status */}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-bold text-xs sm:text-sm text-[#14213D] dark:text-slate-100 break-words">
+                          {a.account_name}
+                        </span>
+                        {a.is_default && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/50 text-[#3646C9] dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 text-[10px] font-bold">
+                            <Star className="w-2.5 h-2.5 fill-current" /> Default
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#F4F6FA] dark:bg-slate-800 border border-[#E3E8F0] dark:border-slate-700 text-[10px] font-bold">
+                          {a.account_type === 'CASH' || a.account_type === 'UPI' ? (
+                            <Wallet className="w-3 h-3 text-[#087A55] dark:text-emerald-400" />
+                          ) : (
+                            <Building2 className="w-3 h-3 text-[#3646C9] dark:text-indigo-400" />
+                          )}
+                          {a.account_type}
+                        </span>
+                        <span className="font-mono text-[11px] font-semibold text-slate-700 dark:text-slate-200 break-all">
+                          {a.account_number || '—'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        disabled={!permissions.edit || idx === 0}
+                        onClick={() => handleMoveOrder(idx, -1)}
+                        title="Move Up"
+                        className="p-1 rounded border border-[#E3E8F0] dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30 cursor-pointer"
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!permissions.edit || idx === filteredAccounts.length - 1}
+                        onClick={() => handleMoveOrder(idx, 1)}
+                        title="Move Down"
+                        className="p-1 rounded border border-[#E3E8F0] dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30 cursor-pointer"
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!permissions.edit}
+                        onClick={() => handleToggleQuickField(a, 'isActive', !a.is_active)}
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border cursor-pointer ${
+                          a.is_active
+                            ? 'bg-[#E6F5EF] dark:bg-emerald-500/15 text-[#087A55] dark:text-emerald-400 border-[#087A55]/25 dark:border-emerald-500/30'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-600'
+                        }`}
+                      >
+                        {a.is_active ? 'Active' : 'Inactive'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Bank / IFSC / Branch + Notes */}
+                  {(a.bank_name || a.ifsc_code || a.branch_name || a.notes) && (
+                    <div className="text-[11px] bg-[#F4F6FA]/70 dark:bg-slate-800/60 rounded-lg px-2.5 py-1.5 space-y-0.5">
+                      {(a.bank_name || a.ifsc_code || a.branch_name) && (
+                        <div className="font-semibold text-[#14213D] dark:text-slate-100 break-words">
+                          {a.bank_name || '—'}
+                          {(a.ifsc_code || a.branch_name) && (
+                            <span className="font-mono font-normal text-[10.5px] text-slate-500 dark:text-slate-400">
+                              {' '}• {a.ifsc_code}{a.ifsc_code && a.branch_name ? ' • ' : ''}{a.branch_name}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      {a.notes && <div className="text-[10.5px] text-slate-500 dark:text-slate-400 break-words">{a.notes}</div>}
+                    </div>
+                  )}
+
+                  {/* Balances & Txns 3-Column Strip */}
+                  <div className="grid grid-cols-3 gap-1.5 text-[11px] pt-0.5">
+                    <div className="min-w-0 rounded-lg bg-[#F4F6FA] dark:bg-slate-800/70 px-2 py-1.5">
+                      <div className="text-[9.5px] uppercase font-bold text-slate-400 truncate">Opening Bal</div>
+                      <div className="font-mono tabular-nums font-semibold text-slate-600 dark:text-slate-300 truncate">
+                        {formatINRBank(a.opening_balance)}
+                      </div>
+                    </div>
+                    <div className="min-w-0 rounded-lg bg-[#E6F5EF]/70 dark:bg-emerald-500/10 px-2 py-1.5">
+                      <div className="text-[9.5px] uppercase font-bold text-[#087A55] dark:text-emerald-400 truncate">Latest Bal</div>
+                      <div className="font-mono tabular-nums font-black text-[#087A55] dark:text-emerald-400 truncate">
+                        {formatINRBank(a.latest_balance)}
+                      </div>
+                    </div>
+                    <div className="min-w-0 rounded-lg bg-[#F4F6FA] dark:bg-slate-800/70 px-2 py-1.5 flex flex-col justify-center items-start">
+                      <div className="text-[9.5px] uppercase font-bold text-slate-400 truncate">Entries</div>
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/finance/bank-statement?accountId=${a.id}`)}
+                        className="font-bold text-[#3646C9] dark:text-indigo-400 hover:underline cursor-pointer truncate"
+                      >
+                        {a.txn_count} txns
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Card Actions */}
+                  <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1 border-t border-[#E3E8F0] dark:border-slate-800">
+                    {permissions.edit && !a.is_default && a.is_active && (
+                      <button
+                        type="button"
+                        onClick={() => handleToggleQuickField(a, 'isDefault', true)}
+                        className="px-2 py-1 rounded-lg border border-[#E3E8F0] dark:border-slate-700 hover:bg-[#F4F6FA] dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Star className="w-3 h-3" /> Set Default
+                      </button>
+                    )}
+                    {permissions.edit && (
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(a)}
+                        className="px-2.5 py-1 rounded-lg border border-[#E3E8F0] dark:border-slate-700 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 text-[#3646C9] dark:text-indigo-400 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Pencil className="w-3 h-3" /> Edit
+                      </button>
+                    )}
+                    {permissions.edit && a.txn_count > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => openMoveTransactionsModal(a)}
+                        className="px-2.5 py-1 rounded-lg border border-[#E3E8F0] dark:border-slate-700 hover:bg-amber-50 dark:hover:bg-amber-500/20 text-[#8A5300] dark:text-amber-300 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <ArrowRightLeft className="w-3 h-3" /> Move
+                      </button>
+                    )}
+                    {permissions.delete && (
+                      <button
+                        type="button"
+                        onClick={() => openDeleteModal(a)}
+                        className="px-2.5 py-1 rounded-lg border border-[#E3E8F0] dark:border-slate-700 hover:bg-[#FDECEC] dark:hover:bg-rose-500/20 text-[#B4232F] dark:text-rose-400 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" /> Delete
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="hidden lg:block overflow-x-auto">
             <table className="w-full text-left border-collapse min-w-[1040px] [&_th]:border-r [&_th]:border-[#CBD5E1] dark:border-slate-700 [&_th:last-child]:border-r-0 [&_td]:border-r [&_td]:border-[#E2E8F0] dark:border-slate-800 [&_td:last-child]:border-r-0">
               <thead className="bg-[#EEF2F8] dark:bg-slate-800/95 border-b-2 border-[#CBD5E1] dark:border-slate-700 text-[10.5px] font-bold uppercase text-[#14213D] dark:text-slate-100">
                 <tr>
@@ -591,11 +780,11 @@ export default function BankMasterPage() {
 
       {/* Add / Edit Bank Account Modal */}
       {formModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-2xs flex items-center justify-center p-4" onClick={() => !savingForm && setFormModal(null)}>
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-2xs flex items-center justify-center p-2.5 sm:p-4" onClick={() => !savingForm && setFormModal(null)}>
           <form
             onSubmit={handleSaveForm}
             onClick={(e) => e.stopPropagation()}
-            className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 w-full max-w-lg p-4 sm:p-5 space-y-3.5 shadow-xl max-h-[90vh] overflow-y-auto"
+            className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 w-full max-w-lg p-3.5 sm:p-5 space-y-3.5 shadow-xl max-h-[90vh] overflow-y-auto"
           >
             <div className="flex items-center justify-between border-b border-[#E3E8F0] dark:border-slate-800 pb-2.5">
               <h3 className="text-sm font-black text-[#14213D] dark:text-slate-100">
@@ -725,19 +914,19 @@ export default function BankMasterPage() {
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-[#E3E8F0] dark:border-slate-800">
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2 border-t border-[#E3E8F0] dark:border-slate-800">
               <button
                 type="button"
                 disabled={savingForm}
                 onClick={() => setFormModal(null)}
-                className="px-4 py-1.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 text-xs font-bold text-[#14213D] dark:text-slate-100"
+                className="w-full sm:w-auto px-4 py-2 sm:py-1.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 text-xs font-bold text-[#14213D] dark:text-slate-100"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={savingForm}
-                className="px-4 py-1.5 rounded-xl bg-[#3646C9] hover:bg-[#2b39ab] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                className="w-full sm:w-auto justify-center px-4 py-2 sm:py-1.5 rounded-xl bg-[#3646C9] hover:bg-[#2b39ab] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 {savingForm && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>{formModal.mode === 'create' ? 'Save Account' : 'Update Account'}</span>
@@ -749,11 +938,11 @@ export default function BankMasterPage() {
 
       {/* Move Transactions Modal */}
       {moveModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-2xs flex items-center justify-center p-4" onClick={() => !movingTxns && setMoveModal(null)}>
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-2xs flex items-center justify-center p-2.5 sm:p-4" onClick={() => !movingTxns && setMoveModal(null)}>
           <form
             onSubmit={handleConfirmMoveTransactions}
             onClick={(e) => e.stopPropagation()}
-            className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 w-full max-w-md p-4 space-y-3.5 shadow-xl"
+            className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 w-full max-w-md p-3.5 sm:p-4 space-y-3.5 shadow-xl max-h-[90vh] overflow-y-auto"
           >
             <div className="flex items-center justify-between border-b border-[#E3E8F0] dark:border-slate-800 pb-2.5">
               <h3 className="text-sm font-black text-[#14213D] dark:text-slate-100 flex items-center gap-1.5">
@@ -795,19 +984,19 @@ export default function BankMasterPage() {
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-[#E3E8F0] dark:border-slate-800">
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2 border-t border-[#E3E8F0] dark:border-slate-800">
               <button
                 type="button"
                 disabled={movingTxns}
                 onClick={() => setMoveModal(null)}
-                className="px-3.5 py-1.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 text-xs font-bold text-[#14213D] dark:text-slate-100"
+                className="w-full sm:w-auto px-3.5 py-2 sm:py-1.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 text-xs font-bold text-[#14213D] dark:text-slate-100"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={movingTxns}
-                className="px-4 py-1.5 rounded-xl bg-[#3646C9] hover:bg-[#2b39ab] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                className="w-full sm:w-auto justify-center px-4 py-2 sm:py-1.5 rounded-xl bg-[#3646C9] hover:bg-[#2b39ab] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 {movingTxns && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>Move All Transactions</span>
@@ -819,8 +1008,8 @@ export default function BankMasterPage() {
 
       {/* Delete Account Modal */}
       {deleteModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-2xs flex items-center justify-center p-4" onClick={() => !deletingAcct && setDeleteModal(null)}>
-          <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 w-full max-w-md p-4 space-y-3.5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-2xs flex items-center justify-center p-2.5 sm:p-4" onClick={() => !deletingAcct && setDeleteModal(null)}>
+          <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 w-full max-w-md p-3.5 sm:p-4 space-y-3.5 shadow-xl max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-black text-[#14213D] dark:text-slate-100">
               Delete &ldquo;{deleteModal.account.account_name}&rdquo;?
             </h3>
@@ -896,12 +1085,12 @@ export default function BankMasterPage() {
               </p>
             )}
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-[#E3E8F0] dark:border-slate-800">
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2 border-t border-[#E3E8F0] dark:border-slate-800">
               <button
                 type="button"
                 disabled={deletingAcct}
                 onClick={() => setDeleteModal(null)}
-                className="px-3.5 py-1.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 text-xs font-bold text-[#14213D] dark:text-slate-100"
+                className="w-full sm:w-auto px-3.5 py-2 sm:py-1.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 text-xs font-bold text-[#14213D] dark:text-slate-100"
               >
                 Cancel
               </button>
@@ -914,7 +1103,7 @@ export default function BankMasterPage() {
                       (deleteModal.mode === 'PURGE' && !deleteModal.confirmPurgeTxns)))
                 }
                 onClick={handleConfirmDelete}
-                className="px-4 py-1.5 rounded-xl bg-[#B4232F] hover:bg-red-800 disabled:opacity-40 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                className="w-full sm:w-auto justify-center px-4 py-2 sm:py-1.5 rounded-xl bg-[#B4232F] hover:bg-red-800 disabled:opacity-40 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 {deletingAcct && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>

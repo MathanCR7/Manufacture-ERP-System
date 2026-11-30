@@ -83,7 +83,7 @@ export default function PoPipelinePanel({
       ) : error ? (
         <FioriErrorRetry error={error} onRetry={onRetry} />
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 h-full">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 h-full">
           {columnKeys.map((colKey) => {
             const col = pipelineData[colKey] || (colKey === 'RECEIVED' ? pipelineData['APPROVED'] : null) || { items: [], totalAmount: 0 };
             const items = col.items || [];
@@ -91,7 +91,7 @@ export default function PoPipelinePanel({
             return (
               <div
                 key={colKey}
-                className="bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 rounded-lg flex flex-col justify-between overflow-hidden"
+                className="bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 rounded-lg flex flex-col justify-between overflow-hidden min-w-0"
               >
                 {/* Column Header */}
                 <div className="px-2.5 py-2 bg-slate-100/80 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700/80 flex items-center justify-between text-xs">
@@ -104,7 +104,7 @@ export default function PoPipelinePanel({
                 </div>
 
                 {/* Cards List - Distributed evenly */}
-                <div className="p-2 space-y-2 flex-1 overflow-y-auto max-h-[280px]">
+                <div className="p-2 space-y-2 flex-1 overflow-y-auto max-h-[240px] lg:max-h-[280px]">
                   {items.length === 0 ? (
                     <div className="h-full min-h-[90px] flex items-center justify-center text-[11px] text-slate-400 italic">
                       No POs in {columnLabels[colKey].toLowerCase()}

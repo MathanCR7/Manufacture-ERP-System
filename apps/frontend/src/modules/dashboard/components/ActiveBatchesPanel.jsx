@@ -29,7 +29,7 @@ export default function ActiveBatchesPanel({
       redirectRoute="/production/batches"
       updatedAt={updatedAt}
       action={
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 max-w-full min-w-0">
           <DashboardDatePeriodFilter
             activePeriod={period}
             onPeriodChange={onPeriodChange}
@@ -88,11 +88,11 @@ export default function ActiveBatchesPanel({
               >
                 {/* Header: Batch Ref & Day Badge */}
                 <div>
-                  <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <span className="font-mono text-xs font-black text-[#0A6ED1] dark:text-blue-400 group-hover:underline">
+                  <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-1.5 mb-1.5">
+                    <span className="font-mono text-xs font-black text-[#0A6ED1] dark:text-blue-400 group-hover:underline truncate">
                       {batch.referenceNo}
                     </span>
-                    <div className="flex items-center gap-1">
+                    <div className="flex flex-wrap items-center gap-1">
                       <span className="px-1.5 py-0.2 rounded font-mono text-[9px] font-black bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950 dark:text-indigo-300 dark:border-indigo-800">
                         Day {batch.activeDayNo} of {batch.totalDays} ({batch.dayBatchCode})
                       </span>
@@ -141,7 +141,7 @@ export default function ActiveBatchesPanel({
                 </div>
 
                 {/* Mix Balance & Evaporation Radar */}
-                <div className="grid grid-cols-3 gap-1.5 py-1.5 px-2 bg-white dark:bg-slate-900 rounded border border-slate-100 dark:border-slate-800 text-[9.5px]">
+                <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-1.5 py-1.5 px-2 bg-white dark:bg-slate-900 rounded border border-slate-100 dark:border-slate-800 text-[9.5px]">
                   <div>
                     <div className="text-slate-400 text-[8.5px] uppercase font-bold flex items-center gap-0.5">
                       <Droplets className="w-2.5 h-2.5 text-blue-500" />
@@ -174,7 +174,7 @@ export default function ActiveBatchesPanel({
                 </div>
 
                 {/* Footer Operator Badge */}
-                <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400 mt-2 pt-1.5 border-t border-slate-200/60 dark:border-slate-700/60">
+                <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] text-slate-500 dark:text-slate-400 mt-2 pt-1.5 border-t border-slate-200/60 dark:border-slate-700/60">
                   <span className="flex items-center gap-1">
                     <User className="w-3 h-3 text-slate-400" />
                     <span>Op: <strong>{batch.assignedOperator}</strong></span>

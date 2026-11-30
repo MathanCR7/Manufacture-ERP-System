@@ -230,7 +230,7 @@ export default function SalesPanel({
       {/* ── PAIR 1: Revenue Line Chart (7) + Top 5 SKUs (5) ── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
         {/* Col 7: Revenue Chart (Tax Invoices Only) */}
-        <div className="lg:col-span-7 flex flex-col h-full">
+        <div className="lg:col-span-7 flex flex-col h-full min-w-0">
           <FioriCard
             eyebrow="Commercial Velocity"
             title="Daily Sales Revenue & Target Pace"
@@ -261,7 +261,7 @@ export default function SalesPanel({
             ) : (
               <div className="flex-1 flex flex-col justify-between min-h-[220px]">
                 {/* Summary Row */}
-                <div className="grid grid-cols-3 gap-2 pb-2 mb-2 border-b border-slate-100 dark:border-slate-800 text-xs">
+                <div className="grid grid-cols-1 min-[420px]:grid-cols-3 gap-2 pb-2 mb-2 border-b border-slate-100 dark:border-slate-800 text-xs">
                   <div>
                     <div className="text-[10px] text-slate-400 font-bold uppercase">Today (Invoiced)</div>
                     <div className="font-mono text-sm font-black text-slate-900 dark:text-slate-100">
@@ -347,7 +347,7 @@ export default function SalesPanel({
         </div>
 
         {/* Col 5: Top 5 SKUs (Strictly Invoiced Sales) */}
-        <div className="lg:col-span-5 flex flex-col h-full">
+        <div className="lg:col-span-5 flex flex-col h-full min-w-0">
           <FioriCard
             eyebrow="Fast Moving Items"
             title="Top 5 Selling SKUs (Invoiced)"
@@ -413,7 +413,7 @@ export default function SalesPanel({
       {/* ── PAIR 2: PO Purchase Chart (7) + Top Purchasing Raw Material (5) ── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
         {/* Col 7: PO Purchase Chart & Analytics */}
-        <div className="lg:col-span-7 flex flex-col h-full">
+        <div className="lg:col-span-7 flex flex-col h-full min-w-0">
           <FioriCard
             eyebrow="Purchase & Procurement"
             title="PO Purchase Chart"
@@ -504,8 +504,8 @@ export default function SalesPanel({
                 )}
 
                 {/* Recent Purchase Orders Table with Invoice Date */}
-                <div className="flex-1 overflow-x-auto">
-                  <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 mb-1 flex items-center justify-between">
+                <div className="flex-1 min-w-0">
+                  <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 mb-1.5 flex flex-wrap items-center justify-between gap-1">
                     <span>Recent Purchase Orders</span>
                     <span className="text-[9.5px] text-slate-400 font-normal">Filtered by supplier invoice date</span>
                   </div>
@@ -514,52 +514,104 @@ export default function SalesPanel({
                       No purchase orders registered in this period.
                     </div>
                   ) : (
-                    <table className="w-full text-left text-xs whitespace-nowrap">
-                      <thead>
-                        <tr className="border-b border-slate-200 dark:border-slate-700/80 text-[10px] font-bold text-slate-500 uppercase">
-                          <th className="py-1 px-1">PO Ref & Inv Date</th>
-                          <th className="py-1 px-1">Supplier</th>
-                          <th className="py-1 px-1">Raw Material</th>
-                          <th className="py-1 px-1">Qty</th>
-                          <th className="py-1 px-1">Amount</th>
-                          <th className="py-1 px-1 text-right">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                        {recentDeliveries.slice(0, 4).map((d) => (
-                          <tr
-                            key={d.id}
-                            onClick={() => navigate('/purchase/po')}
-                            className="hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer"
-                          >
-                            <td className="py-1.5 px-1 font-mono">
-                              <div className="font-bold text-[#0A6ED1] dark:text-blue-400">{d.referenceNo}</div>
-                              <div className="text-[9px] text-slate-400">
-                                Inv: {d.supplierInvoiceDate
-                                  ? new Date(d.supplierInvoiceDate).toLocaleDateString('en-GB')
-                                  : (d.invoiceDate ? new Date(d.invoiceDate).toLocaleDateString('en-GB') : (d.date ? new Date(d.date).toLocaleDateString('en-GB') : '-'))}
+                    <>
+                      {/* Compact Mobile/Small-Tablet Card View (Eliminates Horizontal Clipping) */}
+                      <div className="md:hidden space-y-1.5">
+                        {recentDeliveries.slice(0, 4).map((d) => {
+                          const invDate = d.supplierInvoiceDate
+                            ? new Date(d.supplierInvoiceDate).toLocaleDateString('en-GB')
+                            : (d.invoiceDate ? new Date(d.invoiceDate).toLocaleDateString('en-GB') : (d.date ? new Date(d.date).toLocaleDateString('en-GB') : '-'));
+                          return (
+                            <div
+                              key={d.id}
+                              onClick={() => navigate('/purchase/po')}
+                              className="p-2 rounded-lg bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 hover:border-[#0A6ED1] cursor-pointer space-y-1 text-xs"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span className="font-mono text-[11px] font-bold text-[#0A6ED1] dark:text-blue-400 truncate">
+                                    {d.referenceNo}
+                                  </span>
+                                  <span className="font-mono text-[9.5px] text-slate-400 shrink-0">
+                                    • {invDate}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <span className="font-mono text-[11px] font-black text-slate-900 dark:text-slate-100">
+                                    {formatRupees(d.grandTotal)}
+                                  </span>
+                                  <FioriStatusPill status={d.status} type={d.status} size="xs" />
+                                </div>
                               </div>
-                            </td>
-                            <td className="py-1.5 px-1 font-medium text-slate-800 dark:text-slate-200 truncate max-w-[120px]">
-                              {d.supplierName}
-                            </td>
-                            <td className="py-1.5 px-1 text-slate-700 dark:text-slate-300 truncate max-w-[130px]">
-                              {d.rawMaterialName}
-                            </td>
-                            <td className="py-1.5 px-1 font-mono text-slate-700 dark:text-slate-300">
-                              {Number(d.quantity || 0).toLocaleString('en-IN')}{' '}
-                              <span className="text-[10px] text-slate-400">{d.uom}</span>
-                            </td>
-                            <td className="py-1.5 px-1 font-mono font-bold text-slate-800 dark:text-slate-200">
-                              {formatRupees(d.grandTotal)}
-                            </td>
-                            <td className="py-1.5 px-1 text-right">
-                              <FioriStatusPill status={d.status} type={d.status} size="xs" />
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                              <div className="flex items-baseline justify-between gap-2 text-[11px]">
+                                <div className="min-w-0 flex-1">
+                                  <div className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+                                    {d.rawMaterialName}
+                                  </div>
+                                  <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                                    {d.supplierName}
+                                  </div>
+                                </div>
+                                <div className="font-mono text-[10.5px] font-semibold text-slate-700 dark:text-slate-300 shrink-0">
+                                  {Number(d.quantity || 0).toLocaleString('en-IN')}{' '}
+                                  <span className="text-[9.5px] font-normal text-slate-400">{d.uom}</span>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Tablet/Desktop Table View (Desktop Unchanged) */}
+                      <div className="hidden md:block overflow-x-auto">
+                        <table className="w-full text-left text-[11px] lg:text-xs whitespace-nowrap">
+                          <thead>
+                            <tr className="border-b border-slate-200 dark:border-slate-700/80 text-[10px] font-bold text-slate-500 uppercase">
+                              <th className="py-1 px-1">PO Ref & Inv Date</th>
+                              <th className="py-1 px-1">Supplier</th>
+                              <th className="py-1 px-1">Raw Material</th>
+                              <th className="py-1 px-1">Qty</th>
+                              <th className="py-1 px-1">Amount</th>
+                              <th className="py-1 px-1 text-right">Status</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                            {recentDeliveries.slice(0, 4).map((d) => (
+                              <tr
+                                key={d.id}
+                                onClick={() => navigate('/purchase/po')}
+                                className="hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer"
+                              >
+                                <td className="py-1.5 px-1 font-mono">
+                                  <div className="font-bold text-[#0A6ED1] dark:text-blue-400">{d.referenceNo}</div>
+                                  <div className="text-[9px] text-slate-400">
+                                    Inv: {d.supplierInvoiceDate
+                                      ? new Date(d.supplierInvoiceDate).toLocaleDateString('en-GB')
+                                      : (d.invoiceDate ? new Date(d.invoiceDate).toLocaleDateString('en-GB') : (d.date ? new Date(d.date).toLocaleDateString('en-GB') : '-'))}
+                                  </div>
+                                </td>
+                                <td className="py-1.5 px-1 font-medium text-slate-800 dark:text-slate-200 truncate max-w-[100px] lg:max-w-[120px]">
+                                  {d.supplierName}
+                                </td>
+                                <td className="py-1.5 px-1 text-slate-700 dark:text-slate-300 truncate max-w-[105px] lg:max-w-[130px]">
+                                  {d.rawMaterialName}
+                                </td>
+                                <td className="py-1.5 px-1 font-mono text-slate-700 dark:text-slate-300">
+                                  {Number(d.quantity || 0).toLocaleString('en-IN')}{' '}
+                                  <span className="text-[10px] text-slate-400">{d.uom}</span>
+                                </td>
+                                <td className="py-1.5 px-1 font-mono font-bold text-slate-800 dark:text-slate-200">
+                                  {formatRupees(d.grandTotal)}
+                                </td>
+                                <td className="py-1.5 px-1 text-right">
+                                  <FioriStatusPill status={d.status} type={d.status} size="xs" />
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
                   )}
                 </div>
               </div>
@@ -568,7 +620,7 @@ export default function SalesPanel({
         </div>
 
         {/* Col 5: Top Purchasing Raw Material (with "View More" Modal) */}
-        <div className="lg:col-span-5 flex flex-col h-full">
+        <div className="lg:col-span-5 flex flex-col h-full min-w-0">
           <FioriCard
             eyebrow="Raw Material Procurement"
             title="Top Purchasing Raw Material"
@@ -638,7 +690,7 @@ export default function SalesPanel({
                 )}
 
                 {/* Bottom Quick-Launch Bar */}
-                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
+                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="text-[10px] text-slate-400">
                     Live raw material master UOM synchronization
                   </span>
@@ -660,9 +712,9 @@ export default function SalesPanel({
 
       {/* ── MODAL: "VIEW MORE" ALL PURCHASED RAW MATERIALS ORDER-WISE ── */}
       {showViewMoreModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
           <div
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl w-full max-w-4xl max-h-[85vh] flex flex-col overflow-hidden"
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-xl shadow-2xl w-full max-w-4xl max-h-[92dvh] sm:max-h-[85vh] flex flex-col overflow-hidden"
             role="dialog"
             aria-modal="true"
             aria-labelledby="modal-rm-title"
@@ -692,7 +744,7 @@ export default function SalesPanel({
 
             {/* Modal Search & Filters */}
             <div className="p-3 bg-slate-50/50 dark:bg-slate-800/40 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
-              <div className="relative flex-1 min-w-[200px] max-w-sm">
+              <div className="relative flex-1 min-w-0 w-full sm:w-auto sm:min-w-[200px] sm:max-w-sm">
                 <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
@@ -703,7 +755,7 @@ export default function SalesPanel({
                 />
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[11px] text-slate-400 font-medium">Status:</span>
                 <select
                   value={modalStatusFilter}
@@ -722,13 +774,55 @@ export default function SalesPanel({
             </div>
 
             {/* Modal Table Body */}
-            <div className="flex-1 overflow-y-auto p-3">
+            <div className="flex-1 overflow-auto p-3">
               {filteredOrderWiseRM.length === 0 ? (
                 <div className="py-12 text-center text-xs text-slate-400 italic">
                   No purchase records matched your search filter.
                 </div>
               ) : (
-                <table className="w-full text-left text-xs whitespace-nowrap">
+                <>
+                  {/* Compact Mobile Cards inside Modal */}
+                  <div className="md:hidden space-y-2">
+                    {filteredOrderWiseRM.map((item) => {
+                      const dt = item.supplierInvoiceDate
+                        ? new Date(item.supplierInvoiceDate).toLocaleDateString('en-GB')
+                        : (item.invoiceDate
+                            ? new Date(item.invoiceDate).toLocaleDateString('en-GB')
+                            : (item.date ? new Date(item.date).toLocaleDateString('en-GB') : '-'));
+                      return (
+                        <div
+                          key={item.id}
+                          className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 space-y-1 text-xs"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="font-mono font-bold text-[#0A6ED1] dark:text-blue-400 truncate">
+                                {item.poReference}
+                              </span>
+                              <span className="font-mono text-[10px] text-slate-400 shrink-0">• {dt}</span>
+                            </div>
+                            <FioriStatusPill status={item.status} type={item.status} size="xs" />
+                          </div>
+                          <div className="font-semibold text-slate-800 dark:text-slate-100 break-words">
+                            {item.rawMaterialName}
+                            {item.rmId && <span className="ml-1 text-[10px] font-mono text-slate-400">({item.rmId})</span>}
+                          </div>
+                          <div className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate">
+                            {item.supplierName}
+                          </div>
+                          <div className="flex items-center justify-between pt-1 border-t border-slate-200/60 dark:border-slate-700/60 font-mono text-[11px]">
+                            <span>
+                              <strong>{Number(item.quantity || 0).toLocaleString('en-IN')}</strong> {item.uom} × {formatRupees(item.unitPrice)}
+                            </span>
+                            <strong className="font-black text-slate-900 dark:text-white">{formatRupees(item.totalAmount)}</strong>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Tablet/Desktop Table View */}
+                  <table className="hidden md:table w-full text-left text-xs whitespace-nowrap">
                   <thead>
                     <tr className="border-b border-slate-200 dark:border-slate-700/80 text-[10px] font-bold text-slate-500 uppercase sticky top-0 bg-white dark:bg-slate-900 z-10">
                       <th className="py-2 px-2">PO Ref</th>
@@ -792,6 +886,7 @@ export default function SalesPanel({
                     ))}
                   </tbody>
                 </table>
+                </>
               )}
             </div>
 

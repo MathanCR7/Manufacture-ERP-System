@@ -395,25 +395,25 @@ export default function BankStatementTransactionsTab({
       )}
 
       {/* Compact 4 KPI Summary Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-        <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 border-t-2 border-t-[#3646C9] px-3.5 py-2.5 flex items-center justify-between">
-          <div>
-            <div className="text-[10.5px] font-bold uppercase text-slate-500 dark:text-slate-400">Transactions</div>
-            <div className="text-lg sm:text-xl font-black text-[#14213D] dark:text-slate-100 tabular-nums leading-tight">{summary.count}</div>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5">
+        <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 border-t-2 border-t-[#3646C9] px-3 sm:px-3.5 py-2 sm:py-2.5 flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
+            <div className="text-[10px] sm:text-[10.5px] font-bold uppercase text-slate-500 dark:text-slate-400 truncate">Transactions</div>
+            <div className="text-base sm:text-xl font-black text-[#14213D] dark:text-slate-100 tabular-nums leading-tight truncate">{summary.count}</div>
           </div>
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F4F6FA] dark:bg-slate-800 text-slate-600 dark:text-slate-300">Filtered</span>
+          <span className="text-[9.5px] sm:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full bg-[#F4F6FA] dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">Filtered</span>
         </div>
-        <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 border-t-2 border-t-[#087A55] px-3.5 py-2.5">
-          <div className="text-[10.5px] font-bold uppercase text-[#087A55] dark:text-emerald-400">Total Inward (Credit)</div>
-          <div className="text-lg sm:text-xl font-black text-[#087A55] dark:text-emerald-400 tabular-nums leading-tight">{formatINRBank(summary.totalCredit)}</div>
+        <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 border-t-2 border-t-[#087A55] px-3 sm:px-3.5 py-2 sm:py-2.5 min-w-0">
+          <div className="text-[10px] sm:text-[10.5px] font-bold uppercase text-[#087A55] dark:text-emerald-400 truncate">Total Inward (Credit)</div>
+          <div className="text-base sm:text-xl font-black text-[#087A55] dark:text-emerald-400 tabular-nums leading-tight truncate">{formatINRBank(summary.totalCredit)}</div>
         </div>
-        <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 border-t-2 border-t-[#B4232F] px-3.5 py-2.5">
-          <div className="text-[10.5px] font-bold uppercase text-[#B4232F] dark:text-rose-400">Total Outward (Debit)</div>
-          <div className="text-lg sm:text-xl font-black text-[#B4232F] dark:text-rose-400 tabular-nums leading-tight">{formatINRBank(summary.totalDebit)}</div>
+        <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 border-t-2 border-t-[#B4232F] px-3 sm:px-3.5 py-2 sm:py-2.5 min-w-0">
+          <div className="text-[10px] sm:text-[10.5px] font-bold uppercase text-[#B4232F] dark:text-rose-400 truncate">Total Outward (Debit)</div>
+          <div className="text-base sm:text-xl font-black text-[#B4232F] dark:text-rose-400 tabular-nums leading-tight truncate">{formatINRBank(summary.totalDebit)}</div>
         </div>
-        <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 border-t-2 border-t-[#EA580C] dark:border-t-orange-500 px-3.5 py-2.5">
-          <div className="text-[10.5px] font-bold uppercase text-[#EA580C] dark:text-orange-400">Net Cashflow</div>
-          <div className="text-lg sm:text-xl font-black text-[#EA580C] dark:text-orange-400 tabular-nums leading-tight">
+        <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 border-t-2 border-t-[#EA580C] dark:border-t-orange-500 px-3 sm:px-3.5 py-2 sm:py-2.5 min-w-0">
+          <div className="text-[10px] sm:text-[10.5px] font-bold uppercase text-[#EA580C] dark:text-orange-400 truncate">Net Cashflow</div>
+          <div className="text-base sm:text-xl font-black text-[#EA580C] dark:text-orange-400 tabular-nums leading-tight truncate">
             {formatINRBank(summary.net)}
           </div>
         </div>
@@ -562,9 +562,178 @@ export default function BankStatementTransactionsTab({
         </div>
       </div>
 
-      {/* Primary Transactions Table */}
+      {/* Primary Transactions Table + Mobile/Tablet Card View */}
       <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 overflow-hidden shadow-xs">
-        <div className="overflow-x-auto max-h-[68vh]">
+        {/* MOBILE & TABLET TRANSACTIONS CARDS (< lg) */}
+        <div className="lg:hidden">
+          {rows.length > 0 && (
+            <div className="px-3 py-2 bg-[#EEF2F8] dark:bg-slate-800/95 border-b border-[#CBD5E1] dark:border-slate-700 flex items-center justify-between gap-2 text-[11px] font-bold">
+              <label className="inline-flex items-center gap-2 cursor-pointer text-[#14213D] dark:text-slate-100">
+                <input
+                  type="checkbox"
+                  checked={rows.length > 0 && rows.every((r) => selectedIds.has(r.id))}
+                  onChange={(e) => toggleSelectAll(e.target.checked)}
+                  className="rounded border-slate-300 text-[#3646C9] dark:text-indigo-400"
+                />
+                <span>Select page ({rows.length})</span>
+              </label>
+              <button
+                type="button"
+                onClick={() => handleSort('txn_date')}
+                className="inline-flex items-center gap-1 text-[#3646C9] dark:text-indigo-400 cursor-pointer"
+              >
+                <ArrowUpDown className="w-3 h-3" />
+                <span>Date ({sortDir})</span>
+              </button>
+            </div>
+          )}
+
+          {loading ? (
+            <div className="py-12 text-center text-slate-400 dark:text-slate-400 text-xs font-medium">
+              <Loader2 className="w-5 h-5 animate-spin mx-auto mb-1.5 text-[#3646C9] dark:text-indigo-400" />
+              Loading transactions...
+            </div>
+          ) : rows.length === 0 ? (
+            <div className="py-12 px-4 text-center space-y-2 text-xs">
+              <div className="text-slate-600 dark:text-slate-300 font-bold">No transactions for this filter</div>
+              {permissions.upload && onGoToUpload && summary.count === 0 && (
+                <button
+                  type="button"
+                  onClick={onGoToUpload}
+                  className="px-3.5 py-1.5 rounded-lg bg-[#3646C9] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <UploadCloud className="w-3.5 h-3.5" />
+                  <span>Upload First Bank Statement</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="divide-y divide-[#E3E8F0] dark:divide-slate-800 max-h-[68vh] overflow-y-auto">
+              {rows.map((r, idx) => (
+                <div
+                  key={r.id}
+                  className={`p-3 space-y-2 transition-colors ${
+                    selectedIds.has(r.id)
+                      ? 'bg-indigo-50/70 dark:bg-indigo-950/50'
+                      : idx % 2 === 0
+                        ? 'bg-white dark:bg-slate-900'
+                        : 'bg-[#F3F6FB]/70 dark:bg-slate-800/35'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-2 min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.has(r.id)}
+                        onChange={() => toggleSelectOne(r.id)}
+                        aria-label={`Select transaction ${r.txn_date}`}
+                        className="mt-0.5 rounded border-slate-300 text-[#3646C9] dark:text-indigo-400 shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <div className="font-mono font-bold text-xs text-[#14213D] dark:text-slate-100">
+                          {formatBankDisplayDate(r.txn_date)}{' '}
+                          <span className="text-[10px] font-normal text-slate-400">({r.txn_month} • {r.fin_year})</span>
+                        </div>
+                        <div className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 truncate">
+                          {r.account_name}
+                          {r.txn_type ? <span className="text-slate-400"> • {r.txn_type}</span> : null}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      {permissions.edit && (
+                        <button
+                          type="button"
+                          onClick={() => openEditPopup(r)}
+                          title="Edit transaction"
+                          className="p-1.5 rounded-lg text-[#3646C9] dark:text-indigo-400 bg-indigo-50/60 dark:bg-indigo-950/40 cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {permissions.delete && (
+                        <button
+                          type="button"
+                          onClick={() => setDeletingRow(r)}
+                          title="Delete transaction"
+                          className="p-1.5 rounded-lg text-[#B4232F] dark:text-rose-400 bg-rose-50/60 dark:bg-rose-950/30 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="text-[11px] text-[#14213D] dark:text-slate-200 break-words leading-snug">
+                    {r.description}
+                  </div>
+                  {(r.remarks || r.party_name || r.utr || r.ref_no) && (
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[10.5px] text-slate-500 dark:text-slate-400">
+                      {r.party_name && <span className="font-semibold text-[#14213D] dark:text-slate-200">{r.party_name}</span>}
+                      {r.remarks && <span className="italic">{r.remarks}</span>}
+                      {(r.utr || r.ref_no) && <span className="font-mono">Ref: {r.utr || r.ref_no}</span>}
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={onGoToGst}
+                      className="cursor-pointer text-left"
+                    >
+                      {r.gst_reviewed && !r.gst_needs_recheck ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E6F5EF] dark:bg-emerald-500/15 text-[#087A55] dark:text-emerald-400 border border-[#087A55]/20 dark:border-emerald-500/30 text-[10px] font-bold">
+                          <FileCheck2 className="w-2.5 h-2.5" /> {r.gst_treatment}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FEF4E6] dark:bg-amber-500/15 text-[#8A5300] dark:text-amber-300 border border-[#8A5300]/20 dark:border-amber-500/30 text-[10px] font-bold">
+                          <Clock className="w-2.5 h-2.5" /> {r.gst_needs_recheck ? 'Re-check GST' : 'Needs Review'}
+                        </span>
+                      )}
+                    </button>
+                    {r.balance_gap_flag && (
+                      <span className="text-[10px] text-[#8A5300] dark:text-amber-300 font-semibold">⚠ Gap</span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 text-[11px] bg-slate-50/80 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800 rounded-xl p-2 font-mono tabular-nums">
+                    <div className="min-w-0">
+                      <div className="text-[9.5px] font-sans font-bold uppercase text-slate-400">Debit</div>
+                      <div className="font-bold text-[#B4232F] dark:text-rose-400 truncate">
+                        {r.debit > 0 ? formatINRBank(r.debit) : '—'}
+                      </div>
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[9.5px] font-sans font-bold uppercase text-slate-400">Credit</div>
+                      <div className="font-bold text-[#087A55] dark:text-emerald-400 truncate">
+                        {r.credit > 0 ? formatINRBank(r.credit) : '—'}
+                      </div>
+                    </div>
+                    <div className="min-w-0 text-right">
+                      <div className="text-[9.5px] font-sans font-bold uppercase text-slate-400">Balance</div>
+                      <div className="font-bold text-[#14213D] dark:text-slate-100 truncate">
+                        {r.balance !== null && r.balance !== undefined ? formatINRBank(r.balance) : '—'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="px-3 py-2 bg-[#EEF2F8] dark:bg-slate-800/95 border-t-2 border-[#CBD5E1] dark:border-slate-700 text-[11px] font-black text-[#14213D] dark:text-slate-100 flex flex-wrap items-center justify-between gap-2">
+            <span className="uppercase tracking-wide">TOTAL ({summary.count})</span>
+            <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums">
+              <span className="text-[#B4232F] dark:text-rose-400">Dr {formatINRBank(summary.totalDebit)}</span>
+              <span className="text-[#087A55] dark:text-emerald-400">Cr {formatINRBank(summary.totalCredit)}</span>
+              <span className="text-slate-500 dark:text-slate-300">Net {formatINRBank(summary.net)}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* DESKTOP TABLE (UNCHANGED) */}
+        <div className="hidden lg:block overflow-x-auto max-h-[68vh]">
           <table className="w-full text-left border-collapse [&_th]:border-r [&_th]:border-[#CBD5E1] dark:border-slate-700 [&_th:last-child]:border-r-0 [&_td]:border-r [&_td]:border-[#E2E8F0] dark:border-slate-800 [&_td:last-child]:border-r-0">
             <thead className="sticky top-0 z-10 bg-[#EEF2F8] dark:bg-slate-800/95 border-b-2 border-[#CBD5E1] dark:border-slate-700 text-[10.5px] font-bold uppercase text-[#14213D] dark:text-slate-100">
               <tr>
@@ -1013,8 +1182,8 @@ export default function BankStatementTransactionsTab({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                <div className="flex items-center gap-1 bg-white/10 p-1 rounded-xl border border-white/15">
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                <div className="flex flex-wrap items-center gap-1 bg-white/10 p-1 rounded-xl border border-white/15">
                   <button
                     type="button"
                     onClick={() => setAuditTab('LOGS')}
@@ -1083,7 +1252,7 @@ export default function BankStatementTransactionsTab({
                       <option value="ACCOUNT_DELETE">ACCOUNT_DELETE</option>
                     </select>
 
-                    <div className="relative min-w-[260px]">
+                    <div className="relative w-full sm:w-auto sm:min-w-[260px]">
                       <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
                       <input
                         type="text"

@@ -444,24 +444,24 @@ export default function FinanceDocumentsPage() {
     Boolean(activeSearch);
 
   return (
-    <div className="min-h-screen w-full bg-[#F4F6FA] dark:bg-slate-950 text-[#14213D] dark:text-slate-100 p-2 sm:p-2.5 text-xs transition-colors">
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-[#F4F6FA] dark:bg-slate-950 text-[#14213D] dark:text-slate-100 p-2 sm:p-2.5 text-xs transition-colors">
       <div className="w-full space-y-2.5">
         {/* Compact Dark Executive Top Bar */}
-        <header className="bg-[#111A36] dark:bg-slate-900 dark:border dark:border-slate-800 text-white rounded-[14px] px-3.5 py-2.5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-2 print:hidden">
+        <header className="bg-[#111A36] dark:bg-slate-900 dark:border dark:border-slate-800 text-white rounded-[14px] px-3 py-2.5 sm:px-3.5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 lg:gap-2 print:hidden">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
               <FileText className="w-4 h-4 text-emerald-300" />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-sm sm:text-base font-black tracking-tight truncate">
                   Financial Documents &amp; Multi-Ledger
                 </h1>
-                <span className="px-2 py-0.5 rounded-full bg-white/10 text-[10px] font-bold text-slate-200 border border-white/15">
+                <span className="px-2 py-0.5 rounded-full bg-white/10 text-[10px] font-bold text-slate-200 border border-white/15 shrink-0">
                   {meta.total || 0} Docs
                 </span>
                 {statusFilter === 'OVERDUE' && (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500/20 text-rose-200 border border-rose-400/40 inline-flex items-center gap-1">
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500/20 text-rose-200 border border-rose-400/40 inline-flex items-center gap-1 shrink-0">
                     <AlertTriangle className="w-3 h-3" /> Overdue Active
                   </span>
                 )}
@@ -472,11 +472,11 @@ export default function FinanceDocumentsPage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0 w-full lg:w-auto">
             <button
               type="button"
               onClick={() => navigate('/finance/ledger')}
-              className="h-8 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+              className="h-7 sm:h-8 px-2 sm:px-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-[11px] sm:text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
             >
               <Users className="w-3.5 h-3.5" />
               <span className="hidden xl:inline">Ledger</span>
@@ -484,7 +484,7 @@ export default function FinanceDocumentsPage() {
             <button
               type="button"
               onClick={() => navigate('/finance/bank-statement')}
-              className="h-8 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+              className="h-7 sm:h-8 px-2 sm:px-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-[11px] sm:text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
             >
               <Landmark className="w-3.5 h-3.5" />
               <span className="hidden xl:inline">Bank</span>
@@ -492,7 +492,7 @@ export default function FinanceDocumentsPage() {
             <button
               type="button"
               onClick={() => navigate('/finance/gst')}
-              className="h-8 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+              className="h-7 sm:h-8 px-2 sm:px-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-[11px] sm:text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
             >
               <ReceiptIndianRupee className="w-3.5 h-3.5" />
               <span className="hidden xl:inline">GST</span>
@@ -500,7 +500,7 @@ export default function FinanceDocumentsPage() {
             <button
               type="button"
               onClick={() => window.print()}
-              className="h-8 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+              className="h-7 sm:h-8 px-2 sm:px-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-[11px] sm:text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Print</span>
@@ -509,7 +509,7 @@ export default function FinanceDocumentsPage() {
               type="button"
               onClick={handleDownloadPDF}
               disabled={documents.length === 0}
-              className="h-8 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-40 border border-white/15 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+              className="h-7 sm:h-8 px-2 sm:px-2.5 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-40 border border-white/15 text-white text-[11px] sm:text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5 text-rose-300" />
               <span>PDF</span>
@@ -518,7 +518,7 @@ export default function FinanceDocumentsPage() {
               type="button"
               onClick={handleExportExcel}
               disabled={documents.length === 0}
-              className="h-8 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-40 border border-white/15 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+              className="h-7 sm:h-8 px-2 sm:px-2.5 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-40 border border-white/15 text-white text-[11px] sm:text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
             >
               <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-300" />
               <span>Excel</span>
@@ -529,7 +529,7 @@ export default function FinanceDocumentsPage() {
                 setPaymentModalDoc(null);
                 setIsPaymentModalOpen(true);
               }}
-              className="h-8 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
+              className="h-7 sm:h-8 px-2.5 sm:px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] sm:text-xs font-bold inline-flex items-center gap-1.5 shadow-xs cursor-pointer ml-auto sm:ml-0"
             >
               <CreditCard className="w-3.5 h-3.5" />
               <span>General Payment</span>
@@ -540,9 +540,9 @@ export default function FinanceDocumentsPage() {
         {/* Compact 6-KPI Summary Strip */}
         {summary && (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-            <div className="bg-white dark:bg-slate-900 rounded-[12px] border border-[#CBD5E1] dark:border-slate-700 px-3 py-2 border-t-2 border-t-[#3646C9]">
-              <div className="text-[10px] font-bold uppercase text-slate-400">Filtered Docs</div>
-              <div className="text-sm font-black font-mono tabular-nums text-[#14213D] dark:text-white mt-0.5 flex items-center justify-between">
+            <div className="bg-white dark:bg-slate-900 rounded-[12px] border border-[#CBD5E1] dark:border-slate-700 px-2.5 sm:px-3 py-2 border-t-2 border-t-[#3646C9] min-w-0">
+              <div className="text-[10px] font-bold uppercase text-slate-400 truncate">Filtered Docs</div>
+              <div className="text-sm font-black font-mono tabular-nums text-[#14213D] dark:text-white mt-0.5 flex items-center justify-between gap-1 flex-wrap">
                 <span>{summary.totalCount ?? meta.total}</span>
                 {summary.overdueCount > 0 && (
                   <button
@@ -555,32 +555,32 @@ export default function FinanceDocumentsPage() {
                 )}
               </div>
             </div>
-            <div className="bg-white dark:bg-slate-900 rounded-[12px] border border-[#CBD5E1] dark:border-slate-700 px-3 py-2 border-t-2 border-t-slate-400">
-              <div className="text-[10px] font-bold uppercase text-slate-400">Total Billed</div>
+            <div className="bg-white dark:bg-slate-900 rounded-[12px] border border-[#CBD5E1] dark:border-slate-700 px-2.5 sm:px-3 py-2 border-t-2 border-t-slate-400 min-w-0">
+              <div className="text-[10px] font-bold uppercase text-slate-400 truncate">Total Billed</div>
               <div className="text-sm font-black font-mono tabular-nums text-[#14213D] dark:text-white mt-0.5 truncate">
                 {formatINR(summary.totalBilled)}
               </div>
             </div>
-            <div className="bg-white dark:bg-slate-900 rounded-[12px] border border-[#CBD5E1] dark:border-slate-700 px-3 py-2 border-t-2 border-t-indigo-400">
-              <div className="text-[10px] font-bold uppercase text-slate-400">Total GST Tax</div>
+            <div className="bg-white dark:bg-slate-900 rounded-[12px] border border-[#CBD5E1] dark:border-slate-700 px-2.5 sm:px-3 py-2 border-t-2 border-t-indigo-400 min-w-0">
+              <div className="text-[10px] font-bold uppercase text-slate-400 truncate">Total GST Tax</div>
               <div className="text-sm font-black font-mono tabular-nums text-[#3646C9] dark:text-indigo-400 mt-0.5 truncate">
                 {formatINR(summary.totalTax)}
               </div>
             </div>
-            <div className="bg-white dark:bg-slate-900 rounded-[12px] border border-[#CBD5E1] dark:border-slate-700 px-3 py-2 border-t-2 border-t-[#087A55]">
-              <div className="text-[10px] font-bold uppercase text-[#087A55] dark:text-emerald-400">Settled / Paid</div>
+            <div className="bg-white dark:bg-slate-900 rounded-[12px] border border-[#CBD5E1] dark:border-slate-700 px-2.5 sm:px-3 py-2 border-t-2 border-t-[#087A55] min-w-0">
+              <div className="text-[10px] font-bold uppercase text-[#087A55] dark:text-emerald-400 truncate">Settled / Paid</div>
               <div className="text-sm font-black font-mono tabular-nums text-[#087A55] dark:text-emerald-400 mt-0.5 truncate">
                 {formatINR(summary.totalPaid)}
               </div>
             </div>
-            <div className="bg-white dark:bg-slate-900 rounded-[12px] border border-[#CBD5E1] dark:border-slate-700 px-3 py-2 border-t-2 border-t-sky-500">
-              <div className="text-[10px] font-bold uppercase text-sky-600 dark:text-sky-400">Advance Held</div>
+            <div className="bg-white dark:bg-slate-900 rounded-[12px] border border-[#CBD5E1] dark:border-slate-700 px-2.5 sm:px-3 py-2 border-t-2 border-t-sky-500 min-w-0">
+              <div className="text-[10px] font-bold uppercase text-sky-600 dark:text-sky-400 truncate">Advance Held</div>
               <div className="text-sm font-black font-mono tabular-nums text-sky-600 dark:text-sky-400 mt-0.5 truncate">
                 {formatINR(summary.totalAdvance)}
               </div>
             </div>
-            <div className="bg-white dark:bg-slate-900 rounded-[12px] border border-[#CBD5E1] dark:border-slate-700 px-3 py-2 border-t-2 border-t-[#B4232F]">
-              <div className="text-[10px] font-bold uppercase text-[#B4232F] dark:text-rose-400">Balance Due</div>
+            <div className="bg-white dark:bg-slate-900 rounded-[12px] border border-[#CBD5E1] dark:border-slate-700 px-2.5 sm:px-3 py-2 border-t-2 border-t-[#B4232F] min-w-0">
+              <div className="text-[10px] font-bold uppercase text-[#B4232F] dark:text-rose-400 truncate">Balance Due</div>
               <div className="text-sm font-black font-mono tabular-nums text-[#B4232F] dark:text-rose-400 mt-0.5 truncate">
                 {formatINR(summary.totalBalance)}
               </div>
@@ -591,7 +591,7 @@ export default function FinanceDocumentsPage() {
         {/* Document Category Tabs + Direction + Refresh */}
         <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 p-2 space-y-2 shadow-2xs print:hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-[#E2E8F0] dark:border-slate-800">
-            <div className="flex flex-wrap items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1 w-full sm:w-auto">
               {tabs.map((tab) => {
                 const Icon = tab.icon;
                 const active = activeTab === tab.id;
@@ -601,13 +601,13 @@ export default function FinanceDocumentsPage() {
                     key={tab.id}
                     type="button"
                     onClick={() => handleTabChange(tab.id)}
-                    className={`h-8 px-2.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                    className={`h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg text-[11px] sm:text-xs font-bold inline-flex items-center gap-1 sm:gap-1.5 transition-colors cursor-pointer ${
                       active
                         ? 'bg-[#3646C9] text-white shadow-2xs'
                         : 'bg-[#F8FAFC] dark:bg-slate-800 text-[#14213D] dark:text-slate-200 hover:bg-[#EEF2F8] dark:hover:bg-slate-700'
                     }`}
                   >
-                    <Icon className="w-3.5 h-3.5" />
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
                     <span>{tab.label}</span>
                     {count !== undefined && (
                       <span
@@ -625,8 +625,8 @@ export default function FinanceDocumentsPage() {
               })}
             </div>
 
-            <div className="flex items-center gap-1.5">
-              <div className="flex rounded-lg border border-[#CBD5E1] dark:border-slate-700 p-0.5 bg-[#F4F6FA] dark:bg-slate-800 text-[11px] font-bold">
+            <div className="flex items-center gap-1.5 w-full sm:w-auto">
+              <div className="flex-1 sm:flex-none grid grid-cols-3 sm:flex rounded-lg border border-[#CBD5E1] dark:border-slate-700 p-0.5 bg-[#F4F6FA] dark:bg-slate-800 text-[10.5px] sm:text-[11px] font-bold">
                 {[
                   { id: 'ALL', label: 'All Books', activeCls: 'bg-white dark:bg-slate-900 text-[#14213D] dark:text-white shadow-2xs' },
                   { id: 'PAYABLE', label: 'Payables', activeCls: 'bg-rose-600 text-white shadow-2xs' },
@@ -636,7 +636,7 @@ export default function FinanceDocumentsPage() {
                     key={d.id}
                     type="button"
                     onClick={() => handleDirectionChange(d.id)}
-                    className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                    className={`px-2 sm:px-2.5 py-1 rounded-md transition-colors cursor-pointer text-center ${
                       directionFilter === d.id ? d.activeCls : 'text-slate-500 dark:text-slate-400'
                     }`}
                   >
@@ -649,7 +649,7 @@ export default function FinanceDocumentsPage() {
                 type="button"
                 onClick={fetchDocuments}
                 title="Refresh Ledger Data"
-                className="h-8 w-8 flex items-center justify-center rounded-lg border border-[#CBD5E1] dark:border-slate-700 hover:bg-[#EEF2F8] dark:hover:bg-slate-800 cursor-pointer"
+                className="h-8 w-8 shrink-0 flex items-center justify-center rounded-lg border border-[#CBD5E1] dark:border-slate-700 hover:bg-[#EEF2F8] dark:hover:bg-slate-800 cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-[#3646C9]' : ''}`} />
               </button>
@@ -658,7 +658,7 @@ export default function FinanceDocumentsPage() {
 
           {/* Search, Party, Status, Fulfilment & Sort Controls Row */}
           <div className="flex flex-wrap items-center gap-1.5">
-            <div className="relative flex-1 min-w-[190px]">
+            <div className="relative w-full sm:flex-1 sm:min-w-[190px]">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -696,64 +696,68 @@ export default function FinanceDocumentsPage() {
               />
             </div>
 
-            <select
-              value={statusFilter}
-              onChange={(e) => handleStatusChange(e.target.value)}
-              aria-label="Filter by Payment Status"
-              className="h-8 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-bold text-[#14213D] dark:text-slate-100 cursor-pointer"
-            >
-              <option value="ALL">All Statuses</option>
-              <option value="OVERDUE">Overdue Only</option>
-              <option value="UNPAID">Unpaid</option>
-              <option value="PARTIALLY_PAID">Partially Paid</option>
-              <option value="PAID">Fully Paid</option>
-              <option value="ADVANCE_PAID">Advance Paid</option>
-              <option value="OVERPAID">Overpaid</option>
-            </select>
-
-            <select
-              value={fulfilmentFilter}
-              onChange={(e) => handleFulfilmentChange(e.target.value)}
-              aria-label="Filter by Fulfilment Status"
-              className="h-8 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-bold text-[#14213D] dark:text-slate-100 cursor-pointer"
-            >
-              <option value="ALL">All Fulfilment</option>
-              <option value="COMPLETE">Complete</option>
-              <option value="PARTIAL">Partial</option>
-              <option value="PENDING">Pending</option>
-            </select>
-
-            <select
-              value={`${sortBy}:${sortDir}`}
-              onChange={(e) => {
-                const [col, dir] = e.target.value.split(':');
-                setSortBy(col);
-                setSortDir(dir);
-                setPage(1);
-                updateQueryParams({ sortBy: col, sortDir: dir, page: 1 });
-              }}
-              aria-label="Sort Documents"
-              className="h-8 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-bold text-[#14213D] dark:text-slate-100 cursor-pointer"
-            >
-              <option value="doc_date:DESC">Sort: Newest Date</option>
-              <option value="doc_date:ASC">Sort: Oldest Date</option>
-              <option value="due_date:ASC">Sort: Earliest Due</option>
-              <option value="balance:DESC">Sort: Highest Balance</option>
-              <option value="grand_total:DESC">Sort: Highest Total</option>
-              <option value="paid_amount:DESC">Sort: Highest Paid</option>
-              <option value="party_name:ASC">Sort: Party (A-Z)</option>
-              <option value="doc_no:ASC">Sort: Doc No</option>
-            </select>
-
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={handleClearFilters}
-                className="h-8 px-2.5 rounded-lg border border-[#CBD5E1] dark:border-slate-700 hover:bg-[#EEF2F8] dark:hover:bg-slate-800 text-[11px] font-bold text-[#3646C9] dark:text-indigo-400 cursor-pointer"
+            <div className="grid grid-cols-2 sm:contents gap-1.5 w-full sm:w-auto">
+              <select
+                value={statusFilter}
+                onChange={(e) => handleStatusChange(e.target.value)}
+                aria-label="Filter by Payment Status"
+                className="w-full sm:w-auto h-8 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 text-[11px] sm:text-xs font-bold text-[#14213D] dark:text-slate-100 cursor-pointer"
               >
-                Reset
-              </button>
-            )}
+                <option value="ALL">All Statuses</option>
+                <option value="OVERDUE">Overdue Only</option>
+                <option value="UNPAID">Unpaid</option>
+                <option value="PARTIALLY_PAID">Partially Paid</option>
+                <option value="PAID">Fully Paid</option>
+                <option value="ADVANCE_PAID">Advance Paid</option>
+                <option value="OVERPAID">Overpaid</option>
+              </select>
+
+              <select
+                value={fulfilmentFilter}
+                onChange={(e) => handleFulfilmentChange(e.target.value)}
+                aria-label="Filter by Fulfilment Status"
+                className="w-full sm:w-auto h-8 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 text-[11px] sm:text-xs font-bold text-[#14213D] dark:text-slate-100 cursor-pointer"
+              >
+                <option value="ALL">All Fulfilment</option>
+                <option value="COMPLETE">Complete</option>
+                <option value="PARTIAL">Partial</option>
+                <option value="PENDING">Pending</option>
+              </select>
+            </div>
+
+            <div className="flex items-center gap-1.5 w-full sm:w-auto">
+              <select
+                value={`${sortBy}:${sortDir}`}
+                onChange={(e) => {
+                  const [col, dir] = e.target.value.split(':');
+                  setSortBy(col);
+                  setSortDir(dir);
+                  setPage(1);
+                  updateQueryParams({ sortBy: col, sortDir: dir, page: 1 });
+                }}
+                aria-label="Sort Documents"
+                className="flex-1 sm:flex-none h-8 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 text-[11px] sm:text-xs font-bold text-[#14213D] dark:text-slate-100 cursor-pointer min-w-0"
+              >
+                <option value="doc_date:DESC">Sort: Newest Date</option>
+                <option value="doc_date:ASC">Sort: Oldest Date</option>
+                <option value="due_date:ASC">Sort: Earliest Due</option>
+                <option value="balance:DESC">Sort: Highest Balance</option>
+                <option value="grand_total:DESC">Sort: Highest Total</option>
+                <option value="paid_amount:DESC">Sort: Highest Paid</option>
+                <option value="party_name:ASC">Sort: Party (A-Z)</option>
+                <option value="doc_no:ASC">Sort: Doc No</option>
+              </select>
+
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={handleClearFilters}
+                  className="h-8 px-2.5 rounded-lg border border-[#CBD5E1] dark:border-slate-700 hover:bg-[#EEF2F8] dark:hover:bg-slate-800 text-[11px] font-bold text-[#3646C9] dark:text-indigo-400 cursor-pointer shrink-0"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Date Range Presets */}
@@ -763,7 +767,7 @@ export default function FinanceDocumentsPage() {
                 key={pr.id}
                 type="button"
                 onClick={() => handleDatePresetClick(pr.id)}
-                className={`h-7 px-2.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                className={`h-7 px-2 sm:px-2.5 rounded-lg text-[10.5px] sm:text-[11px] font-bold border transition-colors cursor-pointer ${
                   datePreset === pr.id
                     ? 'bg-[#3646C9] border-[#3646C9] text-white'
                     : 'bg-[#F8FAFC] dark:bg-slate-800 border-[#E2E8F0] dark:border-slate-700 text-[#14213D] dark:text-slate-200 hover:bg-[#EEF2F8] dark:hover:bg-slate-700'
@@ -773,7 +777,7 @@ export default function FinanceDocumentsPage() {
               </button>
             ))}
 
-            <div className="flex items-center gap-1.5 ml-1">
+            <div className="grid grid-cols-[1fr_auto_1fr] sm:flex items-center gap-1.5 w-full sm:w-auto sm:ml-1">
               <input
                 type="date"
                 value={dateFrom}
@@ -785,9 +789,9 @@ export default function FinanceDocumentsPage() {
                   setPage(1);
                   updateQueryParams({ from: val, page: 1 });
                 }}
-                className="h-7 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-[11px]"
+                className="w-full sm:w-auto min-w-0 h-7 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-[11px]"
               />
-              <span className="text-slate-400 font-bold">–</span>
+              <span className="text-slate-400 font-bold text-center">–</span>
               <input
                 type="date"
                 value={dateTo}
@@ -799,15 +803,169 @@ export default function FinanceDocumentsPage() {
                   setPage(1);
                   updateQueryParams({ to: val, page: 1 });
                 }}
-                className="h-7 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-[11px]"
+                className="w-full sm:w-auto min-w-0 h-7 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-[11px]"
               />
             </div>
           </div>
         </div>
 
-        {/* Compact Non-Overflowing Gridded Zebra Table */}
+        {/* Compact Non-Overflowing Gridded Zebra Table + Mobile/Tablet Card View */}
         <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 overflow-hidden shadow-xs">
-          <div className="overflow-x-auto max-h-[64vh]">
+          {/* MOBILE & TABLET CARD VIEW (< lg) */}
+          <div className="lg:hidden">
+            {loading && documents.length === 0 ? (
+              <div className="py-12 text-center text-slate-400">
+                <RefreshCw className="w-5 h-5 mx-auto animate-spin mb-1.5 text-[#3646C9]" />
+                Loading financial documents...
+              </div>
+            ) : documents.length === 0 ? (
+              <div className="py-12 px-4 text-center text-slate-400">
+                <AlertTriangle className="w-6 h-6 mx-auto mb-1.5 text-slate-400" />
+                <p className="font-bold text-slate-600 dark:text-slate-300">No financial documents match the active filter</p>
+                <p className="text-[11px] text-slate-400 mt-0.5">Try clearing filters or selecting another tab.</p>
+              </div>
+            ) : (
+              <div className="divide-y divide-[#E3E8F0] dark:divide-slate-800 max-h-[68vh] overflow-y-auto">
+                {documents.map((doc, idx) => {
+                  const grandTotal = Number(doc.grand_total) || 0;
+                  const paidAmount = Number(doc.paid_amount) || 0;
+                  const balance = Number(doc.balance) || 0;
+                  const progress = Math.min(100, Math.round((paidAmount / Math.max(1, grandTotal)) * 100));
+                  const isSettleable = balance > 1;
+
+                  return (
+                    <div
+                      key={`${doc.doc_type}-${doc.doc_id}`}
+                      onClick={() => {
+                        setSelectedDoc(doc);
+                        setIsDetailOpen(true);
+                      }}
+                      className={`p-3 space-y-2.5 cursor-pointer transition-colors ${
+                        idx % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-[#F3F6FB]/70 dark:bg-slate-800/35'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-mono font-extrabold text-xs text-[#3646C9] dark:text-indigo-400">
+                              {doc.doc_no}
+                            </span>
+                            <span className="text-[9.5px] font-bold text-slate-400 uppercase px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800">
+                              {doc.doc_type.replace(/_/g, ' ')}
+                            </span>
+                          </div>
+                          <div className="font-bold text-xs text-[#14213D] dark:text-white mt-0.5 break-words">
+                            {doc.party_name}{' '}
+                            <span className="text-[10px] font-medium text-slate-400">
+                              ({doc.direction === 'PAYABLE' ? 'Supplier' : 'Customer'})
+                            </span>
+                          </div>
+                        </div>
+                        <div className="text-right font-mono shrink-0">
+                          <div className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                            {formatDate(doc.doc_date)}
+                          </div>
+                          {doc.due_date && (
+                            <div className={`text-[9.5px] ${doc.is_overdue ? 'text-[#B4232F] dark:text-rose-400 font-extrabold' : 'text-slate-400'}`}>
+                              Due {formatDate(doc.due_date)}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {renderPaymentStatusChip(doc.payment_status, doc.is_overdue, doc.overdue_days)}
+                        {renderFulfilmentChip(doc.fulfilment_status)}
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2 text-[11px] bg-slate-50/80 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800 rounded-xl p-2">
+                        <div className="min-w-0">
+                          <div className="text-[9.5px] font-bold uppercase text-slate-400">Total</div>
+                          <div className="font-mono font-black text-[#14213D] dark:text-white truncate">
+                            {formatINR(grandTotal)}
+                          </div>
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-[9.5px] font-bold uppercase text-slate-400">Paid</div>
+                          <div className="font-mono font-bold text-[#087A55] dark:text-emerald-400 truncate">
+                            {formatINR(paidAmount)}
+                          </div>
+                        </div>
+                        <div className="min-w-0 text-right">
+                          <div className="text-[9.5px] font-bold uppercase text-slate-400">Balance</div>
+                          <div className="font-mono font-black text-[#B4232F] dark:text-rose-400 truncate">
+                            {formatINR(balance)}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-1" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center gap-1.5 flex-1 max-w-[110px]">
+                          <div className="flex-1 bg-slate-200 dark:bg-slate-700 h-1.5 rounded-full overflow-hidden">
+                            <div
+                              className={`h-full ${progress === 100 ? 'bg-emerald-500' : progress > 0 ? 'bg-amber-500' : 'bg-transparent'}`}
+                              style={{ width: `${progress}%` }}
+                            />
+                          </div>
+                          <span className="text-[10px] font-mono font-bold text-slate-400">{progress}%</span>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {isSettleable ? (
+                            <button
+                              type="button"
+                              onClick={(e) => handlePayRedirect(doc, e)}
+                              className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10.5px] inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <CreditCard className="w-3 h-3" />
+                              <span>Pay</span>
+                            </button>
+                          ) : (
+                            <span className="text-[10px] font-bold text-[#087A55] dark:text-emerald-400 bg-[#E6F5EF] dark:bg-emerald-500/15 px-1.5 py-0.5 rounded border border-[#087A55]/25 dark:border-emerald-500/30">
+                              Paid
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={(e) => handleViewRedirect(doc, e)}
+                            className="px-2.5 py-1 rounded-md bg-sky-50 hover:bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300 border border-sky-200 dark:border-sky-800 font-bold text-[10.5px] inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <ExternalLink className="w-3 h-3" />
+                            <span>View</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedDoc(doc);
+                              setIsDetailOpen(true);
+                            }}
+                            title="Quick line-item preview"
+                            className="p-1.5 rounded-md text-slate-500 hover:text-[#14213D] dark:hover:text-white bg-slate-100 dark:bg-slate-800 cursor-pointer"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {summary && (
+              <div className="px-3 py-2 bg-[#EEF2F8] dark:bg-slate-800/95 border-t-2 border-[#CBD5E1] dark:border-slate-700 text-[11px] font-black text-[#14213D] dark:text-slate-100 flex flex-wrap items-center justify-between gap-2">
+                <span className="uppercase tracking-wide">TOTAL ({meta.total})</span>
+                <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums">
+                  <span>Billed: {formatINR(summary.totalBilled)}</span>
+                  <span className="text-[#087A55] dark:text-emerald-400">Paid: {formatINR(summary.totalPaid)}</span>
+                  <span className="text-[#B4232F] dark:text-rose-400">Bal: {formatINR(summary.totalBalance)}</span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* DESKTOP TABLE (UNCHANGED) */}
+          <div className="hidden lg:block overflow-x-auto max-h-[64vh]">
             <table className="w-full text-left border-collapse [&_th]:border-r [&_th]:border-[#CBD5E1] dark:border-slate-700 [&_th:last-child]:border-r-0 [&_td]:border-r [&_td]:border-[#E2E8F0] dark:border-slate-800 [&_td:last-child]:border-r-0">
               <thead className="sticky top-0 z-10 bg-[#EEF2F8] dark:bg-slate-800/95 border-b-2 border-[#CBD5E1] dark:border-slate-700 text-[10px] font-bold uppercase text-[#14213D] dark:text-slate-100 select-none">
                 <tr>

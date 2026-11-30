@@ -249,7 +249,7 @@ export default function DashboardPage() {
   return (
     <div
       ref={containerRef}
-      className={`min-h-screen bg-[#F3F5F7] dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors p-2.5 sm:p-4 md:p-5 lg:p-6 space-y-3 sm:space-y-3.5 ${
+      className={`min-h-screen w-full max-w-full overflow-x-hidden bg-[#F3F5F7] dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors p-2.5 sm:p-4 md:p-5 lg:p-6 space-y-3 sm:space-y-3.5 ${
         isFullscreen ? 'fixed inset-0 z-50 overflow-y-auto w-full h-full' : ''
       }`}
     >
@@ -258,22 +258,22 @@ export default function DashboardPage() {
         {/* Card 1: All Raw Materials Available Quantity */}
         <div
           onClick={() => navigate('/rm/stock')}
-          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-[#0A6ED1] dark:hover:border-blue-500 rounded-lg p-3 sm:p-3.5 shadow-2xs hover:shadow-sm transition-all duration-200 cursor-pointer flex items-center justify-between group"
+          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-[#0A6ED1] dark:hover:border-blue-500 rounded-lg p-3 sm:p-3.5 shadow-2xs hover:shadow-sm transition-all duration-200 cursor-pointer flex items-center justify-between gap-2 group min-w-0"
           title="Click to view Raw Materials Stock Registry (/rm/stock)"
         >
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
             <div className="p-2.5 rounded-lg bg-blue-50 text-[#0A6ED1] dark:bg-blue-950 dark:text-blue-300 shrink-0">
               <Package className="w-5 h-5" />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 truncate">
                 All Raw Materials Available Quantity
               </div>
-              <div className="text-lg sm:text-xl font-mono font-black text-slate-900 dark:text-slate-100 truncate">
+              <div className="text-lg sm:text-xl font-mono font-black text-slate-900 dark:text-slate-100 break-words lg:truncate">
                 {(rmData.totalAvailableStock ?? rmData.totalRmStockQty)?.toLocaleString('en-IN', { minimumFractionDigits: 1, maximumFractionDigits: 2 }) || '92,935.4'}{' '}
                 <span className="text-[11px] font-normal text-slate-500 font-sans">units/kg</span>
               </div>
-              <div className="text-[10.5px] text-[#107E3E] font-semibold mt-0.5 truncate">
+              <div className="text-[10.5px] text-[#107E3E] font-semibold mt-0.5 leading-snug lg:truncate">
                 Valuation: ₹{(rmData.totalRmValuation ? (rmData.totalRmValuation / 100000).toFixed(2) + ' Lakhs' : '4.85 Lakhs')} • {rmData.totalRawMaterials || 156} Catalog Items
               </div>
             </div>
@@ -284,14 +284,14 @@ export default function DashboardPage() {
         {/* Card 2: Total Raw Materials Lifetime Stock & Movement */}
         <div
           onClick={() => navigate('/rm/stock/in-out?period=all')}
-          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-500 dark:hover:border-indigo-400 rounded-lg p-3 sm:p-3.5 shadow-2xs hover:shadow-sm transition-all duration-200 cursor-pointer flex items-center justify-between group"
+          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-500 dark:hover:border-indigo-400 rounded-lg p-3 sm:p-3.5 shadow-2xs hover:shadow-sm transition-all duration-200 cursor-pointer flex items-center justify-between gap-2 group min-w-0"
           title="Click to open All-Time Raw Material In/Out History (/rm/stock/in-out?period=all)"
         >
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
             <div className="p-2.5 rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-300 shrink-0">
               <ArrowDownUp className="w-5 h-5" />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 truncate">
                 Total Raw Materials Movement
               </div>
@@ -300,11 +300,11 @@ export default function DashboardPage() {
                   {(rmData.totalStockEver ?? rmData.totalCurrentStock ?? 94482.05)?.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
                   <span className="text-[11px] font-normal text-slate-500 font-sans">total stock</span>
                 </span>
-                <span className="text-[11.5px] sm:text-xs font-bold text-slate-600 dark:text-slate-300 font-sans whitespace-nowrap">
+                <span className="text-[11.5px] sm:text-xs font-bold text-slate-600 dark:text-slate-300 font-sans lg:whitespace-nowrap">
                   (₹{(rmData.totalPoAmount || (overviewData.enterpriseMetrics?.purchaseOrders ? (Number(overviewData.enterpriseMetrics.purchaseOrders.paidAmount || 0) + Number(overviewData.enterpriseMetrics.purchaseOrders.unpaidAmount || 0)) : 491758)).toLocaleString('en-IN')} total amount)
                 </span>
               </div>
-              <div className="text-[10.5px] text-slate-600 dark:text-slate-400 mt-0.5 truncate font-medium">
+              <div className="text-[10.5px] text-slate-600 dark:text-slate-400 mt-0.5 leading-snug lg:truncate font-medium">
                 In: <strong className="text-[#107E3E] font-mono font-bold">{(rmData.totalPeriodIn ?? 94488.05).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> • Out: <strong className="text-rose-600 font-mono font-bold">{(rmData.totalPeriodOut ?? 6).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> • WIP: <strong className="text-amber-600 font-mono font-bold">{(rmData.totalInProgressStock ?? 1586.65).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
               </div>
             </div>
@@ -315,22 +315,22 @@ export default function DashboardPage() {
         {/* Card 3: Total End Product Available Stock */}
         <div
           onClick={() => navigate('/products/stock')}
-          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-[#107E3E] dark:hover:border-emerald-500 rounded-lg p-3 sm:p-3.5 shadow-2xs hover:shadow-sm transition-all duration-200 cursor-pointer flex items-center justify-between group"
+          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-[#107E3E] dark:hover:border-emerald-500 rounded-lg p-3 sm:p-3.5 shadow-2xs hover:shadow-sm transition-all duration-200 cursor-pointer flex items-center justify-between gap-2 group min-w-0"
           title="Click to open End Products Stock Inventory (/products/stock)"
         >
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
             <div className="p-2.5 rounded-lg bg-emerald-50 text-[#107E3E] dark:bg-emerald-950 dark:text-emerald-300 shrink-0">
               <Snowflake className="w-5 h-5" />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 truncate">
                 Total End Product Available Stock
               </div>
-              <div className="text-lg sm:text-xl font-mono font-black text-slate-900 dark:text-slate-100 truncate">
+              <div className="text-lg sm:text-xl font-mono font-black text-slate-900 dark:text-slate-100 break-words lg:truncate">
                 {(fgData.totalFinishedGoodsStock !== undefined && fgData.totalFinishedGoodsStock !== null) ? Number(fgData.totalFinishedGoodsStock).toLocaleString('en-IN') : '35'}{' '}
                 <span className="text-[11px] font-normal text-slate-500 font-sans">pcs/tubs</span>
               </div>
-              <div className="text-[10.5px] text-[#0A6ED1] font-semibold mt-0.5 truncate">
+              <div className="text-[10.5px] text-[#0A6ED1] font-semibold mt-0.5 leading-snug lg:truncate">
                 ≈ {fgData.coldRoomCartons || 2} Cold Room Cartons • {fgData.directToStockCount || 1} Direct Stock / {fgData.qcHoldCount || 0} QC Hold
               </div>
             </div>
@@ -341,22 +341,22 @@ export default function DashboardPage() {
         {/* Card 4: Total End Product Output & Distribution (Produced, Sales, Returns) */}
         <div
           onClick={() => navigate('/products/stock')}
-          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-amber-500 dark:hover:border-amber-400 rounded-lg p-3 sm:p-3.5 shadow-2xs hover:shadow-sm transition-all duration-200 cursor-pointer flex items-center justify-between group"
+          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-amber-500 dark:hover:border-amber-400 rounded-lg p-3 sm:p-3.5 shadow-2xs hover:shadow-sm transition-all duration-200 cursor-pointer flex items-center justify-between gap-2 group min-w-0"
           title="Click to view End Products Output & Movement (/products/stock)"
         >
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
             <div className="p-2.5 rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-300 shrink-0">
               <ShoppingBag className="w-5 h-5" />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 truncate">
                 Total End Product Output & Sales
               </div>
-              <div className="text-lg sm:text-xl font-mono font-black text-slate-900 dark:text-slate-100 truncate">
+              <div className="text-lg sm:text-xl font-mono font-black text-slate-900 dark:text-slate-100 break-words lg:truncate">
                 {(fgData.totalProduced || 4000)?.toLocaleString('en-IN')}{' '}
                 <span className="text-[11px] font-normal text-slate-500 font-sans">pcs output</span>
               </div>
-              <div className="text-[10.5px] text-slate-600 dark:text-slate-400 mt-0.5 truncate font-medium">
+              <div className="text-[10.5px] text-slate-600 dark:text-slate-400 mt-0.5 leading-snug lg:truncate font-medium">
                 Produced: <strong className="text-[#107E3E] font-mono font-bold">{(fgData.totalProduced ?? 4000).toLocaleString('en-IN')}</strong> • Sales: <strong className="text-[#0A6ED1] font-mono font-bold">{(fgData.totalSales ?? 595).toLocaleString('en-IN')}</strong> • Returns: <strong className="text-rose-600 font-mono font-bold">{(fgData.totalReturns ?? 0).toLocaleString('en-IN')}</strong>
               </div>
             </div>
@@ -433,7 +433,7 @@ export default function DashboardPage() {
 
       {/* ── 8. WAREHOUSE & INVENTORY: RM HEALTH + FINISHED GOODS (PAIR 6 + 6) ── */}
       <div id="inventory" className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch scroll-mt-16 sm:scroll-mt-20">
-        <div className="lg:col-span-6 flex flex-col h-full">
+        <div className="lg:col-span-6 flex flex-col h-full min-w-0">
           <RmHealthPanel
             data={rmHealthQuery.data}
             period={rmHealthPeriod}
@@ -447,7 +447,7 @@ export default function DashboardPage() {
           />
         </div>
 
-        <div className="lg:col-span-6 flex flex-col h-full">
+        <div className="lg:col-span-6 flex flex-col h-full min-w-0">
           <FinishedGoodsPanel
             fgData={finishedGoodsQuery.data}
             expiryData={expiryQuery.data}
@@ -543,7 +543,7 @@ export default function DashboardPage() {
 
       {/* ── 12. AUDIT LOG & SHIFT HANDOVER (PAIR 7 + 5) ── */}
       <div id="activity" className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch scroll-mt-16 sm:scroll-mt-20">
-        <div className="lg:col-span-7 flex flex-col h-full">
+        <div className="lg:col-span-7 flex flex-col h-full min-w-0">
           <ActivityFeedPanel
             activities={activityQuery.data}
             isLoading={activityQuery.isLoading}
@@ -553,7 +553,7 @@ export default function DashboardPage() {
           />
         </div>
 
-        <div className="lg:col-span-5 flex flex-col h-full">
+        <div className="lg:col-span-5 flex flex-col h-full min-w-0">
           <ShiftNotesPanel
             notes={shiftNotesQuery.data}
             currentShift={overviewData.currentShift}

@@ -233,30 +233,30 @@ export default function FinanceDashboardPage() {
   };
 
   return (
-    <div className="w-full px-2.5 sm:px-3.5 py-2.5 space-y-4 min-h-screen text-slate-800 dark:text-slate-100">
+    <div className="w-full max-w-full overflow-x-hidden px-2.5 sm:px-3.5 py-2.5 space-y-3 sm:space-y-4 min-h-screen text-slate-800 dark:text-slate-100">
       
       {/* 1. TOP HEADER & INTERACTIVE COMMAND BAR */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
-        <div>
-          <div className="flex items-center gap-2">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
             <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 flex items-center gap-1">
-              <Sparkles className="w-2.5 h-2.5" /> 360° Financial Intelligence
+              <Sparkles className="w-2.5 h-2.5 shrink-0" /> 360° Financial Intelligence
             </span>
             <span className="text-[11px] text-slate-400">
               Synced: {lastRefreshed.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
             </span>
           </div>
-          <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2 mt-1">
-            <DollarSign className="w-6 h-6 text-emerald-600 dark:text-emerald-400" />
-            Financial Command & General Ledger
+          <h1 className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2 mt-1">
+            <DollarSign className="w-5 h-5 sm:w-6 sm:h-6 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span className="truncate">Financial Command &amp; General Ledger</span>
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Consolidated operational cash flow, working capital, vendor payables & customer receivables
+          <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            Consolidated operational cash flow, working capital, vendor payables &amp; customer receivables
           </p>
         </div>
 
         {/* Action Buttons */}
-        <div className="flex flex-wrap items-center gap-2 print:hidden">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 print:hidden">
           {/* Quick Record Payment */}
           <button
             onClick={() => {
@@ -311,12 +311,12 @@ export default function FinanceDashboardPage() {
       </div>
 
       {/* 2. FILTER & TIME RANGE RIBBON */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 print:hidden">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-3 p-2.5 sm:p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 print:hidden">
         {/* Book Scope Toggle */}
-        <div className="flex items-center gap-1 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs w-fit">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-1 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] sm:text-xs w-full sm:w-fit">
           <button
             onClick={() => setDirection('ALL')}
-            className={`px-3 py-1 rounded-md font-bold transition-all ${
+            className={`flex-1 sm:flex-none px-2.5 sm:px-3 py-1 rounded-md font-bold transition-all ${
               direction === 'ALL'
                 ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-2xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
@@ -326,7 +326,7 @@ export default function FinanceDashboardPage() {
           </button>
           <button
             onClick={() => setDirection('PAYABLE')}
-            className={`px-3 py-1 rounded-md font-bold transition-all ${
+            className={`flex-1 sm:flex-none px-2.5 sm:px-3 py-1 rounded-md font-bold transition-all ${
               direction === 'PAYABLE'
                 ? 'bg-rose-600 text-white shadow-2xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-rose-600'
@@ -336,7 +336,7 @@ export default function FinanceDashboardPage() {
           </button>
           <button
             onClick={() => setDirection('RECEIVABLE')}
-            className={`px-3 py-1 rounded-md font-bold transition-all ${
+            className={`flex-1 sm:flex-none px-2.5 sm:px-3 py-1 rounded-md font-bold transition-all ${
               direction === 'RECEIVABLE'
                 ? 'bg-emerald-600 text-white shadow-2xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-emerald-600'
@@ -347,7 +347,7 @@ export default function FinanceDashboardPage() {
         </div>
 
         {/* Date Presets and Custom Pickers */}
-        <div className="flex flex-wrap items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs">
           <span className="text-slate-400 font-semibold flex items-center gap-1">
             <Calendar className="w-3.5 h-3.5" /> Period:
           </span>
@@ -365,7 +365,7 @@ export default function FinanceDashboardPage() {
               <button
                 key={preset}
                 onClick={() => setDateRangePreset(preset)}
-                className={`px-2.5 py-1 rounded-md font-semibold transition-all border ${
+                className={`px-2 sm:px-2.5 py-1 rounded-md font-semibold transition-all border text-[11px] sm:text-xs ${
                   isActive
                     ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-slate-900 dark:border-white shadow-2xs'
                     : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400'
@@ -377,7 +377,7 @@ export default function FinanceDashboardPage() {
           })}
 
           {/* Custom Date Range Picker */}
-          <div className="flex items-center gap-1.5 pl-2 border-l border-slate-200 dark:border-slate-700">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 w-full sm:w-auto sm:pl-2 sm:border-l border-slate-200 dark:border-slate-700 pt-1 sm:pt-0">
             <input
               type="date"
               value={customFrom}
@@ -385,10 +385,10 @@ export default function FinanceDashboardPage() {
                 setCustomFrom(e.target.value);
                 setDateRangePreset('CUSTOM');
               }}
-              className="h-7 px-2 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-mono text-slate-800 dark:text-slate-200"
+              className="flex-1 sm:flex-none min-w-0 h-7 px-2 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-mono text-slate-800 dark:text-slate-200"
               placeholder="From"
             />
-            <span className="text-slate-400 text-xs">to</span>
+            <span className="text-slate-400 text-xs shrink-0">to</span>
             <input
               type="date"
               value={customTo}
@@ -396,7 +396,7 @@ export default function FinanceDashboardPage() {
                 setCustomTo(e.target.value);
                 setDateRangePreset('CUSTOM');
               }}
-              className="h-7 px-2 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-mono text-slate-800 dark:text-slate-200"
+              className="flex-1 sm:flex-none min-w-0 h-7 px-2 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-mono text-slate-800 dark:text-slate-200"
               placeholder="To"
             />
             {dateRangePreset === 'CUSTOM' && (
@@ -406,7 +406,7 @@ export default function FinanceDashboardPage() {
                   setCustomTo('');
                   setDateRangePreset('ALL');
                 }}
-                className="text-[10px] text-slate-400 hover:text-rose-500 underline"
+                className="text-[10px] text-slate-400 hover:text-rose-500 underline shrink-0"
               >
                 Clear
               </button>
@@ -416,7 +416,7 @@ export default function FinanceDashboardPage() {
       </div>
 
       {/* 2B. FINANCE WORKSPACE QUICK COMMAND MODULES */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 print:hidden">
+      <div className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-2.5 print:hidden">
         {[
           {
             label: 'Financial Documents',
@@ -495,82 +495,82 @@ export default function FinanceDashboardPage() {
       </div>
 
       {/* 3. EXECUTIVE 8-KPI COMMAND RIBBON */}
-      <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-2.5 sm:gap-3">
         {/* KPI 1: Total Billed */}
         <div 
           onClick={() => navigate('/finance/documents')}
-          className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs cursor-pointer hover:border-primary hover:shadow-xs transition-all group"
+          className="p-2.5 sm:p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs cursor-pointer hover:border-primary hover:shadow-xs transition-all group min-w-0"
         >
-          <div className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Total Billed</div>
-          <div className="text-base sm:text-lg font-black text-slate-900 dark:text-white mt-1 font-mono truncate">
+          <div className="text-[10px] uppercase font-bold text-slate-400 tracking-wider truncate">Total Billed</div>
+          <div className="text-sm sm:text-lg font-black text-slate-900 dark:text-white mt-1 font-mono truncate">
             {formatINR(kpi.totalBilled)}
           </div>
-          <div className="text-[10px] text-slate-500 mt-1 flex items-center justify-between">
-            <span className="flex items-center gap-1"><Layers className="w-3 h-3 text-primary" /> All Docs</span>
-            <ArrowUpRight className="w-3 h-3 text-slate-400 group-hover:text-primary transition-colors" />
+          <div className="text-[10px] text-slate-500 mt-1 flex items-center justify-between gap-1">
+            <span className="flex items-center gap-1 truncate"><Layers className="w-3 h-3 text-primary shrink-0" /> All Docs</span>
+            <ArrowUpRight className="w-3 h-3 text-slate-400 group-hover:text-primary transition-colors shrink-0" />
           </div>
         </div>
 
         {/* KPI 2: Total Settled / Paid */}
         <div 
           onClick={() => navigate('/finance/documents?status=PAID')}
-          className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs cursor-pointer hover:border-emerald-500 hover:shadow-xs transition-all group"
+          className="p-2.5 sm:p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs cursor-pointer hover:border-emerald-500 hover:shadow-xs transition-all group min-w-0"
         >
-          <div className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Total Settled</div>
-          <div className="text-base sm:text-lg font-black text-emerald-600 dark:text-emerald-400 mt-1 font-mono truncate">
+          <div className="text-[10px] uppercase font-bold text-slate-400 tracking-wider truncate">Total Settled</div>
+          <div className="text-sm sm:text-lg font-black text-emerald-600 dark:text-emerald-400 mt-1 font-mono truncate">
             {formatINR(kpi.totalPaid)}
           </div>
-          <div className="text-[10px] text-emerald-600 dark:text-emerald-400/90 mt-1 flex items-center justify-between font-semibold">
-            <span className="flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> {ratios.settlementRate}% Realized</span>
-            <ArrowUpRight className="w-3 h-3 text-slate-400 group-hover:text-emerald-500 transition-colors" />
+          <div className="text-[10px] text-emerald-600 dark:text-emerald-400/90 mt-1 flex items-center justify-between gap-1 font-semibold">
+            <span className="flex items-center gap-1 truncate"><CheckCircle2 className="w-3 h-3 shrink-0" /> {ratios.settlementRate}% Realized</span>
+            <ArrowUpRight className="w-3 h-3 text-slate-400 group-hover:text-emerald-500 transition-colors shrink-0" />
           </div>
         </div>
 
         {/* KPI 3: Advances Held */}
         <div 
           onClick={() => navigate('/finance/documents?status=ADVANCE_PAID')}
-          className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs cursor-pointer hover:border-blue-500 hover:shadow-xs transition-all group"
+          className="p-2.5 sm:p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs cursor-pointer hover:border-blue-500 hover:shadow-xs transition-all group min-w-0"
         >
-          <div className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Advances Held</div>
-          <div className="text-base sm:text-lg font-black text-blue-600 dark:text-blue-400 mt-1 font-mono truncate">
+          <div className="text-[10px] uppercase font-bold text-slate-400 tracking-wider truncate">Advances Held</div>
+          <div className="text-sm sm:text-lg font-black text-blue-600 dark:text-blue-400 mt-1 font-mono truncate">
             {formatINR(kpi.totalAdvance)}
           </div>
-          <div className="text-[10px] text-blue-600 dark:text-blue-400/90 mt-1 flex items-center justify-between font-semibold">
-            <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> Pre-Payments</span>
-            <ArrowUpRight className="w-3 h-3 text-slate-400 group-hover:text-blue-500 transition-colors" />
+          <div className="text-[10px] text-blue-600 dark:text-blue-400/90 mt-1 flex items-center justify-between gap-1 font-semibold">
+            <span className="flex items-center gap-1 truncate"><Clock className="w-3 h-3 shrink-0" /> Pre-Payments</span>
+            <ArrowUpRight className="w-3 h-3 text-slate-400 group-hover:text-blue-500 transition-colors shrink-0" />
           </div>
         </div>
 
         {/* KPI 4: Outstanding Balance */}
         <div 
           onClick={() => navigate('/finance/documents?status=UNPAID')}
-          className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs cursor-pointer hover:border-amber-500 hover:shadow-xs transition-all group"
+          className="p-2.5 sm:p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs cursor-pointer hover:border-amber-500 hover:shadow-xs transition-all group min-w-0"
         >
-          <div className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Total Outstanding</div>
-          <div className="text-base sm:text-lg font-black text-amber-600 dark:text-amber-400 mt-1 font-mono truncate">
+          <div className="text-[10px] uppercase font-bold text-slate-400 tracking-wider truncate">Total Outstanding</div>
+          <div className="text-sm sm:text-lg font-black text-amber-600 dark:text-amber-400 mt-1 font-mono truncate">
             {formatINR(kpi.totalOutstanding)}
           </div>
-          <div className="text-[10px] text-amber-600 dark:text-amber-400/90 mt-1 flex items-center justify-between font-semibold">
-            <span className="flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> Pending</span>
-            <ArrowUpRight className="w-3 h-3 text-slate-400 group-hover:text-amber-500 transition-colors" />
+          <div className="text-[10px] text-amber-600 dark:text-amber-400/90 mt-1 flex items-center justify-between gap-1 font-semibold">
+            <span className="flex items-center gap-1 truncate"><AlertTriangle className="w-3 h-3 shrink-0" /> Pending</span>
+            <ArrowUpRight className="w-3 h-3 text-slate-400 group-hover:text-amber-500 transition-colors shrink-0" />
           </div>
         </div>
 
         {/* KPI 5: Overdue Exposure */}
         <div 
           onClick={() => navigate('/finance/documents?status=OVERDUE')}
-          className="p-3 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/50 dark:bg-rose-950/20 shadow-2xs cursor-pointer hover:border-rose-500 hover:shadow-xs transition-all group"
+          className="p-2.5 sm:p-3 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/50 dark:bg-rose-950/20 shadow-2xs cursor-pointer hover:border-rose-500 hover:shadow-xs transition-all group min-w-0"
         >
-          <div className="text-[10px] uppercase font-bold text-rose-600 dark:text-rose-400 tracking-wider flex items-center justify-between">
-            <span>Overdue ({kpi.overdueCount})</span>
-            <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping" />
+          <div className="text-[10px] uppercase font-bold text-rose-600 dark:text-rose-400 tracking-wider flex items-center justify-between gap-1">
+            <span className="truncate">Overdue ({kpi.overdueCount})</span>
+            <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping shrink-0" />
           </div>
-          <div className="text-base sm:text-lg font-black text-rose-700 dark:text-rose-300 mt-1 font-mono truncate">
+          <div className="text-sm sm:text-lg font-black text-rose-700 dark:text-rose-300 mt-1 font-mono truncate">
             {formatINR(kpi.overdueAmount)}
           </div>
-          <div className="text-[10px] text-rose-600 dark:text-rose-400 mt-1 flex items-center justify-between font-bold">
-            <span>{ratios.overdueRatio}% of Debt</span>
-            <ArrowUpRight className="w-3 h-3 text-rose-400 group-hover:text-rose-600 transition-colors" />
+          <div className="text-[10px] text-rose-600 dark:text-rose-400 mt-1 flex items-center justify-between gap-1 font-bold">
+            <span className="truncate">{ratios.overdueRatio}% of Debt</span>
+            <ArrowUpRight className="w-3 h-3 text-rose-400 group-hover:text-rose-600 transition-colors shrink-0" />
           </div>
         </div>
 
@@ -580,46 +580,46 @@ export default function FinanceDashboardPage() {
             const el = document.getElementById('treasury-section');
             if (el) el.scrollIntoView({ behavior: 'smooth' });
           }}
-          className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs cursor-pointer hover:border-emerald-500 hover:shadow-xs transition-all group"
+          className="p-2.5 sm:p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs cursor-pointer hover:border-emerald-500 hover:shadow-xs transition-all group min-w-0"
         >
-          <div className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Liquid Treasury</div>
-          <div className="text-base sm:text-lg font-black text-emerald-700 dark:text-emerald-300 mt-1 font-mono truncate">
+          <div className="text-[10px] uppercase font-bold text-slate-400 tracking-wider truncate">Liquid Treasury</div>
+          <div className="text-sm sm:text-lg font-black text-emerald-700 dark:text-emerald-300 mt-1 font-mono truncate">
             {formatINR(kpi.totalLiquidCash)}
           </div>
-          <div className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-1 flex items-center justify-between font-semibold">
-            <span className="flex items-center gap-1"><Landmark className="w-3 h-3" /> Cash & Bank</span>
-            <ArrowUpRight className="w-3 h-3 text-slate-400 group-hover:text-emerald-500 transition-colors" />
+          <div className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-1 flex items-center justify-between gap-1 font-semibold">
+            <span className="flex items-center gap-1 truncate"><Landmark className="w-3 h-3 shrink-0" /> Cash & Bank</span>
+            <ArrowUpRight className="w-3 h-3 text-slate-400 group-hover:text-emerald-500 transition-colors shrink-0" />
           </div>
         </div>
 
         {/* KPI 7: Net Working Capital */}
-        <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs">
-          <div className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Working Capital</div>
-          <div className={`text-base sm:text-lg font-black mt-1 font-mono truncate ${
+        <div className="p-2.5 sm:p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs min-w-0">
+          <div className="text-[10px] uppercase font-bold text-slate-400 tracking-wider truncate">Working Capital</div>
+          <div className={`text-sm sm:text-lg font-black mt-1 font-mono truncate ${
             ratios.netWorkingCapital >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
           }`}>
             {formatINR(ratios.netWorkingCapital)}
           </div>
-          <div className="text-[10px] mt-1 flex items-center justify-between font-semibold">
+          <div className="text-[10px] mt-1 flex items-center justify-between gap-1 font-semibold">
             <span className={ratios.netWorkingCapital >= 0 ? 'text-emerald-600' : 'text-rose-600'}>
               {ratios.netWorkingCapital >= 0 ? 'Surplus' : 'Deficit'}
             </span>
-            <span className="text-slate-400 font-mono text-[9px]">Coverage {ratios.cashCoverageRatio}%</span>
+            <span className="text-slate-400 font-mono text-[9px] truncate">Coverage {ratios.cashCoverageRatio}%</span>
           </div>
         </div>
 
         {/* KPI 8: GST ITC Balance */}
         <div 
           onClick={() => navigate('/finance/gst')}
-          className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs cursor-pointer hover:border-indigo-500 hover:shadow-xs transition-all group"
+          className="p-2.5 sm:p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs cursor-pointer hover:border-indigo-500 hover:shadow-xs transition-all group min-w-0"
         >
-          <div className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Net GST ITC</div>
-          <div className="text-base sm:text-lg font-black text-indigo-600 dark:text-indigo-400 mt-1 font-mono truncate">
+          <div className="text-[10px] uppercase font-bold text-slate-400 tracking-wider truncate">Net GST ITC</div>
+          <div className="text-sm sm:text-lg font-black text-indigo-600 dark:text-indigo-400 mt-1 font-mono truncate">
             {formatINR(kpi.carryForwardItc || kpi.itcBalance)}
           </div>
-          <div className="text-[10px] text-indigo-600 dark:text-indigo-400 mt-1 flex items-center justify-between font-semibold">
-            <span className="flex items-center gap-1"><ShieldCheck className="w-3 h-3" /> Tax Credit</span>
-            <ArrowUpRight className="w-3 h-3 text-slate-400 group-hover:text-indigo-500 transition-colors" />
+          <div className="text-[10px] text-indigo-600 dark:text-indigo-400 mt-1 flex items-center justify-between gap-1 font-semibold">
+            <span className="flex items-center gap-1 truncate"><ShieldCheck className="w-3 h-3 shrink-0" /> Tax Credit</span>
+            <ArrowUpRight className="w-3 h-3 text-slate-400 group-hover:text-indigo-500 transition-colors shrink-0" />
           </div>
         </div>
       </div>
@@ -712,14 +712,14 @@ export default function FinanceDashboardPage() {
       </div>
 
       {/* 5. MAIN ANALYTICS ROW: CASH FLOW TREND & DEBT AGING */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-4">
         {/* Chart 1: Cash Flow & Billing Trajectory (2 Cols) */}
-        <div className="lg:col-span-2 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs">
+        <div className="lg:col-span-2 p-3 sm:p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs min-w-0">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800 mb-3">
-            <div>
+            <div className="min-w-0">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
-                <BarChart3 className="w-4 h-4 text-emerald-600" />
-                Monthly Cash Settlement & Commitments Trajectory
+                <BarChart3 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>Monthly Cash Settlement &amp; Commitments Trajectory</span>
               </h3>
               <p className="text-[11px] text-slate-400">
                 {chartView === 'CASH_FLOW'
@@ -731,10 +731,10 @@ export default function FinanceDashboardPage() {
             </div>
 
             {/* Chart Mode Toggle */}
-            <div className="flex items-center gap-1 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-[11px]">
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-1 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-[10.5px] sm:text-[11px] w-full sm:w-auto">
               <button
                 onClick={() => setChartView('CASH_FLOW')}
-                className={`px-2.5 py-1 rounded-md font-bold transition-all ${
+                className={`flex-1 sm:flex-none px-2 sm:px-2.5 py-1 rounded-md font-bold transition-all ${
                   chartView === 'CASH_FLOW'
                     ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
                     : 'text-slate-500 hover:text-slate-900'
@@ -744,7 +744,7 @@ export default function FinanceDashboardPage() {
               </button>
               <button
                 onClick={() => setChartView('BILLING_SETTLEMENT')}
-                className={`px-2.5 py-1 rounded-md font-bold transition-all ${
+                className={`flex-1 sm:flex-none px-2 sm:px-2.5 py-1 rounded-md font-bold transition-all ${
                   chartView === 'BILLING_SETTLEMENT'
                     ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
                     : 'text-slate-500 hover:text-slate-900'
@@ -754,7 +754,7 @@ export default function FinanceDashboardPage() {
               </button>
               <button
                 onClick={() => setChartView('BANK_STATEMENT')}
-                className={`px-2.5 py-1 rounded-md font-bold transition-all ${
+                className={`flex-1 sm:flex-none px-2 sm:px-2.5 py-1 rounded-md font-bold transition-all ${
                   chartView === 'BANK_STATEMENT'
                     ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
                     : 'text-slate-500 hover:text-slate-900'
@@ -765,7 +765,7 @@ export default function FinanceDashboardPage() {
             </div>
           </div>
 
-          <div className="h-72 w-full">
+          <div className="h-56 sm:h-72 w-full min-w-0">
             <ResponsiveContainer width="100%" height="100%">
               {chartView === 'CASH_FLOW' || chartView === 'BANK_STATEMENT' ? (
                 <AreaChart data={chartView === 'BANK_STATEMENT' ? bankMonthlyFlow : cashFlowTrend} margin={{ top: 10, right: 10, left: 10, bottom: 20 }}>
@@ -810,9 +810,9 @@ export default function FinanceDashboardPage() {
         </div>
 
         {/* Chart 2: Debt Aging & Credit Risk Buckets (1 Col) */}
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs flex flex-col justify-between">
+        <div className="p-3 sm:p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs flex flex-col justify-between min-w-0">
           <div>
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
               <div>
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
                   <Clock className="w-4 h-4 text-amber-500" />
@@ -895,18 +895,18 @@ export default function FinanceDashboardPage() {
       </div>
 
       {/* 6. SECOND ROW: EXPENSE BREAKDOWN & TREASURY CASH BALANCES */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4" id="treasury-section">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-4" id="treasury-section">
         {/* Treasury: Cash & Bank Accounts (2 Cols) */}
-        <div className="lg:col-span-2 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs space-y-3">
-          <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+        <div className="lg:col-span-2 p-3 sm:p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs space-y-3 min-w-0">
+          <div className="flex items-center justify-between gap-2 flex-wrap pb-2 border-b border-slate-100 dark:border-slate-800">
             <div>
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
-                <Landmark className="w-4 h-4 text-emerald-600" />
-                Treasury & Liquid Cash Balances
+                <Landmark className="w-4 h-4 text-emerald-600 shrink-0" />
+                Treasury &amp; Liquid Cash Balances
               </h3>
-              <p className="text-[11px] text-slate-400">Available bank accounts, factory petty cash & digital wallets</p>
+              <p className="text-[11px] text-slate-400">Available bank accounts, factory petty cash &amp; digital wallets</p>
             </div>
-            <div className="text-right">
+            <div className="text-left sm:text-right">
               <span className="text-[10px] text-slate-400 block uppercase font-bold">Total Liquid Reserves</span>
               <span className="font-black font-mono text-emerald-600 text-sm sm:text-base">
                 {formatINR(kpi.totalLiquidCash)}
@@ -957,13 +957,13 @@ export default function FinanceDashboardPage() {
             })}
           </div>
 
-          <div className="flex items-center justify-between text-xs pt-2">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs pt-2">
             <span className="text-slate-400 text-[11px]">
               Ready for immediate allocation to vendor purchase orders and statutory expenses
             </span>
             <button
               onClick={() => navigate('/finance/gst')}
-              className="font-bold text-primary hover:underline flex items-center gap-1"
+              className="font-bold text-primary hover:underline flex items-center gap-1 shrink-0"
             >
               View Cash & Bank Book <ChevronRight className="w-3.5 h-3.5" />
             </button>
@@ -971,7 +971,7 @@ export default function FinanceDashboardPage() {
         </div>
 
         {/* Expense Category Donut / Share (1 Col) */}
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs flex flex-col justify-between">
+        <div className="p-3 sm:p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs flex flex-col justify-between min-w-0">
           <div>
             <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
               <div>
@@ -1047,20 +1047,20 @@ export default function FinanceDashboardPage() {
       </div>
 
       {/* 7. THIRD ROW: TOP CREDITORS & DEBTORS */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
         {/* Top Suppliers (Creditors) */}
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs space-y-3">
-          <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+        <div className="p-3 sm:p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs space-y-3 min-w-0">
+          <div className="flex items-center justify-between gap-2 flex-wrap pb-2 border-b border-slate-100 dark:border-slate-800">
             <div>
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
-                <Building2 className="w-4 h-4 text-rose-600" />
+                <Building2 className="w-4 h-4 text-rose-600 shrink-0" />
                 Top Payables Exposure (Creditors)
               </h3>
               <p className="text-[11px] text-slate-400">Largest supplier liabilities awaiting settlement</p>
             </div>
             <button
               onClick={() => navigate('/finance/aging?type=SUPPLIER')}
-              className="text-xs font-bold text-primary hover:underline flex items-center gap-0.5"
+              className="text-xs font-bold text-primary hover:underline flex items-center gap-0.5 shrink-0"
             >
               All Creditors <ChevronRight className="w-3.5 h-3.5" />
             </button>
@@ -1084,7 +1084,7 @@ export default function FinanceDashboardPage() {
                   <div
                     key={idx}
                     onClick={() => navigate(ledgerTarget)}
-                    className="p-2.5 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-between cursor-pointer text-xs"
+                    className="p-2.5 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-between gap-2 cursor-pointer text-xs"
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="w-5 h-5 rounded-full bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-400 flex items-center justify-center font-bold text-[10px] shrink-0">
@@ -1123,18 +1123,18 @@ export default function FinanceDashboardPage() {
         </div>
 
         {/* Top Customers (Debtors) */}
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs space-y-3">
-          <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+        <div className="p-3 sm:p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs space-y-3 min-w-0">
+          <div className="flex items-center justify-between gap-2 flex-wrap pb-2 border-b border-slate-100 dark:border-slate-800">
             <div>
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
-                <User className="w-4 h-4 text-emerald-600" />
+                <User className="w-4 h-4 text-emerald-600 shrink-0" />
                 Top Receivables Exposure (Debtors)
               </h3>
               <p className="text-[11px] text-slate-400">Customer balances due for collections</p>
             </div>
             <button
               onClick={() => navigate('/finance/aging?type=CUSTOMER')}
-              className="text-xs font-bold text-primary hover:underline flex items-center gap-0.5"
+              className="text-xs font-bold text-primary hover:underline flex items-center gap-0.5 shrink-0"
             >
               All Debtors <ChevronRight className="w-3.5 h-3.5" />
             </button>
@@ -1158,7 +1158,7 @@ export default function FinanceDashboardPage() {
                   <div
                     key={idx}
                     onClick={() => navigate(ledgerTarget)}
-                    className="p-2.5 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-between cursor-pointer text-xs"
+                    className="p-2.5 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-between gap-2 cursor-pointer text-xs"
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="w-5 h-5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400 flex items-center justify-center font-bold text-[10px] shrink-0">
@@ -1198,20 +1198,20 @@ export default function FinanceDashboardPage() {
       </div>
 
       {/* 8. FOURTH ROW: ACTION CENTER & RECENT TRANSACTIONS */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
         {/* Critical Attention Queue */}
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs space-y-3">
-          <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+        <div className="p-3 sm:p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs space-y-3 min-w-0">
+          <div className="flex items-center justify-between gap-2 flex-wrap pb-2 border-b border-slate-100 dark:border-slate-800">
             <div>
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
-                <AlertTriangle className="w-4 h-4 text-amber-500" />
-                Urgent Action Items & Attention Queue
+                <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+                Urgent Action Items &amp; Attention Queue
               </h3>
               <p className="text-[11px] text-slate-400">Overdue bills, completed orders awaiting payment release</p>
             </div>
             <button
               onClick={() => navigate('/finance/documents?status=OVERDUE')}
-              className="text-xs font-bold text-rose-600 hover:underline flex items-center gap-0.5"
+              className="text-xs font-bold text-rose-600 hover:underline flex items-center gap-0.5 shrink-0"
             >
               Overdue List ({kpi.overdueCount}) <ChevronRight className="w-3.5 h-3.5" />
             </button>
@@ -1278,18 +1278,18 @@ export default function FinanceDashboardPage() {
         </div>
 
         {/* Recent Realized Payments Feed */}
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs space-y-3">
-          <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+        <div className="p-3 sm:p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs space-y-3 min-w-0">
+          <div className="flex items-center justify-between gap-2 flex-wrap pb-2 border-b border-slate-100 dark:border-slate-800">
             <div>
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
-                <Activity className="w-4 h-4 text-emerald-600" />
+                <Activity className="w-4 h-4 text-emerald-600 shrink-0" />
                 Recent Realized Transactions
               </h3>
-              <p className="text-[11px] text-slate-400">Live feed of payments & settlements recorded in ERP</p>
+              <p className="text-[11px] text-slate-400">Live feed of payments &amp; settlements recorded in ERP</p>
             </div>
             <button
               onClick={() => navigate('/finance/gst')}
-              className="text-xs font-bold text-primary hover:underline flex items-center gap-0.5"
+              className="text-xs font-bold text-primary hover:underline flex items-center gap-0.5 shrink-0"
             >
               Full Ledger <ChevronRight className="w-3.5 h-3.5" />
             </button>
@@ -1312,10 +1312,10 @@ export default function FinanceDashboardPage() {
                     }
                   }}
                   title="Open Party Ledger / Payment Reference"
-                  className="p-2.5 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-between text-xs cursor-pointer"
+                  className="p-2.5 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-between gap-2 text-xs cursor-pointer"
                 >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                       <span className="font-bold text-slate-900 dark:text-white font-mono">
                         {pay.payment_no}
                       </span>
@@ -1324,11 +1324,11 @@ export default function FinanceDashboardPage() {
                       }`}>
                         {pay.mode}
                       </span>
-                      <span className="text-slate-500 truncate max-w-[140px]" title={pay.party_name}>
+                      <span className="text-slate-500 truncate max-w-full sm:max-w-[140px]" title={pay.party_name}>
                         {pay.party_name}
                       </span>
                     </div>
-                    <div className="text-[10px] text-slate-400 mt-0.5 font-mono">
+                    <div className="text-[10px] text-slate-400 mt-0.5 font-mono truncate">
                       {formatDate(pay.pay_date)} • {pay.account_name} {pay.reference_no ? `• Ref: ${pay.reference_no}` : ''}
                     </div>
                   </div>
@@ -1351,7 +1351,7 @@ export default function FinanceDashboardPage() {
       </div>
 
       {/* 8B. LIVE BANK STATEMENT LEDGER & GST WORKING PAPER PULSE */}
-      <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs space-y-3.5">
+      <div className="p-3 sm:p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs space-y-3.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
           <div>
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
@@ -1454,7 +1454,7 @@ export default function FinanceDashboardPage() {
                         {acc.txn_count} txns
                       </span>
                     </div>
-                    <div className="grid grid-cols-3 gap-1.5 text-[10.5px] font-mono">
+                    <div className="grid grid-cols-1 min-[420px]:grid-cols-3 gap-1.5 text-[10.5px] font-mono">
                       <div className="px-2 py-1 rounded bg-orange-50 dark:bg-orange-500/15 text-orange-700 dark:text-amber-300 font-bold truncate">
                         Bal: {formatINR(acc.current_balance)}
                       </div>
@@ -1472,12 +1472,59 @@ export default function FinanceDashboardPage() {
           </div>
 
           {/* Recent Uploaded Bank Statement Entries Table */}
-          <div className="lg:col-span-2 space-y-2">
+          <div className="lg:col-span-2 space-y-2 min-w-0">
             <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Latest Bank Statement Ledger Entries
             </div>
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
-              <div className="overflow-x-auto max-h-64">
+              {/* Mobile / Tablet Compact List (< lg) */}
+              <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800 max-h-72 overflow-y-auto">
+                {recentBankTxns.length === 0 ? (
+                  <div className="py-8 text-center text-xs text-slate-400">
+                    No uploaded bank transactions found for this filter.
+                  </div>
+                ) : (
+                  recentBankTxns.map((tx, idx) => (
+                    <div
+                      key={tx.id}
+                      onClick={() => navigate(`/finance/bank-statement?accountId=${encodeURIComponent(tx.bank_account_id || 'ALL')}&search=${encodeURIComponent(tx.utr || tx.remarks || tx.description || '')}`)}
+                      className={`p-2.5 cursor-pointer hover:bg-indigo-50/70 dark:hover:bg-slate-800/80 transition-colors space-y-1 ${idx % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-slate-50/70 dark:bg-slate-800/40'}`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                          <span className="font-mono text-[10.5px] font-semibold text-slate-600 dark:text-slate-300">
+                            {formatDate(tx.txn_date)}
+                          </span>
+                          <span className="text-[10.5px] font-bold text-slate-800 dark:text-slate-200 truncate">
+                            • {tx.account_name}
+                          </span>
+                        </div>
+                        <span className={`px-1.5 py-0.5 rounded-full text-[9.5px] font-bold shrink-0 ${
+                          tx.is_reviewed && tx.gst_treatment !== 'Unreviewed'
+                            ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                        }`}>
+                          {tx.is_reviewed ? tx.gst_treatment : 'Needs Review'}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-600 dark:text-slate-300 truncate" title={tx.description}>
+                        {tx.remarks || tx.party_name || tx.description}
+                      </div>
+                      <div className="flex items-center justify-end gap-3 text-[11px] font-mono font-bold">
+                        {tx.debit > 0 && (
+                          <span className="text-rose-600 dark:text-rose-400">Dr {formatINR(tx.debit)}</span>
+                        )}
+                        {tx.credit > 0 && (
+                          <span className="text-emerald-600 dark:text-emerald-400">Cr {formatINR(tx.credit)}</span>
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {/* Desktop Table (UNCHANGED) */}
+              <div className="hidden lg:block overflow-x-auto max-h-64">
                 <table className="w-full text-left border-collapse [&_th]:border-r [&_th]:border-slate-200 dark:[&_th]:border-slate-700 [&_th:last-child]:border-r-0 [&_td]:border-r [&_td]:border-slate-100 dark:[&_td]:border-slate-800 [&_td:last-child]:border-r-0">
                   <thead className="bg-slate-100 dark:bg-slate-800/90 text-[10px] font-bold uppercase text-slate-600 dark:text-slate-300 sticky top-0">
                     <tr>
@@ -1536,13 +1583,13 @@ export default function FinanceDashboardPage() {
       </div>
 
       {/* 8C. PAYABLES VS RECEIVABLES BOOK SPLIT & UPCOMING 30-DAY DUES */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
         {/* Payables vs Receivables Book Comparison */}
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs space-y-3">
-          <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+        <div className="p-3 sm:p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs space-y-3 min-w-0">
+          <div className="flex items-center justify-between gap-2 flex-wrap pb-2 border-b border-slate-100 dark:border-slate-800">
             <div>
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
-                <Layers className="w-4 h-4 text-indigo-600" />
+                <Layers className="w-4 h-4 text-indigo-600 shrink-0" />
                 Payables vs Receivables Book Comparison
               </h3>
               <p className="text-[11px] text-slate-400">Supplier obligations vs customer collection progress</p>
@@ -1550,7 +1597,7 @@ export default function FinanceDashboardPage() {
             <button
               type="button"
               onClick={() => navigate('/finance/ledger')}
-              className="text-xs font-bold text-primary hover:underline flex items-center gap-0.5 cursor-pointer"
+              className="text-xs font-bold text-primary hover:underline flex items-center gap-0.5 cursor-pointer shrink-0"
             >
               Open Ledger <ArrowUpRight className="w-3 h-3" />
             </button>
@@ -1616,11 +1663,11 @@ export default function FinanceDashboardPage() {
         </div>
 
         {/* Upcoming Dues in Next 30 Days */}
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs space-y-3">
-          <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+        <div className="p-3 sm:p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs space-y-3 min-w-0">
+          <div className="flex items-center justify-between gap-2 flex-wrap pb-2 border-b border-slate-100 dark:border-slate-800">
             <div>
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
-                <Calendar className="w-4 h-4 text-blue-600" />
+                <Calendar className="w-4 h-4 text-blue-600 shrink-0" />
                 Upcoming Dues (Next 30 Days)
               </h3>
               <p className="text-[11px] text-slate-400">Bills &amp; invoices approaching payment due date</p>
@@ -1628,7 +1675,7 @@ export default function FinanceDashboardPage() {
             <button
               type="button"
               onClick={() => navigate('/finance/documents?status=UNPAID')}
-              className="text-xs font-bold text-primary hover:underline flex items-center gap-0.5 cursor-pointer"
+              className="text-xs font-bold text-primary hover:underline flex items-center gap-0.5 cursor-pointer shrink-0"
             >
               All Unpaid <ChevronRight className="w-3.5 h-3.5" />
             </button>

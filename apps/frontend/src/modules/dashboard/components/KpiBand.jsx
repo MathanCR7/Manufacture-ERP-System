@@ -382,20 +382,20 @@ export default function KpiBand({ data, isLoading, onRefresh }) {
         {/* Subtitles & Status Bottom Row */}
         <div className="mt-1 space-y-0.5">
           <div
-            className="text-[10px] text-slate-500 dark:text-slate-400 font-medium truncate"
+            className="text-[10px] text-slate-500 dark:text-slate-400 font-medium line-clamp-2 lg:line-clamp-none lg:truncate"
             title={typeof tile.sub === 'string' ? tile.sub : ''}
           >
             {typeof tile.sub === 'object' && tile.sub !== null ? '' : (tile.sub || '')}
           </div>
           {tile.extraSub && (
             <div
-              className="text-[9.5px] text-slate-400 dark:text-slate-500 font-mono truncate"
+              className="text-[9.5px] text-slate-400 dark:text-slate-500 font-mono line-clamp-2 lg:line-clamp-none lg:truncate"
               title={typeof tile.extraSub === 'string' ? tile.extraSub : ''}
             >
               {tile.extraSub}
             </div>
           )}
-          <div className="flex items-center justify-between gap-1 pt-0.5">
+          <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-1 pt-0.5">
             <span className="text-[9px] text-slate-400 dark:text-slate-500 font-mono shrink-0">
               {tile.badgeText || (tile.isModal ? 'Traceability' : 'Live')}
             </span>
@@ -414,12 +414,12 @@ export default function KpiBand({ data, isLoading, onRefresh }) {
     <div className="space-y-3" aria-label="Enterprise Master and Operational KPI Bands">
       
       {/* ── ROW 1: 8 ENTERPRISE MASTER DATA & COMMERCIAL KPI CARDS (FIRST 8 CARDS) ── */}
-      <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2.5 sm:gap-3">
+      <div className="grid grid-cols-1 min-[360px]:grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2.5 sm:gap-3">
         {enterpriseTiles.map(renderTile)}
       </div>
 
       {/* ── ROW 2: 8 EXECUTIVE OPERATIONAL KPI CARDS (DISPLAYED BELOW) ── */}
-      <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2.5 sm:gap-3">
+      <div className="grid grid-cols-1 min-[360px]:grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2.5 sm:gap-3">
         {operationalTiles.map(renderTile)}
       </div>
 
@@ -428,27 +428,27 @@ export default function KpiBand({ data, isLoading, onRefresh }) {
       {/* ───────────────────────────────────────────────────────────────────────── */}
       {customerModalOpen && (
         <div 
-          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 animate-in fade-in duration-150"
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-5 animate-in fade-in duration-150"
           onClick={() => setCustomerModalOpen(false)}
         >
           <div
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-4xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden"
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-2xl w-full max-w-4xl max-h-[92dvh] sm:max-h-[85vh] flex flex-col shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-900/50">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
-                  <Building2 className="w-5 h-5" />
+            <div className="px-3.5 py-3 sm:px-5 sm:py-4 border-b border-slate-200 dark:border-slate-800 flex items-start sm:items-center justify-between gap-2 bg-slate-50/50 dark:bg-slate-900/50">
+              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
+                  <Building2 className="w-4 h-4 sm:w-5 sm:h-5" />
                 </div>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    Customer Directory & Order Traceability
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex flex-wrap items-center gap-1.5 sm:gap-2">
+                    <span>Customer Directory & Order Traceability</span>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800">
                       {cust.allCustomers?.length || 0} Accounts
                     </span>
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
                     Live breakdown of customer order volume, total order values, and direct order ID navigation.
                   </p>
                 </div>
@@ -457,7 +457,7 @@ export default function KpiBand({ data, isLoading, onRefresh }) {
               <button
                 type="button"
                 onClick={() => setCustomerModalOpen(false)}
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0 cursor-pointer"
                 title="Close Modal"
               >
                 <X className="w-5 h-5" />
@@ -465,7 +465,7 @@ export default function KpiBand({ data, isLoading, onRefresh }) {
             </div>
 
             {/* Modal Search Bar */}
-            <div className="p-4 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900">
+            <div className="p-3 sm:p-4 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900">
               <div className="relative">
                 <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
@@ -479,7 +479,7 @@ export default function KpiBand({ data, isLoading, onRefresh }) {
             </div>
 
             {/* Modal Body: Customer List */}
-            <div className="overflow-y-auto p-4 space-y-3 divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="overflow-y-auto p-3 sm:p-4 space-y-3 divide-y divide-slate-100 dark:divide-slate-800">
               {filteredCustomers.length === 0 ? (
                 <div className="py-12 text-center text-slate-400 text-xs">
                   No customers found matching &quot;{customerSearch}&quot;.
@@ -488,12 +488,12 @@ export default function KpiBand({ data, isLoading, onRefresh }) {
                 filteredCustomers.map((c, idx) => (
                   <div key={c.customerName || idx} className="pt-3 first:pt-0">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
                         <span className="w-6 h-6 rounded-full bg-indigo-50 dark:bg-indigo-950/80 text-indigo-600 dark:text-indigo-400 text-[11px] font-black flex items-center justify-center border border-indigo-200 dark:border-indigo-800 shrink-0">
                           {idx + 1}
                         </span>
-                        <div>
-                          <div className="text-sm font-bold text-slate-900 dark:text-white">
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
                             {c.customerName}
                           </div>
                           <div className="text-[10px] text-slate-500 font-mono">
@@ -516,7 +516,7 @@ export default function KpiBand({ data, isLoading, onRefresh }) {
                     </div>
 
                     {/* Order ID Badges */}
-                    <div className="flex items-center gap-1.5 flex-wrap pl-8">
+                    <div className="flex items-center gap-1.5 flex-wrap pl-0 sm:pl-8">
                       {c.orders?.map(order => {
                         const isQuote = order.type === 'Quotation';
                         const isSO = order.type === 'Sales Order';
@@ -574,27 +574,27 @@ export default function KpiBand({ data, isLoading, onRefresh }) {
       {/* ───────────────────────────────────────────────────────────────────────── */}
       {supplierModalOpen && (
         <div 
-          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 animate-in fade-in duration-150"
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-5 animate-in fade-in duration-150"
           onClick={() => setSupplierModalOpen(false)}
         >
           <div
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-4xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden"
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-2xl w-full max-w-4xl max-h-[92dvh] sm:max-h-[85vh] flex flex-col shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-900/50">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
-                  <Truck className="w-5 h-5" />
+            <div className="px-3.5 py-3 sm:px-5 sm:py-4 border-b border-slate-200 dark:border-slate-800 flex items-start sm:items-center justify-between gap-2 bg-slate-50/50 dark:bg-slate-900/50">
+              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+                  <Truck className="w-4 h-4 sm:w-5 sm:h-5" />
                 </div>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    Supplier Directory & Procurement Traceability
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex flex-wrap items-center gap-1.5 sm:gap-2">
+                    <span>Supplier Directory & Procurement Traceability</span>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
                       {supp.allSuppliers?.length || 0} Vendors
                     </span>
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
                     Live breakdown of supplier purchase order volume, total spend, and direct PO number tracking.
                   </p>
                 </div>
@@ -603,7 +603,7 @@ export default function KpiBand({ data, isLoading, onRefresh }) {
               <button
                 type="button"
                 onClick={() => setSupplierModalOpen(false)}
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0 cursor-pointer"
                 title="Close Modal"
               >
                 <X className="w-5 h-5" />
@@ -611,7 +611,7 @@ export default function KpiBand({ data, isLoading, onRefresh }) {
             </div>
 
             {/* Modal Search Bar */}
-            <div className="p-4 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900">
+            <div className="p-3 sm:p-4 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900">
               <div className="relative">
                 <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
@@ -625,7 +625,7 @@ export default function KpiBand({ data, isLoading, onRefresh }) {
             </div>
 
             {/* Modal Body: Supplier List */}
-            <div className="overflow-y-auto p-4 space-y-3 divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="overflow-y-auto p-3 sm:p-4 space-y-3 divide-y divide-slate-100 dark:divide-slate-800">
               {filteredSuppliers.length === 0 ? (
                 <div className="py-12 text-center text-slate-400 text-xs">
                   No suppliers found matching &quot;{supplierSearch}&quot;.
@@ -634,12 +634,12 @@ export default function KpiBand({ data, isLoading, onRefresh }) {
                 filteredSuppliers.map((s, idx) => (
                   <div key={s.id || s.name || idx} className="pt-3 first:pt-0">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
                         <span className="w-6 h-6 rounded-full bg-emerald-50 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-400 text-[11px] font-black flex items-center justify-center border border-emerald-200 dark:border-emerald-800 shrink-0">
                           {idx + 1}
                         </span>
-                        <div>
-                          <div className="text-sm font-bold text-slate-900 dark:text-white">
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
                             {s.name}
                           </div>
                           <div className="text-[10px] text-slate-500 font-mono">
@@ -662,7 +662,7 @@ export default function KpiBand({ data, isLoading, onRefresh }) {
                     </div>
 
                     {/* PO Number Badges */}
-                    <div className="flex items-center gap-1.5 flex-wrap pl-8">
+                    <div className="flex items-center gap-1.5 flex-wrap pl-0 sm:pl-8">
                       {s.pos && s.pos.length > 0 ? (
                         s.pos.map(poItem => (
                           <button

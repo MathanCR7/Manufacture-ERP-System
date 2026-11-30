@@ -375,20 +375,20 @@ export default function ExpenseMasterListPage() {
   };
 
   return (
-    <div className="p-4 sm:p-6 space-y-6 max-w-7xl mx-auto">
+    <div className="p-2.5 sm:p-6 space-y-4 sm:space-y-6 max-w-7xl mx-auto overflow-x-hidden">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
+        <div className="min-w-0">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
             <span>Item Setup</span>
             <span>/</span>
             <span>Expense Master</span>
           </div>
-          <h1 className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2.5 mt-1">
-            <span className="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-900">
-              <CreditCard className="w-6 h-6" />
+          <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white flex flex-wrap items-center gap-2 sm:gap-2.5 mt-1">
+            <span className="p-1.5 sm:p-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-900 shrink-0">
+              <CreditCard className="w-5 h-5 sm:w-6 sm:h-6" />
             </span>
-            Expense Master
+            <span>Expense Master</span>
             <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
               {categories.length} Categories
             </span>
@@ -398,13 +398,13 @@ export default function ExpenseMasterListPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
           <Button
             variant="outline"
             size="sm"
             onClick={() => refetch()}
             disabled={isRefetching}
-            className="h-9 px-3 rounded-xl border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="flex-1 sm:flex-none h-9 px-3 rounded-xl border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <RotateCcw className={`w-3.5 h-3.5 mr-1.5 ${isRefetching ? 'animate-spin' : ''}`} />
             Refresh
@@ -413,7 +413,7 @@ export default function ExpenseMasterListPage() {
           <Button
             size="sm"
             onClick={handleOpenAddModal}
-            className="h-9 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md shadow-indigo-500/20"
+            className="flex-1 sm:flex-none h-9 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md shadow-indigo-500/20"
           >
             <Plus className="w-4 h-4 mr-1.5" />
             Add Expense Master
@@ -422,63 +422,63 @@ export default function ExpenseMasterListPage() {
       </div>
 
       {/* KPI Summary Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-        <Card className="rounded-2xl border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 shadow-xs">
-          <CardContent className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Masters</p>
-              <h3 className="text-2xl font-black text-slate-900 dark:text-white mt-0.5">{stats.total}</h3>
-              <p className="text-[10px] text-slate-400 mt-0.5">Defined Categories</p>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
+        <Card className="min-w-0 rounded-2xl border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 shadow-xs">
+          <CardContent className="p-3 sm:p-4 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider truncate">Total Masters</p>
+              <h3 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white mt-0.5 truncate">{stats.total}</h3>
+              <p className="text-[10px] text-slate-400 mt-0.5 truncate">Defined Categories</p>
             </div>
-            <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center border border-indigo-100 dark:border-indigo-900">
-              <Layers className="w-5 h-5" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="rounded-2xl border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 shadow-xs">
-          <CardContent className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">With Supplier</p>
-              <h3 className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5">{stats.withSupplier}</h3>
-              <p className="text-[10px] text-emerald-600/80 dark:text-emerald-400/80 mt-0.5">Supplier Tagged</p>
-            </div>
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center border border-emerald-100 dark:border-emerald-900">
-              <Building2 className="w-5 h-5" />
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center border border-indigo-100 dark:border-indigo-900 shrink-0">
+              <Layers className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
           </CardContent>
         </Card>
 
-        <Card className="rounded-2xl border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 shadow-xs">
-          <CardContent className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Active Status</p>
-              <h3 className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-0.5">{stats.active}</h3>
-              <p className="text-[10px] text-blue-600/80 dark:text-blue-400/80 mt-0.5">In Dropdown</p>
+        <Card className="min-w-0 rounded-2xl border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 shadow-xs">
+          <CardContent className="p-3 sm:p-4 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider truncate">With Supplier</p>
+              <h3 className="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5 truncate">{stats.withSupplier}</h3>
+              <p className="text-[10px] text-emerald-600/80 dark:text-emerald-400/80 mt-0.5 truncate">Supplier Tagged</p>
             </div>
-            <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center border border-blue-100 dark:border-blue-900">
-              <CheckCircle2 className="w-5 h-5" />
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center border border-emerald-100 dark:border-emerald-900 shrink-0">
+              <Building2 className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
           </CardContent>
         </Card>
 
-        <Card className="rounded-2xl border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 shadow-xs">
-          <CardContent className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Acquired Entries</p>
-              <h3 className="text-2xl font-black text-purple-600 dark:text-purple-400 mt-0.5">{stats.totalExpenses}</h3>
-              <p className="text-[10px] text-purple-600/80 dark:text-purple-400/80 mt-0.5">Linked Expenses</p>
+        <Card className="min-w-0 rounded-2xl border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 shadow-xs">
+          <CardContent className="p-3 sm:p-4 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider truncate">Active Status</p>
+              <h3 className="text-xl sm:text-2xl font-black text-blue-600 dark:text-blue-400 mt-0.5 truncate">{stats.active}</h3>
+              <p className="text-[10px] text-blue-600/80 dark:text-blue-400/80 mt-0.5 truncate">In Dropdown</p>
             </div>
-            <div className="w-10 h-10 rounded-xl bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center border border-purple-100 dark:border-purple-900">
-              <Receipt className="w-5 h-5" />
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center border border-blue-100 dark:border-blue-900 shrink-0">
+              <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="min-w-0 rounded-2xl border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 shadow-xs">
+          <CardContent className="p-3 sm:p-4 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider truncate">Acquired Entries</p>
+              <h3 className="text-xl sm:text-2xl font-black text-purple-600 dark:text-purple-400 mt-0.5 truncate">{stats.totalExpenses}</h3>
+              <p className="text-[10px] text-purple-600/80 dark:text-purple-400/80 mt-0.5 truncate">Linked Expenses</p>
+            </div>
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center border border-purple-100 dark:border-purple-900 shrink-0">
+              <Receipt className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
           </CardContent>
         </Card>
       </div>
 
       {/* Filter & Search Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
-        <div className="relative flex-1 max-w-md">
+      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5 sm:gap-3 p-2.5 sm:p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
+        <div className="relative flex-1 lg:max-w-md min-w-0">
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <Input
             value={searchTerm}
@@ -499,9 +499,9 @@ export default function ExpenseMasterListPage() {
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
           {/* Status Tabs */}
-          <div className="flex rounded-xl p-1 bg-slate-100 dark:bg-slate-800 text-xs">
+          <div className="grid grid-cols-2 sm:flex rounded-xl p-1 bg-slate-100 dark:bg-slate-800 text-xs w-full sm:w-auto gap-1 sm:gap-0">
             {[
               { id: 'ALL', label: 'ALL' },
               { id: 'WITH_SUPPLIER', label: 'WITH SUPPLIER' },
@@ -514,7 +514,7 @@ export default function ExpenseMasterListPage() {
                   setStatusFilter(st.id);
                   setCurrentPage(1);
                 }}
-                className={`px-3 py-1 rounded-lg font-bold text-[11px] transition-all ${
+                className={`px-2.5 sm:px-3 py-1 rounded-lg font-bold text-[10.5px] sm:text-[11px] whitespace-nowrap transition-all ${
                   statusFilter === st.id
                     ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
                     : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
@@ -542,9 +542,136 @@ export default function ExpenseMasterListPage() {
         </div>
       </div>
 
-      {/* Main Table with Detailed Expense Master Columns */}
+      {/* Main Table with Detailed Expense Master Columns & Mobile/Tablet Cards */}
       <Card className="rounded-2xl border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* Mobile & Tablet Cards (< 1024px) */}
+        <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800/60">
+          {isLoading ? (
+            Array.from({ length: 5 }).map((_, i) => (
+              <div key={i} className="p-3">
+                <div className="h-14 bg-slate-100 dark:bg-slate-800 rounded-xl animate-pulse" />
+              </div>
+            ))
+          ) : paginatedCategories.length === 0 ? (
+            <div className="py-12 px-4 text-center text-slate-400">
+              <Receipt className="w-10 h-10 mx-auto text-slate-300 dark:text-slate-700 mb-2" />
+              <p className="font-semibold text-sm">No expense categories found</p>
+              <p className="text-xs mt-0.5">Try adjusting your search or add a new master category.</p>
+            </div>
+          ) : (
+            paginatedCategories.map((cat, idx) => {
+              const globalIdx = (currentPage - 1) * pageSize + idx + 1;
+              const expenseCount = cat._count?.expenses || (cat.expenses ? cat.expenses.length : 0);
+              const isAcquired = expenseCount > 0;
+              const isWithSupplier = Boolean(cat.expenseWithSupplier);
+
+              return (
+                <div key={cat.id} className="p-3 space-y-2.5 text-xs">
+                  {/* Top Row: # + Code + Status + Actions */}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-mono text-[11px] font-semibold text-slate-400">#{globalIdx}</span>
+                        <span className="font-mono font-bold px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-[10.5px]">
+                          {cat.code || '—'}
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-bold text-[10px] uppercase tracking-wider ${
+                            cat.status === 'ACTIVE'
+                              ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-500 border border-slate-200 dark:border-slate-700'
+                          }`}
+                        >
+                          {cat.status === 'ACTIVE' ? (
+                            <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                          ) : (
+                            <XCircle className="w-3 h-3 text-slate-400" />
+                          )}
+                          {cat.status || 'ACTIVE'}
+                        </span>
+                      </div>
+                      <div className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-1.5 break-words">
+                        <Tag className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                        <span>{cat.name}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => handleOpenEditModal(cat)}
+                        title="Edit Category"
+                        className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-950/50"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </Button>
+
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => handleDelete(cat)}
+                        title={isAcquired ? `Acquired by ${expenseCount} expenses (protected)` : 'Delete Category'}
+                        className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+
+                  {/* Metadata Badges */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-block px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                      {cat.expenseType || 'INDIRECT'}
+                    </span>
+
+                    {isWithSupplier ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                        <Building2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                        With Supplier
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium text-slate-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                        Standard
+                      </span>
+                    )}
+
+                    <span className="font-mono font-bold text-[10.5px] px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-900">
+                      GST {cat.defaultGstRate != null ? `${cat.defaultGstRate}%` : '0%'}
+                    </span>
+
+                    {cat.hsnSacCode && (
+                      <span className="font-mono text-[10.5px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+                        HSN/SAC: {cat.hsnSacCode}
+                      </span>
+                    )}
+
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono font-bold text-[10.5px] ${
+                        isAcquired
+                          ? 'bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-500 border border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      <Receipt className="w-3 h-3" />
+                      {expenseCount} {expenseCount === 1 ? 'entry' : 'entries'}
+                    </span>
+                  </div>
+
+                  {/* Description */}
+                  {cat.description && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 break-words leading-relaxed">
+                      {cat.description}
+                    </p>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop Table (>= 1024px) */}
+        <div className="hidden lg:block overflow-x-auto">
           <Table>
             <TableHeader className="bg-slate-50 dark:bg-slate-950 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
               <TableRow className="border-b border-slate-200 dark:border-slate-800">
@@ -788,30 +915,30 @@ export default function ExpenseMasterListPage() {
       {/* Add / Edit Expense Category Modal with Detailed Fields */}
       {isModalOpen && (
         <div 
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 backdrop-blur-[2px] bg-slate-900/[0.1] dark:bg-slate-950/40 pointer-events-auto animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-6 backdrop-blur-[2px] bg-slate-900/[0.1] dark:bg-slate-950/40 pointer-events-auto animate-in fade-in duration-200"
           onClick={() => setIsModalOpen(false)}
         >
           <div 
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl bg-white dark:bg-slate-900 rounded-3xl shadow-[0_25px_70px_-15px_rgba(15,23,42,0.25)] border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col animate-in zoom-in-95 duration-200 max-h-[92vh]"
+            className="w-full max-w-xl bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl shadow-[0_25px_70px_-15px_rgba(15,23,42,0.25)] border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col animate-in zoom-in-95 duration-200 max-h-[92vh]"
           >
             {/* Top Accent Gradient Bar */}
             <div className="h-1.5 w-full bg-gradient-to-r from-indigo-500 via-purple-500 to-indigo-600" />
 
             {/* Modal Header */}
-            <div className="px-6 pt-5 pb-4 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between bg-slate-50/40 dark:bg-slate-950/40">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-500 via-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-500/25 flex items-center justify-center shrink-0">
-                  <CreditCard className="w-5 h-5" />
+            <div className="px-4 pt-4 pb-3 sm:px-6 sm:pt-5 sm:pb-4 border-b border-slate-100 dark:border-slate-800/80 flex items-start sm:items-center justify-between gap-2 bg-slate-50/40 dark:bg-slate-950/40">
+              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-br from-indigo-500 via-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-500/25 flex items-center justify-center shrink-0">
+                  <CreditCard className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
                 </div>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
-                    {editingCategory ? 'Edit Expense Master' : 'Add Expense Master'}
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white tracking-tight flex items-center gap-2 flex-wrap">
+                    <span>{editingCategory ? 'Edit Expense Master' : 'Add Expense Master'}</span>
                     <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-900">
                       Master
                     </span>
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                     Configure master category rules, supplier association, default GST, and HSN/SAC code
                   </p>
                 </div>
@@ -820,7 +947,7 @@ export default function ExpenseMasterListPage() {
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="w-8 h-8 rounded-xl bg-slate-100/80 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-all flex items-center justify-center"
+                className="w-8 h-8 rounded-xl bg-slate-100/80 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-all flex items-center justify-center shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -828,7 +955,7 @@ export default function ExpenseMasterListPage() {
 
             {/* Modal Form */}
             <form onSubmit={handleSubmit((data) => saveMutation.mutate(data))} className="flex flex-col flex-1 overflow-y-auto">
-              <div className="p-6 space-y-4">
+              <div className="p-4 sm:p-6 space-y-4">
                 {/* Category Code */}
                 <div>
                   <Label className="text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center justify-between">
@@ -1051,13 +1178,13 @@ export default function ExpenseMasterListPage() {
               </div>
 
               {/* Action Buttons */}
-              <div className="px-6 py-4 bg-slate-50/80 dark:bg-slate-950/70 border-t border-slate-100 dark:border-slate-800/80 rounded-b-3xl flex items-center justify-end gap-2.5">
+              <div className="px-4 py-3 sm:px-6 sm:py-4 bg-slate-50/80 dark:bg-slate-950/70 border-t border-slate-100 dark:border-slate-800/80 rounded-b-2xl sm:rounded-b-3xl flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 sm:gap-2.5">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
                   onClick={() => setIsModalOpen(false)}
-                  className="h-10 px-4.5 rounded-xl border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition-all"
+                  className="w-full sm:w-auto h-10 px-4.5 rounded-xl border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition-all"
                 >
                   Cancel
                 </Button>
@@ -1066,7 +1193,7 @@ export default function ExpenseMasterListPage() {
                   type="submit"
                   size="sm"
                   disabled={saveMutation.isPending}
-                  className="h-10 px-6 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-bold text-xs shadow-md shadow-indigo-500/25 active:scale-[0.98] transition-all flex items-center gap-2"
+                  className="w-full sm:w-auto justify-center h-10 px-6 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-bold text-xs shadow-md shadow-indigo-500/25 active:scale-[0.98] transition-all flex items-center gap-2"
                 >
                   {saveMutation.isPending ? (
                     <>
