@@ -110,14 +110,18 @@ const BackupListPage = () => {
       setCreating(true);
       const res = await axiosInstance.post('/backups');
       if (res.data.success) {
+        const stats = res.data.data;
+        const summary = stats?.tablesCount
+          ? `Backup created (${stats.tablesCount} tables, ${stats.rowCount ?? 0} rows saved)`
+          : (res.data.message || 'Backup created successfully');
         Swal.fire({ 
           title: 'Success', 
-          text: res.data.message || 'Backup created successfully', 
+          text: summary, 
           icon: 'success', 
           toast: true, 
           position: 'top-end', 
           showConfirmButton: false, 
-          timer: 3000,
+          timer: 4000,
           background: isDark ? '#0f172a' : '#ffffff',
           color: isDark ? '#f8fafc' : '#0f172a',
         });
@@ -146,7 +150,7 @@ const BackupListPage = () => {
     const isDark = document.documentElement.classList.contains('dark');
     Swal.fire({
       title: 'Restore Database?',
-      text: `Are you sure you want to restore from ${filename}? Existing data will be updated.`,
+      text: `Are you sure you want to restore from ${filename}? Missing records will be restored safely; existing records will not be duplicated.`,
       icon: 'warning',
       showCancelButton: true,
       confirmButtonText: 'Yes, Restore',
@@ -170,14 +174,18 @@ const BackupListPage = () => {
           });
           const res = await axiosInstance.post(`/backups/${filename}/restore`);
           if (res.data.success) {
+            const restoreStats = res.data.data;
+            const restoreText = restoreStats && typeof restoreStats.insertedRows === 'number'
+              ? `Restored ${restoreStats.insertedRows} missing row(s); skipped ${restoreStats.skippedDuplicates ?? 0} existing duplicate(s).`
+              : (res.data.message || 'Database restored successfully');
             Swal.fire({ 
               title: 'Restored!', 
-              text: res.data.message || 'Database restored successfully', 
+              text: restoreText, 
               icon: 'success', 
               toast: true, 
               position: 'top-end', 
               showConfirmButton: false, 
-              timer: 3000,
+              timer: 4500,
               background: isDark ? '#0f172a' : '#ffffff',
               color: isDark ? '#f8fafc' : '#0f172a',
             });
