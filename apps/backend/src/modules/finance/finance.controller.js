@@ -1093,7 +1093,7 @@ const getFinanceDashboard = async (req, res, next) => {
 
     // 6. Top 5 Suppliers by Outstanding
     const topSuppliers = await prisma.$queryRawUnsafe(`
-      SELECT party_name, ROUND(SUM(balance), 2) as outstanding
+      SELECT MAX(party_id) as party_id, party_name, ROUND(SUM(balance), 2) as outstanding
       FROM v_finance_documents
       WHERE direction = 'PAYABLE' AND balance > 1
       GROUP BY party_name
@@ -1103,7 +1103,7 @@ const getFinanceDashboard = async (req, res, next) => {
 
     // 7. Top 5 Customers by Receivable
     const topCustomers = await prisma.$queryRawUnsafe(`
-      SELECT party_name, ROUND(SUM(balance), 2) as receivable
+      SELECT MAX(party_id) as party_id, party_name, ROUND(SUM(balance), 2) as receivable
       FROM v_finance_documents
       WHERE direction = 'RECEIVABLE' AND balance > 1
       GROUP BY party_name
@@ -1169,6 +1169,8 @@ const getFinanceDashboard = async (req, res, next) => {
     const recentPayments = await prisma.$queryRawUnsafe(`
       SELECT p.id::text as id, p.payment_no, p.pay_date, p.amount::numeric(14,2) as amount, 
              p.direction, p.mode, p.reference_no, p.notes,
+             p.party_id::text as party_id,
+             p.bank_account_id::text as bank_account_id,
              COALESCE(pt.name, 'Internal') as party_name,
              COALESCE(b.name, 'Cash / Bank') as account_name
       FROM payments p
@@ -1207,6 +1209,167 @@ const getFinanceDashboard = async (req, res, next) => {
       totalLiquidCash += Number(b.current_balance || 0);
     });
 
+    // 15. Bank Statement Ledger Accounts, Transactions & GST Compliance Summary
+    let bankLedgerSummary = {
+      accountCount: 0,
+      txnCount: 0,
+      totalInward: 0,
+      totalOutward: 0,
+      netCashflow: 0,
+      currentLedgerBalance: 0,
+      needsGstReviewCount: 0,
+      reviewedCount: 0,
+      salesReceiptsTotal: 0,
+      itcTaxEnteredTotal: 0
+    };
+    let bankStatementAccounts = [];
+    let recentBankTxns = [];
+    let bankMonthlyFlow = [];
+    let partySummary = { totalParties: 0, customers: 0, suppliers: 0, ledgerEntries: 0 };
+
+    try {
+      let resolvedCompanyId = req.user?.companyId ? String(req.user.companyId) : null;
+      if (!resolvedCompanyId) {
+        const coRows = await prisma.$queryRawUnsafe(`SELECT id FROM company_details ORDER BY created_at ASC LIMIT 1;`);
+        resolvedCompanyId = coRows?.[0]?.id ? String(coRows[0].id) : 'default';
+      }
+
+      const stmtParams = [resolvedCompanyId];
+      let stmtDateCond = '';
+      let stmtIdx = 2;
+      if (from && /^\d{4}-\d{2}-\d{2}$/.test(String(from).trim())) {
+        stmtDateCond += ` AND t.txn_date >= $${stmtIdx}::date`;
+        stmtParams.push(String(from).trim());
+        stmtIdx += 1;
+      }
+      if (to && /^\d{4}-\d{2}-\d{2}$/.test(String(to).trim())) {
+        stmtDateCond += ` AND t.txn_date <= $${stmtIdx}::date`;
+        stmtParams.push(String(to).trim());
+        stmtIdx += 1;
+      }
+
+      const acctRows = await prisma.$queryRawUnsafe(`
+        SELECT
+          a.id::text as id,
+          a.account_name,
+          a.bank_name,
+          a.account_number,
+          a.ifsc_code,
+          a.account_type,
+          COALESCE(a.opening_balance, 0)::numeric(14,2) as opening_balance,
+          COUNT(t.id)::int as txn_count,
+          COALESCE(SUM(t.credit), 0)::numeric(14,2) as total_inward,
+          COALESCE(SUM(t.debit), 0)::numeric(14,2) as total_outward
+        FROM bank_statement_accounts a
+        LEFT JOIN bank_txn t
+          ON t.bank_account_id = a.id AND t.company_id = $1 AND t.is_deleted = false${stmtDateCond}
+        WHERE a.company_id = $1 AND a.is_active = true
+        GROUP BY a.id
+        ORDER BY a.is_default DESC, a.sort_order ASC, a.id ASC;
+      `, ...stmtParams);
+
+      bankStatementAccounts = acctRows.map((a) => {
+        const opening = Number(a.opening_balance || 0);
+        const inward = Number(a.total_inward || 0);
+        const outward = Number(a.total_outward || 0);
+        const currentBalance = Number((opening + inward - outward).toFixed(2));
+        return {
+          ...a,
+          opening_balance: opening,
+          total_inward: inward,
+          total_outward: outward,
+          current_balance: currentBalance
+        };
+      });
+
+      const bankAggRows = await prisma.$queryRawUnsafe(`
+        SELECT
+          COUNT(*)::int as txn_count,
+          COALESCE(SUM(t.credit), 0)::numeric(14,2) as total_inward,
+          COALESCE(SUM(t.debit), 0)::numeric(14,2) as total_outward,
+          COUNT(CASE WHEN COALESCE(g.is_reviewed, false) = false OR COALESCE(g.treatment, 'Unreviewed') = 'Unreviewed' OR COALESCE(g.needs_recheck, false) = true THEN 1 END)::int as needs_review_count,
+          COUNT(CASE WHEN COALESCE(g.is_reviewed, false) = true AND COALESCE(g.treatment, 'Unreviewed') <> 'Unreviewed' THEN 1 END)::int as reviewed_count,
+          COALESCE(SUM(CASE WHEN COALESCE(g.is_reviewed, false) = true AND g.treatment = 'Sales receipt' THEN t.credit ELSE 0 END), 0)::numeric(14,2) as sales_receipts_total,
+          COALESCE(SUM(CASE WHEN g.treatment = 'Purchase: ITC to verify' THEN COALESCE(g.total_tax, 0) ELSE 0 END), 0)::numeric(14,2) as itc_tax_total
+        FROM bank_txn t
+        LEFT JOIN bank_txn_gst g ON g.txn_id = t.id
+        WHERE t.company_id = $1 AND t.is_deleted = false${stmtDateCond};
+      `, ...stmtParams);
+
+      const agg = bankAggRows?.[0] || {};
+      const totalInward = Number(agg.total_inward || 0);
+      const totalOutward = Number(agg.total_outward || 0);
+      bankLedgerSummary = {
+        accountCount: bankStatementAccounts.length,
+        txnCount: Number(agg.txn_count || 0),
+        totalInward,
+        totalOutward,
+        netCashflow: Number((totalInward - totalOutward).toFixed(2)),
+        currentLedgerBalance: Number(bankStatementAccounts.reduce((s, a) => s + a.current_balance, 0).toFixed(2)),
+        needsGstReviewCount: Number(agg.needs_review_count || 0),
+        reviewedCount: Number(agg.reviewed_count || 0),
+        salesReceiptsTotal: Number(agg.sales_receipts_total || 0),
+        itcTaxEnteredTotal: Number(agg.itc_tax_total || 0)
+      };
+
+      recentBankTxns = await prisma.$queryRawUnsafe(`
+        SELECT
+          t.id::text as id,
+          t.bank_account_id::text as bank_account_id,
+          t.txn_date::text as txn_date,
+          a.account_name,
+          t.description,
+          t.remarks,
+          t.party_name,
+          t.mode,
+          t.utr,
+          t.debit::numeric(14,2) as debit,
+          t.credit::numeric(14,2) as credit,
+          t.balance::numeric(14,2) as balance,
+          COALESCE(g.treatment, 'Unreviewed') as gst_treatment,
+          COALESCE(g.is_reviewed, false) as is_reviewed
+        FROM bank_txn t
+        JOIN bank_statement_accounts a ON a.id = t.bank_account_id
+        LEFT JOIN bank_txn_gst g ON g.txn_id = t.id
+        WHERE t.company_id = $1 AND t.is_deleted = false${stmtDateCond}
+        ORDER BY t.txn_date DESC, t.sort_order DESC, t.created_at DESC
+        LIMIT 8;
+      `, ...stmtParams);
+
+      bankMonthlyFlow = await prisma.$queryRawUnsafe(`
+        SELECT
+          TO_CHAR(t.txn_date, 'YYYY-MM') as month,
+          ROUND(COALESCE(SUM(t.credit), 0), 2)::float8 as cash_inflow,
+          ROUND(COALESCE(SUM(t.debit), 0), 2)::float8 as cash_outflow,
+          COUNT(*)::int as txns
+        FROM bank_txn t
+        WHERE t.company_id = $1 AND t.is_deleted = false${stmtDateCond}
+        GROUP BY TO_CHAR(t.txn_date, 'YYYY-MM')
+        ORDER BY month ASC;
+      `, ...stmtParams);
+    } catch (bankErr) {
+      console.warn('[getFinanceDashboard] bank statement metrics skipped:', bankErr.message);
+    }
+
+    try {
+      const pStats = await prisma.$queryRawUnsafe(`
+        SELECT
+          COUNT(*)::int as total_parties,
+          COUNT(CASE WHEN type IN ('CUSTOMER','BOTH') THEN 1 END)::int as customers,
+          COUNT(CASE WHEN type IN ('SUPPLIER','BOTH') THEN 1 END)::int as suppliers
+        FROM parties;
+      `);
+      const lStats = await prisma.$queryRawUnsafe(`SELECT COUNT(*)::int as ledger_entries FROM v_party_ledger;`);
+      partySummary = {
+        totalParties: Number(pStats?.[0]?.total_parties || 0),
+        customers: Number(pStats?.[0]?.customers || 0),
+        suppliers: Number(pStats?.[0]?.suppliers || 0),
+        ledgerEntries: Number(lStats?.[0]?.ledger_entries || 0)
+      };
+    } catch (partyErr) {
+      console.warn('[getFinanceDashboard] party summary skipped:', partyErr.message);
+    }
+
     return res.json({
       success: true,
       data: {
@@ -1233,7 +1396,18 @@ const getFinanceDashboard = async (req, res, next) => {
         expenseShares,
         topSuppliers,
         topCustomers,
-        attentionItems
+        attentionItems,
+        bankLedgerSummary,
+        bankStatementAccounts,
+        recentBankTxns: recentBankTxns.map((r) => ({
+          ...r,
+          txn_date: String(r.txn_date || '').slice(0, 10),
+          debit: Number(r.debit || 0),
+          credit: Number(r.credit || 0),
+          balance: r.balance !== null && r.balance !== undefined ? Number(r.balance) : null
+        })),
+        bankMonthlyFlow,
+        partySummary
       }
     });
   } catch (err) {
@@ -1242,13 +1416,14 @@ const getFinanceDashboard = async (req, res, next) => {
 };
 
 /**
- * Get unified documents list with multi-filtering and pagination
+ * Get unified documents list with multi-filtering and sorting (parameterized SQL)
  */
 const getFinanceDocuments = async (req, res, next) => {
   try {
     const {
       type = 'ALL',
       status = 'ALL',
+      fulfilment = 'ALL',
       direction,
       party_id,
       from,
@@ -1260,42 +1435,85 @@ const getFinanceDocuments = async (req, res, next) => {
       sortDir = 'DESC'
     } = req.query;
 
-    const offset = (parseInt(page, 10) - 1) * parseInt(limit, 10);
-    const conditions = ['1=1'];
+    const pageNum = Math.max(1, parseInt(page, 10) || 1);
+    const limitNum = Math.min(200, Math.max(1, parseInt(limit, 10) || 25));
+    const offset = (pageNum - 1) * limitNum;
 
-    if (type !== 'ALL') {
-      conditions.push(`doc_type = '${type.toUpperCase()}'`);
+    const conditions = ['1=1'];
+    const params = [];
+    let pIdx = 1;
+
+    // Non-type filters (shared with per-tab counts)
+    if (direction && ['PAYABLE', 'RECEIVABLE'].includes(String(direction).toUpperCase())) {
+      conditions.push(`direction = $${pIdx}`);
+      params.push(String(direction).toUpperCase());
+      pIdx += 1;
     }
-    if (direction && ['PAYABLE', 'RECEIVABLE'].includes(direction.toUpperCase())) {
-      conditions.push(`direction = '${direction.toUpperCase()}'`);
-    }
-    if (status && status !== 'ALL') {
-      if (status.toUpperCase() === 'OVERDUE') {
+    if (status && String(status).toUpperCase() !== 'ALL') {
+      const st = String(status).toUpperCase();
+      if (st === 'OVERDUE') {
         conditions.push(`is_overdue = true`);
       } else {
-        conditions.push(`payment_status = '${status.toUpperCase()}'`);
+        conditions.push(`payment_status = $${pIdx}`);
+        params.push(st);
+        pIdx += 1;
       }
     }
-    if (party_id) {
-      conditions.push(`party_id = '${party_id}'`);
+    if (fulfilment && String(fulfilment).toUpperCase() !== 'ALL') {
+      conditions.push(`UPPER(COALESCE(fulfilment_status, '')) = $${pIdx}`);
+      params.push(String(fulfilment).toUpperCase());
+      pIdx += 1;
     }
-    if (from) {
-      conditions.push(`doc_date >= '${from}'::date`);
+    if (party_id && String(party_id).trim()) {
+      const pv = String(party_id).trim();
+      conditions.push(`(party_id = $${pIdx} OR LOWER(TRIM(party_name)) = LOWER(TRIM($${pIdx})))`);
+      params.push(pv);
+      pIdx += 1;
     }
-    if (to) {
-      conditions.push(`doc_date <= '${to}'::date`);
+    if (from && /^\d{4}-\d{2}-\d{2}$/.test(String(from).trim())) {
+      conditions.push(`doc_date >= $${pIdx}::date`);
+      params.push(String(from).trim());
+      pIdx += 1;
     }
-    if (search && search.trim()) {
-      const q = search.trim().replace(/'/g, "''");
-      conditions.push(`(doc_no ILIKE '%${q}%' OR party_name ILIKE '%${q}%')`);
+    if (to && /^\d{4}-\d{2}-\d{2}$/.test(String(to).trim())) {
+      conditions.push(`doc_date <= $${pIdx}::date`);
+      params.push(String(to).trim());
+      pIdx += 1;
+    }
+    if (search && String(search).trim()) {
+      const q = `%${String(search).trim()}%`;
+      conditions.push(`(doc_no ILIKE $${pIdx} OR party_name ILIKE $${pIdx} OR doc_type ILIKE $${pIdx})`);
+      params.push(q);
+      pIdx += 1;
     }
 
-    const whereClause = conditions.join(' AND ');
+    const baseWhereClause = conditions.join(' AND ');
+    const fullConditions = [...conditions];
+    const fullParams = [...params];
+    if (type && String(type).toUpperCase() !== 'ALL') {
+      fullConditions.push(`doc_type = $${pIdx}`);
+      fullParams.push(String(type).toUpperCase());
+    }
+    const whereClause = fullConditions.join(' AND ');
+
+    // Per-tab document counts under current non-type filters
+    const tabCountRows = await prisma.$queryRawUnsafe(`
+      SELECT doc_type, COUNT(*)::int as cnt
+      FROM v_finance_documents
+      WHERE ${baseWhereClause}
+      GROUP BY doc_type;
+    `, ...params);
+    const typeCounts = { ALL: 0 };
+    tabCountRows.forEach((r) => {
+      typeCounts[r.doc_type] = Number(r.cnt || 0);
+      typeCounts.ALL += Number(r.cnt || 0);
+    });
 
     // Total Count & Summary
     const summaryRows = await prisma.$queryRawUnsafe(`
       SELECT 
         COUNT(*)::int as total,
+        COUNT(CASE WHEN is_overdue THEN 1 END)::int as overdue_count,
         COALESCE(SUM(subtotal), 0)::numeric(14,2) as total_subtotal,
         COALESCE(SUM(tax_cgst + tax_sgst + tax_igst), 0)::numeric(14,2) as total_tax,
         COALESCE(SUM(grand_total), 0)::numeric(14,2) as total_grand,
@@ -1304,27 +1522,43 @@ const getFinanceDocuments = async (req, res, next) => {
         COALESCE(SUM(balance), 0)::numeric(14,2) as total_balance
       FROM v_finance_documents
       WHERE ${whereClause};
-    `);
+    `, ...fullParams);
 
     const total = summaryRows[0]?.total || 0;
 
-    // Allowed sort columns
-    const allowedSortCols = ['doc_date', 'due_date', 'grand_total', 'paid_amount', 'balance', 'doc_no', 'party_name'];
-    const resolvedSort = allowedSortCols.includes(sortBy) ? sortBy : 'doc_date';
-    const resolvedDir = sortDir.toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
+    // Sort SQL mapping across all columns
+    const SORT_SQL_MAP = {
+      doc_date: 'doc_date',
+      due_date: 'due_date',
+      doc_no: 'doc_no',
+      party_name: 'party_name',
+      subtotal: 'subtotal',
+      gst: '(tax_cgst + tax_sgst + tax_igst)',
+      grand_total: 'grand_total',
+      paid_amount: 'paid_amount',
+      balance: 'balance',
+      payment_status: 'payment_status',
+      fulfilment_status: 'fulfilment_status',
+      overdue_days: 'overdue_days'
+    };
+    const resolvedSortSql = SORT_SQL_MAP[sortBy] || 'doc_date';
+    const resolvedDir = String(sortDir).toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
 
     const rows = await prisma.$queryRawUnsafe(`
       SELECT *
       FROM v_finance_documents
       WHERE ${whereClause}
-      ORDER BY ${resolvedSort} ${resolvedDir}, doc_id DESC
-      LIMIT ${parseInt(limit, 10)} OFFSET ${offset};
-    `);
+      ORDER BY ${resolvedSortSql} ${resolvedDir} NULLS LAST, doc_id DESC
+      LIMIT ${limitNum} OFFSET ${offset};
+    `, ...fullParams);
 
     return res.json({
       success: true,
       data: rows,
+      typeCounts,
       summary: {
+        totalCount: total,
+        overdueCount: Number(summaryRows[0]?.overdue_count || 0),
         totalBilled: Number(summaryRows[0]?.total_grand || 0),
         totalSubtotal: Number(summaryRows[0]?.total_subtotal || 0),
         totalTax: Number(summaryRows[0]?.total_tax || 0),
@@ -1334,9 +1568,9 @@ const getFinanceDocuments = async (req, res, next) => {
       },
       meta: {
         total,
-        page: parseInt(page, 10),
-        limit: parseInt(limit, 10),
-        totalPages: Math.ceil(total / parseInt(limit, 10))
+        page: pageNum,
+        limit: limitNum,
+        totalPages: Math.max(1, Math.ceil(total / limitNum))
       }
     });
   } catch (err) {
@@ -1502,10 +1736,23 @@ const getPartyLedger = async (req, res, next) => {
     }
 
     const txns = await prisma.$queryRawUnsafe(`
-      SELECT txn_date, ref_no, txn_type, description, debit, credit
-      FROM v_party_ledger
-      WHERE ${conditions.join(' AND ')}
-      ORDER BY txn_date ASC, ref_no ASC;
+      SELECT
+        l.txn_date,
+        l.ref_no,
+        l.txn_type,
+        l.description,
+        l.debit,
+        l.credit,
+        d.doc_id
+      FROM v_party_ledger l
+      LEFT JOIN LATERAL (
+        SELECT doc_id
+        FROM v_finance_documents vf
+        WHERE vf.doc_no = l.ref_no AND vf.doc_type = l.txn_type
+        LIMIT 1
+      ) d ON l.txn_type <> 'PAYMENT'
+      WHERE ${conditions.map((c) => `l.${c}`).join(' AND ')}
+      ORDER BY l.txn_date ASC, l.ref_no ASC;
     `, ...params);
 
     const periodOpening = Number((baseOpening + priorDelta).toFixed(2));

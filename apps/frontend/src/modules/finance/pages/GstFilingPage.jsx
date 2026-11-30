@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ReceiptIndianRupee, Landmark, Settings2, Loader2, ShieldCheck
 } from 'lucide-react';
@@ -8,6 +8,11 @@ import BankStatementGstTab from '../components/bank-statement/BankStatementGstTa
 
 export default function GstFilingPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const initialAccountId = searchParams.get('accountId') || 'ALL';
+  const initialFinYear = searchParams.get('finYear') || 'ALL';
+  const initialMonth = searchParams.get('month') || 'ALL';
+  const initialPendingOnly = searchParams.get('pendingOnly') === 'true';
   const [accounts, setAccounts] = useState([]);
   const [permissions, setPermissions] = useState({
     view: true,
@@ -98,6 +103,10 @@ export default function GstFilingPage() {
               accounts={accounts}
               permissions={permissions}
               refreshTrigger={refreshTrigger}
+              initialAccountId={initialAccountId}
+              initialFinYear={initialFinYear}
+              initialMonth={initialMonth}
+              initialPendingOnly={initialPendingOnly}
               onDataMutated={() => {
                 setRefreshTrigger((n) => n + 1);
                 loadInit();

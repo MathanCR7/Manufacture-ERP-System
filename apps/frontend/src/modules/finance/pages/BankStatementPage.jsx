@@ -12,6 +12,7 @@ export default function BankStatementPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const initialQueryAccount = searchParams.get('accountId') || '';
+  const initialQuerySearch = searchParams.get('search') || '';
 
   const [accounts, setAccounts] = useState([]);
   const [selectedAccountId, setSelectedAccountId] = useState(initialQueryAccount);
@@ -304,6 +305,7 @@ export default function BankStatementPage() {
                 onGoToGst={() => navigate('/finance/gst')}
                 externalAccountId={filterAccountId}
                 onExternalAccountChange={setFilterAccountId}
+                initialSearch={initialQuerySearch}
               />
             </section>
           </main>

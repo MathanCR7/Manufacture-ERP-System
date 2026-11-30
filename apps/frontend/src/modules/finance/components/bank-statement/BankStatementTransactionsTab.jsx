@@ -29,7 +29,8 @@ export default function BankStatementTransactionsTab({
   onGoToUpload,
   onGoToGst,
   externalAccountId,
-  onExternalAccountChange
+  onExternalAccountChange,
+  initialSearch = ''
 }) {
   const [preset, setPreset] = useState('all');
   const [customFrom, setCustomFrom] = useState('');
@@ -39,8 +40,8 @@ export default function BankStatementTransactionsTab({
   const setAccountId = onExternalAccountChange || setInternalAccountId;
   const [dcFilter, setDcFilter] = useState('ALL');
   const [txnType, setTxnType] = useState('ALL');
-  const [searchInput, setSearchInput] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [searchInput, setSearchInput] = useState(initialSearch);
+  const [debouncedSearch, setDebouncedSearch] = useState(initialSearch);
 
   const [sortBy, setSortBy] = useState('txn_date');
   const [sortDir, setSortDir] = useState('DESC');

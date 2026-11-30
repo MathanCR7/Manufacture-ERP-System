@@ -107,6 +107,11 @@ export default function FinanceDashboardPage() {
   const topSuppliers = data?.topSuppliers || [];
   const topCustomers = data?.topCustomers || [];
   const attentionItems = data?.attentionItems || [];
+  const bankLedgerSummary = data?.bankLedgerSummary || {};
+  const bankStatementAccounts = data?.bankStatementAccounts || [];
+  const recentBankTxns = data?.recentBankTxns || [];
+  const bankMonthlyFlow = data?.bankMonthlyFlow || [];
+  const partySummary = data?.partySummary || {};
 
   // Payables vs Receivables Split
   const payableSplit = useMemo(() => {
@@ -152,18 +157,32 @@ export default function FinanceDashboardPage() {
     };
   }, [kpi, payableSplit, receivableSplit]);
 
-  // Navigation handlers for Action Center items
-  const handleItemAction = (item) => {
+  // Navigation handlers for Action Center & Upcoming Dues items (redirect to exact respective page & ID)
+  const handleItemAction = (item, openPayment = true) => {
+    if (!item) return;
+    const docId = item.doc_id;
+    const docNo = item.doc_no || '';
+    const state = {
+      openPayment,
+      fromFinance: true,
+      docId,
+      docNo,
+      balance: item.balance,
+      grandTotal: item.grand_total,
+      partyName: item.party_name
+    };
     if (item.doc_type === 'PURCHASE_ORDER') {
-      navigate(`/purchases/orders/${item.doc_id}?action=payment`, { state: { openPayment: true } });
+      navigate(`/purchase-orders/${docId}${openPayment ? '?action=payment' : ''}`, { state });
     } else if (item.doc_type === 'ASSET_PO') {
-      navigate(`/maintenance/assets/purchase-orders/${item.doc_id}`);
+      navigate(`/asset-management/orders?id=${docId}${openPayment ? '&action=payment' : ''}`, { state });
     } else if (item.doc_type === 'SALES_ORDER') {
-      navigate(`/sales/orders/${item.doc_id}`);
+      navigate(`/sales/orders?id=${docId}&search=${encodeURIComponent(docNo)}${openPayment ? '&action=payment' : ''}`, { state });
+    } else if (item.doc_type === 'SALES_INVOICE') {
+      navigate(`/sales/billing?invoiceId=${docId}${openPayment ? '&action=payment' : ''}`, { state });
     } else if (item.doc_type === 'EXPENSE') {
-      navigate(`/finance/expenses?highlight=${item.doc_id}`);
+      navigate(`/finance/expenses?id=${docId}&search=${encodeURIComponent(docNo)}${openPayment ? '&action=payment' : ''}`, { state });
     } else {
-      navigate('/finance/documents');
+      navigate(`/finance/documents?search=${encodeURIComponent(docNo)}`);
     }
   };
 
@@ -176,7 +195,10 @@ export default function FinanceDashboardPage() {
       { Metric: 'Overdue Risk Exposure', Value: formatINR(kpi.overdueAmount), Details: `${kpi.overdueCount} Overdue Documents` },
       { Metric: 'Liquid Cash & Bank Balances', Value: formatINR(kpi.totalLiquidCash), Details: 'Current bank & cash balances' },
       { Metric: 'Net Working Capital', Value: formatINR(ratios.netWorkingCapital), Details: 'Cash + Receivables - Payables' },
-      { Metric: 'GST Carry-Forward ITC', Value: formatINR(kpi.carryForwardItc || kpi.itcBalance), Details: 'Input Tax Credit Available' }
+      { Metric: 'GST Carry-Forward ITC', Value: formatINR(kpi.carryForwardItc || kpi.itcBalance), Details: 'Input Tax Credit Available' },
+      { Metric: 'Bank Statement Inward (Cr)', Value: formatINR(bankLedgerSummary.totalInward || 0), Details: `${bankLedgerSummary.txnCount || 0} uploaded txns across ${bankLedgerSummary.accountCount || 0} account(s)` },
+      { Metric: 'Bank Statement Outward (Dr)', Value: formatINR(bankLedgerSummary.totalOutward || 0), Details: `Net Bank Cashflow: ${formatINR(bankLedgerSummary.netCashflow || 0)}` },
+      { Metric: 'GST Entries Needing Review', Value: String(bankLedgerSummary.needsGstReviewCount || 0), Details: `${bankLedgerSummary.reviewedCount || 0} reviewed in GST Working Paper` }
     ];
 
     const columns = [
@@ -196,7 +218,9 @@ export default function FinanceDashboardPage() {
       { Metric: 'Total Outstanding', Value: formatINR(kpi.totalOutstanding), Details: 'Pending payables & receivables' },
       { Metric: 'Overdue Exposure', Value: formatINR(kpi.overdueAmount), Details: `${kpi.overdueCount} bills past credit terms` },
       { Metric: 'Liquid Cash & Reserves', Value: formatINR(kpi.totalLiquidCash), Details: 'Bank accounts & factory cash' },
-      { Metric: 'Net Working Capital', Value: formatINR(ratios.netWorkingCapital), Details: 'Liquid Net Assets' }
+      { Metric: 'Net Working Capital', Value: formatINR(ratios.netWorkingCapital), Details: 'Liquid Net Assets' },
+      { Metric: 'Bank Statement Inward / Outward', Value: `${formatINR(bankLedgerSummary.totalInward || 0)} / ${formatINR(bankLedgerSummary.totalOutward || 0)}`, Details: `${bankLedgerSummary.txnCount || 0} uploaded bank statement transactions` },
+      { Metric: 'Bank Statement Reserves', Value: formatINR(bankLedgerSummary.currentLedgerBalance || 0), Details: `${bankLedgerSummary.needsGstReviewCount || 0} entries awaiting GST review` }
     ];
 
     const columns = [
@@ -389,6 +413,85 @@ export default function FinanceDashboardPage() {
             )}
           </div>
         </div>
+      </div>
+
+      {/* 2B. FINANCE WORKSPACE QUICK COMMAND MODULES */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 print:hidden">
+        {[
+          {
+            label: 'Financial Documents',
+            sub: 'POs, Sales & Asset Bills',
+            badge: `${docTypeSummary.reduce((s, d) => s + Number(d.count || 0), 0)} Docs`,
+            route: '/finance/documents',
+            icon: FileText,
+            tone: 'text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 border-blue-200 dark:border-blue-800'
+          },
+          {
+            label: 'Party Ledger & Aging',
+            sub: `${partySummary.customers || 0} Cust • ${partySummary.suppliers || 0} Supp`,
+            badge: `${partySummary.totalParties || 0} Parties`,
+            route: '/finance/ledger',
+            icon: User,
+            tone: 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800'
+          },
+          {
+            label: 'Bank Statement',
+            sub: `${bankLedgerSummary.accountCount || 0} Account(s) Linked`,
+            badge: `${bankLedgerSummary.txnCount || 0} Txns`,
+            route: '/finance/bank-statement',
+            icon: Landmark,
+            tone: 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800'
+          },
+          {
+            label: 'GST & Filing Paper',
+            sub: 'GSTR-2B & ITC Register',
+            badge: `${bankLedgerSummary.needsGstReviewCount || 0} Review`,
+            route: '/finance/gst',
+            icon: ShieldCheck,
+            tone: 'text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border-amber-200 dark:border-amber-800'
+          },
+          {
+            label: 'Bank Master',
+            sub: 'Manage Bank & Cash Accts',
+            badge: `${bankLedgerSummary.accountCount || 0} Active`,
+            route: '/finance/bank-master',
+            icon: Building2,
+            tone: 'text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700'
+          },
+          {
+            label: 'Operating Expenses',
+            sub: `${expenseShares.length} Cost Categories`,
+            badge: 'OPEX Ledger',
+            route: '/finance/expenses',
+            icon: Wallet,
+            tone: 'text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/60 border-purple-200 dark:border-purple-800'
+          }
+        ].map((mod) => {
+          const ModIcon = mod.icon;
+          return (
+            <button
+              key={mod.route}
+              type="button"
+              onClick={() => navigate(mod.route)}
+              className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-400 dark:hover:border-indigo-500 shadow-2xs text-left transition-all flex items-center justify-between gap-2 cursor-pointer group"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span className={`p-1.5 rounded-lg border shrink-0 ${mod.tone}`}>
+                  <ModIcon className="w-3.5 h-3.5" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-[11.5px] font-extrabold text-slate-900 dark:text-white truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
+                    {mod.label}
+                  </div>
+                  <div className="text-[10px] text-slate-400 truncate">{mod.sub}</div>
+                </div>
+              </div>
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 shrink-0">
+                {mod.badge}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* 3. EXECUTIVE 8-KPI COMMAND RIBBON */}
@@ -619,7 +722,11 @@ export default function FinanceDashboardPage() {
                 Monthly Cash Settlement & Commitments Trajectory
               </h3>
               <p className="text-[11px] text-slate-400">
-                {chartView === 'CASH_FLOW' ? 'Cash Inflow vs Cash Outflow timeline' : 'Billed Commitments vs Settled & Outstanding'}
+                {chartView === 'CASH_FLOW'
+                  ? 'Cash Inflow vs Cash Outflow timeline'
+                  : chartView === 'BANK_STATEMENT'
+                    ? 'Uploaded Bank Statement Monthly Inward vs Outward Flow'
+                    : 'Billed Commitments vs Settled & Outstanding'}
               </p>
             </div>
 
@@ -645,13 +752,23 @@ export default function FinanceDashboardPage() {
               >
                 Billed vs Settled
               </button>
+              <button
+                onClick={() => setChartView('BANK_STATEMENT')}
+                className={`px-2.5 py-1 rounded-md font-bold transition-all ${
+                  chartView === 'BANK_STATEMENT'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                Bank Stmt Flow
+              </button>
             </div>
           </div>
 
           <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              {chartView === 'CASH_FLOW' ? (
-                <AreaChart data={cashFlowTrend} margin={{ top: 10, right: 10, left: 10, bottom: 20 }}>
+              {chartView === 'CASH_FLOW' || chartView === 'BANK_STATEMENT' ? (
+                <AreaChart data={chartView === 'BANK_STATEMENT' ? bankMonthlyFlow : cashFlowTrend} margin={{ top: 10, right: 10, left: 10, bottom: 20 }}>
                   <defs>
                     <linearGradient id="inflowGrad" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="#10b981" stopOpacity={0.4}/>
@@ -724,10 +841,13 @@ export default function FinanceDashboardPage() {
                   '90+': 'bg-red-700'
                 }[b.age_bucket] || 'bg-slate-500';
 
+                const bucketRisk =
+                  b.age_bucket === '90+' ? 'CRITICAL_90' : (b.age_bucket === '31-60' || b.age_bucket === '61-90') ? 'OVERDUE_30' : 'ALL';
+
                 return (
                   <div 
                     key={b.age_bucket} 
-                    onClick={() => navigate('/finance/aging')}
+                    onClick={() => navigate(`/finance/aging?view=AGING&risk=${bucketRisk}`)}
                     className="cursor-pointer group"
                   >
                     <div className="flex justify-between items-center text-xs mb-1">
@@ -807,7 +927,8 @@ export default function FinanceDashboardPage() {
               return (
                 <div 
                   key={acc.id}
-                  className="p-3 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 space-y-2"
+                  onClick={() => navigate(`/finance/bank-statement?search=${encodeURIComponent(acc.name || '')}`)}
+                  className="p-3 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 hover:border-emerald-400 dark:hover:border-emerald-500 transition-colors cursor-pointer space-y-2"
                 >
                   <div className="flex items-center justify-between">
                     <span className="p-1 rounded bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 shadow-2xs">
@@ -955,10 +1076,14 @@ export default function FinanceDashboardPage() {
                 const totalPayables = Math.max(1, Number(payableSplit.total_outstanding || 1));
                 const sharePct = (Number(s.outstanding) / totalPayables) * 100;
 
+                const ledgerTarget = s.party_id
+                  ? `/finance/ledger?partyId=${encodeURIComponent(s.party_id)}&partyName=${encodeURIComponent(s.party_name)}`
+                  : `/finance/ledger?partyName=${encodeURIComponent(s.party_name)}`;
+
                 return (
                   <div
                     key={idx}
-                    onClick={() => navigate(`/finance/documents?party_id=${encodeURIComponent(s.party_name)}`)}
+                    onClick={() => navigate(ledgerTarget)}
                     className="p-2.5 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-between cursor-pointer text-xs"
                   >
                     <div className="flex items-center gap-2 min-w-0">
@@ -979,9 +1104,16 @@ export default function FinanceDashboardPage() {
                       <div className="font-black font-mono text-rose-600 dark:text-rose-400">
                         {formatINR(s.outstanding)}
                       </div>
-                      <span className="text-[10px] text-slate-400 flex items-center justify-end gap-0.5 hover:text-primary">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          navigate(`/finance/documents?party_id=${encodeURIComponent(s.party_name)}`);
+                        }}
+                        className="text-[10px] text-slate-400 flex items-center justify-end gap-0.5 hover:text-primary cursor-pointer ml-auto"
+                      >
                         View Docs <ArrowUpRight className="w-2.5 h-2.5" />
-                      </span>
+                      </button>
                     </div>
                   </div>
                 );
@@ -1018,10 +1150,14 @@ export default function FinanceDashboardPage() {
                 const totalReceivables = Math.max(1, Number(receivableSplit.total_outstanding || 1));
                 const sharePct = (Number(c.receivable) / totalReceivables) * 100;
 
+                const ledgerTarget = c.party_id
+                  ? `/finance/ledger?partyId=${encodeURIComponent(c.party_id)}&partyName=${encodeURIComponent(c.party_name)}`
+                  : `/finance/ledger?partyName=${encodeURIComponent(c.party_name)}`;
+
                 return (
                   <div
                     key={idx}
-                    onClick={() => navigate(`/finance/documents?party_id=${encodeURIComponent(c.party_name)}`)}
+                    onClick={() => navigate(ledgerTarget)}
                     className="p-2.5 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-between cursor-pointer text-xs"
                   >
                     <div className="flex items-center gap-2 min-w-0">
@@ -1042,9 +1178,16 @@ export default function FinanceDashboardPage() {
                       <div className="font-black font-mono text-emerald-600 dark:text-emerald-400">
                         {formatINR(c.receivable)}
                       </div>
-                      <span className="text-[10px] text-slate-400 flex items-center justify-end gap-0.5 hover:text-primary">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          navigate(`/finance/documents?party_id=${encodeURIComponent(c.party_name)}`);
+                        }}
+                        className="text-[10px] text-slate-400 flex items-center justify-end gap-0.5 hover:text-primary cursor-pointer ml-auto"
+                      >
                         View Docs <ArrowUpRight className="w-2.5 h-2.5" />
-                      </span>
+                      </button>
                     </div>
                   </div>
                 );
@@ -1113,16 +1256,16 @@ export default function FinanceDashboardPage() {
 
                     <div className="flex items-center gap-1.5">
                       <button
-                        onClick={() => handleItemAction(item)}
+                        onClick={() => handleItemAction(item, true)}
                         className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] transition-all flex items-center gap-1 cursor-pointer"
                         title="Settle Payment in Original Order"
                       >
                         <CreditCard className="w-3 h-3" /> Pay Now
                       </button>
                       <button
-                        onClick={() => navigate('/finance/documents')}
+                        onClick={() => handleItemAction(item, false)}
                         className="p-1 rounded border border-slate-200 dark:border-slate-700 hover:bg-white text-slate-500 hover:text-slate-900 cursor-pointer"
-                        title="View Document Details"
+                        title="Open Respective Document Page"
                       >
                         <Eye className="w-3.5 h-3.5" />
                       </button>
@@ -1161,7 +1304,15 @@ export default function FinanceDashboardPage() {
               recentPayments.map((pay) => (
                 <div
                   key={pay.id}
-                  className="p-2.5 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 flex items-center justify-between text-xs"
+                  onClick={() => {
+                    if (pay.party_id) {
+                      navigate(`/finance/ledger?partyId=${encodeURIComponent(pay.party_id)}&search=${encodeURIComponent(pay.payment_no || '')}`);
+                    } else {
+                      navigate(`/finance/documents?search=${encodeURIComponent(pay.payment_no || '')}`);
+                    }
+                  }}
+                  title="Open Party Ledger / Payment Reference"
+                  className="p-2.5 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-between text-xs cursor-pointer"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
@@ -1191,6 +1342,329 @@ export default function FinanceDashboardPage() {
                     <span className="text-[10px] text-slate-400 font-semibold">
                       {pay.direction === 'IN' ? 'Received' : 'Paid Out'}
                     </span>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* 8B. LIVE BANK STATEMENT LEDGER & GST WORKING PAPER PULSE */}
+      <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs space-y-3.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+          <div>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
+              <Landmark className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+              Uploaded Bank Statements &amp; GST Compliance Pulse
+            </h3>
+            <p className="text-[11px] text-slate-400">
+              Live balances, inward/outward totals &amp; GST working paper status across {bankLedgerSummary.accountCount || 0} statement account(s)
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => navigate('/finance/bank-statement')}
+              className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+            >
+              Bank Statement <ArrowUpRight className="w-3 h-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/finance/gst')}
+              className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+            >
+              GST &amp; Filing ({bankLedgerSummary.needsGstReviewCount || 0} Pending) <ArrowUpRight className="w-3 h-3" />
+            </button>
+          </div>
+        </div>
+
+        {/* 6 Live Statement KPI Boxes */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          <div className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
+            <div className="text-[10px] font-bold uppercase text-slate-400">Statement Txns</div>
+            <div className="text-base font-black font-mono text-slate-900 dark:text-white mt-0.5">
+              {bankLedgerSummary.txnCount || 0}
+            </div>
+          </div>
+          <div className="p-2.5 rounded-xl border border-emerald-200 dark:border-emerald-900/50 bg-emerald-50/60 dark:bg-emerald-950/20">
+            <div className="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-400">Bank Inward (Cr)</div>
+            <div className="text-base font-black font-mono text-emerald-700 dark:text-emerald-400 mt-0.5">
+              {formatINR(bankLedgerSummary.totalInward || 0)}
+            </div>
+          </div>
+          <div className="p-2.5 rounded-xl border border-rose-200 dark:border-rose-900/50 bg-rose-50/60 dark:bg-rose-950/20">
+            <div className="text-[10px] font-bold uppercase text-rose-700 dark:text-rose-400">Bank Outward (Dr)</div>
+            <div className="text-base font-black font-mono text-rose-700 dark:text-rose-400 mt-0.5">
+              {formatINR(bankLedgerSummary.totalOutward || 0)}
+            </div>
+          </div>
+          <div className="p-2.5 rounded-xl border border-amber-200 dark:border-amber-900/50 bg-amber-50/60 dark:bg-amber-950/20">
+            <div className="text-[10px] font-bold uppercase text-orange-600 dark:text-amber-300">Statement Reserves</div>
+            <div className="text-base font-black font-mono text-orange-600 dark:text-amber-300 mt-0.5">
+              {formatINR(bankLedgerSummary.currentLedgerBalance || 0)}
+            </div>
+          </div>
+          <div className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
+            <div className="text-[10px] font-bold uppercase text-indigo-600 dark:text-indigo-400">Classified Sales</div>
+            <div className="text-base font-black font-mono text-indigo-600 dark:text-indigo-400 mt-0.5">
+              {formatINR(bankLedgerSummary.salesReceiptsTotal || 0)}
+            </div>
+          </div>
+          <div
+            onClick={() => navigate('/finance/gst?pendingOnly=true')}
+            className="p-2.5 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 cursor-pointer hover:border-amber-500 transition-colors"
+          >
+            <div className="text-[10px] font-bold uppercase text-amber-700 dark:text-amber-300">GST Needs Review</div>
+            <div className="text-base font-black font-mono text-amber-700 dark:text-amber-300 mt-0.5 flex items-center justify-between">
+              <span>{bankLedgerSummary.needsGstReviewCount || 0}</span>
+              <span className="text-[10px] font-sans font-bold text-slate-500 dark:text-slate-400">
+                {bankLedgerSummary.reviewedCount || 0} done
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Uploaded Bank Accounts & Recent Statement Entries */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
+          {/* Statement Accounts List */}
+          <div className="space-y-2">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Bank Statement Accounts ({bankStatementAccounts.length})
+            </div>
+            {bankStatementAccounts.length === 0 ? (
+              <div className="p-6 text-center rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-slate-400 text-xs">
+                No uploaded bank statement accounts yet.
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                {bankStatementAccounts.map((acc) => (
+                  <div
+                    key={acc.id}
+                    onClick={() => navigate(`/finance/bank-statement?accountId=${acc.id}`)}
+                    className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 hover:border-indigo-400 cursor-pointer transition-colors space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="font-bold text-xs text-slate-900 dark:text-white truncate">
+                        {acc.account_name}
+                        {acc.bank_name ? <span className="text-slate-400 font-normal"> • {acc.bank_name}</span> : null}
+                      </div>
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 shrink-0">
+                        {acc.txn_count} txns
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5 text-[10.5px] font-mono">
+                      <div className="px-2 py-1 rounded bg-orange-50 dark:bg-orange-500/15 text-orange-700 dark:text-amber-300 font-bold truncate">
+                        Bal: {formatINR(acc.current_balance)}
+                      </div>
+                      <div className="px-2 py-1 rounded bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 font-bold truncate">
+                        In: {formatINR(acc.total_inward)}
+                      </div>
+                      <div className="px-2 py-1 rounded bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-400 font-bold truncate">
+                        Out: {formatINR(acc.total_outward)}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Recent Uploaded Bank Statement Entries Table */}
+          <div className="lg:col-span-2 space-y-2">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Latest Bank Statement Ledger Entries
+            </div>
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+              <div className="overflow-x-auto max-h-64">
+                <table className="w-full text-left border-collapse [&_th]:border-r [&_th]:border-slate-200 dark:[&_th]:border-slate-700 [&_th:last-child]:border-r-0 [&_td]:border-r [&_td]:border-slate-100 dark:[&_td]:border-slate-800 [&_td:last-child]:border-r-0">
+                  <thead className="bg-slate-100 dark:bg-slate-800/90 text-[10px] font-bold uppercase text-slate-600 dark:text-slate-300 sticky top-0">
+                    <tr>
+                      <th className="py-1.5 px-2 whitespace-nowrap">Date</th>
+                      <th className="py-1.5 px-2 whitespace-nowrap">Account</th>
+                      <th className="py-1.5 px-2">Remarks / Narration</th>
+                      <th className="py-1.5 px-2 whitespace-nowrap">GST Status</th>
+                      <th className="py-1.5 px-2 text-right whitespace-nowrap">Debit</th>
+                      <th className="py-1.5 px-2 text-right whitespace-nowrap">Credit</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-[11px]">
+                    {recentBankTxns.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="py-8 text-center text-slate-400">
+                          No uploaded bank transactions found for this filter.
+                        </td>
+                      </tr>
+                    ) : (
+                      recentBankTxns.map((tx, idx) => (
+                        <tr
+                          key={tx.id}
+                          onClick={() => navigate(`/finance/bank-statement?accountId=${encodeURIComponent(tx.bank_account_id || 'ALL')}&search=${encodeURIComponent(tx.utr || tx.remarks || tx.description || '')}`)}
+                          title="Open this transaction in Bank Statement"
+                          className={`cursor-pointer hover:bg-indigo-50/70 dark:hover:bg-slate-800/80 transition-colors ${idx % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-slate-50/70 dark:bg-slate-800/40'}`}
+                        >
+                          <td className="py-1.5 px-2 font-mono whitespace-nowrap">{formatDate(tx.txn_date)}</td>
+                          <td className="py-1.5 px-2 font-semibold whitespace-nowrap">{tx.account_name}</td>
+                          <td className="py-1.5 px-2 max-w-[240px] truncate" title={tx.description}>
+                            {tx.remarks || tx.party_name || tx.description}
+                          </td>
+                          <td className="py-1.5 px-2 whitespace-nowrap">
+                            <span className={`px-1.5 py-0.5 rounded-full text-[9.5px] font-bold ${
+                              tx.is_reviewed && tx.gst_treatment !== 'Unreviewed'
+                                ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                                : 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                            }`}>
+                              {tx.is_reviewed ? tx.gst_treatment : 'Needs Review'}
+                            </span>
+                          </td>
+                          <td className="py-1.5 px-2 text-right font-mono font-bold text-rose-600 dark:text-rose-400 whitespace-nowrap">
+                            {tx.debit > 0 ? formatINR(tx.debit) : '—'}
+                          </td>
+                          <td className="py-1.5 px-2 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                            {tx.credit > 0 ? formatINR(tx.credit) : '—'}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 8C. PAYABLES VS RECEIVABLES BOOK SPLIT & UPCOMING 30-DAY DUES */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* Payables vs Receivables Book Comparison */}
+        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs space-y-3">
+          <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
+                <Layers className="w-4 h-4 text-indigo-600" />
+                Payables vs Receivables Book Comparison
+              </h3>
+              <p className="text-[11px] text-slate-400">Supplier obligations vs customer collection progress</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/finance/ledger')}
+              className="text-xs font-bold text-primary hover:underline flex items-center gap-0.5 cursor-pointer"
+            >
+              Open Ledger <ArrowUpRight className="w-3 h-3" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {[
+              {
+                title: 'Vendor Payables (AP)',
+                direction: 'PAYABLE',
+                split: payableSplit,
+                barColor: 'bg-rose-500',
+                badgeColor: 'text-rose-600 dark:text-rose-400',
+                subLabel: 'Paid'
+              },
+              {
+                title: 'Customer Receivables (AR)',
+                direction: 'RECEIVABLE',
+                split: receivableSplit,
+                barColor: 'bg-emerald-500',
+                badgeColor: 'text-emerald-600 dark:text-emerald-400',
+                subLabel: 'Collected'
+              }
+            ].map((book) => {
+              const billed = Number(book.split.total_billed || 0);
+              const paid = Number(book.split.total_paid || 0);
+              const pct = billed > 0 ? Math.min(100, (paid / billed) * 100) : 0;
+              return (
+                <div
+                  key={book.title}
+                  onClick={() => navigate(`/finance/ledger?view=AGING&direction=${book.direction}`)}
+                  className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 hover:border-indigo-400 cursor-pointer transition-colors space-y-2"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className={`text-xs font-extrabold ${book.badgeColor}`}>{book.title}</span>
+                    <span className="text-[10px] font-bold text-slate-400">{pct.toFixed(0)}% {book.subLabel}</span>
+                  </div>
+                  <div className="space-y-1 text-[11px]">
+                    <div className="flex justify-between">
+                      <span className="text-slate-500 dark:text-slate-400">Total Billed</span>
+                      <span className="font-mono font-bold text-slate-900 dark:text-white">{formatINR(billed)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500 dark:text-slate-400">Settled</span>
+                      <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">{formatINR(paid)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500 dark:text-slate-400">Outstanding</span>
+                      <span className={`font-mono font-black ${book.badgeColor}`}>{formatINR(book.split.total_outstanding || 0)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500 dark:text-slate-400">Overdue ({book.split.overdue_count || 0})</span>
+                      <span className="font-mono font-bold text-rose-600 dark:text-rose-400">{formatINR(book.split.overdue_amount || 0)}</span>
+                    </div>
+                  </div>
+                  <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                    <div className={`h-full rounded-full ${book.barColor}`} style={{ width: `${pct}%` }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Upcoming Dues in Next 30 Days */}
+        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs space-y-3">
+          <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
+                <Calendar className="w-4 h-4 text-blue-600" />
+                Upcoming Dues (Next 30 Days)
+              </h3>
+              <p className="text-[11px] text-slate-400">Bills &amp; invoices approaching payment due date</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/finance/documents?status=UNPAID')}
+              className="text-xs font-bold text-primary hover:underline flex items-center gap-0.5 cursor-pointer"
+            >
+              All Unpaid <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+            {upcomingDues.length === 0 ? (
+              <div className="p-8 text-center text-slate-400 text-xs">
+                ✓ No bills or invoices falling due within the next 30 days.
+              </div>
+            ) : (
+              upcomingDues.map((due, idx) => (
+                <div
+                  key={`${due.doc_no}-${idx}`}
+                  onClick={() => handleItemAction(due, false)}
+                  className="p-2.5 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-between gap-2 text-xs cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-mono font-bold text-slate-900 dark:text-white">{due.doc_no}</span>
+                      <span className={`px-1.5 py-0.2 rounded text-[9.5px] font-bold ${
+                        due.direction === 'PAYABLE'
+                          ? 'bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300'
+                          : 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
+                      }`}>
+                        {due.direction}
+                      </span>
+                      <span className="text-slate-500 truncate max-w-[160px]">{due.party_name}</span>
+                    </div>
+                    <div className="text-[10px] text-slate-400 mt-0.5">
+                      Due Date: <strong className="text-slate-600 dark:text-slate-300">{formatDate(due.due_date)}</strong>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="font-mono font-black text-slate-900 dark:text-white">{formatINR(due.balance)}</div>
+                    <span className="text-[10px] text-primary font-bold">Open →</span>
                   </div>
                 </div>
               ))

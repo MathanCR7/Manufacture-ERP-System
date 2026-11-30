@@ -22,13 +22,17 @@ export default function BankStatementGstTab({
   accounts = [],
   permissions = {},
   refreshTrigger = 0,
-  onDataMutated
+  onDataMutated,
+  initialAccountId = 'ALL',
+  initialFinYear = 'ALL',
+  initialMonth = 'ALL',
+  initialPendingOnly = false
 }) {
   const { company, fetchCompany } = useCompanyStore();
-  const [finYear, setFinYear] = useState('ALL');
-  const [month, setMonth] = useState('ALL');
-  const [accountId, setAccountId] = useState('ALL');
-  const [pendingOnly, setPendingOnly] = useState(false);
+  const [finYear, setFinYear] = useState(initialFinYear || 'ALL');
+  const [month, setMonth] = useState(initialMonth || 'ALL');
+  const [accountId, setAccountId] = useState(initialAccountId || 'ALL');
+  const [pendingOnly, setPendingOnly] = useState(Boolean(initialPendingOnly));
   const [treatmentFilter, setTreatmentFilter] = useState('ALL');
   const [gstSearch, setGstSearch] = useState('');
   const [gstViewSection, setGstViewSection] = useState('REVIEW'); // 'REVIEW' | 'ITC_REGISTER'

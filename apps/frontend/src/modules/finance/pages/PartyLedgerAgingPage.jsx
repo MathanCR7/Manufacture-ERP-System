@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import {
   Users, Printer, Search, Download, FileText, ChevronDown, X, Phone, Mail,
   MapPin, Building2, Landmark, ReceiptIndianRupee, ArrowUpRight, Loader2, Check
@@ -76,32 +76,46 @@ function downloadCsv(filename, headers, rows) {
 
 export default function PartyLedgerAgingPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
   const { company, fetchCompany } = useCompanyStore();
-  const [viewMode, setViewMode] = useState('LEDGER'); // 'LEDGER' | 'AGING'
+
+  const initialView =
+    searchParams.get('view') === 'AGING' || location.pathname.includes('/aging') ? 'AGING' : 'LEDGER';
+  const initialDirection =
+    searchParams.get('direction') === 'RECEIVABLE' || searchParams.get('type') === 'CUSTOMER'
+      ? 'RECEIVABLE'
+      : 'PAYABLE';
+  const initialRisk = searchParams.get('risk') || 'ALL';
+  const initialPartyId = searchParams.get('partyId') || '';
+  const initialPartyName = searchParams.get('partyName') || '';
+  const initialRowSearch = searchParams.get('search') || '';
+
+  const [viewMode, setViewMode] = useState(initialView); // 'LEDGER' | 'AGING'
 
   // Parties & Searchable Combobox State
   const [parties, setParties] = useState([]);
   const [loadingParties, setLoadingParties] = useState(true);
-  const [selectedPartyId, setSelectedPartyId] = useState('');
+  const [selectedPartyId, setSelectedPartyId] = useState(initialPartyId);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [partySearch, setPartySearch] = useState('');
   const [partyTypeFilter, setPartyTypeFilter] = useState('ALL'); // 'ALL' | 'CUSTOMER' | 'SUPPLIER' | 'ACTIVE'
   const dropdownRef = useRef(null);
   const searchInputRef = useRef(null);
 
-  // Ledger State
+  // Ledger state
   const [ledgerData, setLedgerData] = useState(null);
   const [loadingLedger, setLoadingLedger] = useState(false);
   const [datePreset, setDatePreset] = useState('all');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [txnTypeFilter, setTxnTypeFilter] = useState('ALL');
-  const [rowSearch, setRowSearch] = useState('');
+  const [rowSearch, setRowSearch] = useState(initialRowSearch);
   const [ledgerPage, setLedgerPage] = useState(1);
   const [ledgerPageSize, setLedgerPageSize] = useState(25);
 
   // Aging State
-  const [agingDirection, setAgingDirection] = useState('PAYABLE');
+  const [agingDirection, setAgingDirection] = useState(initialDirection);
   const [agingRows, setAgingRows] = useState([]);
   const [agingSummary, setAgingSummary] = useState({
     totalOutstanding: 0,
@@ -113,7 +127,7 @@ export default function PartyLedgerAgingPage() {
   });
   const [loadingAging, setLoadingAging] = useState(false);
   const [agingSearch, setAgingSearch] = useState('');
-  const [agingRiskFilter, setAgingRiskFilter] = useState('ALL'); // 'ALL' | 'OVERDUE_30' | 'CRITICAL_90'
+  const [agingRiskFilter, setAgingRiskFilter] = useState(initialRisk); // 'ALL' | 'OVERDUE_30' | 'CRITICAL_90'
   const [agingPage, setAgingPage] = useState(1);
   const [agingPageSize, setAgingPageSize] = useState(25);
 
@@ -125,7 +139,16 @@ export default function PartyLedgerAgingPage() {
         const list = res.data.data || [];
         setParties(list);
         if (list.length > 0) {
-          setSelectedPartyId((prev) => prev || list[0].id);
+          setSelectedPartyId((prev) => {
+            if (prev && list.some((p) => p.id === prev)) return prev;
+            if (initialPartyName) {
+              const matched = list.find(
+                (p) => String(p.name || '').trim().toLowerCase() === initialPartyName.trim().toLowerCase()
+              );
+              if (matched) return matched.id;
+            }
+            return list[0].id;
+          });
         }
       }
     } catch (err) {
@@ -133,7 +156,7 @@ export default function PartyLedgerAgingPage() {
     } finally {
       setLoadingParties(false);
     }
-  }, []);
+  }, [initialPartyName]);
 
   const loadLedger = useCallback(async () => {
     if (viewMode !== 'LEDGER' || !selectedPartyId) return;
@@ -299,6 +322,38 @@ export default function PartyLedgerAgingPage() {
       setDateFrom(from);
       setDateTo(to);
       setLedgerPage(1);
+    }
+  };
+
+  const handleLedgerRowRedirect = (row) => {
+    if (!row) return;
+    const docId = row.doc_id;
+    const docNo = row.ref_no || '';
+    const state = { fromFinance: true, docId, docNo };
+    if (docId) {
+      if (row.txn_type === 'PURCHASE_ORDER') {
+        navigate(`/purchase-orders/${docId}`, { state });
+        return;
+      }
+      if (row.txn_type === 'ASSET_PO') {
+        navigate(`/asset-management/orders?id=${docId}`, { state });
+        return;
+      }
+      if (row.txn_type === 'SALES_ORDER') {
+        navigate(`/sales/orders?id=${docId}&search=${encodeURIComponent(docNo)}`, { state });
+        return;
+      }
+      if (row.txn_type === 'SALES_INVOICE') {
+        navigate(`/sales/billing?invoiceId=${docId}`, { state });
+        return;
+      }
+      if (row.txn_type === 'EXPENSE') {
+        navigate(`/finance/expenses?id=${docId}&search=${encodeURIComponent(docNo)}`, { state });
+        return;
+      }
+    }
+    if (docNo) {
+      navigate(`/finance/documents?search=${encodeURIComponent(docNo)}`);
     }
   };
 
@@ -889,14 +944,16 @@ export default function PartyLedgerAgingPage() {
                       paginatedLedgerRows.map((row, idx) => (
                         <tr
                           key={`${row.ref_no}-${row.txn_date}-${idx}`}
-                          className={`transition-colors hover:bg-[#E8EEFA]/75 dark:hover:bg-slate-800/90 ${
+                          onClick={() => handleLedgerRowRedirect(row)}
+                          title="Open this bill / order / document"
+                          className={`cursor-pointer transition-colors hover:bg-[#E8EEFA]/75 dark:hover:bg-slate-800/90 ${
                             idx % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-[#F3F6FB] dark:bg-slate-800/45'
                           }`}
                         >
                           <td className="py-2 px-2.5 font-mono whitespace-nowrap text-[11.5px] text-slate-600 dark:text-slate-300">
                             {formatBankDisplayDate(row.txn_date)}
                           </td>
-                          <td className="py-2 px-2.5 font-mono font-bold whitespace-nowrap text-[#14213D] dark:text-slate-100">
+                          <td className="py-2 px-2.5 font-mono font-bold whitespace-nowrap text-[#3646C9] dark:text-indigo-400 hover:underline">
                             {row.ref_no || '—'}
                           </td>
                           <td className="py-2 px-2.5 whitespace-nowrap">
