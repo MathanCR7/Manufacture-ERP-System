@@ -5541,7 +5541,7 @@ export default function ProductionFloorCockpitModal({
       <div className={`relative w-full ${isFullscreen ? 'h-full max-h-screen rounded-none' : 'h-full sm:h-[97vh] max-h-screen sm:max-h-[97vh] max-w-[99vw] 2xl:max-w-[1720px] rounded-none sm:rounded-2xl'} bg-slate-50 dark:bg-slate-950 shadow-2xl flex flex-col overflow-hidden border border-slate-300 dark:border-slate-800 transition-all duration-200`}>
         
         {/* ── 1. SHELL BAR (44px, SAP Dark Navy #1d2d3e) ── */}
-        <div className="h-11 px-3 sm:px-4 bg-[#1d2d3e] text-white flex items-center justify-between select-none shrink-0 border-b border-slate-700/80 z-30">
+        <div className="min-h-11 py-1 px-2.5 sm:px-4 bg-[#1d2d3e] text-white flex items-center justify-between gap-2 select-none shrink-0 border-b border-slate-700/80 z-30">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-7 h-7 rounded-md bg-[#0070f2] text-white flex items-center justify-center font-bold shadow-xs shrink-0">
               <Factory className="w-4 h-4" />
@@ -5715,7 +5715,7 @@ export default function ProductionFloorCockpitModal({
               </button>
 
               {showDayUserPopover && (
-                <div className="absolute left-0 top-full mt-1 z-50 w-72 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-2.5">
+                <div className="absolute left-0 top-full mt-1 z-50 w-72 max-w-[calc(100vw-24px)] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-2.5">
                   <div className="flex items-center justify-between gap-2 pb-1.5 mb-2 border-b border-slate-200 dark:border-slate-800">
                     <div>
                       <div className="text-[11px] font-black text-slate-900 dark:text-white">
@@ -5879,7 +5879,7 @@ export default function ProductionFloorCockpitModal({
           </div>
 
           {/* Header Action Buttons */}
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 w-full lg:w-auto lg:shrink-0">
             {/* Start Next Day Quick Action when Day 1 completed & carry-forward mix remains */}
             {awaitingNextDayStart && !isViewMode && (
               <Button
@@ -6125,9 +6125,9 @@ export default function ProductionFloorCockpitModal({
 
         {/* ── 5. MESSAGE STRIP (BLUE SAP INSTRUCTION STRIP - ULTRA SLIM) ── */}
         {viewMode === 'STEPS' && (
-          <div className="px-3 py-0.5 bg-blue-50/90 dark:bg-blue-950/40 border-b border-blue-200/80 dark:border-blue-900/60 flex items-center gap-1.5 text-blue-900 dark:text-blue-200 select-none shrink-0 transition-colors">
-            <Info className="w-3 h-3 text-[#0070f2] shrink-0" />
-            <span className="font-semibold text-[10px] truncate leading-tight">
+          <div className="px-3 py-1 sm:py-0.5 bg-blue-50/90 dark:bg-blue-950/40 border-b border-blue-200/80 dark:border-blue-900/60 flex items-start sm:items-center gap-1.5 text-blue-900 dark:text-blue-200 select-none shrink-0 transition-colors">
+            <Info className="w-3 h-3 text-[#0070f2] shrink-0 mt-0.5 sm:mt-0" />
+            <span className="font-semibold text-[10px] sm:truncate leading-tight">
               {activeStep === 1 && 'Step 1: Allocate warehouse batch lots, reserve inventory stock, and confirm taken quantities for base raw materials.'}
               {activeStep === 2 && 'Step 2: Slide to merge raw materials into a single liquid volume (ml), specify process stage, and apply evaporation % mass loss.'}
               {activeStep === 3 && 'Step 3: Assign multiple finished products to the evaporated mix, allocate base mix volume, add product-specific essences/flavours with lots, and configure moulds or bulk storage.'}
@@ -6303,7 +6303,7 @@ export default function ProductionFloorCockpitModal({
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       {!step1And2Locked && (
                         <>
                           <Button
@@ -6336,7 +6336,226 @@ export default function ProductionFloorCockpitModal({
                     </div>
                   </div>
 
-                  <div className="overflow-x-auto max-h-[calc(100vh-270px)] overflow-y-auto">
+                  {/* Mobile & Tablet Step 1 RM Cards (< lg) */}
+                  <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800 max-h-[calc(100vh-260px)] overflow-y-auto">
+                    {liveEvaporationResult.lines
+                      .filter(line => !isViewMode || (Number(line.takenQty || 0) > 0 || (Array.isArray(line.allocatedBatches) && line.allocatedBatches.length > 0)))
+                      .map((line, idx) => {
+                      const master = findMaster(line);
+                      const hasAlt = Boolean(master ? (master.hasAlternateUom && master.alternateUom) : (line.hasAlternateUom && line.alternateUom));
+                      const rawBase = (master?.unitId || master?.consumptionUnit || line.baseUom || line.selectedUom || line.uom || 'liter');
+                      const baseUomClean = formatCleanUom(rawBase, 'liter', master || line);
+                      const altUomClean = formatCleanUom(master?.alternateUom || line.alternateUom, 'ml', master || line);
+                      const factor = Number(
+                        master?.conversionFactor || 
+                        (master && master.alternateUomQty && master.baseUomQty ? (master.alternateUomQty / master.baseUomQty) : null) ||
+                        line.conversionFactor || 
+                        (line.alternateUomQty && line.baseUomQty ? (line.alternateUomQty / line.baseUomQty) : 1) ||
+                        1
+                      );
+                      const isAltMode = Boolean(hasAlt && (line.activeEntryMode === 'ALT' || String(line.uom || '').toLowerCase() === String(altUomClean).toLowerCase()));
+                      const hasAllocations = Array.isArray(line.allocatedBatches) && line.allocatedBatches.length > 0;
+                      const allocatedSum = hasAllocations 
+                        ? line.allocatedBatches.reduce((acc, b) => {
+                            const q = Number(b.allocatedQty || 0);
+                            if (isAltMode) {
+                              return acc + (b.allocatedAltQty ? Number(b.allocatedAltQty) : (factor > 0 ? Number((q * factor).toFixed(3)) : q));
+                            }
+                            return acc + (b.allocatedBaseQty ? Number(b.allocatedBaseQty) : q);
+                          }, 0)
+                        : (isAltMode ? (line.altAvailableQty !== undefined ? Number(line.altAvailableQty) : Number(((line.availableQty || 0) * factor).toFixed(3))) : Number(line.baseAvailableQty ?? line.availableQty ?? 0));
+                      const displayAvailable = Number(allocatedSum.toFixed(3));
+                      const displayTaken = Number(line.takenQty || 0);
+                      const remInProduction = Number((displayAvailable - displayTaken).toFixed(3));
+                      const rawStock = Number(line.warehouseStock ?? line.currentStock ?? line.availableQty ?? 0);
+                      const warehouseTotalStock = isAltMode ? Number((rawStock * factor).toFixed(3)) : rawStock;
+                      const remWarehouseStock = Number((warehouseTotalStock - displayTaken).toFixed(3));
+                      const hasTakenMoreThanAvail = displayTaken > displayAvailable && displayAvailable > 0;
+                      const hasNegative = displayTaken < 0 || displayAvailable < 0;
+                      const cleanUom = formatCleanUom(line.uom, 'kg', line);
+
+                      return (
+                        <div
+                          key={`mob-line-rm-${line.rawMaterialId || 'rm'}-${idx}`}
+                          className={`p-3 space-y-2.5 text-xs ${
+                            hasTakenMoreThanAvail || hasNegative ? 'bg-rose-50/40 dark:bg-rose-950/20' : ''
+                          }`}
+                        >
+                          {/* Header row */}
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0 flex-1">
+                              <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5 flex-wrap">
+                                <span>{line.rawMaterialName}</span>
+                                {line.evaporates && <Flame className="w-3.5 h-3.5 text-amber-500 shrink-0" />}
+                              </div>
+                              <div className="font-mono text-[10px] text-slate-400">{line.rawMaterialCode || 'RM'}</div>
+                            </div>
+                            <div className="flex items-center gap-2.5 shrink-0">
+                              <label className="flex items-center gap-1 text-[10px] font-bold text-amber-700 dark:text-amber-300 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={line.evaporates}
+                                  disabled={step1And2Locked}
+                                  onChange={(e) => handleUpdateRmRow(idx, 'evaporates', e.target.checked)}
+                                  className="w-3.5 h-3.5 accent-amber-600"
+                                />
+                                <span>Evap</span>
+                              </label>
+                              <label className="flex items-center gap-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-300 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={line.merged}
+                                  disabled={step1And2Locked}
+                                  onChange={(e) => handleUpdateRmRow(idx, 'merged', e.target.checked)}
+                                  className="w-3.5 h-3.5 accent-indigo-600"
+                                />
+                                <span>Merge</span>
+                              </label>
+                              {!step1And2Locked && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveRmRow(idx)}
+                                  className="text-slate-400 hover:text-rose-600 p-1 cursor-pointer"
+                                  title="Remove line"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Lot Allocation + Live UOM */}
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-col gap-0.5 items-start">
+                              {step1And2Locked ? (
+                                hasAllocations ? (
+                                  <span className="px-2 py-0.5 rounded border border-blue-300 dark:border-blue-800 bg-blue-50/80 dark:bg-blue-950/60 text-blue-900 dark:text-blue-300 font-mono text-[10px] font-bold flex items-center gap-1">
+                                    <Boxes className="w-3 h-3 text-blue-600" />
+                                    {line.allocatedBatches.length === 1
+                                      ? `#${line.allocatedBatches[0].lotNumber || line.allocatedBatches[0].internalBatchNo}`
+                                      : `${line.allocatedBatches.length} Lots Allocated`}
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] text-slate-400 font-mono italic">Direct Batch</span>
+                                )
+                              ) : hasAllocations ? (
+                                <button
+                                  type="button"
+                                  onClick={() => openLotModal(idx)}
+                                  className="px-2 py-0.5 rounded border border-blue-300 dark:border-blue-800 bg-blue-50/80 dark:bg-blue-950/60 text-blue-900 dark:text-blue-300 font-mono text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Boxes className="w-3 h-3 text-blue-600" />
+                                  <span>
+                                    {line.allocatedBatches.length === 1
+                                      ? `#${line.allocatedBatches[0].lotNumber || line.allocatedBatches[0].internalBatchNo}`
+                                      : `${line.allocatedBatches.length} Lots Allocated`}
+                                  </span>
+                                  <span className="underline ml-0.5">Edit</span>
+                                </button>
+                              ) : (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => openLotModal(idx)}
+                                  className="h-6 px-2 rounded border-amber-300 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-bold text-[10px] cursor-pointer flex items-center gap-1"
+                                >
+                                  <Plus className="w-2.5 h-2.5" />
+                                  <span>Allocate Lots</span>
+                                </Button>
+                              )}
+                            </div>
+
+                            {hasAlt && altUomClean && !step1And2Locked ? (
+                              <select
+                                value={isAltMode ? 'ALT' : 'BASE'}
+                                onChange={(e) => handleRmUomModeChange(idx, e.target.value)}
+                                className="text-[10px] font-bold font-mono bg-indigo-50/90 dark:bg-indigo-950/80 border border-indigo-200 dark:border-indigo-800 rounded-md px-2 py-1 text-indigo-700 dark:text-indigo-300 uppercase"
+                              >
+                                <option value="BASE">{baseUomClean} (Base)</option>
+                                <option value="ALT">{altUomClean} (Alt)</option>
+                              </select>
+                            ) : (
+                              <span className="font-mono font-bold bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded text-[10px] uppercase">
+                                {cleanUom}
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Quantities Grid */}
+                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                            <div>
+                              <span className="text-[9.5px] font-bold text-slate-400 uppercase block mb-0.5">Required ({cleanUom})</span>
+                              {step1And2Locked ? (
+                                <span className="font-mono font-bold text-slate-800 dark:text-slate-100">{line.requiredQty}</span>
+                              ) : (
+                                <Input
+                                  type="number"
+                                  step="any"
+                                  min="0"
+                                  value={Number(line.requiredQty) === 0 ? '' : line.requiredQty}
+                                  placeholder="0"
+                                  onFocus={(e) => e.target.select()}
+                                  onChange={(e) => {
+                                    const clean = e.target.value.replace(/^0+(?=\d)/, '');
+                                    handleUpdateRmRow(idx, 'requiredQty', clean === '' ? 0 : (parseFloat(clean) || 0));
+                                  }}
+                                  className="h-7 w-full text-right font-mono text-xs px-2 border-slate-200 dark:border-slate-700"
+                                />
+                              )}
+                            </div>
+
+                            <div>
+                              <span className="text-[9.5px] font-bold text-amber-700 dark:text-amber-300 uppercase block mb-0.5">Taken / Used ({cleanUom})</span>
+                              {step1And2Locked ? (
+                                <span className="font-mono font-black text-amber-700 dark:text-amber-300">{line.takenQty}</span>
+                              ) : (
+                                <Input
+                                  type="number"
+                                  step="any"
+                                  min="0"
+                                  value={Number(line.takenQty) === 0 ? '' : line.takenQty}
+                                  placeholder="0"
+                                  onFocus={(e) => e.target.select()}
+                                  onChange={(e) => {
+                                    const clean = e.target.value.replace(/^0+(?=\d)/, '');
+                                    handleUpdateRmRow(idx, 'takenQty', clean === '' ? 0 : (parseFloat(clean) || 0));
+                                  }}
+                                  className="h-7 w-full text-right font-mono font-bold text-xs px-2 border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900"
+                                />
+                              )}
+                            </div>
+
+                            <div className="col-span-2 sm:col-span-1 flex sm:flex-col justify-between sm:justify-center bg-slate-50 dark:bg-slate-800/40 rounded px-2 py-1 font-mono text-[10px]">
+                              <span className="text-slate-400">Avail in Batch:</span>
+                              <span className="font-black text-slate-800 dark:text-slate-100">{formatIndian(displayAvailable)} {cleanUom}</span>
+                            </div>
+                          </div>
+
+                          {/* Stock & Cost Strip */}
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100 dark:border-slate-800 text-[10px] font-mono">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className={remInProduction < 0 ? 'text-rose-600 font-black' : 'text-amber-600 dark:text-amber-400 font-bold'}>
+                                Rem Prod: {formatIndian(remInProduction)} {cleanUom}
+                              </span>
+                              <span>•</span>
+                              <span className={remWarehouseStock < 0 ? 'text-rose-600 font-black' : 'text-emerald-600 dark:text-emerald-400 font-bold'}>
+                                Rem Wh: {formatIndian(remWarehouseStock)} {cleanUom}
+                              </span>
+                            </div>
+                            {canViewCost && (
+                              <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                                ₹{Number(line.unitRate || line.allocatedBatches?.[0]?.unitRate || 0).toFixed(2)} • Total: ₹{formatIndian(Number((displayTaken * Number(line.unitRate || line.allocatedBatches?.[0]?.unitRate || 0)).toFixed(2)), 2)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Desktop Step 1 RM Table (>= lg - Unchanged) */}
+                  <div className="hidden lg:block overflow-x-auto max-h-[calc(100vh-270px)] overflow-y-auto">
                     <table className="w-full text-left text-xs border-collapse font-sans">
                       <thead className="sticky top-0 z-10 bg-slate-100/95 dark:bg-slate-800/95 backdrop-blur-xs shadow-xs">
                         <tr className="text-slate-600 dark:text-slate-300 font-bold uppercase tracking-wider text-[9px] border-b border-slate-200 dark:border-slate-700">
@@ -6723,7 +6942,7 @@ export default function ProductionFloorCockpitModal({
                         </h3>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         {!step1And2Locked && (baseRmDeducted || isEditingCompletedDay) && (
                           <Button
                             type="button"
@@ -7026,7 +7245,7 @@ export default function ProductionFloorCockpitModal({
                             </span>
                           )}
                         </div>
-                        <p className="text-[10px] text-slate-500 truncate">
+                        <p className="text-[10px] text-slate-500 sm:truncate">
                           {previousDaysAllocatedMl > 0 ? (
                             <>
                               Day {activeDayNo} available: <strong className="font-mono text-purple-600 dark:text-purple-400 font-bold">{formatIndian(availableMixMl)} ml</strong>
@@ -7042,7 +7261,7 @@ export default function ProductionFloorCockpitModal({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto sm:shrink-0">
                       {!isViewMode && (
                         <>
                           <Button
@@ -7490,7 +7709,7 @@ export default function ProductionFloorCockpitModal({
                                       value={alloc.productBatchNo || buildProductBatchNo(dayBatchCode, alloc.productName, dayProductionDate)}
                                       onChange={(e) => handleUpdateAllocation(idx, 'productBatchNo', e.target.value.toUpperCase())}
                                       title="Editable Product Batch No (<DDMMYY>-<PRODUCTNAME>-<DDMMYY>)"
-                                      className="font-mono text-[9.5px] font-black text-indigo-700 dark:text-indigo-300 bg-transparent focus:outline-none w-44 sm:w-52"
+                                      className="font-mono text-[9.5px] font-black text-indigo-700 dark:text-indigo-300 bg-transparent focus:outline-none w-36 sm:w-52 max-w-full min-w-0"
                                     />
                                   )}
                                 </div>
@@ -7514,8 +7733,7 @@ export default function ProductionFloorCockpitModal({
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            {/* Prev / Next buttons in Sidebar Mode */}
+                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                             {isSidebarMode && allocations.length > 1 && (
                               <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded border border-slate-200 dark:border-slate-700 text-xs mr-1">
                                 <button
@@ -7718,7 +7936,144 @@ export default function ProductionFloorCockpitModal({
                                 ? productRms.filter(prm => Number(prm.takenQty ?? prm.qty ?? 0) > 0 || (Array.isArray(prm.allocatedBatches) && prm.allocatedBatches.length > 0))
                                 : productRms;
                               return displayedPrms.length > 0 ? (
-                                <div className="overflow-x-auto">
+                                <>
+                                  {/* Mobile & Tablet Essences/RM Cards (< lg) */}
+                                  <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                                    {displayedPrms.map((prm, prmIdx) => {
+                                      const isAddToMix = prm.addToMix !== undefined ? Boolean(prm.addToMix) : !isPackagingMaterial(prm);
+                                      const prmVolMl = getPrmMixMl(prm);
+                                      const hasBatches = Array.isArray(prm.allocatedBatches) && prm.allocatedBatches.length > 0;
+                                      const lineCost = Number((prm.totalCost ?? (Number(prm.takenQty ?? prm.qty ?? 0) * Number(prm.unitRate || 0))).toFixed(2));
+                                      const master = findMaster(prm);
+                                      const hasAlt = Boolean(master ? (master.hasAlternateUom && master.alternateUom) : (prm.hasAlternateUom && prm.alternateUom));
+                                      const baseUom = master?.uom || master?.unitId || prm.primaryUom || 'ml';
+                                      const altUom = master?.alternateUom || prm.alternateUom || 'liter';
+                                      const prmReqQty = Number(prm.takenQty ?? prm.qty ?? prm.requiredQty ?? 0);
+
+                                      return (
+                                        <div key={`mob-prm-${prm.rawMaterialId || prm.rmId || prmIdx}`} className="p-2.5 space-y-2">
+                                          <div className="flex items-start justify-between gap-2">
+                                            <div className="min-w-0 flex-1">
+                                              <div className="font-bold text-slate-900 dark:text-white text-[11px] break-words">
+                                                {prm.rawMaterialName || prm.rmName || 'Essence'}
+                                              </div>
+                                              <div className="font-mono text-[9px] text-slate-400">
+                                                {prm.rawMaterialCode || prm.rmCode || 'RM'}
+                                              </div>
+                                            </div>
+                                            <div className="flex items-center gap-2 shrink-0">
+                                              <label className="inline-flex items-center gap-1 text-[10px] font-bold">
+                                                <input
+                                                  type="checkbox"
+                                                  checked={isAddToMix}
+                                                  disabled={isViewMode}
+                                                  onChange={(e) => handleUpdateProductRm(idx, prmIdx, 'addToMix', e.target.checked)}
+                                                  className="w-3.5 h-3.5 accent-amber-600"
+                                                />
+                                                <span className={isAddToMix ? 'text-amber-700 dark:text-amber-400' : 'text-slate-400'}>
+                                                  +Mix
+                                                </span>
+                                              </label>
+                                              {!isViewMode && (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => handleRemoveProductRm(idx, prmIdx)}
+                                                  className="text-slate-400 hover:text-rose-600 p-0.5 cursor-pointer"
+                                                  title="Remove"
+                                                >
+                                                  <Trash2 className="w-3.5 h-3.5" />
+                                                </button>
+                                              )}
+                                            </div>
+                                          </div>
+
+                                          <div className="flex flex-wrap items-center gap-2">
+                                            <div className="flex items-center gap-1">
+                                              {isViewMode ? (
+                                                <span className="font-mono font-bold text-xs text-slate-800 dark:text-slate-100">
+                                                  {prm.takenQty ?? prm.qty ?? 0}
+                                                </span>
+                                              ) : (
+                                                <Input
+                                                  type="number"
+                                                  step="any"
+                                                  min="0"
+                                                  value={Number(prm.takenQty ?? prm.qty) === 0 ? '' : (prm.takenQty ?? prm.qty)}
+                                                  placeholder="0"
+                                                  onFocus={(e) => e.target.select()}
+                                                  onChange={(e) => {
+                                                    const clean = e.target.value.replace(/^0+(?=\d)/, '');
+                                                    handleUpdateProductRm(idx, prmIdx, 'takenQty', clean === '' ? 0 : (parseFloat(clean) || 0));
+                                                  }}
+                                                  className="h-6 w-20 text-right font-mono text-xs px-1.5 border-slate-300 dark:border-slate-700"
+                                                />
+                                              )}
+                                              {hasAlt && !isViewMode ? (
+                                                <select
+                                                  value={prm.uom || baseUom}
+                                                  onChange={(e) => handleUpdateProductRm(idx, prmIdx, 'uom', e.target.value)}
+                                                  className="h-6 text-[10px] font-bold font-mono bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 rounded px-1.5 uppercase"
+                                                >
+                                                  <option value={baseUom}>{baseUom.toUpperCase()}</option>
+                                                  {altUom.toLowerCase() !== baseUom.toLowerCase() && (
+                                                    <option value={altUom}>{altUom.toUpperCase()}</option>
+                                                  )}
+                                                </select>
+                                              ) : (
+                                                <span className="font-mono text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase px-1">
+                                                  {prm.uom || baseUom}
+                                                </span>
+                                              )}
+                                            </div>
+
+                                            <span className="font-mono text-[10px] font-bold">
+                                              {isAddToMix ? (
+                                                <span className="text-amber-600 dark:text-amber-400">+{formatIndian(prmVolMl)} ml</span>
+                                              ) : (
+                                                <span className="text-slate-400">Packing</span>
+                                              )}
+                                            </span>
+
+                                            <div className="ml-auto">
+                                              {hasBatches ? (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => openProductRmLotModal(idx, prmIdx)}
+                                                  className="px-2 py-0.5 rounded border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 font-mono text-[9.5px] font-bold cursor-pointer"
+                                                >
+                                                  {prm.allocatedBatches.length === 1
+                                                    ? `#${String(prm.allocatedBatches[0].lotNumber || prm.allocatedBatches[0].internalBatchNo).replace(/^#+/, '')}`
+                                                    : `${prm.allocatedBatches.length} Lots`} ({prmReqQty})
+                                                </button>
+                                              ) : !isViewMode ? (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => openProductRmLotModal(idx, prmIdx)}
+                                                  className="px-2 py-0.5 rounded border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300 font-bold text-[9.5px] cursor-pointer flex items-center gap-1"
+                                                >
+                                                  <Plus className="w-2.5 h-2.5" /> Allocate Lot
+                                                </button>
+                                              ) : (
+                                                <span className="text-[9.5px] text-slate-400 italic">No lots</span>
+                                              )}
+                                            </div>
+                                          </div>
+
+                                          {canViewCost && (
+                                            <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-slate-500 pt-1 border-t border-slate-100 dark:border-slate-800">
+                                              <span>Rate: ₹{Number(prm.unitRate || 0).toFixed(2)}/{prm.uom || 'unit'}</span>
+                                              <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                                                Amt: ₹{formatIndian(lineCost, 2)} (₹{formatIndian(lineCost * (1 + (Number(prm.taxPercent || 18) / 100)), 2)} incl tax)
+                                              </span>
+                                            </div>
+                                          )}
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+
+                                  {/* Desktop Essences/RM Table (>= lg - Unchanged) */}
+                                  <div className="hidden lg:block overflow-x-auto">
                                   <table className="w-full text-left text-xs border-collapse font-sans">
                                     <thead>
                                       <tr className="bg-slate-50/70 dark:bg-slate-800/50 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider text-[9px] border-b border-slate-200 dark:border-slate-800">
@@ -8000,7 +8355,8 @@ export default function ProductionFloorCockpitModal({
                                       })}
                                     </tbody>
                                   </table>
-                                </div>
+                                  </div>
+                                </>
                               ) : (
                                 <div className="px-2 py-1 text-center text-[10px] text-slate-400 italic">
                                   No specific flavour or essence added. Base mix processed directly.
@@ -8391,7 +8747,7 @@ export default function ProductionFloorCockpitModal({
                             </div>
 
                             {!isViewMode && (
-                              <div className="flex items-center gap-2">
+                              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                                 <Button
                                   type="button"
                                   size="sm"
@@ -8599,7 +8955,7 @@ export default function ProductionFloorCockpitModal({
                         </div>
 
                         {allocations.length > 1 && (
-                          <div className="flex items-center bg-slate-100 dark:bg-slate-800/80 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
+                          <div className="flex flex-wrap items-center bg-slate-100 dark:bg-slate-800/80 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700 max-w-full">
                             <button
                               type="button"
                               onClick={() => setStep3LayoutMode('SIDEBAR')}
@@ -9080,7 +9436,7 @@ export default function ProductionFloorCockpitModal({
                           </span>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                           <div>
                             <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">
                               Electricity Amount (₹) *
@@ -9120,7 +9476,7 @@ export default function ProductionFloorCockpitModal({
                         </div>
 
                         {/* Optional EB Meter Input */}
-                        <div className="grid grid-cols-2 gap-2 pt-1 border-t border-amber-200/60 dark:border-amber-900/40">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 border-t border-amber-200/60 dark:border-amber-900/40">
                           <div>
                             <label className="text-[9px] text-slate-400 uppercase block mb-0.5">Start Reading (kWh)</label>
                             <Input
@@ -9170,7 +9526,7 @@ export default function ProductionFloorCockpitModal({
 
                         {/* Mandatory Staff Assignment Check & Roster with Hourly Math */}
                         {dayAssignedUsers.length === 0 ? (
-                          <div className="p-2.5 rounded-lg border border-rose-300 dark:border-rose-800 bg-rose-50/90 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 flex items-center justify-between gap-2 text-xs">
+                          <div className="p-2.5 rounded-lg border border-rose-300 dark:border-rose-800 bg-rose-50/90 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 flex flex-wrap items-center justify-between gap-2 text-xs">
                             <div className="flex items-center gap-2">
                               <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
                               <span className="font-bold">
@@ -9348,7 +9704,7 @@ export default function ProductionFloorCockpitModal({
                           </div>
 
                           <div className="overflow-x-auto rounded border border-slate-200 dark:border-slate-800">
-                            <table className="w-full text-left text-[10.5px] font-mono border-collapse">
+                            <table className="w-full min-w-[540px] lg:min-w-0 text-left text-[10.5px] font-mono border-collapse">
                               <thead>
                                 <tr className="bg-slate-100 dark:bg-slate-800 text-[9px] uppercase text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
                                   <th className="py-1.5 px-2">Day &amp; Date</th>
@@ -9568,8 +9924,148 @@ export default function ProductionFloorCockpitModal({
                     </div>
                   </div>
 
-                  {/* Summary Table */}
-                  <div className="overflow-x-auto max-h-[300px] overflow-y-auto border border-slate-200 dark:border-slate-800 rounded-md">
+                  {/* Mobile & Tablet Step 5 Yield Cards (< lg) */}
+                  <div className="lg:hidden space-y-2 max-h-[360px] overflow-y-auto text-xs">
+                    {liveAllocationsResult.allocations.map((a, aIdx) => {
+                      const origAlloc = allocations[aIdx] || {};
+                      const productMatch = availableProducts.find(p => p.id === a.productId);
+                      const prodUom = formatCleanUom(a.productUom || a.uom || productMatch?.unit || productMatch?.consumptionUnit || productMatch?.uom, 'pcs', productMatch || a);
+                      const isM = a.useMould !== false;
+                      const bUom = a.bulkUom || (prodUom === 'pcs' ? 'Liter' : prodUom);
+                      const rowBatchNo = origAlloc.productBatchNo || buildProductBatchNo(dayBatchCode, a.productName, dayProductionDate);
+                      const rowSerialNo = origAlloc.productSerialNo || serialPreviewMap[a.productId]?.serialNo || formatProductSerialPreview({ companyName: resolvedCompanyPrefix, productName: a.productName, nextSeq: 1 });
+                      const prms = Array.isArray(a.productRms) ? a.productRms : [];
+                      const addedMl = prms.reduce((s, r) => {
+                        const isAddToMix = r.addToMix !== undefined ? Boolean(r.addToMix) : !isPackagingMaterial(r);
+                        if (!isAddToMix) return s;
+                        return s + toMl(r.takenQty ?? r.qty ?? 0, r.uom, r.density);
+                      }, 0);
+                      const bMl = Number(a.allocatedBaseMl || a.mixUsedMl || 0);
+                      const totMl = bMl + addedMl;
+                      const assignedBase = bMl * baseCostPerMl;
+                      const assignedRm = prms.reduce((s, r) => s + (Number(r.totalCost) > 0 ? Number(r.totalCost) : (Number(r.takenQty ?? r.qty ?? 0) * Number(r.unitRate || 0))), 0);
+                      const pLabour = Number((productLabourMap[a.productId] ?? (labourCost * (totMl > 0 ? (totMl / (availableMixMl || 1)) : (1 / (activeAllocs.length || 1))))) || 0);
+                      const pElectricity = Number(electricityCost * (totMl > 0 ? (totMl / (availableMixMl || 1)) : (1 / (activeAllocs.length || 1))) || 0);
+                      const totProdCost = assignedBase + assignedRm + pLabour + pElectricity;
+
+                      let outQty;
+                      if (isM) {
+                        outQty = (origAlloc.actualYield !== undefined && origAlloc.actualYield !== null && origAlloc.actualYield !== '') ? Number(origAlloc.actualYield) : (a.goodPieces || 0);
+                      } else if (origAlloc.actualYield !== undefined && origAlloc.actualYield !== null && origAlloc.actualYield !== '') {
+                        outQty = Number(origAlloc.actualYield);
+                      } else {
+                        const uLower = bUom.toLowerCase();
+                        let cap = 1000;
+                        if (uLower.includes('gallon')) cap = 2000;
+                        else if (uLower.includes('tub')) cap = 5000;
+                        else if (uLower.includes('can')) cap = 20000;
+                        outQty = Number((totMl / cap).toFixed(2));
+                      }
+                      const rejectQty = Number(origAlloc.rejectOutput || 0);
+                      const unitC = outQty > 0 ? Number((totProdCost / outQty).toFixed(2)) : 0;
+                      const dispUnit = isM ? prodUom : bUom;
+
+                      return (
+                        <div key={`mob-step5-row-${a.seq || aIdx}`} className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0 flex-1">
+                              <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5 flex-wrap">
+                                <span className="font-mono text-slate-500">#{a.seq}</span>
+                                <span>{a.productName}</span>
+                              </div>
+                              <div className="font-mono text-[9.5px] text-slate-400">
+                                {a.productCode} • {isM ? `Mould: ${a.mouldCode || 'Standard'}` : `Bulk: ${bUom}`}
+                              </div>
+                              <div className="font-mono text-[9.5px] text-indigo-700 dark:text-indigo-300 font-bold break-all">
+                                Batch: {rowBatchNo} • Serial: {rowSerialNo}
+                              </div>
+                            </div>
+                            <span className="font-mono font-bold bg-slate-200/70 dark:bg-slate-800 px-1.5 py-0.5 rounded text-[10px] shrink-0">
+                              {dispUnit}
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-3 gap-2 text-[10px] font-mono bg-white dark:bg-slate-900 p-2 rounded-lg border border-slate-200/70 dark:border-slate-800">
+                            <div>
+                              <span className="text-slate-400 block">Base Mix</span>
+                              <strong>{formatIndian(bMl)} ml</strong>
+                            </div>
+                            <div>
+                              <span className="text-slate-400 block">+RM Mix</span>
+                              <strong className="text-amber-600">+{formatIndian(addedMl)} ml</strong>
+                            </div>
+                            <div>
+                              <span className="text-slate-400 block">Total Mix</span>
+                              <strong className="text-purple-700 dark:text-purple-300">{formatIndian(totMl)} ml</strong>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2 text-[11px]">
+                            <div>
+                              <span className="text-[9.5px] font-bold text-emerald-700 dark:text-emerald-400 uppercase block mb-0.5">Good Output ({dispUnit})</span>
+                              {isEditingCompletedDay && !isViewMode ? (
+                                <Input
+                                  type="number"
+                                  min="0"
+                                  step="any"
+                                  value={
+                                    origAlloc.actualYield !== undefined && origAlloc.actualYield !== null
+                                      ? (Number(origAlloc.actualYield) === 0 ? '' : origAlloc.actualYield)
+                                      : (outQty === 0 ? '' : outQty)
+                                  }
+                                  placeholder="0"
+                                  onFocus={(e) => e.target.select()}
+                                  onChange={(e) => {
+                                    const clean = e.target.value.replace(/^0+(?=\d)/, '');
+                                    const v = clean === '' ? 0 : parseFloat(clean);
+                                    handleUpdateAllocation(aIdx, 'actualYield', Number.isNaN(v) ? 0 : v);
+                                  }}
+                                  className="h-7 w-full text-right font-mono font-black text-xs px-2 border-emerald-400 bg-white dark:bg-slate-900"
+                                />
+                              ) : (
+                                <span className="font-mono font-black text-emerald-600 dark:text-emerald-400">{outQty} {dispUnit}</span>
+                              )}
+                            </div>
+
+                            <div>
+                              <span className="text-[9.5px] font-bold text-rose-600 dark:text-rose-400 uppercase block mb-0.5">Reject Qty ({dispUnit})</span>
+                              {isEditingCompletedDay && !isViewMode ? (
+                                <Input
+                                  type="number"
+                                  min="0"
+                                  step="any"
+                                  value={Number(origAlloc.rejectOutput) === 0 ? '' : (origAlloc.rejectOutput ?? '')}
+                                  placeholder="0"
+                                  onFocus={(e) => e.target.select()}
+                                  onChange={(e) => {
+                                    const clean = e.target.value.replace(/^0+(?=\d)/, '');
+                                    handleUpdateAllocation(aIdx, 'rejectOutput', clean === '' ? 0 : (parseFloat(clean) || 0));
+                                  }}
+                                  className="h-7 w-full text-right font-mono font-bold text-xs px-2 border-rose-300 dark:border-rose-700 bg-white dark:bg-slate-900"
+                                />
+                              ) : (
+                                <span className="font-mono font-bold text-rose-600 dark:text-rose-400">{rejectQty} {dispUnit}</span>
+                              )}
+                            </div>
+                          </div>
+
+                          {canViewCost && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-200/70 dark:border-slate-800 text-[10px] font-mono">
+                              <span className="text-slate-500">
+                                Base: ₹{formatIndian(round2(assignedBase))} • RM: ₹{formatIndian(round2(assignedRm))} • EB/Lab: ₹{formatIndian(round2(pLabour + pElectricity))}
+                              </span>
+                              <span className="font-black text-emerald-600 dark:text-emerald-400">
+                                Total: ₹{formatIndian(round2(totProdCost))} (₹{unitC}/u)
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Summary Table (Desktop View) */}
+                  <div className="hidden lg:block overflow-x-auto max-h-[300px] overflow-y-auto border border-slate-200 dark:border-slate-800 rounded-md">
                     <table className="w-full text-left text-xs border-collapse font-sans">
                       <thead className="sticky top-0 z-10 bg-slate-100/95 dark:bg-slate-800/95 backdrop-blur-xs shadow-xs">
                         <tr className="text-slate-600 dark:text-slate-300 font-bold uppercase tracking-wider text-[9px] border-b border-slate-200 dark:border-slate-700">
@@ -9756,7 +10252,7 @@ export default function ProductionFloorCockpitModal({
                     ? 'border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/40 dark:bg-indigo-950/20'
                     : 'border-rose-200 dark:border-rose-900/60 bg-rose-50/40 dark:bg-rose-950/20'
                 }`}>
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
                     <h4 className={`text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${
                       !isFinalized && hasRemainingForNextDay ? 'text-indigo-950 dark:text-indigo-200' : 'text-rose-950 dark:text-rose-200'
                     }`}>
@@ -9862,41 +10358,41 @@ export default function ProductionFloorCockpitModal({
                 {/* 4. Role-Protected Batch Costing (Admin & Supervisor Only - Light & Dark Themes) */}
                 {canViewCost && costingData && (
                   <Card className="border border-slate-200 dark:border-slate-800 shadow-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white rounded-lg overflow-hidden">
-                    <div className="px-3.5 py-1.5 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                    <div className="px-3.5 py-1.5 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-1.5">
                       <div className="flex items-center gap-1.5">
-                        <DollarSign className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        <DollarSign className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                         <h3 className="text-xs font-bold text-slate-900 dark:text-white">
                           Financial Costing &amp; Live PO Rate Breakdown (Supervisor / Admin Audit)
                         </h3>
                       </div>
-                      <span className="text-[9px] font-bold bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-700 px-2 py-0.2 rounded-full border">
+                      <span className="text-[9px] font-bold bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-700 px-2 py-0.2 rounded-full border shrink-0">
                         LIVE PO COST AUDIT
                       </span>
                     </div>
 
                     <div className="p-2.5 space-y-2">
                       <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                        <div className="bg-slate-50 dark:bg-slate-800/80 p-2 rounded border border-slate-200 dark:border-slate-700 shadow-3xs">
+                        <div className="bg-slate-50 dark:bg-slate-800/80 p-2 rounded border border-slate-200 dark:border-slate-700 shadow-3xs min-w-0">
                           <div className="text-[9.5px] font-bold uppercase text-slate-500 dark:text-slate-400">Total Material Cost</div>
-                          <div className="text-sm font-mono font-black text-slate-900 dark:text-white mt-0.5">₹{formatIndian(costingData?.totalMaterialCost ?? totalBaseMixCost)}</div>
+                          <div className="text-sm font-mono font-black text-slate-900 dark:text-white mt-0.5 break-all">₹{formatIndian(costingData?.totalMaterialCost ?? totalBaseMixCost)}</div>
                         </div>
 
-                        <div className="bg-slate-50 dark:bg-slate-800/80 p-2 rounded border border-slate-200 dark:border-slate-700 shadow-3xs">
+                        <div className="bg-slate-50 dark:bg-slate-800/80 p-2 rounded border border-slate-200 dark:border-slate-700 shadow-3xs min-w-0">
                           <div className="text-[9.5px] font-bold uppercase text-slate-500 dark:text-slate-400">Wastage Loss Cost</div>
-                          <div className="text-sm font-mono font-black text-rose-600 dark:text-rose-400 mt-0.5">₹{formatIndian(costingData?.totalWastageCost ?? totalWastageCost)}</div>
+                          <div className="text-sm font-mono font-black text-rose-600 dark:text-rose-400 mt-0.5 break-all">₹{formatIndian(costingData?.totalWastageCost ?? totalWastageCost)}</div>
                         </div>
 
-                        <div className="bg-slate-50 dark:bg-slate-800/80 p-2 rounded border border-slate-200 dark:border-slate-700 shadow-3xs">
+                        <div className="bg-slate-50 dark:bg-slate-800/80 p-2 rounded border border-slate-200 dark:border-slate-700 shadow-3xs min-w-0">
                           <div className="text-[9.5px] font-bold uppercase text-slate-500 dark:text-slate-400">Labour Cost</div>
-                          <div className="text-sm font-mono font-black text-amber-600 dark:text-amber-300 mt-0.5">₹{formatIndian(labourCost || costingData?.labourCost || 0)}</div>
+                          <div className="text-sm font-mono font-black text-amber-600 dark:text-amber-300 mt-0.5 break-all">₹{formatIndian(labourCost || costingData?.labourCost || 0)}</div>
                         </div>
 
-                        <div className="bg-slate-50 dark:bg-slate-800/80 p-2 rounded border border-slate-200 dark:border-slate-700 shadow-3xs">
+                        <div className="bg-slate-50 dark:bg-slate-800/80 p-2 rounded border border-slate-200 dark:border-slate-700 shadow-3xs min-w-0">
                           <div className="text-[9.5px] font-bold uppercase text-slate-500 dark:text-slate-400">Utility / EB Cost</div>
-                          <div className="text-sm font-mono font-black text-blue-600 dark:text-blue-300 mt-0.5">₹{formatIndian(electricityCost || costingData?.utilityCost || 0)}</div>
+                          <div className="text-sm font-mono font-black text-blue-600 dark:text-blue-300 mt-0.5 break-all">₹{formatIndian(electricityCost || costingData?.utilityCost || 0)}</div>
                         </div>
 
-                        <div className="bg-emerald-50 dark:bg-emerald-950/80 p-2 rounded border border-emerald-300 dark:border-emerald-700 shadow-3xs">
+                        <div className="col-span-2 sm:col-span-1 bg-emerald-50 dark:bg-emerald-950/80 p-2 rounded border border-emerald-300 dark:border-emerald-700 shadow-3xs min-w-0">
                           <div className="text-[9.5px] font-bold uppercase text-emerald-800 dark:text-emerald-400">Total Production Cost</div>
                           <div className="text-base font-mono font-black text-emerald-950 dark:text-emerald-300 mt-0.5">
                             ₹{formatIndian(
@@ -9920,7 +10416,7 @@ export default function ProductionFloorCockpitModal({
         </div>
 
         {/* ── 7. FOOTER TOOLBAR: SAP HORIZON STATUS, MESSAGE POPOVER & STEP NAVIGATION ── */}
-        <div className="sticky bottom-0 z-30 flex items-center justify-between px-3 sm:px-4 py-1.5 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 text-xs select-none gap-2 shrink-0 transition-colors">
+        <div className="sticky bottom-0 z-30 flex flex-wrap items-center justify-between px-2.5 sm:px-4 py-1.5 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 text-xs select-none gap-2 shrink-0 transition-colors">
           {/* Left: SAP Message Popover Trigger */}
           <div className="relative" ref={messagesPopoverRef}>
             <button
@@ -9948,7 +10444,7 @@ export default function ProductionFloorCockpitModal({
 
             {/* Popover Card */}
             {showMessagesPopover && (
-              <div className="absolute bottom-10 left-0 w-80 sm:w-96 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-2xl p-2.5 z-50 animate-in fade-in zoom-in-95 space-y-1.5">
+              <div className="absolute bottom-10 left-0 w-80 max-w-[calc(100vw-24px)] sm:w-96 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-2xl p-2.5 z-50 animate-in fade-in zoom-in-95 space-y-1.5">
                 <div className="flex items-center justify-between pb-1.5 border-b border-slate-200 dark:border-slate-800">
                   <span className="font-extrabold text-[11px] text-slate-900 dark:text-white uppercase tracking-wider">
                     Message Log ({validationMessages.length})
@@ -9997,8 +10493,7 @@ export default function ProductionFloorCockpitModal({
           </div>
 
           {/* Right: Step Navigation & Finalize Button */}
-          <div className="flex items-center gap-1.5">
-            {/* Exit Cockpit */}
+          <div className="flex flex-wrap items-center justify-end gap-1.5 flex-1 sm:flex-none">
             <Button
               type="button"
               variant="outline"
@@ -10104,13 +10599,13 @@ export default function ProductionFloorCockpitModal({
                   <span>Start Day {completedDaysList.length + 1} (Use {formatIndian(remainingTankMixAfterCompletedMl)} ml Left)</span>
                 </Button>
               ) : hasRemainingForNextDay ? (
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center justify-end gap-1.5">
                   <Button
                     type="button"
                     size="sm"
                     disabled={completing}
                     onClick={handleFinalizeEntireProductionClick}
-                    className="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs h-7 px-3.5 cursor-pointer shadow-xs flex items-center gap-1.5 ring-2 ring-indigo-400/40"
+                    className="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs h-auto min-h-7 py-1 px-3 sm:px-3.5 cursor-pointer shadow-xs flex items-center gap-1.5 ring-2 ring-indigo-400/40 whitespace-normal text-left"
                     title="Complete active day yield, release to inventory/QC, and pause remaining mix for next day"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
@@ -10189,8 +10684,8 @@ export default function ProductionFloorCockpitModal({
 
       {/* ── COMPLETE DAY / PRODUCTION & RECORD ACTUAL YIELD MODAL ── */}
       {showYieldModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden p-6 text-xs space-y-4 max-h-[92vh] flex flex-col">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden p-4 sm:p-6 text-xs space-y-4 max-h-[92vh] flex flex-col">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800 shrink-0">
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="w-5 h-5 text-emerald-600" />
@@ -10310,7 +10805,7 @@ export default function ProductionFloorCockpitModal({
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3 pt-1">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                       <div>
                         <label className="block text-[10.5px] font-bold text-slate-600 dark:text-slate-400 mb-1">
                           Final Actual Good Output ({p.uom}) *
@@ -10372,7 +10867,7 @@ export default function ProductionFloorCockpitModal({
                   <span className="font-bold text-[11px] text-slate-700 dark:text-slate-300 uppercase tracking-wider block">
                     Day {activeDayNo} Operational Costs for Costing:
                   </span>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">
                         Direct Labour Amount (₹)
@@ -10414,7 +10909,7 @@ export default function ProductionFloorCockpitModal({
               )}
 
               {/* QA Lab Testing Toggle */}
-              <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
+              <div className="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
                 <div>
                   <span className="font-bold text-xs text-slate-800 dark:text-slate-200 block">
                     Route to QA Laboratory Test Queue (Quarantine)
@@ -10432,7 +10927,7 @@ export default function ProductionFloorCockpitModal({
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800 shrink-0">
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800 shrink-0">
               <Button
                 type="button"
                 variant="outline"

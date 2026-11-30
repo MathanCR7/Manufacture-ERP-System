@@ -471,33 +471,33 @@ export default function SalesReturnsPage() {
   }, [returnsHistory]);
 
   return (
-    <div className="w-full max-w-full px-4 sm:px-6 lg:px-8 py-5 space-y-5 mx-auto transition-all duration-300">
+    <div className="w-full max-w-full px-3 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-4 sm:space-y-5 mx-auto transition-all duration-300">
       {/* ── TOP HEADER & ACTIONS ── */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
-            <span className="p-2 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 rounded-xl border border-indigo-100 dark:border-indigo-900/40">
-              <RotateCcw className="w-5 h-5" />
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
+        <div className="min-w-0">
+          <h1 className="text-lg sm:text-xl lg:text-2xl font-black tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
+            <span className="p-1.5 sm:p-2 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 rounded-xl border border-indigo-100 dark:border-indigo-900/40 shrink-0">
+              <RotateCcw className="w-4 h-4 sm:w-5 sm:h-5" />
             </span>
-            Sales Returns & Replacements Center
+            <span>Sales Returns & Replacements Center</span>
           </h1>
           <p className="text-xs text-slate-500 mt-1 font-medium">
             Manage customer counter returns, credit notes, auto-calculated or manually customizable refunds, and automatic inventory stock restorations.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
           <Button
             type="button"
             variant={activeTab === 'list' ? 'default' : 'outline'}
             onClick={() => setActiveTab('list')}
-            className={`text-xs font-bold h-9 px-4 rounded-xl cursor-pointer ${
+            className={`flex-1 sm:flex-none text-xs font-bold h-9 px-3 sm:px-4 rounded-xl cursor-pointer ${
               activeTab === 'list'
                 ? 'bg-indigo-600 hover:bg-indigo-700 text-white'
                 : 'border-slate-200 dark:border-slate-800'
             }`}
           >
-            <Receipt className="w-3.5 h-3.5 mr-1.5" /> Returns Records ({returnsHistory.length})
+            <Receipt className="w-3.5 h-3.5 mr-1.5 shrink-0" /> Returns Records ({returnsHistory.length})
           </Button>
 
           {canEdit && (
@@ -505,13 +505,13 @@ export default function SalesReturnsPage() {
               type="button"
               variant={activeTab === 'create' ? 'default' : 'outline'}
               onClick={() => setActiveTab('create')}
-              className={`text-xs font-bold h-9 px-4 rounded-xl cursor-pointer ${
+              className={`flex-1 sm:flex-none text-xs font-bold h-9 px-3 sm:px-4 rounded-xl cursor-pointer ${
                 activeTab === 'create'
                   ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
                   : 'border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50'
               }`}
             >
-              <Plus className="w-3.5 h-3.5 mr-1.5" /> Log New Return
+              <Plus className="w-3.5 h-3.5 mr-1.5 shrink-0" /> Log New Return
             </Button>
           )}
 
@@ -520,7 +520,7 @@ export default function SalesReturnsPage() {
             variant="outline"
             size="sm"
             onClick={fetchPageResources}
-            className="h-9 px-3 rounded-xl border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"
+            className="h-9 px-3 rounded-xl border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 shrink-0"
             title="Refresh returns"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -529,46 +529,46 @@ export default function SalesReturnsPage() {
       </div>
 
       {/* ── KPI METRICS CARDS ── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xs">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-[11px] font-bold uppercase tracking-wider">Total Returns</span>
-            <Receipt className="w-4 h-4 text-indigo-500" />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xs min-w-0">
+          <div className="flex items-center justify-between text-slate-500 gap-1">
+            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider truncate">Total Returns</span>
+            <Receipt className="w-4 h-4 text-indigo-500 shrink-0" />
           </div>
-          <div className="mt-2 text-xl font-black text-slate-900 dark:text-white">
+          <div className="mt-1.5 sm:mt-2 text-lg sm:text-xl font-black text-slate-900 dark:text-white">
             {returnsHistory.length} <span className="text-xs font-normal text-slate-400">cases</span>
           </div>
           <div className="text-[10px] text-slate-400 mt-1 font-medium">Logged sales return dockets</div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xs">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-[11px] font-bold uppercase tracking-wider">Total Refund Value</span>
-            <DollarSign className="w-4 h-4 text-emerald-500" />
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xs min-w-0">
+          <div className="flex items-center justify-between text-slate-500 gap-1">
+            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider truncate">Total Refund Value</span>
+            <DollarSign className="w-4 h-4 text-emerald-500 shrink-0" />
           </div>
-          <div className="mt-2 text-xl font-black text-emerald-600 dark:text-emerald-400">
+          <div className="mt-1.5 sm:mt-2 text-base sm:text-xl font-black text-emerald-600 dark:text-emerald-400 break-all">
             ₹{totalRefundAmountAll.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
           <div className="text-[10px] text-slate-400 mt-1 font-medium">Combined refunds & credit notes</div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xs">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-[11px] font-bold uppercase tracking-wider">Restocked to Inventory</span>
-            <Package className="w-4 h-4 text-blue-500" />
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xs min-w-0">
+          <div className="flex items-center justify-between text-slate-500 gap-1">
+            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider truncate">Restocked to Inventory</span>
+            <Package className="w-4 h-4 text-blue-500 shrink-0" />
           </div>
-          <div className="mt-2 text-xl font-black text-blue-600 dark:text-blue-400">
+          <div className="mt-1.5 sm:mt-2 text-lg sm:text-xl font-black text-blue-600 dark:text-blue-400">
             {totalRestockedItems} <span className="text-xs font-normal text-slate-400">pcs</span>
           </div>
           <div className="text-[10px] text-slate-400 mt-1 font-medium">Resaleable goods returned to shelf</div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xs">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-[11px] font-bold uppercase tracking-wider">Damaged / Wasted</span>
-            <Trash2 className="w-4 h-4 text-rose-500" />
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xs min-w-0">
+          <div className="flex items-center justify-between text-slate-500 gap-1">
+            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider truncate">Damaged / Wasted</span>
+            <Trash2 className="w-4 h-4 text-rose-500 shrink-0" />
           </div>
-          <div className="mt-2 text-xl font-black text-rose-600 dark:text-rose-400">
+          <div className="mt-1.5 sm:mt-2 text-lg sm:text-xl font-black text-rose-600 dark:text-rose-400">
             {totalWastedItems} <span className="text-xs font-normal text-slate-400">pcs</span>
           </div>
           <div className="text-[10px] text-slate-400 mt-1 font-medium">Written off to scrap / spoilage</div>
@@ -579,8 +579,8 @@ export default function SalesReturnsPage() {
       {activeTab === 'list' && (
         <div className="space-y-4">
           {/* Filters Bar */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 text-xs">
-            <div className="relative flex-1 max-w-md">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-3.5 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5 sm:gap-3 text-xs">
+            <div className="relative w-full md:flex-1 md:max-w-md min-w-0">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <Input
                 type="text"
@@ -590,7 +590,7 @@ export default function SalesReturnsPage() {
                   setSearchQuery(e.target.value);
                   setCurrentPage(1);
                 }}
-                className="pl-9 h-9 text-xs rounded-xl bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800"
+                className="w-full pl-9 h-9 text-xs rounded-xl bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800"
               />
               {searchQuery && (
                 <button
@@ -602,16 +602,16 @@ export default function SalesReturnsPage() {
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[11px] font-bold text-slate-400 uppercase">Scheme:</span>
+            <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+              <div className="flex items-center gap-1.5 flex-1 sm:flex-none min-w-0">
+                <span className="text-[11px] font-bold text-slate-400 uppercase shrink-0">Scheme:</span>
                 <select
                   value={schemeFilter}
                   onChange={e => {
                     setSchemeFilter(e.target.value);
                     setCurrentPage(1);
                   }}
-                  className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 font-semibold text-xs outline-none"
+                  className="w-full sm:w-auto min-w-0 h-9 px-2.5 sm:px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 font-semibold text-xs outline-none"
                 >
                   <option value="ALL">All Schemes</option>
                   <option value="Credit Note">Credit Note</option>
@@ -621,15 +621,15 @@ export default function SalesReturnsPage() {
                 </select>
               </div>
 
-              <div className="flex items-center gap-1.5">
-                <span className="text-[11px] font-bold text-slate-400 uppercase">Status:</span>
+              <div className="flex items-center gap-1.5 flex-1 sm:flex-none min-w-0">
+                <span className="text-[11px] font-bold text-slate-400 uppercase shrink-0">Status:</span>
                 <select
                   value={statusFilter}
                   onChange={e => {
                     setStatusFilter(e.target.value);
                     setCurrentPage(1);
                   }}
-                  className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 font-semibold text-xs outline-none"
+                  className="w-full sm:w-auto min-w-0 h-9 px-2.5 sm:px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 font-semibold text-xs outline-none"
                 >
                   <option value="ALL">All Statuses</option>
                   <option value="Completed">Completed</option>
@@ -640,9 +640,161 @@ export default function SalesReturnsPage() {
             </div>
           </div>
 
-          {/* Records Table */}
+          {/* Records Table & Mobile/Tablet Cards */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xs overflow-hidden">
-            <div className="overflow-x-auto">
+            {/* Mobile & Tablet Cards (< lg) */}
+            <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+              {loading ? (
+                <div className="py-12 text-center text-slate-400 animate-pulse font-medium">
+                  Loading sales return records...
+                </div>
+              ) : paginatedReturns.length === 0 ? (
+                <div className="px-4 py-12 text-center text-slate-400 italic">
+                  {returnsHistory.length === 0
+                    ? 'No sales returns logged yet. Click "Log New Return" to create one.'
+                    : 'No returns match your search filter criteria.'}
+                </div>
+              ) : (
+                paginatedReturns.map(ret => (
+                  <div key={ret.id} className="p-3.5 space-y-2.5">
+                    {/* Top Row: Return Ref, Badges & Refund Amount */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 text-xs break-all">
+                            {ret.returnNo}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              ret.status === 'Completed'
+                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400 border border-emerald-200'
+                                : ret.status === 'Cancelled'
+                                ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-400 border border-rose-200'
+                                : 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400 border border-amber-200'
+                            }`}
+                          >
+                            {ret.status}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              ret.refundMethod === 'Cash Refund'
+                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'
+                                : ret.refundMethod === 'Credit Note'
+                                ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300'
+                                : ret.refundMethod === 'Replacement'
+                                ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
+                                : 'bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300'
+                            }`}
+                          >
+                            {ret.refundMethod}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-slate-400 font-mono">
+                          {new Date(ret.createdAt).toLocaleDateString('en-GB')} • {new Date(ret.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </div>
+                      </div>
+
+                      <div className="text-right shrink-0">
+                        <div className="font-mono font-black text-emerald-600 dark:text-emerald-400 text-sm">
+                          ₹{Number(ret.refundAmount || 0).toFixed(2)}
+                        </div>
+                        <div className="text-[10px] text-slate-400">Refund</div>
+                      </div>
+                    </div>
+
+                    {/* Customer & Original Invoice Info */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800/80 text-[11px]">
+                      <div>
+                        <span className="font-bold text-slate-900 dark:text-white break-words">{ret.customerName}</span>
+                        {ret.customerPhone && ret.customerPhone !== 'N/A' && (
+                          <div className="text-[10px] text-slate-400 font-mono flex items-center gap-1">
+                            <Phone className="w-2.5 h-2.5" /> {ret.customerPhone}
+                          </div>
+                        )}
+                      </div>
+                      <div className="sm:text-right">
+                        <div className="font-mono font-bold text-slate-700 dark:text-slate-300">
+                          Inv: {ret.invoiceDocNo}
+                        </div>
+                        {ret.invoiceTotal > 0 && (
+                          <div className="text-[10px] text-slate-400">
+                            Orig Total: ₹{ret.invoiceTotal.toFixed(2)}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Returned Items */}
+                    {(ret.items || []).length > 0 && (
+                      <div className="bg-slate-50 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 rounded-xl p-2 space-y-1">
+                        {(ret.items || []).map((item, idx) => (
+                          <div key={idx} className="flex items-center justify-between text-[11px] gap-2">
+                            <span className="font-semibold text-slate-700 dark:text-slate-300 truncate flex-1">
+                              {item.productName}
+                            </span>
+                            <span className="font-mono text-slate-500 shrink-0">
+                              ×{item.quantity}
+                            </span>
+                            <span
+                              className={`text-[9px] px-1.5 py-0.2 rounded font-bold uppercase shrink-0 ${
+                                item.condition === 'Resaleable'
+                                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200'
+                                  : 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400 border border-rose-200'
+                              }`}
+                            >
+                              {item.condition}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Actions Bar */}
+                    <div className="flex items-center justify-end gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setViewingReturn(ret)}
+                        className="h-8 px-2.5 text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 rounded-lg cursor-pointer text-[11px] font-bold"
+                        title="View Full Details"
+                      >
+                        <Eye className="w-3.5 h-3.5 mr-1" /> View
+                      </Button>
+
+                      {canEdit && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleOpenEdit(ret)}
+                          className="h-8 px-2.5 text-amber-600 hover:text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/50 rounded-lg cursor-pointer text-[11px] font-bold"
+                          title="Edit Return & Refund Amount"
+                        >
+                          <Edit3 className="w-3.5 h-3.5 mr-1" /> Edit
+                        </Button>
+                      )}
+
+                      {isAdmin && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleDeleteReturn(ret)}
+                          className="h-8 w-8 p-0 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg cursor-pointer"
+                          title="Delete Return & Revert Inventory"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Desktop Table (>= lg - Unchanged) */}
+            <div className="hidden lg:block overflow-x-auto">
               <table className="w-full text-left table-auto text-xs">
                 <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 uppercase font-black text-[10px] tracking-wider border-b border-slate-200 dark:border-slate-800">
                   <tr>
@@ -833,8 +985,8 @@ export default function SalesReturnsPage() {
 
             {/* Pagination */}
             {totalPages > 1 && (
-              <div className="p-3 border-t border-slate-200 dark:border-slate-800 flex justify-between items-center">
-                <span className="text-[11px] text-slate-500 font-medium">
+              <div className="p-3 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row justify-between items-center gap-2">
+                <span className="text-[11px] text-slate-500 font-medium text-center sm:text-left">
                   Showing {(currentPage - 1) * ITEMS_PER_PAGE + 1} to{' '}
                   {Math.min(currentPage * ITEMS_PER_PAGE, filteredReturns.length)} of{' '}
                   {filteredReturns.length} records
@@ -856,11 +1008,11 @@ export default function SalesReturnsPage() {
           
           {/* Main Form Left Column (8 cols) */}
           <div className="lg:col-span-8 space-y-4">
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-5">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5 shadow-xs space-y-5">
               
               {/* Step 1: Select Original Invoice */}
               <div className="space-y-2">
-                <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
+                <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-200 dark:border-slate-800 pb-2">
                   <h3 className="font-black text-slate-800 dark:text-white uppercase tracking-wider text-xs flex items-center gap-2">
                     <FileText className="w-4 h-4 text-indigo-500" /> 1. Select Customer Invoice / Sales Order
                   </h3>
@@ -891,8 +1043,8 @@ export default function SalesReturnsPage() {
 
               {/* Verified Invoice Details Card */}
               {selectedOrder && (
-                <div className="p-4 bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/50 rounded-xl space-y-3">
-                  <div className="flex items-center justify-between text-[11px] font-bold text-indigo-900 dark:text-indigo-300">
+                <div className="p-3 sm:p-4 bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/50 rounded-xl space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-bold text-indigo-900 dark:text-indigo-300">
                     <span className="flex items-center gap-1.5">
                       <ShieldCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                       Invoiced Customer & Transaction Profile
@@ -1015,7 +1167,7 @@ export default function SalesReturnsPage() {
 
                   {/* Step 3: Available Products & Return Items Docket */}
                   <div className="space-y-3">
-                    <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-200 dark:border-slate-800 pb-2">
                       <h3 className="font-black text-slate-800 dark:text-white uppercase tracking-wider text-xs flex items-center gap-2">
                         <Layers className="w-4 h-4 text-indigo-500" /> 3. Select Invoiced Products to Return
                       </h3>
@@ -1034,7 +1186,7 @@ export default function SalesReturnsPage() {
                             type="button"
                             disabled={isAdded}
                             onClick={() => handleAddItemToReturn(p)}
-                            className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center gap-1.5 ${
+                            className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer flex flex-wrap items-center gap-1.5 text-left whitespace-normal max-w-full ${
                               isAdded
                                 ? 'bg-slate-100 text-slate-400 border-slate-200 dark:bg-slate-850 dark:border-slate-800 cursor-not-allowed'
                                 : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300'
@@ -1061,10 +1213,10 @@ export default function SalesReturnsPage() {
                           return (
                             <div
                               key={idx}
-                              className="p-3.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-2xs"
+                              className="p-3 sm:p-3.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-2xs"
                             >
-                              <div className="min-w-[160px]">
-                                <div className="font-black text-slate-900 dark:text-white">
+                              <div className="min-w-0 flex-1">
+                                <div className="font-black text-slate-900 dark:text-white break-words">
                                   {item.name}
                                 </div>
                                 <div className="text-[10px] text-slate-400 font-mono">
@@ -1072,7 +1224,7 @@ export default function SalesReturnsPage() {
                                 </div>
                               </div>
 
-                              <div className="flex flex-wrap items-center gap-3">
+                              <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full md:w-auto">
                                 {/* Quantity stepper */}
                                 <div className="flex items-center gap-1.5">
                                   <span className="text-[10px] font-bold text-slate-500 uppercase">Return Qty:</span>
@@ -1088,12 +1240,12 @@ export default function SalesReturnsPage() {
                                 </div>
 
                                 {/* Condition */}
-                                <div className="flex items-center gap-1.5">
-                                  <span className="text-[10px] font-bold text-slate-500 uppercase">Condition:</span>
+                                <div className="flex items-center gap-1.5 max-w-full">
+                                  <span className="text-[10px] font-bold text-slate-500 uppercase shrink-0">Condition:</span>
                                   <select
                                     value={item.condition}
                                     onChange={e => handleUpdateCondition(idx, e.target.value)}
-                                    className="h-8 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 text-[11px] font-semibold"
+                                    className="h-8 max-w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 text-[11px] font-semibold"
                                   >
                                     <option value="Resaleable">🟢 Resaleable (Restock)</option>
                                     <option value="Damaged">🟠 Damaged (Wastage)</option>
@@ -1154,15 +1306,15 @@ export default function SalesReturnsPage() {
                   <Button
                     type="submit"
                     disabled={submitting || returnedItems.length === 0}
-                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold h-11 text-xs rounded-xl shadow-xs cursor-pointer flex items-center justify-center gap-2"
+                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold h-auto min-h-11 py-2.5 px-3 text-xs rounded-xl shadow-xs cursor-pointer flex flex-wrap items-center justify-center gap-2 text-center whitespace-normal"
                   >
                     {submitting ? (
                       <>
-                        <RefreshCw className="w-4 h-4 animate-spin" /> Processing Return Docket...
+                        <RefreshCw className="w-4 h-4 animate-spin shrink-0" /> Processing Return Docket...
                       </>
                     ) : (
                       <>
-                        <CheckCircle2 className="w-4 h-4" /> Confirm & Process Return (₹{finalTotalRefundAmount.toFixed(2)})
+                        <CheckCircle2 className="w-4 h-4 shrink-0" /> Confirm & Process Return (₹{finalTotalRefundAmount.toFixed(2)})
                       </>
                     )}
                   </Button>
@@ -1173,8 +1325,8 @@ export default function SalesReturnsPage() {
 
           {/* Side Summary Right Column (4 cols) with Auto-Calculate & Manual Override */}
           <div className="lg:col-span-4 space-y-4">
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5 shadow-xs space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-200 dark:border-slate-800 pb-2">
                 <h3 className="font-black text-slate-800 dark:text-white uppercase tracking-wider text-xs flex items-center gap-2">
                   <Calculator className="w-4 h-4 text-emerald-500" /> Refund Amount Settlement
                 </h3>
@@ -1186,28 +1338,28 @@ export default function SalesReturnsPage() {
               </div>
 
               <div className="space-y-3 text-xs">
-                <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
+                <div className="flex flex-wrap justify-between items-center gap-2 text-slate-600 dark:text-slate-400">
                   <span>Selected Invoice:</span>
-                  <span className="font-mono font-bold text-slate-800 dark:text-white">
+                  <span className="font-mono font-bold text-slate-800 dark:text-white break-all">
                     {invoiceNo || 'None'}
                   </span>
                 </div>
 
-                <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
+                <div className="flex flex-wrap justify-between items-center gap-2 text-slate-600 dark:text-slate-400">
                   <span>Total Items to Return:</span>
                   <span className="font-mono font-bold text-slate-800 dark:text-white">
                     {returnedItems.length} lines ({autoSummary.totalQty} units)
                   </span>
                 </div>
 
-                <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
+                <div className="flex flex-wrap justify-between items-center gap-2 text-slate-600 dark:text-slate-400">
                   <span>Refund Scheme:</span>
                   <span className="font-bold text-indigo-600 dark:text-indigo-400">
                     {refundMethod}
                   </span>
                 </div>
 
-                <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
+                <div className="flex flex-wrap justify-between items-center gap-2 text-slate-600 dark:text-slate-400">
                   <span>Return Reason:</span>
                   <span className="font-semibold text-slate-800 dark:text-slate-200">
                     {reason}
@@ -1292,16 +1444,16 @@ export default function SalesReturnsPage() {
 
       {/* ── MODAL: VIEW FULL DETAILS ── */}
       {viewingReturn && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-2xl w-full p-6 shadow-2xl space-y-5 animate__animated animate__fadeInUp animate__faster text-xs">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl max-w-2xl w-full max-h-[92vh] overflow-y-auto p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 animate__animated animate__fadeInUp animate__faster text-xs">
             {/* Modal Header */}
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
-              <div className="flex items-center gap-2">
-                <span className="p-2 bg-indigo-50 dark:bg-indigo-950 text-indigo-600 rounded-xl">
+            <div className="flex items-start sm:items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="p-2 bg-indigo-50 dark:bg-indigo-950 text-indigo-600 rounded-xl shrink-0">
                   <Receipt className="w-5 h-5" />
                 </span>
-                <div>
-                  <h3 className="font-black text-slate-900 dark:text-white text-base">
+                <div className="min-w-0">
+                  <h3 className="font-black text-slate-900 dark:text-white text-sm sm:text-base break-all">
                     Sales Return Docket: {viewingReturn.returnNo}
                   </h3>
                   <span className="text-[11px] text-slate-400">
@@ -1311,14 +1463,14 @@ export default function SalesReturnsPage() {
               </div>
               <button
                 onClick={() => setViewingReturn(null)}
-                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer"
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Invoiced & Customer Details */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 bg-slate-50 dark:bg-slate-950 rounded-2xl border border-slate-100 dark:border-slate-850">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 sm:p-3.5 bg-slate-50 dark:bg-slate-950 rounded-2xl border border-slate-100 dark:border-slate-850">
               <div>
                 <span className="text-[10px] font-bold text-slate-400 uppercase block">Invoice Reference</span>
                 <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
@@ -1366,8 +1518,8 @@ export default function SalesReturnsPage() {
               <h4 className="font-bold text-slate-800 dark:text-white uppercase tracking-wider text-[11px]">
                 Returned Items & Inventory Impact
               </h4>
-              <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-                <table className="w-full text-left table-auto">
+              <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto">
+                <table className="w-full min-w-[460px] sm:min-w-0 text-left table-auto">
                   <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 uppercase font-black text-[9px] tracking-wider border-b border-slate-200 dark:border-slate-800">
                     <tr>
                       <th className="px-3 py-2">Product Name</th>
@@ -1421,7 +1573,7 @@ export default function SalesReturnsPage() {
             </div>
 
             {/* Modal Actions */}
-            <div className="pt-2 flex justify-end gap-2 border-t border-slate-200 dark:border-slate-800">
+            <div className="pt-2 flex flex-wrap justify-end gap-2 border-t border-slate-200 dark:border-slate-800">
               <Button
                 type="button"
                 variant="outline"
@@ -1444,8 +1596,8 @@ export default function SalesReturnsPage() {
 
       {/* ── MODAL: EDIT SALES RETURN (INCLUDING REFUND AMOUNT) ── */}
       {editingReturn && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 text-xs animate__animated animate__zoomIn animate__faster">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl max-w-md w-full max-h-[92vh] overflow-y-auto p-4 sm:p-6 shadow-2xl space-y-4 text-xs animate__animated animate__zoomIn animate__faster">
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
               <h3 className="font-black text-slate-900 dark:text-white text-sm flex items-center gap-1.5">
                 <Edit3 className="w-4 h-4 text-amber-500" /> Edit Return: {editingReturn.returnNo}

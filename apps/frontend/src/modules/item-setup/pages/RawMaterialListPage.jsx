@@ -348,8 +348,8 @@ function RawMaterialForm({ editId, onBack }) {
 
   if (isEditMode && isFetching) {
     return (
-      <div className="w-full max-w-5xl px-3 sm:px-5 py-2.5 space-y-2.5 mx-auto">
-        <Skeleton className="h-7 w-48 rounded-lg" />
+      <div className="w-full max-w-5xl px-2.5 sm:px-5 py-2.5 space-y-2.5 mx-auto">
+        <Skeleton className="h-7 w-full max-w-48 rounded-lg" />
         <Skeleton className="h-64 w-full rounded-xl" />
       </div>
     );
@@ -359,23 +359,23 @@ function RawMaterialForm({ editId, onBack }) {
   const poNumbers = existingData?.purchaseOrders || [];
 
   return (
-    <div className="w-full max-w-5xl px-3 sm:px-5 py-2.5 space-y-2.5 mx-auto transition-all duration-200">
+    <div className="w-full max-w-5xl px-2.5 sm:px-5 py-2.5 space-y-2.5 mx-auto transition-all duration-200">
       {/* Sleek Header */}
-      <div className="flex items-center gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
+      <div className="flex items-start sm:items-center gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
         <Button
           type="button"
           variant="ghost"
           size="icon"
           onClick={onBack}
-          className="h-7 w-7 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+          className="h-7 w-7 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0 mt-0.5 sm:mt-0"
           title="Back to list"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
         </Button>
-        <div>
-          <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-1.5">
+        <div className="min-w-0">
+          <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white flex flex-wrap items-center gap-1.5">
             <Wheat className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
-            {isEditMode ? 'Edit Raw Material' : 'Add Raw Material'}
+            <span>{isEditMode ? 'Edit Raw Material' : 'Add Raw Material'}</span>
           </h1>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
             Configure raw materials, pricing profiles, and reorder levels.
@@ -385,12 +385,12 @@ function RawMaterialForm({ editId, onBack }) {
 
       {/* PO Purchased Locked Warning Banner */}
       {isPurchased && (
-        <div className="p-3 rounded-xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-100 shadow-2xs">
+        <div className="p-2.5 sm:p-3 rounded-xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-100 shadow-2xs">
           <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-          <div className="space-y-0.5">
-            <div className="font-bold flex items-center gap-1.5 text-amber-950 dark:text-amber-200">
+          <div className="space-y-0.5 min-w-0 flex-1">
+            <div className="font-bold flex flex-wrap items-center gap-1.5 text-amber-950 dark:text-amber-200">
               <span>Purchase Order History Detected</span>
-              <span className="px-1.5 py-0.2 bg-amber-200 dark:bg-amber-900/60 rounded text-[10px] font-mono text-amber-900 dark:text-amber-300">
+              <span className="px-1.5 py-0.5 bg-amber-200 dark:bg-amber-900/60 rounded text-[10px] font-mono text-amber-900 dark:text-amber-300 break-all">
                 PO: {poNumbers.join(', ')}
               </span>
             </div>
@@ -403,11 +403,11 @@ function RawMaterialForm({ editId, onBack }) {
 
       <form onSubmit={handleSubmit(handleFormSubmit)}>
         <Card className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xs overflow-visible">
-          <CardHeader className="px-3.5 py-2 border-b border-slate-100 dark:border-slate-800/60 bg-slate-50/50 dark:bg-slate-950/30">
-            <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-              <span className="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
-              Material Specifications & Pricing
-              {isPurchased && <span className="ml-auto text-[10px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wide">✓ RM Name Editable (Syncs with POs)</span>}
+          <CardHeader className="px-3 sm:px-3.5 py-2 border-b border-slate-100 dark:border-slate-800/60 bg-slate-50/50 dark:bg-slate-950/30">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+              <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 shrink-0"></span>
+              <span>Material Specifications & Pricing</span>
+              {isPurchased && <span className="sm:ml-auto text-[10px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wide">✓ RM Name Editable (Syncs with POs)</span>}
             </div>
           </CardHeader>
           <CardContent className="p-3.5 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-xs">
@@ -593,15 +593,15 @@ function RawMaterialForm({ editId, onBack }) {
 
         {/* Alternate UOM & Conversion Engine Card */}
         <Card className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xs overflow-visible mt-2.5">
-          <CardHeader className="px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-800/60 bg-slate-50/50 dark:bg-slate-950/30 flex flex-row items-center justify-between">
-            <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
-              <span className={`w-2 h-2 rounded-full transition-colors ${hasAlternateUom ? 'bg-emerald-500' : 'bg-slate-400'}`}></span>
+          <CardHeader className="px-3 sm:px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-800/60 bg-slate-50/50 dark:bg-slate-950/30 flex flex-row flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200 min-w-0">
+              <span className={`w-2 h-2 rounded-full transition-colors shrink-0 ${hasAlternateUom ? 'bg-emerald-500' : 'bg-slate-400'}`}></span>
               <Scale className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-              <span>Alternate Unit of Measure (UOM) & Conversion Rate</span>
+              <span className="leading-snug">Alternate Unit of Measure (UOM) & Conversion Rate</span>
             </div>
 
             {/* Toggle Switch */}
-            <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+            <label className="inline-flex items-center gap-2 cursor-pointer select-none shrink-0">
               <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
                 {hasAlternateUom ? 'Enabled' : 'Disabled'}
               </span>
@@ -614,7 +614,7 @@ function RawMaterialForm({ editId, onBack }) {
             </label>
           </CardHeader>
 
-          <CardContent className="p-3.5 space-y-3 text-xs">
+          <CardContent className="p-3 sm:p-3.5 space-y-3 text-xs">
             {!hasAlternateUom ? (
               <div className="flex items-start gap-2.5 p-3 rounded-lg bg-slate-50 dark:bg-slate-950/40 border border-slate-200/80 dark:border-slate-800 text-slate-500 dark:text-slate-400">
                 <HelpCircle className="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
@@ -627,7 +627,7 @@ function RawMaterialForm({ editId, onBack }) {
               <div className="space-y-3.5 animate__animated animate__fadeIn">
                 {/* 1. Quick Category Presets */}
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-1">
                     <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1">
                       <Sparkles className="w-3 h-3 text-amber-500" />
                       Quick Conversion Presets
@@ -667,17 +667,17 @@ function RawMaterialForm({ editId, onBack }) {
                 </div>
 
                 {/* 2. Visual Equivalence Ratio Builder */}
-                <div className="p-3 bg-gradient-to-r from-indigo-50/70 via-purple-50/40 to-slate-50 dark:from-indigo-950/30 dark:via-purple-950/20 dark:to-slate-950/30 rounded-xl border border-indigo-100 dark:border-indigo-900/50 space-y-2">
-                  <div className="text-[11px] font-bold text-indigo-950 dark:text-indigo-200 flex items-center justify-between">
+                <div className="p-2.5 sm:p-3 bg-gradient-to-r from-indigo-50/70 via-purple-50/40 to-slate-50 dark:from-indigo-950/30 dark:via-purple-950/20 dark:to-slate-950/30 rounded-xl border border-indigo-100 dark:border-indigo-900/50 space-y-2">
+                  <div className="text-[11px] font-bold text-indigo-950 dark:text-indigo-200 flex flex-wrap items-center justify-between gap-1.5">
                     <span>Equivalence Conversion Equation</span>
                     <span className="text-[10px] font-mono text-indigo-600 dark:text-indigo-400">
                       Ratio: {baseUomQty} {selectedUom || 'Base'} = {alternateUomQty} {alternateUom || 'Alt'}
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
                     {/* Primary/Base Unit Qty */}
-                    <div className="flex items-center gap-1 bg-white dark:bg-slate-900 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 shadow-3xs">
+                    <div className="flex items-center justify-between sm:justify-start gap-1 bg-white dark:bg-slate-900 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 shadow-3xs w-full sm:w-auto">
                       <span className="text-[10px] text-slate-400 font-bold">QTY</span>
                       <input
                         type="number"
@@ -692,22 +692,22 @@ function RawMaterialForm({ editId, onBack }) {
                       </span>
                     </div>
 
-                    <div className="flex items-center justify-center w-6 h-6 rounded-full bg-indigo-600 text-white font-extrabold text-xs shadow-2xs">
+                    <div className="flex items-center justify-center w-6 h-6 rounded-full bg-indigo-600 text-white font-extrabold text-xs shadow-2xs mx-auto sm:mx-0">
                       =
                     </div>
 
                     {/* Alternate Unit Qty & Selector */}
-                    <div className="flex items-center gap-1.5 bg-white dark:bg-slate-900 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 shadow-3xs flex-1 min-w-[240px]">
-                      <span className="text-[10px] text-slate-400 font-bold">EQUALS</span>
+                    <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 bg-white dark:bg-slate-900 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 shadow-3xs w-full sm:w-auto sm:flex-1 sm:min-w-[240px] min-w-0">
+                      <span className="text-[10px] text-slate-400 font-bold shrink-0">EQUALS</span>
                       <input
                         type="number"
                         step="any"
                         min="0.000001"
                         {...register('alternateUomQty', { required: 'Alternate quantity required', min: 0.000001 })}
-                        className="w-20 text-center font-mono font-bold text-xs bg-transparent focus:outline-none text-slate-800 dark:text-white"
+                        className="w-16 sm:w-20 text-center font-mono font-bold text-xs bg-transparent focus:outline-none text-slate-800 dark:text-white shrink-0"
                         placeholder="1000"
                       />
-                      <div className="flex-1 min-w-[120px]">
+                      <div className="flex-1 min-w-[110px]">
                         <UomSelect
                           value={alternateUom}
                           onChange={(val) => setValue('alternateUom', val)}
@@ -719,21 +719,21 @@ function RawMaterialForm({ editId, onBack }) {
 
                   {/* 3. Live Mathematical Badges & Rate Insight */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-[11px]">
-                    <div className="p-2 rounded-lg bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                    <div className="p-2 rounded-lg bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-1">
                       <span className="text-slate-500">Multiplier (Bigger → Smaller):</span>
                       <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">
                         × {conversionFactor.toLocaleString(undefined, { maximumFractionDigits: 6 })}
                       </span>
                     </div>
 
-                    <div className="p-2 rounded-lg bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                    <div className="p-2 rounded-lg bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-1">
                       <span className="text-slate-500">Divider (Smaller → Bigger):</span>
                       <span className="font-mono font-bold text-purple-600 dark:text-purple-400">
                         ÷ {conversionFactor.toLocaleString(undefined, { maximumFractionDigits: 6 })}
                       </span>
                     </div>
 
-                    <div className="p-2 rounded-lg bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                    <div className="p-2 rounded-lg bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-1">
                       <span className="text-slate-500">Catalog Rate / {alternateUom || 'Alt'}:</span>
                       <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
                         ₹{altCatalogRate.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 })}
@@ -745,13 +745,13 @@ function RawMaterialForm({ editId, onBack }) {
                 {/* 4. Real-Time Conversion Sandbox Test */}
                 <div className="p-2.5 bg-slate-50 dark:bg-slate-950/60 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
                   <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                    <Calculator className="w-3.5 h-3.5 text-indigo-500" />
+                    <Calculator className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
                     <span>Real-Time Conversion Preview (Sandbox Test)</span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                     {/* Test 1: Base to Alt */}
-                    <div className="flex items-center justify-between p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
                       <div className="flex items-center gap-1">
                         <span className="text-[10px] text-slate-400">Convert</span>
                         <input
@@ -770,7 +770,7 @@ function RawMaterialForm({ editId, onBack }) {
                     </div>
 
                     {/* Test 2: Alt to Base */}
-                    <div className="flex items-center justify-between p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
                       <div className="flex items-center gap-1">
                         <span className="text-[10px] text-slate-400">Convert</span>
                         <input
@@ -795,11 +795,11 @@ function RawMaterialForm({ editId, onBack }) {
           </CardContent>
         </Card>
 
-        <div className="mt-2.5 flex items-center space-x-2">
+        <div className="mt-2.5 flex flex-wrap items-center gap-2">
           <Button 
             type="submit" 
             disabled={mutation.isPending}
-            className="h-8 px-3.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg shadow-xs font-semibold text-xs cursor-pointer inline-flex items-center gap-1.5 transition-colors"
+            className="flex-1 sm:flex-none justify-center h-8 px-3.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg shadow-xs font-semibold text-xs cursor-pointer inline-flex items-center gap-1.5 transition-colors"
           >
             {mutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
             {isEditMode ? 'Update Material' : 'Save Material'}
@@ -808,7 +808,7 @@ function RawMaterialForm({ editId, onBack }) {
             type="button" 
             onClick={onBack}
             variant="outline"
-            className="h-8 px-3.5 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg font-semibold text-xs cursor-pointer transition-colors"
+            className="flex-1 sm:flex-none justify-center h-8 px-3.5 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg font-semibold text-xs cursor-pointer transition-colors"
           >
             Cancel
           </Button>
@@ -1130,22 +1130,22 @@ export default function RawMaterialListPage() {
   }
 
   return (
-    <div className="w-full px-3 sm:px-4 py-2.5 space-y-2.5 mx-auto transition-all duration-200">
+    <div className="w-full px-2.5 sm:px-4 py-2.5 space-y-2.5 mx-auto transition-all duration-200">
       {!canEdit && (
-        <div className="flex items-center gap-2 p-2.5 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/80 rounded-xl text-amber-800 dark:text-amber-300 text-xs font-medium">
-          <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+        <div className="flex items-start sm:items-center gap-2 p-2.5 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/80 rounded-xl text-amber-800 dark:text-amber-300 text-xs font-medium">
+          <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
           <span>You have <strong>Read-Only access</strong> to Raw Materials. Modifying material setup is restricted.</span>
         </div>
       )}
 
       {/* Sleek Compact Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
-        <div className="flex items-center gap-2.5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-2 pb-2.5 sm:pb-2 border-b border-slate-200 dark:border-slate-800">
+        <div className="flex items-start sm:items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center border border-indigo-100 dark:border-indigo-800 shadow-3xs shrink-0">
             <Wheat className="w-4 h-4" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white">
                 Raw Materials
               </h1>
@@ -1163,7 +1163,7 @@ export default function RawMaterialListPage() {
           <Button 
             onClick={() => { setEditId(null); setView('add'); }}
             size="sm"
-            className="h-8 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold shadow-3xs transition-all cursor-pointer inline-flex items-center gap-1.5 shrink-0 self-start sm:self-auto"
+            className="h-8 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold shadow-3xs transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 shrink-0 w-full sm:w-auto"
           >
             <Plus className="w-3.5 h-3.5" />
             Add Raw Material
@@ -1173,25 +1173,25 @@ export default function RawMaterialListPage() {
 
       {/* Selection Notification Banner */}
       {canEdit && selectedIds.length > 0 && (
-        <div className="bg-indigo-50/90 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 rounded-xl px-3 py-1.5 flex items-center justify-between gap-3 shadow-3xs animate__animated animate__fadeIn">
+        <div className="bg-indigo-50/90 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 rounded-xl px-3 py-2 sm:py-1.5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-3 shadow-3xs animate__animated animate__fadeIn">
           <div className="flex items-center gap-2 text-xs">
-            <span className="w-5 h-5 rounded-md bg-indigo-600 text-white font-bold text-[10px] flex items-center justify-center shadow-3xs">
+            <span className="w-5 h-5 rounded-md bg-indigo-600 text-white font-bold text-[10px] flex items-center justify-center shadow-3xs shrink-0">
               {selectedIds.length}
             </span>
             <span className="font-semibold text-slate-800 dark:text-slate-200 text-xs">
               {selectedIds.length} {selectedIds.length === 1 ? 'material' : 'materials'} selected
             </span>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 w-full sm:w-auto">
             <button
               onClick={() => setSelectedIds([])}
-              className="px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 rounded-lg transition-colors border border-transparent hover:border-slate-200 dark:hover:border-slate-700 cursor-pointer"
+              className="flex-1 sm:flex-none justify-center px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 rounded-lg transition-colors border border-slate-200/70 sm:border-transparent hover:border-slate-200 dark:hover:border-slate-700 cursor-pointer"
             >
               Clear
             </button>
             <button
               onClick={handleBulkDelete}
-              className="flex items-center gap-1 px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[11px] font-semibold transition-colors shadow-3xs cursor-pointer"
+              className="flex-1 sm:flex-none justify-center flex items-center gap-1 px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[11px] font-semibold transition-colors shadow-3xs cursor-pointer"
             >
               <Trash2 className="w-3 h-3" />
               Delete Selected
@@ -1204,9 +1204,9 @@ export default function RawMaterialListPage() {
       <Card className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xs overflow-hidden flex flex-col text-xs">
         <CardContent className="p-0">
           {/* Integrated Pro Toolbar */}
-          <div className="px-3 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
+          <div className="px-2.5 sm:px-3 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
             {/* Search Input with quick clear */}
-            <div className="relative w-full sm:w-64 md:w-72">
+            <div className="relative w-full sm:w-64 md:w-72 min-w-0">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
               <input
                 type="text"
@@ -1230,15 +1230,15 @@ export default function RawMaterialListPage() {
             </div>
 
             {/* Sorting & Filter Controls */}
-            <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
+            <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-end min-w-0">
               {searchTerm && (
-                <div className="text-[11px] text-indigo-600 dark:text-indigo-400 font-medium hidden md:inline-flex items-center gap-1">
+                <div className="text-[11px] text-indigo-600 dark:text-indigo-400 font-medium hidden md:inline-flex items-center gap-1 shrink-0">
                   <span>Found {sortedAndFiltered.length} matches</span>
                 </div>
               )}
 
               {/* Sort Dropdown - Default RM0001 (code_asc) first */}
-              <div className="relative flex items-center w-full sm:w-auto">
+              <div className="relative flex items-center flex-1 sm:flex-none min-w-0">
                 <span className="absolute left-2.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-indigo-600 dark:text-indigo-400">
                   <ArrowUpDown className="w-3.5 h-3.5" />
                 </span>
@@ -1248,7 +1248,7 @@ export default function RawMaterialListPage() {
                     setSortBy(e.target.value);
                     setCurrentPage(1);
                   }}
-                  className="h-8 w-full sm:w-56 pl-8 pr-7 text-xs font-semibold border border-slate-200 dark:border-slate-700/80 rounded-lg bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1.5 focus:ring-indigo-500/30 focus:border-indigo-500 appearance-none cursor-pointer transition-all shadow-3xs hover:border-slate-300 dark:hover:border-slate-600"
+                  className="h-8 w-full sm:w-56 pl-8 pr-7 text-xs font-semibold border border-slate-200 dark:border-slate-700/80 rounded-lg bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1.5 focus:ring-indigo-500/30 focus:border-indigo-500 appearance-none cursor-pointer transition-all shadow-3xs hover:border-slate-300 dark:hover:border-slate-600 truncate"
                   aria-label="Sort options"
                 >
                   <option value="code_asc">Sort: Code (RM-00001 First)</option>
@@ -1283,8 +1283,150 @@ export default function RawMaterialListPage() {
             </div>
           </div>
 
-          {/* Table: Order is Code -> Category -> Name -> UOM -> HSN -> Rate -> Op. Stock -> Actions */}
-          <div className="overflow-x-auto">
+          {/* Mobile & Tablet Card View (< lg) */}
+          <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800/80">
+            {canEdit && paginated.length > 0 && !isLoading && (
+              <div className="px-3 py-2 bg-slate-50/60 dark:bg-slate-950/40 flex items-center justify-between text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <TableCheckbox
+                    checked={isAllVisibleSelected}
+                    indeterminate={isSomeVisibleSelected}
+                    onChange={() => handleSelectAll(paginated)}
+                  />
+                  <span>Select all on page</span>
+                </label>
+                <span>{paginated.length} items</span>
+              </div>
+            )}
+
+            {isLoading ? (
+              Array.from({ length: 4 }).map((_, idx) => (
+                <div key={idx} className="p-3 space-y-2">
+                  <Skeleton className="h-4 w-32 rounded" />
+                  <Skeleton className="h-4 w-48 rounded" />
+                  <Skeleton className="h-10 w-full rounded" />
+                </div>
+              ))
+            ) : paginated.length === 0 ? (
+              <div className="text-center py-10 px-4 text-slate-400">
+                <div className="flex flex-col items-center justify-center gap-1.5">
+                  <Wheat className="w-7 h-7 text-slate-300 dark:text-slate-600 stroke-1" />
+                  <p className="font-semibold text-xs text-slate-600 dark:text-slate-300">
+                    {searchTerm ? `No materials matching "${searchTerm}"` : 'No raw materials configured.'}
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    {searchTerm ? 'Try clearing your search term.' : 'Click "Add Raw Material" above to create your first item.'}
+                  </p>
+                  {searchTerm && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => { setSearchTerm(''); setCurrentPage(1); }}
+                      className="mt-1.5 h-7 text-xs"
+                    >
+                      Clear Search
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              paginated.map((item) => {
+                const isSelected = selectedIds.includes(item.id);
+                return (
+                  <div
+                    key={item.id}
+                    className={`p-3 sm:p-3.5 space-y-2.5 transition-colors ${
+                      isSelected
+                        ? 'bg-indigo-50/50 dark:bg-indigo-950/30'
+                        : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/30'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2 min-w-0 flex-1">
+                        {canEdit && (
+                          <div className="pt-0.5 shrink-0">
+                            <TableCheckbox
+                              checked={isSelected}
+                              onChange={() => handleSelectRow(item.id)}
+                            />
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
+                            <span className="font-mono text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
+                              {item.code}
+                            </span>
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200/60 dark:border-slate-700">
+                              {item.category?.name || 'Uncategorised'}
+                            </span>
+                          </div>
+                          <h3 className="font-bold text-slate-900 dark:text-slate-100 tracking-tight text-xs sm:text-sm break-words leading-snug">
+                            {item.name?.toUpperCase()}
+                          </h3>
+                        </div>
+                      </div>
+
+                      {canEdit && (
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            onClick={() => { setEditId(item.id); setView('edit'); }}
+                            className="p-1.5 rounded-md text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 transition-colors cursor-pointer border border-indigo-100 dark:border-indigo-900/60"
+                            title="Edit Material"
+                          >
+                            <Edit className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => handleDelete(item)}
+                            className="p-1.5 rounded-md text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors cursor-pointer border border-rose-100 dark:border-rose-900/60"
+                            title="Delete Material"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-slate-700 dark:text-slate-300 font-bold uppercase text-[10px] px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">
+                        UOM: {item.unitId}
+                      </span>
+                      {item.hasAlternateUom && item.alternateUom && (
+                        <span className="inline-flex items-center gap-1 text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold bg-emerald-50 dark:bg-emerald-950/40 px-1.5 py-0.5 rounded border border-emerald-200/60 dark:border-emerald-800/50">
+                          {Number(item.baseUomQty) > 1
+                            ? `${Number(item.baseUomQty).toLocaleString()} ${item.unitId} = ${Number(item.alternateUomQty).toLocaleString()} ${item.alternateUom}`
+                            : `1 ${item.unitId} = ${Number(item.conversionFactor || (item.alternateUomQty / item.baseUomQty) || 1).toLocaleString()} ${item.alternateUom}`}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 bg-slate-50/80 dark:bg-slate-800/40 rounded-lg p-2 border border-slate-100 dark:border-slate-800 text-[11px]">
+                      <div className="min-w-0">
+                        <span className="block text-[9px] uppercase font-bold tracking-wider text-slate-400">Rate (INR)</span>
+                        <span className="font-mono font-bold text-slate-900 dark:text-white break-all">
+                          ₹{parseFloat(item.ratePerUnit || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                      <div className="min-w-0 text-center">
+                        <span className="block text-[9px] uppercase font-bold tracking-wider text-slate-400">Op. Stock</span>
+                        <span className="font-mono text-slate-700 dark:text-slate-300 font-semibold break-all">
+                          {item.openingStock ?? 0}
+                        </span>
+                      </div>
+                      <div className="min-w-0 text-right">
+                        <span className="block text-[9px] uppercase font-bold tracking-wider text-slate-400">HSN</span>
+                        <span className="font-mono text-slate-600 dark:text-slate-400 break-all">
+                          {item.hsnCode || '—'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Desktop Table (>= lg): Order is Code -> Category -> Name -> UOM -> HSN -> Rate -> Op. Stock -> Actions */}
+          <div className="hidden lg:block overflow-x-auto">
             <Table className="text-xs">
               <TableHeader className="bg-slate-50/80 dark:bg-slate-950/80 text-slate-600 dark:text-slate-400 font-bold border-b border-slate-200 dark:border-slate-800 uppercase tracking-wider text-[10px]">
                 <TableRow className="border-b border-slate-200 dark:border-slate-800">
@@ -1492,8 +1634,8 @@ export default function RawMaterialListPage() {
           </div>
           
           {/* Pagination */}
-          <div className="px-3 py-1.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 flex flex-col sm:flex-row justify-between items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-            <div>
+          <div className="px-3 py-2 sm:py-1.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 flex flex-col sm:flex-row justify-between items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+            <div className="text-center sm:text-left">
               {sortedAndFiltered.length > 0 ? (
                 <span>
                   Showing <strong className="text-slate-700 dark:text-slate-200">{(currentPage - 1) * itemsPerPage + 1}</strong> to <strong className="text-slate-700 dark:text-slate-200">{Math.min(currentPage * itemsPerPage, sortedAndFiltered.length)}</strong> of <strong className="text-slate-700 dark:text-slate-200">{sortedAndFiltered.length}</strong> materials
@@ -1504,7 +1646,7 @@ export default function RawMaterialListPage() {
             </div>
 
             {totalPages > 1 && (
-              <div>
+              <div className="w-full sm:w-auto flex justify-center overflow-x-auto max-w-full">
                 <Pagination 
                   currentPage={currentPage} 
                   totalPages={totalPages} 

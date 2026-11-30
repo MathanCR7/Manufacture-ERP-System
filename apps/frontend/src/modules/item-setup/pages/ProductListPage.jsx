@@ -1484,10 +1484,10 @@ function ProductForm({ editId, onBack }) {
   }
 
   return (
-    <div className="w-full max-w-full px-4 sm:px-6 lg:px-8 py-5 space-y-4 mx-auto transition-all duration-300 animate__animated animate__fadeIn">
+    <div className="w-full max-w-full px-3 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-4 mx-auto transition-all duration-300 animate__animated animate__fadeIn">
       {/* Header bar */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 pb-4 border-b border-slate-200 dark:border-slate-850">
-        <div className="flex items-center space-x-3">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 sm:gap-4 pb-3 sm:pb-4 border-b border-slate-200 dark:border-slate-850">
+        <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0">
           <Button 
             variant="ghost" 
             onClick={onBack} 
@@ -1495,23 +1495,23 @@ function ProductForm({ editId, onBack }) {
           >
             <ArrowLeft className="w-5 h-5 text-slate-600 dark:text-slate-350" />
           </Button>
-          <div>
-            <h1 className="text-xl font-extrabold tracking-tight text-slate-900 dark:text-white flex items-center">
-              <Sparkles className="w-5 h-5 mr-2 text-indigo-605 dark:text-indigo-400" />
-              {isEditMode ? `Edit Finished Product Spec: ${code}` : 'New Finished Product Formulation'}
+          <div className="min-w-0">
+            <h1 className="text-base sm:text-xl font-extrabold tracking-tight text-slate-900 dark:text-white flex flex-wrap items-center gap-1.5">
+              <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-605 dark:text-indigo-400 shrink-0" />
+              <span className="break-words">{isEditMode ? `Edit Finished Product Spec: ${code}` : 'New Finished Product Formulation'}</span>
             </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400">Configure ingredient recipe ratios and processing steps.</p>
+            <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">Configure ingredient recipe ratios and processing steps.</p>
           </div>
         </div>
 
         {/* Header Action Button: Next on early steps, Save Product on final workflow stage */}
-        <div className="flex items-center gap-2 w-full md:w-auto justify-end">
+        <div className="flex items-center gap-2 w-full md:w-auto justify-end shrink-0">
           {activeTab === 'operations' ? (
             <Button
               type="button"
               onClick={handleSubmit}
               disabled={saving}
-              className="bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-700 text-white font-extrabold rounded-xl text-xs py-2.5 px-5 shadow-md hover:shadow-lg transition-all flex items-center gap-2 cursor-pointer"
+              className="w-full sm:w-auto justify-center bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-700 text-white font-extrabold rounded-xl text-xs py-2.5 px-5 shadow-md hover:shadow-lg transition-all flex items-center gap-2 cursor-pointer"
             >
               {saving ? (
                 <>
@@ -1529,7 +1529,7 @@ function ProductForm({ editId, onBack }) {
             <Button
               type="button"
               onClick={handleNext}
-              className="bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white font-bold rounded-xl text-xs py-2.5 px-5 shadow-md hover:shadow-lg transition-all flex items-center gap-2 cursor-pointer"
+              className="w-full sm:w-auto justify-center bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white font-bold rounded-xl text-xs py-2.5 px-5 shadow-md hover:shadow-lg transition-all flex items-center gap-2 cursor-pointer"
             >
               <span>Next: Workflow Stages</span>
               <ChevronRight className="w-4 h-4" />
@@ -1636,7 +1636,7 @@ function ProductForm({ editId, onBack }) {
                   <Package className="w-4 h-4 mr-1.5 text-indigo-500" /> General Specifications
                 </h3>
               </CardHeader>
-              <CardContent className="p-6 space-y-4">
+              <CardContent className="p-3.5 sm:p-6 space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {/* 1. Category FIRST with SearchSelect */}
                   <div className="space-y-1">
@@ -1925,15 +1925,15 @@ function ProductForm({ editId, onBack }) {
                 </div>
 
                 {/* Step 1 Navigation Footer */}
-                <div className="flex justify-between items-center pt-6 mt-6 border-t border-slate-100 dark:border-slate-800">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 pt-4 sm:pt-6 mt-4 sm:mt-6 border-t border-slate-100 dark:border-slate-800">
                   <div className="text-xs text-slate-400 dark:text-slate-500 font-medium flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-indigo-500"></span>
+                    <span className="w-2 h-2 rounded-full bg-indigo-500 shrink-0"></span>
                     <span>Step 1 of 2: Core Specifications & Sizing</span>
                   </div>
                   <Button
                     type="button"
                     onClick={handleNext}
-                    className="bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white font-bold rounded-xl text-xs py-2.5 px-6 shadow-md hover:shadow-lg transition-all flex items-center gap-2 cursor-pointer"
+                    className="w-full sm:w-auto justify-center bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white font-bold rounded-xl text-xs py-2.5 px-6 shadow-md hover:shadow-lg transition-all flex items-center gap-2 cursor-pointer"
                   >
                     <span>Next: Workflow Stages</span>
                     <ChevronRight className="w-4 h-4" />
@@ -1948,12 +1948,12 @@ function ProductForm({ editId, onBack }) {
             <div className="space-y-3.5 animate__animated animate__fadeIn">
               {/* 14 Standard Factory Stages Palette (Click chip to toggle Add / Remove) */}
               <Card className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm rounded-xl overflow-hidden">
-                <CardHeader className="py-2.5 px-4 border-b border-slate-100 dark:border-slate-800/80 flex flex-row items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="p-1.5 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 rounded-lg">
+                <CardHeader className="py-2.5 px-3 sm:px-4 border-b border-slate-100 dark:border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="p-1.5 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 rounded-lg shrink-0">
                       <Layers className="w-4 h-4" />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <h4 className="text-xs font-extrabold uppercase tracking-wide text-slate-800 dark:text-slate-200">
                         Standard Factory Stages Palette
                       </h4>
@@ -1963,7 +1963,7 @@ function ProductForm({ editId, onBack }) {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-200/60 dark:border-indigo-800/60">
                       {stages.length} / 14 Selected
                     </span>
@@ -2026,15 +2026,15 @@ function ProductForm({ editId, onBack }) {
 
               {/* Manufacturing Stages Timeline - Drag & Drop Sequence & Duration Editor */}
               <Card className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm rounded-xl overflow-hidden">
-                <CardHeader className="py-2.5 px-4 border-b border-slate-100 dark:border-slate-800 flex flex-row justify-between items-center">
+                <CardHeader className="py-2.5 px-3 sm:px-4 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-1.5">
                   <div className="flex items-center gap-2">
-                    <Clock className="w-3.5 h-3.5 text-indigo-500" />
+                    <Clock className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
                     <h4 className="text-xs font-extrabold uppercase tracking-wide text-slate-700 dark:text-slate-300">
                       Configured Timeline Sequence ({stages.length} {stages.length === 1 ? 'stage' : 'stages'})
                     </h4>
                   </div>
                   <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium flex items-center gap-1">
-                    <GripVertical className="w-3.5 h-3.5 text-indigo-500" />
+                    <GripVertical className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
                     Drag and drop cards to reorder sequence
                   </span>
                 </CardHeader>
@@ -2105,12 +2105,12 @@ function ProductForm({ editId, onBack }) {
                                 </div>
                               </div>
 
-                              <div className="flex items-center gap-2 justify-end">
-                                <div className="flex gap-1 items-center text-2xs text-slate-500 font-bold font-mono">
+                              <div className="flex flex-wrap items-center gap-2 justify-between sm:justify-end">
+                                <div className="grid grid-cols-4 sm:flex gap-1 items-center text-2xs text-slate-500 font-bold font-mono flex-1 sm:flex-none">
                                   <div className="flex items-center gap-1 bg-white dark:bg-slate-900 px-1.5 py-0.5 rounded-lg border border-slate-200 dark:border-slate-800" title="Months (0-36)">
                                     <Input 
                                       type="number" 
-                                      className="w-9 h-6 p-0 text-center bg-transparent border-0 font-bold text-xs focus:ring-0 text-slate-900 dark:text-white" 
+                                      className="w-7 sm:w-9 h-6 p-0 text-center bg-transparent border-0 font-bold text-xs focus:ring-0 text-slate-900 dark:text-white" 
                                       min="0" 
                                       max="36"
                                       value={st.months} 
@@ -2122,7 +2122,7 @@ function ProductForm({ editId, onBack }) {
                                   <div className="flex items-center gap-1 bg-white dark:bg-slate-900 px-1.5 py-0.5 rounded-lg border border-slate-200 dark:border-slate-800" title="Days (0-29 days; 30+ rolls over to 1 Month)">
                                     <Input 
                                       type="number" 
-                                      className="w-9 h-6 p-0 text-center bg-transparent border-0 font-bold text-xs focus:ring-0 text-slate-900 dark:text-white" 
+                                      className="w-7 sm:w-9 h-6 p-0 text-center bg-transparent border-0 font-bold text-xs focus:ring-0 text-slate-900 dark:text-white" 
                                       min="0" 
                                       max="30"
                                       value={st.days} 
@@ -2134,7 +2134,7 @@ function ProductForm({ editId, onBack }) {
                                   <div className="flex items-center gap-1 bg-white dark:bg-slate-900 px-1.5 py-0.5 rounded-lg border border-slate-200 dark:border-slate-800" title="Hours (0-23 hours; 24+ rolls over to 1 Day)">
                                     <Input 
                                       type="number" 
-                                      className="w-9 h-6 p-0 text-center bg-transparent border-0 font-bold text-xs focus:ring-0 text-slate-900 dark:text-white" 
+                                      className="w-7 sm:w-9 h-6 p-0 text-center bg-transparent border-0 font-bold text-xs focus:ring-0 text-slate-900 dark:text-white" 
                                       min="0" 
                                       max="23"
                                       value={st.hours} 
@@ -2146,7 +2146,7 @@ function ProductForm({ editId, onBack }) {
                                   <div className="flex items-center gap-1 bg-white dark:bg-slate-900 px-1.5 py-0.5 rounded-lg border border-slate-200 dark:border-slate-800" title="Minutes (0-59 minutes; 60+ rolls over to 1 Hour)">
                                     <Input 
                                       type="number" 
-                                      className="w-9 h-6 p-0 text-center bg-transparent border-0 font-bold text-xs focus:ring-0 text-slate-900 dark:text-white" 
+                                      className="w-7 sm:w-9 h-6 p-0 text-center bg-transparent border-0 font-bold text-xs focus:ring-0 text-slate-900 dark:text-white" 
                                       min="0" 
                                       max="59"
                                       value={st.minutes} 
@@ -2175,18 +2175,18 @@ function ProductForm({ editId, onBack }) {
                 </CardContent>
 
                 {/* Step 4 Navigation Footer - Final Submission */}
-                <div className="p-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 flex flex-col sm:flex-row justify-between items-center gap-2.5">
+                <div className="p-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-2.5">
                   <Button
                     type="button"
                     variant="outline"
                     onClick={handlePrev}
-                    className="rounded-xl text-xs py-2 px-4 flex items-center gap-2 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                    className="w-full sm:w-auto justify-center rounded-xl text-xs py-2 px-4 flex items-center gap-2 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                   >
                     <ChevronLeft className="w-4 h-4" />
                     <span>Previous: Product Spec</span>
                   </Button>
 
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 sm:gap-3">
                     <span className="text-2xs text-slate-400 dark:text-slate-500 font-medium">
                       Step 2 of 2: Pipeline Ready ({stages.length} stages)
                     </span>
@@ -2194,7 +2194,7 @@ function ProductForm({ editId, onBack }) {
                       type="button"
                       onClick={handleSubmit}
                       disabled={saving}
-                      className="bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-700 text-white font-extrabold rounded-xl text-xs py-2 px-6 shadow-md hover:shadow-lg transition-all flex items-center gap-2 cursor-pointer"
+                      className="w-full sm:w-auto justify-center bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-700 text-white font-extrabold rounded-xl text-xs py-2 px-6 shadow-md hover:shadow-lg transition-all flex items-center gap-2 cursor-pointer"
                     >
                       {saving ? (
                         <>
@@ -2614,22 +2614,22 @@ export default function ProductListPage() {
   }
 
   return (
-    <div className="w-full px-3 sm:px-4 py-2.5 space-y-2.5 mx-auto transition-all duration-200">
+    <div className="w-full px-2.5 sm:px-4 py-2.5 space-y-2.5 mx-auto transition-all duration-200">
       {!canEdit && (
-        <div className="flex items-center gap-2 p-2.5 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/80 rounded-xl text-amber-800 dark:text-amber-300 text-xs font-medium">
-          <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+        <div className="flex items-start sm:items-center gap-2 p-2.5 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/80 rounded-xl text-amber-800 dark:text-amber-300 text-xs font-medium">
+          <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
           <span>You have <strong>Read-Only access</strong> to Products. Modifying product specifications is restricted.</span>
         </div>
       )}
 
       {/* Sleek Compact Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
-        <div className="flex items-center gap-2.5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-2 pb-2.5 sm:pb-2 border-b border-slate-200 dark:border-slate-800">
+        <div className="flex items-start sm:items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center border border-indigo-100 dark:border-indigo-800 shadow-3xs shrink-0">
             <Package className="w-4 h-4" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white">
                 Finished Products
               </h1>
@@ -2643,9 +2643,9 @@ export default function ProductListPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-between sm:justify-end shrink-0">
           {/* View Mode Toggle (Table / Grid) */}
-          <div className="flex bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
+          <div className="flex bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700 shrink-0">
             <button
               onClick={() => setDisplayMode('table')}
               className={`p-1 rounded-md transition-all cursor-pointer ${
@@ -2671,50 +2671,50 @@ export default function ProductListPage() {
           </div>
 
           {canEdit && (
-            <>
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 flex-1 sm:flex-none justify-end">
               <Button 
                 onClick={() => setIsImportModalOpen(true)}
                 size="sm"
-                className="h-8 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-3xs transition-all cursor-pointer inline-flex items-center gap-1.5 shrink-0 self-start sm:self-auto"
+                className="h-8 px-2.5 sm:px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] sm:text-xs font-semibold shadow-3xs transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 shrink-0"
                 title="Bulk Material Master Import"
               >
-                <FileSpreadsheet className="w-3.5 h-3.5" />
+                <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
                 <span>📥 Material Master Import</span>
               </Button>
               <Button 
                 onClick={() => { setEditId(null); setView('add'); }}
                 size="sm"
-                className="h-8 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold shadow-3xs transition-all cursor-pointer inline-flex items-center gap-1.5 shrink-0 self-start sm:self-auto"
+                className="h-8 px-2.5 sm:px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] sm:text-xs font-semibold shadow-3xs transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 shrink-0"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-3.5 h-3.5 shrink-0" />
                 Add Product
               </Button>
-            </>
+            </div>
           )}
         </div>
       </div>
 
       {/* Selection Notification Banner */}
       {canEdit && selectedIds.length > 0 && (
-        <div className="bg-indigo-50/90 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 rounded-xl px-3 py-1.5 flex items-center justify-between gap-3 shadow-3xs animate__animated animate__fadeIn">
+        <div className="bg-indigo-50/90 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 rounded-xl px-3 py-2 sm:py-1.5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-3 shadow-3xs animate__animated animate__fadeIn">
           <div className="flex items-center gap-2 text-xs">
-            <span className="w-5 h-5 rounded-md bg-indigo-600 text-white font-bold text-[10px] flex items-center justify-center shadow-3xs">
+            <span className="w-5 h-5 rounded-md bg-indigo-600 text-white font-bold text-[10px] flex items-center justify-center shadow-3xs shrink-0">
               {selectedIds.length}
             </span>
             <span className="font-semibold text-slate-800 dark:text-slate-200 text-xs">
               {selectedIds.length} {selectedIds.length === 1 ? 'product' : 'products'} selected
             </span>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 w-full sm:w-auto">
             <button
               onClick={() => setSelectedIds([])}
-              className="px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 rounded-lg transition-colors border border-transparent hover:border-slate-200 dark:hover:border-slate-700 cursor-pointer"
+              className="flex-1 sm:flex-none justify-center px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 rounded-lg transition-colors border border-slate-200/70 sm:border-transparent hover:border-slate-200 dark:hover:border-slate-700 cursor-pointer"
             >
               Clear
             </button>
             <button
               onClick={handleBulkDelete}
-              className="flex items-center gap-1 px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[11px] font-semibold transition-colors shadow-3xs cursor-pointer"
+              className="flex-1 sm:flex-none justify-center flex items-center gap-1 px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[11px] font-semibold transition-colors shadow-3xs cursor-pointer"
             >
               <Trash2 className="w-3 h-3" />
               Delete Selected
@@ -2727,9 +2727,9 @@ export default function ProductListPage() {
       <Card className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xs overflow-hidden flex flex-col text-xs">
         <CardContent className="p-0">
           {/* Integrated Pro Toolbar */}
-          <div className="px-3 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
+          <div className="px-2.5 sm:px-3 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
             {/* Search Input with quick clear */}
-            <div className="relative w-full sm:w-64 md:w-72">
+            <div className="relative w-full sm:w-64 md:w-72 min-w-0">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
               <input
                 type="text"
@@ -2753,15 +2753,15 @@ export default function ProductListPage() {
             </div>
 
             {/* Sorting & Filter Controls */}
-            <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
+            <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-end min-w-0">
               {searchTerm && (
-                <div className="text-[11px] text-indigo-600 dark:text-indigo-400 font-medium hidden md:inline-flex items-center gap-1">
+                <div className="text-[11px] text-indigo-600 dark:text-indigo-400 font-medium hidden md:inline-flex items-center gap-1 shrink-0">
                   <span>Found {sortedAndFiltered.length} matches</span>
                 </div>
               )}
 
               {/* Sort Dropdown */}
-              <div className="relative flex items-center w-full sm:w-auto">
+              <div className="relative flex items-center flex-1 sm:flex-none min-w-0">
                 <span className="absolute left-2.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-indigo-600 dark:text-indigo-400">
                   <ArrowUpDown className="w-3.5 h-3.5" />
                 </span>
@@ -2771,7 +2771,7 @@ export default function ProductListPage() {
                     setSortBy(e.target.value);
                     setCurrentPage(1);
                   }}
-                  className="h-8 w-full sm:w-56 pl-8 pr-7 text-xs font-semibold border border-slate-200 dark:border-slate-700/80 rounded-lg bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1.5 focus:ring-indigo-500/30 focus:border-indigo-500 appearance-none cursor-pointer transition-all shadow-3xs hover:border-slate-300 dark:hover:border-slate-600"
+                  className="h-8 w-full sm:w-56 pl-8 pr-7 text-xs font-semibold border border-slate-200 dark:border-slate-700/80 rounded-lg bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1.5 focus:ring-indigo-500/30 focus:border-indigo-500 appearance-none cursor-pointer transition-all shadow-3xs hover:border-slate-300 dark:hover:border-slate-600 truncate"
                   aria-label="Sort options"
                 >
                   <option value="code_asc">Sort: Code (PRD-00001 First)</option>
@@ -2810,7 +2810,172 @@ export default function ProductListPage() {
 
           {/* STANDARD TABLE VIEW MODE (Default) */}
           {displayMode === 'table' && (
-            <div className="overflow-x-auto">
+            <>
+              {/* Mobile & Tablet Card View (< lg) */}
+              <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800/80">
+                {canEdit && paginated.length > 0 && !isLoading && (
+                  <div className="px-3 py-2 bg-slate-50/60 dark:bg-slate-950/40 flex items-center justify-between text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                    <label className="inline-flex items-center gap-2 cursor-pointer">
+                      <TableCheckbox
+                        checked={isAllVisibleSelected}
+                        indeterminate={isSomeVisibleSelected}
+                        onChange={() => handleSelectAll(paginated)}
+                      />
+                      <span>Select all on page</span>
+                    </label>
+                    <span>{paginated.length} items</span>
+                  </div>
+                )}
+
+                {isLoading ? (
+                  Array.from({ length: 4 }).map((_, idx) => (
+                    <div key={idx} className="p-3 space-y-2">
+                      <Skeleton className="h-4 w-32 rounded" />
+                      <Skeleton className="h-4 w-48 rounded" />
+                      <Skeleton className="h-12 w-full rounded" />
+                    </div>
+                  ))
+                ) : paginated.length === 0 ? (
+                  <div className="text-center py-10 px-4 text-slate-400">
+                    <div className="flex flex-col items-center justify-center gap-1.5">
+                      <Package className="w-7 h-7 text-slate-300 dark:text-slate-600 stroke-1" />
+                      <p className="font-semibold text-xs text-slate-600 dark:text-slate-300">
+                        {searchTerm ? `No products matching "${searchTerm}"` : 'No finished product specifications found.'}
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        {searchTerm ? 'Try clearing your search term.' : 'Click "Add Product" above to create your first recipe formula.'}
+                      </p>
+                      {searchTerm && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => { setSearchTerm(''); setCurrentPage(1); }}
+                          className="mt-1.5 h-7 text-xs"
+                        >
+                          Clear Search
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  paginated.map((item) => {
+                    const isSelected = selectedIds.includes(item.id);
+                    const uomLabel = item.unit?.abbreviation || item.unit?.name || item.unitId || '—';
+
+                    return (
+                      <div
+                        key={item.id}
+                        className={`p-3 sm:p-3.5 space-y-2.5 transition-colors ${
+                          isSelected
+                            ? 'bg-indigo-50/50 dark:bg-indigo-950/30'
+                            : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/30'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-start gap-2 min-w-0 flex-1">
+                            {canEdit && (
+                              <div className="pt-0.5 shrink-0">
+                                <TableCheckbox
+                                  checked={isSelected}
+                                  onChange={() => handleSelectRow(item.id)}
+                                />
+                              </div>
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
+                                <span className="font-mono text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
+                                  {item.code}
+                                </span>
+                                {item.sku && (
+                                  <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                                    {item.sku}
+                                  </span>
+                                )}
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200/60 dark:border-slate-700 uppercase">
+                                  {item.category?.name?.toUpperCase() || 'UNCATEGORISED'}
+                                </span>
+                                {item.subcategory && (
+                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 uppercase">
+                                    ↳ {item.subcategory.name?.toUpperCase()}
+                                  </span>
+                                )}
+                              </div>
+                              <h3 className="font-bold text-slate-900 dark:text-slate-100 tracking-tight text-xs sm:text-sm break-words leading-snug">
+                                {item.name?.toUpperCase()}
+                              </h3>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setPriceHistoryProduct(item)}
+                              className="p-1.5 rounded-md text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 transition-colors cursor-pointer border border-emerald-100 dark:border-emerald-900/60"
+                              title="Price Revisions & Quotation/Invoice History"
+                            >
+                              <TrendingUp className="w-3.5 h-3.5" />
+                            </button>
+                            {canEdit && (
+                              <>
+                                <button
+                                  onClick={() => { setEditId(item.id); setView('edit'); }}
+                                  className="p-1.5 rounded-md text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 transition-colors cursor-pointer border border-indigo-100 dark:border-indigo-900/60"
+                                  title="Edit Product"
+                                >
+                                  <Edit className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  onClick={() => handleDelete(item)}
+                                  className="p-1.5 rounded-md text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors cursor-pointer border border-rose-100 dark:border-rose-900/60"
+                                  title="Delete Product"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                          <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-semibold uppercase">
+                            UOM: {uomLabel}
+                          </span>
+                          <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono">
+                            HSN: {item.hsnCode || '—'}
+                          </span>
+                          <span className="px-2 py-0.5 rounded bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-900 font-medium">
+                            BOM: {item.bom?.length || 0} items
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2 bg-slate-50/80 dark:bg-slate-800/40 rounded-lg p-2 border border-slate-100 dark:border-slate-800 text-[11px]">
+                          <div className="min-w-0">
+                            <span className="block text-[9px] uppercase font-bold tracking-wider text-slate-400">Total Cost</span>
+                            <span className="font-mono font-semibold text-slate-700 dark:text-slate-300 break-all">
+                              ₹{parseFloat(item.totalCost || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </span>
+                          </div>
+                          <div className="min-w-0 text-center">
+                            <span className="block text-[9px] uppercase font-bold tracking-wider text-slate-400">Selling Price</span>
+                            <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 break-all">
+                              ₹{parseFloat(item.salePrice || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </span>
+                          </div>
+                          <div className="min-w-0 text-right">
+                            <span className="block text-[9px] uppercase font-bold tracking-wider text-slate-400">Stock</span>
+                            <span className="font-mono text-slate-600 dark:text-slate-400 font-medium break-all">
+                              {item.currentStock ?? item.openingStock ?? 0}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Desktop Table (>= lg) */}
+              <div className="hidden lg:block overflow-x-auto">
               <Table className="text-xs">
                 <TableHeader className="bg-slate-50/80 dark:bg-slate-950/80 text-slate-600 dark:text-slate-400 font-bold border-b border-slate-200 dark:border-slate-800 uppercase tracking-wider text-[10px]">
                   <TableRow className="border-b border-slate-200 dark:border-slate-800">
@@ -3066,6 +3231,7 @@ export default function ProductListPage() {
                 </TableBody>
               </Table>
             </div>
+            </>
           )}
 
           {/* GALLERY GRID VIEW MODE (Default) */}
@@ -3303,15 +3469,17 @@ export default function ProductListPage() {
 
           {/* Integrated Compact Pagination */}
           <div className="px-3 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 flex flex-col sm:flex-row items-center justify-between gap-2">
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium text-center sm:text-left">
               Showing <span className="font-semibold text-slate-800 dark:text-slate-200">{paginated.length > 0 ? (currentPage - 1) * itemsPerPage + 1 : 0}</span> to <span className="font-semibold text-slate-800 dark:text-slate-200">{Math.min(currentPage * itemsPerPage, sortedAndFiltered.length)}</span> of <span className="font-semibold text-slate-800 dark:text-slate-200">{sortedAndFiltered.length}</span> products
             </div>
 
-            <Pagination
-              currentPage={currentPage}
-              totalPages={totalPages}
-              onPageChange={setCurrentPage}
-            />
+            <div className="w-full sm:w-auto flex justify-center overflow-x-auto max-w-full">
+              <Pagination
+                currentPage={currentPage}
+                totalPages={totalPages}
+                onPageChange={setCurrentPage}
+              />
+            </div>
           </div>
         </CardContent>
       </Card>

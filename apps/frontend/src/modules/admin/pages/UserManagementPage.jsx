@@ -290,6 +290,96 @@ function ProofUploadButton({ label, value, onUpload, onRemove, accept = "image/*
   );
 }
 
+function UserRowActions({ user, onView, onEdit, onToggleStatus, onDelete, compact = false }) {
+  const btnHeight = compact ? 'h-8' : 'h-9';
+  return (
+    <div className={`flex flex-wrap items-center ${compact ? 'justify-start gap-1.5 w-full' : 'justify-end gap-1.5'}`}>
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={onView}
+        className={`rounded-xl ${btnHeight} px-2.5 border text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 border-slate-200 cursor-pointer`}
+        title="View Employee Dossier"
+      >
+        <Eye className="w-3.5 h-3.5" />
+        {compact && <span className="ml-1 text-xs">View</span>}
+      </Button>
+
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={onEdit}
+        className={`rounded-xl ${btnHeight} px-3 border text-indigo-650 hover:bg-indigo-50 border-indigo-200 font-medium flex items-center gap-1.5 cursor-pointer`}
+      >
+        <Edit className="w-3.5 h-3.5" />
+        <span>Edit</span>
+      </Button>
+
+      <AlertDialog>
+        <AlertDialogTrigger
+          className={`rounded-xl ${btnHeight} px-3 border transition-all font-medium inline-flex items-center justify-center cursor-pointer text-xs ${
+            user.isActive
+              ? 'text-amber-600 hover:bg-amber-50 border-amber-200'
+              : 'text-emerald-600 hover:bg-emerald-50 border-emerald-200'
+          }`}
+        >
+          {user.isActive ? 'Deactivate' : 'Activate'}
+        </AlertDialogTrigger>
+        <AlertDialogContent className="bg-white dark:bg-slate-900 border border-slate-200 rounded-2xl max-w-[calc(100vw-2rem)] sm:max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-lg font-bold">
+              {user.isActive ? 'Deactivate Employee?' : 'Reactivate Employee?'}
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-xs text-slate-500">
+              {user.isActive ? `Are you sure you want to deactivate ${user.name}?` : `Reactivate ${user.name}?`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="rounded-xl">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={onToggleStatus}
+              className="rounded-xl bg-indigo-600 text-white"
+            >
+              Confirm
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Permanent Hard Delete Button */}
+      <AlertDialog>
+        <AlertDialogTrigger
+          className={`rounded-xl ${btnHeight} px-2.5 border transition-all font-medium inline-flex items-center justify-center cursor-pointer text-xs text-rose-600 hover:bg-rose-50 border-rose-200 dark:border-rose-900/40`}
+          title="Permanently Delete Employee"
+        >
+          <Trash2 className="w-3.5 h-3.5 mr-1 text-rose-500" />
+          Delete
+        </AlertDialogTrigger>
+        <AlertDialogContent className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-[calc(100vw-2rem)] sm:max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-lg font-bold text-rose-600 flex items-center gap-2">
+              <Trash2 className="w-5 h-5 text-rose-600" />
+              Permanently Delete Employee?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-xs text-slate-500 dark:text-slate-400">
+              Are you sure you want to permanently delete <strong>{user.name}</strong> ({user.empId || 'No ID'})? This will completely erase this employee record from the system and release the ID. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="rounded-xl">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={onDelete}
+              className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold"
+            >
+              Permanently Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
 export default function UserManagementPage() {
   const queryClient = useQueryClient();
   const [isCreating, setIsCreating] = useState(false);
@@ -1065,85 +1155,85 @@ export default function UserManagementPage() {
   };
 
   return (
-    <div className="w-full max-w-full px-4 sm:px-6 lg:px-8 py-5 space-y-4 mx-auto transition-all duration-300">
+    <div className="w-full max-w-full px-3 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-4 mx-auto transition-all duration-300">
       {/* Top Header Section */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-200 dark:border-slate-800 pb-6">
-        <div>
-          <h1 className="text-2xl lg:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white flex items-center gap-2.5">
-            <div className="p-2 bg-indigo-500/10 text-indigo-500 rounded-xl dark:bg-indigo-500/20 dark:text-indigo-400">
-              <Shield className="w-6 h-6" />
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-4 border-b border-slate-200 dark:border-slate-800 pb-4 sm:pb-6">
+        <div className="min-w-0">
+          <h1 className="text-lg sm:text-2xl lg:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white flex items-center gap-2 sm:gap-2.5">
+            <div className="p-1.5 sm:p-2 bg-indigo-500/10 text-indigo-500 rounded-xl dark:bg-indigo-500/20 dark:text-indigo-400 shrink-0">
+              <Shield className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
-            Employee Master & User Configuration
+            <span className="leading-tight">Employee Master & User Configuration</span>
           </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
             Running ID sequence (<strong className="text-indigo-600 dark:text-indigo-400 font-mono">VTE0001</strong>), mandatory validations (Man: x), per-field document proofs (Attac: X / XX), multi-contacts (++), and GPS-tagged selfie verification.
           </p>
         </div>
         {!isCreating && !editingUser && (
           <Button 
             onClick={handleAddUserClick} 
-            className="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-lg shadow-indigo-600/20 hover:shadow-indigo-600/30 transition-all font-semibold flex items-center gap-2 h-11 px-5 cursor-pointer"
+            className="w-full sm:w-auto justify-center bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-lg shadow-indigo-600/20 hover:shadow-indigo-600/30 transition-all font-semibold flex items-center gap-2 h-10 sm:h-11 px-4 sm:px-5 cursor-pointer shrink-0"
           >
-            <Plus className="w-5 h-5" />
+            <Plus className="w-4 h-4 sm:w-5 sm:h-5" />
             Add Employee
           </Button>
         )}
       </div>
 
       {/* Stats Cards Section */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white dark:bg-slate-900/40 backdrop-blur-md border border-slate-200 dark:border-slate-800/80 rounded-2xl p-5 hover:-translate-y-1 transition-all duration-300 shadow-md">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Staff</p>
-              <h3 className="text-3xl font-extrabold text-slate-900 dark:text-white mt-1">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+        <div className="bg-white dark:bg-slate-900/40 backdrop-blur-md border border-slate-200 dark:border-slate-800/80 rounded-2xl p-3.5 sm:p-5 hover:-translate-y-1 transition-all duration-300 shadow-md min-w-0">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[11px] sm:text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">Total Staff</p>
+              <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white mt-1">
                 {isLoading ? <Skeleton className="h-8 w-12" /> : totalUsers}
               </h3>
             </div>
-            <div className="p-3 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 dark:bg-indigo-500/10 dark:text-indigo-400">
-              <Users className="w-6 h-6" />
+            <div className="p-2 sm:p-3 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 dark:bg-indigo-500/10 dark:text-indigo-400 shrink-0">
+              <Users className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900/40 backdrop-blur-md border border-slate-200 dark:border-slate-800/80 rounded-2xl p-5 hover:-translate-y-1 transition-all duration-300 shadow-md">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Active Employees</p>
-              <h3 className="text-3xl font-extrabold text-slate-900 dark:text-white mt-1 text-emerald-600">
+        <div className="bg-white dark:bg-slate-900/40 backdrop-blur-md border border-slate-200 dark:border-slate-800/80 rounded-2xl p-3.5 sm:p-5 hover:-translate-y-1 transition-all duration-300 shadow-md min-w-0">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[11px] sm:text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">Active Employees</p>
+              <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white mt-1 text-emerald-600">
                 {isLoading ? <Skeleton className="h-8 w-12" /> : activeUsers}
               </h3>
             </div>
-            <div className="p-3 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-400">
-              <Activity className="w-6 h-6" />
+            <div className="p-2 sm:p-3 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-400 shrink-0">
+              <Activity className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900/40 backdrop-blur-md border border-slate-200 dark:border-slate-800/80 rounded-2xl p-5 hover:-translate-y-1 transition-all duration-300 shadow-md">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">IP Restricted</p>
-              <h3 className="text-3xl font-extrabold text-slate-900 dark:text-white mt-1 text-amber-600">
+        <div className="bg-white dark:bg-slate-900/40 backdrop-blur-md border border-slate-200 dark:border-slate-800/80 rounded-2xl p-3.5 sm:p-5 hover:-translate-y-1 transition-all duration-300 shadow-md min-w-0">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[11px] sm:text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">IP Restricted</p>
+              <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white mt-1 text-amber-600">
                 {isLoading ? <Skeleton className="h-8 w-12" /> : ipLockedUsers}
               </h3>
             </div>
-            <div className="p-3 rounded-xl bg-amber-50 text-amber-600 border border-amber-100 dark:bg-amber-500/10 dark:text-amber-400">
-              <Lock className="w-6 h-6" />
+            <div className="p-2 sm:p-3 rounded-xl bg-amber-50 text-amber-600 border border-amber-100 dark:bg-amber-500/10 dark:text-amber-400 shrink-0">
+              <Lock className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900/40 backdrop-blur-md border border-slate-200 dark:border-slate-800/80 rounded-2xl p-5 hover:-translate-y-1 transition-all duration-300 shadow-md">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Administrators</p>
-              <h3 className="text-3xl font-extrabold text-slate-900 dark:text-white mt-1 text-rose-600">
+        <div className="bg-white dark:bg-slate-900/40 backdrop-blur-md border border-slate-200 dark:border-slate-800/80 rounded-2xl p-3.5 sm:p-5 hover:-translate-y-1 transition-all duration-300 shadow-md min-w-0">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[11px] sm:text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">Administrators</p>
+              <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white mt-1 text-rose-600">
                 {isLoading ? <Skeleton className="h-8 w-12" /> : adminUsers}
               </h3>
             </div>
-            <div className="p-3 rounded-xl bg-rose-50 text-rose-600 border border-rose-100 dark:bg-rose-500/10 dark:text-rose-400">
-              <Shield className="w-6 h-6" />
+            <div className="p-2 sm:p-3 rounded-xl bg-rose-50 text-rose-600 border border-rose-100 dark:bg-rose-500/10 dark:text-rose-400 shrink-0">
+              <Shield className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
           </div>
         </div>
@@ -1151,59 +1241,59 @@ export default function UserManagementPage() {
 
       {/* Unified Create / Edit Employee Form Section */}
       {(isCreating || editingUser) && (
-        <div id="employee-master-form" className="bg-white dark:bg-slate-900/50 backdrop-blur-md border border-slate-200 dark:border-slate-800/80 rounded-2xl p-6 shadow-xl relative overflow-hidden animate-in fade-in slide-in-from-top-4 duration-300">
+        <div id="employee-master-form" className="bg-white dark:bg-slate-900/50 backdrop-blur-md border border-slate-200 dark:border-slate-800/80 rounded-2xl p-3.5 sm:p-6 shadow-xl relative overflow-hidden animate-in fade-in slide-in-from-top-4 duration-300">
           <div className="absolute top-0 right-0 w-80 h-80 bg-indigo-500/5 rounded-full blur-3xl pointer-events-none" />
           
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6 pb-4 border-b border-slate-100 dark:border-slate-800/80">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400 border border-indigo-100 dark:border-transparent">
-                <Sparkles className="w-5 h-5 animate-pulse" />
+          <div className="flex justify-between items-start gap-3 mb-4 sm:mb-6 pb-3 sm:pb-4 border-b border-slate-100 dark:border-slate-800/80">
+            <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+              <div className="p-2 sm:p-2.5 rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400 border border-indigo-100 dark:border-transparent shrink-0">
+                <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 animate-pulse" />
               </div>
-              <div>
-                <h2 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  {editingUser ? `Edit Employee Master: ${editingUser.name}` : 'New Employee Master Registration'}
-                  <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-lg bg-indigo-600 text-white shadow-xs">
+              <div className="min-w-0">
+                <h2 className="text-base sm:text-xl font-bold text-slate-900 dark:text-white flex flex-wrap items-center gap-2">
+                  <span className="break-words">{editingUser ? `Edit Employee Master: ${editingUser.name}` : 'New Employee Master Registration'}</span>
+                  <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-lg bg-indigo-600 text-white shadow-xs shrink-0">
                     {formData.empId || 'VTE0001'}
                   </span>
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   Fields marked with <span className="text-rose-500 font-bold">* (Man: x)</span> are mandatory. Multi-entry fields allow adding multiple values with <span className="font-bold text-indigo-600">(++)</span>.
                 </p>
               </div>
             </div>
             <button 
               onClick={handleCancel} 
-              className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
+              className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer shrink-0"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
 
           {/* Form Tabs Navigation */}
-          <div className="flex flex-wrap gap-2 pb-4 mb-6 border-b border-slate-100 dark:border-slate-800/80">
+          <div className="flex flex-wrap gap-1.5 sm:gap-2 pb-4 mb-4 sm:mb-6 border-b border-slate-100 dark:border-slate-800/80">
             <button
               type="button"
               onClick={() => setActiveTab('basic')}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-[11px] sm:text-xs font-semibold transition-all cursor-pointer ${
                 activeTab === 'basic'
                   ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
                   : 'bg-slate-100 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
               }`}
             >
-              <User className="w-4 h-4" />
+              <User className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
               <span>1. Basic Profile & Photos</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab('family')}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-[11px] sm:text-xs font-semibold transition-all cursor-pointer ${
                 activeTab === 'family'
                   ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
                   : 'bg-slate-100 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
               }`}
             >
-              <Heart className="w-4 h-4" />
+              <Heart className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
               <span>2. Family & Emergency Contacts</span>
               {formData.familyPhotos?.length > 0 && (
                 <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-white/20 text-white">
@@ -1215,39 +1305,39 @@ export default function UserManagementPage() {
             <button
               type="button"
               onClick={() => setActiveTab('address_kyc')}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-[11px] sm:text-xs font-semibold transition-all cursor-pointer ${
                 activeTab === 'address_kyc'
                   ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
                   : 'bg-slate-100 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
               }`}
             >
-              <Building className="w-4 h-4" />
+              <Building className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
               <span>3. Address & Statutory Proofs</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab('banking_salary')}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-[11px] sm:text-xs font-semibold transition-all cursor-pointer ${
                 activeTab === 'banking_salary'
                   ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
                   : 'bg-slate-100 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
               }`}
             >
-              <CreditCard className="w-4 h-4" />
+              <CreditCard className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
               <span>4. Banking & Compensation</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab('attachments')}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-[11px] sm:text-xs font-semibold transition-all cursor-pointer ${
                 activeTab === 'attachments'
                   ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
                   : 'bg-slate-100 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
               }`}
             >
-              <Paperclip className="w-4 h-4" />
+              <Paperclip className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
               <span>5. CV & Multi-Attachments</span>
               {(formData.attachments?.length > 0 || formData.cv) && (
                 <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-white/20 text-white">
@@ -1257,42 +1347,42 @@ export default function UserManagementPage() {
             </button>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-6 relative z-10">
+          <form onSubmit={handleSubmit} className="space-y-5 sm:space-y-6 relative z-10">
             {/* Employee Application Access Mode Selector */}
-            <div className="p-4 rounded-2xl bg-gradient-to-r from-slate-50 to-indigo-50/40 dark:from-slate-900/80 dark:to-indigo-950/30 border border-slate-200 dark:border-indigo-900/60 shadow-xs">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="space-y-0.5">
+            <div className="p-3 sm:p-4 rounded-2xl bg-gradient-to-r from-slate-50 to-indigo-50/40 dark:from-slate-900/80 dark:to-indigo-950/30 border border-slate-200 dark:border-indigo-900/60 shadow-xs">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div className="space-y-0.5 min-w-0">
                   <Label className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                    <Shield className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                    <Shield className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
                     Application Access Mode
                   </Label>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     Specify if this employee requires ERP login credentials or is registered strictly for staff/worker records.
                   </p>
                 </div>
-                <div className="flex items-center gap-1.5 bg-slate-200/80 dark:bg-slate-800 p-1 rounded-xl">
+                <div className="grid grid-cols-1 sm:flex items-center gap-1.5 bg-slate-200/80 dark:bg-slate-800 p-1 rounded-xl shrink-0">
                   <button
                     type="button"
                     onClick={() => setFormData(prev => ({ ...prev, hasAppAccess: true }))}
-                    className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    className={`flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                       formData.hasAppAccess !== false
                         ? 'bg-indigo-600 text-white shadow-sm'
                         : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
-                    <Key className="w-3.5 h-3.5" />
+                    <Key className="w-3.5 h-3.5 shrink-0" />
                     <span>With Login Access</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setFormData(prev => ({ ...prev, hasAppAccess: false, role: 'PRODUCTION_STAFF', password: '' }))}
-                    className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    className={`flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                       formData.hasAppAccess === false
                         ? 'bg-slate-900 text-white dark:bg-slate-700 shadow-sm'
                         : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
-                    <UserX className="w-3.5 h-3.5" />
+                    <UserX className="w-3.5 h-3.5 shrink-0" />
                     <span>Without Access (Staff Master Only)</span>
                   </button>
                 </div>
@@ -1951,7 +2041,7 @@ export default function UserManagementPage() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {/* Aadhar (Attac: X) */}
                     <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <Label className="text-xs text-slate-700 dark:text-slate-300 font-semibold">
                           Aadhar Number <span className="text-indigo-600 font-bold">(Attac: X)</span>
                         </Label>
@@ -1973,7 +2063,7 @@ export default function UserManagementPage() {
 
                     {/* PAN (Attac: X) */}
                     <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <Label className="text-xs text-slate-700 dark:text-slate-300 font-semibold">
                           PAN Number <span className="text-indigo-600 font-bold">(Attac: X)</span>
                         </Label>
@@ -2307,13 +2397,13 @@ export default function UserManagementPage() {
             )}
 
             {/* Bottom Form Action Buttons (Step-by-Step Wizard Navigation) */}
-            <div className="flex flex-col sm:flex-row justify-between items-center gap-3 pt-6 border-t border-slate-100 dark:border-slate-800/80">
-              <div className="text-xs text-slate-400 flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                <span>Files saved under employee directory <code className="text-indigo-500 font-mono">uploads/employees/{formData.empId || 'VTE0001'}</code></span>
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pt-4 sm:pt-6 border-t border-slate-100 dark:border-slate-800/80">
+              <div className="text-[11px] sm:text-xs text-slate-400 flex items-start sm:items-center gap-1.5 min-w-0">
+                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5 sm:mt-0" />
+                <span className="break-all">Files saved under employee directory <code className="text-indigo-500 font-mono">uploads/employees/{formData.empId || 'VTE0001'}</code></span>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto justify-end">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto justify-end">
                 <Button 
                   type="button" 
                   onClick={handleCancel} 
@@ -2433,8 +2523,8 @@ export default function UserManagementPage() {
       )}
 
       {/* Control Panel: Search & Filters */}
-      <div className="bg-white dark:bg-slate-900/40 backdrop-blur-md border border-slate-200 dark:border-slate-800/80 rounded-2xl p-3 sm:p-4 flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between shadow-sm">
-        <div className="relative w-full md:w-80 group">
+      <div className="bg-white dark:bg-slate-900/40 backdrop-blur-md border border-slate-200 dark:border-slate-800/80 rounded-2xl p-3 sm:p-4 flex flex-col lg:flex-row gap-2.5 sm:gap-3 items-stretch lg:items-center justify-between shadow-sm">
+        <div className="relative w-full lg:w-80 min-w-0 group">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <Input 
             value={searchTerm} 
@@ -2458,16 +2548,16 @@ export default function UserManagementPage() {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto justify-start md:justify-end">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap items-center gap-2 sm:gap-2.5 w-full lg:w-auto justify-start lg:justify-end">
           {/* Access Filter (All, With App Access, Staff Master Only) */}
-          <div className="relative min-w-[140px] sm:min-w-[160px]">
+          <div className="relative min-w-0 lg:min-w-[160px]">
             <select
               value={selectedAccess}
               onChange={(e) => {
                 setSelectedAccess(e.target.value);
                 setCurrentPage(1);
               }}
-              className="h-10 w-full pl-3 pr-8 text-xs font-semibold border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50/50 dark:bg-slate-950/60 text-slate-700 dark:text-slate-200 focus:outline-none focus:border-indigo-500 appearance-none cursor-pointer"
+              className="h-10 w-full pl-3 pr-8 text-xs font-semibold border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50/50 dark:bg-slate-950/60 text-slate-700 dark:text-slate-200 focus:outline-none focus:border-indigo-500 appearance-none cursor-pointer truncate"
             >
               <option value="ALL">All Access Types</option>
               <option value="WITH_APP">With Login Access</option>
@@ -2477,14 +2567,14 @@ export default function UserManagementPage() {
           </div>
 
           {/* Role Filter */}
-          <div className="relative min-w-[130px] sm:min-w-[150px]">
+          <div className="relative min-w-0 lg:min-w-[150px]">
             <select
               value={selectedRole}
               onChange={(e) => {
                 setSelectedRole(e.target.value);
                 setCurrentPage(1);
               }}
-              className="h-10 w-full pl-3 pr-8 text-xs font-medium border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50/50 dark:bg-slate-950/60 text-slate-700 dark:text-slate-200 focus:outline-none focus:border-indigo-500 appearance-none cursor-pointer"
+              className="h-10 w-full pl-3 pr-8 text-xs font-medium border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50/50 dark:bg-slate-950/60 text-slate-700 dark:text-slate-200 focus:outline-none focus:border-indigo-500 appearance-none cursor-pointer truncate"
             >
               <option value="ALL">All Roles</option>
               {availableRoles.map(role => (
@@ -2495,14 +2585,14 @@ export default function UserManagementPage() {
           </div>
 
           {/* Status Filter */}
-          <div className="relative min-w-[110px] sm:min-w-[130px]">
+          <div className="relative min-w-0 lg:min-w-[130px]">
             <select
               value={selectedStatus}
               onChange={(e) => {
                 setSelectedStatus(e.target.value);
                 setCurrentPage(1);
               }}
-              className="h-10 w-full pl-3 pr-8 text-xs font-medium border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50/50 dark:bg-slate-950/60 text-slate-700 dark:text-slate-200 focus:outline-none focus:border-indigo-500 appearance-none cursor-pointer"
+              className="h-10 w-full pl-3 pr-8 text-xs font-medium border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50/50 dark:bg-slate-950/60 text-slate-700 dark:text-slate-200 focus:outline-none focus:border-indigo-500 appearance-none cursor-pointer truncate"
             >
               <option value="ALL">All Status</option>
               <option value="ACTIVE">Active Only</option>
@@ -2511,49 +2601,171 @@ export default function UserManagementPage() {
             <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
           </div>
 
-          {/* Sort Dropdown */}
-          <div className="relative flex items-center min-w-[160px] sm:min-w-[190px]">
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-indigo-600">
-              <ArrowUpDown className="w-3.5 h-3.5" />
-            </span>
-            <select
-              value={sortBy}
-              onChange={(e) => {
-                setSortBy(e.target.value);
-                setCurrentPage(1);
-              }}
-              className="h-10 w-full pl-9 pr-8 text-xs font-semibold border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50/50 dark:bg-slate-950/60 text-slate-700 dark:text-slate-200 focus:outline-none focus:border-indigo-500 appearance-none cursor-pointer"
-            >
-              <option value="name_asc">Sort: Name (A → Z)</option>
-              <option value="name_desc">Sort: Name (Z → A)</option>
-              <option value="empId_asc">Sort: Emp ID (Ascending)</option>
-              <option value="empId_desc">Sort: Emp ID (Descending)</option>
-              <option value="role_asc">Sort: Role (A → Z)</option>
-              <option value="role_desc">Sort: Role (Z → A)</option>
-              <option value="status_active">Sort: Active First</option>
-              <option value="status_inactive">Sort: Inactive First</option>
-              <option value="latest">Sort: Registered (Newest)</option>
-              <option value="oldest">Sort: Registered (Oldest)</option>
-            </select>
-            <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
-          </div>
+          {/* Sort Dropdown + Quick Reset */}
+          <div className="flex items-center gap-2 min-w-0 sm:col-span-2 lg:col-span-1">
+            <div className="relative flex items-center flex-1 lg:flex-none min-w-0 lg:min-w-[190px]">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-indigo-600">
+                <ArrowUpDown className="w-3.5 h-3.5" />
+              </span>
+              <select
+                value={sortBy}
+                onChange={(e) => {
+                  setSortBy(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="h-10 w-full pl-9 pr-8 text-xs font-semibold border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50/50 dark:bg-slate-950/60 text-slate-700 dark:text-slate-200 focus:outline-none focus:border-indigo-500 appearance-none cursor-pointer truncate"
+              >
+                <option value="name_asc">Sort: Name (A → Z)</option>
+                <option value="name_desc">Sort: Name (Z → A)</option>
+                <option value="empId_asc">Sort: Emp ID (Ascending)</option>
+                <option value="empId_desc">Sort: Emp ID (Descending)</option>
+                <option value="role_asc">Sort: Role (A → Z)</option>
+                <option value="role_desc">Sort: Role (Z → A)</option>
+                <option value="status_active">Sort: Active First</option>
+                <option value="status_inactive">Sort: Inactive First</option>
+                <option value="latest">Sort: Registered (Newest)</option>
+                <option value="oldest">Sort: Registered (Oldest)</option>
+              </select>
+              <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
+            </div>
 
-          {isFilterActive && (
-            <button
-              onClick={handleResetFilters}
-              className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-100 text-slate-600 dark:text-slate-300 flex items-center gap-1.5 text-xs font-medium cursor-pointer"
-              title="Reset filters"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Reset</span>
-            </button>
-          )}
+            {isFilterActive && (
+              <button
+                onClick={handleResetFilters}
+                className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-100 text-slate-600 dark:text-slate-300 flex items-center gap-1.5 text-xs font-medium cursor-pointer shrink-0"
+                title="Reset filters"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Reset</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Employees Table */}
+      {/* Employees Table & Mobile/Tablet Card List */}
       <div className="bg-white dark:bg-slate-900/40 backdrop-blur-md border border-slate-200 dark:border-slate-800/80 rounded-2xl shadow-md overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* Mobile & Tablet Card List (< lg) */}
+        <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800/80">
+          {isLoading ? (
+            Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="p-3.5 space-y-2.5">
+                <div className="flex items-center gap-3">
+                  <Skeleton className="w-10 h-10 rounded-xl shrink-0" />
+                  <div className="space-y-1.5 flex-1">
+                    <Skeleton className="h-4 w-40" />
+                    <Skeleton className="h-3 w-28" />
+                  </div>
+                </div>
+                <Skeleton className="h-8 w-full rounded-lg" />
+              </div>
+            ))
+          ) : paginatedUsers.length === 0 ? (
+            <div className="py-14 px-4 text-center text-slate-400 text-xs">
+              No employees found matching filter.
+            </div>
+          ) : (
+            paginatedUsers.map((user) => (
+              <div key={user.id} className="p-3.5 sm:p-4 space-y-3 hover:bg-slate-50/50 dark:hover:bg-slate-800/35 transition-colors">
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex items-start gap-2.5 sm:gap-3 min-w-0 flex-1">
+                    {user.profilePhoto ? (
+                      <img
+                        src={getFileUrl(user.profilePhoto)}
+                        alt={user.name}
+                        className="w-10 h-10 rounded-xl object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+                      />
+                    ) : (
+                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm border bg-gradient-to-br shrink-0 ${getAvatarGradient(user.name)}`}>
+                        {getInitials(user.name)}
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
+                        <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 tracking-wider">
+                          {user.empId || '—'}
+                        </span>
+                        {user.isActive ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            Active
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                            Inactive
+                          </span>
+                        )}
+                      </div>
+                      <p className="font-bold uppercase tracking-wider text-slate-900 dark:text-white text-xs sm:text-sm break-words leading-snug">
+                        {user.name}
+                        {user.gender && <span className="text-[10px] text-slate-400 font-normal ml-1">({user.gender})</span>}
+                      </p>
+                      {user.hasAppAccess === false || user.email?.includes('@staff.local') ? (
+                        <span className="text-[11px] text-slate-400 italic flex items-center gap-1 font-sans mt-0.5">
+                          <UserX className="w-3 h-3 text-slate-400 shrink-0" /> No Login Access (Staff)
+                        </span>
+                      ) : (
+                        <p className="text-[11px] text-slate-500 font-mono break-all mt-0.5">{user.email}</p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {user.hasAppAccess === false ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold border bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700">
+                      <UserX className="w-3 h-3 text-slate-400" />
+                      <span>STAFF (NO LOGIN)</span>
+                    </span>
+                  ) : (
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-semibold border ${getRoleBadgeStyle(user.role)}`}>
+                      {user.role.replace(/_/g, ' ')}
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50/70 dark:bg-slate-950/40 rounded-xl p-2.5 border border-slate-100 dark:border-slate-800 text-xs font-mono">
+                  <div className="min-w-0">
+                    <span className="block font-sans text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Mobile Numbers</span>
+                    <div className="text-slate-800 dark:text-slate-200 font-semibold mt-0.5 break-all">
+                      {user.contactNo || (Array.isArray(user.contacts) ? user.contacts[0] : '—')}
+                    </div>
+                    {Array.isArray(user.contacts) && user.contacts[1] && (
+                      <div className="text-[10px] text-slate-500 flex items-center gap-1 mt-0.5">
+                        <span className="text-[9px] uppercase font-bold text-slate-400 bg-slate-100 dark:bg-slate-800 px-1 rounded">Sec</span>
+                        <span>{user.contacts[1]}</span>
+                      </div>
+                    )}
+                  </div>
+                  <div className="min-w-0 sm:text-right">
+                    <span className="block font-sans text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Gross / Yearly CTC</span>
+                    {user.grossPay || user.yearlyCtc ? (
+                      <div className="mt-0.5">
+                        <span className="text-slate-900 dark:text-white font-semibold">₹{Number(user.grossPay || 0).toLocaleString()}</span>
+                        <span className="text-slate-400 text-[11px] block">CTC: ₹{Number(user.yearlyCtc || 0).toLocaleString()}/yr</span>
+                      </div>
+                    ) : (
+                      <span className="text-slate-400">—</span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="pt-1">
+                  <UserRowActions
+                    user={user}
+                    compact
+                    onView={() => setViewingUser(user)}
+                    onEdit={() => handleEditClick(user)}
+                    onToggleStatus={() => toggleStatusMutation.mutate({ id: user.id, isActive: user.isActive })}
+                    onDelete={() => deleteMutation.mutate(user.id)}
+                  />
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Desktop Table (>= lg) */}
+        <div className="hidden lg:block overflow-x-auto">
           <Table>
             <TableHeader className="bg-slate-50/60 dark:bg-slate-950/40 border-b border-slate-200 dark:border-slate-800/85">
               <TableRow>
@@ -2702,89 +2914,13 @@ export default function UserManagementPage() {
                     </TableCell>
 
                     <TableCell className="text-right pr-6">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setViewingUser(user)}
-                          className="rounded-xl h-9 px-2.5 border text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 border-slate-200 cursor-pointer"
-                          title="View Employee Dossier"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                        </Button>
-
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleEditClick(user)}
-                          className="rounded-xl h-9 px-3 border text-indigo-650 hover:bg-indigo-50 border-indigo-200 font-medium flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <Edit className="w-3.5 h-3.5" />
-                          <span>Edit</span>
-                        </Button>
-
-                        <AlertDialog>
-                          <AlertDialogTrigger
-                            className={`rounded-xl h-9 px-3 border transition-all font-medium inline-flex items-center justify-center cursor-pointer text-xs ${
-                              user.isActive 
-                                ? "text-amber-600 hover:bg-amber-50 border-amber-200" 
-                                : "text-emerald-600 hover:bg-emerald-50 border-emerald-200"
-                            }`}
-                          >
-                            {user.isActive ? 'Deactivate' : 'Activate'}
-                          </AlertDialogTrigger>
-                          <AlertDialogContent className="bg-white dark:bg-slate-900 border border-slate-200 rounded-2xl max-w-md">
-                            <AlertDialogHeader>
-                              <AlertDialogTitle className="text-lg font-bold">
-                                {user.isActive ? 'Deactivate Employee?' : 'Reactivate Employee?'}
-                              </AlertDialogTitle>
-                              <AlertDialogDescription className="text-xs text-slate-500">
-                                {user.isActive ? `Are you sure you want to deactivate ${user.name}?` : `Reactivate ${user.name}?`}
-                              </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <AlertDialogFooter>
-                              <AlertDialogCancel className="rounded-xl">Cancel</AlertDialogCancel>
-                              <AlertDialogAction 
-                                onClick={() => toggleStatusMutation.mutate({ id: user.id, isActive: user.isActive })}
-                                className="rounded-xl bg-indigo-600 text-white"
-                              >
-                                Confirm
-                              </AlertDialogAction>
-                            </AlertDialogFooter>
-                          </AlertDialogContent>
-                        </AlertDialog>
-
-                        {/* Permanent Hard Delete Button */}
-                        <AlertDialog>
-                          <AlertDialogTrigger
-                            className="rounded-xl h-9 px-2.5 border transition-all font-medium inline-flex items-center justify-center cursor-pointer text-xs text-rose-600 hover:bg-rose-50 border-rose-200 dark:border-rose-900/40"
-                            title="Permanently Delete Employee"
-                          >
-                            <Trash2 className="w-3.5 h-3.5 mr-1 text-rose-500" />
-                            Delete
-                          </AlertDialogTrigger>
-                          <AlertDialogContent className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md">
-                            <AlertDialogHeader>
-                              <AlertDialogTitle className="text-lg font-bold text-rose-600 flex items-center gap-2">
-                                <Trash2 className="w-5 h-5 text-rose-600" />
-                                Permanently Delete Employee?
-                              </AlertDialogTitle>
-                              <AlertDialogDescription className="text-xs text-slate-500 dark:text-slate-400">
-                                Are you sure you want to permanently delete <strong>{user.name}</strong> ({user.empId || 'No ID'})? This will completely erase this employee record from the system and release the ID. This cannot be undone.
-                              </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <AlertDialogFooter>
-                              <AlertDialogCancel className="rounded-xl">Cancel</AlertDialogCancel>
-                              <AlertDialogAction 
-                                onClick={() => deleteMutation.mutate(user.id)}
-                                className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold"
-                              >
-                                Permanently Delete
-                              </AlertDialogAction>
-                            </AlertDialogFooter>
-                          </AlertDialogContent>
-                        </AlertDialog>
-                      </div>
+                      <UserRowActions
+                        user={user}
+                        onView={() => setViewingUser(user)}
+                        onEdit={() => handleEditClick(user)}
+                        onToggleStatus={() => toggleStatusMutation.mutate({ id: user.id, isActive: user.isActive })}
+                        onDelete={() => deleteMutation.mutate(user.id)}
+                      />
                     </TableCell>
                   </TableRow>
                 ))
@@ -2794,8 +2930,8 @@ export default function UserManagementPage() {
         </div>
 
         {/* Pagination Bar */}
-        <div className="px-4 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex flex-col sm:flex-row justify-between items-center gap-3 text-xs text-slate-500">
-          <div className="flex items-center gap-2.5">
+        <div className="px-3 sm:px-4 py-3 sm:py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex flex-col sm:flex-row justify-between items-center gap-3 text-xs text-slate-500">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 sm:gap-2.5">
             <span className="text-slate-500 font-medium">Rows per page:</span>
             <select
               value={itemsPerPage}
@@ -2811,12 +2947,12 @@ export default function UserManagementPage() {
               <option value={50}>50</option>
               <option value={100}>100</option>
             </select>
-            <span className="ml-2 text-slate-500">
+            <span className="text-slate-500 text-center sm:text-left">
               Showing <strong className="text-slate-800 dark:text-slate-200 font-bold">{sortedAndFiltered.length === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1}</strong> to <strong className="text-slate-800 dark:text-slate-200 font-bold">{Math.min(currentPage * itemsPerPage, sortedAndFiltered.length)}</strong> of <strong className="text-slate-800 dark:text-slate-200 font-bold">{sortedAndFiltered.length}</strong> employees
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center justify-center gap-1.5 max-w-full">
             <button
               onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
               disabled={currentPage <= 1}
@@ -2852,29 +2988,29 @@ export default function UserManagementPage() {
 
       {/* VIEW DOSSIER MODAL */}
       {viewingUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-4xl w-full max-h-[90vh] overflow-y-auto border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-6">
-            <div className="flex justify-between items-start border-b border-slate-100 dark:border-slate-800 pb-5">
-              <div className="flex items-center gap-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl max-w-4xl w-full max-h-[92vh] sm:max-h-[90vh] overflow-y-auto border border-slate-200 dark:border-slate-800 shadow-2xl p-4 sm:p-6 space-y-4 sm:space-y-6">
+            <div className="flex flex-col sm:flex-row justify-between items-start gap-3 border-b border-slate-100 dark:border-slate-800 pb-4 sm:pb-5">
+              <div className="flex items-center gap-3 sm:gap-4 min-w-0 w-full sm:w-auto">
                 {viewingUser.profilePhoto ? (
                   <img 
                     src={getFileUrl(viewingUser.profilePhoto)} 
                     alt={viewingUser.name} 
-                    className="w-16 h-16 rounded-2xl object-cover border-2 border-indigo-500 shadow-md shrink-0" 
+                    className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl object-cover border-2 border-indigo-500 shadow-md shrink-0" 
                   />
                 ) : (
-                  <div className={`w-16 h-16 rounded-2xl flex items-center justify-center font-bold text-xl border bg-gradient-to-br shrink-0 ${getAvatarGradient(viewingUser.name)}`}>
+                  <div className={`w-12 h-12 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center font-bold text-lg sm:text-xl border bg-gradient-to-br shrink-0 ${getAvatarGradient(viewingUser.name)}`}>
                     {getInitials(viewingUser.name)}
                   </div>
                 )}
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-xl font-black uppercase tracking-wider text-slate-900 dark:text-white">{viewingUser.name}</h2>
-                    <span className="font-mono text-xs px-2.5 py-0.5 rounded-lg bg-indigo-600 text-white font-bold tracking-wider">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-base sm:text-xl font-black uppercase tracking-wider text-slate-900 dark:text-white break-words">{viewingUser.name}</h2>
+                    <span className="font-mono text-xs px-2.5 py-0.5 rounded-lg bg-indigo-600 text-white font-bold tracking-wider shrink-0">
                       {viewingUser.empId || 'VTE0001'}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-500 mt-0.5 font-mono">
+                  <p className="text-xs text-slate-500 mt-0.5 font-mono break-all">
                     {viewingUser.hasAppAccess === false || viewingUser.email?.includes('@staff.local') ? (
                       <span className="text-slate-500">
                         {viewingUser.contactNo} • <span className="font-sans italic text-slate-400">Staff Master (No Login Access)</span>
@@ -2886,18 +3022,18 @@ export default function UserManagementPage() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 w-full sm:w-auto justify-end shrink-0">
                 <Button
                   size="sm"
                   onClick={() => {
                     handleEditClick(viewingUser);
                     setViewingUser(null);
                   }}
-                  className="bg-indigo-600 text-white rounded-xl text-xs font-semibold h-9 px-3.5 flex items-center gap-1.5 cursor-pointer"
+                  className="bg-indigo-600 text-white rounded-xl text-xs font-semibold h-9 px-3.5 flex items-center gap-1.5 cursor-pointer flex-1 sm:flex-none justify-center"
                 >
                   <Edit className="w-3.5 h-3.5" /> Edit Master
                 </Button>
-                <button onClick={() => setViewingUser(null)} className="p-1.5 rounded-xl hover:bg-slate-100 cursor-pointer">
+                <button onClick={() => setViewingUser(null)} className="p-1.5 rounded-xl hover:bg-slate-100 cursor-pointer shrink-0">
                   <X className="w-5 h-5" />
                 </button>
               </div>
@@ -3100,10 +3236,10 @@ export default function UserManagementPage() {
               </div>
 
               {/* Banking Details (Attac: XX) */}
-              <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2">
-                <div className="flex items-center justify-between">
+              <div className="p-3.5 sm:p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h4 className="font-bold text-slate-900 uppercase tracking-wider text-[11px] flex items-center gap-1.5 text-indigo-600">
-                    <Building className="w-3.5 h-3.5" /> Banking Details - Name / Bank Name / Account No / Branch / IFSC (XX)
+                    <Building className="w-3.5 h-3.5 shrink-0" /> <span>Banking Details - Name / Bank Name / Account No / Branch / IFSC (XX)</span>
                   </h4>
                   {viewingUser.bankProof && (
                     <a href={getFileUrl(viewingUser.bankProof)} target="_blank" rel="noopener noreferrer" className="text-indigo-600 font-bold text-[11px] hover:underline flex items-center gap-1">
@@ -3111,32 +3247,32 @@ export default function UserManagementPage() {
                     </a>
                   )}
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 font-mono">
-                  <div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 font-mono">
+                  <div className="min-w-0">
                     <span className="text-slate-400 font-sans block text-[10px]">Holder Name</span>
-                    <span className="font-semibold font-sans">{viewingUser.bankAccountName || '—'}</span>
+                    <span className="font-semibold font-sans break-words">{viewingUser.bankAccountName || '—'}</span>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <span className="text-slate-400 font-sans block text-[10px]">Bank Name</span>
-                    <span className="font-semibold font-sans">{viewingUser.bankName || '—'}</span>
+                    <span className="font-semibold font-sans break-words">{viewingUser.bankName || '—'}</span>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <span className="text-slate-400 font-sans block text-[10px]">Account No</span>
-                    <span className="font-bold">{viewingUser.bankAccountNo || '—'}</span>
+                    <span className="font-bold break-all">{viewingUser.bankAccountNo || '—'}</span>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <span className="text-slate-400 font-sans block text-[10px]">Branch</span>
-                    <span className="font-sans">{viewingUser.bankBranch || '—'}</span>
+                    <span className="font-sans break-words">{viewingUser.bankBranch || '—'}</span>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <span className="text-slate-400 font-sans block text-[10px]">IFSC Code</span>
-                    <span className="font-bold">{viewingUser.bankIfsc || '—'}</span>
+                    <span className="font-bold break-all">{viewingUser.bankIfsc || '—'}</span>
                   </div>
                 </div>
               </div>
 
               {/* CV & Attachments (Attac: X / XXXXX) */}
-              <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+              <div className="p-3.5 sm:p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
                 <h4 className="font-bold text-slate-900 uppercase tracking-wider text-[11px] flex items-center gap-1.5 text-indigo-600">
                   <Paperclip className="w-3.5 h-3.5" /> CV & General Attachments (XXXXX)
                 </h4>
@@ -3146,11 +3282,11 @@ export default function UserManagementPage() {
                       href={getFileUrl(viewingUser.cv)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="p-2.5 rounded-xl border border-indigo-200 bg-indigo-50/60 text-indigo-700 font-semibold flex items-center gap-2 text-xs"
+                      className="p-2.5 rounded-xl border border-indigo-200 bg-indigo-50/60 text-indigo-700 font-semibold flex items-center gap-2 text-xs max-w-full"
                     >
-                      <FileText className="w-4 h-4" />
-                      <span>Curriculum Vitae (CV)</span>
-                      <ExternalLink className="w-3 h-3 ml-1" />
+                      <FileText className="w-4 h-4 shrink-0" />
+                      <span className="truncate">Curriculum Vitae (CV)</span>
+                      <ExternalLink className="w-3 h-3 ml-1 shrink-0" />
                     </a>
                   )}
                   {Array.isArray(viewingUser.attachments) && viewingUser.attachments.map((att, i) => (
@@ -3159,11 +3295,11 @@ export default function UserManagementPage() {
                       href={getFileUrl(att.url)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="p-2.5 rounded-xl border border-slate-200 flex items-center gap-2 text-xs hover:bg-slate-50 transition-colors"
+                      className="p-2.5 rounded-xl border border-slate-200 flex items-center gap-2 text-xs hover:bg-slate-50 transition-colors max-w-full"
                     >
-                      <FileText className="w-4 h-4 text-indigo-500" />
-                      <span>{att.name}</span>
-                      <ExternalLink className="w-3 h-3 text-slate-400 ml-1" />
+                      <FileText className="w-4 h-4 text-indigo-500 shrink-0" />
+                      <span className="break-all">{att.name}</span>
+                      <ExternalLink className="w-3 h-3 text-slate-400 ml-1 shrink-0" />
                     </a>
                   ))}
                   {!viewingUser.cv && (!Array.isArray(viewingUser.attachments) || viewingUser.attachments.length === 0) && (

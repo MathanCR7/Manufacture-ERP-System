@@ -258,9 +258,9 @@ const BackupListPage = () => {
   const paginated = filteredBackups.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
   return (
-    <div className="w-full max-w-full px-4 sm:px-6 lg:px-8 py-5 space-y-4 mx-auto transition-all duration-300 text-xs">
+    <div className="w-full max-w-full px-3 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-4 mx-auto transition-all duration-300 text-xs">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-3 border-b border-slate-205 dark:border-slate-800">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">Database Backups</h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-medium font-sans">
             Manage system snapshots, generate automated restore points, and export raw database packages.
@@ -268,37 +268,100 @@ const BackupListPage = () => {
         </div>
         <button
           onClick={() => setShowCreateModal(true)}
-          className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-md transition-colors h-9 cursor-pointer border-none"
+          className="w-full sm:w-auto justify-center flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-md transition-colors h-9 cursor-pointer border-none shrink-0"
         >
-          <Plus className="h-4 w-4" />
+          <Plus className="h-4 w-4 shrink-0" />
           Create Backup
         </button>
       </div>
 
       <div className="bg-white dark:bg-slate-900 border border-slate-205 dark:border-slate-805 rounded-2xl shadow-xs overflow-hidden flex flex-col text-xs">
-        <div className="flex flex-col gap-4 border-b border-slate-200 dark:border-slate-800 p-4 sm:flex-row sm:items-center sm:justify-between bg-slate-50/50 dark:bg-slate-900/20">
+        <div className="flex flex-col gap-3 sm:gap-4 border-b border-slate-200 dark:border-slate-800 p-3.5 sm:p-4 sm:flex-row sm:items-center sm:justify-between bg-slate-50/50 dark:bg-slate-900/20">
           <button 
             onClick={handleExportBackups}
             disabled={exporting}
-            className="flex items-center gap-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 px-4 py-2 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 disabled:opacity-50 h-9 cursor-pointer border border-indigo-100/50 dark:border-indigo-900/30"
+            className="w-full sm:w-auto justify-center flex items-center gap-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 px-4 py-2 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 disabled:opacity-50 h-9 cursor-pointer border border-indigo-100/50 dark:border-indigo-900/30 shrink-0"
           >
-            <Download className={`h-4 w-4 ${exporting ? 'animate-bounce' : ''}`} />
+            <Download className={`h-4 w-4 shrink-0 ${exporting ? 'animate-bounce' : ''}`} />
             {exporting ? 'Exporting...' : 'Export'}
           </button>
 
-          <div className="relative">
+          <div className="relative w-full sm:w-auto">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
             <input
               type="text"
               placeholder="Search backups..."
               value={searchTerm}
               onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
-              className="w-full sm:w-64 rounded-xl border border-slate-200 pl-10 pr-4 py-2 text-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 dark:border-slate-800 dark:bg-slate-950 dark:text-white h-9 font-semibold"
+              className="w-full min-w-0 sm:w-64 rounded-xl border border-slate-200 pl-10 pr-4 py-2 text-xs focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 dark:border-slate-800 dark:bg-slate-950 dark:text-white h-9 font-semibold"
             />
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile & Tablet Card View */}
+        <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-850">
+          {loading ? (
+            <div className="px-4 py-12 text-center text-slate-400 bg-slate-50/10 font-semibold">Loading backups...</div>
+          ) : paginated.length === 0 ? (
+            <div className="px-4 py-12 text-center text-slate-400 bg-slate-50/10 font-semibold">No backups found</div>
+          ) : (
+            paginated.map((backup) => (
+              <div key={backup.filename} className="p-3.5 sm:p-4 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 font-bold font-mono text-[10px] text-slate-600 dark:text-slate-300">
+                        #{backup.sn}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/40 font-bold text-[10px] text-indigo-600 dark:text-indigo-400">
+                        {backup.size}
+                      </span>
+                    </div>
+                    <div className="font-bold text-slate-850 dark:text-white font-mono text-3xs break-all">
+                      {backup.filename}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      onClick={() => handleRestoreBackup(backup.filename)}
+                      className="rounded-lg p-1.5 text-amber-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-colors cursor-pointer"
+                      title="Restore"
+                    >
+                      <RefreshCw className="h-4 w-4" />
+                    </button>
+                    <button
+                      onClick={() => handleDeleteBackup(backup.filename)}
+                      className="rounded-lg p-1.5 text-rose-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
+                      title="Delete"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1 text-[11px] text-slate-600 dark:text-slate-300">
+                  <div>
+                    <span className="block text-[9px] uppercase font-bold text-slate-400">Date</span>
+                    <span className="font-semibold">{backup.date}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[9px] uppercase font-bold text-slate-400">Time</span>
+                    <span className="font-mono font-semibold">{backup.time}</span>
+                  </div>
+                  <div className="col-span-2 sm:col-span-1">
+                    <span className="block text-[9px] uppercase font-bold text-slate-400">Created At</span>
+                    <span className="font-mono text-3xs font-semibold text-slate-455">
+                      {format(new Date(backup.createdAt), 'yyyy-MM-dd HH:mm:ss')}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="hidden lg:block overflow-x-auto">
           <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300">
             <thead className="bg-slate-50 dark:bg-slate-950 text-slate-505 dark:text-slate-455 font-bold border-b border-slate-200 dark:border-slate-800 uppercase tracking-widest">
               <tr>
@@ -363,7 +426,7 @@ const BackupListPage = () => {
               Showing {(currentPage - 1) * itemsPerPage + 1} to {Math.min(currentPage * itemsPerPage, filteredBackups.length)} of {filteredBackups.length} entries
             </div>
 
-            <div className="order-1 sm:order-2">
+            <div className="order-1 sm:order-2 w-full sm:w-auto flex justify-center overflow-x-auto max-w-full">
               <Pagination 
                 currentPage={currentPage} 
                 totalPages={totalPages} 
@@ -380,15 +443,15 @@ const BackupListPage = () => {
 
       {/* Create Backup Modal */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl dark:bg-slate-900 text-center border border-slate-200 dark:border-slate-800 animate__animated animate__fadeInDown animate__faster select-none">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/40 backdrop-blur-xs">
+          <div className="w-full max-w-sm rounded-2xl bg-white p-4 sm:p-6 shadow-xl dark:bg-slate-900 text-center border border-slate-200 dark:border-slate-800 animate__animated animate__fadeInDown animate__faster select-none">
             <h2 className="text-lg font-bold text-slate-850 dark:text-white mb-2">Create Database Snapshot</h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mb-6 font-medium">Are you sure you want to create a database backup right now?</p>
             
-            <div className="flex items-center justify-center gap-3">
+            <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
               <button
                 onClick={() => setShowCreateModal(false)}
-                className="rounded-xl border border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-850 px-5 py-2 font-bold text-xs text-slate-600 dark:text-slate-400 cursor-pointer h-9"
+                className="flex-1 sm:flex-none rounded-xl border border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-850 px-5 py-2 font-bold text-xs text-slate-600 dark:text-slate-400 cursor-pointer h-9"
                 disabled={creating}
               >
                 Cancel
@@ -396,7 +459,7 @@ const BackupListPage = () => {
               <button
                 onClick={handleCreateBackup}
                 disabled={creating}
-                className="rounded-xl bg-indigo-600 hover:bg-indigo-700 px-5 py-2 font-bold text-xs text-white disabled:opacity-50 cursor-pointer h-9"
+                className="flex-1 sm:flex-none rounded-xl bg-indigo-600 hover:bg-indigo-700 px-5 py-2 font-bold text-xs text-white disabled:opacity-50 cursor-pointer h-9"
               >
                 {creating ? 'Creating...' : 'Yes, Create'}
               </button>

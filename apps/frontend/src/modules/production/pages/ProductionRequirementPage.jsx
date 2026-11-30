@@ -313,18 +313,18 @@ export default function ProductionRequirementPage() {
   return (
     <div className="w-full min-h-screen bg-[#F4F5F8] dark:bg-slate-950 font-['Plus_Jakarta_Sans',sans-serif] text-slate-800 dark:text-slate-100 flex flex-col">
       
-      {/* ── 1) STICKY HEADER (72px, 100% full screen width) ── */}
-      <header className="sticky top-0 z-40 h-[72px] w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-[#E3E6EC] dark:border-slate-800 px-4 sm:px-6 flex items-center justify-between shadow-xs">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-500 to-rose-500 text-white flex items-center justify-center shadow-sm shadow-amber-500/20 shrink-0">
-            <Layers className="w-5 h-5" />
+      {/* ── 1) STICKY HEADER (72px desktop, flexible on mobile/tablet) ── */}
+      <header className="sticky top-0 z-40 min-h-[72px] lg:h-[72px] py-2.5 lg:py-0 w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-[#E3E6EC] dark:border-slate-800 px-3 sm:px-6 flex flex-col md:flex-row md:items-center justify-between gap-2.5 shadow-xs">
+        <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0">
+          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-tr from-amber-500 to-rose-500 text-white flex items-center justify-center shadow-sm shadow-amber-500/20 shrink-0">
+            <Layers className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="font-black text-lg sm:text-xl text-slate-900 dark:text-white tracking-tight">
+              <h1 className="font-black text-base sm:text-lg lg:text-xl text-slate-900 dark:text-white tracking-tight">
                 Production Requirements
               </h1>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 flex items-center gap-1">
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 flex items-center gap-1 shrink-0">
                 <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
                 Products Shortfall Hub
               </span>
@@ -336,7 +336,7 @@ export default function ProductionRequirementPage() {
         </div>
 
         {/* Header Actions */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full md:w-auto justify-start md:justify-end shrink-0">
           <Button
             type="button"
             variant="outline"
@@ -378,27 +378,27 @@ export default function ProductionRequirementPage() {
       <main className="w-full flex-1 p-3 sm:p-5 flex flex-col gap-4">
 
         {/* ── A) INTERACTIVE KPI METRIC CARDS (CLICK TO FILTER) ── */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3 w-full">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3 w-full">
           
           {/* Card 1: All Items with Shortfall */}
           <div
             onClick={() => handleCardClick('ALL')}
-            className={`p-3.5 rounded-2xl border transition-all cursor-pointer relative overflow-hidden select-none ${
+            className={`p-2.5 sm:p-3.5 rounded-2xl border transition-all cursor-pointer relative overflow-hidden select-none min-w-0 ${
               activeCardFilter === 'ALL'
                 ? 'bg-white dark:bg-slate-900 border-indigo-500 shadow-md ring-2 ring-indigo-500/30'
                 : 'bg-white/80 dark:bg-slate-900/80 border-slate-200/80 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700 hover:shadow-sm'
             }`}
           >
-            <div className="flex items-center justify-between mb-1">
-              <span className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-                <Package className="w-3.5 h-3.5 text-indigo-500" />
-                Total Demanded
+            <div className="flex items-center justify-between gap-1 mb-1">
+              <span className="text-[10px] sm:text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 flex items-center gap-1.5 min-w-0">
+                <Package className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                <span className="truncate">Total Demanded</span>
               </span>
               {activeCardFilter === 'ALL' && (
-                <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-indigo-500 text-white">Active</span>
+                <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-indigo-500 text-white shrink-0">Active</span>
               )}
             </div>
-            <div className="text-2xl font-black text-slate-900 dark:text-white font-mono">
+            <div className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white font-mono break-all">
               {metrics.totalProducts}
             </div>
             <div className="text-[10px] text-slate-400 mt-0.5 truncate">
@@ -409,22 +409,22 @@ export default function ProductionRequirementPage() {
           {/* Card 2: Net Output to Produce (Urgent Gap) */}
           <div
             onClick={() => handleCardClick('NET_REQUIRED')}
-            className={`p-3.5 rounded-2xl border transition-all cursor-pointer relative overflow-hidden select-none ${
+            className={`p-2.5 sm:p-3.5 rounded-2xl border transition-all cursor-pointer relative overflow-hidden select-none min-w-0 ${
               activeCardFilter === 'NET_REQUIRED'
                 ? 'bg-rose-50/70 dark:bg-rose-950/40 border-rose-500 shadow-md ring-2 ring-rose-500/30'
                 : 'bg-white/80 dark:bg-slate-900/80 border-slate-200/80 dark:border-slate-800 hover:border-rose-300 dark:hover:border-rose-700 hover:shadow-sm'
             }`}
           >
-            <div className="flex items-center justify-between mb-1">
-              <span className="text-[11px] font-bold uppercase text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
-                <Flame className="w-3.5 h-3.5 text-rose-500" />
-                Net To Produce
+            <div className="flex items-center justify-between gap-1 mb-1">
+              <span className="text-[10px] sm:text-[11px] font-bold uppercase text-rose-600 dark:text-rose-400 flex items-center gap-1.5 min-w-0">
+                <Flame className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                <span className="truncate">Net To Produce</span>
               </span>
               {activeCardFilter === 'NET_REQUIRED' && (
-                <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-rose-500 text-white">Active</span>
+                <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-rose-500 text-white shrink-0">Active</span>
               )}
             </div>
-            <div className="text-2xl font-black text-rose-600 dark:text-rose-400 font-mono">
+            <div className="text-xl sm:text-2xl font-black text-rose-600 dark:text-rose-400 font-mono break-all">
               {metrics.totalNetToProduce.toLocaleString('en-IN')}
             </div>
             <div className="text-[10px] text-rose-500/80 dark:text-rose-400/80 mt-0.5 truncate font-semibold">
@@ -435,22 +435,22 @@ export default function ProductionRequirementPage() {
           {/* Card 3: Total Customer Shortfall */}
           <div
             onClick={() => handleCardClick('CUSTOMER_SHORTFALL')}
-            className={`p-3.5 rounded-2xl border transition-all cursor-pointer relative overflow-hidden select-none ${
+            className={`p-2.5 sm:p-3.5 rounded-2xl border transition-all cursor-pointer relative overflow-hidden select-none min-w-0 ${
               activeCardFilter === 'CUSTOMER_SHORTFALL'
                 ? 'bg-purple-50/70 dark:bg-purple-950/40 border-purple-500 shadow-md ring-2 ring-purple-500/30'
                 : 'bg-white/80 dark:bg-slate-900/80 border-slate-200/80 dark:border-slate-800 hover:border-purple-300 dark:hover:border-purple-700 hover:shadow-sm'
             }`}
           >
-            <div className="flex items-center justify-between mb-1">
-              <span className="text-[11px] font-bold uppercase text-purple-600 dark:text-purple-400 flex items-center gap-1.5">
-                <ShoppingCart className="w-3.5 h-3.5 text-purple-500" />
-                Customer Shortfall
+            <div className="flex items-center justify-between gap-1 mb-1">
+              <span className="text-[10px] sm:text-[11px] font-bold uppercase text-purple-600 dark:text-purple-400 flex items-center gap-1.5 min-w-0">
+                <ShoppingCart className="w-3.5 h-3.5 text-purple-500 shrink-0" />
+                <span className="truncate">Customer Shortfall</span>
               </span>
               {activeCardFilter === 'CUSTOMER_SHORTFALL' && (
-                <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-purple-500 text-white">Active</span>
+                <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-purple-500 text-white shrink-0">Active</span>
               )}
             </div>
-            <div className="text-2xl font-black text-purple-700 dark:text-purple-300 font-mono">
+            <div className="text-xl sm:text-2xl font-black text-purple-700 dark:text-purple-300 font-mono break-all">
               -{metrics.totalShortfall.toLocaleString('en-IN')}
             </div>
             <div className="text-[10px] text-purple-500/80 dark:text-purple-400/80 mt-0.5 truncate font-semibold">
@@ -461,22 +461,22 @@ export default function ProductionRequirementPage() {
           {/* Card 4: In Production (Floor WIP) */}
           <div
             onClick={() => handleCardClick('IN_PRODUCTION')}
-            className={`p-3.5 rounded-2xl border transition-all cursor-pointer relative overflow-hidden select-none ${
+            className={`p-2.5 sm:p-3.5 rounded-2xl border transition-all cursor-pointer relative overflow-hidden select-none min-w-0 ${
               activeCardFilter === 'IN_PRODUCTION'
                 ? 'bg-amber-50/70 dark:bg-amber-950/40 border-amber-500 shadow-md ring-2 ring-amber-500/30'
                 : 'bg-white/80 dark:bg-slate-900/80 border-slate-200/80 dark:border-slate-800 hover:border-amber-300 dark:hover:border-amber-700 hover:shadow-sm'
             }`}
           >
-            <div className="flex items-center justify-between mb-1">
-              <span className="text-[11px] font-bold uppercase text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
-                <Factory className="w-3.5 h-3.5 text-amber-500" />
-                Floor WIP Running
+            <div className="flex items-center justify-between gap-1 mb-1">
+              <span className="text-[10px] sm:text-[11px] font-bold uppercase text-amber-600 dark:text-amber-400 flex items-center gap-1.5 min-w-0">
+                <Factory className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                <span className="truncate">Floor WIP Running</span>
               </span>
               {activeCardFilter === 'IN_PRODUCTION' && (
-                <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500 text-white">Active</span>
+                <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500 text-white shrink-0">Active</span>
               )}
             </div>
-            <div className="text-2xl font-black text-amber-600 dark:text-amber-400 font-mono">
+            <div className="text-xl sm:text-2xl font-black text-amber-600 dark:text-amber-400 font-mono break-all">
               {metrics.totalInProduction.toLocaleString('en-IN')}
             </div>
             <div className="text-[10px] text-amber-600/80 dark:text-amber-400/80 mt-0.5 truncate font-semibold">
@@ -487,22 +487,22 @@ export default function ProductionRequirementPage() {
           {/* Card 5: Fully Covered / Pipeline */}
           <div
             onClick={() => handleCardClick('COVERED')}
-            className={`p-3.5 rounded-2xl border transition-all cursor-pointer relative overflow-hidden select-none col-span-2 md:col-span-1 ${
+            className={`p-2.5 sm:p-3.5 rounded-2xl border transition-all cursor-pointer relative overflow-hidden select-none col-span-2 sm:col-span-2 lg:col-span-1 min-w-0 ${
               activeCardFilter === 'COVERED'
                 ? 'bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-500 shadow-md ring-2 ring-emerald-500/30'
                 : 'bg-white/80 dark:bg-slate-900/80 border-slate-200/80 dark:border-slate-800 hover:border-emerald-300 dark:hover:border-emerald-700 hover:shadow-sm'
             }`}
           >
-            <div className="flex items-center justify-between mb-1">
-              <span className="text-[11px] font-bold uppercase text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-                Fully Covered
+            <div className="flex items-center justify-between gap-1 mb-1">
+              <span className="text-[10px] sm:text-[11px] font-bold uppercase text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5 min-w-0">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                <span className="truncate">Fully Covered</span>
               </span>
               {activeCardFilter === 'COVERED' && (
-                <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-500 text-white">Active</span>
+                <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-500 text-white shrink-0">Active</span>
               )}
             </div>
-            <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400 font-mono">
+            <div className="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 font-mono">
               {metrics.coveredCount}
             </div>
             <div className="text-[10px] text-emerald-600/80 dark:text-emerald-400/80 mt-0.5 truncate font-semibold">
@@ -543,18 +543,18 @@ export default function ProductionRequirementPage() {
               </div>
 
               {/* View Mode Toggle: Sales Order Wise vs Product Wise */}
-              <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shrink-0">
+              <div className="flex flex-wrap sm:flex-nowrap w-full sm:w-auto items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shrink-0">
                 <button
                   type="button"
                   onClick={() => { setViewMode('SALES_ORDER'); setCurrentPage(1); }}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer ${
+                  className={`flex-1 sm:flex-none justify-center px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer ${
                     viewMode === 'SALES_ORDER'
                       ? 'bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 shadow-xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                   title="View requirements grouped by individual open Sales Orders"
                 >
-                  <ShoppingCart className="w-3.5 h-3.5 text-amber-500" />
+                  <ShoppingCart className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                   <span>Sales Order Wise</span>
                   <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300">
                     {salesOrdersNeedingProduction.length}
@@ -563,14 +563,14 @@ export default function ProductionRequirementPage() {
                 <button
                   type="button"
                   onClick={() => { setViewMode('PRODUCT'); setCurrentPage(1); }}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer ${
+                  className={`flex-1 sm:flex-none justify-center px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer ${
                     viewMode === 'PRODUCT'
                       ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                   title="View requirements aggregated by products"
                 >
-                  <Layers className="w-3.5 h-3.5 text-indigo-500" />
+                  <Layers className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
                   <span>Product Wise</span>
                   <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-300">
                     {requirements.length}
@@ -583,14 +583,14 @@ export default function ProductionRequirementPage() {
             <div className="flex items-center gap-2 flex-wrap w-full lg:w-auto justify-start lg:justify-end">
               
               {/* Category Filter */}
-              <div className="relative flex-1 sm:flex-none min-w-[130px] flex items-center">
+              <div className="relative flex-1 sm:flex-none min-w-0 flex items-center">
                 <select
                   value={selectedCategory}
                   onChange={(e) => {
                     setSelectedCategory(e.target.value);
                     setCurrentPage(1);
                   }}
-                  className="w-full sm:w-auto h-8 pl-2.5 pr-6 text-xs font-semibold border border-slate-200 dark:border-slate-700/80 rounded-xl bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1.5 focus:ring-indigo-500/30 focus:border-indigo-500 appearance-none cursor-pointer transition-all shadow-3xs hover:border-slate-300 dark:hover:border-slate-600"
+                  className="w-full sm:w-auto min-w-0 h-8 pl-2.5 pr-6 text-xs font-semibold border border-slate-200 dark:border-slate-700/80 rounded-xl bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1.5 focus:ring-indigo-500/30 focus:border-indigo-500 appearance-none cursor-pointer transition-all shadow-3xs hover:border-slate-300 dark:hover:border-slate-600"
                 >
                   <option value="ALL">All Categories</option>
                   {categoryOptions.map(c => (
@@ -601,14 +601,14 @@ export default function ProductionRequirementPage() {
               </div>
 
               {/* Urgency / Due Date Filter */}
-              <div className="relative flex-1 sm:flex-none min-w-[135px] flex items-center">
+              <div className="relative flex-1 sm:flex-none min-w-0 flex items-center">
                 <select
                   value={urgencyFilter}
                   onChange={(e) => {
                     setUrgencyFilter(e.target.value);
                     setCurrentPage(1);
                   }}
-                  className="w-full sm:w-auto h-8 pl-2.5 pr-6 text-xs font-semibold border border-slate-200 dark:border-slate-700/80 rounded-xl bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1.5 focus:ring-indigo-500/30 focus:border-indigo-500 appearance-none cursor-pointer transition-all shadow-3xs hover:border-slate-300 dark:hover:border-slate-600"
+                  className="w-full sm:w-auto min-w-0 h-8 pl-2.5 pr-6 text-xs font-semibold border border-slate-200 dark:border-slate-700/80 rounded-xl bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1.5 focus:ring-indigo-500/30 focus:border-indigo-500 appearance-none cursor-pointer transition-all shadow-3xs hover:border-slate-300 dark:hover:border-slate-600"
                 >
                   <option value="ALL">All Due Dates</option>
                   <option value="OVERDUE">🚨 Overdue Items</option>
@@ -620,14 +620,14 @@ export default function ProductionRequirementPage() {
               </div>
 
               {/* Sort By Dropdown */}
-              <div className="relative flex-1 sm:flex-none min-w-[150px] flex items-center">
+              <div className="relative w-full sm:w-auto sm:flex-none min-w-0 flex items-center">
                 <select
                   value={sortBy}
                   onChange={(e) => {
                     setSortBy(e.target.value);
                     setCurrentPage(1);
                   }}
-                  className="w-full sm:w-auto h-8 pl-2.5 pr-6 text-xs font-semibold border border-slate-200 dark:border-slate-700/80 rounded-xl bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1.5 focus:ring-indigo-500/30 focus:border-indigo-500 appearance-none cursor-pointer transition-all shadow-3xs hover:border-slate-300 dark:hover:border-slate-600"
+                  className="w-full sm:w-auto min-w-0 h-8 pl-2.5 pr-6 text-xs font-semibold border border-slate-200 dark:border-slate-700/80 rounded-xl bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1.5 focus:ring-indigo-500/30 focus:border-indigo-500 appearance-none cursor-pointer transition-all shadow-3xs hover:border-slate-300 dark:hover:border-slate-600"
                 >
                   <option value="net_desc">Net Deficit: High to Low</option>
                   <option value="net_asc">Net Deficit: Low to High</option>
@@ -693,8 +693,337 @@ export default function ProductionRequirementPage() {
             </div>
           )}
 
-          {/* ── C) DATA TABLE ── */}
-          <div className="overflow-x-auto w-full">
+          {/* ── C) MOBILE & TABLET CARDS (< lg) ── */}
+          <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+            {viewMode === 'SALES_ORDER' ? (
+              isLoadingOrders ? (
+                <div className="py-12 text-center text-slate-400">
+                  <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-amber-500" />
+                  <span>Loading open sales orders requiring production...</span>
+                </div>
+              ) : paginatedSalesOrders.length === 0 ? (
+                <div className="py-12 px-4 text-center text-slate-400">
+                  <CheckCircle2 className="w-10 h-10 mx-auto mb-2 text-emerald-500 opacity-90" />
+                  <p className="font-semibold text-slate-700 dark:text-slate-300 text-sm">
+                    {searchQuery || urgencyFilter !== 'ALL' ? 'No open sales orders match the active filters' : 'No Pending Sales Orders!'}
+                  </p>
+                </div>
+              ) : (
+                paginatedSalesOrders.map(order => {
+                  const isExpanded = expandedOrders.has(order.id);
+                  const items = order.items || [];
+                  const displayItems = isExpanded ? items : items.slice(0, 3);
+
+                  return (
+                    <div key={`mob-so-${order.id}`} className="p-3.5 space-y-2.5">
+                      {/* Header: SO Ref & Total Demanded */}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-mono font-black text-slate-900 dark:text-white text-xs break-all">
+                              {order.docNo || order.referenceNo || 'SO'}
+                            </span>
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-black bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
+                              <Factory className="w-2.5 h-2.5 text-amber-600" /> Need Production
+                            </span>
+                          </div>
+                          <div className="text-[10px] text-slate-400 font-mono">
+                            {order.createdAt ? new Date(order.createdAt).toLocaleDateString('en-GB') : ''}
+                          </div>
+                        </div>
+
+                        <div className="text-right shrink-0">
+                          <div className="font-mono font-black text-slate-900 dark:text-white text-sm">
+                            {order.totalDemandedQty.toLocaleString('en-IN')}
+                          </div>
+                          <div className="text-[10px] text-slate-400">{items.length} items</div>
+                          {order.totalShortfallQty > 0 && (
+                            <div className="text-[10px] font-mono text-rose-600 font-bold">
+                              Short: -{order.totalShortfallQty.toLocaleString('en-IN')}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Customer & Due Date */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                        <div>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-bold text-slate-900 dark:text-white text-xs break-words">
+                              {order.customerName || order.customer?.name || 'Customer'}
+                            </span>
+                            {(order.customer?.customerType === 'B2B' || order.customer?.customerType === 'DISTRIBUTOR') ? (
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9px] font-black bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                                <Building2 className="w-2.5 h-2.5" /> B2B
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+                                <User className="w-2.5 h-2.5" /> Retail
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            {order.customer?.phone || order.customerPhone || 'Direct Client'}
+                          </div>
+                        </div>
+
+                        <div className="sm:text-right">
+                          <div className="font-bold text-xs text-slate-800 dark:text-slate-200 inline-flex items-center gap-1">
+                            <Calendar className="w-3 h-3 text-slate-400" />
+                            <span>Due: {order.deliveryDate ? new Date(order.deliveryDate).toLocaleDateString('en-GB') : 'Immediate'}</span>
+                          </div>
+                          <div className={`text-[9.5px] font-black uppercase ${
+                            order.urgency.status === 'OVERDUE'
+                              ? 'text-rose-600 dark:text-rose-400'
+                              : order.urgency.status === 'TODAY'
+                              ? 'text-amber-600 dark:text-amber-400'
+                              : order.urgency.status === 'WEEK'
+                              ? 'text-indigo-600 dark:text-indigo-400'
+                              : 'text-slate-400'
+                          }`}>
+                            {order.urgency.label}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Demanded Items List */}
+                      <div className="space-y-1.5">
+                        {displayItems.map((it, itIdx) => {
+                          const pName = it.product?.name || it.productName || 'End Product';
+                          const pCode = it.product?.code || it.productCode || 'ITEM';
+                          const qty = Number(it.quantity || 0);
+                          const shortfall = Number(it.shortfallQty || 0);
+                          const uom = it.uomName || it.product?.unit?.abbreviation || 'pcs';
+
+                          return (
+                            <div key={itIdx} className="p-2 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2 text-xs">
+                              <div className="min-w-0 flex-1">
+                                <span className="font-extrabold text-slate-900 dark:text-white break-words block text-[11px]">
+                                  {pName}
+                                </span>
+                                <span className="font-mono text-[9.5px] text-slate-400">{pCode}</span>
+                              </div>
+                              <div className="text-right shrink-0">
+                                <span className="font-mono font-black text-slate-900 dark:text-white text-xs">
+                                  {qty.toLocaleString('en-IN')} {uom}
+                                </span>
+                                {shortfall > 0 && (
+                                  <div className="text-[9.5px] font-mono text-rose-600 font-bold">
+                                    Short: -{shortfall.toLocaleString('en-IN')}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                        {items.length > 3 && (
+                          <button
+                            type="button"
+                            onClick={() => toggleExpandOrder(order.id)}
+                            className="text-[10.5px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer flex items-center gap-0.5"
+                          >
+                            {isExpanded ? (
+                              <><span>Show less</span><ChevronUp className="w-3 h-3" /></>
+                            ) : (
+                              <><span>+{items.length - 3} more end products</span><ChevronDown className="w-3 h-3" /></>
+                            )}
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Actions */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/sales/order?edit=${order.id}&from=/production/requirements`)}
+                          className="text-[11px] font-semibold text-slate-600 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-300 flex items-center gap-1 cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>View Sales Order</span>
+                        </button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() => handleConvertSoToStandard(order)}
+                          className="h-8 px-3 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-bold text-xs shadow-xs cursor-pointer inline-flex items-center gap-1.5"
+                        >
+                          <Sparkles className="w-3.5 h-3.5 text-amber-200" />
+                          <span>Convert into Production</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })
+              )
+            ) : (
+              isLoading ? (
+                <div className="py-12 text-center text-slate-400">
+                  <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-indigo-500" />
+                  <span>Aggregating production requirements from customer orders...</span>
+                </div>
+              ) : paginatedItems.length === 0 ? (
+                <div className="py-12 px-4 text-center text-slate-400">
+                  <CheckCircle2 className="w-10 h-10 mx-auto mb-2 text-emerald-500 opacity-90" />
+                  <p className="font-semibold text-slate-700 dark:text-slate-300 text-sm">
+                    {activeCardFilter !== 'ALL' || selectedCategory !== 'ALL' || urgencyFilter !== 'ALL' || searchQuery
+                      ? 'No requirements matching active filters'
+                      : 'Zero Shortfall Detected!'}
+                  </p>
+                </div>
+              ) : (
+                paginatedItems.map((item, idx) => {
+                  const urgency = getDeliveryUrgency(item.earliestDeliveryDate);
+                  const isNetPositive = Number(item.netToProduce || 0) > 0;
+                  const orders = item.ordersInvolved || [];
+
+                  return (
+                    <div key={`mob-prod-${item.productId || item.rawMaterialId || idx}`} className="p-3.5 space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="font-extrabold text-slate-900 dark:text-white text-xs sm:text-sm break-words">
+                            {item.productName || 'Unnamed Product'}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5 mt-0.5 font-mono text-[10px] text-slate-400">
+                            <span>Code: {item.productCode || 'ITEM'}</span>
+                            <span className="px-1.5 py-0.2 rounded font-sans font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                              {typeof item.category === 'object' && item.category !== null ? item.category.name : (item.category || 'Standard')}
+                            </span>
+                            {item.itemType === 'RAW_MATERIAL' && (
+                              <span className="px-1.5 py-0.2 rounded text-[9px] bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                                Raw Material
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="text-right shrink-0">
+                          {isNetPositive ? (
+                            <span className="font-mono font-black text-xs px-2.5 py-1 rounded-xl bg-gradient-to-r from-rose-500 to-rose-600 text-white shadow-xs inline-block">
+                              {Number(item.netToProduce).toLocaleString('en-IN')} {item.unit}
+                            </span>
+                          ) : (
+                            <span className="font-bold text-[10.5px] px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 inline-block">
+                              ✓ Covered
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2 bg-slate-50 dark:bg-slate-950/60 p-2 rounded-xl border border-slate-200/70 dark:border-slate-800 text-[10.5px]">
+                        <div>
+                          <span className="text-[9.5px] text-slate-400 block font-bold">Shortfall</span>
+                          <span className="font-mono font-black text-rose-600 dark:text-rose-400">
+                            -{Number(item.totalShortfall || 0).toLocaleString('en-IN')} {item.unit}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[9.5px] text-slate-400 block font-bold">Floor WIP</span>
+                          <span className="font-mono font-black text-amber-600 dark:text-amber-400">
+                            {Number(item.inProduction || 0).toLocaleString('en-IN')} {item.unit}
+                          </span>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-[9.5px] text-slate-400 block font-bold">Earliest Due</span>
+                          <span className="font-mono font-bold text-slate-800 dark:text-slate-200 block">
+                            {item.earliestDeliveryDate ? new Date(item.earliestDeliveryDate).toLocaleDateString('en-GB') : 'Immediate'}
+                          </span>
+                        </div>
+                      </div>
+
+                      {orders.length > 0 && (
+                        <div className="flex items-center gap-1 flex-wrap">
+                          <span className="text-[10px] font-bold text-slate-400 mr-1">Orders:</span>
+                          {orders.slice(0, 3).map((ord, oIdx) => (
+                            <button
+                              key={oIdx}
+                              type="button"
+                              onClick={() => navigate(`/sales/order?edit=${ord.orderId}&from=/production/requirements`)}
+                              className="px-1.5 py-0.5 rounded-md bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-mono font-bold text-slate-700 dark:text-slate-300 cursor-pointer"
+                            >
+                              {ord.docNo}
+                            </button>
+                          ))}
+                          {orders.length > 3 && (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedItemForOrders(item)}
+                              className="px-1.5 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold hover:underline cursor-pointer"
+                            >
+                              +{orders.length - 3} more
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1.5 border-t border-slate-100 dark:border-slate-800">
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() => {
+                            const targetQty = item.netToProduce > 0 ? item.netToProduce : item.totalShortfall;
+                            const primaryOrderId = orders[0]?.orderId || '';
+                            navigate(`/production/order-based/add?orderId=${primaryOrderId}&productId=${item.productId || ''}&quantity=${targetQty}`, {
+                              state: { productId: item.productId, orderId: primaryOrderId, quantity: targetQty }
+                            });
+                          }}
+                          className="h-7 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] cursor-pointer inline-flex items-center gap-1"
+                        >
+                          <Factory className="w-3 h-3" />
+                          <span>Order Production</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() => {
+                            const targetQty = item.netToProduce > 0 ? item.netToProduce : item.totalShortfall;
+                            const primaryOrderId = orders[0]?.orderId || '';
+                            navigate(`/production/stock-update/add?productId=${item.productId || ''}&quantity=${targetQty}${primaryOrderId ? `&orderId=${primaryOrderId}` : ''}`, {
+                              state: { productId: item.productId, orderId: primaryOrderId, quantity: targetQty }
+                            });
+                          }}
+                          className="h-7 px-2.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-[11px] cursor-pointer inline-flex items-center gap-1"
+                        >
+                          <RotateCw className="w-3 h-3" />
+                          <span>Stock Update</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            const targetQty = item.netToProduce > 0 ? item.netToProduce : item.totalShortfall;
+                            navigate(`/production/standard/add?productId=${item.productId || ''}&quantity=${targetQty}`, {
+                              state: { productId: item.productId, quantity: targetQty }
+                            });
+                          }}
+                          className="h-7 px-2 rounded-lg border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-[11px] cursor-pointer"
+                          title="Plan Standard batch"
+                        >
+                          <Sparkles className="w-3 h-3 text-amber-500" />
+                        </Button>
+                        {orders.length > 0 && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setSelectedItemForOrders(item)}
+                            className="h-7 w-7 p-0 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                            title="View contributing customer orders breakdown"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )
+            )}
+          </div>
+
+          {/* ── C) DATA TABLE (Desktop View) ── */}
+          <div className="hidden lg:block overflow-x-auto w-full">
             {viewMode === 'SALES_ORDER' ? (
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
@@ -1281,12 +1610,12 @@ export default function ProductionRequirementPage() {
           </div>
 
           {/* ── D) PAGINATION BAR ── */}
-          <div className="px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-            <div className="text-slate-500 dark:text-slate-400 text-[11px] font-medium">
+          <div className="px-3 sm:px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-3 text-xs">
+            <div className="text-slate-500 dark:text-slate-400 text-[11px] font-medium text-center sm:text-left">
               Showing <strong className="text-slate-800 dark:text-slate-200">{viewMode === 'SALES_ORDER' ? (filteredAndSortedSalesOrders.length === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1) : (filteredAndSorted.length === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1)}</strong> to <strong className="text-slate-800 dark:text-slate-200">{viewMode === 'SALES_ORDER' ? Math.min(currentPage * itemsPerPage, filteredAndSortedSalesOrders.length) : Math.min(currentPage * itemsPerPage, filteredAndSorted.length)}</strong> of <strong className="text-slate-800 dark:text-slate-200">{viewMode === 'SALES_ORDER' ? filteredAndSortedSalesOrders.length : filteredAndSorted.length}</strong> {viewMode === 'SALES_ORDER' ? 'sales orders' : 'requirement items'}
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
               <Pagination
                 currentPage={currentPage}
                 totalPages={viewMode === 'SALES_ORDER' ? totalSoPages : totalPages}
@@ -1357,7 +1686,7 @@ export default function ProductionRequirementPage() {
             <div className="p-4 sm:p-6 flex flex-col gap-4 overflow-y-auto max-h-[70vh]">
               
               {/* Summary Metric Ribbon */}
-              <div className="grid grid-cols-3 gap-2.5 bg-slate-50 dark:bg-slate-950/60 p-3 rounded-2xl border border-slate-200/80 dark:border-slate-800">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-slate-50 dark:bg-slate-950/60 p-3 rounded-2xl border border-slate-200/80 dark:border-slate-800">
                 <div>
                   <div className="text-[10px] font-bold text-slate-400 uppercase">Customer Deficit</div>
                   <div className="text-base font-black text-rose-600 dark:text-rose-400 font-mono">
@@ -1378,8 +1707,64 @@ export default function ProductionRequirementPage() {
                 </div>
               </div>
 
-              {/* Contributing Orders Table */}
-              <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+              {/* Contributing Orders Mobile Cards (< sm) */}
+              <div className="sm:hidden space-y-2">
+                {(selectedItemForOrders.ordersInvolved || []).map((ord, oIdx) => (
+                  <div key={oIdx} className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-2 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="font-mono font-bold text-indigo-600 dark:text-indigo-400">{ord.docNo}</div>
+                        <div className="font-semibold text-slate-800 dark:text-slate-200">{ord.customerName || 'Walk-in Customer'}</div>
+                      </div>
+                      <div className="text-right">
+                        <div className="font-mono font-bold text-rose-600 dark:text-rose-400">
+                          -{ord.shortfall} {selectedItemForOrders.unit}
+                        </div>
+                        <div className="text-[10px] text-slate-500">
+                          {ord.deliveryDate ? new Date(ord.deliveryDate).toLocaleDateString('en-GB') : 'Immediate'}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1 border-t border-slate-200/70 dark:border-slate-800">
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => {
+                          navigate(`/production/order-based/add?orderId=${ord.orderId}&productId=${selectedItemForOrders.productId || ''}&quantity=${ord.shortfall}`, {
+                            state: {
+                              productId: selectedItemForOrders.productId,
+                              orderId: ord.orderId,
+                              quantity: ord.shortfall
+                            }
+                          });
+                        }}
+                        className="h-7 px-2.5 text-[10.5px] rounded-md bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer"
+                      >
+                        Order Production
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => {
+                          navigate(`/production/stock-update/add?productId=${selectedItemForOrders.productId || ''}&quantity=${ord.shortfall}&orderId=${ord.orderId}`, {
+                            state: {
+                              productId: selectedItemForOrders.productId,
+                              orderId: ord.orderId,
+                              quantity: ord.shortfall
+                            }
+                          });
+                        }}
+                        className="h-7 px-2.5 text-[10.5px] rounded-md bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold cursor-pointer"
+                      >
+                        Stock Update
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Contributing Orders Table (Desktop/Tablet >= sm) */}
+              <div className="hidden sm:block border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold text-[10.5px] uppercase border-b border-slate-200 dark:border-slate-700">

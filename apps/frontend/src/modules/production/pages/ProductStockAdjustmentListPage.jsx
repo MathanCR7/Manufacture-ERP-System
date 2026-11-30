@@ -6,7 +6,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { format } from 'date-fns';
 import { 
   Download, Search, Edit, Trash2, ArrowLeft, Save, Loader2, 
-  AlertTriangle, Plus, Package, Layers, TrendingUp, TrendingDown,
+  AlertTriangle, Plus, Minus, Package, Layers, TrendingUp, TrendingDown,
   RefreshCw, Scale, FileText, ArrowRight, ShieldCheck, CheckCircle2
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -189,38 +189,38 @@ export default function ProductStockAdjustmentListPage() {
   }
 
   return (
-    <div className="w-full max-w-full px-4 sm:px-6 lg:px-8 py-5 space-y-5 mx-auto transition-all duration-300">
+    <div className="w-full max-w-full px-3 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-4 sm:space-y-5 mx-auto transition-all duration-300">
       {/* Read-only restriction alert */}
       {!canEdit && (
-        <div className="flex items-center gap-3 p-4 bg-amber-50 dark:bg-amber-955/20 border border-amber-200 dark:border-amber-900/50 rounded-2xl text-amber-800 dark:text-amber-300 text-sm font-medium animate-in fade-in slide-in-from-top-3">
-          <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+        <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 p-3 sm:p-4 bg-amber-50 dark:bg-amber-955/20 border border-amber-200 dark:border-amber-900/50 rounded-2xl text-amber-800 dark:text-amber-300 text-xs sm:text-sm font-medium animate-in fade-in slide-in-from-top-3">
+          <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
           <span>You have <strong>Read-Only access</strong> to Product Stock Adjustments. Modifying physical finished goods stock requires Supervisor or Accountant permissions.</span>
         </div>
       )}
 
       {/* Header Bar */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-3 border-b border-slate-200 dark:border-slate-800">
-        <div>
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-4 pb-3 border-b border-slate-200 dark:border-slate-800">
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-xs">
+            <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-xs shrink-0">
               <Package className="w-4 h-4" />
             </div>
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
+            <h1 className="text-lg sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white leading-tight">
               Product Stock Adjustment
             </h1>
           </div>
-          <p className="text-slate-500 dark:text-slate-400 text-xs mt-1 font-medium">
+          <p className="text-slate-500 dark:text-slate-400 text-[11px] sm:text-xs mt-1 font-medium">
             Directly adjust physical inventory stocks for finished products with audit reason tracking
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto shrink-0">
           <Button
             variant="outline"
             size="sm"
             onClick={() => refetch()}
             disabled={isFetching}
-            className="rounded-xl h-9 text-xs font-bold border-slate-200 dark:border-slate-800"
+            className="flex-1 sm:flex-none justify-center rounded-xl h-9 text-xs font-bold border-slate-200 dark:border-slate-800"
           >
             <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${isFetching ? 'animate-spin' : ''}`} />
             Refresh
@@ -232,9 +232,9 @@ export default function ProductStockAdjustmentListPage() {
                 setEditData(null);
                 navigate('/products/stock-adjustment/add');
               }} 
-              className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-2 rounded-xl flex items-center shadow-sm text-xs h-9 cursor-pointer border-none"
+              className="flex-1 sm:flex-none justify-center bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3 sm:px-4 py-2 rounded-xl flex items-center shadow-sm text-xs h-9 cursor-pointer border-none whitespace-nowrap"
             >
-              <Plus className="w-4 h-4 mr-1.5" />
+              <Plus className="w-4 h-4 mr-1.5 shrink-0" />
               Add Stock Adjustment
             </Button>
           )}
@@ -242,71 +242,71 @@ export default function ProductStockAdjustmentListPage() {
       </div>
 
       {/* Metric KPI Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex items-center justify-between">
-          <div>
-            <p className="text-slate-400 text-[11px] font-bold uppercase tracking-wider">Total Adjustments</p>
-            <p className="text-xl font-black text-slate-900 dark:text-white mt-1">{totalCount}</p>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
+        <div className="p-3 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
+            <p className="text-slate-400 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider truncate">Total Adjustments</p>
+            <p className="text-base sm:text-xl font-black text-slate-900 dark:text-white mt-0.5 sm:mt-1 break-all">{totalCount}</p>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-            <Layers className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex items-center justify-between">
-          <div>
-            <p className="text-slate-400 text-[11px] font-bold uppercase tracking-wider">Stock Added (+)</p>
-            <p className="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-1 font-mono">+{totalAdded.toFixed(2)}</p>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-            <TrendingUp className="w-5 h-5" />
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+            <Layers className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex items-center justify-between">
-          <div>
-            <p className="text-slate-400 text-[11px] font-bold uppercase tracking-wider">Stock Subtracted (-)</p>
-            <p className="text-xl font-black text-rose-600 dark:text-rose-400 mt-1 font-mono">-{totalSubtracted.toFixed(2)}</p>
+        <div className="p-3 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
+            <p className="text-slate-400 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider truncate">Stock Added (+)</p>
+            <p className="text-base sm:text-xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5 sm:mt-1 font-mono break-all">+{totalAdded.toFixed(2)}</p>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center">
-            <TrendingDown className="w-5 h-5" />
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+            <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex items-center justify-between">
-          <div>
-            <p className="text-slate-400 text-[11px] font-bold uppercase tracking-wider">Adjusted Products</p>
-            <p className="text-xl font-black text-slate-900 dark:text-white mt-1">{uniqueProdsCount}</p>
+        <div className="p-3 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
+            <p className="text-slate-400 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider truncate">Stock Subtracted (-)</p>
+            <p className="text-base sm:text-xl font-black text-rose-600 dark:text-rose-400 mt-0.5 sm:mt-1 font-mono break-all">-{totalSubtracted.toFixed(2)}</p>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center">
-            <Package className="w-5 h-5" />
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+            <TrendingDown className="w-4 h-4 sm:w-5 sm:h-5" />
+          </div>
+        </div>
+
+        <div className="p-3 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
+            <p className="text-slate-400 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider truncate">Adjusted Products</p>
+            <p className="text-base sm:text-xl font-black text-slate-900 dark:text-white mt-0.5 sm:mt-1 break-all">{uniqueProdsCount}</p>
+          </div>
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+            <Package className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
         </div>
       </div>
 
       {/* Main Table Container */}
-      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
         {/* Toolbar */}
-        <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 bg-slate-50/50 dark:bg-slate-950/50 text-xs">
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1">
+        <div className="p-3 sm:p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-2.5 sm:gap-3 bg-slate-50/50 dark:bg-slate-950/50 text-xs">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1 min-w-0">
             {/* Search Input */}
-            <div className="relative flex-1 max-w-md">
+            <div className="relative flex-1 lg:max-w-md min-w-0">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <Input
                 type="text"
                 placeholder="Search by Product Name, Code, SKU, Category, Reason..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-9 h-9 text-xs rounded-xl bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700"
+                className="w-full pl-9 h-9 text-xs rounded-xl bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700"
               />
             </div>
 
             {/* Type Filter Pills */}
-            <div className="flex items-center gap-1 p-0.5 bg-slate-200/60 dark:bg-slate-800 rounded-xl text-[11px] font-bold">
+            <div className="grid grid-cols-3 sm:inline-flex items-center gap-1 p-0.5 bg-slate-200/60 dark:bg-slate-800 rounded-xl text-[11px] font-bold shrink-0">
               <button
                 type="button"
                 onClick={() => setTypeFilter('ALL')}
-                className={`px-3 py-1 rounded-lg transition-colors cursor-pointer ${
+                className={`px-2 sm:px-3 py-1.5 sm:py-1 rounded-lg transition-colors cursor-pointer text-center whitespace-nowrap ${
                   typeFilter === 'ALL'
                     ? 'bg-white dark:bg-slate-900 text-indigo-600 shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
@@ -317,7 +317,7 @@ export default function ProductStockAdjustmentListPage() {
               <button
                 type="button"
                 onClick={() => setTypeFilter('ADDITION')}
-                className={`px-3 py-1 rounded-lg transition-colors cursor-pointer flex items-center gap-1 ${
+                className={`px-2 sm:px-3 py-1.5 sm:py-1 rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
                   typeFilter === 'ADDITION'
                     ? 'bg-emerald-600 text-white shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-emerald-600'
@@ -328,7 +328,7 @@ export default function ProductStockAdjustmentListPage() {
               <button
                 type="button"
                 onClick={() => setTypeFilter('SUBTRACTION')}
-                className={`px-3 py-1 rounded-lg transition-colors cursor-pointer flex items-center gap-1 ${
+                className={`px-2 sm:px-3 py-1.5 sm:py-1 rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
                   typeFilter === 'SUBTRACTION'
                     ? 'bg-rose-600 text-white shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-rose-600'
@@ -339,13 +339,13 @@ export default function ProductStockAdjustmentListPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+          <div className="flex items-center justify-end gap-2 w-full sm:w-auto lg:self-auto shrink-0">
             <Button
               variant="outline"
               size="sm"
               onClick={handleExport}
               disabled={filteredAdjustments.length === 0}
-              className="rounded-xl h-9 text-xs font-bold border-slate-200 dark:border-slate-800"
+              className="w-full sm:w-auto justify-center rounded-xl h-9 text-xs font-bold border-slate-200 dark:border-slate-800"
             >
               <Download className="w-3.5 h-3.5 mr-1.5" />
               Export
@@ -353,8 +353,136 @@ export default function ProductStockAdjustmentListPage() {
           </div>
         </div>
 
-        {/* Table Content */}
-        <div className="overflow-x-auto">
+        {/* Mobile & Tablet Card List (< lg) */}
+        <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800">
+          {isLoading ? (
+            <div className="py-10 px-4 text-center text-xs text-slate-400">
+              <Loader2 className="w-6 h-6 animate-spin text-indigo-600 mx-auto mb-2" />
+              <span>Loading product stock adjustments...</span>
+            </div>
+          ) : paginatedAdjustments.length === 0 ? (
+            <div className="py-12 px-4 text-center text-xs text-slate-400 space-y-2">
+              <Package className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
+              <p className="font-semibold text-slate-600 dark:text-slate-400">No stock adjustments found</p>
+              {canEdit && (
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setView('add');
+                    setEditData(null);
+                  }}
+                  className="rounded-xl text-xs font-bold bg-indigo-600 text-white mt-2"
+                >
+                  <Plus className="w-3.5 h-3.5 mr-1" />
+                  Create First Adjustment
+                </Button>
+              )}
+            </div>
+          ) : (
+            paginatedAdjustments.map((adj, idx) => {
+              const isAddition = adj.type === 'ADDITION';
+              const serialNo = (currentPage - 1) * ITEMS_PER_PAGE + idx + 1;
+
+              return (
+                <div key={adj.id} className="p-3.5 sm:p-4 space-y-2.5 hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors">
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                        <span className="text-[10px] font-bold text-slate-400">#{serialNo}</span>
+                        <span className="font-mono text-[10px] font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-1.5 py-0.5 rounded">
+                          {adj.productCode}
+                        </span>
+                        {adj.productSku && (
+                          <span className="font-mono text-[10px] text-slate-400">
+                            SKU: {adj.productSku}
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="font-bold text-slate-900 dark:text-white text-xs sm:text-sm break-words leading-snug">
+                        {adj.productName}
+                      </h3>
+                      <p className="text-[11px] text-slate-400 mt-0.5 truncate">
+                        {adj.categoryName || 'General'}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-col items-end shrink-0 gap-1">
+                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider ${
+                        isAddition
+                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300'
+                          : 'bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300 border border-rose-300'
+                      }`}>
+                        {isAddition ? <Plus className="w-2.5 h-2.5" /> : <Minus className="w-2.5 h-2.5" />}
+                        {adj.type}
+                      </span>
+                      <div className="text-right">
+                        <span className={`font-mono font-black text-sm ${
+                          isAddition ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                        }`}>
+                          {isAddition ? '+' : '-'}{Number(adj.quantity).toFixed(2)}
+                        </span>
+                        <span className="text-[10px] font-bold text-slate-400 uppercase ml-1">
+                          {adj.unit || 'pcs'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="bg-slate-50 dark:bg-slate-800/40 rounded-xl px-2.5 py-2 text-[11px] text-slate-700 dark:text-slate-300 border border-slate-100 dark:border-slate-800/80 break-words">
+                    <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">
+                      Audit Reason & Remarks
+                    </span>
+                    {adj.notes || <span className="text-slate-400 italic">No notes provided</span>}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-slate-500 min-w-0">
+                      <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+                        {adj.createdBy || 'Unknown'}
+                      </span>
+                      {adj.creatorRole && (
+                        <span className="text-[10px] text-slate-400">({adj.creatorRole})</span>
+                      )}
+                      <span className="text-slate-300 dark:text-slate-700">•</span>
+                      <span className="text-slate-500">
+                        {adj.createdAt ? format(new Date(adj.createdAt), 'dd-MM-yyyy HH:mm') : '—'}
+                      </span>
+                    </div>
+
+                    {canEdit && (
+                      <div className="flex items-center gap-1.5 ml-auto">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditData(adj);
+                            setView('add');
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:text-indigo-400 transition-colors cursor-pointer"
+                          title="Edit adjustment"
+                        >
+                          <Edit className="w-3 h-3" />
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(adj.id, adj.productName, adj.type, adj.quantity, adj.unit)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 dark:text-rose-400 transition-colors cursor-pointer"
+                          title="Delete adjustment and revert stock"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          Delete
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop Table Content (>= lg) */}
+        <div className="hidden lg:block overflow-x-auto">
           <table className="w-full text-xs text-left min-w-[900px]">
             <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 font-bold border-b border-slate-200 dark:border-slate-800 uppercase tracking-wider text-[10px]">
               <tr>
@@ -511,15 +639,17 @@ export default function ProductStockAdjustmentListPage() {
 
         {/* Pagination Footer */}
         {totalPages > 1 && (
-          <div className="p-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-950/50">
-            <span className="text-[11px] text-slate-400 font-medium">
+          <div className="p-3 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-2.5 bg-slate-50/50 dark:bg-slate-950/50">
+            <span className="text-[11px] text-slate-400 font-medium text-center sm:text-left">
               Showing {(currentPage - 1) * ITEMS_PER_PAGE + 1} to {Math.min(currentPage * ITEMS_PER_PAGE, filteredAdjustments.length)} of {filteredAdjustments.length} records
             </span>
-            <Pagination
-              currentPage={currentPage}
-              totalPages={totalPages}
-              onPageChange={setCurrentPage}
-            />
+            <div className="w-full sm:w-auto flex justify-center overflow-x-auto max-w-full">
+              <Pagination
+                currentPage={currentPage}
+                totalPages={totalPages}
+                onPageChange={setCurrentPage}
+              />
+            </div>
           </div>
         )}
       </div>

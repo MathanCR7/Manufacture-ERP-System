@@ -188,8 +188,8 @@ export default function CustomerListPage() {
 
   if (isLoading) {
     return (
-      <div className="p-6 space-y-4">
-        <Skeleton className="h-10 w-64 rounded-xl" />
+      <div className="p-3 sm:p-6 space-y-4">
+        <Skeleton className="h-10 w-full max-w-64 rounded-xl" />
         <Skeleton className="h-[420px] w-full rounded-2xl" />
       </div>
     );
@@ -200,15 +200,15 @@ export default function CustomerListPage() {
   }
 
   return (
-    <div className="w-full max-w-full px-3 sm:px-4 py-2.5 space-y-2.5 mx-auto transition-all duration-200">
+    <div className="w-full max-w-full px-2.5 sm:px-4 py-2.5 space-y-2.5 mx-auto transition-all duration-200">
       {/* Header matching /setup/raw-material */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
-        <div className="flex items-center gap-2.5">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 sm:gap-2 pb-2.5 sm:pb-2 border-b border-slate-200 dark:border-slate-800">
+        <div className="flex items-start sm:items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center border border-indigo-100 dark:border-indigo-800 shadow-3xs shrink-0">
             <Users className="w-4 h-4" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white">
                 Customers
               </h1>
@@ -224,7 +224,7 @@ export default function CustomerListPage() {
 
         <Link 
           to="/parties/customers/add"
-          className="h-8 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold shadow-3xs transition-all cursor-pointer inline-flex items-center gap-1.5 shrink-0 self-start sm:self-auto"
+          className="h-8 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold shadow-3xs transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 shrink-0 w-full sm:w-auto"
         >
           <Plus className="w-3.5 h-3.5" />
           Add Customer
@@ -235,9 +235,9 @@ export default function CustomerListPage() {
       <Card className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xs overflow-hidden flex flex-col text-xs">
         <CardContent className="p-0">
           {/* Integrated Pro Toolbar */}
-          <div className="px-3 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2">
+          <div className="px-2.5 sm:px-3 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2">
             {/* Search Input with quick clear */}
-            <div className="relative w-full md:w-64 lg:w-72">
+            <div className="relative w-full lg:w-72 min-w-0">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
               <input 
                 type="text" 
@@ -261,7 +261,7 @@ export default function CustomerListPage() {
             </div>
 
             {/* Filter and Sort Controls */}
-            <div className="flex flex-wrap items-center gap-2 w-full md:w-auto justify-start md:justify-end">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2 w-full lg:w-auto justify-start lg:justify-end">
               {searchTerm && (
                 <div className="text-[11px] text-indigo-600 dark:text-indigo-400 font-medium hidden lg:inline-flex items-center gap-1">
                   <span>Found {sortedAndFiltered.length} matches</span>
@@ -269,14 +269,14 @@ export default function CustomerListPage() {
               )}
 
               {/* Balance Type Filter */}
-              <div className="relative">
+              <div className="relative min-w-0">
                 <select
                   value={balanceTypeFilter}
                   onChange={(e) => {
                     setBalanceTypeFilter(e.target.value);
                     setCurrentPage(1);
                   }}
-                  className="h-8 pl-2.5 pr-6 text-xs font-medium border border-slate-200 dark:border-slate-700/80 rounded-lg bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1.5 focus:ring-indigo-500/30 focus:border-indigo-500 appearance-none cursor-pointer transition-all shadow-3xs hover:border-slate-300 dark:hover:border-slate-600"
+                  className="w-full sm:w-auto h-8 pl-2.5 pr-6 text-xs font-medium border border-slate-200 dark:border-slate-700/80 rounded-lg bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1.5 focus:ring-indigo-500/30 focus:border-indigo-500 appearance-none cursor-pointer transition-all shadow-3xs hover:border-slate-300 dark:hover:border-slate-600 truncate"
                 >
                   <option value="ALL">Balance: All</option>
                   <option value="CREDIT">Credit Only</option>
@@ -286,14 +286,14 @@ export default function CustomerListPage() {
               </div>
 
               {/* Status Filter */}
-              <div className="relative">
+              <div className="relative min-w-0">
                 <select
                   value={statusFilter}
                   onChange={(e) => {
                     setStatusFilter(e.target.value);
                     setCurrentPage(1);
                   }}
-                  className="h-8 pl-2.5 pr-6 text-xs font-medium border border-slate-200 dark:border-slate-700/80 rounded-lg bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1.5 focus:ring-indigo-500/30 focus:border-indigo-500 appearance-none cursor-pointer transition-all shadow-3xs hover:border-slate-300 dark:hover:border-slate-600"
+                  className="w-full sm:w-auto h-8 pl-2.5 pr-6 text-xs font-medium border border-slate-200 dark:border-slate-700/80 rounded-lg bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1.5 focus:ring-indigo-500/30 focus:border-indigo-500 appearance-none cursor-pointer transition-all shadow-3xs hover:border-slate-300 dark:hover:border-slate-600 truncate"
                 >
                   <option value="ALL">Status: All</option>
                   <option value="ACTIVE">Active</option>
@@ -302,50 +302,156 @@ export default function CustomerListPage() {
                 <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-400 pointer-events-none" />
               </div>
 
-              {/* Sort Dropdown */}
-              <div className="relative flex items-center">
-                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-indigo-600 dark:text-indigo-400">
-                  <ArrowUpDown className="w-3.5 h-3.5" />
-                </span>
-                <select
-                  value={sortBy}
-                  onChange={(e) => {
-                    setSortBy(e.target.value);
-                    setCurrentPage(1);
-                  }}
-                  className="h-8 pl-8 pr-7 text-xs font-semibold border border-slate-200 dark:border-slate-700/80 rounded-lg bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1.5 focus:ring-indigo-500/30 focus:border-indigo-500 appearance-none cursor-pointer transition-all shadow-3xs hover:border-slate-300 dark:hover:border-slate-600"
-                  aria-label="Sort options"
-                >
-                  <option value="name_asc">Sort: Name (A → Z)</option>
-                  <option value="name_desc">Sort: Name (Z → A)</option>
-                  <option value="phone_asc">Sort: Phone (Ascending)</option>
-                  <option value="phone_desc">Sort: Phone (Descending)</option>
-                  <option value="credit_desc">Sort: Credit Limit (High to Low)</option>
-                  <option value="credit_asc">Sort: Credit Limit (Low to High)</option>
-                  <option value="balance_desc">Sort: Balance (High to Low)</option>
-                  <option value="balance_asc">Sort: Balance (Low to High)</option>
-                  <option value="latest">Sort: Latest Added</option>
-                  <option value="oldest">Sort: Oldest First</option>
-                </select>
-                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-400 pointer-events-none" />
-              </div>
+              {/* Sort Dropdown + Quick Reset */}
+              <div className="col-span-2 sm:col-span-1 flex items-center gap-1.5 sm:gap-2 min-w-0">
+                <div className="relative flex items-center flex-1 sm:flex-none min-w-0">
+                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-indigo-600 dark:text-indigo-400">
+                    <ArrowUpDown className="w-3.5 h-3.5" />
+                  </span>
+                  <select
+                    value={sortBy}
+                    onChange={(e) => {
+                      setSortBy(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    className="w-full sm:w-auto h-8 pl-8 pr-7 text-xs font-semibold border border-slate-200 dark:border-slate-700/80 rounded-lg bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1.5 focus:ring-indigo-500/30 focus:border-indigo-500 appearance-none cursor-pointer transition-all shadow-3xs hover:border-slate-300 dark:hover:border-slate-600 truncate"
+                    aria-label="Sort options"
+                  >
+                    <option value="name_asc">Sort: Name (A → Z)</option>
+                    <option value="name_desc">Sort: Name (Z → A)</option>
+                    <option value="phone_asc">Sort: Phone (Ascending)</option>
+                    <option value="phone_desc">Sort: Phone (Descending)</option>
+                    <option value="credit_desc">Sort: Credit Limit (High to Low)</option>
+                    <option value="credit_asc">Sort: Credit Limit (Low to High)</option>
+                    <option value="balance_desc">Sort: Balance (High to Low)</option>
+                    <option value="balance_asc">Sort: Balance (Low to High)</option>
+                    <option value="latest">Sort: Latest Added</option>
+                    <option value="oldest">Sort: Oldest First</option>
+                  </select>
+                  <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-400 pointer-events-none" />
+                </div>
 
-              {/* Quick Reset Button */}
-              {isFilterActive && (
-                <button
-                  onClick={handleResetFilters}
-                  className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors flex items-center gap-1 text-[11px] font-medium shrink-0 cursor-pointer shadow-3xs"
-                  title="Reset filters and sort"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span className="hidden sm:inline">Reset</span>
-                </button>
-              )}
+                {/* Quick Reset Button */}
+                {isFilterActive && (
+                  <button
+                    onClick={handleResetFilters}
+                    className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors flex items-center gap-1 text-[11px] font-medium shrink-0 cursor-pointer shadow-3xs"
+                    title="Reset filters and sort"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span className="hidden sm:inline">Reset</span>
+                  </button>
+                )}
+              </div>
             </div>
           </div>
           
-          {/* Table */}
-          <div className="overflow-x-auto">
+          {/* Mobile & Tablet Card List (< lg) */}
+          <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800/80">
+            {paginatedCustomers.length === 0 ? (
+              <div className="text-center py-10 px-4 text-slate-400 dark:text-slate-500 font-medium">
+                No customers found matching filter criteria.
+              </div>
+            ) : (
+              paginatedCustomers.map((customer, index) => {
+                const computedIdx = (currentPage - 1) * itemsPerPage + index + 1;
+                const isCredit = customer.balanceType === 'CREDIT';
+                return (
+                  <div
+                    key={customer.id}
+                    className="p-3 sm:p-3.5 space-y-2.5 hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
+                          <span className="text-[10px] font-bold text-slate-400">#{computedIdx}</span>
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-bold border uppercase tracking-wider ${
+                            isCredit
+                              ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-400 dark:border-rose-900/60'
+                              : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-400 dark:border-emerald-900/60'
+                          }`}>
+                            {customer.balanceType || 'CREDIT'}
+                          </span>
+                        </div>
+                        <h3 className="font-bold text-slate-900 dark:text-slate-100 text-xs sm:text-sm break-words leading-snug">
+                          {customer.name}
+                        </h3>
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-1 text-[11px]">
+                          <span className="font-semibold text-slate-700 dark:text-slate-300 font-mono">
+                            {customer.phone}
+                          </span>
+                          {customer.email && (
+                            <span className="text-slate-500 dark:text-slate-400 break-all">
+                              {customer.email}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <Link
+                          to={`/parties/customers/edit/${customer.id}`}
+                          title="Edit customer"
+                          className="inline-flex items-center justify-center text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 p-1.5 rounded-md transition-colors border border-indigo-100 dark:border-indigo-900/60"
+                        >
+                          <Edit className="w-3.5 h-3.5" />
+                        </Link>
+                        <button
+                          onClick={() => handleDelete(customer.id)}
+                          title="Delete customer"
+                          className="inline-flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 p-1.5 rounded-md transition-colors cursor-pointer border border-rose-100 dark:border-rose-900/60"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 bg-slate-50/80 dark:bg-slate-800/40 rounded-lg p-2 border border-slate-100 dark:border-slate-800">
+                      <div className="min-w-0">
+                        <span className="block text-[9px] uppercase font-bold tracking-wider text-slate-400">
+                          Credit Limit
+                        </span>
+                        <span className="font-bold text-slate-800 dark:text-slate-200 font-mono text-xs break-all">
+                          ₹{parseFloat(customer.creditLimit || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                      <div className="min-w-0 text-right">
+                        <span className="block text-[9px] uppercase font-bold tracking-wider text-slate-400">
+                          Opening Balance
+                        </span>
+                        <span className="font-bold text-slate-800 dark:text-slate-200 font-mono text-xs break-all">
+                          ₹{parseFloat(customer.openingBalance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                    </div>
+
+                    {(customer.address || customer.note || customer.user?.name) && (
+                      <div className="space-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                        {customer.address && (
+                          <p className="break-words">
+                            <span className="font-semibold text-slate-600 dark:text-slate-300">Address:</span> {customer.address}
+                          </p>
+                        )}
+                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-0.5 text-[10px]">
+                          {customer.note ? (
+                            <span className="break-words">
+                              <span className="font-semibold text-slate-600 dark:text-slate-300">Note:</span> {customer.note}
+                            </span>
+                          ) : <span />}
+                          <span className="text-slate-400 font-medium ml-auto">
+                            Added by: <strong className="text-slate-600 dark:text-slate-300">{customer.user?.name || 'Admin'}</strong>
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Desktop Table (>= lg) */}
+          <div className="hidden lg:block overflow-x-auto">
             <Table className="text-xs">
               <TableHeader className="bg-slate-50/80 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 font-bold border-b border-slate-200 dark:border-slate-800">
                 <TableRow className="dark:border-slate-800">
@@ -512,8 +618,8 @@ export default function CustomerListPage() {
           </div>
           
           {/* Pagination Footer matching /setup/raw-material */}
-          <div className="px-3 py-1.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 flex flex-col sm:flex-row justify-between items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-            <div>
+          <div className="px-3 py-2 sm:py-1.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 flex flex-col sm:flex-row justify-between items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+            <div className="text-center sm:text-left">
               {sortedAndFiltered.length > 0 ? (
                 <span>
                   Showing <strong className="text-slate-700 dark:text-slate-200">{(currentPage - 1) * itemsPerPage + 1}</strong> to <strong className="text-slate-700 dark:text-slate-200">{Math.min(currentPage * itemsPerPage, sortedAndFiltered.length)}</strong> of <strong className="text-slate-700 dark:text-slate-200">{sortedAndFiltered.length}</strong> customers
@@ -524,7 +630,7 @@ export default function CustomerListPage() {
             </div>
 
             {totalPages > 1 && (
-              <div>
+              <div className="w-full sm:w-auto flex justify-center overflow-x-auto max-w-full">
                 <Pagination 
                   currentPage={currentPage} 
                   totalPages={totalPages} 
@@ -533,7 +639,7 @@ export default function CustomerListPage() {
               </div>
             )}
 
-            <div className="text-[10px] text-slate-400 hidden sm:flex items-center gap-2">
+            <div className="text-[10px] text-slate-400 flex items-center gap-2">
               <span>Page {currentPage} of {totalPages}</span>
               <div className="flex items-center gap-1 border-l border-slate-200 dark:border-slate-800 pl-2">
                 <span>Per page:</span>

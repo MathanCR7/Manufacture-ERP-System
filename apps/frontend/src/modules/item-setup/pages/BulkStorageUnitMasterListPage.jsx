@@ -353,34 +353,34 @@ export default function BulkStorageUnitMasterListPage() {
   };
 
   return (
-    <div className="p-4 sm:p-6 space-y-5 max-w-7xl mx-auto font-['Plus_Jakarta_Sans',sans-serif]">
+    <div className="p-3 sm:p-6 space-y-4 sm:space-y-5 max-w-7xl mx-auto font-['Plus_Jakarta_Sans',sans-serif]">
       {/* ── TOP HEADER ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shadow-xs">
-            <span className="text-xl">🛢️</span>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 pb-2.5 sm:pb-2 border-b border-slate-200 dark:border-slate-800">
+        <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0">
+          <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shadow-xs shrink-0">
+            <span className="text-lg sm:text-xl">🛢️</span>
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <h1 className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
                 Bulk Storage Unit Master
               </h1>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 shrink-0">
                 Item Setup
               </span>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               Standardize bulk storage sizes, tub containers, cans, standard filling waste %, and linked packaging raw materials.
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto shrink-0">
           <Button
             variant="outline"
             size="sm"
             onClick={() => refetch()}
-            className="h-9 px-3 rounded-xl text-xs font-bold border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            className="flex-1 sm:flex-none justify-center h-9 px-3 rounded-xl text-xs font-bold border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
             title="Refresh master data"
           >
             <RefreshCw className="w-3.5 h-3.5 mr-1 text-slate-500" />
@@ -390,7 +390,7 @@ export default function BulkStorageUnitMasterListPage() {
           <Button
             size="sm"
             onClick={handleOpenCreateModal}
-            className="h-9 px-4 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs hover:shadow-emerald-500/25 active:scale-95 transition-all cursor-pointer flex items-center gap-1.5"
+            className="flex-1 sm:flex-none justify-center h-9 px-4 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs hover:shadow-emerald-500/25 active:scale-95 transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
           >
             <Plus className="w-4 h-4 stroke-[2.5]" />
             <span>Add Storage Unit</span>
@@ -399,53 +399,53 @@ export default function BulkStorageUnitMasterListPage() {
       </div>
 
       {/* ── METRIC STATS CARDS ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-        <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-3xs flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-            <span className="text-base">🛢️</span>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4">
+        <div className="p-2.5 sm:p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-3xs flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+            <span className="text-sm sm:text-base">🛢️</span>
           </div>
-          <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Total Units</span>
-            <span className="text-lg font-black text-slate-900 dark:text-white font-mono">{metrics.total}</span>
-          </div>
-        </div>
-
-        <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-3xs flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-            <CheckCircle2 className="w-5 h-5" />
-          </div>
-          <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Active Status</span>
-            <span className="text-lg font-black text-indigo-600 dark:text-indigo-400 font-mono">{metrics.active}</span>
+          <div className="min-w-0">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block truncate">Total Units</span>
+            <span className="text-base sm:text-lg font-black text-slate-900 dark:text-white font-mono">{metrics.total}</span>
           </div>
         </div>
 
-        <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-3xs flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-            <Percent className="w-5 h-5" />
+        <div className="p-2.5 sm:p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-3xs flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+            <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
-          <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Avg Std Waste %</span>
-            <span className="text-lg font-black text-amber-600 dark:text-amber-400 font-mono">{metrics.avgWaste}%</span>
+          <div className="min-w-0">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block truncate">Active Status</span>
+            <span className="text-base sm:text-lg font-black text-indigo-600 dark:text-indigo-400 font-mono">{metrics.active}</span>
           </div>
         </div>
 
-        <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-3xs flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
-            <Layers className="w-5 h-5" />
+        <div className="p-2.5 sm:p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-3xs flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+            <Percent className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
-          <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Total Volume</span>
-            <span className="text-lg font-black text-purple-600 dark:text-purple-400 font-mono">{metrics.totalCapL} L</span>
+          <div className="min-w-0">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block truncate">Avg Std Waste %</span>
+            <span className="text-base sm:text-lg font-black text-amber-600 dark:text-amber-400 font-mono">{metrics.avgWaste}%</span>
+          </div>
+        </div>
+
+        <div className="p-2.5 sm:p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-3xs flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+            <Layers className="w-4 h-4 sm:w-5 sm:h-5" />
+          </div>
+          <div className="min-w-0">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block truncate">Total Volume</span>
+            <span className="text-base sm:text-lg font-black text-purple-600 dark:text-purple-400 font-mono">{metrics.totalCapL} L</span>
           </div>
         </div>
       </div>
 
       {/* ── FILTER & SEARCH TOOLBAR ── */}
       <Card className="border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-3xs rounded-2xl overflow-hidden">
-        <div className="p-3.5 border-b border-slate-100 dark:border-slate-800/80 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="p-3 sm:p-3.5 border-b border-slate-100 dark:border-slate-800/80 flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-3">
           {/* Search Input */}
-          <div className="relative flex-1 min-w-[240px]">
+          <div className="relative flex-1 min-w-0 md:min-w-[240px]">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <Input
               type="text"
@@ -455,7 +455,7 @@ export default function BulkStorageUnitMasterListPage() {
                 setCurrentPage(1);
               }}
               placeholder="Search by code (BLK-1000ML, BLK271126-0001), name, container type, material..."
-              className="pl-9 pr-8 h-9 text-xs rounded-xl bg-slate-50/70 dark:bg-slate-950 border-slate-200 dark:border-slate-800"
+              className="w-full pl-9 pr-8 h-9 text-xs rounded-xl bg-slate-50/70 dark:bg-slate-950 border-slate-200 dark:border-slate-800"
             />
             {searchTerm && (
               <button
@@ -468,8 +468,8 @@ export default function BulkStorageUnitMasterListPage() {
           </div>
 
           {/* Status Filter */}
-          <div className="flex items-center gap-2 flex-wrap">
-            <div className="w-36">
+          <div className="flex items-center gap-2 flex-wrap w-full md:w-auto">
+            <div className="w-full sm:w-36 min-w-0">
               <SearchSelect
                 size="sm"
                 showSearch={false}
@@ -490,7 +490,7 @@ export default function BulkStorageUnitMasterListPage() {
         </div>
 
         {/* Unit Type Pills */}
-        <div className="px-3.5 py-2 bg-slate-50/50 dark:bg-slate-950/30 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        <div className="px-3 sm:px-3.5 py-2 bg-slate-50/50 dark:bg-slate-950/30 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           {['ALL', ...UNIT_TYPES].map(type => {
             const active = selectedUnitType === type;
             return (
@@ -500,7 +500,7 @@ export default function BulkStorageUnitMasterListPage() {
                   setSelectedUnitType(type);
                   setCurrentPage(1);
                 }}
-                className={`px-3 py-1 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+                className={`px-3 py-1 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer shrink-0 ${
                   active
                     ? 'bg-emerald-600 text-white shadow-2xs'
                     : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:border-emerald-300'
@@ -513,9 +513,154 @@ export default function BulkStorageUnitMasterListPage() {
         </div>
       </Card>
 
-      {/* ── UNITS TABLE LIST ── */}
+      {/* ── UNITS TABLE LIST & MOBILE CARDS ── */}
       <Card className="border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-3xs rounded-2xl overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* Mobile & Tablet Card List (< lg) */}
+        <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800/60 text-xs">
+          {isLoading ? (
+            <div className="py-12 px-4 text-center text-slate-400">
+              <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-emerald-500" />
+              <span>Loading bulk storage units...</span>
+            </div>
+          ) : paginatedUnits.length === 0 ? (
+            <div className="py-12 px-4 text-center text-slate-400">
+              <AlertCircle className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
+              <p className="font-bold text-slate-700 dark:text-slate-300">No Bulk Storage Units Found</p>
+              <p className="text-[11px] text-slate-400 mt-0.5">Try resetting search filters or click &quot;+ Add Storage Unit&quot;.</p>
+            </div>
+          ) : (
+            paginatedUnits.map(u => {
+              const cap = Number(u.capacityMl || 0);
+              const vol = u.nominalVolumeLtr ? Number(u.nominalVolumeLtr) : Number((cap / 1000).toFixed(2));
+              const tare = Number(u.tareWeightKg || 0);
+              const wastePct = Number(u.standardWastePercent ?? 0.5);
+              const isActive = u.status === 'ACTIVE';
+              const rms = Array.isArray(u.linkedRawMaterials)
+                ? u.linkedRawMaterials
+                : (typeof u.linkedRawMaterials === 'string' ? JSON.parse(u.linkedRawMaterials || '[]') : []);
+
+              return (
+                <div key={u.id} className="p-3.5 sm:p-4 space-y-2.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                      <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-800 flex items-center justify-center font-bold text-xs shrink-0">
+                        🛢️
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono font-black text-emerald-600 dark:text-emerald-400 tracking-tight text-xs">
+                            {u.unitCode}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                            {u.unitType}
+                          </span>
+                        </div>
+                        <h3 className="font-bold text-slate-900 dark:text-white mt-0.5 text-xs sm:text-sm break-words leading-snug">
+                          {u.unitName}
+                        </h3>
+                        <p className="text-[10px] text-slate-400 font-mono break-words mt-0.5">
+                          {u.material || 'Food Grade PP'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleOpenEditModal(u)}
+                        className="h-7 w-7 p-0 rounded-lg text-slate-600 dark:text-slate-300 hover:text-emerald-600 hover:border-emerald-300 cursor-pointer"
+                        title="Edit bulk storage unit and packaging materials"
+                      >
+                        <Edit className="w-3.5 h-3.5" />
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleDeleteUnit(u)}
+                        className="h-7 w-7 p-0 rounded-lg text-rose-500 hover:text-rose-700 hover:border-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                        title="Delete storage unit"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+
+                  {u.description && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 break-words">
+                      {u.description}
+                    </p>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="p-2 rounded-xl bg-emerald-50/50 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/40">
+                      <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 block">Nominal Capacity</span>
+                      <span className="font-mono font-black text-xs text-emerald-700 dark:text-emerald-300 block">
+                        {cap.toLocaleString()} ml
+                      </span>
+                      <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400 font-bold">
+                        = {vol} Litres
+                      </span>
+                    </div>
+
+                    <div className="p-2 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
+                      <div>
+                        <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 block">Tare &amp; Std Waste</span>
+                        <span className="font-mono text-slate-700 dark:text-slate-300 font-bold text-xs block">
+                          Tare: {tare > 0 ? `${tare} kg` : '0 kg'}
+                        </span>
+                      </div>
+                      <span className="inline-block w-fit mt-1 px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-200 dark:border-amber-900/40">
+                        Std Waste: {wastePct}%
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                    <div className="flex-1 min-w-0">
+                      <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Linked Packaging Materials</span>
+                      {rms.length > 0 ? (
+                        <div className="flex flex-col gap-1">
+                          {rms.map((rm, idx) => (
+                            <div
+                              key={idx}
+                              className="flex items-center justify-between gap-1.5 px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px]"
+                            >
+                              <span className="font-bold text-slate-700 dark:text-slate-300 truncate" title={rm.name}>
+                                {rm.role ? `[${rm.role}] ` : ''}{rm.name}
+                              </span>
+                              <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+                                {rm.qtyPerUnit || 1} {rm.uom || 'pcs'}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-slate-400 text-[11px] italic">No packaging linked</span>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => toggleStatusMutation.mutate({ id: u.id, newStatus: isActive ? 'INACTIVE' : 'ACTIVE' })}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer transition-all active:scale-95 shrink-0 self-end ${
+                        isActive
+                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700'
+                          : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400 border border-slate-300 dark:border-slate-700'
+                      }`}
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                      <span>{u.status}</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop Table (>= lg) */}
+        <div className="hidden lg:block overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/50 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
@@ -687,12 +832,12 @@ export default function BulkStorageUnitMasterListPage() {
         </div>
 
         {/* ── PAGINATION CONTROLS ── */}
-        <div className="px-4 py-2 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row justify-between items-center gap-2 text-xs text-slate-500">
-          <div>
+        <div className="px-3 sm:px-4 py-2 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row justify-between items-center gap-2 text-xs text-slate-500">
+          <div className="text-center sm:text-left">
             Showing <strong className="text-slate-800 dark:text-slate-200">{(currentPage - 1) * itemsPerPage + 1}</strong> to <strong className="text-slate-800 dark:text-slate-200">{Math.min(currentPage * itemsPerPage, filteredUnits.length)}</strong> of <strong className="text-slate-800 dark:text-slate-200">{filteredUnits.length}</strong> storage units
           </div>
           {totalPages > 1 && (
-            <div className="scale-90 sm:scale-95">
+            <div className="scale-90 sm:scale-95 w-full sm:w-auto flex justify-center overflow-x-auto max-w-full">
               <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} />
             </div>
           )}
@@ -701,20 +846,20 @@ export default function BulkStorageUnitMasterListPage() {
 
       {/* ── CREATE / EDIT MODAL ── */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/70 backdrop-blur-xs animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5 bg-slate-900/70 backdrop-blur-xs animate-in fade-in duration-150">
           <div 
             className="w-full max-w-3xl max-h-[92vh] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden"
             role="dialog"
             aria-modal="true"
           >
             {/* Modal Header */}
-            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold">
+            <div className="px-3.5 sm:px-5 py-3 sm:py-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold shrink-0">
                   🛢️
                 </div>
-                <div>
-                  <h3 className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white">
+                <div className="min-w-0">
+                  <h3 className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white truncate">
                     {editingUnit ? `Edit Bulk Storage Unit: ${editingUnit.unitCode}` : 'Create Bulk Storage Unit Master'}
                   </h3>
                   <span className="text-[11px] text-slate-400 font-mono">
@@ -725,14 +870,14 @@ export default function BulkStorageUnitMasterListPage() {
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-800 flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-800 flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* Modal Body */}
-            <form onSubmit={handleSave} className="flex-1 overflow-y-auto p-5 space-y-4">
+            <form onSubmit={handleSave} className="flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {/* Unit Code */}
                 <div>
@@ -861,10 +1006,10 @@ export default function BulkStorageUnitMasterListPage() {
               </div>
 
               {/* ── LINKED PACKAGING RAW MATERIALS BUILDER ── */}
-              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-emerald-500" />
+              <div className="p-3 sm:p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <Sparkles className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                     <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
                       Linked Packaging Materials (Containers, Cans, Tubs, Lids &amp; Boxes)
                     </h4>
@@ -874,7 +1019,7 @@ export default function BulkStorageUnitMasterListPage() {
                     variant="outline"
                     size="sm"
                     onClick={handleAddLinkedRm}
-                    className="h-7 px-2.5 text-[10.5px] font-bold border-emerald-300 text-emerald-700 dark:border-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950 cursor-pointer"
+                    className="h-7 px-2.5 text-[10.5px] font-bold border-emerald-300 text-emerald-700 dark:border-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950 cursor-pointer w-full sm:w-auto justify-center"
                   >
                     <Plus className="w-3 h-3 mr-1" />
                     <span>Link Packaging RM</span>
@@ -894,10 +1039,10 @@ export default function BulkStorageUnitMasterListPage() {
                     {formData.linkedRawMaterials.map((rm, idx) => (
                       <div 
                         key={idx}
-                        className="grid grid-cols-1 sm:grid-cols-12 gap-2 p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 items-center text-xs"
+                        className="grid grid-cols-2 sm:grid-cols-12 gap-2 p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 items-center text-xs"
                       >
                         {/* Select RM */}
-                        <div className="sm:col-span-5">
+                        <div className="col-span-2 sm:col-span-5">
                           <label className="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">Raw Material</label>
                           <SearchSelect
                             size="sm"
@@ -916,7 +1061,7 @@ export default function BulkStorageUnitMasterListPage() {
                         </div>
 
                         {/* Role */}
-                        <div className="sm:col-span-3">
+                        <div className="col-span-2 sm:col-span-3">
                           <label className="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">Packaging Role</label>
                           <SearchSelect
                             size="sm"
@@ -929,7 +1074,7 @@ export default function BulkStorageUnitMasterListPage() {
                         </div>
 
                         {/* Quantity */}
-                        <div className="sm:col-span-2">
+                        <div className="col-span-1 sm:col-span-2">
                           <label className="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">Qty / Bulk Unit</label>
                           <Input
                             type="number"
@@ -941,24 +1086,24 @@ export default function BulkStorageUnitMasterListPage() {
                           />
                         </div>
 
-                        {/* UOM */}
-                        <div className="sm:col-span-1">
-                          <label className="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">Unit</label>
-                          <span className="font-mono font-bold text-emerald-600 block text-center pt-1 text-xs">
-                            {rm.uom || 'pcs'}
-                          </span>
-                        </div>
-
-                        {/* Remove Action */}
-                        <div className="sm:col-span-1 text-right pt-2.5">
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveLinkedRm(idx)}
-                            className="p-1 rounded text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition-colors"
-                            title="Remove linked material"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                        {/* UOM & Remove */}
+                        <div className="col-span-1 sm:col-span-2 flex items-end justify-between sm:grid sm:grid-cols-2 sm:gap-1">
+                          <div>
+                            <label className="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">Unit</label>
+                            <span className="font-mono font-bold text-emerald-600 block text-center pt-1 text-xs">
+                              {rm.uom || 'pcs'}
+                            </span>
+                          </div>
+                          <div className="text-right pt-2.5">
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveLinkedRm(idx)}
+                              className="p-1 rounded text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition-colors"
+                              title="Remove linked material"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
                       </div>
                     ))}
@@ -1000,19 +1145,19 @@ export default function BulkStorageUnitMasterListPage() {
               </div>
 
               {/* Modal Footer */}
-              <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2 shrink-0">
+              <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-end gap-2 shrink-0">
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => setModalOpen(false)}
-                  className="h-8.5 px-4 text-xs font-bold rounded-xl"
+                  className="flex-1 sm:flex-none justify-center h-8.5 px-4 text-xs font-bold rounded-xl"
                 >
                   Cancel
                 </Button>
                 <Button
                   type="submit"
                   disabled={saveMutation.isPending}
-                  className="h-8.5 px-5 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
+                  className="flex-1 sm:flex-none justify-center h-8.5 px-5 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
                 >
                   {saveMutation.isPending ? 'Saving...' : (editingUnit ? 'Update Unit' : 'Create Unit')}
                 </Button>

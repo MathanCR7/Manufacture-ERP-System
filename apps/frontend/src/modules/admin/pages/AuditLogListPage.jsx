@@ -71,14 +71,14 @@ function DiffPanel({ oldValue, newValue }) {
             ✏️ Changed Fields ({changedKeys.length})
           </div>
           {changedKeys.map(k => (
-            <div key={k} className="grid grid-cols-[160px_1fr_20px_1fr] items-start gap-2 px-4 py-2 border-b border-slate-100 dark:border-slate-850 bg-white dark:bg-slate-950/50">
+            <div key={k} className="grid grid-cols-1 sm:grid-cols-[160px_1fr_20px_1fr] items-start gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 border-b border-slate-100 dark:border-slate-850 bg-white dark:bg-slate-950/50">
               <span className="text-slate-500 dark:text-slate-400 font-sans font-extrabold text-[10px] uppercase shrink-0">
                 {FIELD_LABELS[k] || k}
               </span>
               <span className="text-rose-600 dark:text-rose-450 bg-rose-500/10 px-2 py-0.5 rounded-lg break-all font-bold">
                 {fmtVal(k, (oldValue || {})[k])}
               </span>
-              <ArrowRight className="w-3.5 h-3.5 text-slate-400 mt-0.5 mx-auto shrink-0" />
+              <ArrowRight className="w-3.5 h-3.5 text-slate-400 mt-0.5 rotate-90 sm:rotate-0 sm:mx-auto shrink-0" />
               <span className="text-emerald-650 dark:text-emerald-450 bg-emerald-500/10 px-2 py-0.5 rounded-lg break-all font-bold">
                 {fmtVal(k, (newValue || {})[k])}
               </span>
@@ -93,9 +93,9 @@ function DiffPanel({ oldValue, newValue }) {
             Unchanged fields ({unchangedKeys.length}) — click to expand
           </summary>
           {unchangedKeys.map(k => (
-            <div key={k} className="grid grid-cols-[160px_1fr] gap-2 px-4 py-2 border-b border-slate-100 dark:border-slate-850 text-slate-450 dark:text-slate-500 font-sans">
+            <div key={k} className="grid grid-cols-1 sm:grid-cols-[160px_1fr] gap-1 sm:gap-2 px-3 sm:px-4 py-2 border-b border-slate-100 dark:border-slate-850 text-slate-450 dark:text-slate-500 font-sans">
               <span className="font-extrabold text-[10px] uppercase">{FIELD_LABELS[k] || k}</span>
-              <span className="font-semibold text-xs">{fmtVal(k, (oldValue || {})[k])}</span>
+              <span className="font-semibold text-xs break-all">{fmtVal(k, (oldValue || {})[k])}</span>
             </div>
           ))}
         </details>
@@ -143,13 +143,13 @@ export default function AuditLogListPage() {
   const meta = data?.meta || { totalPages: 1, total: 0 };
 
   return (
-    <div className="w-full max-w-full px-4 sm:px-6 lg:px-8 py-5 space-y-4 mx-auto transition-all duration-300 text-xs">
+    <div className="w-full max-w-full px-3 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-4 mx-auto transition-all duration-300 text-xs">
       <DashboardBackButton />
-      <div className="flex items-center space-x-3 pb-3 border-b border-slate-205 dark:border-slate-800">
+      <div className="flex items-start sm:items-center gap-3 pb-3 border-b border-slate-205 dark:border-slate-800">
         <div className="p-2 bg-indigo-50 dark:bg-indigo-500/20 rounded-xl shrink-0">
           <ShieldAlert className="w-6 h-6 text-indigo-650 dark:text-indigo-400" />
         </div>
-        <div>
+        <div className="min-w-0">
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">Audit Logs</h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-medium">
             System-wide monitoring of all Create, Update, and Delete actions. Click a row to see old → new value diff.
@@ -159,7 +159,77 @@ export default function AuditLogListPage() {
 
       <Card className="bg-white dark:bg-slate-900 border border-slate-205 dark:border-slate-805 rounded-2xl shadow-xs overflow-hidden flex flex-col text-xs">
         <CardContent className="p-0">
-          <div className="overflow-x-auto">
+          {/* Mobile & Tablet Card View */}
+          <div className="lg:hidden divide-y divide-slate-105 dark:divide-slate-800">
+            {logs.length === 0 ? (
+              <div className="text-center py-12 text-slate-400 font-semibold bg-slate-50/10">No audit logs found</div>
+            ) : (
+              logs.map((log) => {
+                const isExpanded = expandedRow === log.id;
+                const hasDetails = !!(log.oldValue || log.newValue);
+                return (
+                  <div
+                    key={log.id}
+                    className={`p-3.5 sm:p-4 space-y-2.5 transition-colors ${hasDetails ? 'cursor-pointer' : ''} ${isExpanded ? 'bg-indigo-50/20 dark:bg-indigo-950/10' : ''}`}
+                    onClick={() => hasDetails && setExpandedRow(isExpanded ? null : log.id)}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
+                        <ActionBadge action={log.action} />
+                        <span className="text-3xs font-mono font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wide break-all">
+                          {log.tableName}
+                        </span>
+                      </div>
+                      {hasDetails && (
+                        <button
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-3xs font-bold bg-indigo-50 text-indigo-650 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:text-indigo-400 dark:hover:bg-indigo-950/80 transition-colors border border-indigo-100/50 dark:border-indigo-900/30 cursor-pointer h-7 shrink-0"
+                          onClick={(e) => { e.stopPropagation(); setExpandedRow(isExpanded ? null : log.id); }}
+                        >
+                          {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                          {isExpanded ? 'Hide' : 'View'}
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                      <div className="flex items-center gap-1.5 text-slate-800 dark:text-white font-bold min-w-0">
+                        <Clock className="w-3.5 h-3.5 text-slate-404 shrink-0" />
+                        <span>{format(new Date(log.createdAt), 'dd MMM yyyy')}</span>
+                        <span className="text-[10px] text-slate-400 font-mono">{format(new Date(log.createdAt), 'HH:mm:ss')}</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 font-bold dark:text-slate-300 min-w-0">
+                        <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span className="truncate">{log.user?.name || log.userId}</span>
+                        <span className="px-2 py-0.5 rounded-lg text-3xs font-extrabold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border dark:border-slate-700 uppercase tracking-wide shrink-0">
+                          {log.user?.role?.replace(/_/g, ' ') || 'SYSTEM'}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-slate-500 font-bold font-mono min-w-0">
+                        <HardDrive className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span className="break-all">{log.ip}</span>
+                      </div>
+                      <div className="text-3xs font-mono font-bold text-slate-500 dark:text-slate-400" title={log.recordId}>
+                        ID: {log.recordId.substring(0, 8)}…
+                      </div>
+                    </div>
+
+                    {isExpanded && (
+                      <div className="pt-2.5 border-t border-slate-105 dark:border-slate-800 space-y-2" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex flex-wrap items-center gap-2 text-3xs text-slate-404 font-bold uppercase tracking-wider">
+                          <span className="text-slate-700 dark:text-slate-300 break-all">
+                            Record ID: <span className="font-mono text-[9px] font-bold text-indigo-600 dark:text-indigo-400 lowercase">{log.recordId}</span>
+                          </span>
+                        </div>
+                        <DiffPanel oldValue={log.oldValue} newValue={log.newValue} />
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="hidden lg:block overflow-x-auto">
             <Table className="text-xs">
               <TableHeader className="bg-slate-55 dark:bg-slate-950 text-slate-505 dark:text-slate-455 font-bold border-b border-slate-200 dark:border-slate-800 uppercase tracking-widest">
                 <TableRow className="dark:border-slate-800">
@@ -273,7 +343,7 @@ export default function AuditLogListPage() {
                 Showing {(currentPage - 1) * itemsPerPage + 1} to {Math.min(currentPage * itemsPerPage, meta.total)} of {meta.total} entries
               </div>
 
-              <div className="order-1 sm:order-2">
+              <div className="order-1 sm:order-2 w-full sm:w-auto flex justify-center overflow-x-auto max-w-full">
                 <Pagination 
                   currentPage={currentPage} 
                   totalPages={meta.totalPages} 

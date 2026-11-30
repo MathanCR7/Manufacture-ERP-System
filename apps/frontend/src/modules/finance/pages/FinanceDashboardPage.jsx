@@ -9,7 +9,7 @@ import {
 } from 'recharts';
 import { 
   DollarSign, TrendingUp, TrendingDown, CreditCard, 
-  Wallet, RefreshCw, AlertTriangle, ShieldCheck, ArrowUpRight, 
+  Wallet, AlertTriangle, ShieldCheck, ArrowUpRight, 
   Clock, CheckCircle2, ChevronRight, FileText, Layers, Building2, User,
   Calendar, Download, Printer, PieChart as PieChartIcon, Activity, Landmark, 
   Receipt, ArrowDownLeft, SlidersHorizontal, Filter, Eye, Percent, Sparkles,
@@ -34,7 +34,6 @@ export default function FinanceDashboardPage() {
   
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [lastRefreshed, setLastRefreshed] = useState(new Date());
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [paymentPrefill, setPaymentPrefill] = useState(null);
 
@@ -80,7 +79,6 @@ export default function FinanceDashboardPage() {
       .then(res => {
         if (res.data?.success) {
           setData(res.data.data);
-          setLastRefreshed(new Date());
         }
       })
       .catch(err => {
@@ -242,9 +240,6 @@ export default function FinanceDashboardPage() {
             <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 flex items-center gap-1">
               <Sparkles className="w-2.5 h-2.5 shrink-0" /> 360° Financial Intelligence
             </span>
-            <span className="text-[11px] text-slate-400">
-              Synced: {lastRefreshed.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
-            </span>
           </div>
           <h1 className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2 mt-1">
             <DollarSign className="w-5 h-5 sm:w-6 sm:h-6 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -296,16 +291,6 @@ export default function FinanceDashboardPage() {
             className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 transition-all cursor-pointer"
           >
             <Printer className="w-4 h-4 text-slate-600 dark:text-slate-300" />
-          </button>
-
-          {/* Refresh */}
-          <button
-            onClick={fetchDashboard}
-            disabled={loading}
-            title="Refresh Financial Data"
-            className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 transition-all cursor-pointer"
-          >
-            <RefreshCw className={`w-4 h-4 text-slate-600 dark:text-slate-300 ${loading ? 'animate-spin' : ''}`} />
           </button>
         </div>
       </div>

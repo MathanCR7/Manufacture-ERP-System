@@ -248,17 +248,17 @@ export default function ProductStockPage() {
   };
 
   return (
-    <div className="w-full max-w-full px-4 sm:px-6 lg:px-8 py-5 space-y-4 mx-auto transition-all duration-300">
+    <div className="w-full max-w-full px-3 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-4 mx-auto transition-all duration-300">
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center">
-              <Package className="w-5.5 h-5.5 mr-2 text-indigo-600 shrink-0" />
-              Finished Product Stock
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
+            <h1 className="text-lg sm:text-xl lg:text-2xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center">
+              <Package className="w-5 h-5 sm:w-5.5 sm:h-5.5 mr-2 text-indigo-600 shrink-0" />
+              <span>Finished Product Stock</span>
             </h1>
             {/* Auto-Sync Live Badge (Zero manual sync button) */}
-            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-bold font-mono">
+            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-bold font-mono shrink-0">
               <span className={`w-2 h-2 rounded-full bg-emerald-500 ${isFetching ? 'animate-ping' : ''}`} />
               <span>LIVE AUTO-SYNC</span>
             </div>
@@ -268,15 +268,15 @@ export default function ProductStockPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto justify-end flex-wrap">
+        <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto justify-end flex-wrap shrink-0">
           <Button
             variant="outline"
             size="sm"
             onClick={() => navigate('/products/stock-adjustment/list')}
             className="flex items-center justify-center gap-1.5 border-slate-200 bg-white dark:bg-slate-900 h-9 text-xs font-bold rounded-xl shadow-2xs cursor-pointer hover:border-indigo-400"
           >
-            <RotateCcw className="w-3.5 h-3.5 text-indigo-600" />
-            Stock Adjustment
+            <RotateCcw className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+            <span className="truncate">Stock Adjustment</span>
           </Button>
           <Button
             variant="outline"
@@ -284,105 +284,105 @@ export default function ProductStockPage() {
             onClick={fetchHistory}
             className="flex items-center justify-center gap-1.5 border-slate-200 bg-white dark:bg-slate-900 h-9 text-xs font-bold rounded-xl shadow-2xs cursor-pointer"
           >
-            <History className="w-3.5 h-3.5 text-indigo-600" />
-            Stock Ledger
+            <History className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+            <span className="truncate">Stock Ledger</span>
           </Button>
         </div>
       </div>
 
       {/* Analytics Cards with Click-to-Filter */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 text-xs">
         <div
           onClick={() => setStatusFilter('ALL')}
-          className={`bg-white dark:bg-slate-900 p-4 rounded-2xl border transition-all cursor-pointer shadow-xs ${
+          className={`bg-white dark:bg-slate-900 p-3 sm:p-4 rounded-2xl border transition-all cursor-pointer shadow-xs min-w-0 ${
             statusFilter === 'ALL' ? 'border-indigo-500 ring-2 ring-indigo-500/10' : 'border-slate-200/80 dark:border-slate-800 hover:border-slate-300'
           }`}
         >
-          <div className="flex items-center space-x-3">
-            <div className="p-2.5 bg-indigo-50 dark:bg-indigo-950/30 text-indigo-600 dark:text-indigo-400 rounded-xl shrink-0">
-              <DollarSign className="w-5 h-5" />
+          <div className="flex items-center gap-2.5 sm:space-x-3 sm:gap-0 min-w-0">
+            <div className="p-2 sm:p-2.5 bg-indigo-50 dark:bg-indigo-950/30 text-indigo-600 dark:text-indigo-400 rounded-xl shrink-0">
+              <DollarSign className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
-            <div>
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Total Goods Value</p>
-              <p className="text-base font-black text-slate-900 dark:text-white mt-0.5">₹{totalValue.toLocaleString('en-IN')}</p>
+            <div className="min-w-0">
+              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider truncate">Total Goods Value</p>
+              <p className="text-sm sm:text-base font-black text-slate-900 dark:text-white mt-0.5 break-all">₹{totalValue.toLocaleString('en-IN')}</p>
             </div>
           </div>
         </div>
 
         <div
           onClick={() => setStatusFilter('ALL')}
-          className={`bg-white dark:bg-slate-900 p-4 rounded-2xl border transition-all cursor-pointer shadow-xs ${
+          className={`bg-white dark:bg-slate-900 p-3 sm:p-4 rounded-2xl border transition-all cursor-pointer shadow-xs min-w-0 ${
             statusFilter === 'ALL' ? 'border-emerald-500 ring-2 ring-emerald-500/10' : 'border-slate-200/80 dark:border-slate-800 hover:border-slate-300'
           }`}
         >
-          <div className="flex items-center space-x-3">
-            <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 rounded-xl shrink-0">
-              <Layers className="w-5 h-5" />
+          <div className="flex items-center gap-2.5 sm:space-x-3 sm:gap-0 min-w-0">
+            <div className="p-2 sm:p-2.5 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 rounded-xl shrink-0">
+              <Layers className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
-            <div>
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Total Stocked Units</p>
-              <p className="text-base font-black text-slate-900 dark:text-white mt-0.5">{totalUnits.toLocaleString()}</p>
+            <div className="min-w-0">
+              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider truncate">Total Stocked Units</p>
+              <p className="text-sm sm:text-base font-black text-slate-900 dark:text-white mt-0.5 break-all">{totalUnits.toLocaleString()}</p>
             </div>
           </div>
         </div>
 
         <div
           onClick={() => setStatusFilter(prev => prev === 'LOW' ? 'ALL' : 'LOW')}
-          className={`bg-white dark:bg-slate-900 p-4 rounded-2xl border transition-all cursor-pointer shadow-xs ${
+          className={`bg-white dark:bg-slate-900 p-3 sm:p-4 rounded-2xl border transition-all cursor-pointer shadow-xs min-w-0 ${
             statusFilter === 'LOW' ? 'border-amber-500 ring-2 ring-amber-500/10' : 'border-slate-200/80 dark:border-slate-800 hover:border-slate-300'
           }`}
         >
-          <div className="flex items-center space-x-3">
-            <div className="p-2.5 bg-amber-50 dark:bg-amber-950/30 text-amber-600 dark:text-amber-400 rounded-xl shrink-0">
-              <AlertTriangle className="w-5 h-5" />
+          <div className="flex items-center gap-2.5 sm:space-x-3 sm:gap-0 min-w-0">
+            <div className="p-2 sm:p-2.5 bg-amber-50 dark:bg-amber-950/30 text-amber-600 dark:text-amber-400 rounded-xl shrink-0">
+              <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
-            <div>
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Low Stock Products</p>
-              <p className="text-base font-black text-slate-900 dark:text-white mt-0.5">{lowStockCount}</p>
+            <div className="min-w-0">
+              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider truncate">Low Stock Products</p>
+              <p className="text-sm sm:text-base font-black text-slate-900 dark:text-white mt-0.5">{lowStockCount}</p>
             </div>
           </div>
         </div>
 
         <div
           onClick={() => setStatusFilter(prev => prev === 'CRITICAL' ? 'ALL' : 'CRITICAL')}
-          className={`bg-white dark:bg-slate-900 p-4 rounded-2xl border transition-all cursor-pointer shadow-xs ${
+          className={`bg-white dark:bg-slate-900 p-3 sm:p-4 rounded-2xl border transition-all cursor-pointer shadow-xs min-w-0 ${
             statusFilter === 'CRITICAL' ? 'border-rose-500 ring-2 ring-rose-500/10' : 'border-slate-200/80 dark:border-slate-800 hover:border-slate-300'
           }`}
         >
-          <div className="flex items-center space-x-3">
-            <div className="p-2.5 bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 rounded-xl shrink-0">
-              <AlertTriangle className="w-5 h-5" />
+          <div className="flex items-center gap-2.5 sm:space-x-3 sm:gap-0 min-w-0">
+            <div className="p-2 sm:p-2.5 bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 rounded-xl shrink-0">
+              <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
-            <div>
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Critical Shortfalls</p>
-              <p className="text-base font-black text-rose-600 dark:text-rose-400 mt-0.5">{criticalStockCount}</p>
+            <div className="min-w-0">
+              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider truncate">Critical Shortfalls</p>
+              <p className="text-sm sm:text-base font-black text-rose-600 dark:text-rose-400 mt-0.5">{criticalStockCount}</p>
             </div>
           </div>
         </div>
       </div>
 
       {/* Filter and Sorting Toolbar identical to /rm/stock */}
-      <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col md:flex-row gap-3 justify-between items-stretch md:items-center text-xs">
+      <div className="bg-white dark:bg-slate-900 p-3 sm:p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col md:flex-row gap-2.5 sm:gap-3 justify-between items-stretch md:items-center text-xs">
         {/* Search */}
-        <div className="relative flex-1 max-w-md">
+        <div className="relative w-full md:flex-1 md:max-w-md min-w-0">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <Input 
             placeholder="Search code, product name, category..." 
-            className="pl-9 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs h-9 rounded-xl focus:ring-indigo-500"
+            className="w-full pl-9 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs h-9 rounded-xl focus:ring-indigo-500"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
         </div>
 
         {/* Filters & Sorting Dropdowns */}
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap w-full md:w-auto">
           {/* Category Filter */}
-          <div className="flex items-center gap-1.5">
-            <Filter className="w-3.5 h-3.5 text-slate-400" />
+          <div className="flex items-center gap-1.5 flex-1 sm:flex-none min-w-0">
+            <Filter className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             <select
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
-              className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1 text-xs text-slate-700 dark:text-slate-300 font-semibold h-9 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              className="w-full sm:w-auto min-w-0 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1 text-xs text-slate-700 dark:text-slate-300 font-semibold h-9 focus:outline-none focus:ring-1 focus:ring-indigo-500"
             >
               <option value="ALL">All Categories ({stock.length})</option>
               {categoryOptions.map(cat => (
@@ -395,7 +395,7 @@ export default function ProductStockPage() {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1 text-xs text-slate-700 dark:text-slate-300 font-semibold h-9 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            className="flex-1 sm:flex-none min-w-0 w-full sm:w-auto bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1 text-xs text-slate-700 dark:text-slate-300 font-semibold h-9 focus:outline-none focus:ring-1 focus:ring-indigo-500"
           >
             <option value="ALL">All Health Statuses</option>
             <option value="OPTIMAL">🟢 Optimal Stock</option>
@@ -404,12 +404,12 @@ export default function ProductStockPage() {
           </select>
 
           {/* Sort By Dropdown */}
-          <div className="flex items-center gap-1.5">
-            <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
+          <div className="flex items-center gap-1.5 w-full sm:w-auto sm:flex-none min-w-0">
+            <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
-              className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1 text-xs text-slate-700 dark:text-slate-300 font-semibold h-9 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              className="w-full sm:w-auto min-w-0 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1 text-xs text-slate-700 dark:text-slate-300 font-semibold h-9 focus:outline-none focus:ring-1 focus:ring-indigo-500"
             >
               <option value="code_asc">Code (FP-0001 First)</option>
               <option value="code_desc">Code (Descending)</option>
@@ -426,9 +426,100 @@ export default function ProductStockPage() {
         </div>
       </div>
 
-      {/* Stock Table */}
+      {/* Stock Table & Mobile/Tablet Cards */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xs overflow-hidden">
-        <div className="overflow-x-auto text-xs">
+        {/* Mobile & Tablet Cards (< lg) */}
+        <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+          {isLoading ? (
+            <div className="px-4 py-12 text-center text-slate-400">Loading finished product inventory...</div>
+          ) : paginatedStock.length === 0 ? (
+            <div className="px-4 py-12 text-center text-slate-400">No products found matching filters.</div>
+          ) : (
+            paginatedStock.map(item => (
+              <div key={item.id} className="p-3.5 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenStockQuery(item.id)}
+                        className="font-mono font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer break-all"
+                      >
+                        {item.code}
+                      </button>
+                      <span className="bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md font-medium text-[10px] text-slate-600 dark:text-slate-400">
+                        {item.category || 'Finished Goods'}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenStockQuery(item.id)}
+                      className="text-left hover:underline cursor-pointer font-bold text-slate-900 dark:text-white text-sm mt-0.5 break-words block"
+                    >
+                      {item.name}
+                    </button>
+                  </div>
+
+                  <span className={`px-2 py-0.5 text-[9.5px] font-bold rounded-lg shrink-0 ${
+                    item.status === 'OK'
+                      ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
+                      : item.status === 'Low'
+                      ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20'
+                      : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 animate-pulse'
+                  }`}>
+                    {item.status === 'OK' ? 'Optimal' : item.status}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 bg-slate-50 dark:bg-slate-950/60 p-2.5 rounded-xl border border-slate-200/70 dark:border-slate-800 font-mono text-[11px]">
+                  <div>
+                    <span className="text-[9.5px] font-sans font-bold text-slate-400 block">In Stock</span>
+                    <strong className="text-slate-900 dark:text-white">
+                      {item.currentStock} <span className="text-[10px] font-normal text-slate-400">{item.unit}</span>
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-[9.5px] font-sans font-bold text-slate-400 block">Reorder / Min</span>
+                    <span className="text-slate-600 dark:text-slate-300">{item.reorderPoint} / {item.minLevel}</span>
+                  </div>
+                  <div>
+                    <span className="text-[9.5px] font-sans font-bold text-slate-400 block">Unit Price</span>
+                    <span className="text-slate-800 dark:text-slate-200">₹{Number(item.unitValue).toFixed(2)}</span>
+                  </div>
+                  <div className="col-span-2 sm:col-span-2 sm:text-right">
+                    <span className="text-[9.5px] font-sans font-bold text-slate-400 block">Total Value</span>
+                    <strong className="text-emerald-600 dark:text-emerald-400">₹{Number(item.totalValue).toLocaleString('en-IN')}</strong>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => handleOpenStockQuery(item.id)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 transition-all cursor-pointer shadow-2xs"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>View Query</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedProductForHistory(item);
+                      setShowProductDrawer(true);
+                    }}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition-all cursor-pointer border border-slate-200 dark:border-slate-700"
+                  >
+                    <History className="w-3.5 h-3.5 text-slate-500" />
+                    <span>Ledger</span>
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Desktop Table (>= lg - Unchanged) */}
+        <div className="hidden lg:block overflow-x-auto text-xs">
           <table className="w-full text-xs text-left">
             <thead className="bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 font-bold border-b border-slate-200 dark:border-slate-800 uppercase tracking-widest text-[11px]">
               <tr>
@@ -596,30 +687,79 @@ export default function ProductStockPage() {
 
       {/* Stock Ledger History Modal */}
       {showHistoryModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex justify-center items-center p-4">
-          <div className="bg-slate-50 dark:bg-slate-900 w-full max-w-4xl rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh] border border-slate-200 dark:border-slate-800 text-xs animate__animated animate__zoomIn animate__faster">
-            <div className="p-5 bg-gradient-to-r from-indigo-600 to-indigo-800 text-white flex justify-between items-center relative shadow-sm">
-              <div className="space-y-0.5">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex justify-center items-center p-2.5 sm:p-4">
+          <div className="bg-slate-50 dark:bg-slate-900 w-full max-w-4xl rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] sm:max-h-[85vh] border border-slate-200 dark:border-slate-800 text-xs animate__animated animate__zoomIn animate__faster">
+            <div className="p-3.5 sm:p-5 bg-gradient-to-r from-indigo-600 to-indigo-800 text-white flex justify-between items-center gap-2 relative shadow-sm">
+              <div className="space-y-0.5 min-w-0">
                 <h3 className="text-sm font-extrabold flex items-center uppercase tracking-wide">
-                  <History className="w-5 h-5 mr-2 text-indigo-100" /> Stock Ledger Audit Trail
+                  <History className="w-5 h-5 mr-2 text-indigo-100 shrink-0" /> Stock Ledger Audit Trail
                 </h3>
                 <p className="text-[10px] text-indigo-100/90 font-medium">Chronological history of finished product stock movements.</p>
               </div>
               <button 
                 onClick={() => setShowHistoryModal(false)} 
-                className="p-1.5 hover:bg-white/10 text-white/80 hover:text-white rounded-xl transition-colors cursor-pointer"
+                className="p-1.5 hover:bg-white/10 text-white/80 hover:text-white rounded-xl transition-colors cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
             
-            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+            <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-4">
               {historyLoading ? (
                 <div className="py-12 text-center text-slate-400 font-semibold">Loading audit logs...</div>
               ) : movements.length === 0 ? (
                 <div className="py-12 text-center text-slate-400 font-semibold">No stock movements recorded yet.</div>
               ) : (
                 <div className="border border-slate-200/60 dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs bg-white dark:bg-slate-950">
+                  {/* Mobile Ledger Cards (< sm) */}
+                  <div className="sm:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                    {paginatedLedger.map(m => {
+                      const isProduction = m.type === 'PRODUCTION_INFLOW';
+                      const isSales = m.type === 'SALES_OUTFLOW';
+                      return (
+                        <div key={`mob-m-${m.id}`} className="p-3 space-y-1.5 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0 flex-1">
+                              <div className="font-bold text-slate-800 dark:text-slate-200 break-words">
+                                {m.product?.name}
+                              </div>
+                              <div className="text-[10px] text-slate-400">
+                                {new Date(m.createdAt).toLocaleString()}
+                              </div>
+                            </div>
+                            <span className={`font-black font-mono text-sm shrink-0 ${m.direction === 1 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600'}`}>
+                              {m.direction === 1 ? '+' : '-'}{m.quantity}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1">
+                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 text-[9px] font-bold rounded-lg border ${
+                              m.direction === 1
+                                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
+                                : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20'
+                            }`}>
+                              {isProduction ? (
+                                <Factory className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                              ) : isSales ? (
+                                <ShoppingCart className="w-3 h-3 text-rose-500" />
+                              ) : (
+                                <ArrowRight className="w-3 h-3 text-slate-500" />
+                              )}
+                              {m.type.replace(/_/g, ' ')}
+                            </span>
+                            <span className="font-mono text-[10px] text-slate-500 font-bold">
+                              {m.batch?.referenceNo || m.order?.referenceNo || 'System'}
+                            </span>
+                          </div>
+                          {m.note && (
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 break-words">{m.note}</p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Desktop/Tablet Ledger Table (>= sm) */}
+                  <div className="hidden sm:block overflow-x-auto">
                   <table className="w-full text-xs text-left">
                     <thead className="bg-slate-100/70 dark:bg-slate-950 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider border-b border-slate-200/60 dark:border-slate-800">
                       <tr>
@@ -674,6 +814,7 @@ export default function ProductStockPage() {
                       })}
                     </tbody>
                   </table>
+                  </div>
                   
                   {totalLedgerPages > 1 && (
                     <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex flex-col sm:flex-row justify-between items-center gap-3">

@@ -593,11 +593,11 @@ export default function StandardProductionListPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
+        <div className="flex items-center gap-2 self-stretch sm:self-auto shrink-0">
           <button 
             type="button"
             onClick={() => navigate('/production/standard/add')}
-            className="inline-flex items-center gap-2 bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 text-white font-bold h-9 px-4 rounded-xl text-xs shadow-sm hover:shadow-md hover:shadow-indigo-500/20 active:scale-[0.98] transition-all cursor-pointer"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 text-white font-bold h-9 px-4 rounded-xl text-xs shadow-sm hover:shadow-md hover:shadow-indigo-500/20 active:scale-[0.98] transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4 stroke-[2.5]" />
             <span>Add Standard Batch</span>
@@ -607,62 +607,62 @@ export default function StandardProductionListPage() {
 
       {/* ── METRIC CARDS (High-Density, 4 Columns) ── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5">
-        <div className="p-2.5 sm:p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:border-indigo-200 dark:hover:border-indigo-900/50 transition-all flex items-center justify-between">
-          <div>
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Batches</p>
-            <h3 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white mt-0.5 font-mono">{batches.length}</h3>
+        <div className="p-2.5 sm:p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:border-indigo-200 dark:hover:border-indigo-900/50 transition-all flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider truncate">Total Batches</p>
+            <h3 className="text-lg sm:text-xl lg:text-2xl font-black text-slate-900 dark:text-white mt-0.5 font-mono">{batches.length}</h3>
           </div>
-          <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+          <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
             <Layers className="w-4 h-4" />
           </div>
         </div>
 
-        <div className="p-2.5 sm:p-3 rounded-xl bg-white dark:bg-slate-900 border border-amber-200/70 dark:border-amber-900/40 shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:border-amber-300 dark:hover:border-amber-800 transition-all flex items-center justify-between">
-          <div>
+        <div className="p-2.5 sm:p-3 rounded-xl bg-white dark:bg-slate-900 border border-amber-200/70 dark:border-amber-900/40 shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:border-amber-300 dark:hover:border-amber-800 transition-all flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
             <p className="text-[10px] font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-              In Progress
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse shrink-0" />
+              <span className="truncate">In Progress</span>
             </p>
-            <h3 className="text-xl sm:text-2xl font-black text-amber-600 dark:text-amber-400 mt-0.5 font-mono">
+            <h3 className="text-lg sm:text-xl lg:text-2xl font-black text-amber-600 dark:text-amber-400 mt-0.5 font-mono">
               {batches.filter(b => b.status === 'In Progress').length}
             </h3>
           </div>
-          <div className="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-600 flex items-center justify-center">
+          <div className="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-600 flex items-center justify-center shrink-0">
             <Clock className="w-4 h-4" />
           </div>
         </div>
 
-        <div className="p-2.5 sm:p-3 rounded-xl bg-white dark:bg-slate-900 border border-emerald-200/70 dark:border-emerald-900/40 shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:border-emerald-300 dark:hover:border-emerald-800 transition-all flex items-center justify-between">
-          <div>
-            <p className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">Completed</p>
-            <h3 className="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5 font-mono">
+        <div className="p-2.5 sm:p-3 rounded-xl bg-white dark:bg-slate-900 border border-emerald-200/70 dark:border-emerald-900/40 shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:border-emerald-300 dark:hover:border-emerald-800 transition-all flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider truncate">Completed</p>
+            <h3 className="text-lg sm:text-xl lg:text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5 font-mono">
               {batches.filter(b => b.status === 'Completed' || b.status === 'qc_passed').length}
             </h3>
           </div>
-          <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 flex items-center justify-center">
+          <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 flex items-center justify-center shrink-0">
             <CheckCircle2 className="w-4 h-4" />
           </div>
         </div>
 
-        <div className="p-2.5 sm:p-3 rounded-xl bg-white dark:bg-slate-900 border border-indigo-200/70 dark:border-indigo-900/40 shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:border-indigo-300 dark:hover:border-indigo-800 transition-all flex items-center justify-between">
-          <div>
+        <div className="p-2.5 sm:p-3 rounded-xl bg-white dark:bg-slate-900 border border-indigo-200/70 dark:border-indigo-900/40 shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:border-indigo-300 dark:hover:border-indigo-800 transition-all flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
             {canViewCosting ? (
               <>
-                <p className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">Planned Total Cost</p>
-                <h3 className="text-xl sm:text-2xl font-black text-indigo-600 dark:text-indigo-400 mt-0.5 font-mono">
+                <p className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider truncate">Planned Total Cost</p>
+                <h3 className="text-base sm:text-xl lg:text-2xl font-black text-indigo-600 dark:text-indigo-400 mt-0.5 font-mono break-all">
                   ₹{formatCurrency(batches.reduce((s, b) => s + (b.totalCost || 0), 0))}
                 </h3>
               </>
             ) : (
               <>
-                <p className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">Total Units</p>
-                <h3 className="text-xl sm:text-2xl font-black text-indigo-600 dark:text-indigo-400 mt-0.5 font-mono">
+                <p className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider truncate">Total Units</p>
+                <h3 className="text-base sm:text-xl lg:text-2xl font-black text-indigo-600 dark:text-indigo-400 mt-0.5 font-mono break-all">
                   {batches.reduce((s, b) => s + (Number(b.quantity) || 0), 0).toLocaleString()} Nos
                 </h3>
               </>
             )}
           </div>
-          <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 flex items-center justify-center">
+          <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 flex items-center justify-center shrink-0">
             <Database className="w-4 h-4" />
           </div>
         </div>
@@ -749,14 +749,14 @@ export default function StandardProductionListPage() {
             <div className="flex items-center gap-2 flex-wrap w-full lg:w-auto justify-start lg:justify-end">
               
               {/* Status Filter */}
-              <div className="relative flex-1 sm:flex-none min-w-[135px] flex items-center">
+              <div className="relative flex-1 sm:flex-none min-w-[125px] flex items-center">
                 <select
                   value={statusFilter}
                   onChange={(e) => {
                     setStatusFilter(e.target.value);
                     setCurrentPage(1);
                   }}
-                  className="w-full sm:w-auto h-9 pl-3.5 pr-8 text-xs font-semibold border border-slate-200 dark:border-slate-700/80 rounded-xl bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 appearance-none cursor-pointer transition-all shadow-3xs hover:border-slate-300 dark:hover:border-slate-600"
+                  className="w-full sm:w-auto h-9 pl-3 pr-7 text-xs font-semibold border border-slate-200 dark:border-slate-700/80 rounded-xl bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 appearance-none cursor-pointer transition-all shadow-3xs hover:border-slate-300 dark:hover:border-slate-600"
                   aria-label="Filter by Status"
                 >
                   <option value="ALL">All Status</option>
@@ -773,14 +773,14 @@ export default function StandardProductionListPage() {
               </div>
 
               {/* Base Master Filter */}
-              <div className="relative flex-1 sm:flex-none min-w-[170px] flex items-center">
+              <div className="relative flex-1 sm:flex-none min-w-[140px] flex items-center">
                 <select
                   value={baseFilter}
                   onChange={(e) => {
                     setBaseFilter(e.target.value);
                     setCurrentPage(1);
                   }}
-                  className="w-full sm:w-auto h-9 pl-3.5 pr-8 text-xs font-semibold border border-slate-200 dark:border-slate-700/80 rounded-xl bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 appearance-none cursor-pointer transition-all shadow-3xs hover:border-slate-300 dark:hover:border-slate-600"
+                  className="w-full sm:w-auto h-9 pl-3 pr-7 text-xs font-semibold border border-slate-200 dark:border-slate-700/80 rounded-xl bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 appearance-none cursor-pointer transition-all shadow-3xs hover:border-slate-300 dark:hover:border-slate-600"
                   aria-label="Filter by Base"
                 >
                   <option value="ALL">All Formulations</option>
@@ -794,14 +794,14 @@ export default function StandardProductionListPage() {
               </div>
 
               {/* Shift Filter */}
-              <div className="relative flex-1 sm:flex-none min-w-[120px] flex items-center">
+              <div className="relative flex-1 sm:flex-none min-w-[115px] flex items-center">
                 <select
                   value={shiftFilter}
                   onChange={(e) => {
                     setShiftFilter(e.target.value);
                     setCurrentPage(1);
                   }}
-                  className="w-full sm:w-auto h-9 pl-3.5 pr-8 text-xs font-semibold border border-slate-200 dark:border-slate-700/80 rounded-xl bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 appearance-none cursor-pointer transition-all shadow-3xs hover:border-slate-300 dark:hover:border-slate-600"
+                  className="w-full sm:w-auto h-9 pl-3 pr-7 text-xs font-semibold border border-slate-200 dark:border-slate-700/80 rounded-xl bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 appearance-none cursor-pointer transition-all shadow-3xs hover:border-slate-300 dark:hover:border-slate-600"
                   aria-label="Filter by Shift"
                 >
                   <option value="ALL">All Shifts</option>
@@ -816,14 +816,14 @@ export default function StandardProductionListPage() {
               </div>
 
               {/* Date Preset Filter */}
-              <div className="relative flex-1 sm:flex-none min-w-[125px] flex items-center">
+              <div className="relative flex-1 sm:flex-none min-w-[115px] flex items-center">
                 <select
                   value={datePreset}
                   onChange={(e) => {
                     setDatePreset(e.target.value);
                     setCurrentPage(1);
                   }}
-                  className="w-full sm:w-auto h-9 pl-3.5 pr-8 text-xs font-semibold border border-slate-200 dark:border-slate-700/80 rounded-xl bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 appearance-none cursor-pointer transition-all shadow-3xs hover:border-slate-300 dark:hover:border-slate-600"
+                  className="w-full sm:w-auto h-9 pl-3 pr-7 text-xs font-semibold border border-slate-200 dark:border-slate-700/80 rounded-xl bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 appearance-none cursor-pointer transition-all shadow-3xs hover:border-slate-300 dark:hover:border-slate-600"
                   aria-label="Filter by Date Range"
                 >
                   <option value="ALL">All Dates</option>
@@ -841,7 +841,7 @@ export default function StandardProductionListPage() {
                 type="button"
                 onClick={handleResetFilters}
                 title="Reset All Filters and Search"
-                className="h-9 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-950 hover:bg-slate-50 text-slate-600 hover:text-slate-900 dark:hover:text-slate-100 flex items-center gap-1.5 font-semibold text-xs shadow-3xs cursor-pointer transition-all hover:border-slate-300"
+                className="w-full sm:w-auto h-9 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-950 hover:bg-slate-50 text-slate-600 hover:text-slate-900 dark:hover:text-slate-100 flex items-center justify-center gap-1.5 font-semibold text-xs shadow-3xs cursor-pointer transition-all hover:border-slate-300"
               >
                 <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
                 <span>Reset</span>
@@ -849,8 +849,247 @@ export default function StandardProductionListPage() {
             </div>
           </div>
 
-          {/* ── BATCH LIST TABLE WITH INTERACTIVE COLUMN SORTING ── */}
-          <div className="w-full overflow-x-auto">
+          {/* ── MOBILE & TABLET BATCH CARDS (< lg) ── */}
+          <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+            {loading ? (
+              <div className="py-10 text-center text-slate-400">
+                <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-1.5 text-indigo-500" />
+                <span className="text-xs">Loading standard production batches...</span>
+              </div>
+            ) : paginatedBatches.length === 0 ? (
+              <div className="py-10 px-4 text-center text-slate-400">
+                <div className="flex flex-col items-center justify-center gap-1">
+                  <Package className="w-6 h-6 text-slate-300 dark:text-slate-600" />
+                  <span className="font-semibold text-slate-600 dark:text-slate-400 text-xs">No standard production batches found matching criteria.</span>
+                  {searchTerm && (
+                    <button
+                      onClick={handleResetFilters}
+                      className="text-xs text-indigo-600 dark:text-indigo-400 font-bold hover:underline cursor-pointer mt-0.5"
+                    >
+                      Clear search and filters
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="px-3.5 py-2 bg-slate-50/70 dark:bg-slate-950/40 flex items-center justify-between text-[11px] font-bold text-slate-500">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={paginatedBatches.length > 0 && paginatedBatches.every(b => selectedBatchIds.includes(b.id))}
+                      onChange={() => handleSelectAll(paginatedBatches)}
+                      className="w-3.5 h-3.5 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                    />
+                    <span>Select all on page ({paginatedBatches.length})</span>
+                  </label>
+                </div>
+                {paginatedBatches.map((b) => {
+                  const batchAnalysis = analyzeProductionBatchNumber(b.referenceNo || b.batchNo, b.startDate || b.createdAt);
+                  const displayRefNo = batchAnalysis?.formattedBatchNo || b.referenceNo || b.batchNo;
+                  const unitCost = b.costPerUnit || (b.quantity > 0 ? b.totalCost / b.quantity : 0);
+                  const isSelected = selectedBatchIds.includes(b.id);
+
+                  return (
+                    <div
+                      key={b.id}
+                      className={`p-3.5 space-y-2.5 transition-colors ${
+                        isSelected ? 'bg-indigo-50/50 dark:bg-indigo-950/30' : 'bg-white dark:bg-slate-900'
+                      }`}
+                    >
+                      {/* Top row: Checkbox, Batch No & Status */}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => handleToggleSelectBatch(b.id)}
+                            className="w-4 h-4 mt-0.5 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div
+                              onClick={() => handleOpenCockpit(b, 'STEPS', true)}
+                              className="font-mono font-black text-indigo-600 dark:text-indigo-400 text-xs hover:underline cursor-pointer break-all"
+                            >
+                              {displayRefNo}
+                            </div>
+                            <div className="flex items-center gap-1 flex-wrap mt-0.5">
+                              {b.shortBatchCode && (
+                                <span className="inline-block text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800">
+                                  {b.shortBatchCode}
+                                </span>
+                              )}
+                              {batchAnalysis?.isValid && (
+                                <span className="inline-block text-[9.5px] font-mono font-medium text-slate-400 dark:text-slate-500">
+                                  PROD • #{batchAnalysis.sequenceFormatted}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-col items-end gap-0.5 shrink-0">
+                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black ${
+                            b.status === 'Completed' || b.status === 'qc_passed'
+                              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800'
+                              : b.status === 'Lab Test In Progress'
+                              ? 'bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border border-purple-200/80 dark:border-purple-800 animate-pulse'
+                              : b.status === 'In Progress'
+                              ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800'
+                              : b.status === 'Paused'
+                              ? 'bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border border-purple-200'
+                              : b.status === 'qc_failed'
+                              ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
+                              : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800'
+                          }`}>
+                            {b.status === 'Lab Test In Progress'
+                              ? '🔬 In QC Queue'
+                              : b.status === 'qc_passed'
+                              ? 'Completed'
+                              : b.status === 'qc_failed'
+                              ? 'QC Failed'
+                              : b.status}
+                          </span>
+                          {(Number(b.completedDaysCount || 0) > 0 || Number(b.remainingMixBalanceMl || 0) > 1) && (
+                            <span className="text-[9px] font-mono font-bold text-indigo-600 dark:text-indigo-400">
+                              {Number(b.completedDaysCount || 0) > 0 ? `${b.completedDaysCount} Day${b.completedDaysCount > 1 ? 's' : ''} Done` : `Day ${b.activeDayNo || 1}`}
+                              {Number(b.remainingMixBalanceMl || 0) > 1 && !b.isFinalized ? ` • ${Math.round(b.remainingMixBalanceMl)} ml left` : ''}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Middle Row: Base/Template & Date/Shift */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800/70">
+                        <div>
+                          <div className="flex items-center gap-1.5">
+                            <FlaskConical className="w-3 h-3 text-indigo-500 shrink-0" />
+                            <span className="font-bold text-slate-800 dark:text-slate-200 text-xs break-words">
+                              {b.baseName || 'Standard Base'}
+                            </span>
+                          </div>
+                          <span className="text-[10px] text-indigo-600 dark:text-indigo-400 block font-mono pl-4.5">
+                            {b.templateName || 'Master Formula'}
+                          </span>
+                        </div>
+                        <div className="sm:text-right">
+                          <span className="font-bold text-slate-900 dark:text-white block text-xs">
+                            {new Date(b.startDate).toLocaleDateString('en-GB')}
+                          </span>
+                          <span className="text-[10px] text-slate-400 block font-mono">
+                            {b.shift || 'Morning'} • {b.machineLine || 'Line 1'}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Costing Row */}
+                      {canViewCosting && (
+                        <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 font-mono">
+                          <div>
+                            <span className="text-[9px] uppercase text-slate-400 block font-sans font-bold">Grand Total</span>
+                            <span className="font-black text-slate-900 dark:text-white text-xs">₹{formatCurrency(b.totalCost)}</span>
+                          </div>
+                          <div className="text-right">
+                            <span className="text-[9px] uppercase text-slate-400 block font-sans font-bold">Cost / Unit</span>
+                            <span className="font-bold text-emerald-600 dark:text-emerald-400 text-xs">₹{formatCurrency(unitCost)}</span>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Operations Bar */}
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenCockpit(b, 'STEPS', true)}
+                          className="inline-flex items-center gap-1.5 h-7.5 px-3 rounded-full border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300 text-xs font-bold cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                          <span>View</span>
+                        </button>
+
+                        {(b.status === 'Planned' || b.status === 'Draft') && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenCockpit(b, 'STEPS', false)}
+                              className="inline-flex items-center gap-1.5 h-7.5 px-3 rounded-full border border-indigo-200 dark:border-indigo-800 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 text-xs font-bold cursor-pointer"
+                            >
+                              <Sliders className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                              <span>Floor Run</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/production/standard/edit/${b.id}`)}
+                              className="inline-flex items-center gap-1.5 h-7.5 px-3 rounded-full border border-amber-300/90 dark:border-amber-800 bg-amber-50/80 hover:bg-amber-100 text-amber-800 dark:text-amber-300 text-xs font-bold cursor-pointer"
+                            >
+                              <Pencil className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                              <span>Edit</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleStartBatch(b)}
+                              className="inline-flex items-center gap-1.5 h-7.5 px-3.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
+                            >
+                              <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+                              <span>Start</span>
+                            </button>
+                          </>
+                        )}
+
+                        {(b.status === 'In Progress' || b.status === 'Paused') && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenCockpit(b, 'STEPS', false)}
+                            className={`inline-flex items-center gap-1.5 h-7.5 px-3.5 rounded-full text-white text-xs font-bold cursor-pointer ${
+                              b.status === 'Paused' ? 'bg-purple-600 hover:bg-purple-700' : 'bg-indigo-600 hover:bg-indigo-700'
+                            }`}
+                          >
+                            <Sliders className="w-3.5 h-3.5 shrink-0" />
+                            <span>{b.status === 'Paused' ? `Continue (Day ${(b.completedDaysCount || 0) + 1})` : 'Floor Run'}</span>
+                          </button>
+                        )}
+
+                        {(b.status === 'Completed' || b.status === 'qc_passed' || Number(b.completedDaysCount || 0) > 0) && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenCleanSheet(b)}
+                              className="inline-flex items-center gap-1.5 h-7.5 px-3.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                            >
+                              <FileText className="w-3.5 h-3.5 shrink-0" />
+                              <span>Clean Sheet</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenLabelModal(b)}
+                              className="inline-flex items-center gap-1.5 h-7.5 px-3 rounded-full border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-900 hover:bg-indigo-50/80 text-indigo-700 dark:text-indigo-300 text-xs font-bold cursor-pointer"
+                            >
+                              <Printer className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                              <span>GST Label</span>
+                            </button>
+                          </>
+                        )}
+
+                        {canDeleteBatch && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteBatch(b)}
+                            className="inline-flex items-center justify-center h-7.5 w-7.5 rounded-full border border-rose-200 dark:border-rose-900/60 bg-rose-50/80 dark:bg-rose-950/40 hover:bg-rose-100 text-rose-600 text-xs cursor-pointer ml-auto"
+                            title="Delete production batch"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </>
+            )}
+          </div>
+
+          {/* ── BATCH LIST TABLE WITH INTERACTIVE COLUMN SORTING (Desktop View) ── */}
+          <div className="hidden lg:block w-full overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead className="bg-slate-50/80 dark:bg-slate-950/80 text-slate-600 dark:text-slate-400 font-bold border-b border-slate-200/80 dark:border-slate-800 uppercase tracking-wider text-[10px]">
                 <tr>
@@ -1310,7 +1549,7 @@ export default function StandardProductionListPage() {
 
       {/* ── FLOATING MULTI-SELECT ACTION BAR ── */}
       {selectedBatchIds.length > 0 && (
-        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 bg-slate-900/95 dark:bg-slate-950/95 text-white backdrop-blur-md px-4 py-2 rounded-xl shadow-2xl border border-slate-700/80 flex items-center gap-3 animate-in fade-in slide-in-from-bottom-4 text-xs font-bold">
+        <div className="fixed bottom-4 sm:bottom-5 left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-24px)] bg-slate-900/95 dark:bg-slate-950/95 text-white backdrop-blur-md px-3 sm:px-4 py-2 rounded-xl shadow-2xl border border-slate-700/80 flex flex-wrap items-center justify-center gap-2 sm:gap-3 animate-in fade-in slide-in-from-bottom-4 text-xs font-bold">
           <div className="flex items-center gap-2 pr-2.5 border-r border-slate-700">
             <span className="w-4.5 h-4.5 rounded-full bg-indigo-600 text-white text-[10px] flex items-center justify-center font-mono">
               {selectedBatchIds.length}

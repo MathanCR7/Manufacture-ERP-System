@@ -213,19 +213,19 @@ export default function RMLotAllocationModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 animate-in fade-in duration-150">
-      <div className="relative w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl flex flex-col max-h-[85vh] overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-2 sm:p-3 animate-in fade-in duration-150">
+      <div className="relative w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl flex flex-col max-h-[90vh] sm:max-h-[85vh] overflow-hidden">
         
         {/* Modal Header */}
-        <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800">
-          <div className="flex items-center gap-2">
-            <span className="p-1 rounded bg-amber-500/20 text-amber-400">
+        <div className="px-3 py-2.5 sm:px-4 sm:py-3 bg-slate-900 text-white flex items-start sm:items-center justify-between gap-2 border-b border-slate-800">
+          <div className="flex items-start sm:items-center gap-2 min-w-0">
+            <span className="p-1 rounded bg-amber-500/20 text-amber-400 shrink-0 mt-0.5 sm:mt-0">
               <Tag className="w-4 h-4" />
             </span>
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
                 <span className="font-mono font-bold text-amber-400 text-xs">{rawMaterialCode}</span>
-                <span className="font-bold text-sm text-white">{rawMaterialName}</span>
+                <span className="font-bold text-sm text-white truncate">{rawMaterialName}</span>
               </div>
               <p className="text-[10.5px] text-slate-400">
                 Allocate inventory batch lots (FEFO) for raw material resale & dispatch
@@ -235,32 +235,32 @@ export default function RMLotAllocationModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-1 text-slate-400 hover:text-white rounded hover:bg-slate-800 cursor-pointer transition-colors"
+            className="p-1 text-slate-400 hover:text-white rounded hover:bg-slate-800 cursor-pointer transition-colors shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Status & Allocation Metrics Bar */}
-        <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-850 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-4 font-mono">
-            <div>
-              <span className="text-slate-500 dark:text-slate-400 text-[11px] block">Required Qty:</span>
-              <span className="font-black text-slate-900 dark:text-white text-sm">{requiredQty} {uom}</span>
+        <div className="px-3 sm:px-4 py-2.5 bg-slate-50 dark:bg-slate-850 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 text-xs">
+          <div className="grid grid-cols-3 sm:flex items-center gap-2 sm:gap-4 font-mono w-full sm:w-auto">
+            <div className="min-w-0">
+              <span className="text-slate-500 dark:text-slate-400 text-[10px] sm:text-[11px] block truncate">Required Qty:</span>
+              <span className="font-black text-slate-900 dark:text-white text-xs sm:text-sm truncate block">{requiredQty} {uom}</span>
             </div>
-            <div className="border-l border-slate-300 dark:border-slate-700 pl-4">
-              <span className="text-slate-500 dark:text-slate-400 text-[11px] block">Allocated:</span>
-              <span className="font-black text-indigo-600 dark:text-indigo-400 text-sm">{totalAllocated.toFixed(2)} {uom}</span>
+            <div className="border-l border-slate-300 dark:border-slate-700 pl-2 sm:pl-4 min-w-0">
+              <span className="text-slate-500 dark:text-slate-400 text-[10px] sm:text-[11px] block truncate">Allocated:</span>
+              <span className="font-black text-indigo-600 dark:text-indigo-400 text-xs sm:text-sm truncate block">{totalAllocated.toFixed(2)} {uom}</span>
             </div>
-            <div className="border-l border-slate-300 dark:border-slate-700 pl-4">
-              <span className="text-slate-500 dark:text-slate-400 text-[11px] block">Balance Needed:</span>
-              <span className={`font-black text-sm ${isFulfilled ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
+            <div className="border-l border-slate-300 dark:border-slate-700 pl-2 sm:pl-4 min-w-0">
+              <span className="text-slate-500 dark:text-slate-400 text-[10px] sm:text-[11px] block truncate">Balance:</span>
+              <span className={`font-black text-xs sm:text-sm truncate block ${isFulfilled ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
                 {balanceNeeded.toFixed(2)} {uom}
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
             {!readOnly && (
               <>
                 <button
@@ -378,8 +378,8 @@ export default function RMLotAllocationModal({
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between gap-3 text-xs pt-1 border-t border-slate-100 dark:border-slate-800">
-                    <div className="flex items-center gap-3 text-[11px] font-mono text-slate-500">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 text-xs pt-1.5 border-t border-slate-100 dark:border-slate-800">
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] font-mono text-slate-500">
                       <span>Available: <strong className="text-emerald-700 dark:text-emerald-400 font-bold">{avail} {uom}</strong></span>
                       <span>•</span>
                       <span>Exp: <strong className={isExpired ? 'text-rose-600 font-bold' : 'text-slate-700 dark:text-slate-300'}>{expDateStr}</strong></span>
@@ -389,7 +389,7 @@ export default function RMLotAllocationModal({
                     </div>
 
                     {/* Allocation Input & Steppers */}
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center justify-end gap-1.5">
                       {!readOnly && (
                         <>
                           <button
@@ -441,20 +441,20 @@ export default function RMLotAllocationModal({
         </div>
 
         {/* Modal Footer */}
-        <div className="p-3 bg-slate-100 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-700 flex justify-between items-center text-xs">
+        <div className="p-3 bg-slate-100 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-2 text-xs">
           <div className="text-[11px] text-slate-600 dark:text-slate-300 font-medium">
             Total Allocated: <strong className="text-indigo-600 dark:text-indigo-400 font-mono font-black">{totalAllocated.toFixed(2)} {uom}</strong>
             {totalAllocated !== requiredQty && (
               <span className="text-slate-400 ml-1">({totalAllocated > requiredQty ? 'Exceeds required' : 'Partial'})</span>
             )}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2">
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={onClose}
-              className="h-8 text-xs"
+              className="w-full sm:w-auto h-8 text-xs"
             >
               Cancel
             </Button>
@@ -462,7 +462,7 @@ export default function RMLotAllocationModal({
               type="button"
               size="sm"
               onClick={handleConfirm}
-              className="h-8 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-1 shadow-xs cursor-pointer"
+              className="w-full sm:w-auto justify-center h-8 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-1 shadow-xs cursor-pointer"
             >
               <Check className="w-3.5 h-3.5" />
               <span>Apply Allocation</span>

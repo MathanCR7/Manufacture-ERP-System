@@ -1173,6 +1173,8 @@ html:not(.dark) .pos-header-wrapper:not(.pos-header--dark) {
   .pos-header__right {
     grid-column: 2;
     justify-content: flex-end;
+    flex-wrap: wrap;
+    min-width: 0;
   }
 
   .pos-live-clock__time {
@@ -1189,11 +1191,14 @@ html:not(.dark) .pos-header-wrapper:not(.pos-header--dark) {
   .pos-header__secondary-right {
     width: 100%;
     justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.35rem;
   }
 
   .pos-order-type-selector {
     width: 100%;
     display: flex;
+    flex-wrap: wrap;
   }
 
   .pos-order-type-btn {
@@ -1203,7 +1208,9 @@ html:not(.dark) .pos-header-wrapper:not(.pos-header--dark) {
 
   .pos-status-pills {
     width: 100%;
-    justify-content: space-between;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 0.3rem;
   }
 
   .pos-status-pill {
@@ -1214,5 +1221,28 @@ html:not(.dark) .pos-header-wrapper:not(.pos-header--dark) {
   .pos-icon-btn,
   .pos-order-type-btn {
     min-height: 38px;
+  }
+}
+
+/* Under 480px: Prevent primary header crowding on narrow phones (320px-480px) */
+@media (max-width: 480px) {
+  .pos-header__primary-row {
+    grid-template-columns: 1fr;
+  }
+
+  .pos-header__center {
+    grid-column: 1;
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .pos-header__right {
+    grid-column: 1;
+    width: 100%;
+    justify-content: space-between !important;
+  }
+
+  .pos-cashier__role {
+    display: none;
   }
 }

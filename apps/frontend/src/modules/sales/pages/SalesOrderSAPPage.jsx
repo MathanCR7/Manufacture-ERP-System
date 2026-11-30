@@ -1087,9 +1087,12 @@ export default function SalesOrderPage() {
       const spaceAbove = rect.top;
       const openAbove = spaceBelow < 340 && spaceAbove > spaceBelow;
 
-      const top = openAbove
-        ? Math.max(10, rect.top - popupHeight - 4)
-        : Math.min(window.innerHeight - popupHeight - 10, rect.bottom + 4);
+      const top = Math.max(
+        10,
+        openAbove
+          ? Math.max(10, rect.top - popupHeight - 4)
+          : Math.min(window.innerHeight - popupHeight - 10, rect.bottom + 4)
+      );
 
       const width = Math.min(840, window.innerWidth - 24);
       let left = rect.left;
@@ -4479,13 +4482,13 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
             <label className="w-full sm:w-32 text-[var(--sap-text-muted)] font-semibold text-[11.5px] shrink-0">
               Customer <span className="text-red-500">*</span>
             </label>
-            <div className="flex items-center gap-1 flex-1 max-w-[420px]">
+            <div className="flex flex-wrap items-center gap-1 flex-1 max-w-[420px] w-full">
               <input
                 type="text"
                 readOnly
                 value={selectedCustomer ? (selectedCustomer.code || `CUST-${selectedCustomer.id.slice(0, 5).toUpperCase()}`) : ''}
                 placeholder="Choose Customer..."
-                className="w-32 h-[23px] px-2 text-[11.5px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-readonly)] text-[var(--sap-text)] font-mono font-bold outline-none"
+                className="flex-1 min-w-0 sm:flex-none sm:w-32 h-[23px] px-2 text-[11.5px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-readonly)] text-[var(--sap-text)] font-mono font-bold outline-none"
               />
               {!isDocumentLocked && (
                 <>
@@ -4584,11 +4587,11 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
               ) : (
                 /* GST NOT Available: USER CAN MANUALLY CHANGE BETWEEN CGST+SGST AND IGST */
                 <div className="flex items-center gap-2 flex-wrap">
-                  <div className="flex items-center bg-slate-200 dark:bg-slate-800 p-0.5 rounded border border-slate-300 dark:border-slate-700">
+                  <div className="grid grid-cols-2 sm:flex items-center bg-slate-200 dark:bg-slate-800 p-0.5 rounded border border-slate-300 dark:border-slate-700 w-full sm:w-auto gap-0.5 sm:gap-0">
                     <button
                       type="button"
                       onClick={() => handleTaxSupplyTypeChange('INTRA_STATE')}
-                      className={`px-2.5 py-0.5 text-[11px] font-bold rounded transition-all flex items-center gap-1 cursor-pointer ${
+                      className={`px-2 sm:px-2.5 py-0.5 text-[10.5px] sm:text-[11px] font-bold rounded transition-all flex flex-wrap items-center justify-center gap-1 cursor-pointer ${
                         !isInterState
                           ? 'bg-emerald-600 text-white shadow-xs'
                           : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -4601,7 +4604,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                     <button
                       type="button"
                       onClick={() => handleTaxSupplyTypeChange('INTER_STATE')}
-                      className={`px-2.5 py-0.5 text-[11px] font-bold rounded transition-all flex items-center gap-1 cursor-pointer ${
+                      className={`px-2 sm:px-2.5 py-0.5 text-[10.5px] sm:text-[11px] font-bold rounded transition-all flex flex-wrap items-center justify-center gap-1 cursor-pointer ${
                         isInterState
                           ? 'bg-blue-600 text-white shadow-xs'
                           : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -4768,7 +4771,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
       </div>
 
       {/* ENTERPRISE HIGH-CONTRAST TAB STRIP */}
-      <div className="w-full bg-slate-100 dark:bg-slate-800/90 border-y border-slate-300 dark:border-slate-700 px-4 py-2 flex items-center justify-between gap-3 select-none overflow-x-auto shadow-xs shrink-0">
+      <div className="w-full bg-slate-100 dark:bg-slate-800/90 border-y border-slate-300 dark:border-slate-700 px-2.5 sm:px-4 py-2 flex items-center justify-between gap-2 sm:gap-3 select-none overflow-x-auto shadow-xs shrink-0">
         <div className="flex items-center gap-2">
           {[
             {
@@ -4894,7 +4897,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
       </div>
 
       {/* FULL SCREEN TAB BODY */}
-      <div className="w-full p-4 bg-[var(--sap-bg-window)] flex-1 flex flex-col">
+      <div className="w-full p-2.5 sm:p-4 bg-[var(--sap-bg-window)] flex-1 flex flex-col">
         
         {/* TAB 1: CONTENTS (Table Grid with In-Grid Search & Select) */}
         {activeTab === 'contents' && (
@@ -5120,8 +5123,8 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
             {/* DOCUMENT ROWS EXCEL-STYLE RESIZABLE GRID */}
             <div className="w-full flex flex-col">
               {/* Compact Excel Toolbar */}
-              <div className="w-full flex items-center justify-between px-2.5 py-1 text-xs bg-[var(--sap-header-bg)] border border-b-0 border-[var(--sap-border-inner)] rounded-t-xs">
-                <div className="flex items-center gap-2">
+              <div className="w-full flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 sm:py-1 text-xs bg-[var(--sap-header-bg)] border border-b-0 border-[var(--sap-border-inner)] rounded-t-xs">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-bold text-[var(--sap-text)] flex items-center gap-1.5 text-[11.5px]">
                     <Table className="w-3.5 h-3.5 text-amber-600" />
                     <span>Document Rows</span>
@@ -5134,7 +5137,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                     <span>Excel Column Resizer: Drag column borders to resize • Double-click border to reset</span>
                   </span>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="hidden lg:flex items-center gap-2">
                   <button
                     type="button"
                     onClick={handleResetColWidths}
@@ -5147,8 +5150,316 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                 </div>
               </div>
 
-              {/* FULL SCREEN DOCUMENT LINE TABLE GRID WITH LIVE STOCK */}
-              <div className="w-full flex-1 border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] overflow-x-auto max-h-[500px] shadow-sm relative">
+              {/* MOBILE & TABLET ROW EDITOR CARDS (< 1024px) */}
+              <div className="lg:hidden border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] divide-y divide-[var(--sap-border-inner)] shadow-sm">
+                {computedLines.map((line) => {
+                  const isRaw = Boolean(line.rawMaterialId || line.itemType === 'RAW_MATERIAL');
+                  const totalAllocated = (line.batchAllocations || []).reduce((s, b) => s + Number(b.allocatedQty || b.quantity || 0), 0);
+                  const reqQty = Number(line.quantity) || 0;
+                  const isFullyAllocated = totalAllocated >= reqQty && reqQty > 0;
+                  const isPartial = totalAllocated > 0 && totalAllocated < reqQty;
+
+                  return (
+                    <div
+                      key={line.id}
+                      className={`p-2.5 sm:p-3 space-y-2 text-xs ${
+                        line.productId && !line.isSufficient && orderMode === 'INVOICE'
+                          ? 'bg-rose-50/80 dark:bg-rose-950/40'
+                          : line.productId && line.shortfallQty > 0 && orderMode === 'STANDARD'
+                          ? 'bg-amber-50/70 dark:bg-amber-950/40'
+                          : ''
+                      }`}
+                    >
+                      {/* Top Strip: Row #, Type Select, Line Total, Delete */}
+                      <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/70 dark:border-slate-700/70">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 font-mono font-bold text-[10.5px] text-[var(--sap-text-muted)] shrink-0">
+                            #{line.rowNo}
+                          </span>
+                          <select
+                            value={isRaw ? 'RAW_MATERIAL' : 'PRODUCT'}
+                            disabled={isDocumentLocked}
+                            onChange={(e) => handleLineTypeChange(line.id, e.target.value)}
+                            className={`py-0.5 px-1.5 text-[10.5px] font-bold rounded-xs border transition-colors outline-none cursor-pointer ${
+                              isRaw
+                                ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-700'
+                                : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-700'
+                            } ${isDocumentLocked ? 'cursor-not-allowed opacity-80' : ''}`}
+                          >
+                            <option value="PRODUCT">Product</option>
+                            <option value="RAW_MATERIAL">Raw Material</option>
+                          </select>
+                          <span className="font-mono font-black text-xs text-[var(--sap-text)] truncate">
+                            {line.lineTotal ? `₹${line.lineTotal.toFixed(2)}` : '₹0.00'}
+                          </span>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={isDocumentLocked}
+                          onClick={() => handleRemoveLine(line.id)}
+                          className={`p-1 rounded border border-[var(--sap-border-inner)] ${
+                            isDocumentLocked
+                              ? 'text-slate-300 dark:text-slate-700 cursor-not-allowed'
+                              : 'text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 cursor-pointer'
+                          }`}
+                          title={isDocumentLocked ? 'Document is locked' : 'Delete Line'}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      {/* System Code & Product Name Search Inputs */}
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                        <div className="sm:col-span-4 space-y-0.5">
+                          <label className="text-[9.5px] font-bold uppercase text-[var(--sap-text-muted)] block">System Code *</label>
+                          <div className="flex items-center h-8 px-2 border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] rounded-xs gap-1">
+                            <input
+                              type="text"
+                              value={line.systemCode}
+                              placeholder={isRaw ? 'RM-00...' : 'BFD101...'}
+                              readOnly={isDocumentLocked}
+                              onChange={(e) => {
+                                if (!isDocumentLocked) {
+                                  handleLineChange(line.id, 'systemCode', e.target.value);
+                                  handleOpenGridSearch(line.id, e.target, e.target.value);
+                                }
+                              }}
+                              onClick={(e) => { if (!isDocumentLocked) handleOpenGridSearch(line.id, e.target, line.systemCode || ''); }}
+                              className="flex-1 min-w-0 h-full bg-transparent border-0 outline-none font-mono font-bold text-[11px] text-[var(--sap-text)] truncate"
+                            />
+                            {!isDocumentLocked && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleOpenGridSearch(line.id, e.currentTarget.parentElement, line.systemCode || '');
+                                }}
+                                className="p-0.5 text-slate-400 hover:text-amber-600 cursor-pointer shrink-0"
+                              >
+                                <Search className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            {line.productId && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setStockQueryProductId(line.productId);
+                                  setIsStockQueryOpen(true);
+                                }}
+                                className="text-[var(--sap-drilldown)] font-extrabold text-xs px-0.5 cursor-pointer shrink-0"
+                                title="Drill-down into live batches"
+                              >
+                                ➔
+                              </button>
+                            )}
+                            {line.rawMaterialId && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleOpenRMLotModal(line);
+                                }}
+                                className="text-blue-600 font-extrabold text-xs px-0.5 cursor-pointer shrink-0"
+                                title="Drill-down into RM Batches"
+                              >
+                                ➔
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="sm:col-span-8 space-y-0.5">
+                          <label className="text-[9.5px] font-bold uppercase text-[var(--sap-text-muted)] block">Product / Item Name *</label>
+                          <div className="flex items-center h-8 px-2 border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] rounded-xs gap-1">
+                            <input
+                              type="text"
+                              value={line.itemDescription}
+                              placeholder={isRaw ? 'Raw Material Name...' : 'Product Name...'}
+                              readOnly={isDocumentLocked}
+                              onChange={(e) => {
+                                if (!isDocumentLocked) {
+                                  handleLineChange(line.id, 'itemDescription', e.target.value);
+                                  handleOpenGridSearch(line.id, e.target, e.target.value);
+                                }
+                              }}
+                              onClick={(e) => { if (!isDocumentLocked) handleOpenGridSearch(line.id, e.target, line.itemDescription || ''); }}
+                              className="flex-1 min-w-0 h-full bg-transparent border-0 outline-none font-semibold text-[11.5px] text-[var(--sap-text)] truncate"
+                            />
+                            {!isDocumentLocked && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleOpenGridSearch(line.id, e.currentTarget.parentElement, line.itemDescription || '');
+                                }}
+                                className="p-0.5 text-slate-400 hover:text-amber-600 cursor-pointer shrink-0"
+                              >
+                                <Search className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Category, Subcategory, Unit, Packing */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] bg-slate-100/70 dark:bg-slate-800/50 px-2 py-1 rounded">
+                        <div className="flex flex-wrap items-center gap-1.5 min-w-0 text-[var(--sap-text-muted)]">
+                          <span className="font-semibold text-[var(--sap-text)]">{line.category || '-'}</span>
+                          {line.baseCategory && (
+                            <span className="truncate">• {line.baseCategory}{line.subcategory && line.subcategory !== '-' ? ` • ${line.subcategory}` : ''}</span>
+                          )}
+                          <span className="px-1.5 py-0.2 rounded bg-white dark:bg-slate-900 border border-[var(--sap-border-inner)] font-bold text-[10px]">
+                            {line.unitOfSale || (line.rawMaterialId ? 'kg' : 'pcs')}
+                          </span>
+                        </div>
+                        <label className="inline-flex items-center gap-1 cursor-pointer select-none font-semibold text-[10.5px] shrink-0">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(line.isPackingCharge)}
+                            disabled={isDocumentLocked}
+                            onChange={(e) => handleLineChange(line.id, 'isPackingCharge', e.target.checked)}
+                            className="w-3.5 h-3.5 text-blue-600 rounded"
+                          />
+                          <span>Packing?</span>
+                        </label>
+                      </div>
+
+                      {/* Qty, Sale Price, Discount %, Tax Code */}
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <div className="space-y-0.5">
+                          <label className="text-[9.5px] font-bold uppercase text-[var(--sap-text-muted)] block">Quantity</label>
+                          <input
+                            type="number"
+                            min="1"
+                            value={line.quantity}
+                            readOnly={isDocumentLocked}
+                            onChange={(e) => handleLineChange(line.id, 'quantity', Math.max(1, parseInt(e.target.value, 10) || 1))}
+                            className="w-full h-8 px-2 border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] rounded-xs text-right font-mono font-bold text-[11.5px] text-[var(--sap-text)]"
+                          />
+                        </div>
+                        <div className="space-y-0.5">
+                          <label className="text-[9.5px] font-bold uppercase text-[var(--sap-text-muted)] block">Price (₹)</label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={line.unitPrice}
+                            readOnly={isDocumentLocked}
+                            onChange={(e) => handleLineChange(line.id, 'unitPrice', parseFloat(e.target.value) || 0)}
+                            className="w-full h-8 px-2 border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] rounded-xs text-right font-mono font-semibold text-[11.5px] text-[var(--sap-text)]"
+                          />
+                        </div>
+                        <div className="space-y-0.5">
+                          <label className="text-[9.5px] font-bold uppercase text-[var(--sap-text-muted)] block">Disc %</label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            max="100"
+                            value={line.discountPercent}
+                            readOnly={isDocumentLocked}
+                            onChange={(e) => handleLineChange(line.id, 'discountPercent', parseFloat(e.target.value) || 0)}
+                            className="w-full h-8 px-2 border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] rounded-xs text-right font-mono text-[11.5px] text-[var(--sap-text)]"
+                          />
+                        </div>
+                        <div className="space-y-0.5">
+                          <label className="text-[9.5px] font-bold uppercase text-[var(--sap-text-muted)] block">Tax Code</label>
+                          <select
+                            value={line.taxCode}
+                            disabled={isDocumentLocked}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              handleLineChange(line.id, 'taxCode', val);
+                              if (line.isPackingCharge) setPackingTaxCode(val);
+                            }}
+                            className="w-full h-8 px-1.5 border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] rounded-xs text-[11px] font-medium text-[var(--sap-text)]"
+                          >
+                            {!isInterState ? (
+                              <>
+                                <option value="EXEMPT">EXEMPT (0%)</option>
+                                <option value="SCG5">SCG5 (5%)</option>
+                                <option value="SCG9">SCG9 (9%)</option>
+                                <option value="SCG12">SCG12 (12%)</option>
+                                <option value="SCG18">SCG18 (18%)</option>
+                                <option value="SCG28">SCG28 (28%)</option>
+                              </>
+                            ) : (
+                              <>
+                                <option value="EXEMPT">EXEMPT (0%)</option>
+                                <option value="IGST5">IGST5 (5%)</option>
+                                <option value="IGST9">IGST9 (9%)</option>
+                                <option value="IGST12">IGST12 (12%)</option>
+                                <option value="IGST18">IGST18 (18%)</option>
+                                <option value="IGST28">IGST28 (28%)</option>
+                              </>
+                            )}
+                          </select>
+                        </div>
+                      </div>
+
+                      {/* Stock & Action Check Footer */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10.5px] font-mono">
+                        <div className="flex items-center gap-2 text-[var(--sap-text-muted)]">
+                          <span>Stock: <strong className="text-[var(--sap-text)]">{(line.productId || line.rawMaterialId) ? line.inStock : '-'}</strong></span>
+                          <span>Rem: <strong className="text-[var(--sap-text)]">{(line.productId || line.rawMaterialId) ? line.remainingStock : '-'}</strong></span>
+                          {line.productId && (
+                            <span>Res: <strong className="text-emerald-700 dark:text-emerald-400">{orderMode === 'QUOTATION' ? 0 : line.reservedQty}</strong></span>
+                          )}
+                        </div>
+
+                        <div>
+                          {isRaw ? (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenRMLotModal(line)}
+                              className={`px-2 py-0.5 rounded text-[10px] font-bold flex items-center gap-1 cursor-pointer ${
+                                isFullyAllocated
+                                  ? 'bg-blue-600 text-white'
+                                  : isPartial
+                                  ? 'bg-amber-500 text-slate-950 font-black'
+                                  : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300'
+                              }`}
+                            >
+                              <Boxes className="w-3 h-3" />
+                              <span>
+                                {isFullyAllocated
+                                  ? `${totalAllocated} Allocated`
+                                  : isPartial
+                                  ? `${totalAllocated}/${reqQty} Allocated`
+                                  : `Allocate (${reqQty})`}
+                              </span>
+                            </button>
+                          ) : line.productId ? (
+                            orderMode === 'INVOICE' ? (
+                              line.isSufficient ? (
+                                <span className="px-2 py-0.5 rounded-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                                  🟢 Available
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-xs font-bold bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-300">
+                                  🔴 Short -{line.deficit}
+                                </span>
+                              )
+                            ) : orderMode === 'STANDARD' ? (
+                              line.shortfallQty > 0 ? (
+                                <span className="px-2 py-0.5 rounded-xs font-bold bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-300">
+                                  ⚠️ -{line.shortfallQty}
+                                </span>
+                              ) : (
+                                <span className="text-emerald-700 dark:text-emerald-400 font-bold">0 (Covered)</span>
+                              )
+                            ) : null
+                          ) : null}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* FULL SCREEN DOCUMENT LINE TABLE GRID WITH LIVE STOCK (Desktop >= 1024px) */}
+              <div className="hidden lg:block w-full flex-1 border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] overflow-x-auto max-h-[500px] shadow-sm relative">
                 <table
                   style={{ tableLayout: 'fixed', width: '100%', minWidth: `${totalTableWidth}px` }}
                   className="w-full border-collapse text-[11.5px] select-text"
@@ -5541,6 +5852,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                   ))}
                 </tbody>
               </table>
+              </div>
 
               {/* FLOATING IN-GRID SEARCH & SELECT PANEL */}
               {activeGridSearchLineId && (
@@ -5551,19 +5863,20 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                     top: `${gridPopupPos.top}px`,
                     left: `${gridPopupPos.left}px`,
                     width: `${gridPopupPos.width}px`,
+                    maxWidth: 'calc(100vw - 16px)',
                     zIndex: 9999,
-                    maxHeight: '440px'
+                    maxHeight: '80vh'
                   }}
                   className="bg-white dark:bg-slate-900 border-2 border-amber-400 dark:border-amber-500 shadow-2xl rounded-sm flex flex-col overflow-hidden text-xs animate-in fade-in duration-100"
                 >
                   {/* Header */}
-                  <div className="bg-slate-800 text-white px-3 py-1.5 flex items-center justify-between select-none">
-                    <div className="flex items-center gap-2">
-                      <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                  <div className="bg-slate-800 text-white px-2.5 sm:px-3 py-1.5 flex items-start sm:items-center justify-between gap-2 select-none">
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
+                      <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                       <span className="font-bold text-xs">
                         Select Item for Row #{lines.find(l => l.id === activeGridSearchLineId)?.rowNo || 1}
                       </span>
-                      <div className="flex items-center bg-slate-900 rounded p-0.5 ml-2 border border-slate-700">
+                      <div className="flex flex-wrap items-center bg-slate-900 rounded p-0.5 sm:ml-2 border border-slate-700 gap-0.5">
                         <button
                           type="button"
                           onClick={() => setGridSearchScope('PRODUCTS')}
@@ -5591,7 +5904,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                     <button
                       type="button"
                       onClick={() => setActiveGridSearchLineId(null)}
-                      className="text-slate-400 hover:text-white font-bold text-sm px-1 cursor-pointer"
+                      className="text-slate-400 hover:text-white font-bold text-sm px-1 cursor-pointer shrink-0"
                     >
                       ✕
                     </button>
@@ -5712,8 +6025,8 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                       </div>
 
                       {/* Products Table Grid in Popup */}
-                      <div className="flex-1 overflow-y-auto max-h-[250px] divide-y divide-slate-100 dark:divide-slate-800">
-                        <div className="grid grid-cols-12 gap-1.5 px-3 py-1 bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-500 uppercase tracking-wider sticky top-0 z-10 border-b border-slate-200 dark:border-slate-700">
+                      <div className="flex-1 overflow-y-auto overflow-x-auto max-h-[250px] divide-y divide-slate-100 dark:divide-slate-800">
+                        <div className="min-w-[540px] sm:min-w-0 grid grid-cols-12 gap-1.5 px-3 py-1 bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-500 uppercase tracking-wider sticky top-0 z-10 border-b border-slate-200 dark:border-slate-700">
                           <div className="col-span-2">System Code *</div>
                           <div className="col-span-3">Product Name *</div>
                           <div className="col-span-2">Category *</div>
@@ -5740,7 +6053,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                                 handleSelectProductForLine(activeGridSearchLineId, p);
                                 setActiveGridSearchLineId(null);
                               }}
-                              className="grid grid-cols-12 gap-1.5 px-3 py-1.5 hover:bg-amber-50 dark:hover:bg-slate-800 cursor-pointer items-center transition-colors group text-[11px]"
+                              className="min-w-[540px] sm:min-w-0 grid grid-cols-12 gap-1.5 px-3 py-1.5 hover:bg-amber-50 dark:hover:bg-slate-800 cursor-pointer items-center transition-colors group text-[11px]"
                             >
                               <div className="col-span-2 font-mono font-bold text-amber-700 dark:text-amber-400 truncate">
                                 {sysCode}
@@ -5795,8 +6108,8 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
 
                   {/* RAW MATERIALS SCOPE */}
                   {gridSearchScope === 'RAW_MATERIALS' && (
-                    <div className="flex-1 overflow-y-auto max-h-[290px] divide-y divide-slate-100 dark:divide-slate-800">
-                      <div className="grid grid-cols-12 gap-1.5 px-3 py-1 bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-500 uppercase tracking-wider sticky top-0 z-10 border-b border-slate-200 dark:border-slate-700">
+                    <div className="flex-1 overflow-y-auto overflow-x-auto max-h-[290px] divide-y divide-slate-100 dark:divide-slate-800">
+                      <div className="min-w-[540px] sm:min-w-0 grid grid-cols-12 gap-1.5 px-3 py-1 bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-500 uppercase tracking-wider sticky top-0 z-10 border-b border-slate-200 dark:border-slate-700">
                         <div className="col-span-2">RM Code</div>
                         <div className="col-span-4">Raw Material Name</div>
                         <div className="col-span-2">Category</div>
@@ -5879,7 +6192,6 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                   </div>
                 </div>
               )}
-            </div>
           </div>
         </div>
         )}
@@ -6509,7 +6821,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                   </div>
 
                   {/* GL Account Table */}
-                  <div className="border border-slate-200 dark:border-slate-800 rounded-md overflow-hidden">
+                  <div className="border border-slate-200 dark:border-slate-800 rounded-md overflow-x-auto">
                     <table className="w-full text-[11px]">
                       <thead className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-700">
                         <tr>
@@ -7440,7 +7752,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
       </div>
 
       {/* FULL SCREEN BOTTOM SUMMARY SECTION (Left Staff/Remarks, Right Financial Totals with PO Round-off) */}
-      <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-4 p-4 bg-[var(--sap-bg-window)] border-t border-[var(--sap-border-inner)] shadow-sm">
+      <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-4 p-2.5 sm:p-4 bg-[var(--sap-bg-window)] border-t border-[var(--sap-border-inner)] shadow-sm">
         
         {/* Left Column: Staff & Remarks (Cols 6) */}
         <div className="lg:col-span-6 space-y-2">
@@ -7536,7 +7848,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-1">
+            <div className="flex flex-wrap sm:flex-nowrap items-center justify-end gap-1">
               {discountMode === 'percent' ? (
                 <div className="flex items-center gap-0.5">
                   <input
@@ -7551,7 +7863,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                       const netSub = Math.max(0, financials.totalBeforeDiscount - financials.lineDiscountTotal);
                       setDiscountAmountInput(round2(netSub * (pct / 100)));
                     }}
-                    className="w-16 h-[24px] px-1 text-right font-mono font-bold border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] text-[var(--sap-text)] outline-none"
+                    className="w-14 sm:w-16 h-[24px] px-1 text-right font-mono font-bold border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] text-[var(--sap-text)] outline-none"
                     title="Discount Percentage (%)"
                   />
                   <span className="text-[var(--sap-text-muted)] text-[11px] font-bold">%</span>
@@ -7581,7 +7893,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                 type="text"
                 readOnly
                 value={`-₹${financials.docDiscAmt.toFixed(2)} INR`}
-                className="w-40 h-[24px] px-2 text-right font-mono font-semibold border border-[var(--sap-border-inner)] bg-[var(--sap-input-readonly)] text-rose-600 dark:text-rose-400 outline-none"
+                className="flex-1 min-w-0 sm:flex-none sm:w-40 h-[24px] px-2 text-right font-mono font-semibold border border-[var(--sap-border-inner)] bg-[var(--sap-input-readonly)] text-rose-600 dark:text-rose-400 outline-none"
               />
             </div>
           </div>
@@ -7611,7 +7923,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                 ➔
               </button>
             </div>
-            <div className="flex items-center justify-end gap-1 shrink-0">
+            <div className="flex flex-wrap sm:flex-nowrap items-center justify-end gap-1 w-full sm:w-auto shrink-0">
               {/* % Input */}
               <div className="flex items-center gap-0.5">
                 <input
@@ -7621,7 +7933,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                   value={freightPercent}
                   onChange={(e) => handleFreightPercentChange(parseFloat(e.target.value) || 0)}
                   placeholder="0"
-                  className="w-14 h-[24px] px-1 text-right font-mono font-bold text-[11px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] text-[var(--sap-text)] outline-none"
+                  className="w-12 sm:w-14 h-[24px] px-1 text-right font-mono font-bold text-[11px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] text-[var(--sap-text)] outline-none"
                   title="Freight Percentage (%) of total amount"
                 />
                 <span className="text-[var(--sap-text-muted)] text-[10.5px] font-bold">%</span>
@@ -7636,7 +7948,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                   value={freight}
                   onChange={(e) => handleFreightAmountChange(parseFloat(e.target.value) || 0)}
                   placeholder="0.00"
-                  className="w-20 h-[24px] pl-3.5 pr-1 text-right font-mono font-bold text-[11px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] text-[var(--sap-text)] outline-none"
+                  className="w-16 sm:w-20 h-[24px] pl-3.5 pr-1 text-right font-mono font-bold text-[11px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] text-[var(--sap-text)] outline-none"
                   title="Enter Freight Amount in INR (₹)"
                 />
               </div>
@@ -7644,7 +7956,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                 type="text"
                 readOnly
                 value={`₹${(Number(freight) || 0).toFixed(2)} INR`}
-                className="w-40 h-[24px] px-2 text-right font-mono font-semibold text-[11px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-readonly)] text-[var(--sap-text)] outline-none"
+                className="flex-1 min-w-0 sm:flex-none sm:w-40 h-[24px] px-2 text-right font-mono font-semibold text-[11px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-readonly)] text-[var(--sap-text)] outline-none"
               />
             </div>
           </div>
@@ -7680,7 +7992,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                 ➔
               </button>
             </div>
-            <div className="flex items-center justify-end gap-1 shrink-0">
+            <div className="flex flex-wrap sm:flex-nowrap items-center justify-end gap-1 w-full sm:w-auto shrink-0">
               {/* % Input */}
               <div className="flex items-center gap-0.5">
                 <input
@@ -7690,7 +8002,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                   value={packingPercent}
                   onChange={(e) => handlePackingPercentChange(parseFloat(e.target.value) || 0)}
                   placeholder="0"
-                  className="w-14 h-[24px] px-1 text-right font-mono font-bold text-[11px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] text-[var(--sap-text)] outline-none"
+                  className="w-12 sm:w-14 h-[24px] px-1 text-right font-mono font-bold text-[11px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] text-[var(--sap-text)] outline-none"
                   title="Packing Percentage (%) of total amount"
                 />
                 <span className="text-[var(--sap-text-muted)] text-[10.5px] font-bold">%</span>
@@ -7705,7 +8017,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                   value={packingCharges}
                   onChange={(e) => handlePackingAmountChange(parseFloat(e.target.value) || 0)}
                   placeholder="0.00"
-                  className="w-20 h-[24px] pl-3.5 pr-1 text-right font-mono font-bold text-[11px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] text-[var(--sap-text)] outline-none"
+                  className="w-16 sm:w-20 h-[24px] pl-3.5 pr-1 text-right font-mono font-bold text-[11px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] text-[var(--sap-text)] outline-none"
                   title="Packing Charges Amount in INR (₹)"
                 />
               </div>
@@ -7713,7 +8025,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                 type="text"
                 readOnly
                 value={`₹${(Number(packingCharges) || 0).toFixed(2)} INR`}
-                className="w-40 h-[24px] px-2 text-right font-mono font-semibold text-[11px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-readonly)] text-[var(--sap-text)] outline-none"
+                className="flex-1 min-w-0 sm:flex-none sm:w-40 h-[24px] px-2 text-right font-mono font-semibold text-[11px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-readonly)] text-[var(--sap-text)] outline-none"
               />
             </div>
           </div>
@@ -7743,7 +8055,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                 ➔
               </button>
             </div>
-            <div className="flex items-center justify-end gap-1 shrink-0">
+            <div className="flex flex-wrap sm:flex-nowrap items-center justify-end gap-1 w-full sm:w-auto shrink-0">
               {/* % Input */}
               <div className="flex items-center gap-0.5">
                 <input
@@ -7753,7 +8065,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                   value={loadingPercent}
                   onChange={(e) => handleLoadingPercentChange(parseFloat(e.target.value) || 0)}
                   placeholder="0"
-                  className="w-14 h-[24px] px-1 text-right font-mono font-bold text-[11px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] text-[var(--sap-text)] outline-none"
+                  className="w-12 sm:w-14 h-[24px] px-1 text-right font-mono font-bold text-[11px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] text-[var(--sap-text)] outline-none"
                   title="Loading Percentage (%) of total amount"
                 />
                 <span className="text-[var(--sap-text-muted)] text-[10.5px] font-bold">%</span>
@@ -7768,7 +8080,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                   value={loadingCharges}
                   onChange={(e) => handleLoadingAmountChange(parseFloat(e.target.value) || 0)}
                   placeholder="0.00"
-                  className="w-20 h-[24px] pl-3.5 pr-1 text-right font-mono font-bold text-[11px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] text-[var(--sap-text)] outline-none"
+                  className="w-16 sm:w-20 h-[24px] pl-3.5 pr-1 text-right font-mono font-bold text-[11px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] text-[var(--sap-text)] outline-none"
                   title="Loading Charges Amount in INR (₹)"
                 />
               </div>
@@ -7776,7 +8088,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                 type="text"
                 readOnly
                 value={`₹${(Number(loadingCharges) || 0).toFixed(2)} INR`}
-                className="w-40 h-[24px] px-2 text-right font-mono font-semibold text-[11px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-readonly)] text-[var(--sap-text)] outline-none"
+                className="flex-1 min-w-0 sm:flex-none sm:w-40 h-[24px] px-2 text-right font-mono font-semibold text-[11px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-readonly)] text-[var(--sap-text)] outline-none"
               />
             </div>
           </div>
@@ -7806,7 +8118,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                 ➔
               </button>
             </div>
-            <div className="flex items-center justify-end gap-1 shrink-0">
+            <div className="flex flex-wrap sm:flex-nowrap items-center justify-end gap-1 w-full sm:w-auto shrink-0">
               {/* % Input */}
               <div className="flex items-center gap-0.5">
                 <input
@@ -7816,7 +8128,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                   value={otherPercent}
                   onChange={(e) => handleOtherPercentChange(parseFloat(e.target.value) || 0)}
                   placeholder="0"
-                  className="w-14 h-[24px] px-1 text-right font-mono font-bold text-[11px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] text-[var(--sap-text)] outline-none"
+                  className="w-12 sm:w-14 h-[24px] px-1 text-right font-mono font-bold text-[11px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] text-[var(--sap-text)] outline-none"
                   title="Other Charges Percentage (%) of total amount"
                 />
                 <span className="text-[var(--sap-text-muted)] text-[10.5px] font-bold">%</span>
@@ -7831,7 +8143,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                   value={otherCharges}
                   onChange={(e) => handleOtherAmountChange(parseFloat(e.target.value) || 0)}
                   placeholder="0.00"
-                  className="w-20 h-[24px] pl-3.5 pr-1 text-right font-mono font-bold text-[11px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] text-[var(--sap-text)] outline-none"
+                  className="w-16 sm:w-20 h-[24px] pl-3.5 pr-1 text-right font-mono font-bold text-[11px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] text-[var(--sap-text)] outline-none"
                   title="Other Charges Amount in INR (₹)"
                 />
               </div>
@@ -7839,7 +8151,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                 type="text"
                 readOnly
                 value={`₹${(Number(otherCharges) || 0).toFixed(2)} INR`}
-                className="w-40 h-[24px] px-2 text-right font-mono font-semibold text-[11px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-readonly)] text-[var(--sap-text)] outline-none"
+                className="flex-1 min-w-0 sm:flex-none sm:w-40 h-[24px] px-2 text-right font-mono font-semibold text-[11px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-readonly)] text-[var(--sap-text)] outline-none"
               />
             </div>
           </div>
@@ -7861,7 +8173,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
           </div>
 
           {/* GST Tax Treatment & Supply Type Badge */}
-          <div className="flex items-center justify-between w-full max-w-full lg:max-w-[480px] px-2.5 py-1 bg-slate-100 dark:bg-slate-800/80 rounded border border-slate-300 dark:border-slate-700 text-[11px]">
+          <div className="flex flex-wrap items-center justify-between gap-1 w-full max-w-full lg:max-w-[480px] px-2.5 py-1 bg-slate-100 dark:bg-slate-800/80 rounded border border-slate-300 dark:border-slate-700 text-[11px]">
             <span className="text-[var(--sap-text-muted)] font-bold">GST Supply Type:</span>
             <span className={`font-black flex items-center gap-1 ${
               isInterState ? 'text-blue-700 dark:text-blue-400' : 'text-emerald-700 dark:text-emerald-400'
@@ -8013,7 +8325,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
           </div>
 
           {/* Advance Paid & Balance Due */}
-          <div className="flex items-center justify-between w-full max-w-full lg:max-w-[480px] text-xs pt-1 px-1 text-slate-600 dark:text-slate-400">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 w-full max-w-full lg:max-w-[480px] text-xs pt-1 px-1 text-slate-600 dark:text-slate-400">
             <span>Advance Paid: <strong className="font-mono text-slate-800 dark:text-white">₹{(Number(advancePaid) || 0).toFixed(2)}</strong></span>
             <span>Balance Due: <strong className="font-mono text-emerald-600 dark:text-emerald-400 font-bold">₹{(financials.balanceDue || 0).toFixed(2)}</strong></span>
           </div>
@@ -8212,11 +8524,11 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                   <Package className="w-4 h-4 text-amber-400" />
                   <span>Item Catalog Browser</span>
                 </div>
-                <div className="flex items-center bg-slate-900 rounded p-0.5 border border-slate-700">
+                <div className="flex flex-wrap items-center bg-slate-900 rounded p-0.5 border border-slate-700 gap-0.5 w-full sm:w-auto">
                   <button
                     type="button"
                     onClick={() => setCatalogScope('PRODUCTS')}
-                    className={`px-2.5 py-0.5 rounded text-xs font-bold transition-colors cursor-pointer ${
+                    className={`flex-1 sm:flex-none px-2.5 py-0.5 rounded text-xs font-bold transition-colors cursor-pointer ${
                       catalogScope === 'PRODUCTS'
                         ? 'bg-amber-500 text-slate-950 shadow-xs'
                         : 'text-slate-300 hover:text-white'
@@ -8227,7 +8539,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                   <button
                     type="button"
                     onClick={() => setCatalogScope('RAW_MATERIALS')}
-                    className={`px-2.5 py-0.5 rounded text-xs font-bold transition-colors cursor-pointer ${
+                    className={`flex-1 sm:flex-none px-2.5 py-0.5 rounded text-xs font-bold transition-colors cursor-pointer ${
                       catalogScope === 'RAW_MATERIALS'
                         ? 'bg-amber-500 text-slate-950 shadow-xs'
                         : 'text-slate-300 hover:text-white'
@@ -8385,11 +8697,12 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
             </div>
 
             {/* Catalog Content Area */}
-            <div className="flex-1 overflow-y-auto p-3">
+            <div className="flex-1 overflow-y-auto overflow-x-auto p-2.5 sm:p-3">
               {catalogScope === 'PRODUCTS' ? (
                 catalogViewMode === 'table' ? (
                   /* TABLE VIEW MATCHING PRODUCT PAGE */
-                  <table className="w-full border-collapse text-xs select-text">
+                  <div className="overflow-x-auto">
+                  <table className="w-full min-w-[780px] border-collapse text-xs select-text">
                     <thead>
                       <tr className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700 font-bold sticky top-0 z-10 select-none">
                         <th className="py-2 px-2 text-left w-28">System Code *</th>
@@ -8495,6 +8808,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                       )}
                     </tbody>
                   </table>
+                  </div>
                 ) : (
                   /* CARDS VIEW */
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
@@ -8586,7 +8900,8 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
               ) : (
                 /* RAW MATERIALS SCOPE */
                 catalogViewMode === 'table' ? (
-                  <table className="w-full border-collapse text-xs select-text">
+                  <div className="overflow-x-auto">
+                  <table className="w-full min-w-[720px] border-collapse text-xs select-text">
                     <thead>
                       <tr className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700 font-bold sticky top-0 z-10 select-none">
                         <th className="py-2 px-2 text-left w-28">RM Code</th>
@@ -8680,6 +8995,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                       )}
                     </tbody>
                   </table>
+                  </div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
                     {filteredCatalogRawMaterials.map(rm => {

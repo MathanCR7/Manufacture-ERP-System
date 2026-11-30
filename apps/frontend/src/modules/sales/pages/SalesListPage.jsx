@@ -1188,21 +1188,21 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
     const amountInWords = numberToWordsINR(grandTotalVal);
 
     return (
-      <div className="w-full max-w-full px-4 sm:px-6 lg:px-8 py-5 space-y-4 mx-auto transition-all duration-300 animate__animated animate__fadeIn font-sans">
+      <div className="w-full max-w-full px-3 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-4 mx-auto transition-all duration-300 animate__animated animate__fadeIn font-sans">
         
         {/* TOP CONTROLS & BREADCRUMB BAR */}
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
-          <div className="space-y-0.5">
+          <div className="space-y-0.5 min-w-0 w-full md:w-auto">
             <button 
               onClick={() => setSearchParams({})}
               className="inline-flex items-center gap-1.5 text-xs font-black text-indigo-600 dark:text-indigo-400 hover:underline mb-1 cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" /> Back to All Sales Transactions
             </button>
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
-                {isPos ? <ShoppingBag className="w-6 h-6 text-emerald-500" /> : <FileText className="w-6 h-6 text-indigo-500" />}
-                {isPos ? 'Retail POS Transaction' : 'Sales Document Studio'}: {selectedOrder.docNo || selectedOrder.referenceNo}
+            <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
+              <h1 className="text-lg sm:text-xl lg:text-2xl font-black tracking-tight text-slate-900 dark:text-white flex items-center gap-2 break-words min-w-0">
+                {isPos ? <ShoppingBag className="w-5 h-5 sm:w-6 sm:h-6 text-emerald-500 shrink-0" /> : <FileText className="w-5 h-5 sm:w-6 sm:h-6 text-indigo-500 shrink-0" />}
+                <span className="break-all sm:break-normal">{isPos ? 'Retail POS Transaction' : 'Sales Document Studio'}: {selectedOrder.docNo || selectedOrder.referenceNo}</span>
               </h1>
 
               {/* Commercial Mode Badges */}
@@ -1258,14 +1258,14 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
           </div>
 
           {/* Action Buttons Header */}
-          <div className="flex flex-wrap items-center gap-2 w-full md:w-auto justify-end">
+          <div className="flex flex-wrap items-center gap-2 w-full md:w-auto justify-start md:justify-end">
             
             {/* View Switcher: Document Studio vs Vector PDF */}
-            <div className="inline-flex bg-slate-100 dark:bg-slate-900 p-1 rounded-xl border border-slate-200 dark:border-slate-800">
+            <div className="inline-flex flex-wrap max-w-full bg-slate-100 dark:bg-slate-900 p-1 rounded-xl border border-slate-200 dark:border-slate-800">
               <button
                 type="button"
                 onClick={() => setActiveStudioTab('contents')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   activeStudioTab !== 'pdf'
                     ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -1276,7 +1276,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
               <button
                 type="button"
                 onClick={() => setActiveStudioTab('pdf')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   activeStudioTab === 'pdf'
                     ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -1564,12 +1564,12 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
         )}
 
         {/* ── TOP SAP DOCUMENT HEADER CARD (CUSTOMER * & DOCUMENT DETAILS) ── */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs text-xs space-y-4">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5 shadow-xs text-xs space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6">
             
             {/* Left Column: Customer * / Business Partner (Cols 7) */}
             <div className="lg:col-span-7 space-y-2.5">
-              <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-1.5">
+              <div className="flex items-center justify-between flex-wrap gap-1 border-b border-slate-200 dark:border-slate-800 pb-1.5">
                 <span className="font-extrabold text-slate-800 dark:text-white uppercase tracking-wider text-[11px] flex items-center gap-1.5">
                   <User className="w-3.5 h-3.5 text-indigo-600" /> Customer / Business Partner *
                 </span>
@@ -1579,48 +1579,48 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
               </div>
 
               {/* Customer Name */}
-              <div className="flex items-center">
-                <label className="w-32 text-slate-500 font-bold shrink-0">Customer Name *</label>
-                <div className="flex-1 font-black text-slate-900 dark:text-white text-sm">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-0">
+                <label className="sm:w-32 text-slate-500 font-bold shrink-0">Customer Name *</label>
+                <div className="flex-1 min-w-0 font-black text-slate-900 dark:text-white text-sm break-words">
                   {clientCustName}
                 </div>
               </div>
 
               {/* Contact Person */}
-              <div className="flex items-center">
-                <label className="w-32 text-slate-500 font-medium shrink-0">Contact Person</label>
-                <div className="flex-1 text-slate-700 dark:text-slate-300 font-semibold">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-0">
+                <label className="sm:w-32 text-slate-500 font-medium shrink-0">Contact Person</label>
+                <div className="flex-1 min-w-0 text-slate-700 dark:text-slate-300 font-semibold break-words">
                   {clientContactPerson}
                 </div>
               </div>
 
               {/* Contact Phone */}
-              <div className="flex items-center">
-                <label className="w-32 text-slate-500 font-medium shrink-0">Contact Phone</label>
-                <div className="flex-1 font-mono text-slate-700 dark:text-slate-300 font-bold">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-0">
+                <label className="sm:w-32 text-slate-500 font-medium shrink-0">Contact Phone</label>
+                <div className="flex-1 min-w-0 font-mono text-slate-700 dark:text-slate-300 font-bold break-all">
                   {clientCustPhone}
                 </div>
               </div>
 
               {/* Customer Ref. No. */}
-              <div className="flex items-center">
-                <label className="w-32 text-slate-500 font-medium shrink-0">Customer Ref. No.</label>
-                <div className="flex-1 font-mono text-indigo-600 dark:text-indigo-400 font-bold">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-0">
+                <label className="sm:w-32 text-slate-500 font-medium shrink-0">Customer Ref. No.</label>
+                <div className="flex-1 min-w-0 font-mono text-indigo-600 dark:text-indigo-400 font-bold break-all">
                   {clientRefNo}
                 </div>
               </div>
 
               {/* Ship To Address */}
-              <div className="flex items-start">
-                <label className="w-32 text-slate-500 font-medium shrink-0 pt-0.5">Ship To Address</label>
-                <div className="flex-1 text-slate-700 dark:text-slate-300 leading-relaxed font-medium">
+              <div className="flex flex-col sm:flex-row sm:items-start gap-0.5 sm:gap-0">
+                <label className="sm:w-32 text-slate-500 font-medium shrink-0 sm:pt-0.5">Ship To Address</label>
+                <div className="flex-1 min-w-0 text-slate-700 dark:text-slate-300 leading-relaxed font-medium break-words">
                   {editForm.shipToAddress || 'Factory Gate / Store Delivery'}
                 </div>
               </div>
             </div>
 
             {/* Right Column: Document Information (Cols 5) */}
-            <div className="lg:col-span-5 space-y-2.5 lg:pl-6 lg:border-l lg:border-slate-200 dark:lg:border-slate-800">
+            <div className="lg:col-span-5 space-y-2.5 pt-3 border-t border-slate-200 dark:border-slate-800 lg:pt-0 lg:border-t-0 lg:pl-6 lg:border-l lg:border-slate-200 dark:lg:border-slate-800">
               <div className="border-b border-slate-200 dark:border-slate-800 pb-1.5">
                 <span className="font-extrabold text-slate-800 dark:text-white uppercase tracking-wider text-[11px] flex items-center gap-1.5">
                   <FileText className="w-3.5 h-3.5 text-amber-500" /> Document Information
@@ -1628,13 +1628,13 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
               </div>
 
               {/* Document No & Series */}
-              <div className="flex items-center justify-between sm:justify-start">
-                <label className="w-28 text-slate-500 font-medium shrink-0">Document No.</label>
-                <div className="flex items-center gap-2">
+              <div className="flex items-center justify-between sm:justify-start flex-wrap gap-1">
+                <label className="sm:w-28 text-slate-500 font-medium shrink-0">Document No.</label>
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-[11px]">
                     {selectedOrder.documentSeries || 'Primary'}
                   </span>
-                  <span className="font-mono font-black text-slate-900 dark:text-white text-sm">
+                  <span className="font-mono font-black text-slate-900 dark:text-white text-sm break-all">
                     {selectedOrder.docNo || selectedOrder.referenceNo}
                   </span>
                   <span className="text-slate-400 font-mono text-[10px]">- | 0</span>
@@ -1642,9 +1642,9 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
               </div>
 
               {/* Status */}
-              <div className="flex items-center justify-between sm:justify-start">
-                <label className="w-28 text-slate-500 font-medium shrink-0">Status</label>
-                <div className="flex items-center gap-2">
+              <div className="flex items-center justify-between sm:justify-start flex-wrap gap-1">
+                <label className="sm:w-28 text-slate-500 font-medium shrink-0">Status</label>
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="px-2.5 py-0.5 rounded-full font-bold text-xs bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
                     {selectedOrder.status}
                   </span>
@@ -1663,24 +1663,24 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
               </div>
 
               {/* Posting Date */}
-              <div className="flex items-center justify-between sm:justify-start">
-                <label className="w-28 text-slate-500 font-medium shrink-0">Posting Date</label>
+              <div className="flex items-center justify-between sm:justify-start gap-2">
+                <label className="sm:w-28 text-slate-500 font-medium shrink-0">Posting Date</label>
                 <div className="font-mono font-semibold text-slate-700 dark:text-slate-300">
                   {new Date(selectedOrder.createdAt).toLocaleDateString('en-GB')}
                 </div>
               </div>
 
               {/* Delivery Date */}
-              <div className="flex items-center justify-between sm:justify-start">
-                <label className="w-28 text-slate-500 font-medium shrink-0">Delivery Date</label>
+              <div className="flex items-center justify-between sm:justify-start gap-2">
+                <label className="sm:w-28 text-slate-500 font-medium shrink-0">Delivery Date</label>
                 <div className="font-mono font-semibold text-slate-700 dark:text-slate-300">
                   {selectedOrder.deliveryDate ? new Date(selectedOrder.deliveryDate).toLocaleDateString('en-GB') : 'Immediate Counter'}
                 </div>
               </div>
 
               {/* Document Date */}
-              <div className="flex items-center justify-between sm:justify-start">
-                <label className="w-28 text-slate-500 font-medium shrink-0">Document Date</label>
+              <div className="flex items-center justify-between sm:justify-start gap-2">
+                <label className="sm:w-28 text-slate-500 font-medium shrink-0">Document Date</label>
                 <div className="font-mono font-semibold text-slate-700 dark:text-slate-300">
                   {new Date(selectedOrder.createdAt).toLocaleDateString('en-GB')}
                 </div>
@@ -1704,7 +1704,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
               key={tab.id}
               type="button"
               onClick={() => setActiveStudioTab(tab.id)}
-              className={`px-4 py-2.5 text-xs font-bold transition-all cursor-pointer rounded-t-xl -mb-[1px] flex items-center gap-1.5 whitespace-nowrap ${
+              className={`px-2.5 sm:px-3 lg:px-4 py-2 lg:py-2.5 text-[11px] lg:text-xs font-bold transition-all cursor-pointer rounded-t-xl -mb-[1px] flex items-center gap-1.5 whitespace-nowrap ${
                 activeStudioTab === tab.id
                   ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 border-t-2 border-x border-t-indigo-600 border-x-slate-200 dark:border-x-slate-800 shadow-xs'
                   : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
@@ -1726,16 +1726,16 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
 
         {/* ── TAB 1: CONTENTS (Line Items Table with Batches & Feasibility - FULL DISPLAY) ── */}
         {activeStudioTab === 'contents' && (
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xs space-y-3 p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xs space-y-3 p-3 sm:p-4">
             
             {/* Grid Sub-Controls */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 pb-2 border-b border-slate-100 dark:border-slate-800 text-xs">
-              <div className="flex items-center gap-4">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-4">
                 <div className="flex items-center gap-1.5">
                   <span className="text-slate-500 font-bold">Item/Service Type:</span>
                   <span className="font-bold text-slate-800 dark:text-white bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">Item</span>
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 flex-wrap">
                   <span className="text-slate-500 font-bold">Summary Type:</span>
                   <div className="inline-flex bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg">
                     <button
@@ -1813,8 +1813,130 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
               </div>
             )}
 
-            {/* Line Items Table */}
-            <div className="w-full text-xs">
+            {/* Mobile & Tablet Line Items Cards (< lg) */}
+            <div className="lg:hidden space-y-2.5 text-xs">
+              {itemsList.map((item, idx) => {
+                const qty = Number(item.quantity) || 0;
+                const rate = Number(item.unitPrice) || 0;
+                const discPct = Number(item.discountPercent || (item.discount ? (item.discount / rate) * 100 : 0));
+                const discAmt = (rate * (discPct / 100)) * qty;
+                const lineTotal = Math.max(0, (rate * qty) - discAmt);
+                const gstRateVal = Number(item.gstRate || 5);
+                const taxCode = isInterState 
+                  ? (gstRateVal === 18 ? 'IGST18 (18%)' : (gstRateVal === 12 ? 'IGST12 (12%)' : (gstRateVal === 28 ? 'IGST28 (28%)' : 'IGST5 (5%)')))
+                  : (gstRateVal === 18 ? 'SCG18 (18%)' : (gstRateVal === 12 ? 'SCG12 (12%)' : (gstRateVal === 28 ? 'SCG28 (28%)' : 'SCG5 (5%)')));
+
+                const isRM = Boolean(item.rawMaterialId || item.itemType === 'RAW_MATERIAL' || item.rawMaterial);
+                const itemCode = isRM 
+                  ? (item.rawMaterial?.code || (item.productCode && item.productCode !== 'ITEM' ? item.productCode : null) || 'RM')
+                  : (item.product?.code || item.product?.systemCode || (item.productCode && item.productCode !== 'ITEM' ? item.productCode : null) || `BFD10${idx + 1}`);
+                const itemName = item.productName || (isRM ? item.rawMaterial?.name : item.product?.name) || 'Item';
+                const itemCat = isRM 
+                  ? (item.rawMaterial?.category?.name || item.rawMaterial?.category || (item.isPackingCharge ? 'Packing Items' : 'Raw Material'))
+                  : (item.product?.category?.name || 'Ice Cream');
+                const itemSubcat = isRM 
+                  ? (item.rawMaterial?.subcategory?.name || (item.isPackingCharge ? 'Packaging' : '-'))
+                  : (item.product?.subcategory?.name || 'Standard');
+                const itemUom = item.uomName || (isRM ? (item.rawMaterial?.unitId || 'kg') : (item.product?.unit?.name || 'pcs'));
+                const costAuditItem = batchCostAudit?.items?.find(ci => 
+                  (ci.orderItemId && ci.orderItemId === item.id) ||
+                  (ci.productId && ci.productId === (item.productId || item.product?.id))
+                );
+
+                return (
+                  <div key={item.id || idx} className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-mono font-bold text-slate-400">#{idx + 1}</span>
+                          <span className={`font-mono font-bold ${isRM ? "text-blue-600 dark:text-blue-400" : "text-amber-600 dark:text-amber-400"}`}>
+                            {itemCode}
+                          </span>
+                          {isRM && (
+                            <span className="text-[9.5px] px-1.5 py-0.2 rounded font-bold bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300">
+                              RM
+                            </span>
+                          )}
+                          {item.isPackingCharge && (
+                            <span className="text-[9.5px] px-1.5 py-0.2 rounded font-bold bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
+                              📦 Packing
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                          <span className="font-bold text-slate-900 dark:text-white break-words">{itemName}</span>
+                          {!isRM && (
+                            <button
+                              type="button"
+                              onClick={() => setPriceHistoryModalProduct({ id: item.productId || item.product?.id, name: itemName, code: itemCode })}
+                              className="text-slate-400 hover:text-emerald-600 transition-colors cursor-pointer"
+                              title="View Product Price History & BOM Cost Analysis"
+                            >
+                              <TrendingUp className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                        <div className="text-[10px] text-slate-500 mt-0.5 flex flex-wrap gap-x-2">
+                          <span>{itemCat} • {itemSubcat}</span>
+                          {item.hsnCode && <span className="font-mono">HSN: {item.hsnCode}</span>}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="font-mono font-black text-emerald-600 dark:text-emerald-400 text-sm">
+                          ₹{lineTotal.toFixed(2)}
+                        </div>
+                        <span className="inline-block mt-0.5 px-1.5 py-0.2 rounded bg-slate-200/70 dark:bg-slate-800 font-mono font-bold text-[10px] text-slate-600 dark:text-slate-400">
+                          {taxCode}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-800 text-[11px]">
+                      <div>
+                        <span className="text-[10px] text-slate-400 block">Qty / UOM</span>
+                        <span className="font-mono font-black text-slate-900 dark:text-white">{qty} {itemUom}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-slate-400 block">Rate</span>
+                        <span className="font-mono text-slate-700 dark:text-slate-300">₹{rate.toFixed(2)}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-slate-400 block">Disc %</span>
+                        <span className="font-mono text-slate-500">{discPct > 0 ? `${discPct.toFixed(0)}%` : '0%'}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-200/70 dark:border-slate-800 text-[10px]">
+                      <div>
+                        {item.batchNo ? (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-bold font-mono bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                            Batch: {item.batchNo}{item.expiryDate ? ` • Exp: ${new Date(item.expiryDate).toLocaleDateString('en-GB')}` : ''}
+                          </span>
+                        ) : isNeedPlanning ? (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+                            Scheduled for Production
+                          </span>
+                        ) : (
+                          <span className="text-emerald-600 font-bold">✓ Direct Warehouse Stock</span>
+                        )}
+                      </div>
+                      <div className="font-mono">
+                        {costAuditItem && costAuditItem.hasCostData ? (
+                          <span className="font-bold text-slate-700 dark:text-slate-300">
+                            Cost: ₹{Number(costAuditItem.totalCost || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ({Number(costAuditItem.marginPercent || 0)}%)
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">Standard BOM</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Line Items Table (Desktop View) */}
+            <div className="hidden lg:block w-full text-xs">
               <table className="w-full text-left table-auto">
                 <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 uppercase font-bold text-[10px] tracking-wider border-b border-slate-200 dark:border-slate-800">
                   <tr>
@@ -1983,11 +2105,11 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
 
         {/* ── TAB: BATCH PROCUREMENT COST & GROSS MARGIN AUDIT ── */}
         {activeStudioTab === 'batch-cost' && (
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xs space-y-4 p-5">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xs space-y-4 p-3.5 sm:p-5">
             {/* Header banner */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
+              <div className="flex items-start sm:items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
                   <TrendingUp className="w-5 h-5" />
                 </div>
                 <div>
@@ -2021,7 +2143,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Billed Revenue</span>
-                <div className="text-xl font-black text-slate-900 dark:text-white mt-1 font-mono">
+                <div className="text-lg sm:text-xl font-black text-slate-900 dark:text-white mt-1 font-mono break-all">
                   ₹{Number(batchCostAudit?.summary?.totalRevenue || selectedOrder.grandTotal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </div>
                 <span className="text-[10px] text-slate-500 mt-0.5 block">{itemsList.length} Order line items</span>
@@ -2029,7 +2151,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
 
               <div className="p-3.5 rounded-xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">Batch Procurement Cost (PO)</span>
-                <div className="text-xl font-black text-amber-800 dark:text-amber-300 mt-1 font-mono">
+                <div className="text-lg sm:text-xl font-black text-amber-800 dark:text-amber-300 mt-1 font-mono break-all">
                   ₹{Number(batchCostAudit?.summary?.totalLandedCost || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </div>
                 <span className="text-[10px] text-amber-600 dark:text-amber-500 mt-0.5 block">Allocated batches & PO rates</span>
@@ -2037,7 +2159,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
 
               <div className="p-3.5 rounded-xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/50">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Realized Gross Profit</span>
-                <div className="text-xl font-black text-emerald-800 dark:text-emerald-300 mt-1 font-mono">
+                <div className="text-lg sm:text-xl font-black text-emerald-800 dark:text-emerald-300 mt-1 font-mono break-all">
                   ₹{Number(batchCostAudit?.summary?.grossProfit || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </div>
                 <span className="text-[10px] text-emerald-600 dark:text-emerald-500 mt-0.5 block">Revenue - Landed PO Batch Cost</span>
@@ -2045,15 +2167,91 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
 
               <div className="p-3.5 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200 dark:border-indigo-900/50">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-400">Overall Gross Margin %</span>
-                <div className="text-xl font-black text-indigo-800 dark:text-indigo-300 mt-1 font-mono">
+                <div className="text-lg sm:text-xl font-black text-indigo-800 dark:text-indigo-300 mt-1 font-mono">
                   {batchCostAudit?.summary?.overallMarginPercent !== undefined ? `${batchCostAudit.summary.overallMarginPercent}%` : '—'}
                 </div>
                 <span className="text-[10px] text-indigo-600 dark:text-indigo-500 mt-0.5 block">Target margin &ge; 25%</span>
               </div>
             </div>
 
-            {/* Detailed Table */}
-            <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            {/* Mobile & Tablet Batch Cost Cards (< lg) */}
+            <div className="lg:hidden space-y-2.5 text-xs">
+              {(batchCostAudit?.items || []).map((auditItem, aIdx) => {
+                const mPct = Number(auditItem.marginPercent || 0);
+                const batches = auditItem.allocatedBatches || [];
+                return (
+                  <div key={auditItem.orderItemId || aIdx} className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/50 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="font-bold text-slate-900 dark:text-white break-words">
+                          #{aIdx + 1} {auditItem.productName}
+                        </div>
+                        <span className="font-mono text-[10px] text-indigo-600 dark:text-indigo-400">{auditItem.productCode}</span>
+                      </div>
+                      <span className={`px-2 py-0.5 rounded-full font-black text-[10px] shrink-0 ${
+                        mPct >= 30 ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' :
+                        mPct >= 15 ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' :
+                        'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                      }`}>
+                        {mPct}% Margin
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-800 text-[11px]">
+                      <div>
+                        <span className="text-[10px] text-slate-400 block">Sold Qty / Rate</span>
+                        <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{auditItem.quantity} × ₹{Number(auditItem.sellingRate || 0).toFixed(2)}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-slate-400 block">Line Revenue</span>
+                        <span className="font-mono font-bold text-slate-900 dark:text-white">₹{Number(auditItem.lineRevenue || 0).toFixed(2)}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-slate-400 block">Landed Cost (Unit: ₹{Number(auditItem.unitCost || 0).toFixed(2)})</span>
+                        <span className="font-mono font-bold text-amber-700 dark:text-amber-400">₹{Number(auditItem.totalCost || 0).toFixed(2)}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-800">
+                      <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                        Gross Profit: ₹{Number(auditItem.grossProfit || 0).toFixed(2)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPriceHistoryModalProduct({ id: auditItem.productId, name: auditItem.productName, code: auditItem.productCode })}
+                        className="px-2 py-1 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 rounded-lg text-[10px] font-bold transition flex items-center gap-1 cursor-pointer"
+                      >
+                        <TrendingUp className="w-3 h-3" />
+                        <span>Price History</span>
+                      </button>
+                    </div>
+
+                    {batches.length > 0 ? (
+                      <div className="space-y-1 pt-1">
+                        {batches.map((b, bIdx) => (
+                          <div key={bIdx} className="text-[10px] bg-white dark:bg-slate-900 p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-1 font-mono">
+                            <span className="font-bold text-amber-700 dark:text-amber-400">Batch: {b.batchNo} (Qty: {b.quantity})</span>
+                            <span className="text-slate-500">PO: <strong className="text-slate-700 dark:text-slate-300">{b.poNo || 'Direct Stock'}</strong> • {b.supplierName || 'Primary Supplier'}</span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="text-[10px] text-amber-600 bg-amber-50 dark:bg-amber-950/40 px-2 py-1 rounded font-medium inline-block">
+                        BOM Standard Avg (Pending Allocation)
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+              {(!batchCostAudit?.items || batchCostAudit.items.length === 0) && (
+                <div className="py-8 text-center text-slate-400 border border-slate-200 dark:border-slate-800 rounded-xl">
+                  No batch cost items available for this order.
+                </div>
+              )}
+            </div>
+
+            {/* Detailed Table (Desktop View) */}
+            <div className="hidden lg:block border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 uppercase font-bold text-[10px] tracking-wider border-b border-slate-200 dark:border-slate-800">
                   <tr>
@@ -2169,8 +2367,8 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
 
         {/* ── TAB 2: LOGISTICS (Destination, Addresses & Transport) ── */}
         {activeStudioTab === 'logistics' && (
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs text-xs space-y-5">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5 shadow-xs text-xs space-y-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6">
               
               {/* Destination & Delivery Addresses */}
               <div className="space-y-3">
@@ -2209,13 +2407,13 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                   <span>Transport & Dispatch Logistics</span>
                 </div>
                 
-                <div className="flex items-center">
-                  <label className="w-36 text-slate-500 font-bold">Shipping Method</label>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0">
+                  <label className="sm:w-36 text-slate-500 font-bold shrink-0">Shipping Method</label>
                   <select
                     disabled={!isEditing}
                     value={editForm.shippingMethod}
                     onChange={(e) => setEditForm(prev => ({ ...prev, shippingMethod: e.target.value }))}
-                    className="flex-1 h-9 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white outline-none font-semibold disabled:bg-slate-50 dark:disabled:bg-slate-950/60 disabled:text-slate-600 dark:disabled:text-slate-400"
+                    className="w-full sm:flex-1 min-w-0 h-9 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white outline-none font-semibold disabled:bg-slate-50 dark:disabled:bg-slate-950/60 disabled:text-slate-600 dark:disabled:text-slate-400"
                   >
                     <option value="Road Transport">Road Transport</option>
                     <option value="Rail Cargo">Rail Cargo</option>
@@ -2225,62 +2423,62 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                   </select>
                 </div>
 
-                <div className="flex items-center">
-                  <label className="w-36 text-slate-500 font-bold">Transporter Name</label>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0">
+                  <label className="sm:w-36 text-slate-500 font-bold shrink-0">Transporter Name</label>
                   <input
                     type="text"
                     disabled={!isEditing}
                     value={editForm.transporterName}
                     onChange={(e) => setEditForm(prev => ({ ...prev, transporterName: e.target.value }))}
                     placeholder="Carrier or Agency name..."
-                    className="flex-1 h-9 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white outline-none disabled:bg-slate-50 dark:disabled:bg-slate-950/60 disabled:text-slate-600 dark:disabled:text-slate-400"
+                    className="w-full sm:flex-1 min-w-0 h-9 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white outline-none disabled:bg-slate-50 dark:disabled:bg-slate-950/60 disabled:text-slate-600 dark:disabled:text-slate-400"
                   />
                 </div>
 
-                <div className="flex items-center">
-                  <label className="w-36 text-slate-500 font-bold">Vehicle No</label>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0">
+                  <label className="sm:w-36 text-slate-500 font-bold shrink-0">Vehicle No</label>
                   <input
                     type="text"
                     disabled={!isEditing}
                     value={editForm.vehicleNo}
                     onChange={(e) => setEditForm(prev => ({ ...prev, vehicleNo: e.target.value }))}
                     placeholder="e.g. TN-01-AB-1234"
-                    className="flex-1 h-9 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono uppercase outline-none disabled:bg-slate-50 dark:disabled:bg-slate-950/60 disabled:text-slate-600 dark:disabled:text-slate-400"
+                    className="w-full sm:flex-1 min-w-0 h-9 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono uppercase outline-none disabled:bg-slate-50 dark:disabled:bg-slate-950/60 disabled:text-slate-600 dark:disabled:text-slate-400"
                   />
                 </div>
 
-                <div className="flex items-center">
-                  <label className="w-36 text-slate-500 font-bold">Docket / LR Number</label>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0">
+                  <label className="sm:w-36 text-slate-500 font-bold shrink-0">Docket / LR Number</label>
                   <input
                     type="text"
                     disabled={!isEditing}
                     value={editForm.lrNo}
                     onChange={(e) => setEditForm(prev => ({ ...prev, lrNo: e.target.value }))}
                     placeholder="LR-000000"
-                    className="flex-1 h-9 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono outline-none disabled:bg-slate-50 dark:disabled:bg-slate-950/60 disabled:text-slate-600 dark:disabled:text-slate-400"
+                    className="w-full sm:flex-1 min-w-0 h-9 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono outline-none disabled:bg-slate-50 dark:disabled:bg-slate-950/60 disabled:text-slate-600 dark:disabled:text-slate-400"
                   />
                 </div>
 
-                <div className="flex items-center">
-                  <label className="w-36 text-slate-500 font-bold">e-Way Bill No.</label>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0">
+                  <label className="sm:w-36 text-slate-500 font-bold shrink-0">e-Way Bill No.</label>
                   <input
                     type="text"
                     disabled={!isEditing}
                     value={editForm.ewayBillNo}
                     onChange={(e) => setEditForm(prev => ({ ...prev, ewayBillNo: e.target.value }))}
                     placeholder="12-digit e-way bill number"
-                    className="flex-1 h-9 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono outline-none disabled:bg-slate-50 dark:disabled:bg-slate-950/60 disabled:text-slate-600 dark:disabled:text-slate-400"
+                    className="w-full sm:flex-1 min-w-0 h-9 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono outline-none disabled:bg-slate-50 dark:disabled:bg-slate-950/60 disabled:text-slate-600 dark:disabled:text-slate-400"
                   />
                 </div>
 
-                <div className="flex items-center">
-                  <label className="w-36 text-slate-500 font-bold">e-Way Bill Date</label>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0">
+                  <label className="sm:w-36 text-slate-500 font-bold shrink-0">e-Way Bill Date</label>
                   <input
                     type="date"
                     disabled={!isEditing}
                     value={editForm.ewayBillDate}
                     onChange={(e) => setEditForm(prev => ({ ...prev, ewayBillDate: e.target.value }))}
-                    className="flex-1 h-9 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono outline-none disabled:bg-slate-50 dark:disabled:bg-slate-950/60 disabled:text-slate-600 dark:disabled:text-slate-400"
+                    className="w-full sm:flex-1 min-w-0 h-9 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono outline-none disabled:bg-slate-50 dark:disabled:bg-slate-950/60 disabled:text-slate-600 dark:disabled:text-slate-400"
                   />
                 </div>
               </div>
@@ -2315,8 +2513,8 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
 
         {/* ── TAB 3: ACCOUNTING & BP FINANCIALS ── */}
         {activeStudioTab === 'accounting' && (
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs text-xs space-y-5">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5 shadow-xs text-xs space-y-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6">
               
               {/* Payment Terms & Settlement */}
               <div className="space-y-3">
@@ -2325,13 +2523,13 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                   <span>Payment Terms & Settlement</span>
                 </div>
 
-                <div className="flex items-center">
-                  <label className="w-36 text-slate-500 font-bold">Payment Terms</label>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0">
+                  <label className="sm:w-36 text-slate-500 font-bold shrink-0">Payment Terms</label>
                   <select
                     disabled={!isEditing}
                     value={editForm.paymentTerms}
                     onChange={(e) => setEditForm(prev => ({ ...prev, paymentTerms: e.target.value }))}
-                    className="flex-1 h-9 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white outline-none font-semibold disabled:bg-slate-50 dark:disabled:bg-slate-950/60 disabled:text-slate-600 dark:disabled:text-slate-400"
+                    className="w-full sm:flex-1 min-w-0 h-9 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white outline-none font-semibold disabled:bg-slate-50 dark:disabled:bg-slate-950/60 disabled:text-slate-600 dark:disabled:text-slate-400"
                   >
                     <option value="Not Paid">Not Paid</option>
                     <option value="Immediate Cash">Immediate Cash</option>
@@ -2341,13 +2539,13 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                   </select>
                 </div>
 
-                <div className="flex items-center">
-                  <label className="w-36 text-slate-500 font-bold">Payment Mode</label>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0">
+                  <label className="sm:w-36 text-slate-500 font-bold shrink-0">Payment Mode</label>
                   <select
                     disabled={!isEditing}
                     value={editForm.paymentMethod}
                     onChange={(e) => setEditForm(prev => ({ ...prev, paymentMethod: e.target.value }))}
-                    className="flex-1 h-9 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white outline-none font-semibold disabled:bg-slate-50 dark:disabled:bg-slate-950/60 disabled:text-slate-600 dark:disabled:text-slate-400"
+                    className="w-full sm:flex-1 min-w-0 h-9 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white outline-none font-semibold disabled:bg-slate-50 dark:disabled:bg-slate-950/60 disabled:text-slate-600 dark:disabled:text-slate-400"
                   >
                     <option value="Bank Transfer / NEFT">Bank Transfer / NEFT</option>
                     <option value="Cash">Cash</option>
@@ -2360,14 +2558,14 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                 {/* Dynamic Bank Account Details */}
                 {editForm.paymentMethod.includes('Bank') && (
                   <div className="p-3 bg-indigo-50/60 dark:bg-indigo-950/20 border border-indigo-200 dark:border-indigo-900 rounded-xl space-y-2 mt-2">
-                    <div className="text-xs font-bold text-indigo-900 dark:text-indigo-300 flex items-center justify-between">
+                    <div className="text-xs font-bold text-indigo-900 dark:text-indigo-300 flex flex-wrap items-center justify-between gap-1">
                       <span className="flex items-center gap-1.5">
                         <Building2 className="w-3.5 h-3.5" />
                         <span>Bank Account Details</span>
                       </span>
                       <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-normal">Editable & Saved in Database</span>
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div>
                         <label className="block text-[10.5px] text-slate-500 font-medium mb-0.5">Bank Name</label>
                         <input
@@ -2430,14 +2628,14 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                 {/* Dynamic UPI / QR Details */}
                 {editForm.paymentMethod.includes('UPI') && (
                   <div className="p-3 bg-purple-50/60 dark:bg-purple-950/20 border border-purple-200 dark:border-purple-900 rounded-xl space-y-2 mt-2">
-                    <div className="text-xs font-bold text-purple-900 dark:text-purple-300 flex items-center justify-between">
+                    <div className="text-xs font-bold text-purple-900 dark:text-purple-300 flex flex-wrap items-center justify-between gap-1">
                       <span className="flex items-center gap-1.5">
                         <CreditCard className="w-3.5 h-3.5" />
                         <span>UPI / QR Details</span>
                       </span>
                       <span className="text-[10px] text-purple-600 dark:text-purple-400 font-normal">Editable & Saved in Database</span>
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div>
                         <label className="block text-[10.5px] text-slate-500 font-medium mb-0.5">UPI ID (VPA)</label>
                         <input
@@ -2478,14 +2676,14 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                 {/* Dynamic Cash Details */}
                 {editForm.paymentMethod === 'Cash' && (
                   <div className="p-3 bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900 rounded-xl space-y-2 mt-2">
-                    <div className="text-xs font-bold text-emerald-900 dark:text-emerald-300 flex items-center justify-between">
+                    <div className="text-xs font-bold text-emerald-900 dark:text-emerald-300 flex flex-wrap items-center justify-between gap-1">
                       <span className="flex items-center gap-1.5">
                         <Banknote className="w-3.5 h-3.5" />
                         <span>Cash Counter Settlement</span>
                       </span>
                       <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-normal">Editable & Saved in Database</span>
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div>
                         <label className="block text-[10.5px] text-slate-500 font-medium mb-0.5">Cash Received (₹)</label>
                         <input
@@ -2520,14 +2718,14 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                 {/* Dynamic Card Details */}
                 {editForm.paymentMethod.includes('Card') && (
                   <div className="p-3 bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900 rounded-xl space-y-2 mt-2">
-                    <div className="text-xs font-bold text-amber-900 dark:text-amber-300 flex items-center justify-between">
+                    <div className="text-xs font-bold text-amber-900 dark:text-amber-300 flex flex-wrap items-center justify-between gap-1">
                       <span className="flex items-center gap-1.5">
                         <CreditCard className="w-3.5 h-3.5" />
                         <span>Card Account & Terminal Details</span>
                       </span>
                       <span className="text-[10px] text-amber-600 dark:text-amber-400 font-normal">Editable & Saved in Database</span>
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div>
                         <label className="block text-[10.5px] text-slate-500 font-medium mb-0.5">Card Account / Last 4 Digits</label>
                         <input
@@ -2570,13 +2768,13 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                   </div>
                 )}
 
-                <div className="flex items-center">
-                  <label className="w-36 text-slate-500 font-bold">Payment Status</label>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0">
+                  <label className="sm:w-36 text-slate-500 font-bold shrink-0">Payment Status</label>
                   <select
                     disabled={!isEditing}
                     value={editForm.paymentStatus}
                     onChange={(e) => setEditForm(prev => ({ ...prev, paymentStatus: e.target.value }))}
-                    className="flex-1 h-9 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white outline-none font-bold text-emerald-600 disabled:bg-slate-50 dark:disabled:bg-slate-950/60 disabled:text-slate-600 dark:disabled:text-slate-400"
+                    className="w-full sm:flex-1 min-w-0 h-9 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white outline-none font-bold text-emerald-600 disabled:bg-slate-50 dark:disabled:bg-slate-950/60 disabled:text-slate-600 dark:disabled:text-slate-400"
                   >
                     <option value="PAID">PAID</option>
                     <option value="PARTIAL">PARTIAL</option>
@@ -2584,8 +2782,8 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                   </select>
                 </div>
 
-                <div className="flex items-center">
-                  <label className="w-36 text-slate-500 font-bold">Advance Received (₹)</label>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0">
+                  <label className="sm:w-36 text-slate-500 font-bold shrink-0">Advance Received (₹)</label>
                   <input
                     type="number"
                     step="0.01"
@@ -2593,12 +2791,12 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                     disabled={!isEditing}
                     value={editForm.amountPaid}
                     onChange={(e) => setEditForm(prev => ({ ...prev, amountPaid: parseFloat(e.target.value) || 0 }))}
-                    className="w-48 h-9 px-3 font-mono font-bold text-right rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white outline-none disabled:bg-slate-50 dark:disabled:bg-slate-950/60 disabled:text-slate-600 dark:disabled:text-slate-400"
+                    className="w-full sm:w-48 h-9 px-3 font-mono font-bold text-right rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white outline-none disabled:bg-slate-50 dark:disabled:bg-slate-950/60 disabled:text-slate-600 dark:disabled:text-slate-400"
                   />
                 </div>
 
-                <div className="flex items-center pt-1 border-t border-slate-100 dark:border-slate-800">
-                  <label className="w-36 text-slate-700 dark:text-slate-300 font-black">Balance Due</label>
+                <div className="flex items-center justify-between sm:justify-start pt-1 border-t border-slate-100 dark:border-slate-800 gap-2">
+                  <label className="sm:w-36 text-slate-700 dark:text-slate-300 font-black shrink-0">Balance Due</label>
                   <div className="font-mono font-black text-emerald-600 text-base">
                     ₹{balanceDueVal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </div>
@@ -2612,18 +2810,18 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                   <span>Financial Records</span>
                 </div>
 
-                <div className="flex items-center">
-                  <label className="w-36 text-slate-500 font-bold">Journal Remark</label>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0">
+                  <label className="sm:w-36 text-slate-500 font-bold shrink-0">Journal Remark</label>
                   <input
                     type="text"
                     readOnly
                     value={`Sales Order - ${clientCustName}`}
-                    className="flex-1 h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 font-medium outline-none"
+                    className="w-full sm:flex-1 min-w-0 h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 font-medium outline-none"
                   />
                 </div>
 
-                <div className="flex items-center">
-                  <label className="w-36 text-slate-500 font-bold">Document Total</label>
+                <div className="flex items-center justify-between sm:justify-start gap-2">
+                  <label className="sm:w-36 text-slate-500 font-bold shrink-0">Document Total</label>
                   <div className="font-mono font-black text-slate-900 dark:text-white text-sm">
                     ₹{grandTotalVal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </div>
@@ -2631,7 +2829,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
 
                 {/* Editable Terms & Conditions */}
                 <div className="space-y-1.5 pt-3 border-t border-slate-200 dark:border-slate-800">
-                  <div className="font-extrabold text-slate-800 dark:text-slate-200 text-xs flex items-center justify-between">
+                  <div className="font-extrabold text-slate-800 dark:text-slate-200 text-xs flex flex-wrap items-center justify-between gap-1">
                     <span className="flex items-center gap-1.5">
                       <FileText className="w-3.5 h-3.5 text-indigo-500" />
                       <span>Terms & Conditions</span>
@@ -2684,37 +2882,37 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
 
         {/* ── TAB 4: TAX & GST LEDGER ── */}
         {activeStudioTab === 'tax' && (
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs text-xs space-y-5">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5 shadow-xs text-xs space-y-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
               
               {/* GST Intelligence */}
-              <div className="space-y-3 p-4 border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50/50 dark:bg-slate-950/30">
-                <div className="font-extrabold text-slate-800 dark:text-slate-200 border-b border-slate-200 dark:border-slate-800 pb-1.5 flex items-center justify-between">
+              <div className="space-y-3 p-3 sm:p-4 border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50/50 dark:bg-slate-950/30">
+                <div className="font-extrabold text-slate-800 dark:text-slate-200 border-b border-slate-200 dark:border-slate-800 pb-1.5 flex flex-wrap items-center justify-between gap-1.5">
                   <span>GST Treatment & Supply State</span>
                   <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-300 font-black">
                     Intelligent Detection
                   </span>
                 </div>
 
-                <div className="flex items-center">
-                  <label className="w-36 text-slate-500 font-bold">Customer GSTIN</label>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0">
+                  <label className="sm:w-36 text-slate-500 font-bold shrink-0">Customer GSTIN</label>
                   <input
                     type="text"
                     disabled={!isEditing}
                     value={editForm.taxRegNo}
                     onChange={(e) => setEditForm(prev => ({ ...prev, taxRegNo: e.target.value.toUpperCase() }))}
                     placeholder="33AAAAA0000A1Z5"
-                    className="flex-1 h-9 px-3 font-mono font-bold uppercase rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white outline-none disabled:bg-slate-50 dark:disabled:bg-slate-950/60 disabled:text-slate-600 dark:disabled:text-slate-400"
+                    className="w-full sm:flex-1 min-w-0 h-9 px-3 font-mono font-bold uppercase rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white outline-none disabled:bg-slate-50 dark:disabled:bg-slate-950/60 disabled:text-slate-600 dark:disabled:text-slate-400"
                   />
                 </div>
 
-                <div className="flex items-center">
-                  <label className="w-36 text-slate-500 font-bold">Place of Supply</label>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0">
+                  <label className="sm:w-36 text-slate-500 font-bold shrink-0">Place of Supply</label>
                   <select
                     disabled={!isEditing}
                     value={editForm.placeOfSupply}
                     onChange={(e) => setEditForm(prev => ({ ...prev, placeOfSupply: e.target.value }))}
-                    className="flex-1 h-9 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white outline-none font-semibold disabled:bg-slate-50 dark:disabled:bg-slate-950/60 disabled:text-slate-600 dark:disabled:text-slate-400"
+                    className="w-full sm:flex-1 min-w-0 h-9 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white outline-none font-semibold disabled:bg-slate-50 dark:disabled:bg-slate-950/60 disabled:text-slate-600 dark:disabled:text-slate-400"
                   >
                     {getIndianStates().map(st => (
                       <option key={st.code} value={st.code}>
@@ -2735,12 +2933,12 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
               </div>
 
               {/* Charges & Tax Ledger */}
-              <div className="space-y-3 p-4 border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50/50 dark:bg-slate-950/30">
+              <div className="space-y-3 p-3 sm:p-4 border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50/50 dark:bg-slate-950/30">
                 <div className="font-extrabold text-slate-800 dark:text-slate-200 border-b border-slate-200 dark:border-slate-800 pb-1.5">
                   Charges & Tax Ledger
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-slate-500 font-bold mb-1 truncate" title={freightRateLabel}>{freightRateLabel} (₹)</label>
                     <input
@@ -2783,8 +2981,8 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
 
             {/* Elaborated GST Taxes & Ledger Breakdown */}
             <div className="space-y-4">
-              <div className="p-4 bg-slate-900 border border-slate-800 rounded-xl text-white">
-                <div className="flex items-center justify-between border-b border-slate-800 pb-2 mb-3">
+              <div className="p-3 sm:p-4 bg-slate-900 border border-slate-800 rounded-xl text-white">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2 mb-3">
                   <div className="text-xs font-black uppercase tracking-wider text-slate-300 flex items-center gap-2">
                     <span>🏛️ Comprehensive GST Tax Ledger & Rate Slabs</span>
                   </div>
@@ -2797,7 +2995,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 text-center">
                   <div>
                     <div className="text-[10px] uppercase font-bold text-slate-400">Taxable Goods Value</div>
                     <div className="font-mono font-black text-sm text-white">₹{taxableSubtotal.toFixed(2)}</div>
@@ -2828,7 +3026,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
 
               {/* Rate-wise Elaborate GST Slabs Breakdown Table */}
               <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden bg-white dark:bg-slate-900">
-                <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                <div className="px-3 sm:px-4 py-2.5 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-1.5">
                   <span className="font-black text-xs text-slate-800 dark:text-slate-200 uppercase tracking-tight">
                     Elaborated Tax Breakdown by GST Rate Slab
                   </span>
@@ -2837,7 +3035,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                   </span>
                 </div>
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
+                  <table className="w-full min-w-[540px] lg:min-w-0 text-left text-xs">
                     <thead className="bg-slate-100/70 dark:bg-slate-950 text-slate-600 dark:text-slate-400 uppercase font-bold text-[10px] tracking-wider border-b border-slate-200 dark:border-slate-800">
                       <tr>
                         <th className="px-3.5 py-2.5">GST Rate Slab</th>
@@ -2946,21 +3144,21 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
 
         {/* ── TAB 5: ATTACHMENTS & PROOF PHOTOS ── */}
         {activeStudioTab === 'attachments' && (
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs text-xs space-y-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5 shadow-xs text-xs space-y-4">
             
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
-              <div>
+              <div className="min-w-0">
                 <div className="font-extrabold text-sm text-slate-800 dark:text-slate-200 flex items-center gap-2">
-                  <Paperclip className="w-4 h-4 text-amber-500" />
+                  <Paperclip className="w-4 h-4 text-amber-500 shrink-0" />
                   <span>Order Document Attachments & Proof Photos</span>
                 </div>
-                <p className="text-[11px] text-slate-500 mt-0.5">
+                <p className="text-[11px] text-slate-500 mt-0.5 break-words">
                   Images are saved directly to server directory <span className="font-mono font-bold text-slate-700 dark:text-slate-300">@[UPLOADS_DIR]</span> prefixed with Order ID (<span className="font-mono font-bold text-amber-600">{selectedOrder.docNo || selectedOrder.referenceNo}</span>).
                 </p>
               </div>
 
               {/* Upload Triggers */}
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                 <input
                   type="file"
                   ref={cameraInputRef}
@@ -2973,9 +3171,9 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                   type="button"
                   disabled={isUploadingAttachment}
                   onClick={() => cameraInputRef.current?.click()}
-                  className="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50"
+                  className="flex-1 sm:flex-none justify-center px-3.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50"
                 >
-                  <Camera className="w-4 h-4" />
+                  <Camera className="w-4 h-4 shrink-0" />
                   <span>{isUploadingAttachment ? 'Uploading...' : 'Take Camera Photo'}</span>
                 </button>
 
@@ -2990,9 +3188,9 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                   type="button"
                   disabled={isUploadingAttachment}
                   onClick={() => galleryInputRef.current?.click()}
-                  className="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50"
+                  className="flex-1 sm:flex-none justify-center px-3.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50"
                 >
-                  <ImageIcon className="w-4 h-4 text-amber-400" />
+                  <ImageIcon className="w-4 h-4 text-amber-400 shrink-0" />
                   <span>{isUploadingAttachment ? 'Uploading...' : 'Upload from Gallery'}</span>
                 </button>
               </div>
@@ -3095,15 +3293,15 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
         {activeStudioTab === 'pdf' && (
           <div className="space-y-3">
             <div className="flex items-center justify-between bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 flex-wrap gap-3">
-              <div className="flex items-center gap-4 flex-wrap">
+              <div className="flex items-center gap-3 sm:gap-4 flex-wrap w-full lg:w-auto">
                 {/* Format selection */}
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 max-w-full">
                   <span className="text-xs font-bold text-slate-700 dark:text-slate-300">Format:</span>
-                  <div className="inline-flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+                  <div className="inline-flex flex-wrap max-w-full bg-slate-100 dark:bg-slate-800 p-1 rounded-xl gap-0.5">
                     <button
                       type="button"
                       onClick={() => setLayoutMode('A4')}
-                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      className={`px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer ${
                         layoutMode === 'A4'
                           ? 'bg-indigo-600 text-white shadow-xs'
                           : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
@@ -3114,7 +3312,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                     <button
                       type="button"
                       onClick={() => setLayoutMode('POS')}
-                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      className={`px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer ${
                         layoutMode === 'POS'
                           ? 'bg-emerald-600 text-white shadow-xs'
                           : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
@@ -3126,13 +3324,13 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                 </div>
 
                 {/* Pricing Mode: With Rate vs Without Rate */}
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 max-w-full">
                   <span className="text-xs font-bold text-slate-700 dark:text-slate-300">Pricing Mode:</span>
-                  <div className="inline-flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+                  <div className="inline-flex flex-wrap max-w-full bg-slate-100 dark:bg-slate-800 p-1 rounded-xl gap-0.5">
                     <button
                       type="button"
                       onClick={() => setPriceMode('WITH_RATE')}
-                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      className={`px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer ${
                         priceMode === 'WITH_RATE'
                           ? 'bg-indigo-600 text-white shadow-xs'
                           : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
@@ -3143,7 +3341,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                     <button
                       type="button"
                       onClick={() => setPriceMode('WITHOUT_RATE')}
-                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      className={`px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer ${
                         priceMode === 'WITHOUT_RATE'
                           ? 'bg-amber-600 text-white shadow-xs'
                           : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
@@ -3155,13 +3353,13 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                 </div>
 
                 {/* Category Summary: With Category Wise vs Without Category Wise */}
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 max-w-full">
                   <span className="text-xs font-bold text-slate-700 dark:text-slate-300">Category Summary:</span>
-                  <div className="inline-flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+                  <div className="inline-flex flex-wrap max-w-full bg-slate-100 dark:bg-slate-800 p-1 rounded-xl gap-0.5">
                     <button
                       type="button"
                       onClick={() => setCategoryMode('WITH_CATEGORY')}
-                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      className={`px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer ${
                         categoryMode === 'WITH_CATEGORY'
                           ? 'bg-indigo-600 text-white shadow-xs'
                           : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
@@ -3172,7 +3370,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                     <button
                       type="button"
                       onClick={() => setCategoryMode('WITHOUT_CATEGORY')}
-                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      className={`px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer ${
                         categoryMode === 'WITHOUT_CATEGORY'
                           ? 'bg-amber-600 text-white shadow-xs'
                           : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
@@ -3184,7 +3382,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                 <Button 
                   onClick={handlePrintActivePdf} 
                   className="bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer h-8 px-3"
@@ -3200,12 +3398,12 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
               </div>
             </div>
 
-            <div className="w-full min-h-[700px] border border-slate-200 dark:border-slate-800 rounded-3xl overflow-hidden bg-slate-950 shadow-xl relative">
+            <div className="w-full min-h-[420px] sm:min-h-[560px] lg:min-h-[700px] border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl overflow-hidden bg-slate-950 shadow-xl relative">
               {activePdfUrl ? (
                 <iframe
                   id="sales-detail-pdf-frame"
                   src={activePdfUrl}
-                  className="w-full h-[700px] border-none"
+                  className="w-full h-[450px] sm:h-[580px] lg:h-[700px] border-none"
                   title="Invoice Vector PDF Frame"
                 />
               ) : (
@@ -3219,12 +3417,12 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
         )}
 
         {/* ── BOTTOM FINANCIAL TOTALS & REMARKS AUDIT BAR ── */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs text-xs space-y-4">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5 shadow-xs text-xs space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6">
             
             {/* Left Side: Audit & Remarks (Cols 6) */}
             <div className="lg:col-span-6 space-y-3">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-500 font-bold mb-1">Payment Terms</label>
                   <input
@@ -3367,14 +3565,14 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                 </div>
               )}
 
-              <div className="flex justify-between items-center pt-2 text-sm border-t-2 border-slate-200 dark:border-slate-700">
+              <div className="flex flex-wrap justify-between items-center gap-2 pt-2 text-sm border-t-2 border-slate-200 dark:border-slate-700">
                 <span className="font-black text-slate-900 dark:text-white uppercase">Net Grand Total:</span>
-                <span className="font-black text-emerald-600 dark:text-emerald-400 text-lg font-mono">
+                <span className="font-black text-emerald-600 dark:text-emerald-400 text-base sm:text-lg font-mono">
                   ₹{grandTotalVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} INR
                 </span>
               </div>
 
-              <div className="flex justify-between items-center text-xs pt-1 text-slate-600 dark:text-slate-400">
+              <div className="flex flex-wrap justify-between items-center gap-2 text-xs pt-1 text-slate-600 dark:text-slate-400">
                 <span>Advance Paid: <strong className="font-mono text-slate-800 dark:text-white">₹{advancePaidVal.toFixed(2)}</strong></span>
                 <span>Balance Due: <strong className="font-mono text-emerald-600 dark:text-emerald-400 text-sm">₹{balanceDueVal.toFixed(2)}</strong></span>
               </div>
@@ -3430,12 +3628,353 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
   // ─────────────────────────────────────────────────────────────────────────────
   // ── TABLE LIST VIEW: 5 CLEAN CORE COMMERCIAL TABS & DIRECT ROW BADGES ───────
   // ─────────────────────────────────────────────────────────────────────────────
+  const renderMobileOrderCard = (order, showChainBreadcrumbs = true) => {
+    const isPos = order.type === 'POS';
+    const isInvoice = order.type === 'Invoice';
+    const isQuote = order.type === 'Quotation';
+    const isNeedPlanning = order.status === 'Waiting for Production' || order.orderMode === 'NEED_PLANNING';
+    const isSO = order.type === 'Sales Order';
+    const isConvertedQuote = isQuote && (order.status === 'Converted' || order.isConvertedQuote || (order.childOrders && order.childOrders.length > 0));
+    const convertedTarget = order.convertedToOrder || (order.childOrders && order.childOrders[0]) || order.documentChain?.find(d => d.type === 'Sales Order');
+    const isInvoicedOrder = isSO && (
+      order.status === 'Delivered' ||
+      order.isInvoicedOrder ||
+      (order.childOrders && order.childOrders.some(c => c.type === 'Invoice' || c.orderType === 'Invoice'))
+    );
+    const invoicedTarget = order.invoicedToOrder || (order.childOrders && order.childOrders.find(c => c.type === 'Invoice' || c.orderType === 'Invoice')) || order.documentChain?.find(d => d.type === 'Invoice');
+    const isDocLocked = isConvertedQuote || isInvoicedOrder;
+    const grandTotalVal = Number(order.grandTotal || order.totalSubtotal || 0);
+    const displayDocNo = (order.docNo && order.docNo !== 'NaN' && !order.docNo.includes('NaN')) ? order.docNo : (order.referenceNo || 'INV0001262711');
+
+    return (
+      <div key={order.id} className="p-3.5 space-y-2.5 bg-white dark:bg-slate-900">
+        {/* Top Row: Doc No + Commercial Badge + Amount */}
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="font-mono font-bold text-slate-900 dark:text-white text-xs break-all">
+              {displayDocNo}
+            </div>
+            <div className="flex items-center gap-1 flex-wrap">
+              {isPos && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 shadow-xs whitespace-nowrap">
+                  <ShoppingBag className="w-2.5 h-2.5" /> ⚡ Retail POS
+                </span>
+              )}
+              {isNeedPlanning && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800 shadow-xs whitespace-nowrap">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping" /> ⚙️ Need Planning
+                </span>
+              )}
+              {isSO && !isNeedPlanning && (
+                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black border shadow-xs whitespace-nowrap ${
+                  isInvoicedOrder
+                    ? 'bg-blue-100 dark:bg-blue-950/60 text-blue-900 dark:text-blue-300 border-blue-300 dark:border-blue-800'
+                    : 'bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
+                }`}>
+                  {isInvoicedOrder ? <CheckCircle2 className="w-2.5 h-2.5" /> : <Factory className="w-2.5 h-2.5 text-amber-600 animate-pulse" />}
+                  {isInvoicedOrder ? '🛒 Sales Order' : '⚙️ Sales Order (Need Production)'}
+                </span>
+              )}
+              {isQuote && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-purple-100 dark:bg-purple-950/60 text-purple-900 dark:text-purple-300 border border-purple-300 dark:border-purple-800 shadow-xs whitespace-nowrap">
+                  <Sparkles className="w-2.5 h-2.5" /> 📄 Quotation
+                </span>
+              )}
+              {isInvoice && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-100 dark:bg-indigo-950/60 text-indigo-900 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800 shadow-xs whitespace-nowrap">
+                  <FileText className="w-2.5 h-2.5" /> 💼 Tax Invoice
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="text-right shrink-0">
+            <div className="font-black text-slate-900 dark:text-white font-mono text-sm">
+              ₹{grandTotalVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </div>
+            {order.cgst > 0 && (
+              <div className="text-[10px] text-slate-400 font-mono">
+                Tax: ₹{(Number(order.cgst) + Number(order.sgst) + Number(order.igst)).toFixed(2)}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Interactive Connected Document Flow Breadcrumbs */}
+        {showChainBreadcrumbs && order.documentChain && order.documentChain.length > 1 && (
+          <div className="flex items-center gap-1 flex-wrap">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                openDocumentFlowModal(order);
+              }}
+              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-indigo-50 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100 cursor-pointer transition-colors"
+            >
+              <GitFork className="w-2.5 h-2.5 text-indigo-600 dark:text-indigo-400" />
+              <span>Flow ({order.documentChain.length})</span>
+            </button>
+            {order.documentChain.map((chainDoc, cIdx) => (
+              <span key={chainDoc.id} className="flex items-center text-[9px] font-mono">
+                {cIdx > 0 && <span className="text-slate-300 dark:text-slate-600 px-0.5 font-bold">→</span>}
+                <span
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSearchParams({ id: chainDoc.id });
+                  }}
+                  className={`px-1 py-0.2 rounded cursor-pointer transition-colors ${
+                    chainDoc.id === order.id
+                      ? 'font-black bg-indigo-100 dark:bg-indigo-900/60 text-indigo-900 dark:text-indigo-200 underline'
+                      : 'text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400'
+                  }`}
+                >
+                  {chainDoc.docNo || chainDoc.referenceNo}
+                </span>
+              </span>
+            ))}
+          </div>
+        )}
+
+        {/* Party Info */}
+        <div className="pt-1 border-t border-slate-100 dark:border-slate-800/70">
+          <div className="font-bold text-slate-800 dark:text-white flex items-center gap-1.5 flex-wrap">
+            <span className="break-words">
+              {order.customerName || order.customer?.name || (isPos ? 'Walk-in Cash Customer' : 'Unregistered Client')}
+            </span>
+            {(order.customer?.customerType === 'B2B' || order.customer?.customerType === 'DISTRIBUTOR' || order.customer?.customerType === 'WHOLESALE') ? (
+              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9px] font-black bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shrink-0">
+                <Building2 className="w-2.5 h-2.5" /> B2B
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 shrink-0">
+                <User className="w-2.5 h-2.5" /> Retail
+              </span>
+            )}
+          </div>
+          {isPos ? (
+            <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[10px] text-slate-500 font-mono">
+              <span className="bg-slate-100 dark:bg-slate-800 px-1 py-0.2 rounded font-bold">
+                {order.counterId || 'COUNTER-01'}
+              </span>
+              <span>• {order.cashierName || 'Staff'}</span>
+              {order.customerPhone && <span>• {order.customerPhone}</span>}
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[10px] text-slate-500 font-mono">
+              {(order.customer?.gstin || order.taxRegNo) && (
+                <span className="font-bold text-indigo-600 dark:text-indigo-400">
+                  GSTIN: {order.customer?.gstin || order.taxRegNo}
+                </span>
+              )}
+              {order.customer?.phone && <span>Ph: {order.customer.phone}</span>}
+            </div>
+          )}
+        </div>
+
+        {/* Meta Row: Date, Payment & Fulfillment */}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] pt-1">
+          <div className="text-slate-500 font-mono font-semibold">
+            {new Date(order.createdAt).toLocaleDateString('en-GB')} • {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full border ${
+              order.paymentStatus === 'PAID'
+                ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30'
+                : order.paymentStatus === 'PARTIAL'
+                ? 'bg-amber-500/10 text-amber-600 border-amber-500/30'
+                : 'bg-rose-500/10 text-rose-600 border-rose-500/30'
+            }`}>
+              {order.paymentStatus || (isPos ? 'PAID' : 'PENDING')}
+            </span>
+            {isConvertedQuote ? (
+              <button
+                type="button"
+                onClick={() => openDocumentFlowModal(order)}
+                className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-black rounded-full bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-300 dark:border-purple-800 cursor-pointer"
+              >
+                <Lock className="w-2.5 h-2.5 text-purple-600" /> Converted
+              </button>
+            ) : isInvoicedOrder ? (
+              <button
+                type="button"
+                onClick={() => openDocumentFlowModal(order)}
+                className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-black rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 cursor-pointer"
+              >
+                <Lock className="w-2.5 h-2.5 text-emerald-600" /> Invoiced
+              </button>
+            ) : (isSO && !isInvoicedOrder) ? (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-black rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
+                <Factory className="w-2.5 h-2.5 text-amber-600" /> Need Production
+              </span>
+            ) : isNeedPlanning ? (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-extrabold rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/40">
+                Need Planning
+              </span>
+            ) : (
+              <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full border ${
+                order.status === 'Delivered'
+                  ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
+                  : order.status === 'Ready for Shipment' || order.status === 'Confirmed'
+                  ? 'bg-blue-500/10 text-blue-700 border-blue-500/20'
+                  : order.status === 'Converted'
+                  ? 'bg-purple-500/10 text-purple-700 border-purple-500/20'
+                  : 'bg-amber-500/10 text-amber-700 border-amber-500/20'
+              }`}>
+                {order.status || 'Confirmed'}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Actions Bar */}
+        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+          {isSO && !isInvoicedOrder && (
+            <button
+              type="button"
+              onClick={() => navigate(`/production/standard/add?salesOrderId=${order.id}`)}
+              className="h-7 px-2.5 rounded-lg flex items-center gap-1 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white text-[10px] font-bold shadow-xs cursor-pointer"
+              title="Produce this order in Standard Production"
+            >
+              <Factory className="w-3 h-3" />
+              <span>Produce</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setSearchParams({ id: order.id })}
+            className="h-7 px-2.5 rounded-lg flex items-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-bold shadow-xs cursor-pointer"
+            title="View Details (SAP Document Studio)"
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span>View</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => openDocumentFlowModal(order)}
+            className="w-7 h-7 rounded-lg flex items-center justify-center bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 cursor-pointer"
+            title="View Document Flow"
+          >
+            <GitFork className="w-3.5 h-3.5" />
+          </button>
+          {isDocLocked ? (
+            <button
+              type="button"
+              disabled
+              className="w-7 h-7 rounded-lg flex items-center justify-center bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed"
+              title={isConvertedQuote ? "Locked: Converted Quotation" : "Locked: Converted Sales Order"}
+            >
+              <Lock className="w-3.5 h-3.5" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => navigate(isPos ? `/sales/billing?edit=${order.id}&from=/sales/list` : `/sales/order?edit=${order.id}&from=/sales/list`)}
+              className="w-7 h-7 rounded-lg flex items-center justify-center bg-amber-500 hover:bg-amber-600 text-white shadow-xs cursor-pointer"
+              title={isPos ? "Edit with POS" : "Edit in Order Studio"}
+            >
+              {isPos ? <ShoppingBag className="w-3.5 h-3.5" /> : <FileText className="w-3.5 h-3.5" />}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setLayoutMode(isPos ? 'POS' : 'A4');
+              setSearchParams({ id: order.id });
+            }}
+            className={`w-7 h-7 rounded-lg flex items-center justify-center border cursor-pointer ${
+              isPos
+                ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
+                : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-300 dark:border-slate-700'
+            }`}
+            title={isPos ? "Print 80mm POS Slip" : "Print A4 Tax Invoice"}
+          >
+            <Printer className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleShareWhatsApp(order)}
+            className="w-7 h-7 rounded-lg flex items-center justify-center bg-emerald-500 hover:bg-emerald-600 text-white shadow-xs cursor-pointer"
+            title="Share on WhatsApp"
+          >
+            <WhatsAppIcon className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleResendEmail(order)}
+            className="w-7 h-7 rounded-lg flex items-center justify-center bg-blue-50 hover:bg-blue-100 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400 border border-blue-200 dark:border-blue-800 cursor-pointer"
+            title="Send Invoice to Email"
+          >
+            <Mail className="w-3.5 h-3.5" />
+          </button>
+          {isNeedPlanning && (
+            <button
+              type="button"
+              onClick={() => navigate(`/production/new?orderId=${order.id}`, { state: { orderId: order.id, triggerType: 'Order-Based' } })}
+              className="w-7 h-7 rounded-lg flex items-center justify-center bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-xs cursor-pointer"
+              title="Plan Production Work Order"
+            >
+              <Play className="w-3.5 h-3.5 fill-slate-950" />
+            </button>
+          )}
+          {order.status === 'Confirmed' && !isNeedPlanning && (
+            <button
+              type="button"
+              onClick={() => handleStartProduction(order)}
+              className="w-7 h-7 rounded-lg flex items-center justify-center bg-amber-50 hover:bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400 border border-amber-300 dark:border-amber-700 cursor-pointer"
+              title="Start Production Queue"
+            >
+              <Play className="w-3.5 h-3.5 fill-amber-500" />
+            </button>
+          )}
+          {isConvertedQuote ? (
+            <button
+              type="button"
+              onClick={() => convertedTarget ? setSearchParams({ id: convertedTarget.id }) : openDocumentFlowModal(order)}
+              className="w-7 h-7 rounded-lg flex items-center justify-center bg-purple-100 hover:bg-purple-200 text-purple-700 dark:bg-purple-950/80 dark:text-purple-300 border border-purple-300 dark:border-purple-700 cursor-pointer"
+              title={`Already Converted: View Sales Order #${convertedTarget?.docNo || ''}`}
+            >
+              <CheckCheck className="w-3.5 h-3.5" />
+            </button>
+          ) : isQuote ? (
+            <button
+              type="button"
+              onClick={() => handleConvertToOrder(order)}
+              className="w-7 h-7 rounded-lg flex items-center justify-center bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-700 cursor-pointer"
+              title="Convert Quotation to Confirmed Order"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+            </button>
+          ) : null}
+          {isInvoicedOrder ? (
+            <button
+              type="button"
+              onClick={() => invoicedTarget ? setSearchParams({ id: invoicedTarget.id }) : openDocumentFlowModal(order)}
+              className="w-7 h-7 rounded-lg flex items-center justify-center bg-emerald-100 hover:bg-emerald-200 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 cursor-pointer"
+              title={`Already Invoiced: View Tax Invoice #${invoicedTarget?.docNo || ''}`}
+            >
+              <CheckCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-300" />
+            </button>
+          ) : (!isQuote && isSO && order.status !== 'Delivered') && (
+            <button
+              type="button"
+              onClick={() => navigate(`/sales/order?convertFrom=${order.id}&mode=INVOICE`)}
+              className="w-7 h-7 rounded-lg flex items-center justify-center bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 cursor-pointer"
+              title="Convert to Tax Invoice"
+            >
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   return (
-    <div className="w-full max-w-full px-4 sm:px-6 lg:px-8 py-5 space-y-4 mx-auto transition-all duration-300">
+    <div className="w-full max-w-full px-3 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-4 mx-auto transition-all duration-300">
       <DashboardBackButton />
       
       {isReadOnly && (
-        <div className="flex items-center gap-3 p-4 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 rounded-2xl text-amber-800 dark:text-amber-300 text-sm font-medium mb-4">
+        <div className="flex items-center gap-3 p-3.5 sm:p-4 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 rounded-2xl text-amber-800 dark:text-amber-300 text-xs sm:text-sm font-medium mb-4">
           <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
           <span>You have <strong>Read-Only access</strong> to Sales Orders & Ledgers.</span>
         </div>
@@ -3443,13 +3982,13 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
 
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center">
-              <FileText className="w-5.5 h-5.5 mr-2 text-indigo-600 shrink-0" />
-              Sales Orders & POS Transactions Registry
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
+            <h1 className="text-lg sm:text-xl lg:text-2xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center">
+              <FileText className="w-5 h-5 sm:w-5.5 sm:h-5.5 mr-2 text-indigo-600 shrink-0" />
+              <span>Sales Orders & POS Transactions Registry</span>
             </h1>
-            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-bold font-mono">
+            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-bold font-mono shrink-0">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
               <span>LIVE AUTO-SYNC</span>
             </div>
@@ -3459,18 +3998,18 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
           </p>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto justify-end">
+        <div className="grid grid-cols-2 sm:flex sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto justify-end shrink-0">
           <Button
             onClick={() => navigate('/sales/billing')}
-            className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs h-9 px-3.5 rounded-xl shadow-sm flex items-center gap-1.5 cursor-pointer"
+            className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs h-9 px-3 sm:px-3.5 rounded-xl shadow-sm flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            <ShoppingBag className="w-3.5 h-3.5" /> Retail POS
+            <ShoppingBag className="w-3.5 h-3.5 shrink-0" /> Retail POS
           </Button>
           <Button
             onClick={() => navigate('/sales/order')}
-            className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs h-9 px-3.5 rounded-xl shadow-sm flex items-center gap-1.5 cursor-pointer"
+            className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs h-9 px-3 sm:px-3.5 rounded-xl shadow-sm flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            <FileText className="w-3.5 h-3.5" /> Sales Order
+            <FileText className="w-3.5 h-3.5 shrink-0" /> Sales Order
           </Button>
         </div>
       </div>
@@ -3489,7 +4028,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
               key={tab.id}
               type="button"
               onClick={() => { setTypeFilter(tab.id); setCurrentPage(1); }}
-              className={`px-3.5 py-2 rounded-xl font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+              className={`px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
                 typeFilter === tab.id
                   ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-sm'
                   : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:border-slate-400'
@@ -3507,24 +4046,24 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
         </div>
 
         {/* Search & Sort Row */}
-        <div className="bg-slate-50/50 dark:bg-slate-900 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5">
-          <div className="relative flex-1 max-w-md">
+        <div className="bg-slate-50/50 dark:bg-slate-900 p-2.5 sm:p-3 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5">
+          <div className="relative w-full md:flex-1 md:max-w-md min-w-0">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <Input 
               placeholder="Search ref, customer, phone, GSTIN, cashier..." 
-              className="pl-9 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs h-9 rounded-xl focus:ring-indigo-500"
+              className="pl-9 w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs h-9 rounded-xl focus:ring-indigo-500"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
             />
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
-            <div className="flex items-center gap-1.5">
-              <Filter className="w-3.5 h-3.5 text-slate-400" />
+          <div className="flex items-center gap-2 flex-wrap w-full md:w-auto">
+            <div className="flex items-center gap-1.5 flex-1 sm:flex-none min-w-0">
+              <Filter className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               <select
                 value={paymentStatusFilter}
                 onChange={(e) => setPaymentStatusFilter(e.target.value)}
-                className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1 text-xs text-slate-700 dark:text-slate-300 font-semibold h-9 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                className="w-full sm:w-auto min-w-0 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1 text-xs text-slate-700 dark:text-slate-300 font-semibold h-9 focus:outline-none focus:ring-1 focus:ring-indigo-500"
               >
                 <option value="ALL">All Payment Statuses</option>
                 <option value="PAID">PAID</option>
@@ -3533,12 +4072,12 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
               </select>
             </div>
 
-            <div className="flex items-center gap-1.5">
-              <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
+            <div className="flex items-center gap-1.5 flex-1 sm:flex-none min-w-0">
+              <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
-                className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1 text-xs text-slate-700 dark:text-slate-300 font-semibold h-9 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                className="w-full sm:w-auto min-w-0 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1 text-xs text-slate-700 dark:text-slate-300 font-semibold h-9 focus:outline-none focus:ring-1 focus:ring-indigo-500"
               >
                 <option value="date_desc">Date (Newest First)</option>
                 <option value="date_asc">Date (Oldest First)</option>
@@ -3551,7 +4090,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
             </div>
 
             <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-bold text-slate-500">Show:</span>
+              <span className="text-[11px] font-bold text-slate-500 shrink-0">Show:</span>
               <select
                 value={pageSize}
                 onChange={(e) => { setPageSize(e.target.value); setCurrentPage(1); }}
@@ -3589,9 +4128,60 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
         </div>
       </div>
 
-      {/* ── ORDERS TABLE: DISTINCT COMMERCIAL BADGES & ICON-ONLY ACTIONS (FULL DISPLAY, ZERO OVERFLOW) ── */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xs">
-        <div className="w-full text-xs">
+      {/* ── ORDERS TABLE & MOBILE CARDS: DISTINCT COMMERCIAL BADGES & ACTIONS ── */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xs overflow-hidden">
+        {/* Mobile & Tablet Card List (< lg) */}
+        <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+          {loading ? (
+            <div className="px-4 py-12 text-center text-slate-400">Loading sales records...</div>
+          ) : filteredOrders.length === 0 ? (
+            <div className="px-4 py-12 text-center text-slate-400">No records found matching criteria.</div>
+          ) : groupByChain ? (
+            groupedChains.length === 0 ? (
+              <div className="px-4 py-12 text-center text-slate-400">No linked flow groups found matching criteria.</div>
+            ) : (
+              groupedChains.map((grp) => (
+                <div key={grp.rootOrderId} className="divide-y divide-slate-100 dark:divide-slate-800">
+                  <div className="bg-gradient-to-r from-indigo-50/90 via-purple-50/70 to-slate-100/90 dark:from-indigo-950/60 dark:via-purple-950/40 dark:to-slate-900 px-3.5 py-2.5 border-t border-b border-indigo-200 dark:border-indigo-800 space-y-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black bg-indigo-600 text-white shadow-xs">
+                          <GitFork className="w-3 h-3" />
+                          Linked Flow
+                        </span>
+                        <span className="font-mono font-bold text-xs text-indigo-950 dark:text-indigo-200 break-all">
+                          {grp.chainSummary}
+                        </span>
+                      </div>
+                      <span className="font-mono font-black text-xs text-slate-900 dark:text-white">
+                        Total: ₹{grp.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-[11px] text-slate-600 dark:text-slate-400 font-semibold">
+                        {grp.customerName} • {grp.orders.length} Document{grp.orders.length > 1 ? 's' : ''} in Chain
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => openDocumentFlowModal(grp.orders[0])}
+                        className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1 shadow-xs cursor-pointer transition-colors"
+                      >
+                        <GitFork className="w-3 h-3" />
+                        <span>View Lifecycle History</span>
+                      </button>
+                    </div>
+                  </div>
+                  {grp.orders.map(order => renderMobileOrderCard(order, false))}
+                </div>
+              ))
+            )
+          ) : (
+            paginatedOrders.map(order => renderMobileOrderCard(order, true))
+          )}
+        </div>
+
+        {/* Desktop Table (>= lg - Unchanged) */}
+        <div className="hidden lg:block w-full text-xs">
           <table className="w-full text-xs text-left table-auto">
             <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 font-bold border-b border-slate-200 dark:border-slate-800 uppercase tracking-wider text-[11px]">
               <tr>

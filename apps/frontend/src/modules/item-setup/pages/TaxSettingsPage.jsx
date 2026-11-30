@@ -84,17 +84,17 @@ export default function TaxSettingsPage() {
   };
 
   return (
-    <div className="w-full max-w-full px-4 sm:px-6 lg:px-8 py-5 space-y-4 mx-auto transition-all duration-300 text-xs">
+    <div className="w-full max-w-full px-3 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-4 mx-auto transition-all duration-300 text-xs">
       {!canEdit && (
-        <div className="flex items-center gap-3 p-4 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 rounded-2xl text-amber-800 dark:text-amber-300 text-sm font-medium mb-4">
-          <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+        <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 p-3 sm:p-4 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 rounded-2xl text-amber-800 dark:text-amber-300 text-xs sm:text-sm font-medium mb-4">
+          <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
           <span>You have <strong>Read-Only access</strong> to Company Settings. Modifying business parameters is restricted.</span>
         </div>
       )}
 
       {/* Page Title */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center">
             <Building className="w-5.5 h-5.5 mr-2 text-indigo-600 dark:text-indigo-400 shrink-0" />
             Company &amp; Tax Settings
@@ -108,7 +108,7 @@ export default function TaxSettingsPage() {
           variant="outline"
           onClick={() => fetchCompany()}
           disabled={loading}
-          className="self-start sm:self-auto flex items-center gap-1.5 rounded-xl border-slate-200 dark:border-slate-800 h-9 text-xs"
+          className="w-full sm:w-auto justify-center self-start sm:self-auto flex items-center gap-1.5 rounded-xl border-slate-200 dark:border-slate-800 h-9 text-xs shrink-0"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           <span>Refresh Data</span>
@@ -125,10 +125,10 @@ export default function TaxSettingsPage() {
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Company Settings Card */}
         <Card className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xs overflow-hidden text-xs">
-          <CardContent className="p-5 space-y-4">
-            <div className="border-b border-slate-100 dark:border-slate-800 pb-2 flex items-center justify-between">
+          <CardContent className="p-3.5 sm:p-5 space-y-4">
+            <div className="border-b border-slate-100 dark:border-slate-800 pb-2 flex flex-wrap items-center justify-between gap-1.5">
               <h2 className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
-                <Building className="w-4 h-4 text-indigo-500" />
+                <Building className="w-4 h-4 text-indigo-500 shrink-0" />
                 Live Business Profile
               </h2>
               <span className="text-[10px] text-slate-400 font-mono">PostgreSQL Live Data</span>
@@ -211,11 +211,11 @@ export default function TaxSettingsPage() {
         </Card>
 
         {/* Action Controls */}
-        <div className="flex justify-end items-center gap-3 pt-2">
+        <div className="flex flex-wrap justify-end items-center gap-2.5 sm:gap-3 pt-2">
           <Button
             type="button"
             onClick={() => window.history.back()}
-            className="bg-rose-600 hover:bg-rose-700 dark:bg-rose-700 dark:hover:bg-rose-800 text-white font-bold rounded-xl px-6 py-2.5 shadow-md transition-all text-xs cursor-pointer h-9"
+            className="flex-1 sm:flex-none justify-center bg-rose-600 hover:bg-rose-700 dark:bg-rose-700 dark:hover:bg-rose-800 text-white font-bold rounded-xl px-4 sm:px-6 py-2.5 shadow-md transition-all text-xs cursor-pointer h-9"
           >
             Cancel
           </Button>
@@ -223,9 +223,9 @@ export default function TaxSettingsPage() {
             <Button
               type="submit"
               disabled={saving}
-              className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl flex items-center gap-1.5 px-6 py-2.5 shadow-md shadow-indigo-500/15 hover:shadow-indigo-500/25 transition-all text-xs cursor-pointer h-9"
+              className="flex-1 sm:flex-none justify-center bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl flex items-center gap-1.5 px-4 sm:px-6 py-2.5 shadow-md shadow-indigo-500/15 hover:shadow-indigo-500/25 transition-all text-xs cursor-pointer h-9"
             >
-              <Save className="w-4 h-4" />
+              <Save className="w-4 h-4 shrink-0" />
               <span>{saving ? 'Saving...' : 'Save Configuration'}</span>
             </Button>
           )}

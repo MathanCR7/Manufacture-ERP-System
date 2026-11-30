@@ -29,7 +29,7 @@ import Swal from 'sweetalert2';
 // Theme-adaptive Quantity Selector component with stock capacity limit
 const QuantitySelector = ({ value, onChange, max = Infinity }) => {
   return (
-    <div className="flex items-center bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden w-full max-w-[105px] h-8 transition-colors">
+    <div className="flex items-center bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden w-full sm:max-w-[105px] h-8 transition-colors">
       <button
         type="button"
         onClick={() => onChange(Math.max(1, value - 1))}
@@ -1075,7 +1075,7 @@ export default function SalesBillingPage() {
   };
 
   return (
-    <div className="w-full max-w-full px-3 sm:px-5 py-3 space-y-3.5 mx-auto transition-all duration-300 text-slate-900 dark:text-slate-100">
+    <div className="w-full max-w-full overflow-x-hidden px-2 sm:px-5 py-2.5 sm:py-3 space-y-3 sm:space-y-3.5 mx-auto transition-all duration-300 text-slate-900 dark:text-slate-100">
       
       {/* Edit Mode Notification Banner */}
       {editOrderId && isOrderLocked && (
@@ -1190,36 +1190,36 @@ export default function SalesBillingPage() {
       />
 
       {/* 2. MAIN TWO-COLUMN WORKFLOW DESK (Left 7 Cols: Catalog & FEFO Stock, Right 5 Cols: Setup & Charges) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-start">
         
         {/* LEFT 7 COLUMNS: Finished Product Catalog & FEFO Stock Grid */}
-        <div className="lg:col-span-7 space-y-4">
+        <div className="lg:col-span-7 space-y-3.5 sm:space-y-4 min-w-0">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs dark:shadow-xl">
-            <div className="py-2.5 px-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-950 p-0.5 rounded-xl border border-slate-200 dark:border-slate-800">
+            <div className="py-2.5 px-3 sm:px-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-1 sm:gap-1.5 bg-slate-100 dark:bg-slate-950 p-0.5 rounded-xl border border-slate-200 dark:border-slate-800 w-full sm:w-auto">
                 <button
                   type="button"
                   onClick={() => setCatalogScope('PRODUCTS')}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  className={`flex-1 sm:flex-none justify-center px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                     catalogScope === 'PRODUCTS'
                       ? 'bg-indigo-600 text-white shadow-xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  <Layers className="w-3.5 h-3.5" />
+                  <Layers className="w-3.5 h-3.5 shrink-0" />
                   <span>Finished Products</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setCatalogScope('RAW_MATERIALS')}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  className={`flex-1 sm:flex-none justify-center px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                     catalogScope === 'RAW_MATERIALS'
                       ? 'bg-amber-500 text-slate-950 shadow-xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  <Boxes className="w-3.5 h-3.5" />
-                  <span>Raw Materials (Resale & Packing)</span>
+                  <Boxes className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Raw Materials (Resale &amp; Packing)</span>
                 </button>
               </div>
               <span className="text-[10px] bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-400 px-2.5 py-0.5 rounded-full font-black border border-indigo-100 dark:border-indigo-900">
@@ -1227,7 +1227,7 @@ export default function SalesBillingPage() {
               </span>
             </div>
 
-            <div className="p-3.5 space-y-3">
+            <div className="p-2.5 sm:p-3.5 space-y-2.5 sm:space-y-3">
               {/* Product / RM Search & Dropdown Input */}
               <div className="relative">
                 <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 dark:text-slate-500" />
@@ -1461,16 +1461,16 @@ export default function SalesBillingPage() {
         </div>
 
         {/* RIGHT 5 COLUMNS: Customer & Order Setup, Cart Lines & Charges Ledger */}
-        <div className="lg:col-span-5 space-y-4">
+        <div className="lg:col-span-5 space-y-3.5 sm:space-y-4 min-w-0">
           
           {/* Card 1: Customer & Order Setup */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs dark:shadow-xl rounded-2xl overflow-visible">
-            <div className="py-2.5 px-4 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center">
-              <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                <Compass className="w-4 h-4 text-indigo-500" /> Customer & Order Setup
+            <div className="py-2.5 px-3 sm:px-4 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center gap-2">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5 min-w-0 truncate">
+                <Compass className="w-4 h-4 text-indigo-500 shrink-0" /> Customer &amp; Order Setup
               </h3>
               {selectedCustomer && (
-                <span className={`text-[9px] font-bold px-2 py-0.5 rounded ${
+                <span className={`text-[9px] font-bold px-2 py-0.5 rounded shrink-0 ${
                   selectedCustomer.customerType === 'B2B' 
                     ? 'bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300' 
                     : 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
@@ -1480,7 +1480,7 @@ export default function SalesBillingPage() {
               )}
             </div>
 
-            <div className="p-3.5 space-y-3 text-xs">
+            <div className="p-3 sm:p-3.5 space-y-3 text-xs">
               
               <div className="space-y-1">
                 <div className="flex justify-between items-center">
@@ -1511,11 +1511,11 @@ export default function SalesBillingPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
                 <div className="space-y-1">
                   <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block uppercase">Order Mode</label>
                   <div className="h-9 px-3 flex items-center bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 rounded-xl text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                    <ShoppingCart className="w-3.5 h-3.5 mr-1.5" /> Walk-in POS
+                    <ShoppingCart className="w-3.5 h-3.5 mr-1.5 shrink-0" /> Walk-in POS
                   </div>
                 </div>
 
@@ -1548,7 +1548,7 @@ export default function SalesBillingPage() {
               </div>
 
               {/* Order Timestamp & Delivery Date */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
                 <div className="space-y-1">
                   <div className="flex justify-between items-center">
                     <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block uppercase">Order Timestamp</label>
@@ -1618,7 +1618,7 @@ export default function SalesBillingPage() {
                 </div>
 
                 {hasCustomerGstin ? (
-                  <div className="p-2.5 bg-slate-100 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                  <div className="p-2.5 bg-slate-100 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-1.5">
                     <div className="flex items-center gap-1.5">
                       <span className="text-amber-500 font-bold text-xs">🔒</span>
                       <span className={`text-xs font-black ${isInterState ? 'text-purple-600 dark:text-purple-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
@@ -1632,7 +1632,7 @@ export default function SalesBillingPage() {
                     <button
                       type="button"
                       onClick={() => setTaxMode('INTRA')}
-                      className={`py-1.5 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1 ${
+                      className={`py-1.5 px-1.5 sm:px-2 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex flex-wrap items-center justify-center gap-1 ${
                         !isInterState
                           ? 'bg-emerald-600 text-white shadow-xs'
                           : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800'
@@ -1644,7 +1644,7 @@ export default function SalesBillingPage() {
                     <button
                       type="button"
                       onClick={() => setTaxMode('INTER')}
-                      className={`py-1.5 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1 ${
+                      className={`py-1.5 px-1.5 sm:px-2 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex flex-wrap items-center justify-center gap-1 ${
                         isInterState
                           ? 'bg-purple-600 text-white shadow-xs'
                           : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800'
@@ -1657,7 +1657,7 @@ export default function SalesBillingPage() {
                 )}
 
                 {/* Customer GSTIN & Place of Supply State Inputs */}
-                <div className="grid grid-cols-2 gap-3 pt-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 pt-1">
                   <div className="space-y-1">
                     <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block uppercase">Customer GSTIN</label>
                     <Input
@@ -1684,13 +1684,13 @@ export default function SalesBillingPage() {
                 </div>
 
                 {/* State Identification Status Badge */}
-                <div className={`p-2 rounded-xl border flex items-center justify-between text-[11px] ${
+                <div className={`p-2 rounded-xl border flex flex-wrap items-center justify-between gap-1 text-[11px] ${
                   isInterState
                     ? 'bg-purple-50 dark:bg-purple-950/40 border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300'
                     : 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
                 }`}>
                   <span className="font-extrabold flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-current animate-pulse" />
+                    <span className="w-2 h-2 rounded-full bg-current animate-pulse shrink-0" />
                     {isInterState ? 'Inter-State Supply (IGST Applied)' : 'Intra-State Supply (CGST + SGST Applied)'}
                   </span>
                   <span className="font-mono text-[10px] opacity-80">
@@ -1711,7 +1711,7 @@ export default function SalesBillingPage() {
               </div>
 
               {/* Optional Transporter Info */}
-              <div className="grid grid-cols-2 gap-3 pt-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 pt-1">
                 <div className="space-y-1">
                   <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block uppercase">Transporter Name</label>
                   <Input
@@ -1740,7 +1740,7 @@ export default function SalesBillingPage() {
               <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                 <ShoppingCart className="w-4 h-4 text-indigo-500" /> Selected Item Lines
               </h3>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
                 <span className="text-[10px] bg-slate-100 dark:bg-slate-950 px-2 py-0.5 rounded-full font-black text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800">
                   {items.length} Lines
                 </span>
@@ -1788,7 +1788,7 @@ export default function SalesBillingPage() {
                               </h4>
                               {/* FEFO Batch Badge or RM Lot Allocation */}
                               {item.rawMaterialId ? (
-                                <div className="flex items-center gap-2 mt-1">
+                                <div className="flex flex-wrap items-center gap-2 mt-1">
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -1849,8 +1849,8 @@ export default function SalesBillingPage() {
                           </button>
                         </div>
 
-                        <div className="grid grid-cols-3 gap-2 items-end">
-                          <div className="space-y-0.5">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 items-end">
+                          <div className="space-y-0.5 col-span-2 sm:col-span-1">
                             <label className="text-[8px] font-bold text-slate-400 uppercase block flex items-center justify-between">
                               <span>Qty</span>
                               {orderType === 'POS' && (
@@ -1889,7 +1889,7 @@ export default function SalesBillingPage() {
                           </div>
                         </div>
 
-                        <div className="flex items-center justify-between pt-1 border-t border-slate-200/60 dark:border-slate-900 text-[10px] font-mono">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-slate-200/60 dark:border-slate-900 text-[10px] font-mono">
                           <div className="flex items-center gap-1.5">
                             <span className="text-slate-400">GST:</span>
                             <select
@@ -1938,9 +1938,9 @@ export default function SalesBillingPage() {
               
               {/* GST Rate Slabs Selector: 0%, 5%, 12%, 18%, 28% */}
               {collectTax && (
-                <div className="flex items-center justify-between gap-2 pt-0.5 pb-1">
+                <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 pt-0.5 pb-1">
                   <span className="text-[10px] font-bold text-slate-500 uppercase shrink-0">GST Rate:</span>
-                  <div className="flex items-center gap-1 overflow-x-auto bg-slate-100 dark:bg-slate-950 p-1 rounded-xl border border-slate-200 dark:border-slate-800">
+                  <div className="flex items-center gap-1 overflow-x-auto bg-slate-100 dark:bg-slate-950 p-1 rounded-xl border border-slate-200 dark:border-slate-800 max-w-full">
                     {gstRateOptions.map((rate) => (
                       <button
                         key={rate}
@@ -2008,9 +2008,9 @@ export default function SalesBillingPage() {
                   <Input type="number" min="0" value={loadingCharges} onChange={(e) => setLoadingCharges(e.target.value)} className="h-7.5 text-xs bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white font-mono" />
                 </div>
                 <div className="space-y-0.5">
-                  <div className="flex justify-between items-center text-[9px] text-slate-400 font-bold">
+                  <div className="flex flex-wrap justify-between items-center gap-1 text-[9px] text-slate-400 font-bold">
                     <span>Packing (₹)</span>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       {packingItemsSum > 0 && (
                         <button
                           type="button"
@@ -2154,10 +2154,10 @@ export default function SalesBillingPage() {
 
       {/* Printable Receipt & Vector Invoice Modal */}
       {showReceiptModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate__animated animate__fadeIn">
-          <div className="bg-slate-900 border border-slate-800 text-white rounded-2xl w-full max-w-4xl shadow-2xl overflow-hidden flex flex-col h-[88vh]">
-            <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-950">
-              <div className="flex items-center gap-2">
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto animate__animated animate__fadeIn">
+          <div className="bg-slate-900 border border-slate-800 text-white rounded-2xl w-full max-w-4xl shadow-2xl overflow-hidden flex flex-col h-[92vh] sm:h-[88vh]">
+            <div className="p-3 sm:p-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-950">
+              <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
                 <Sparkles className="w-5 h-5 text-amber-500" />
                 <div>
                   <h3 className="text-xs font-black uppercase tracking-wider text-white">
@@ -2237,7 +2237,7 @@ export default function SalesBillingPage() {
               </div>
             </div>
 
-            <div className="flex-1 bg-slate-950 p-4 overflow-hidden relative">
+            <div className="flex-1 bg-slate-950 p-2 sm:p-4 overflow-hidden relative">
               {pdfPreviewUrl ? (
                 <iframe
                   id="sales-billing-pdf-frame"
@@ -2253,8 +2253,8 @@ export default function SalesBillingPage() {
             </div>
 
             {/* Modal Action Bar */}
-            <div className="p-3 border-t border-slate-800 bg-slate-950 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+            <div className="p-2.5 sm:p-3 border-t border-slate-800 bg-slate-950 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <Button
                   onClick={handleSendWhatsApp}
                   className="bg-[#25D366] hover:bg-[#20ba59] text-white font-bold text-xs h-8 px-3 rounded-xl flex items-center gap-1.5 cursor-pointer"
@@ -2278,7 +2278,7 @@ export default function SalesBillingPage() {
                 </Button>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
                 <Button
                   onClick={handleNewSale}
                   className="bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-xs h-8 px-4 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs"

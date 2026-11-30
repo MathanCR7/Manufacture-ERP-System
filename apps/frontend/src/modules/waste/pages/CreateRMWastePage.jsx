@@ -135,7 +135,7 @@ function RawMaterialSelect({
           open && "ring-2 ring-indigo-500/20 border-indigo-600"
         )}
       >
-        <div className="flex items-center gap-2 truncate">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
           <span className="text-slate-600 dark:text-slate-300 truncate">
             Select Raw Material or Expired/Upcoming FEFO Batch...
           </span>
@@ -154,7 +154,7 @@ function RawMaterialSelect({
       </button>
 
       {open && (
-        <div className="absolute z-50 mt-1.5 w-full min-w-[340px] sm:min-w-[580px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+        <div className="absolute left-0 z-50 mt-1.5 w-full max-w-[calc(100vw-1.5rem)] sm:min-w-[580px] sm:max-w-none bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
           {/* Header Search & Tabs */}
           <div className="p-3 bg-slate-50/70 dark:bg-slate-950/70 border-b border-slate-200/80 dark:border-slate-800 space-y-2.5">
             {/* Search Input */}
@@ -181,12 +181,12 @@ function RawMaterialSelect({
 
             {/* Navigation Tabs */}
             <div className="flex items-center justify-between gap-2 flex-wrap pt-0.5">
-              <div className="flex items-center gap-1.5 p-1 bg-slate-200/60 dark:bg-slate-800/80 rounded-xl text-xs font-semibold">
+              <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/60 dark:bg-slate-800/80 rounded-xl text-xs font-semibold w-full sm:w-auto">
                 <button
                   type="button"
                   onClick={() => setActiveTab('FEFO')}
                   className={twMerge(
-                    "px-3 py-1 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer",
+                    "flex-1 sm:flex-none justify-center px-2.5 sm:px-3 py-1 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer",
                     activeTab === 'FEFO'
                       ? "bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs font-bold"
                       : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
@@ -201,7 +201,7 @@ function RawMaterialSelect({
                   type="button"
                   onClick={() => setActiveTab('ALL')}
                   className={twMerge(
-                    "px-3 py-1 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer",
+                    "flex-1 sm:flex-none justify-center px-2.5 sm:px-3 py-1 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer",
                     activeTab === 'ALL'
                       ? "bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs font-bold"
                       : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
@@ -216,7 +216,7 @@ function RawMaterialSelect({
 
               {/* Status Sub-Filters when FEFO Tab is Active */}
               {activeTab === 'FEFO' && (
-                <div className="flex items-center gap-1 text-[10px] font-semibold">
+                <div className="flex flex-wrap items-center gap-1 text-[10px] font-semibold">
                   <button
                     type="button"
                     onClick={() => setStatusFilter('ALL')}
@@ -928,38 +928,38 @@ export default function CreateRMWastePage() {
   }
 
   return (
-    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
+    <div className="p-2.5 sm:p-6 max-w-7xl mx-auto space-y-4 sm:space-y-6 overflow-x-hidden">
       {/* Header Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 bg-white dark:bg-slate-900 p-3.5 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+        <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0">
           <Button
             type="button"
             variant="ghost"
             size="sm"
             onClick={() => navigate('/rm/waste')}
-            className="rounded-xl h-9 w-9 p-0 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="rounded-xl h-9 w-9 p-0 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
           >
             <ArrowLeft className="w-4 h-4 text-slate-600 dark:text-slate-400" />
           </Button>
-          <div>
-            <h1 className="text-xl font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
-              {isEditMode ? 'Edit RM Waste Docket' : 'Add RM Waste'}
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-xl font-black text-slate-900 dark:text-slate-100 flex items-center gap-2 flex-wrap">
+              <span>{isEditMode ? 'Edit RM Waste Docket' : 'Add RM Waste'}</span>
               {prefillBatch && (
                 <Badge className="bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 border-amber-300 text-[10px] font-bold">
                   FEFO Expired Batch Transfer
                 </Badge>
               )}
             </h1>
-            <p className="text-xs text-slate-500 font-medium">Log raw material wastage and write-off expired stock with full batch traceability.</p>
+            <p className="text-xs text-slate-500 font-medium mt-0.5">Log raw material wastage and write-off expired stock with full batch traceability.</p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-3 w-full sm:w-auto shrink-0">
           <Button
             type="button"
             variant="outline"
             onClick={() => navigate('/rm/waste')}
-            className="rounded-xl h-9 text-xs font-bold border-slate-300 dark:border-slate-700"
+            className="flex-1 sm:flex-none rounded-xl h-9 text-xs font-bold border-slate-300 dark:border-slate-700"
           >
             Cancel
           </Button>
@@ -967,7 +967,7 @@ export default function CreateRMWastePage() {
             type="button"
             onClick={handleSubmit}
             disabled={createMutation.isPending || updateMutation.isPending}
-            className="rounded-xl h-9 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm flex items-center gap-1.5"
+            className="flex-1 sm:flex-none justify-center rounded-xl h-9 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm flex items-center gap-1.5"
           >
             {(createMutation.isPending || updateMutation.isPending) ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle className="w-3.5 h-3.5" />}
             {isEditMode ? 'Update Docket' : 'Save Waste Docket'}
@@ -983,10 +983,10 @@ export default function CreateRMWastePage() {
       )}
 
       {/* Main Form Content */}
-      <form onSubmit={handleSubmit} className="space-y-6">
+      <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-6">
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs divide-y divide-slate-100 dark:divide-slate-800">
           {/* Metadata Grid */}
-          <div className="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="p-3.5 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
             <div className="space-y-1.5">
               <Label className="text-slate-700 dark:text-slate-300 text-xs font-bold">Reference Number</Label>
               {isLoadingRef && !isEditMode ? (
@@ -1055,9 +1055,9 @@ export default function CreateRMWastePage() {
           </div>
 
           {/* Details Section */}
-          <div className="p-5 space-y-4">
+          <div className="p-3.5 sm:p-5 space-y-4">
             <div className="space-y-1.5 max-w-xl text-xs">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-1">
                 <Label className="text-slate-700 dark:text-slate-300 font-bold flex items-center gap-1.5">
                   <Package className="w-3.5 h-3.5 text-indigo-500" />
                   Raw Material (Select to add to docket)
@@ -1078,7 +1078,159 @@ export default function CreateRMWastePage() {
               />
             </div>
 
-            <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto shadow-2xs">
+            {/* Mobile & Tablet Line-Item Cards (< 1024px) */}
+            <div className="lg:hidden space-y-2.5">
+              {wasteItems.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-400 bg-slate-50/50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800 rounded-xl font-semibold">
+                  No raw materials added yet. Select a raw material or FEFO batch from the dropdown above.
+                </div>
+              ) : (
+                wasteItems.map((item, idx) => {
+                  const isExpired = item.expiryDate && new Date(item.expiryDate) < new Date();
+                  const uomLabel = item.rm.uom?.abbreviation || item.rm.uom?.name || item.uomId || 'KG';
+                  return (
+                    <div
+                      key={item.id}
+                      className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2.5 text-xs shadow-2xs"
+                    >
+                      {/* Top Bar: Index + Material Name/Code + Remove */}
+                      <div className="flex items-start justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono font-bold text-[10px] text-slate-500">
+                              #{idx + 1}
+                            </span>
+                            <span className="font-bold text-slate-800 dark:text-slate-100 break-words">
+                              {item.rm.name}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-[10px] font-mono text-indigo-600 dark:text-indigo-400 font-bold">
+                              {item.rm.code}
+                            </span>
+                            {item.isFromFefo && (
+                              <span className="inline-block px-1.5 py-0.5 rounded text-[9px] font-bold bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
+                                FEFO Selected
+                              </span>
+                            )}
+                            <span className="text-[10px] text-slate-500">
+                              {item.availableStock !== undefined
+                                ? `Stock: ${item.availableStock} ${uomLabel}`
+                                : item.rm.currentStock !== undefined
+                                ? `Stock: ${item.rm.currentStock} ${uomLabel}`
+                                : `UOM: ${uomLabel}`}
+                            </span>
+                          </div>
+                        </div>
+
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleRemoveRm(item.id)}
+                          className="h-7 w-7 p-0 text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg shrink-0"
+                          title="Remove line item"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </Button>
+                      </div>
+
+                      {/* Batch Selector & Details */}
+                      <div className="space-y-1.5">
+                        <label className="text-[10px] font-bold uppercase text-slate-500 block">Batch &amp; Traceability</label>
+                        <RowBatchSelector
+                          rawMaterialId={item.rm.id}
+                          rawMaterialCode={item.rm.code}
+                          currentBatchId={item.batchId}
+                          fefoBatches={fefoBatches}
+                          onSelectBatch={(b) => handleSelectBatchForItem(item.id, b)}
+                        />
+
+                        {item.batchNumber && (
+                          <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[10px] font-bold text-slate-500 uppercase">Batch:</span>
+                              <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 text-xs break-all">
+                                {item.batchNumber}
+                              </span>
+                            </div>
+                            {item.weight && (
+                              <div className="flex items-center justify-between text-[10px] text-slate-600 dark:text-slate-400">
+                                <span className="flex items-center gap-0.5"><Scale className="w-2.5 h-2.5" /> Weight:</span>
+                                <span className="font-semibold">{item.weight}</span>
+                              </div>
+                            )}
+                            {item.mfgBatchNo && (
+                              <div className="flex items-center justify-between gap-2 text-[10px] text-slate-600 dark:text-slate-400">
+                                <span>MFG Batch:</span>
+                                <span className="font-semibold truncate">{item.mfgBatchNo}</span>
+                              </div>
+                            )}
+                            {item.expiryDate && (
+                              <div className="flex items-center justify-between text-[10px]">
+                                <span className="text-slate-500">Exp Date:</span>
+                                <span className={`font-bold ${isExpired ? 'text-rose-600 dark:text-rose-400' : 'text-slate-700 dark:text-slate-300'}`}>
+                                  {item.expiryDate} {isExpired ? '(EXPIRED)' : ''}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Quantity & Loss Amount */}
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="space-y-1">
+                          <label className="text-[10px] font-bold uppercase text-slate-500 block">
+                            Quantity * ({uomLabel})
+                          </label>
+                          <Input
+                            type="number"
+                            min="0.001"
+                            step="any"
+                            value={item.quantity}
+                            onChange={(e) => handleItemChange(item.id, 'quantity', e.target.value)}
+                            placeholder="Qty"
+                            className="h-8 text-xs font-bold text-center w-full rounded-lg bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700"
+                            required
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[10px] font-bold uppercase text-slate-500 block">
+                            Loss Amount * (INR)
+                          </label>
+                          <Input
+                            type="number"
+                            min="0"
+                            step="any"
+                            value={item.lossAmount}
+                            onChange={(e) => handleItemChange(item.id, 'lossAmount', e.target.value)}
+                            placeholder="0.00"
+                            className="h-8 text-xs font-bold font-mono text-right w-full rounded-lg bg-rose-50/50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-900"
+                            required
+                          />
+                        </div>
+                      </div>
+
+                      {/* Remarks */}
+                      <div className="space-y-1">
+                        <label className="text-[10px] font-bold uppercase text-slate-500 block">Remarks</label>
+                        <Input
+                          type="text"
+                          value={item.remarks}
+                          onChange={(e) => handleItemChange(item.id, 'remarks', e.target.value)}
+                          placeholder="e.g. Expired lot write-off"
+                          className="h-8 text-xs rounded-lg bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 w-full"
+                        />
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Desktop Table (>= 1024px) */}
+            <div className="hidden lg:block border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto shadow-2xs">
               <table className="w-full text-xs text-left min-w-[1050px]">
                 <thead className="bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 font-bold border-b border-slate-200 dark:border-slate-800 uppercase tracking-wider text-[11px]">
                   <tr>
@@ -1254,8 +1406,8 @@ export default function CreateRMWastePage() {
 
             {/* Docket Summary Footer */}
             {wasteItems.length > 0 && (
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 bg-slate-50/70 dark:bg-slate-950/60 rounded-xl border border-slate-200/80 dark:border-slate-800 text-xs">
-                <div className="flex items-center gap-6">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-4 p-3.5 sm:p-4 bg-slate-50/70 dark:bg-slate-950/60 rounded-xl border border-slate-200/80 dark:border-slate-800 text-xs">
+                <div className="flex flex-wrap items-center gap-4 sm:gap-6">
                   <div>
                     <span className="text-slate-400 block font-medium">Total Items:</span>
                     <span className="font-bold text-slate-800 dark:text-slate-200 text-sm">{wasteItems.length} Material(s)</span>
@@ -1266,7 +1418,7 @@ export default function CreateRMWastePage() {
                   </div>
                 </div>
 
-                <div className="text-right">
+                <div className="text-left sm:text-right border-t sm:border-t-0 border-slate-200/70 dark:border-slate-800 pt-2 sm:pt-0">
                   <span className="text-slate-400 block font-medium">Total Loss Valuation:</span>
                   <span className="text-lg font-black text-red-600 dark:text-red-400 font-mono">
                     ₹{totalLoss.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -1290,19 +1442,19 @@ export default function CreateRMWastePage() {
         </div>
 
         {/* Footer Actions */}
-        <div className="flex items-center justify-end gap-3">
+        <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 sm:gap-3">
           <Button
             type="button"
             variant="outline"
             onClick={() => navigate('/rm/waste')}
-            className="rounded-xl h-10 text-xs font-bold px-5"
+            className="w-full sm:w-auto rounded-xl h-10 text-xs font-bold px-5"
           >
             Cancel
           </Button>
           <Button
             type="submit"
             disabled={createMutation.isPending || updateMutation.isPending}
-            className="rounded-xl h-10 text-xs font-bold px-6 bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm flex items-center gap-2"
+            className="w-full sm:w-auto justify-center rounded-xl h-10 text-xs font-bold px-6 bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm flex items-center gap-2"
           >
             {(createMutation.isPending || updateMutation.isPending) && <Loader2 className="w-4 h-4 animate-spin" />}
             {isEditMode ? 'Update Docket' : 'Save Waste Docket'}

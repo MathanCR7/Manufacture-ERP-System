@@ -538,7 +538,7 @@ export default function StandardFactoryStagesPalette({
             })}
 
             {/* Live Sequence Footer */}
-            <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-300">
+            <div className="p-3 sm:p-3.5 bg-slate-50 dark:bg-slate-800/60 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-700 dark:text-slate-300">
               <span className="flex items-center gap-1.5">
                 <Clock className="w-4 h-4 text-[#4F46E5]" />
                 <span>Total Live Sequence Processing Duration:</span>
@@ -553,13 +553,13 @@ export default function StandardFactoryStagesPalette({
 
       {/* ── STAGE DETAILS POPUP MODAL (TEMPERATURE, DAYS, HR, MIN, EQUIPMENT, NOTES) ── */}
       {editingStage && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-150">
           <div 
-            className="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 shadow-2xl rounded-2xl flex flex-col overflow-hidden text-xs animate-in zoom-in-95 duration-150"
+            className="w-full max-w-lg max-h-[92vh] bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 shadow-2xl rounded-2xl flex flex-col overflow-hidden text-xs animate-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div className="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between select-none">
+            <div className="bg-slate-900 text-white px-4 sm:px-5 py-3 sm:py-3.5 flex items-center justify-between gap-2 select-none">
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 rounded-xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center border border-indigo-500/30">
                   {renderIcon(editingStage.icon, "w-5 h-5")}

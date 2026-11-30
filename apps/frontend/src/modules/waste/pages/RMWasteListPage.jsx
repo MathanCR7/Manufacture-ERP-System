@@ -161,41 +161,132 @@ export default function RMWasteListPage() {
   );
 
   return (
-    <div className="w-full max-w-full px-4 sm:px-6 lg:px-8 py-5 space-y-4 mx-auto transition-all duration-300">
+    <div className="w-full max-w-full overflow-x-hidden px-2.5 sm:px-6 lg:px-8 py-3.5 sm:py-5 space-y-3 sm:space-y-4 mx-auto transition-all duration-300">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-3 border-b border-slate-205 dark:border-slate-800">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center">
-            <Trash className="w-5.5 h-5.5 mr-2 text-indigo-650 shrink-0" />
-            Raw Material Waste
+      <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-2.5 sm:gap-3 pb-3 border-b border-slate-205 dark:border-slate-800">
+        <div className="min-w-0">
+          <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center">
+            <Trash className="w-5 h-5 sm:w-5.5 sm:h-5.5 mr-2 text-indigo-650 shrink-0" />
+            <span className="truncate">Raw Material Waste</span>
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-medium">Manage and track raw material wastage</p>
         </div>
-        <div className="flex items-center space-x-2">
-          <Button onClick={() => navigate('/waste/raw-material/add')} className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs h-9 rounded-xl shadow-md cursor-pointer px-4">
-            <Plus className="w-4 h-4 mr-1.5" /> Add RM Waste
+        <div className="flex items-center sm:space-x-2 w-full sm:w-auto shrink-0">
+          <Button onClick={() => navigate('/waste/raw-material/add')} className="w-full sm:w-auto justify-center bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs h-9 rounded-xl shadow-md cursor-pointer px-4">
+            <Plus className="w-4 h-4 mr-1.5 shrink-0" /> Add RM Waste
           </Button>
         </div>
       </div>
 
-      {/* Main Table */}
+      {/* Main Table & Mobile/Tablet Cards */}
       <div className="bg-white dark:bg-slate-900 border border-slate-205 dark:border-slate-800 rounded-2xl shadow-xs overflow-hidden flex flex-col text-xs">
-        <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center bg-slate-50/50 dark:bg-slate-900/20 gap-3">
-          <Button onClick={handleExport} variant="outline" className="text-indigo-605 border-indigo-200 hover:bg-indigo-50 dark:text-indigo-400 dark:border-indigo-800 dark:hover:bg-indigo-900/50 text-xs font-bold rounded-xl h-9 cursor-pointer">
-            <FileDown className="w-4 h-4 mr-1.5" /> Export
+        <div className="p-3 sm:p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row justify-between items-stretch sm:items-center bg-slate-50/50 dark:bg-slate-900/20 gap-2.5 sm:gap-3">
+          <Button onClick={handleExport} variant="outline" className="w-full sm:w-auto justify-center text-indigo-605 border-indigo-200 hover:bg-indigo-50 dark:text-indigo-400 dark:border-indigo-800 dark:hover:bg-indigo-900/50 text-xs font-bold rounded-xl h-9 cursor-pointer shrink-0">
+            <FileDown className="w-4 h-4 mr-1.5 shrink-0" /> Export
           </Button>
-          <div className="relative max-w-xs w-full">
+          <div className="relative w-full sm:max-w-xs">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
             <Input 
               placeholder="Search Here" 
-              className="pl-9 bg-white dark:bg-slate-950 border-slate-200 text-xs h-9" 
+              className="pl-9 bg-white dark:bg-slate-950 border-slate-200 text-xs h-9 w-full" 
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile & Tablet Card View (< 1024px) */}
+        <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800">
+          {isLoading ? (
+            <div className="px-4 py-12 text-center text-slate-400">Loading wastes records...</div>
+          ) : paginatedWastes.length === 0 ? (
+            <div className="px-4 py-12 text-center text-slate-400 bg-slate-50/10">No data available in table</div>
+          ) : (
+            paginatedWastes.map((waste, index) => {
+              const computedIdx = (currentPage - 1) * ITEMS_PER_PAGE + index + 1;
+              return (
+                <div key={waste.id} className="p-3 space-y-2.5 text-xs">
+                  {/* Top: SN, Ref #, Date, Edit/Delete */}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-semibold text-slate-400">#{computedIdx}</span>
+                        <span className="font-mono font-bold text-slate-900 dark:text-white text-xs sm:text-sm break-all">
+                          {waste.referenceNo}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 font-semibold">
+                        {format(new Date(waste.date), 'yyyy-MM-dd')}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/30 rounded-lg"
+                        onClick={() => navigate(`/waste/raw-material/edit/${waste.id}`)}
+                      >
+                        <Edit className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg"
+                        onClick={() => handleDelete(waste.id)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+
+                  {/* Metrics Grid: Loss / Items / Qty */}
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <div className="min-w-0 rounded-lg bg-rose-50/60 dark:bg-rose-950/30 border border-rose-100 dark:border-rose-900/50 px-2 py-1.5">
+                      <div className="text-[9.5px] font-bold uppercase text-rose-500 truncate">Total Loss</div>
+                      <div className="font-black text-rose-600 dark:text-rose-400 font-mono truncate">
+                        ₹{Number(waste.totalLoss || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </div>
+                    </div>
+                    <div className="min-w-0 rounded-lg bg-slate-50 dark:bg-slate-800/70 px-2 py-1.5">
+                      <div className="text-[9.5px] font-bold uppercase text-slate-400 truncate">Materials</div>
+                      <div className="font-semibold text-slate-700 dark:text-slate-200 truncate">
+                        {waste.items?.length || 0} items
+                      </div>
+                    </div>
+                    <div className="min-w-0 rounded-lg bg-slate-50 dark:bg-slate-800/70 px-2 py-1.5">
+                      <div className="text-[9.5px] font-bold uppercase text-slate-400 truncate">Quantity</div>
+                      <div className="font-bold text-slate-700 dark:text-slate-200 text-[10.5px] truncate">
+                        {waste.items?.length > 0
+                          ? waste.items.map((item) => `${item.quantity} ${item.uom?.abbreviation || ''}`).join(', ')
+                          : '-'}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* People & Note */}
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] pt-0.5">
+                    <span className="text-slate-500">
+                      Resp: <strong className="text-slate-700 dark:text-slate-200">{waste.responsibleUser?.name || '-'}</strong>
+                    </span>
+                    <span className="text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded px-2 py-0.5">
+                      By: {waste.creatorUser?.name || '-'}
+                    </span>
+                  </div>
+
+                  {waste.note && (
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50/70 dark:bg-slate-800/40 rounded-lg px-2.5 py-1.5 break-words">
+                      {waste.note}
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop Table (>= 1024px) */}
+        <div className="hidden lg:block overflow-x-auto">
           <table className="w-full text-xs text-left">
             <thead className="bg-slate-50 dark:bg-slate-950 text-slate-505 dark:text-slate-455 font-bold border-b border-slate-200 dark:border-slate-800 uppercase tracking-widest">
               <tr>
@@ -256,7 +347,7 @@ export default function RMWasteListPage() {
         
         {/* Footer info & Pagination Controls */}
         {totalPages > 1 && (
-          <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/20 dark:bg-slate-900/20 flex flex-col sm:flex-row justify-between items-center gap-3">
+          <div className="px-3 sm:px-4 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/20 dark:bg-slate-900/20 flex flex-col sm:flex-row justify-between items-center gap-2.5 sm:gap-3">
             <div className="text-[11px] text-slate-555 dark:text-slate-400 font-medium order-2 sm:order-1">
               Showing {(currentPage - 1) * ITEMS_PER_PAGE + 1} to {Math.min(currentPage * ITEMS_PER_PAGE, filteredWastes.length)} of {filteredWastes.length} entries
             </div>

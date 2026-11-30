@@ -1209,7 +1209,7 @@ export default function ProductionCleanReportView({
       `}} />
 
       {/* ── TOP ACTION BAR (HIDDEN IN PRINT) ── */}
-      <div className="no-print flex flex-col gap-3 p-4 bg-slate-900 text-white rounded-2xl border border-slate-800 shadow-lg">
+      <div className="no-print flex flex-col gap-3 p-3 sm:p-4 bg-slate-900 text-white rounded-2xl border border-slate-800 shadow-lg">
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-emerald-600/30 text-emerald-400 border border-emerald-500/50 flex items-center justify-center font-bold">
@@ -1322,17 +1322,17 @@ export default function ProductionCleanReportView({
       </div>
 
       {/* ── OFFICIAL EXECUTIVE CLEAN SHEET CONTAINER ── */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-8 space-y-6 shadow-sm print-card">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-8 space-y-5 sm:space-y-6 shadow-sm print-card">
 
         {/* ── 1. REPORT HEADER WITH LIVE COMPANY, PRODUCTION NO, BATCH NO & DURATION ── */}
-        <div className="flex items-start justify-between pb-5 border-b-2 border-indigo-600/20 flex-wrap gap-4 print-break-avoid">
-          <div className="space-y-1.5 max-w-xl">
+        <div className="flex items-start justify-between pb-4 sm:pb-5 border-b-2 border-indigo-600/20 flex-wrap gap-3 sm:gap-4 print-break-avoid">
+          <div className="space-y-1.5 max-w-xl min-w-0">
             <div className="flex items-center gap-2.5">
-              <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-slate-900 text-white flex items-center justify-center font-black text-base shadow-sm">
+              <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-slate-900 text-white flex items-center justify-center font-black text-base shadow-sm shrink-0">
                 {(liveCompany?.companyName || 'L').slice(0, 1).toUpperCase()}
               </span>
-              <div>
-                <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white uppercase tracking-wider leading-tight">
+              <div className="min-w-0">
+                <h1 className="text-lg sm:text-xl lg:text-2xl font-black text-slate-900 dark:text-white uppercase tracking-wider leading-tight break-words">
                   {liveCompany?.companyName || 'Leonex Manufacturing ERP'}
                 </h1>
                 <p className="text-xs text-indigo-600 dark:text-indigo-400 font-bold uppercase tracking-widest">
@@ -1365,8 +1365,8 @@ export default function ProductionCleanReportView({
           </div>
 
           {/* Production No, Batch No & Duration Stamp */}
-          <div className="text-right space-y-1.5">
-            <div className="inline-flex flex-col items-end bg-slate-900 text-white px-4 py-2 rounded-xl border border-slate-700 shadow-xs">
+          <div className="text-left sm:text-right space-y-1.5 w-full sm:w-auto">
+            <div className="inline-flex flex-col items-start sm:items-end bg-slate-900 text-white px-3.5 sm:px-4 py-2 rounded-xl border border-slate-700 shadow-xs max-w-full">
               <span className="text-[9px] uppercase font-bold text-slate-400 tracking-wider">Production No / Order Ref</span>
               <span className="font-mono font-black text-base text-emerald-300">
                 {batch?.referenceNo || batch?.reference_no || batch?.batchNo || 'PROD-CURRENT'}
@@ -2762,7 +2762,8 @@ export default function ProductionCleanReportView({
                       </div>
 
                       {/* Product Cost Table */}
-                      <table className="w-full text-left text-[11px] font-mono border-collapse">
+                      <div className="overflow-x-auto">
+                      <table className="w-full min-w-[440px] sm:min-w-0 text-left text-[11px] font-mono border-collapse">
                         <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                           <tr className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
                             <td className="py-1.5 px-3 font-sans text-slate-700 dark:text-slate-300">
@@ -2834,6 +2835,7 @@ export default function ProductionCleanReportView({
                           </tr>
                         </tfoot>
                       </table>
+                      </div>
                     </div>
                   );
                 })}
