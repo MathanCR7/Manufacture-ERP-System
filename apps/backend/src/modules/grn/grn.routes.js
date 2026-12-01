@@ -566,56 +566,63 @@ router.post('/receive',
                 batchNum = auto.batchNumber;
               }
 
-              const existingBatch = await tx.inventoryBatch.findUnique({ where: { batchNumber: batchNum } });
-              if (existingBatch && existingBatch.poId === po.id && existingBatch.rawMaterialId === rm.id) {
-                // Exactly same raw material delivering with same batch within this PO: increment stock quantity in batch
-                await tx.inventoryBatch.update({
-                  where: { id: existingBatch.id },
-                  data: {
-                    receivedQty: { increment: item.actualReceivedQty },
-                    netQty: { increment: acceptedQty }
-                  }
-                });
-                console.log(`[EXEMPT ITEM] InventoryBatch ${batchNum} incremented for ${item.rmName} (+${acceptedQty})`);
+              const existingForGrnRm = await tx.inventoryBatch.findFirst({
+                where: { grnId: g.id, rawMaterialId: rm.id, batchNumber: batchNum }
+              });
+              if (existingForGrnRm) {
+                console.log(`[EXEMPT ITEM] InventoryBatch ${existingForGrnRm.batchNumber} already exists for GRN ${g.id} & RM ${rm.id}; skipping duplicate creation.`);
               } else {
-                let uniqueBatchNum = batchNum;
-                if (existingBatch) {
-                  // Batch number already taken by another material or another PO:
-                  // Generate next unique batch number for this material
-                  const auto = await getNextBatchForRM(item.rmId, item.rmName, tx);
-                  uniqueBatchNum = auto.batchNumber;
-                  while (await tx.inventoryBatch.findUnique({ where: { batchNumber: uniqueBatchNum } })) {
-                    const cleanCode = (rm.name || item.rmName || rm.code || item.rmId || 'RM').replace(/[^a-zA-Z0-9]/g, '').slice(0, 24);
-                    uniqueBatchNum = `${batchNum}-${cleanCode}-${Date.now().toString().slice(-4)}`;
+                const existingBatch = await tx.inventoryBatch.findUnique({ where: { batchNumber: batchNum } });
+                if (existingBatch && existingBatch.poId === po.id && existingBatch.rawMaterialId === rm.id) {
+                  // Exactly same raw material delivering with same batch within this PO: increment stock quantity in batch
+                  await tx.inventoryBatch.update({
+                    where: { id: existingBatch.id },
+                    data: {
+                      receivedQty: { increment: item.actualReceivedQty },
+                      netQty: { increment: acceptedQty }
+                    }
+                  });
+                  console.log(`[EXEMPT ITEM] InventoryBatch ${batchNum} incremented for ${item.rmName} (+${acceptedQty})`);
+                } else {
+                  let uniqueBatchNum = batchNum;
+                  if (existingBatch) {
+                    // Batch number already taken by another material or another PO:
+                    // Generate next unique batch number for this material
+                    const auto = await getNextBatchForRM(item.rmId, item.rmName, tx);
+                    uniqueBatchNum = auto.batchNumber;
+                    while (await tx.inventoryBatch.findUnique({ where: { batchNumber: uniqueBatchNum } })) {
+                      const cleanCode = (rm.name || item.rmName || rm.code || item.rmId || 'RM').replace(/[^a-zA-Z0-9]/g, '').slice(0, 24);
+                      uniqueBatchNum = `${batchNum}-${cleanCode}-${Date.now().toString().slice(-4)}`;
+                    }
                   }
+
+                  const category = await tx.rMCategory.findUnique({ where: { id: rm.categoryId } });
+                  const batchUomId = await resolveBatchUomId(item, rm, po, tx);
+
+                  await tx.inventoryBatch.create({
+                    data: {
+                      batchNumber: uniqueBatchNum,
+                      poId: g.poId,
+                      grnId: g.id,
+                      rawMaterialId: rm.id,
+                      rawMaterialName: item.rmName || rm.name,
+                      rmCategory: category?.name || null,
+                      supplierId: po.supplierId || null,
+                      receivedQty: item.actualReceivedQty,
+                      sampleQty: 0,
+                      netQty: acceptedQty,
+                      uomId: batchUomId,
+                      storageLocation: null,
+                      mfgDate: item.mfgDate ? new Date(item.mfgDate) : null,
+                      expiryDate: item.expiryDate ? new Date(item.expiryDate) : null,
+                      weight: item.weight || null,
+                      mfgBatchNo: item.mfgBatchNo || null,
+                      status: 'AVAILABLE',
+                      addedBy: req.user.id,
+                    }
+                  });
+                  console.log(`[EXEMPT ITEM] InventoryBatch ${uniqueBatchNum} created at receipt for ${item.rmName} (+${acceptedQty})`);
                 }
-
-                const category = await tx.rMCategory.findUnique({ where: { id: rm.categoryId } });
-                const batchUomId = await resolveBatchUomId(item, rm, po, tx);
-
-                await tx.inventoryBatch.create({
-                  data: {
-                    batchNumber: uniqueBatchNum,
-                    poId: g.poId,
-                    grnId: g.id,
-                    rawMaterialId: rm.id,
-                    rawMaterialName: item.rmName || rm.name,
-                    rmCategory: category?.name || null,
-                    supplierId: po.supplierId || null,
-                    receivedQty: item.actualReceivedQty,
-                    sampleQty: 0,
-                    netQty: acceptedQty,
-                    uomId: batchUomId,
-                    storageLocation: null,
-                    mfgDate: item.mfgDate ? new Date(item.mfgDate) : null,
-                    expiryDate: item.expiryDate ? new Date(item.expiryDate) : null,
-                    weight: item.weight || null,
-                    mfgBatchNo: item.mfgBatchNo || null,
-                    status: 'AVAILABLE',
-                    addedBy: req.user.id,
-                  }
-                });
-                console.log(`[EXEMPT ITEM] InventoryBatch ${uniqueBatchNum} created at receipt for ${item.rmName} (+${acceptedQty})`);
               }
             }
           }

@@ -3975,13 +3975,15 @@ async function computeRmStockCore(queryParams = {}) {
       `).catch(() => []),
       prisma.$queryRawUnsafe(`
         SELECT
-          pa.id, pa.batch_id, pa.product_id, pa.product_rms,
+          pa.id, pa.batch_id, pa.day_no, pa.product_id, pa.product_rms,
           pb.batch_no, pb.reference_no, pb.status AS batch_status, pb.approval_status,
           pb.cancelled_at, pb.deleted_at, pb.start_date, pb.started_at, pb.created_at,
           pb.started_by, pb.complete_date, pb.completed_at,
+          pbd.status AS day_status, pbd.production_date AS day_production_date,
           fp.name AS product_name, fp.sku AS product_sku
         FROM production_batch_allocation pa
         JOIN production_batches pb ON pb.id = pa.batch_id
+        LEFT JOIN production_batch_days pbd ON pbd.batch_id = pa.batch_id AND pbd.day_no = COALESCE(pa.day_no, 1)
         LEFT JOIN products fp ON fp.id = COALESCE(pa.product_id, pb.product_id)
         WHERE pb.deleted_at IS NULL
           AND pb.cancelled_at IS NULL
@@ -4308,8 +4310,25 @@ async function computeRmStockCore(queryParams = {}) {
     }
 
     // 3. Process Production Usages (In-Progress WIP in Yellow + Completed Manufacturing Consumption as OUT)
-    const seenSource1or2BatchRmSet = new Set();
+    const rmLineIdSet = new Set((rmLines || []).map(rl => rl.id));
+    const rmLineBatchRmSet = new Set((rmLines || []).map(rl => `${rl.batch_id}_${rl.raw_material_id}`));
+    const step1UsageBatchRmSet = new Set();
+    const step3ConsumedBatchRmSet = new Set();
+    const seenRmLineBatchRmSet = new Set();
     const seenSource3RowSet = new Set();
+
+    for (const u of (usages || [])) {
+      const bId = u.batch?.id || u.batchId || null;
+      const rId = u.rmId || u.rawMaterial?.id || null;
+      if (!bId || !rId) continue;
+      const k = `${bId}_${rId}`;
+      if (rmLineIdSet.has(u.id) || rmLineBatchRmSet.has(k)) {
+        step1UsageBatchRmSet.add(k);
+      }
+      if (!rmLineIdSet.has(u.id) && String(u.status || '').toUpperCase() === 'CONSUMED') {
+        step3ConsumedBatchRmSet.add(k);
+      }
+    }
 
     // Prioritize CONSUMED / Completed rows if duplicates exist in production_batch_rm_usage
     const sortedUsages = [...usages].sort((a, b) => {
@@ -4399,8 +4418,11 @@ async function computeRmStockCore(queryParams = {}) {
         }
         const canonicalBaseQty = resolveProductRmBaseQty(prm, matchedRm);
 
+        const isDayCompleted = Boolean(pa.day_status && String(pa.day_status).toUpperCase() !== 'IN_PROGRESS');
+
         normalizedProdLines.push({
           sourceType: 'alloc',
+          isDayCompleted,
           allocKey: `${pa.id}_${idx}`,
           sourceId: `alloc-${pa.id}-${idx}`,
           rmLookup: [prm.rmId, prm.rawMaterialId, prm.rmCode, prm.rawMaterialCode, prm.rmName, prm.rawMaterialName],
@@ -4412,12 +4434,12 @@ async function computeRmStockCore(queryParams = {}) {
           isDraft: false,
           cancelledAt: pa.cancelled_at || null,
           deletedAt: pa.deleted_at || null,
-          usageStatus: 'ALLOCATED',
+          usageStatus: isDayCompleted ? 'CONSUMED' : 'ALLOCATED',
           uom: prm.uom || null,
           canonicalBaseQty,
           requiredQty: prmQty,
           actualUsedQty: prmQty,
-          startDate: pa.start_date || pa.started_at || pa.created_at || new Date(),
+          startDate: (isDayCompleted ? pa.day_production_date : null) || pa.start_date || pa.started_at || pa.created_at || new Date(),
           startedAt: pa.started_at || null,
           createdAt: pa.created_at || null,
           completeDate: pa.complete_date || null,
@@ -4440,13 +4462,13 @@ async function computeRmStockCore(queryParams = {}) {
 
       const batchKey = `${u.batchId || 'batch'}_${rm.id}`;
       if (u.sourceType === 'alloc') {
-        if (seenSource1or2BatchRmSet.has(batchKey)) continue;
+        if (u.isDayCompleted && step3ConsumedBatchRmSet.has(batchKey)) continue;
         const rowKey = `${u.allocKey}_${rm.id}`;
         if (seenSource3RowSet.has(rowKey)) continue;
         seenSource3RowSet.add(rowKey);
-      } else {
-        if (seenSource1or2BatchRmSet.has(batchKey)) continue;
-        seenSource1or2BatchRmSet.add(batchKey);
+      } else if (u.sourceType === 'rmline') {
+        if (step1UsageBatchRmSet.has(batchKey) || seenRmLineBatchRmSet.has(batchKey)) continue;
+        seenRmLineBatchRmSet.add(batchKey);
       }
 
       const target = rmTxMap.get(rm.id);

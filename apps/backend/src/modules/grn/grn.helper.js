@@ -622,20 +622,57 @@ async function autoHealMultiItemGrnBatches(grn, tx = prisma, parentPo = null) {
     const acceptedQty = Math.max(0, Number(it.actualReceivedQty) - Number(it.returnQty || it.rejectedQty || 0));
     if (acceptedQty <= 0) continue;
 
-    const matchingBatch = existingBatches.find(b =>
-      (b.rawMaterialId && (b.rawMaterialId === it.rmId || b.rawMaterialId === it.id)) ||
-      (b.rawMaterialName && it.rmName && b.rawMaterialName.trim().toLowerCase() === it.rmName.trim().toLowerCase())
-    );
-
-    if (!matchingBatch) {
-      let rm = await tx.rawMaterial.findFirst({
-        where: { OR: [{ code: it.rmId }, { id: it.rmId }] }
+    let rm = await tx.rawMaterial.findFirst({
+      where: { OR: [{ code: it.rmId }, { id: it.rmId }] }
+    });
+    if (!rm && it.rmName) {
+      rm = await tx.rawMaterial.findFirst({
+        where: { name: { equals: it.rmName, mode: 'insensitive' } }
       });
-      if (!rm && it.rmName) {
-        rm = await tx.rawMaterial.findFirst({
-          where: { name: { equals: it.rmName, mode: 'insensitive' } }
-        });
+    }
+
+    const itBatchNo = it.batchNumber ? String(it.batchNumber).trim().toLowerCase() : null;
+    const matchingBatch = existingBatches.find(b => {
+      const sameRm = (
+        (rm && b.rawMaterialId === rm.id) ||
+        (b.rawMaterialId && (b.rawMaterialId === it.rmId || b.rawMaterialId === it.id)) ||
+        (b.rawMaterialName && it.rmName && b.rawMaterialName.trim().toLowerCase() === it.rmName.trim().toLowerCase()) ||
+        (b.rawMaterialName && rm?.name && b.rawMaterialName.trim().toLowerCase() === rm.name.trim().toLowerCase())
+      );
+      if (!sameRm) return false;
+      if (itBatchNo && b.batchNumber) {
+        return String(b.batchNumber).trim().toLowerCase() === itBatchNo || Number(b.receivedQty) === acceptedQty;
       }
+      return true;
+    });
+
+    // Guard for partial receipts across multiple GRNs sharing the same PO batch:
+    // if total InventoryBatch receivedQty for this PO + RM already covers all accepted GRN items, do not duplicate.
+    let alreadyCoveredByPoBatch = false;
+    if (!matchingBatch && rm && grn.poId) {
+      const poBatchesForRm = await tx.inventoryBatch.aggregate({
+        where: { poId: grn.poId, rawMaterialId: rm.id },
+        _sum: { receivedQty: true }
+      });
+      const totalPoBatchRecv = Number(poBatchesForRm?._sum?.receivedQty || 0);
+      if (totalPoBatchRecv >= acceptedQty) {
+        const siblingGrnItems = await tx.gRNReceiveItem.findMany({
+          where: {
+            grn: { poId: grn.poId },
+            OR: [{ rmId: it.rmId }, { rmId: rm.code }, { rmId: rm.id }]
+          }
+        });
+        const totalGrnAcceptedForPoRm = siblingGrnItems.reduce(
+          (s, si) => s + Math.max(0, Number(si.actualReceivedQty || 0) - Number(si.returnQty || si.rejectedQty || 0)),
+          0
+        );
+        if (totalPoBatchRecv + 0.0001 >= totalGrnAcceptedForPoRm && totalPoBatchRecv > 0) {
+          alreadyCoveredByPoBatch = true;
+        }
+      }
+    }
+
+    if (!matchingBatch && !alreadyCoveredByPoBatch) {
 
       // Check if another batch in this GRN was lumped with this item's quantity
       const lumpedBatch = existingBatches.find(b => Number(b.netQty) > acceptedQty);

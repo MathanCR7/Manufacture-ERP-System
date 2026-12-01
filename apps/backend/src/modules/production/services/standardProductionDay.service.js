@@ -600,15 +600,13 @@ async function deductDayProductRawMaterials(tx, batchId, allocations = []) {
     }
   }
 
-  const [rawMaterials, batchRows] = await Promise.all([
-    allRmIds.size > 0
-      ? tx.rawMaterial.findMany({ where: { id: { in: [...allRmIds] } } })
-      : [],
-    tx.$queryRawUnsafe(`SELECT status FROM production_batches WHERE id = $1 LIMIT 1;`, batchId).catch(() => [])
-  ]);
+  const rawMaterials = allRmIds.size > 0
+    ? await tx.rawMaterial.findMany({ where: { id: { in: [...allRmIds] } } })
+    : [];
   const rmInfoMap = new Map(rawMaterials.map(r => [r.id, r]));
-  const parentStatusLower = String(batchRows?.[0]?.status || '').toLowerCase();
-  const usageStatus = parentStatusLower.includes('complete') ? 'CONSUMED' : 'ALLOCATED';
+  // Step-3 Product RMs deducted on day completion are immediately removed from warehouse stock & lots,
+  // so their usage audit status is always CONSUMED (regardless of whether later days remain In Progress).
+  const usageStatus = 'CONSUMED';
 
   for (const alloc of allocations) {
     if (!Array.isArray(alloc.productRms)) continue;

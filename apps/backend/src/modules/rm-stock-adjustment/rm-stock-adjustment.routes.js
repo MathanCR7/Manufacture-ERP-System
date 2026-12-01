@@ -242,20 +242,48 @@ router.post('/', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR',
           }
         }
       } else if (data.type === 'SUBTRACTION') {
-        // Deduct from existing InventoryBatch records
+        // Deduct from explicitly selected batches first, then FEFO overflow for any remaining quantity
+        let totalLotDeducted = 0;
         for (const b of batchesList) {
           const deductQty = Number(b.quantity || 0);
           if (deductQty > 0) {
             await tx.$executeRawUnsafe(
               `UPDATE "InventoryBatch" 
                SET "netQty" = GREATEST(0, "netQty" - $1), 
-                   "status" = CASE WHEN ("netQty" - $1) <= 0.0001 THEN 'DEPLETED' ELSE 'AVAILABLE' END,
+                   "status" = CASE WHEN GREATEST(0, "netQty" - $1) <= 0.0001 THEN 'DEPLETED' ELSE 'AVAILABLE' END,
                    "updatedAt" = NOW() 
                WHERE ("id" = $2 OR "batchNumber" = $3)`,
               deductQty,
               b.id || '',
               b.batchNumber || b.id || ''
             );
+            totalLotDeducted += deductQty;
+          }
+        }
+
+        let remainingToDeduct = Number((Number(data.quantity || 0) - totalLotDeducted).toFixed(4));
+        if (remainingToDeduct > 0.0001) {
+          const fefoLots = await tx.inventoryBatch.findMany({
+            where: { rawMaterialId: data.rawMaterialId, netQty: { gt: 0.0001 } },
+            orderBy: [{ expiryDate: 'asc' }, { createdAt: 'asc' }]
+          });
+          for (const lot of fefoLots) {
+            if (remainingToDeduct <= 0.0001) break;
+            const avail = Number(lot.netQty || 0);
+            const take = Math.min(remainingToDeduct, avail);
+            if (take > 0) {
+              await tx.$executeRawUnsafe(
+                `UPDATE "InventoryBatch"
+                 SET "netQty" = GREATEST(0, "netQty" - $1),
+                     "status" = CASE WHEN GREATEST(0, "netQty" - $1) <= 0.0001 THEN 'DEPLETED' ELSE 'AVAILABLE' END,
+                     "updatedAt" = NOW()
+                 WHERE "id" = $2`,
+                take,
+                lot.id
+              );
+              batchesList.push({ id: lot.id, batchNumber: lot.batchNumber, quantity: take });
+              remainingToDeduct = Number((remainingToDeduct - take).toFixed(4));
+            }
           }
         }
       }
@@ -409,7 +437,10 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
           if (qty > 0) {
             await tx.$executeRawUnsafe(
               `UPDATE "InventoryBatch" 
-               SET "netQty" = "netQty" + $1,
+               SET "netQty" = CASE
+                     WHEN COALESCE("receivedQty", 0) > 0 THEN LEAST("receivedQty", "netQty" + $1)
+                     ELSE "netQty" + $1
+                   END,
                    "status" = 'AVAILABLE',
                    "updatedAt" = NOW() 
                WHERE ("id" = $2 OR "batchNumber" = $3)`,
@@ -665,7 +696,10 @@ router.delete('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVI
           if (qty > 0) {
             await tx.$executeRawUnsafe(
               `UPDATE "InventoryBatch" 
-               SET "netQty" = "netQty" + $1,
+               SET "netQty" = CASE
+                     WHEN COALESCE("receivedQty", 0) > 0 THEN LEAST("receivedQty", "netQty" + $1)
+                     ELSE "netQty" + $1
+                   END,
                    "status" = 'AVAILABLE',
                    "updatedAt" = NOW() 
                WHERE ("id" = $2 OR "batchNumber" = $3)`,

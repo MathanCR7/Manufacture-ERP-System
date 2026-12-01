@@ -1,4 +1,4 @@
-describe('Standard Production Stock Deletion Guard & FEFO Lot Cascade', () => {
+describe('Standard Production & RM Stock Sync Guards', () => {
   beforeEach(() => {
     jest.resetModules();
   });
@@ -151,5 +151,94 @@ describe('Standard Production Stock Deletion Guard & FEFO Lot Cascade', () => {
     expect(rmStock).toBe(160);
     expect(lotState.get(lot3Id).netQty).toBe(0);
     expect(lotState.get(lot4Id).netQty).toBe(160);
+  });
+
+  test('computeRmStockCore classifies completed Day Step-3 allocations as OUT and active IN_PROGRESS Day as WIP', async () => {
+    const rmId = 'rm-cashew-1';
+    const mockPrisma = {
+      rawMaterial: {
+        findMany: jest.fn(async () => [{
+          id: rmId,
+          code: 'RM-00008',
+          name: 'CASHEW DRY',
+          unitId: 'kg',
+          currentStock: 9.8,
+          openingStock: 0,
+          ratePerUnit: 900,
+          alertLevel: 1,
+          category: { name: 'Dry Fruits' },
+          hasAlternateUom: true,
+          alternateUom: 'gm',
+          conversionFactor: 1000
+        }])
+      },
+      rawMaterialPO: { findMany: jest.fn(async () => []) },
+      gRNReceiveItem: {
+        findMany: jest.fn(async () => [{
+          id: 'grn-item-1',
+          rmId: 'RM-00008',
+          rmName: 'CASHEW DRY',
+          actualReceivedQty: 10,
+          expectedQty: 10,
+          createdAt: new Date('2026-10-01T00:00:00Z'),
+          grn: {
+            id: 'grn-1',
+            referenceNo: 'GRN-000010',
+            receivedDate: new Date('2026-10-01T00:00:00Z'),
+            po: { id: 'po-1', referenceNo: 'PO-000010', supplier: { name: 'Vendor' } },
+            inventoryBatches: [{ id: 'lot-1', batchNumber: 'BATCH-CASHEW-001' }]
+          }
+        }])
+      },
+      productionBatchRMUsage: { findMany: jest.fn(async () => []) },
+      rMStockAdjustment: { findMany: jest.fn(async () => []) },
+      rMWasteItem: { findMany: jest.fn(async () => []) },
+      purchaseReturn: { findMany: jest.fn(async () => []) },
+      customerOrderItem: { findMany: jest.fn(async () => []) },
+      $queryRawUnsafe: jest.fn(async (sql) => {
+        if (sql.includes('FROM production_batch_rm_line')) return [];
+        if (sql.includes('FROM production_batch_allocation pa')) {
+          return [
+            {
+              id: 'pba-day4',
+              batch_id: 'batch-multi',
+              day_no: 4,
+              day_status: 'COMPLETED',
+              day_production_date: new Date('2026-11-28T00:00:00Z'),
+              batch_no: 'PROD-M-1',
+              reference_no: 'PROD-M-1',
+              batch_status: 'In Progress',
+              product_name: 'Malai Badam',
+              product_rms: [{ rmId, rmName: 'CASHEW DRY', takenQty: 0.2, uom: 'kg' }]
+            },
+            {
+              id: 'pba-day5',
+              batch_id: 'batch-multi',
+              day_no: 5,
+              day_status: 'IN_PROGRESS',
+              day_production_date: new Date('2026-12-01T00:00:00Z'),
+              batch_no: 'PROD-M-1',
+              reference_no: 'PROD-M-1',
+              batch_status: 'In Progress',
+              product_name: 'Kesar Malai',
+              product_rms: [{ rmId, rmName: 'CASHEW DRY', takenQty: 0.2, uom: 'kg' }]
+            }
+          ];
+        }
+        return [];
+      })
+    };
+
+    jest.doMock('../../src/database/prisma', () => mockPrisma);
+    const { computeRmStockCore } = require('../../src/modules/rawmaterial/rawmaterial.controller');
+
+    const result = await computeRmStockCore({ period: 'all' });
+    const row = result.materials.find((m) => m.id === rmId);
+
+    expect(row.periodInQty).toBeCloseTo(10, 4);
+    expect(row.periodOutQty).toBeCloseTo(0.2, 4);
+    expect(row.currentStock).toBeCloseTo(9.8, 4);
+    expect(row.inProgressStock).toBeCloseTo(0.2, 4);
+    expect(row.availableStock).toBeCloseTo(9.6, 4);
   });
 });
