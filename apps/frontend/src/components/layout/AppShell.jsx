@@ -764,6 +764,16 @@ const MENU_GROUPS = [
     ]
   },
   {
+    id: 'customerPortalSection',
+    title: 'Customer Portal',
+    icon: Users,
+    roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'],
+    items: [
+      { name: '🛍️ Customer Side Orders', path: '/customer-portal-admin', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
+      { name: '🔗 Customer Logins & Links', path: '/customer-portal-admin/accounts', roles: ['MAIN_MASTER', 'SUPERVISOR', 'SALES_TEAM'] }
+    ]
+  },
+  {
     id: 'forecasting',
     title: 'Forecasting',
     icon: TrendingUp,
@@ -917,6 +927,7 @@ const SIDEBAR_LAYOUT = [
   { type: 'group', id: 'lab' },
   { type: 'group', id: 'rmStock' },
   { type: 'group', id: 'salesAndOrders' },
+  { type: 'group', id: 'customerPortalSection' },
   { type: 'group', id: 'forecasting' },
   { type: 'group', id: 'production' },
   { type: 'group', id: 'products' },

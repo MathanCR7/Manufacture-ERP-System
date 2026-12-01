@@ -123,6 +123,11 @@ const QCQueuePage = lazy(() => import('@/modules/production/pages/QCQueuePage'))
 // Customer Order Module Pages
 const AddOrderPage = lazy(() => import('@/modules/production/pages/AddOrderPage'));
 
+// Customer Portal Module (Public Customer Storefront + Admin Order Manager)
+const CustomerPortalLoginPage = lazy(() => import('@/modules/customer-portal/pages/CustomerPortalLoginPage'));
+const CustomerPortalStorePage = lazy(() => import('@/modules/customer-portal/pages/CustomerPortalStorePage'));
+const CustomerPortalAdminPage = lazy(() => import('@/modules/customer-portal/pages/CustomerPortalAdminPage'));
+
 // Forecasting Module Pages
 const StockForecastingPage = lazy(() => import('@/modules/forecasting/pages/StockForecastingPage'));
 const WorkforceForecastingPage = lazy(() => import('@/modules/forecasting/pages/WorkforceForecastingPage'));
@@ -302,6 +307,9 @@ const AppRouter = () => {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/quote/:quotationId/:token" element={<SupplierQuotationPublicPage />} />
         <Route path="/asset-quote/:pqId/:token" element={<AssetQuotationPublicPage />} />
+        <Route path="/customer-portal/login" element={<CustomerPortalLoginPage />} />
+        <Route path="/customer-portal/store" element={<CustomerPortalStorePage />} />
+        <Route path="/customer-portal" element={<Navigate to="/customer-portal/store" replace />} />
         
         {/* Protected Routes */}
         <Route element={<ProtectedRoute />}>
@@ -455,6 +463,12 @@ const AppRouter = () => {
               <Route path="/sales/list" element={<SalesListPage />} />
               <Route path="/sales/return" element={<SalesReturnsPage />} />
               <Route path="/sales/dashboard" element={<SalesDashboard />} />
+            </Route>
+
+            {/* Customer Portal Admin Management */}
+            <Route element={<RoleGuard allowedRoles={['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM']} />}>
+              <Route path="/customer-portal-admin" element={<CustomerPortalAdminPage defaultTab="orders" />} />
+              <Route path="/customer-portal-admin/accounts" element={<CustomerPortalAdminPage defaultTab="accounts" />} />
             </Route>
             {/* Products */}
             <Route element={<RoleGuard allowedRoles={['MAIN_MASTER', 'SUPERVISOR', 'LAB_ASSISTANT', 'MATERIALS_RECEIVER', 'PURCHASE_ACCOUNTANT', 'PRODUCTION_STAFF', 'SALES_TEAM']} />}>

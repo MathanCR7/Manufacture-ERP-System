@@ -524,6 +524,9 @@ model Customer {
 
   user User? @relation(fields: [addedBy], references: [id])
   ordersNew CustomerOrder[] @relation("CustomerOrders")
+  portalAccount CustomerPortalAccount?
+  portalOrders CustomerPortalOrder[]
+  productRatings CustomerProductRating[]
 
   @@index([phone])
   @@index([email])
@@ -1179,6 +1182,8 @@ model FinishedProduct {
   learnedRecipe       ProductLearnedRecipe?
   base                BaseMaster?                 @relation(fields: [baseId], references: [id])
   stockAdjustments    ProductStockAdjustment[]
+  portalOrderItems    CustomerPortalOrderItem[]
+  customerRatings     CustomerProductRating[]
 
   @@map("products")
 }
@@ -1586,6 +1591,7 @@ model CustomerOrder {
   salesEmployee   String?                  @default("-No Sales Employee-") @map("sales_employee")
   paymentMode     String?                  @map("payment_mode")
   orderMode       String?                  @default("STANDARD") @map("order_mode")
+  orderSource     String?                  @default("INTERNAL") @map("order_source")
   allowPartialDelivery Boolean                  @default(false) @map("allow_partial_delivery")
   attachmentUrl   String?                  @db.Text @map("attachment_url")
 
@@ -3279,4 +3285,121 @@ model ProductionBatchRmLine {
   @@index([batchId], map: "idx_pb_rm_line_batch_id")
   @@index([rawMaterialId], map: "idx_pb_rm_line_rm_id")
   @@map("production_batch_rm_line")
+}
+
+// ─────────────────────── Customer Portal Ordering & Cashfree Payment Flow ───────────────────────
+
+model CustomerPortalAccount {
+  id           String    @id @default(uuid())
+  customerId   String    @unique @map("customer_id")
+  username     String    @unique
+  passwordHash String    @map("password_hash")
+  portalToken  String    @unique @map("portal_token")
+  isActive     Boolean   @default(true) @map("is_active")
+  lastLoginAt  DateTime? @map("last_login_at")
+  createdBy    String?   @map("created_by")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  customer     Customer              @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  orders       CustomerPortalOrder[]
+
+  @@map("customer_portal_accounts")
+}
+
+model CustomerPortalOrder {
+  id                       String    @id @default(uuid())
+  orderNumber              String    @unique @map("order_number") // CP-000001
+  customerId               String    @map("customer_id")
+  portalAccountId          String?   @map("portal_account_id")
+  status                   String    @default("REQUESTED") // REQUESTED -> QUOTATION_SENT -> QUOTATION_ACCEPTED / QUOTATION_REJECTED -> SALES_ORDER_RAISED -> DISPATCHED -> DELIVERED -> INVOICED
+  erpQuotationId           String?   @map("erp_quotation_id")
+  erpSalesOrderId          String?   @map("erp_sales_order_id")
+  erpInvoiceId             String?   @map("erp_invoice_id")
+  subtotal                 Decimal   @default(0)
+  discountAmount           Decimal   @default(0) @map("discount_amount")
+  gstAmount                Decimal   @default(0) @map("gst_amount")
+  cgstAmount               Decimal   @default(0) @map("cgst_amount")
+  sgstAmount               Decimal   @default(0) @map("sgst_amount")
+  igstAmount               Decimal   @default(0) @map("igst_amount")
+  packingCharges           Decimal   @default(0) @map("packing_charges")
+  packingGstRate           Decimal   @default(0) @map("packing_gst_rate")
+  deliveryCharges          Decimal   @default(0) @map("delivery_charges")
+  deliveryGstRate          Decimal   @default(0) @map("delivery_gst_rate")
+  otherCharges             Decimal   @default(0) @map("other_charges")
+  isInterState             Boolean   @default(false) @map("is_inter_state")
+  roundOff                 Decimal   @default(0) @map("round_off")
+  grandTotal               Decimal   @default(0) @map("grand_total")
+  paymentStatus            String    @default("UNPAID") @map("payment_status") // UNPAID / PENDING / PARTIAL / PAID / SUCCESS / FAILED
+  paidAmount               Decimal   @default(0) @map("paid_amount")
+  paymentMethod            String?   @map("payment_method")
+  paymentChannel           String?   @map("payment_channel") // QR / UPI / CARD / CREDIT_CARD / NET_BANKING / MANUAL
+  cashfreeOrderId          String?   @map("cashfree_order_id")
+  cashfreePaymentSessionId String?   @map("cashfree_payment_session_id")
+  cashfreePaymentId        String?   @map("cashfree_payment_id")
+  paymentReference         String?   @map("payment_reference")
+  paidAt                   DateTime? @map("paid_at")
+  paymentMeta              Json?     @map("payment_meta")
+  deliveryAddress          String?   @db.Text @map("delivery_address")
+  customerNote             String?   @db.Text @map("customer_note")
+  adminQuotationNote       String?   @db.Text @map("admin_quotation_note")
+  quotationSentAt          DateTime? @map("quotation_sent_at")
+  quotationAcceptedAt      DateTime? @map("quotation_accepted_at")
+  salesOrderRaisedAt       DateTime? @map("sales_order_raised_at")
+  deliveredAt              DateTime? @map("delivered_at")
+  invoicedAt               DateTime? @map("invoiced_at")
+  createdAt                DateTime  @default(now()) @map("created_at")
+  updatedAt                DateTime  @updatedAt @map("updated_at")
+
+  customer                 Customer                  @relation(fields: [customerId], references: [id])
+  portalAccount            CustomerPortalAccount?    @relation(fields: [portalAccountId], references: [id])
+  items                    CustomerPortalOrderItem[]
+
+  @@index([customerId])
+  @@index([status])
+  @@index([paymentStatus])
+  @@map("customer_portal_orders")
+}
+
+model CustomerPortalOrderItem {
+  id              String              @id @default(uuid())
+  portalOrderId   String              @map("portal_order_id")
+  productId       String              @map("product_id")
+  productCode     String?             @map("product_code")
+  productName     String              @map("product_name")
+  sku             String?
+  hsnCode         String?             @map("hsn_code")
+  uomName         String?             @map("uom_name")
+  imageUrl        String?             @map("image_url")
+  quantity        Decimal
+  unitPrice       Decimal             @map("unit_price")
+  discountPercent Decimal             @default(0) @map("discount_percent")
+  gstRate         Decimal             @default(18) @map("gst_rate")
+  taxableAmount   Decimal             @default(0) @map("taxable_amount")
+  gstAmount       Decimal             @default(0) @map("gst_amount")
+  lineTotal       Decimal             @default(0) @map("line_total")
+
+  portalOrder     CustomerPortalOrder @relation(fields: [portalOrderId], references: [id], onDelete: Cascade)
+  product         FinishedProduct     @relation(fields: [productId], references: [id])
+
+  @@index([portalOrderId])
+  @@index([productId])
+  @@map("customer_portal_order_items")
+}
+
+model CustomerProductRating {
+  id         String          @id @default(uuid())
+  productId  String          @map("product_id")
+  customerId String          @map("customer_id")
+  rating     Int             @default(5)
+  review     String?         @db.Text
+  createdAt  DateTime        @default(now()) @map("created_at")
+  updatedAt  DateTime        @updatedAt @map("updated_at")
+
+  product    FinishedProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  customer   Customer        @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, customerId])
+  @@index([productId])
+  @@map("customer_product_ratings")
 }

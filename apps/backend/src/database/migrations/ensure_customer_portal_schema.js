@@ -1,0 +1,165 @@
+const defaultPrisma = require('../prisma');
+
+let isEnsured = false;
+
+/**
+ * Safely ensures all additive Customer Portal tables, columns, and indexes exist.
+ * Strictly idempotent & non-destructive (CREATE TABLE IF NOT EXISTS / ADD COLUMN IF NOT EXISTS).
+ */
+async function ensureCustomerPortalSchema(prisma = defaultPrisma, force = false) {
+  if (isEnsured && !force) return { applied: 0, errors: [] };
+
+  const statements = [
+    // 1. Tag customer-portal orders cleanly on customer_orders for Sales Report & ERP traceability
+    `ALTER TABLE "customer_orders" ADD COLUMN IF NOT EXISTS "order_source" TEXT DEFAULT 'INTERNAL';`,
+    `CREATE INDEX IF NOT EXISTS "customer_orders_order_source_idx" ON "customer_orders"("order_source");`,
+
+    // 2. Customer Portal Credentials & Shareable Auto-Generated Access Token Table
+    `CREATE TABLE IF NOT EXISTS "customer_portal_accounts" (
+      "id" TEXT NOT NULL,
+      "customer_id" TEXT NOT NULL,
+      "username" TEXT NOT NULL,
+      "password_hash" TEXT NOT NULL,
+      "portal_token" TEXT NOT NULL,
+      "is_active" BOOLEAN NOT NULL DEFAULT true,
+      "last_login_at" TIMESTAMP(3),
+      "created_by" TEXT,
+      "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "customer_portal_accounts_pkey" PRIMARY KEY ("id"),
+      CONSTRAINT "customer_portal_accounts_customer_id_key" UNIQUE ("customer_id"),
+      CONSTRAINT "customer_portal_accounts_username_key" UNIQUE ("username"),
+      CONSTRAINT "customer_portal_accounts_portal_token_key" UNIQUE ("portal_token"),
+      CONSTRAINT "customer_portal_accounts_customer_id_fkey" FOREIGN KEY ("customer_id") REFERENCES "Customer"("id") ON DELETE CASCADE ON UPDATE CASCADE
+    );`,
+
+    // 3. Customer Portal Order -> Quotation -> Customer Acceptance -> Sales Order -> Payment -> Invoice Table
+    `CREATE TABLE IF NOT EXISTS "customer_portal_orders" (
+      "id" TEXT NOT NULL,
+      "order_number" TEXT NOT NULL,
+      "customer_id" TEXT NOT NULL,
+      "portal_account_id" TEXT,
+      "status" TEXT NOT NULL DEFAULT 'REQUESTED',
+      "erp_quotation_id" TEXT,
+      "erp_sales_order_id" TEXT,
+      "erp_invoice_id" TEXT,
+      "subtotal" DECIMAL(65,30) NOT NULL DEFAULT 0,
+      "discount_amount" DECIMAL(65,30) NOT NULL DEFAULT 0,
+      "gst_amount" DECIMAL(65,30) NOT NULL DEFAULT 0,
+      "cgst_amount" DECIMAL(65,30) NOT NULL DEFAULT 0,
+      "sgst_amount" DECIMAL(65,30) NOT NULL DEFAULT 0,
+      "igst_amount" DECIMAL(65,30) NOT NULL DEFAULT 0,
+      "packing_charges" DECIMAL(65,30) NOT NULL DEFAULT 0,
+      "packing_gst_rate" DECIMAL(65,30) NOT NULL DEFAULT 0,
+      "delivery_charges" DECIMAL(65,30) NOT NULL DEFAULT 0,
+      "delivery_gst_rate" DECIMAL(65,30) NOT NULL DEFAULT 0,
+      "other_charges" DECIMAL(65,30) NOT NULL DEFAULT 0,
+      "is_inter_state" BOOLEAN NOT NULL DEFAULT false,
+      "round_off" DECIMAL(65,30) NOT NULL DEFAULT 0,
+      "grand_total" DECIMAL(65,30) NOT NULL DEFAULT 0,
+      "payment_status" TEXT NOT NULL DEFAULT 'UNPAID',
+      "paid_amount" DECIMAL(65,30) NOT NULL DEFAULT 0,
+      "payment_method" TEXT,
+      "payment_channel" TEXT,
+      "cashfree_order_id" TEXT,
+      "cashfree_payment_session_id" TEXT,
+      "cashfree_payment_id" TEXT,
+      "payment_reference" TEXT,
+      "paid_at" TIMESTAMP(3),
+      "payment_meta" JSONB,
+      "delivery_address" TEXT,
+      "customer_note" TEXT,
+      "admin_quotation_note" TEXT,
+      "quotation_sent_at" TIMESTAMP(3),
+      "quotation_accepted_at" TIMESTAMP(3),
+      "sales_order_raised_at" TIMESTAMP(3),
+      "delivered_at" TIMESTAMP(3),
+      "invoiced_at" TIMESTAMP(3),
+      "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "customer_portal_orders_pkey" PRIMARY KEY ("id"),
+      CONSTRAINT "customer_portal_orders_order_number_key" UNIQUE ("order_number"),
+      CONSTRAINT "customer_portal_orders_customer_id_fkey" FOREIGN KEY ("customer_id") REFERENCES "Customer"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
+      CONSTRAINT "customer_portal_orders_portal_account_id_fkey" FOREIGN KEY ("portal_account_id") REFERENCES "customer_portal_accounts"("id") ON DELETE SET NULL ON UPDATE CASCADE
+    );`,
+    `CREATE INDEX IF NOT EXISTS "customer_portal_orders_customer_id_idx" ON "customer_portal_orders"("customer_id");`,
+    `CREATE INDEX IF NOT EXISTS "customer_portal_orders_status_idx" ON "customer_portal_orders"("status");`,
+    `CREATE INDEX IF NOT EXISTS "customer_portal_orders_payment_status_idx" ON "customer_portal_orders"("payment_status");`,
+
+    // 4. Customer Portal Order Items Table
+    `CREATE TABLE IF NOT EXISTS "customer_portal_order_items" (
+      "id" TEXT NOT NULL,
+      "portal_order_id" TEXT NOT NULL,
+      "product_id" TEXT NOT NULL,
+      "product_code" TEXT,
+      "product_name" TEXT NOT NULL,
+      "sku" TEXT,
+      "hsn_code" TEXT,
+      "uom_name" TEXT,
+      "image_url" TEXT,
+      "quantity" DECIMAL(65,30) NOT NULL,
+      "unit_price" DECIMAL(65,30) NOT NULL,
+      "discount_percent" DECIMAL(65,30) NOT NULL DEFAULT 0,
+      "gst_rate" DECIMAL(65,30) NOT NULL DEFAULT 18,
+      "taxable_amount" DECIMAL(65,30) NOT NULL DEFAULT 0,
+      "gst_amount" DECIMAL(65,30) NOT NULL DEFAULT 0,
+      "line_total" DECIMAL(65,30) NOT NULL DEFAULT 0,
+      CONSTRAINT "customer_portal_order_items_pkey" PRIMARY KEY ("id"),
+      CONSTRAINT "customer_portal_order_items_portal_order_id_fkey" FOREIGN KEY ("portal_order_id") REFERENCES "customer_portal_orders"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+      CONSTRAINT "customer_portal_order_items_product_id_fkey" FOREIGN KEY ("product_id") REFERENCES "products"("id") ON DELETE RESTRICT ON UPDATE CASCADE
+    );`,
+    `CREATE INDEX IF NOT EXISTS "customer_portal_order_items_order_idx" ON "customer_portal_order_items"("portal_order_id");`,
+    `CREATE INDEX IF NOT EXISTS "customer_portal_order_items_product_idx" ON "customer_portal_order_items"("product_id");`,
+
+    // 5. Customer Product Ratings Table (for Top Rated filter/sorting in Portal Storefront)
+    `CREATE TABLE IF NOT EXISTS "customer_product_ratings" (
+      "id" TEXT NOT NULL,
+      "product_id" TEXT NOT NULL,
+      "customer_id" TEXT NOT NULL,
+      "rating" INTEGER NOT NULL DEFAULT 5,
+      "review" TEXT,
+      "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "customer_product_ratings_pkey" PRIMARY KEY ("id"),
+      CONSTRAINT "customer_product_ratings_product_customer_key" UNIQUE ("product_id", "customer_id"),
+      CONSTRAINT "customer_product_ratings_product_id_fkey" FOREIGN KEY ("product_id") REFERENCES "products"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+      CONSTRAINT "customer_product_ratings_customer_id_fkey" FOREIGN KEY ("customer_id") REFERENCES "Customer"("id") ON DELETE CASCADE ON UPDATE CASCADE
+    );`,
+    `CREATE INDEX IF NOT EXISTS "customer_product_ratings_product_idx" ON "customer_product_ratings"("product_id");`
+  ];
+
+  let applied = 0;
+  const errors = [];
+
+  for (const sql of statements) {
+    try {
+      await prisma.$executeRawUnsafe(sql);
+      applied += 1;
+    } catch (err) {
+      errors.push({ sql, message: err.message });
+      console.warn('[ensureCustomerPortalSchema] Warning:', err.message);
+    }
+  }
+
+  if (errors.length === 0) {
+    isEnsured = true;
+  }
+
+  return { applied, errors };
+}
+
+if (require.main === module) {
+  ensureCustomerPortalSchema(defaultPrisma, true)
+    .then(async (res) => {
+      console.log(`Customer Portal schema ensured (${res.applied} statements, ${res.errors.length} warnings).`);
+      await defaultPrisma.$disconnect();
+      if (res.errors.length > 0) process.exit(1);
+    })
+    .catch(async (err) => {
+      console.error('Customer Portal schema migration failed:', err);
+      await defaultPrisma.$disconnect();
+      process.exit(1);
+    });
+}
+
+module.exports = { ensureCustomerPortalSchema };

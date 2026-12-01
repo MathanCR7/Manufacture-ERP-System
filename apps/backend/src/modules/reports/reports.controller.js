@@ -394,6 +394,7 @@ class ReportsController {
       const { startDate: rangeStart, endDate: rangeEnd, preset, label } = resolveDateRange(datePreset, startDate, endDate);
 
       const whereClause = {
+        deletedAt: null,
         createdAt: {
           gte: rangeStart,
           lte: rangeEnd
@@ -401,7 +402,19 @@ class ReportsController {
       };
 
       if (customerId) whereClause.customerId = customerId;
-      if (status && status !== 'All') whereClause.status = status;
+      if (status && status !== 'All') {
+        whereClause.status = status;
+      } else {
+        // Exclude Quotations and superseded orders (e.g. SO already converted to Invoice) to avoid double/triple counting revenue
+        whereClause.type = { not: 'Quotation' };
+        whereClause.status = { notIn: ['Cancelled', 'Converted', 'Quotation'] };
+        whereClause.childOrders = {
+          none: {
+            deletedAt: null,
+            status: { not: 'Cancelled' }
+          }
+        };
+      }
 
       const p = Math.max(1, parseInt(page, 10) || 1);
       const ps = Math.max(1, Math.min(100, parseInt(pageSize, 10) || 20));
@@ -427,6 +440,8 @@ class ReportsController {
           select: {
             grandTotal: true,
             createdAt: true,
+            orderSource: true,
+            orderMode: true,
             items: {
               select: { quantity: true, unitPrice: true }
             }
@@ -436,11 +451,18 @@ class ReportsController {
 
       let totalRevenue = 0;
       let totalUnitsSold = 0;
+      let customerPortalOrders = 0;
+      let customerPortalRevenue = 0;
       const trendMap = {};
 
       for (const ord of allOrders) {
         const rev = Number(ord.grandTotal || 0);
         totalRevenue += rev;
+
+        if (ord.orderSource === 'CUSTOMER_PORTAL' || ord.orderMode === 'CUSTOMER_PORTAL') {
+          customerPortalOrders += 1;
+          customerPortalRevenue += rev;
+        }
 
         const dayKey = new Date(ord.createdAt).toISOString().split('T')[0];
         trendMap[dayKey] = (trendMap[dayKey] || 0) + rev;
@@ -467,7 +489,9 @@ class ReportsController {
           totalOrders,
           totalRevenue: totalRevenue.toFixed(2),
           totalUnitsSold: totalUnitsSold.toFixed(2),
-          avgOrderValue: Number(avgOrderValue)
+          avgOrderValue: Number(avgOrderValue),
+          customerPortalOrders,
+          customerPortalRevenue: customerPortalRevenue.toFixed(2)
         },
         trend,
         pagination: {

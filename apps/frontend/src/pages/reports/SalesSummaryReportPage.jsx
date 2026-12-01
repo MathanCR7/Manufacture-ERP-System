@@ -78,7 +78,8 @@ export default function SalesSummaryReportPage() {
   }));
 
   const columns = [
-    { header: 'Order #', accessor: (r) => r.orderNumber || 'N/A' },
+    { header: 'Order #', accessor: (r) => r.orderNumber || r.docNo || r.referenceNo || 'N/A' },
+    { header: 'Channel', accessor: (r) => (r.orderSource === 'CUSTOMER_PORTAL' || r.orderMode === 'CUSTOMER_PORTAL') ? 'Customer Side Order' : 'Internal ERP / POS' },
     { header: 'Customer', accessor: (r) => r.customer?.name || 'Walk-in Customer' },
     { header: 'Date', accessor: (r) => r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-IN') : '-' },
     { header: 'Items', accessor: (r) => r.items?.length || 0 },
@@ -175,6 +176,9 @@ export default function SalesSummaryReportPage() {
               <h3 className="text-base sm:text-xl font-black text-slate-900 dark:text-white mt-0.5">
                 {aggs.totalOrders || 0}
               </h3>
+              <p className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 mt-0.5">
+                Customer Side Orders: {aggs.customerPortalOrders || 0} (₹{Number(aggs.customerPortalRevenue || 0).toLocaleString('en-IN')})
+              </p>
             </div>
             <div className="p-2 bg-indigo-500/10 text-indigo-500 rounded-lg">
               <ShoppingBag className="w-4 h-4" />
@@ -409,10 +413,17 @@ export default function SalesSummaryReportPage() {
                     </td>
                   </tr>
                 ) : (
-                  filteredOrders.map((order) => (
+                  filteredOrders.map((order) => {
+                    const isPortalOrder = order.orderSource === 'CUSTOMER_PORTAL' || order.orderMode === 'CUSTOMER_PORTAL';
+                    return (
                     <tr key={order.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors">
                       <td className="py-2 px-3 font-mono font-semibold text-slate-900 dark:text-white">
-                        {order.orderNumber || 'N/A'}
+                        <div>{order.orderNumber || order.docNo || order.referenceNo || 'N/A'}</div>
+                        {isPortalOrder && (
+                          <span className="inline-flex items-center px-1.5 py-0.5 mt-0.5 rounded text-[9px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800">
+                            Customer Side Order
+                          </span>
+                        )}
                       </td>
                       <td className="py-2 px-3 font-semibold text-slate-800 dark:text-slate-200">
                         {order.customer?.name || 'Walk-in Customer'}
@@ -443,7 +454,8 @@ export default function SalesSummaryReportPage() {
                         </span>
                       </td>
                     </tr>
-                  ))
+                  );
+                  })
                 )}
               </tbody>
             </table>

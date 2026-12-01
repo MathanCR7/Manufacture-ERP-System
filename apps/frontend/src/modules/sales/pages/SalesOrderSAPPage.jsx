@@ -384,7 +384,9 @@ export default function SalesOrderPage() {
   const [searchParams] = useSearchParams();
   const editOrderId = searchParams.get('id') || searchParams.get('edit');
   const convertFromId = searchParams.get('convertFrom') || searchParams.get('sourceId');
+  const portalOrderId = searchParams.get('portalOrderId');
   const modeParam = searchParams.get('mode')?.toUpperCase();
+  const [portalOrderInfo, setPortalOrderInfo] = useState(null);
   const [initialSnapshot, setInitialSnapshot] = useState(null);
   const [loadedOrderData, setLoadedOrderData] = useState(null);
   const [showDocFlowModal, setShowDocFlowModal] = useState(false);
@@ -3052,6 +3054,128 @@ export default function SalesOrderPage() {
     });
   }, [pushProductId, pushProductName, pushBatchNo, pushQty, products, editOrderId, convertFromId]);
 
+  // Additive Hook: Preload Customer Portal Order (e.g. /sales/order?portalOrderId=...&mode=QUOTATION)
+  const hasLoadedPortalOrderRef = useRef(false);
+  useEffect(() => {
+    if (hasLoadedPortalOrderRef.current) return;
+    if (!portalOrderId || editOrderId || convertFromId) return;
+    if (!products || products.length === 0 || !customers || customers.length === 0) return;
+
+    hasLoadedPortalOrderRef.current = true;
+    api.get(`/customer-portal/admin/orders/${portalOrderId}`)
+      .then((res) => {
+        const po = res.data;
+        if (!po) return;
+        setPortalOrderInfo(po);
+
+        const targetMode = modeParam === 'INVOICE'
+          ? 'INVOICE'
+          : (modeParam === 'STANDARD' ? 'STANDARD' : 'QUOTATION');
+        setOrderMode(targetMode);
+        fetchNextDocNo(targetMode);
+
+        if (po.customerId) {
+          handleCustomerChange(po.customerId);
+        }
+
+        const isPortalPaid = ['PAID', 'SUCCESS'].includes(String(po.paymentStatus || '').toUpperCase());
+        const portalPaidAmt = Number(po.paidAmount || 0);
+        if (isPortalPaid || portalPaidAmt > 0) {
+          setAdvancePaid(portalPaidAmt > 0 ? portalPaidAmt : Number(po.grandTotal || 0));
+          setPaymentTerms(isPortalPaid ? 'PAID' : 'Advance Received');
+          const payCh = String(po.paymentChannel || po.paymentMethod || '').toUpperCase();
+          if (payCh.includes('QR') || payCh.includes('UPI')) {
+            setPaymentMethod('UPI / QR');
+          } else if (payCh.includes('CARD')) {
+            setPaymentMethod('Credit / Debit Card');
+          } else if (payCh.includes('CASH')) {
+            setPaymentMethod('Cash');
+          } else {
+            setPaymentMethod('Bank Transfer / NEFT');
+          }
+        }
+
+        const custObj = customers.find(c => c.id === po.customerId) || po.customer;
+        const cGstin = custObj?.gstin || '';
+        const custState = getStateCodeFromGstin(cGstin);
+        const interState = po.isInterState || (custState ? String(sellerStateCode) !== String(custState) : false);
+        const taxCodeForGst = (gstPct, isInter) => isInter
+          ? (gstPct === 18 ? 'IGST18' : (gstPct === 12 ? 'IGST12' : (gstPct === 28 ? 'IGST28' : (gstPct === 9 ? 'IGST9' : (gstPct === 0 ? 'EXEMPT' : 'IGST5')))))
+          : (gstPct === 18 ? 'SCG18' : (gstPct === 12 ? 'SCG12' : (gstPct === 28 ? 'SCG28' : (gstPct === 9 ? 'SCG9' : (gstPct === 0 ? 'EXEMPT' : 'SCG5')))));
+
+        if (po.orderNumber) {
+          setCustomerRefNo(po.orderNumber);
+        }
+        if (po.deliveryAddress) {
+          setShipToAddress(po.deliveryAddress);
+        }
+        if (po.packingCharges != null && Number(po.packingCharges) > 0) {
+          setPackingCharges(Number(po.packingCharges));
+        }
+        if (po.packingGstRate != null) {
+          setPackingTaxCode(taxCodeForGst(Number(po.packingGstRate), interState));
+        }
+        if (po.deliveryCharges != null && Number(po.deliveryCharges) > 0) {
+          setFreight(Number(po.deliveryCharges));
+        }
+        if (po.deliveryGstRate != null) {
+          setFreightTaxCode(taxCodeForGst(Number(po.deliveryGstRate), interState));
+        }
+        if (po.otherCharges != null && Number(po.otherCharges) > 0) {
+          setOtherCharges(Number(po.otherCharges));
+        }
+        if (po.isInterState) {
+          setManualSupplyType('INTER_STATE');
+        }
+        if (targetMode === 'STANDARD' && po.erpQuotationId) {
+          setSourceOrderId(po.erpQuotationId);
+        } else if (targetMode === 'INVOICE' && po.erpSalesOrderId) {
+          setSourceOrderId(po.erpSalesOrderId);
+        }
+        setRemarks(po.adminQuotationNote || po.customerNote || `Customer Portal Order ${po.orderNumber}`);
+
+        const mappedLines = (po.items || []).map((it, idx) => {
+          const prod = productMap.get(it.productId) ||
+            products.find(p => p.id === it.productId || p.code === it.productCode || getProductName(p) === it.productName);
+          const gstPct = Number(it.gstRate ?? (prod ? ((Number(prod.cgst || 0) + Number(prod.sgst || 0)) || Number(prod.igst || 0)) : 18));
+          const taxCd = taxCodeForGst(gstPct, interState);
+
+          return {
+            ...createEmptyLine(idx + 1, interState),
+            productId: prod?.id || it.productId,
+            rawMaterialId: null,
+            itemType: 'PRODUCT',
+            systemCode: prod ? getProductSystemCode(prod) : (it.productCode || 'FP'),
+            itemDescription: it.productName || (prod ? getProductName(prod) : 'Product'),
+            category: prod ? getProductCategory(prod) : 'Finished Goods',
+            baseCategory: prod ? getProductBaseCategory(prod) : 'General',
+            subcategory: prod ? getProductSubcategory(prod) : '-',
+            unitOfSale: it.uomName || (prod ? getProductUnitOfSale(prod) : 'pcs'),
+            quantity: Number(it.quantity || 1),
+            unitPrice: Number(it.unitPrice ?? (prod ? getProductSalePrice(prod) : 0)),
+            discountPercent: Number(it.discountPercent || 0),
+            taxCode: taxCd,
+            gstRate: gstPct,
+            stock: prod ? getProductLiveStock(prod) : 0,
+            rawProduct: prod || null,
+            rawMaterial: null
+          };
+        });
+
+        if (mappedLines.length > 0) {
+          setLines(() => [...mappedLines, createEmptyLine(mappedLines.length + 1, interState)]);
+        }
+
+        setStatusMessage({
+          type: 'info',
+          text: `✔ Loaded Customer Portal Order ${po.orderNumber} (${po.customer?.name || 'Customer'}) • ${(po.items || []).length} product(s) in ${targetMode} mode.`
+        });
+      })
+      .catch((err) => {
+        console.error('Failed to load portal order into /sales/order:', err);
+      });
+  }, [portalOrderId, editOrderId, convertFromId, modeParam, products, customers, productMap, sellerStateCode, fetchNextDocNo]);
+
   // Submit Sales Order Mutation
   const createOrderMutation = useMutation({
     mutationFn: async (payload) => {
@@ -3062,10 +3186,57 @@ export default function SalesOrderPage() {
       const res = await api.post('/orders/sales-order', payload);
       return res.data;
     },
-    onSuccess: (data, variables) => {
+    onSuccess: async (data, variables) => {
       queryClient.invalidateQueries(['orders']);
       queryClient.invalidateQueries(['orders-count']);
       setRemovedAttachmentUrls([]);
+
+      if (portalOrderId) {
+        try {
+          await api.post(`/customer-portal/admin/orders/${portalOrderId}/sync-from-sales-order`, {
+            erpOrderId: data.id,
+            orderMode: variables?.orderMode || orderMode,
+            subtotal: variables?.totalSubtotal,
+            discountAmount: variables?.discountValue,
+            cgstAmount: variables?.cgst,
+            sgstAmount: variables?.sgst,
+            igstAmount: variables?.igst,
+            totalTax: variables?.totalTax,
+            packingCharges: variables?.packingCharges,
+            packingGstRate: getTaxRateFromCode(variables?.packingTaxCode || packingTaxCode),
+            deliveryCharges: variables?.freight,
+            deliveryGstRate: getTaxRateFromCode(variables?.freightTaxCode || freightTaxCode),
+            otherCharges: variables?.otherCharges,
+            isInterState: variables?.taxType === 'INTER_STATE',
+            roundOff: variables?.roundOff,
+            grandTotal: variables?.grandTotal,
+            adminQuotationNote: variables?.remarks,
+            items: (variables?.items || []).map((it) => ({
+              productId: it.productId,
+              productCode: it.productCode,
+              productName: it.productName,
+              hsnCode: it.hsnCode,
+              uomName: it.uomName,
+              quantity: it.quantity,
+              unitPrice: it.unitPrice,
+              discountPercent: it.discountPercent,
+              gstRate: it.gstRate
+            }))
+          });
+          queryClient.invalidateQueries({ queryKey: ['cp-admin-orders'] });
+        } catch (syncErr) {
+          console.error('Portal order sync warning:', syncErr);
+          Swal.fire({
+            icon: 'warning',
+            title: 'Portal Sync Warning',
+            text: syncErr?.response?.data?.error || syncErr?.message || 'ERP document saved, but syncing back to Customer Portal failed.',
+            toast: true,
+            position: 'top-end',
+            timer: 5000,
+            showConfirmButton: true
+          });
+        }
+      }
 
       if (editOrderId) {
         Swal.fire({
@@ -3144,6 +3315,9 @@ export default function SalesOrderPage() {
       }).then((result) => {
         if (result.isDenied) {
           navigate('/production/requirements');
+        } else if (portalOrderId) {
+          navigate(searchParams.get('from') || '/customer-portal-admin');
+          return;
         }
         handleResetForm();
       });
@@ -3306,6 +3480,7 @@ export default function SalesOrderPage() {
       sourceOrderId: sourceOrderId || convertFromId || undefined,
       type: isInvoice ? 'Invoice' : (isQuotation ? 'Quotation' : 'Sales Order'),
       orderMode: orderMode,
+      orderSource: portalOrderId ? 'CUSTOMER_PORTAL' : undefined,
       status: isInvoice ? 'Delivered' : (isQuotation ? 'Quotation' : (stockDeficitSummary.hasShortages ? 'Shortage (Production Required)' : 'Ready to Invoice')),
       skipStockDeduction: false,
       customerId: customerId,
@@ -4254,11 +4429,16 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
       {/* COMMERCIAL SALES ORDER MODE SELECTOR */}
       <div className="w-full bg-slate-900 border-b border-slate-700 px-3 sm:px-4 py-2 flex flex-col md:flex-row md:items-center justify-between gap-2.5 shadow-inner select-none">
         {/* Left: Mode Title */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
           <span className="text-[11px] font-extrabold uppercase tracking-wider text-amber-400 flex items-center gap-1.5 bg-amber-500/10 px-2.5 py-1 rounded-sm border border-amber-500/20">
             <SlidersHorizontal className="w-3.5 h-3.5 text-amber-400" />
             <span>Commercial Order Mode:</span>
           </span>
+          {portalOrderInfo && (
+            <span className="text-[11px] font-bold text-indigo-200 bg-indigo-900/70 px-2.5 py-1 rounded-sm border border-indigo-500/50">
+              Portal Order: {portalOrderInfo.orderNumber} • {portalOrderInfo.customer?.name}
+            </span>
+          )}
         </div>
 
         {/* Right: 3 Mode Buttons (Quotation / Standard Order / Invoice) */}
