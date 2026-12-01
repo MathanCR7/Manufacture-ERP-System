@@ -7,6 +7,7 @@ const notificationService = require('../notifications/notifications.service');
 const stockReservationService = require('../../services/stockReservation.service');
 const { getNextBatchForRM } = require('../grn/grn.helper');
 const { syncParentBatchAggregate } = require('./services/standardProductionDay.service');
+const { resolveAllocatedLotBaseQty, resolveUsageQtyToBase } = require('../../utils/rmUomNormalize');
 
 const router = express.Router();
 
@@ -2357,7 +2358,6 @@ router.post('/', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR',
           }));
 
       for (const item of bomItems) {
-        const requiredQty = Number(item.requiredQty);
         const rm = await tx.rawMaterial.findFirst({
           where: {
             OR: [
@@ -2370,6 +2370,11 @@ router.post('/', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR',
           console.warn(`[Production Batch] Skipping non-inventory or unmatched item: ${item.rmId}`);
           continue;
         }
+        const requiredQty = resolveUsageQtyToBase(Number(item.requiredQty), {
+          selectedUom: item.selectedUom,
+          inputQty: item.inputQty,
+          conversionFactorUsed: item.conversionFactorUsed
+        }, rm);
 
         const actualRmId = rm.id;
         const unitCost = Number(item.unitPrice || rm.unitPrice || 0);
@@ -2413,11 +2418,18 @@ router.post('/', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR',
             data: { currentStock: newRmStock }
           });
 
-          // Multi-batch deduction: deduct each allocated lot from InventoryBatch
+          // Multi-batch deduction: deduct each allocated lot from InventoryBatch (always normalized to Base UOM)
           if (Array.isArray(item.allocatedBatches) && item.allocatedBatches.length > 0) {
+            const prmCtx = {
+              uom: item.selectedUom || rm.unitId,
+              primaryUom: rm.unitId,
+              conversionFactor: item.conversionFactorUsed || rm.conversionFactor,
+              takenQty: item.inputQty || requiredQty,
+              baseTakenQty: requiredQty
+            };
             for (const bAlloc of item.allocatedBatches) {
               const bId = bAlloc.batchId;
-              const aQty = Number(bAlloc.allocatedQty || 0);
+              const aQty = resolveAllocatedLotBaseQty(bAlloc, prmCtx, rm);
               if (bId && aQty > 0 && !bId.startsWith('wh-') && !bId.startsWith('custom-')) {
                 const lot = await tx.inventoryBatch.findUnique({ where: { id: bId } }).catch(() => null);
                 if (lot) {
@@ -2579,8 +2591,17 @@ router.post('/:id/complete', authenticateToken, roleMiddleware(['MAIN_MASTER', '
         const dbUsage = batch.rmUsages.find(u => u.rmId === reqUsage.rmId);
         if (!dbUsage) continue;
 
-        const reservedQty = Number(dbUsage.requiredQty);
-        const actualUsed = Number(reqUsage.actualUsedQty);
+        const reservedQty = resolveUsageQtyToBase(Number(dbUsage.requiredQty), dbUsage, dbUsage.rawMaterial);
+        const actualUsed = resolveUsageQtyToBase(
+          Number(reqUsage.actualUsedQty),
+          {
+            selectedUom: reqUsage.selectedUom || dbUsage.selectedUom,
+            inputQty: reqUsage.inputQty || dbUsage.inputQty,
+            conversionFactorUsed: dbUsage.conversionFactorUsed
+          },
+          dbUsage.rawMaterial,
+          reservedQty
+        );
         const variance = actualUsed - reservedQty;
         const leftover = reservedQty - actualUsed;
 

@@ -4516,8 +4516,8 @@ export default function RMINOUTStockPage() {
                                   className="inline-block mt-0.5 px-1 py-0 rounded bg-yellow-100 dark:bg-yellow-950/70 text-yellow-950 dark:text-yellow-200 border border-yellow-400 text-[8.5px] font-bold leading-tight"
                                   title={mat.hasAlternateUom && mat.alternateUom ? `In Progress WIP: ${Number((wip * (mat.conversionFactor || 1)).toFixed(2)).toLocaleString('en-IN')} ${mat.alternateUom}` : "In Progress WIP (Not deducted until production completes)"}
                                 >
-                                  🟡 {mat.hasAlternateUom && mat.alternateUom && (wip * (mat.conversionFactor || 1)) >= 1 
-                                       ? `${Number((wip * (mat.conversionFactor || 1)).toFixed(0)).toLocaleString('en-IN')}${mat.alternateUom}` 
+                                  🟡 {mat.hasAlternateUom && mat.alternateUom && (wip * (mat.conversionFactor || 1)) > 0 
+                                       ? `${Number((wip * (mat.conversionFactor || 1)).toFixed(2)).toLocaleString('en-IN', { maximumFractionDigits: 2 })}${mat.alternateUom}` 
                                        : wip.toLocaleString('en-IN', { maximumFractionDigits: wip < 1 ? 4 : 1 })}
                                 </span>
                               )}
@@ -4592,8 +4592,8 @@ export default function RMINOUTStockPage() {
                                             <span className="inline-flex items-center justify-center gap-0.5 font-bold text-yellow-950 dark:text-yellow-200 text-[9px] leading-tight">
                                               <span className="w-1.5 h-1.5 rounded-full bg-yellow-500 animate-pulse shrink-0" />
                                               <span>
-                                                {mat.hasAlternateUom && mat.alternateUom && (cell.wipQty * (mat.conversionFactor || 1)) >= 1
-                                                  ? `${Number((cell.wipQty * (mat.conversionFactor || 1)).toFixed(0)).toLocaleString('en-IN')} ${mat.alternateUom} WIP`
+                                                {mat.hasAlternateUom && mat.alternateUom && (cell.wipQty * (mat.conversionFactor || 1)) > 0
+                                                  ? `${Number((cell.wipQty * (mat.conversionFactor || 1)).toFixed(2)).toLocaleString('en-IN', { maximumFractionDigits: 2 })} ${mat.alternateUom} WIP`
                                                   : `${cell.wipQty.toLocaleString('en-IN', { maximumFractionDigits: cell.wipQty < 1 ? 4 : 2 })} WIP`}
                                               </span>
                                             </span>

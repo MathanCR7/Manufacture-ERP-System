@@ -1,5 +1,6 @@
 const prisma = require('../../database/prisma');
 const { resolveDateRange } = require('../../utils/dateRangePresets');
+const { resolveUsageQtyToBase } = require('../../utils/rmUomNormalize');
 
 class ReportsController {
   // ============================================================================
@@ -64,11 +65,27 @@ class ReportsController {
           select: {
             actualUsedQty: true,
             requiredQty: true,
+            selectedUom: true,
+            inputQty: true,
+            conversionFactorUsed: true,
             totalCost: true,
-            unitCost: true
+            unitCost: true,
+            rawMaterial: {
+              select: { id: true, unitId: true, alternateUom: true, conversionFactor: true }
+            }
           }
         })
       ]);
+
+      const normalizedItems = items.map(row => {
+        const canonicalReq = resolveUsageQtyToBase(row.requiredQty, row, row.rawMaterial);
+        const canonicalAct = resolveUsageQtyToBase(row.actualUsedQty, row, row.rawMaterial, canonicalReq);
+        return {
+          ...row,
+          requiredQty: canonicalReq,
+          actualUsedQty: canonicalAct
+        };
+      });
 
       let totalQuantityConsumed = 0;
       let totalCostConsumed = 0;
@@ -76,8 +93,8 @@ class ReportsController {
       let totalUnitCostSum = 0;
 
       for (const row of allAggregates) {
-        const actual = Number(row.actualUsedQty || 0);
-        const reqQty = Number(row.requiredQty || 0);
+        const reqQty = resolveUsageQtyToBase(row.requiredQty, row, row.rawMaterial);
+        const actual = resolveUsageQtyToBase(row.actualUsedQty, row, row.rawMaterial, reqQty);
         const cost = Number(row.totalCost || 0);
         const unitCost = Number(row.unitCost || 0);
 
@@ -114,7 +131,7 @@ class ReportsController {
         : 0;
 
       res.json({
-        data: items,
+        data: normalizedItems,
         aggregates: {
           totalQuantityConsumed: totalQuantityConsumed.toFixed(2),
           totalCostConsumed: totalCostConsumed.toFixed(2),
@@ -926,7 +943,7 @@ class ReportsController {
         .slice(0, 5);
 
       res.json({
-        data: items,
+        data: normalizedItems,
         aggregates: {
           totalLossIncidents: allLosses.length,
           totalLossQty: totalLossQty.toFixed(2),

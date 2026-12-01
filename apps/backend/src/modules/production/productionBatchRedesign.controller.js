@@ -7,6 +7,7 @@ const { getTaxSettingsData } = require('../setup/tax.controller');
 const { ensureProductionBatchesRedesignSchema } = require('../../database/migrations/ensure_production_batches_redesign_schema');
 const { generateReferenceNo } = require('../../utils/referenceGenerator');
 const { getConversionFactor } = require('../../utils/uomConversion');
+const { resolveAllocatedLotBaseQty, resolveUsageQtyToBase } = require('../../utils/rmUomNormalize');
 
 const isUuid = (val) => typeof val === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
 
@@ -230,13 +231,23 @@ async function insertBatchRMUsagesAndAllocations(tx, batchId, rawMaterials, safe
       rmRecord
     );
 
+    const rawReqQty = Number(rm.requiredQty || rm.inputQty || 0);
+    const rawActQty = Number(rm.actualUsedQty || rm.requiredQty || 0);
+    const usageCtx = {
+      selectedUom,
+      inputQty: Number(rm.inputQty || rm.requiredQty || 0),
+      conversionFactorUsed: convFactor
+    };
+    const canonicalReqQty = resolveUsageQtyToBase(rawReqQty, usageCtx, rmRecord);
+    const canonicalActQty = resolveUsageQtyToBase(rawActQty, usageCtx, rmRecord, canonicalReqQty);
+
     const usage = await tx.productionBatchRMUsage.create({
       data: {
         batchId,
         rmId: finalRmId,
-        requiredQty: Number(rm.requiredQty || rm.inputQty || 0),
-        availableQtyAtTime: Number(rm.availableQtyAtTime || rm.requiredQty || 0),
-        actualUsedQty: Number(rm.actualUsedQty || rm.requiredQty || 0),
+        requiredQty: canonicalReqQty,
+        availableQtyAtTime: Number(rm.availableQtyAtTime || canonicalReqQty || 0),
+        actualUsedQty: canonicalActQty,
         unitCost: Number(rm.unitRate || 0),
         totalCost: Number(rm.totalCost || 0),
         selectedUom: selectedUom,
@@ -332,9 +343,14 @@ async function insertBatchRMUsagesAndAllocations(tx, batchId, rawMaterials, safe
           }
         }
 
-        const poOrigQty = Number(alloc.poOriginalQty || alloc.allocatedQty || 1);
-        const poTotAmt = Number(alloc.poTotalAmount || (Number(alloc.allocatedQty || 0) * Number(alloc.unitRate || rm.unitRate || 0)));
-        const propFactor = poOrigQty > 0 ? (Number(alloc.allocatedQty || 0) / poOrigQty) : 1;
+        const normalizedAllocQty = resolveAllocatedLotBaseQty(
+          alloc,
+          { uom: selectedUom, primaryUom: rmRecord?.unitId, conversionFactor: convFactor, takenQty: Number(rm.inputQty || rm.requiredQty || 0), baseTakenQty: canonicalReqQty },
+          rmRecord
+        ) || Number(alloc.allocatedQty || 0);
+        const poOrigQty = Number(alloc.poOriginalQty || normalizedAllocQty || 1);
+        const poTotAmt = Number(alloc.poTotalAmount || (normalizedAllocQty * Number(alloc.unitRate || rm.unitRate || 0)));
+        const propFactor = poOrigQty > 0 ? (normalizedAllocQty / poOrigQty) : 1;
         const propAmount = Number((poTotAmt * propFactor).toFixed(2));
 
         const isOverride = Boolean(
@@ -358,12 +374,12 @@ async function insertBatchRMUsagesAndAllocations(tx, batchId, rawMaterials, safe
           usage.id,
           targetBatchId ? String(targetBatchId) : null,
           alloc.lotNumber || alloc.internalBatchNo || 'WAREHOUSE-LOT',
-          Number(alloc.allocatedQty || 0),
+          normalizedAllocQty,
           poOrigQty,
           poTotAmt,
           propAmount,
           Number(alloc.unitRate || rm.unitRate || 0),
-          alloc.uom || rm.selectedUom || 'Kg',
+          rmRecord?.unitId || alloc.uom || rm.selectedUom || 'Kg',
           isOverride,
           effectiveGrn,
           effectivePo,

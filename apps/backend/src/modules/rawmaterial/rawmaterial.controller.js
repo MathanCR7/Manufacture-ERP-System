@@ -3,6 +3,11 @@ const prisma = require('../../database/prisma');
 const { generateRmId } = require('../../utils/rmIdGenerator');
 const { generateReferenceNo } = require('../../utils/referenceGenerator');
 const { getConversionFactor } = require('../../utils/uomConversion');
+const {
+  resolveProductRmBaseQty,
+  normalizeQtyToBaseUom,
+  resolveUsageQtyToBase
+} = require('../../utils/rmUomNormalize');
 const workflowNotifications = require('../notifications/workflow.notifications');
 const { receivePOAndProcess, cleanupPOReceiptsAndBatches, autoHealMultiItemGrnBatches } = require('../grn/grn.helper');
 const { savePaymentImageToDisk, saveSupplierInvoiceToDisk, renameInvoiceFileOnDisk, deletePaymentImageFromDisk } = require('../../utils/paymentFileStorage');
@@ -2828,24 +2833,13 @@ exports.getMaterialHistory = async (req, res, next) => {
       const batchStatus = isCancelled ? 'Cancelled' : rawBatchStatus;
 
       const reqQty = Number(u.requiredQty || 0);
-      let actQty = Number(u.actualUsedQty || 0);
+      const actQty = Number(u.actualUsedQty || 0);
       const factor = getConversionFactor(rm.unitId, u.selectedUom || rm.alternateUom, u.conversionFactorUsed, rm);
       const isAlt = Boolean(u.selectedUom && rm.alternateUom && u.selectedUom.toLowerCase() === rm.alternateUom.toLowerCase());
 
-      // Canonical Base Quantity calculation:
-      let canonicalActQty = actQty;
-      if (factor > 1) {
-        if (reqQty > 0 && actQty >= reqQty * 10) {
-          canonicalActQty = Number((actQty / factor).toFixed(4));
-        } else if (isAlt && actQty >= 50) {
-          canonicalActQty = Number((actQty / factor).toFixed(4));
-        }
-      }
-
-      let canonicalReqQty = reqQty;
-      if (factor > 1 && isAlt && reqQty >= 50) {
-        canonicalReqQty = Number((reqQty / factor).toFixed(4));
-      }
+      // Deterministic Canonical Base Quantity calculation (supports small alternate UOMs like 15 gm as well as >= 50)
+      const canonicalReqQty = resolveUsageQtyToBase(reqQty, u, rm);
+      const canonicalActQty = resolveUsageQtyToBase(actQty, u, rm, canonicalReqQty);
 
       // Unit Cost normalization (ensure ₹/BaseUOM, e.g. ₹48/L instead of ₹0.048/ml):
       let effectiveUnitCost = Number(u.unitCost || 0);
@@ -2891,6 +2885,87 @@ exports.getMaterialHistory = async (req, res, next) => {
         date: u.batch?.startDate || u.batch?.createdAt || new Date()
       };
     });
+
+    // 7b. Also include active In-Progress per-product WIP allocations from production_batch_allocation
+    // when not already tracked in productionBatchRMUsage so RMHistoryDrawer reflects live WIP lots accurately.
+    const activeWipAllocs = await prisma.$queryRawUnsafe(`
+      SELECT
+        pa.id, pa.batch_id, pa.product_id, pa.product_rms,
+        pb.batch_no, pb.reference_no, pb.status AS batch_status,
+        pb.start_date, pb.started_at, pb.created_at,
+        fp.name AS product_name, fp.code AS product_code
+      FROM production_batch_allocation pa
+      JOIN production_batches pb ON pb.id = pa.batch_id
+      LEFT JOIN products fp ON fp.id = COALESCE(pa.product_id, pb.product_id)
+      WHERE pb.deleted_at IS NULL
+        AND pb.cancelled_at IS NULL
+        AND pb.completed_at IS NULL
+        AND pb.complete_date IS NULL
+        AND LOWER(COALESCE(pb.status, '')) NOT IN ('draft', 'planned', 'scheduled', 'pending', 'cancelled', 'completed')
+    `).catch(() => []);
+
+    const rmIdLower = String(rm.id).toLowerCase();
+    const rmCodeUpper = String(rm.code || '').trim().toUpperCase();
+    const historyFactor = getConversionFactor(rm.unitId, rm.alternateUom, rm.conversionFactor, rm);
+
+    for (const pa of (activeWipAllocs || [])) {
+      if (uniqueUsagesMap.has(String(pa.batch_id))) continue;
+      let prmList = [];
+      if (Array.isArray(pa.product_rms)) prmList = pa.product_rms;
+      else if (typeof pa.product_rms === 'string') {
+        try { prmList = JSON.parse(pa.product_rms || '[]'); } catch (_) { prmList = []; }
+      }
+      if (!Array.isArray(prmList)) continue;
+
+      for (let idx = 0; idx < prmList.length; idx++) {
+        const prm = prmList[idx];
+        const candId = String(prm?.rmId || prm?.rawMaterialId || '').toLowerCase();
+        const candCode = String(prm?.rmCode || prm?.rawMaterialCode || '').trim().toUpperCase();
+        const matchesRm = candId === rmIdLower || (rmCodeUpper && candCode === rmCodeUpper);
+        if (!matchesRm) continue;
+
+        const baseQty = resolveProductRmBaseQty(prm, rm);
+        if (baseQty <= 0) continue;
+
+        const lotObj = Array.isArray(prm.allocatedBatches) ? prm.allocatedBatches[0] : null;
+        const lotNo = lotObj?.internalBatchNo || lotObj?.lotNumber || prm.lotBatchNo || 'Floor Allocation';
+        const effectiveRate = latestPoRate > 0 ? latestPoRate : Number(rm.ratePerUnit || 0);
+        const calcCost = Number((baseQty * effectiveRate).toFixed(2));
+        const altQty = historyFactor > 1 ? Number((baseQty * historyFactor).toFixed(2)) : null;
+
+        formattedUsages.push({
+          id: `wip-${pa.id}-${idx}`,
+          batchId: pa.batch_id,
+          batchNumber: pa.batch_no || pa.reference_no || 'N/A',
+          batchReferenceNo: pa.reference_no || 'N/A',
+          batchNo: pa.batch_no || null,
+          productName: pa.product_name ? `${pa.product_name}${pa.product_code ? ` (${pa.product_code})` : ''}` : 'Finished Product',
+          productOnlyName: pa.product_name || 'Finished Product',
+          productCode: pa.product_code || '',
+          batchStatus: pa.batch_status || 'In Progress',
+          isCancelled: false,
+          isWipAllocation: true,
+          requiredQty: baseQty,
+          altRequiredQty: altQty,
+          availableQtyAtTime: Number(rm.currentStock || 0),
+          actualUsedQty: baseQty,
+          altActualUsedQty: altQty,
+          selectedUom: prm.uom || rm.unitId,
+          inputQty: Number(prm.takenQty ?? prm.qty ?? baseQty),
+          effectiveUsedQty: baseQty,
+          unitCost: effectiveRate,
+          totalCost: calcCost,
+          effectiveTotalCost: calcCost,
+          poRate: effectiveRate,
+          calculatedPrice: calcCost,
+          batchNoTakenFrom: lotNo,
+          internalBatchNo: lotObj?.internalBatchNo || null,
+          supplierBatchNo: lotObj?.supplierBatchNo || null,
+          usageStatus: 'IN_PROGRESS',
+          date: pa.start_date || pa.started_at || pa.created_at || new Date()
+        });
+      }
+    }
 
     // 8. Fetch Purchase Returns
     const poIds = formattedPurchases.map(p => p.id);
@@ -4233,7 +4308,8 @@ async function computeRmStockCore(queryParams = {}) {
     }
 
     // 3. Process Production Usages (In-Progress WIP in Yellow + Completed Manufacturing Consumption as OUT)
-    const seenBatchRmSet = new Set();
+    const seenSource1or2BatchRmSet = new Set();
+    const seenSource3RowSet = new Set();
 
     // Prioritize CONSUMED / Completed rows if duplicates exist in production_batch_rm_usage
     const sortedUsages = [...usages].sort((a, b) => {
@@ -4243,6 +4319,7 @@ async function computeRmStockCore(queryParams = {}) {
     });
 
     const normalizedProdLines = sortedUsages.map(u => ({
+      sourceType: 'usage',
       sourceId: `usage-${u.id}`,
       rmLookup: [u.rmId, u.rawMaterial?.id, u.rawMaterial?.code, u.rawMaterial?.name],
       batchId: u.batch?.id || u.batchId || null,
@@ -4254,6 +4331,9 @@ async function computeRmStockCore(queryParams = {}) {
       cancelledAt: u.batch?.cancelledAt || null,
       deletedAt: u.batch?.deletedAt || null,
       usageStatus: u.status || '',
+      uom: u.selectedUom || null,
+      inputQty: u.inputQty || null,
+      conversionFactorUsed: u.conversionFactorUsed || null,
       requiredQty: Number(u.requiredQty || 0),
       actualUsedQty: Number(u.actualUsedQty || 0),
       startDate: u.batch?.startDate || u.batch?.startedAt || u.batch?.createdAt || new Date(),
@@ -4269,6 +4349,7 @@ async function computeRmStockCore(queryParams = {}) {
     // Fallback: include started/completed production_batch_rm_line entries not yet present in production_batch_rm_usage
     for (const rl of (rmLines || [])) {
       normalizedProdLines.push({
+        sourceType: 'rmline',
         sourceId: `rmline-${rl.id}`,
         rmLookup: [rl.raw_material_id],
         batchId: rl.batch_id,
@@ -4280,6 +4361,7 @@ async function computeRmStockCore(queryParams = {}) {
         cancelledAt: rl.cancelled_at || null,
         deletedAt: rl.deleted_at || null,
         usageStatus: 'ALLOCATED',
+        uom: rl.uom || null,
         requiredQty: Number(rl.required_qty || 0),
         actualUsedQty: Number(rl.taken_qty || rl.required_qty || 0),
         startDate: rl.start_date || rl.started_at || rl.created_at || new Date(),
@@ -4310,22 +4392,18 @@ async function computeRmStockCore(queryParams = {}) {
           ? (prm.allocatedBatches[0].internalBatchNo || prm.allocatedBatches[0].lotNumber)
           : null;
 
-        // Canonical base quantity derivation from allocated lots or explicit base taken fields
-        let canonicalBaseQty = null;
-        if (Array.isArray(prm.allocatedBatches) && prm.allocatedBatches.length > 0) {
-          const sumAlloc = prm.allocatedBatches.reduce((acc, b) => acc + Number(b.allocatedQty || 0), 0);
-          if (sumAlloc > 0) canonicalBaseQty = sumAlloc;
+        let matchedRm = null;
+        for (const cand of [prm.rmId, prm.rawMaterialId, prm.rmCode, prm.rawMaterialCode, prm.rmName, prm.rawMaterialName]) {
+          matchedRm = findRm(cand);
+          if (matchedRm) break;
         }
-        if (canonicalBaseQty === null && prm.baseTakenQty && Number(prm.baseTakenQty) > 0) {
-          canonicalBaseQty = Number(prm.baseTakenQty);
-        }
-        if (canonicalBaseQty === null && prm.baseRequiredQty && Number(prm.baseRequiredQty) > 0) {
-          canonicalBaseQty = Number(prm.baseRequiredQty);
-        }
+        const canonicalBaseQty = resolveProductRmBaseQty(prm, matchedRm);
 
         normalizedProdLines.push({
+          sourceType: 'alloc',
+          allocKey: `${pa.id}_${idx}`,
           sourceId: `alloc-${pa.id}-${idx}`,
-          rmLookup: [prm.rmId, prm.rawMaterialId, prm.rmCode, prm.rmName],
+          rmLookup: [prm.rmId, prm.rawMaterialId, prm.rmCode, prm.rawMaterialCode, prm.rmName, prm.rawMaterialName],
           batchId: pa.batch_id,
           batchNo: pa.batch_no || null,
           referenceNo: pa.reference_no || null,
@@ -4361,10 +4439,15 @@ async function computeRmStockCore(queryParams = {}) {
       if (u.deletedAt) continue;
 
       const batchKey = `${u.batchId || 'batch'}_${rm.id}`;
-      if (seenBatchRmSet.has(batchKey)) {
-        continue;
+      if (u.sourceType === 'alloc') {
+        if (seenSource1or2BatchRmSet.has(batchKey)) continue;
+        const rowKey = `${u.allocKey}_${rm.id}`;
+        if (seenSource3RowSet.has(rowKey)) continue;
+        seenSource3RowSet.add(rowKey);
+      } else {
+        if (seenSource1or2BatchRmSet.has(batchKey)) continue;
+        seenSource1or2BatchRmSet.add(batchKey);
       }
-      seenBatchRmSet.add(batchKey);
 
       const target = rmTxMap.get(rm.id);
       const isCancelled = Boolean(
@@ -4415,23 +4498,15 @@ async function computeRmStockCore(queryParams = {}) {
 
       if (u.canonicalBaseQty && Number(u.canonicalBaseQty) > 0) {
         qty = Number(u.canonicalBaseQty);
+      } else if (u.sourceType === 'usage') {
+        const normReq = normalizeQtyToBaseUom(u.requiredQty, u.uom, rm, u.conversionFactorUsed);
+        qty = resolveUsageQtyToBase(qty, {
+          selectedUom: u.uom,
+          inputQty: u.inputQty,
+          conversionFactorUsed: u.conversionFactorUsed
+        }, rm, normReq);
       } else if (u.uom && rm.unitId) {
-        const uomNorm = String(u.uom).toLowerCase().trim();
-        const baseNorm = String(rm.unitId).toLowerCase().trim();
-        const factor = Number(rm.conversionFactor) || 1000;
-        if (uomNorm !== baseNorm && factor > 1) {
-          const isSmall = ['gm', 'g', 'grm', 'ml', 'milliliter', 'gram', 'grams'].includes(uomNorm);
-          const isLarge = ['kg', 'kilogram', 'kilograms', 'l', 'lt', 'ltr', 'liter', 'litres', 'litre'].includes(baseNorm);
-          if (isSmall && isLarge) {
-            qty = qty / factor;
-          } else {
-            const isLineLarge = ['kg', 'kilogram', 'kilograms', 'l', 'lt', 'ltr', 'liter', 'litres', 'litre'].includes(uomNorm);
-            const isBaseSmall = ['gm', 'g', 'grm', 'ml', 'milliliter', 'gram', 'grams'].includes(baseNorm);
-            if (isLineLarge && isBaseSmall) {
-              qty = qty * factor;
-            }
-          }
-        }
+        qty = normalizeQtyToBaseUom(qty, u.uom, rm);
       }
 
       // The production start date is the definitive date when production started

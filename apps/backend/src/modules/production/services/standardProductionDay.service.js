@@ -14,6 +14,11 @@ const {
   assignNextProductSerial,
   ensureUniqueProductBatchNo
 } = require('./productionDaySerial.service');
+const {
+  resolveEffectiveFactor,
+  resolveAllocatedLotBaseQty,
+  resolveProductRmBaseQty
+} = require('../../../utils/rmUomNormalize');
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -518,54 +523,14 @@ const isLargeUom = (u) => ['liter', 'ltr', 'l', 'litre', 'liters', 'litres', 'kg
  * Normalizes a product raw material quantity to its base warehouse UOM (e.g., gm/ml -> kg/L, or liter -> ml for essences).
  */
 function normalizePrmToBaseQty(prm, rmMeta) {
-  const rawQty = Number(prm.takenQty ?? prm.qty ?? prm.quantity ?? 0);
-  if (!rawQty || isNaN(rawQty)) return 0;
-
-  const uom = String(prm.uom || prm.primaryUom || '').trim().toLowerCase();
-  const baseUom = String(rmMeta?.unitId || prm.primaryUom || '').trim().toLowerCase();
-  if (baseUom && uom && uom === baseUom) return rawQty;
-
-  let factor = Number(rmMeta?.conversionFactor || prm.conversionFactor || 0);
-  if (factor > 0 && factor < 1) factor = Math.round(1 / factor);
-  if (!factor || factor <= 1) factor = 1000;
-
-  // Case 1: Base is large (kg/liter), input is small (gm/ml) -> divide by 1000
-  if (isLargeUom(baseUom) && isSmallUom(uom)) {
-    return Number((rawQty / factor).toFixed(6));
-  }
-  // Case 2: Base is small (ml/gm like essences), input is large (liter/kg) -> multiply by 1000
-  if (isSmallUom(baseUom) && isLargeUom(uom)) {
-    return Number((rawQty * factor).toFixed(4));
-  }
-
-  return rawQty;
+  return resolveProductRmBaseQty(prm, rmMeta);
 }
 
 /**
- * Normalizes an allocated lot batch quantity to base warehouse UOM.
+ * Normalizes an allocated lot batch quantity to base warehouse UOM (corruption-safe).
  */
-function normalizeAbToBaseQty(ab, rmMeta) {
-  let aQty = Number(ab.allocatedQty ?? ab.qty ?? 0);
-  if (!aQty || isNaN(aQty)) return 0;
-
-  const baseUom = String(rmMeta?.unitId || rmMeta?.unit?.abbreviation || '').toLowerCase().trim();
-  const uom = String(ab.uom || '').trim().toLowerCase();
-  if (baseUom && uom && uom === baseUom) return aQty;
-
-  let factor = Number(rmMeta?.conversionFactor || 0);
-  if (factor > 0 && factor < 1) factor = Math.round(1 / factor);
-  if (!factor || factor <= 1) factor = 1000;
-
-  // Case 1: Warehouse base is large (kg/liter), batch allocated in small (gm/ml)
-  if (isLargeUom(baseUom) && isSmallUom(uom)) {
-    return Number((aQty / factor).toFixed(6));
-  }
-  // Case 2: Warehouse base is small (ml/gm like essences), batch allocated in large (liter/kg)
-  if (isSmallUom(baseUom) && isLargeUom(uom)) {
-    return Number((aQty * factor).toFixed(4));
-  }
-
-  return aQty;
+function normalizeAbToBaseQty(ab, rmMeta, prm = {}) {
+  return resolveAllocatedLotBaseQty(ab, prm, rmMeta);
 }
 
 /**
@@ -582,10 +547,15 @@ async function deductDayProductRawMaterials(tx, batchId, allocations = []) {
     }
   }
 
-  const rawMaterials = allRmIds.size > 0
-    ? await tx.rawMaterial.findMany({ where: { id: { in: [...allRmIds] } } })
-    : [];
+  const [rawMaterials, batchRows] = await Promise.all([
+    allRmIds.size > 0
+      ? tx.rawMaterial.findMany({ where: { id: { in: [...allRmIds] } } })
+      : [],
+    tx.$queryRawUnsafe(`SELECT status FROM production_batches WHERE id = $1 LIMIT 1;`, batchId).catch(() => [])
+  ]);
   const rmInfoMap = new Map(rawMaterials.map(r => [r.id, r]));
+  const parentStatusLower = String(batchRows?.[0]?.status || '').toLowerCase();
+  const usageStatus = parentStatusLower.includes('complete') ? 'CONSUMED' : 'ALLOCATED';
 
   for (const alloc of allocations) {
     if (!Array.isArray(alloc.productRms)) continue;
@@ -607,7 +577,7 @@ async function deductDayProductRawMaterials(tx, batchId, allocations = []) {
 
       if (Array.isArray(prm.allocatedBatches)) {
         for (const ab of prm.allocatedBatches) {
-          const aQty = Number(normalizeAbToBaseQty(ab, rmMeta).toFixed(4));
+          const aQty = Number(normalizeAbToBaseQty(ab, rmMeta, prm).toFixed(4));
           const aLotId = ab.batchId ? String(ab.batchId).trim() : null;
           const aLotNum = (ab.batchNumber || ab.lotNumber || ab.batchNo || ab.batchId)
             ? String(ab.batchNumber || ab.lotNumber || ab.batchNo || ab.batchId).trim()
@@ -619,16 +589,22 @@ async function deductDayProductRawMaterials(tx, batchId, allocations = []) {
       }
 
       const prmLot = prm.allocatedBatches?.[0]?.lotNumber || prm.allocatedBatches?.[0]?.internalBatchNo || 'LOT-DIRECT';
-      const prmRate = Number(prm.unitRate || prm.rate || prm.allocatedBatches?.[0]?.unitRate || 0);
+      const prmBaseRate = Number(prm.baseRate || prm.allocatedBatches?.[0]?.unitRate || prm.unitRate || prm.rate || 0);
+      const selUom = prm.uom || rmMeta?.unitId || 'kg';
+      const usedFactor = (rmMeta?.unitId && String(selUom).toLowerCase() !== String(rmMeta.unitId).toLowerCase())
+        ? resolveEffectiveFactor(rmMeta, prm.conversionFactor)
+        : 1;
       await tx.$executeRawUnsafe(`
         INSERT INTO production_batch_rm_usage (
           id, batch_id, rm_id, required_qty, available_qty_at_time,
           actual_used_qty, unit_cost, total_cost, status,
-          internal_batch_no, selected_uom, input_qty
+          internal_batch_no, selected_uom, input_qty, conversion_factor_used
         ) VALUES (
-          $1, $2, $3, $4, $5, $6, $7, $8, 'CONSUMED', $9, $10, $11
+          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
         );
-      `, randomUUID(), batchId, prmId, baseQty, baseQty, baseQty, prmRate, round2(baseQty * prmRate), prmLot, prm.uom || 'kg', prmQty).catch(() => {});
+      `, randomUUID(), batchId, prmId, baseQty, baseQty, baseQty, prmBaseRate, round2(baseQty * prmBaseRate), usageStatus, prmLot, selUom, prmQty, usedFactor).catch((insErr) => {
+        console.warn('[deductDayProductRawMaterials] Failed to insert RM usage audit row:', insErr?.message || insErr);
+      });
     }
   }
 }

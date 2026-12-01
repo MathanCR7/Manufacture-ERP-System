@@ -3332,15 +3332,21 @@ export default function ProductionFloorCockpitModal({
             }
 
             if (Array.isArray(current.allocatedBatches)) {
+              const masterBase = master?.unitId || current.primaryUom || '';
+              const expectedBase = masterBaseIsSmall ? Number(current.takenQty || 0) : Number(currentQty || 0);
+              const expectedAlt = masterBaseIsSmall ? Number(currentQty || 0) : Number(current.takenQty || 0);
               current.allocatedBatches = current.allocatedBatches.map(b => {
-                const bQty = Number(b.allocatedQty || 0);
-                const bAlt = Number(b.allocatedAltQty || 0);
-                const newQty = (bQty > 0 && bQty < (current.takenQty * 0.1)) ? Number((bQty * factor).toFixed(4)) : bQty;
-                const newAlt = (bAlt > 0 && bAlt < (current.takenQty * 0.1)) ? Number((bAlt * factor).toFixed(4)) : bAlt;
+                const rawQ = Number(b.allocatedQty || 0);
+                // Keep allocatedQty strictly in Master Base UOM; repair any scaled small-UOM value back to base
+                const cleanBase = (rawQ > 0 && expectedBase > 0 && !masterBaseIsSmall && rawQ > expectedBase * 10)
+                  ? Number((rawQ / factor).toFixed(6))
+                  : (rawQ || expectedBase);
+                const cleanAlt = Number(b.allocatedAltQty || (masterBaseIsSmall ? cleanBase / factor : cleanBase * factor) || expectedAlt);
                 return {
                   ...b,
-                  allocatedQty: newQty || current.takenQty,
-                  allocatedAltQty: newAlt || current.takenQty
+                  uom: masterBase || b.uom,
+                  allocatedQty: Number(cleanBase.toFixed(6)),
+                  allocatedAltQty: Number(cleanAlt.toFixed(3))
                 };
               });
             }
@@ -3360,15 +3366,20 @@ export default function ProductionFloorCockpitModal({
             }
 
             if (Array.isArray(current.allocatedBatches)) {
+              const masterBase = master?.unitId || current.primaryUom || '';
+              const expectedBase = masterBaseIsLarge ? Number(current.takenQty || 0) : Number(currentQty || 0);
+              const expectedAlt = masterBaseIsLarge ? Number(currentQty || 0) : Number(current.takenQty || 0);
               current.allocatedBatches = current.allocatedBatches.map(b => {
-                const bQty = Number(b.allocatedQty || 0);
-                const bAlt = Number(b.allocatedAltQty || 0);
-                const newQty = (bQty > 0 && bQty > (current.takenQty * 10)) ? Number((bQty / factor).toFixed(6)) : bQty;
-                const newAlt = (bAlt > 0 && bAlt > (current.takenQty * 10)) ? Number((bAlt / factor).toFixed(6)) : bAlt;
+                const rawQ = Number(b.allocatedQty || 0);
+                const cleanBase = (rawQ > 0 && expectedBase > 0 && masterBaseIsLarge && rawQ > expectedBase * 10)
+                  ? Number((rawQ / factor).toFixed(6))
+                  : (rawQ || expectedBase);
+                const cleanAlt = Number(b.allocatedAltQty || (masterBaseIsLarge ? cleanBase * factor : cleanBase / factor) || expectedAlt);
                 return {
                   ...b,
-                  allocatedQty: newQty || current.takenQty,
-                  allocatedAltQty: newAlt || current.takenQty
+                  uom: masterBase || b.uom,
+                  allocatedQty: Number(cleanBase.toFixed(6)),
+                  allocatedAltQty: Number(cleanAlt.toFixed(3))
                 };
               });
             }
@@ -3381,6 +3392,9 @@ export default function ProductionFloorCockpitModal({
         const factor = getEffectiveUnitFactor(current);
         const uomLower = String(current.uom || '').toLowerCase().trim();
         const isSmall = isSmallUnit(uomLower);
+        const isLarge = isLargeUnit(uomLower);
+        const master = findMaster(current);
+        const baseLower = String(master?.unitId || current.primaryUom || '').toLowerCase().trim();
 
         // Guard against base rate per kg/liter applied to gm/ml qty (e.g. rate 2004.20 with ml, or rate 231.25 with gm)
         if (isSmall && rate > 10 && factor >= 100) {
@@ -3392,6 +3406,18 @@ export default function ProductionFloorCockpitModal({
 
         current.takenQty = qty;
         current.qty = qty;
+        if (isLargeUnit(baseLower) && isSmall && factor > 1) {
+          current.baseTakenQty = Number((qty / factor).toFixed(6));
+          current.altTakenQty = qty;
+          current.activeEntryMode = 'ALT';
+        } else if (isSmallUnit(baseLower) && isLarge && factor > 1) {
+          current.baseTakenQty = Number((qty * factor).toFixed(4));
+          current.altTakenQty = qty;
+          current.activeEntryMode = 'ALT';
+        } else {
+          current.baseTakenQty = qty;
+          current.activeEntryMode = 'BASE';
+        }
         current.totalCost = Number((qty * rate).toFixed(2));
       } else {
         current[field] = value;
