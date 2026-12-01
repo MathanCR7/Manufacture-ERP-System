@@ -4605,20 +4605,26 @@ export default function RMINOUTStockPage() {
                                 <span className="text-rose-600 dark:text-rose-400 font-bold block">
                                   {Number(mat.periodOutQty).toLocaleString('en-IN', { maximumFractionDigits: 1 })}
                                 </span>
-                              ) : '0'}
-                              {wip > 0 && (
-                                <span
-                                  className="inline-block mt-0.5 px-1 py-0 rounded bg-yellow-100 dark:bg-yellow-950/70 text-yellow-950 dark:text-yellow-200 border border-yellow-400 text-[8.5px] font-bold leading-tight"
-                                  title={mat.hasAlternateUom && mat.alternateUom ? `In Progress WIP: ${Number((wip * (mat.conversionFactor || 1)).toFixed(2)).toLocaleString('en-IN')} ${mat.alternateUom}` : "In Progress WIP (Not deducted until production completes)"}
-                                >
-                                  🟡 {wip.toLocaleString('en-IN', { maximumFractionDigits: wip < 1 ? 4 : 1 })}
-                                  {mat.hasAlternateUom && mat.alternateUom && (wip * (mat.conversionFactor || 1)) > 0 && (
-                                    <span className="block text-[7.5px] font-semibold leading-tight">
-                                      {Number((wip * (mat.conversionFactor || 1)).toFixed(2)).toLocaleString('en-IN', { maximumFractionDigits: 2 })}{mat.alternateUom}
-                                    </span>
-                                  )}
-                                </span>
+                              ) : (
+                                <span className="block">0</span>
                               )}
+                              {wip > 0 && (() => {
+                                const wipAlt = wip * (mat.conversionFactor || 1);
+                                const altDecimals = wipAlt > 0 && wipAlt < 1 ? 4 : 2;
+                                return (
+                                  <span
+                                    className="inline-block mt-0.5 px-1 py-0 rounded bg-yellow-100 dark:bg-yellow-950/70 text-yellow-950 dark:text-yellow-200 border border-yellow-400 text-[8.5px] font-bold leading-tight"
+                                    title={mat.hasAlternateUom && mat.alternateUom ? `In Progress WIP: ${Number(wipAlt.toFixed(altDecimals)).toLocaleString('en-IN', { maximumFractionDigits: altDecimals })} ${mat.alternateUom}` : "In Progress WIP (Not deducted until production completes)"}
+                                  >
+                                    🟡 {wip.toLocaleString('en-IN', { maximumFractionDigits: wip < 1 ? 4 : 1 })}
+                                    {mat.hasAlternateUom && mat.alternateUom && wipAlt > 0 && (
+                                      <span className="block text-[7.5px] font-semibold leading-tight">
+                                        {Number(wipAlt.toFixed(altDecimals)).toLocaleString('en-IN', { maximumFractionDigits: altDecimals })}{mat.alternateUom}
+                                      </span>
+                                    )}
+                                  </span>
+                                );
+                              })()}
                             </TableCell>
 
                             <TableCell
