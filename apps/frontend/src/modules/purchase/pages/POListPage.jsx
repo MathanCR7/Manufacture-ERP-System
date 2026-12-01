@@ -65,7 +65,7 @@ function StatusChip({ status }) {
   }
 
   return (
-    <span className={`inline-flex items-center px-1.5 py-0.5 text-[9.5px] font-extrabold rounded-md border uppercase tracking-wider ${badgeColor}`}>
+    <span className={`inline-flex items-center px-1 py-0.2 text-[8.5px] font-extrabold rounded border uppercase tracking-tight max-w-full truncate ${badgeColor}`}>
       {STATUS_LABELS[status] || status}
     </span>
   );
@@ -100,13 +100,13 @@ function StatusAdvanceButton({ po }) {
     ? 'Advance to Ordered (makes order visible in Upcoming Deliveries)'
     : 'Mark as Received (auto-routes to Lab Test or updates Inventory Stock)';
 
-  const actionText = nextStatus === 'ORDERED' ? 'Order' : 'Receive';
+  const actionText = nextStatus === 'ORDERED' ? 'Order' : 'Recv';
 
   return (
     <button
       onClick={handleAdvance}
       disabled={loading}
-      className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[9px] font-extrabold rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800 transition-all cursor-pointer disabled:opacity-50 shrink-0"
+      className="inline-flex items-center gap-0.5 px-1 py-0.2 text-[8.5px] font-extrabold rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800 transition-all cursor-pointer disabled:opacity-50 shrink-0"
       title={actionTitle}
     >
       <span>{actionText}</span>
@@ -121,19 +121,19 @@ function StatCard({ icon: Icon, label, value, borderClass, bgClass, iconColorCla
       onClick={onClick}
       role={onClick ? 'button' : undefined}
       tabIndex={onClick ? 0 : undefined}
-      className={`bg-white dark:bg-slate-900 rounded-xl border p-2.5 sm:p-3 shadow-2xs flex items-center gap-2 sm:gap-3 transition-all duration-200 select-none min-w-0 ${
+      className={`bg-white dark:bg-slate-900 rounded-lg border p-2 shadow-2xs flex items-center gap-2 transition-all duration-200 select-none min-w-0 ${
         onClick ? 'cursor-pointer hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98]' : ''
       } ${borderClass}`}
     >
-      <div className={`w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center shrink-0 ${bgClass}`}>
-        <Icon className={`w-4 h-4 sm:w-4.5 sm:h-4.5 ${iconColorClass}`} />
+      <div className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 ${bgClass}`}>
+        <Icon className={`w-3.5 h-3.5 ${iconColorClass}`} />
       </div>
-      <div className="space-y-0.5 min-w-0 flex-1">
-        <p className="text-[9px] sm:text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider truncate">{label}</p>
+      <div className="space-y-0 min-w-0 flex-1">
+        <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider truncate">{label}</p>
         {isLoading ? (
-          <Skeleton className="h-5 w-16 rounded" />
+          <Skeleton className="h-4 w-14 rounded mt-0.5" />
         ) : (
-          <p className="text-sm sm:text-base lg:text-lg font-extrabold text-slate-900 dark:text-slate-100 font-mono tracking-tight truncate">{value}</p>
+          <p className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-slate-100 font-mono tracking-tight leading-tight truncate">{value}</p>
         )}
       </div>
     </div>
@@ -173,20 +173,20 @@ function PaymentStatusCell({ po, onOpenSummary }) {
   const hasProof = !!po.paymentImage;
 
   return (
-    <div className="flex items-center justify-center whitespace-nowrap">
+    <div className="flex items-center justify-center min-w-0 max-w-full">
       <button
         type="button"
         onClick={(e) => {
           e.stopPropagation();
           onOpenSummary(po);
         }}
-        className={`group/pay inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[10px] font-extrabold tracking-wide cursor-pointer transition-all shadow-3xs ${config.badgeClass}`}
+        className={`group/pay inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border text-[9px] font-extrabold tracking-tight cursor-pointer transition-all shadow-3xs max-w-full truncate ${config.badgeClass}`}
         title="Click to view payment settlement details & proof"
       >
-        <span className={`w-1.5 h-1.5 rounded-full ${config.dotColor}`} />
-        <span>{config.label}</span>
+        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${config.dotColor}`} />
+        <span className="truncate">{config.label}</span>
         {hasProof && (
-          <ImageIcon className="w-2.5 h-2.5 opacity-80 group-hover/pay:opacity-100 text-emerald-600 dark:text-emerald-400" />
+          <ImageIcon className="w-2.5 h-2.5 shrink-0 opacity-80 group-hover/pay:opacity-100 text-emerald-600 dark:text-emerald-400" />
         )}
       </button>
     </div>
@@ -773,33 +773,33 @@ export default function POListPage() {
   };
 
   return (
-    <div className="w-full max-w-full overflow-x-hidden px-2 sm:px-3 py-2 space-y-2 mx-auto transition-all duration-200">
+    <div className="w-full max-w-full overflow-x-hidden px-1.5 sm:px-2.5 py-1.5 space-y-1.5 mx-auto transition-all duration-200">
       <DashboardBackButton />
       
       {/* Sleek Compact Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 pb-1.5 border-b border-slate-200 dark:border-slate-800 min-w-0">
-        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center border border-indigo-100 dark:border-indigo-800 shadow-3xs shrink-0">
-            <Package className="w-4 h-4" />
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-1.5 pb-1.5 border-b border-slate-200 dark:border-slate-800 min-w-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center border border-indigo-100 dark:border-indigo-800 shadow-3xs shrink-0">
+            <Package className="w-3.5 h-3.5" />
           </div>
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-              <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white truncate">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <h1 className="text-sm sm:text-base font-bold tracking-tight text-slate-900 dark:text-white truncate">
                 Purchase Orders
               </h1>
-              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800 shrink-0">
+              <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800 shrink-0">
                 {filteredPOs.length === augmentedPos.length
                   ? `${pos.length} ${pos.length === 1 ? 'PO' : 'POs'}`
                   : `${filteredPOs.length} of ${pos.length} POs`}
               </span>
             </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+            <p className="text-[10.5px] text-slate-500 dark:text-slate-400 font-medium truncate">
               Manage and audit raw material procurement, vendor billing, and payment settlements.
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap self-start sm:self-auto w-full sm:w-auto justify-start sm:justify-end">
+        <div className="flex items-center gap-1 flex-wrap self-start sm:self-auto w-full sm:w-auto justify-start sm:justify-end">
           {/* Select All Button near Add Purchase */}
           {isSelectionMode ? (
             <Button
@@ -811,10 +811,10 @@ export default function POListPage() {
                 }
               }}
               variant="outline"
-              className="h-7 sm:h-8 px-2 sm:px-2.5 bg-white dark:bg-slate-900 border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 rounded-lg text-[11px] sm:text-xs font-semibold shadow-3xs transition-all cursor-pointer inline-flex items-center gap-1 sm:gap-1.5 shrink-0 active:scale-95"
+              className="h-7 px-2 bg-white dark:bg-slate-900 border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 rounded-lg text-[10.5px] sm:text-xs font-semibold shadow-3xs transition-all cursor-pointer inline-flex items-center gap-1 shrink-0 active:scale-95"
               title={selectedCount === sortedPOs.length ? "Deselect all purchase orders" : `Select all ${sortedPOs.length} purchase orders`}
             >
-              <CheckSquare className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+              <CheckSquare className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
               <span>
                 {selectedCount === sortedPOs.length && sortedPOs.length > 0
                   ? `Deselect (${selectedCount})`
@@ -828,10 +828,10 @@ export default function POListPage() {
                 handleSelectAllFiltered();
               }}
               variant="outline"
-              className="h-7 sm:h-8 px-2 sm:px-2.5 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-[11px] sm:text-xs font-semibold shadow-3xs transition-all cursor-pointer inline-flex items-center gap-1 sm:gap-1.5 shrink-0 active:scale-95"
+              className="h-7 px-2 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-[10.5px] sm:text-xs font-semibold shadow-3xs transition-all cursor-pointer inline-flex items-center gap-1 shrink-0 active:scale-95"
               title="Show checkboxes and select all purchase orders"
             >
-              <CheckSquare className="w-3.5 h-3.5 text-slate-500" />
+              <CheckSquare className="w-3 h-3 text-slate-500" />
               <span>Select All</span>
             </Button>
           )}
@@ -846,10 +846,10 @@ export default function POListPage() {
                 handleOpenExportModal('PDF');
               }
             }}
-            className="h-7 sm:h-8 px-2.5 sm:px-3 bg-red-600 hover:bg-red-700 text-white rounded-lg text-[11px] sm:text-xs font-semibold shadow-3xs transition-all cursor-pointer inline-flex items-center gap-1 sm:gap-1.5 shrink-0 active:scale-95"
+            className="h-7 px-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-[10.5px] sm:text-xs font-semibold shadow-3xs transition-all cursor-pointer inline-flex items-center gap-1 shrink-0 active:scale-95"
             title={!isSelectionMode ? "Show checkboxes to select POs for PDF export" : `Export ${selectedCount} selected POs to PDF`}
           >
-            <Printer className="w-3.5 h-3.5" />
+            <Printer className="w-3 h-3" />
             <span>{isSelectionMode ? `PDF (${selectedCount})` : 'Export PDF'}</span>
           </Button>
 
@@ -863,10 +863,10 @@ export default function POListPage() {
                 handleOpenExportModal('EXCEL');
               }
             }}
-            className="h-7 sm:h-8 px-2.5 sm:px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] sm:text-xs font-semibold shadow-3xs transition-all cursor-pointer inline-flex items-center gap-1 sm:gap-1.5 shrink-0 active:scale-95"
+            className="h-7 px-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10.5px] sm:text-xs font-semibold shadow-3xs transition-all cursor-pointer inline-flex items-center gap-1 shrink-0 active:scale-95"
             title={!isSelectionMode ? "Show checkboxes to select POs for Excel export" : `Export ${selectedCount} selected POs to Excel`}
           >
-            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <FileSpreadsheet className="w-3 h-3" />
             <span>{isSelectionMode ? `Excel (${selectedCount})` : 'Export Excel'}</span>
           </Button>
 
@@ -875,10 +875,10 @@ export default function POListPage() {
             <Button
               onClick={() => setIsSelectionMode(false)}
               variant="ghost"
-              className="h-7 sm:h-8 px-2 sm:px-2.5 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-[11px] sm:text-xs font-semibold transition-all cursor-pointer inline-flex items-center gap-1 sm:gap-1.5 shrink-0"
+              className="h-7 px-2 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-[10.5px] sm:text-xs font-semibold transition-all cursor-pointer inline-flex items-center gap-1 shrink-0"
               title="Hide table checkboxes"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-3 h-3" />
               <span>Hide</span>
             </Button>
           )}
@@ -886,7 +886,7 @@ export default function POListPage() {
           {canAddPurchase && (
             <Button
               onClick={() => navigate('/purchase-orders/create')}
-              className="h-7 sm:h-8 px-2.5 sm:px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] sm:text-xs font-semibold shadow-3xs transition-all cursor-pointer inline-flex items-center gap-1 sm:gap-1.5 shrink-0 active:scale-95"
+              className="h-7 px-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[10.5px] sm:text-xs font-semibold shadow-3xs transition-all cursor-pointer inline-flex items-center gap-1 shrink-0 active:scale-95"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add Purchase</span>
@@ -896,7 +896,7 @@ export default function POListPage() {
       </div>
 
       {/* Stat Cards Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-1.5 sm:gap-2">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5">
         <StatCard 
           icon={Package} 
           label="Total POs" 
@@ -950,12 +950,12 @@ export default function POListPage() {
       </div>
 
       {/* Main Table Card */}
-      <Card className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xs overflow-hidden flex flex-col text-xs">
-        <CardContent className="p-0">
+      <Card className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xs overflow-hidden flex flex-col text-xs min-w-0 max-w-full">
+        <CardContent className="p-0 min-w-0 max-w-full">
           {/* Integrated Pro Toolbar (Matched with /setup/raw-material & Suppliers) */}
-          <div className="px-2.5 py-1.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-1.5">
+          <div className="px-2 py-1.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-1.5 min-w-0">
             {/* Search Input with quick clear */}
-            <div className="relative w-full md:w-64 lg:w-72">
+            <div className="relative w-full md:w-56 lg:w-64 min-w-0">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
               <input
                 type="text"
@@ -965,7 +965,7 @@ export default function POListPage() {
                   setSearchTerm(e.target.value); 
                   setCurrentPage(1); 
                 }}
-                className="w-full pl-8 pr-7 py-1.5 border border-slate-200 dark:border-slate-700/80 rounded-lg text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1.5 focus:ring-indigo-500/30 focus:border-indigo-500 h-8 shadow-3xs transition-all placeholder:text-slate-400"
+                className="w-full pl-8 pr-7 py-1 border border-slate-200 dark:border-slate-700/80 rounded-lg text-[11px] bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1.5 focus:ring-indigo-500/30 focus:border-indigo-500 h-7.5 shadow-3xs transition-all placeholder:text-slate-400"
               />
               {searchTerm && (
                 <button
@@ -980,15 +980,15 @@ export default function POListPage() {
             </div>
 
             {/* Filter and Sort Controls */}
-            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2 w-full md:w-auto justify-start md:justify-end">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 w-full md:w-auto justify-start md:justify-end min-w-0">
               {searchTerm && (
-                <div className="col-span-2 sm:col-span-1 text-[11px] text-indigo-600 dark:text-indigo-400 font-medium hidden lg:inline-flex items-center gap-1">
+                <div className="col-span-2 sm:col-span-1 text-[10.5px] text-indigo-600 dark:text-indigo-400 font-medium hidden lg:inline-flex items-center gap-1">
                   <span>Found {sortedPOs.length} matches</span>
                 </div>
               )}
 
               {/* Date Range & Invoice Date Filter */}
-              <div className="col-span-2 sm:col-span-1 w-full sm:w-auto">
+              <div className="col-span-2 sm:col-span-1 w-full sm:w-auto min-w-0">
                 <POTimePeriodDropdown
                   period={period}
                   setPeriod={(p) => {
@@ -1015,14 +1015,14 @@ export default function POListPage() {
               </div>
 
               {/* Status Filter */}
-              <div className="relative flex items-center w-full sm:w-auto">
+              <div className="relative flex items-center w-full sm:w-auto min-w-0">
                 <select
                   value={statusFilter}
                   onChange={(e) => {
                     setStatusFilter(e.target.value);
                     setCurrentPage(1);
                   }}
-                  className="w-full h-8 pl-2.5 pr-7 text-xs font-medium border border-slate-200 dark:border-slate-700/80 rounded-lg bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1.5 focus:ring-indigo-500/30 focus:border-indigo-500 appearance-none cursor-pointer transition-all shadow-3xs hover:border-slate-300 dark:hover:border-slate-600"
+                  className="w-full h-7.5 pl-2 pr-6 text-[11px] font-medium border border-slate-200 dark:border-slate-700/80 rounded-lg bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1.5 focus:ring-indigo-500/30 focus:border-indigo-500 appearance-none cursor-pointer transition-all shadow-3xs hover:border-slate-300 dark:hover:border-slate-600 truncate"
                 >
                   <option value="ALL">Status: All</option>
                   <option value="PENDING">Draft</option>
@@ -1031,31 +1031,31 @@ export default function POListPage() {
                   <option value="APPROVED">Approved</option>
                   <option value="REJECTED">Rejected</option>
                 </select>
-                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-400 pointer-events-none" />
+                <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-400 pointer-events-none" />
               </div>
 
               {/* Payment Filter */}
-              <div className="relative flex items-center w-full sm:w-auto">
+              <div className="relative flex items-center w-full sm:w-auto min-w-0">
                 <select
                   value={paymentFilter}
                   onChange={(e) => {
                     setPaymentFilter(e.target.value);
                     setCurrentPage(1);
                   }}
-                  className="w-full h-8 pl-2.5 pr-7 text-xs font-medium border border-slate-200 dark:border-slate-700/80 rounded-lg bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1.5 focus:ring-indigo-500/30 focus:border-indigo-500 appearance-none cursor-pointer transition-all shadow-3xs hover:border-slate-300 dark:hover:border-slate-600"
+                  className="w-full h-7.5 pl-2 pr-6 text-[11px] font-medium border border-slate-200 dark:border-slate-700/80 rounded-lg bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1.5 focus:ring-indigo-500/30 focus:border-indigo-500 appearance-none cursor-pointer transition-all shadow-3xs hover:border-slate-300 dark:hover:border-slate-600 truncate"
                 >
                   <option value="ALL">Payment: All</option>
                   <option value="PAID">Paid Only</option>
                   <option value="PARTIALLY_PAID">Partial</option>
                   <option value="UNPAID">Unpaid Only</option>
                 </select>
-                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-400 pointer-events-none" />
+                <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-400 pointer-events-none" />
               </div>
 
               {/* Sort Dropdown (Styled identically to /setup/raw-material) */}
-              <div className={`relative flex items-center w-full sm:w-auto ${isFilterActive ? 'col-span-2 sm:col-span-1' : 'col-span-2 sm:col-span-1'}`}>
-                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-indigo-600 dark:text-indigo-400">
-                  <ArrowUpDown className="w-3.5 h-3.5" />
+              <div className={`relative flex items-center w-full sm:w-auto min-w-0 ${isFilterActive ? 'col-span-2 sm:col-span-1' : 'col-span-2 sm:col-span-1'}`}>
+                <span className="absolute left-2 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-indigo-600 dark:text-indigo-400">
+                  <ArrowUpDown className="w-3 h-3" />
                 </span>
                 <select
                   value={sortBy}
@@ -1063,7 +1063,7 @@ export default function POListPage() {
                     setSortBy(e.target.value);
                     setCurrentPage(1);
                   }}
-                  className="w-full h-8 pl-8 pr-7 text-xs font-semibold border border-slate-200 dark:border-slate-700/80 rounded-lg bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1.5 focus:ring-indigo-500/30 focus:border-indigo-500 appearance-none cursor-pointer transition-all shadow-3xs hover:border-slate-300 dark:hover:border-slate-600"
+                  className="w-full h-7.5 pl-7 pr-6 text-[11px] font-semibold border border-slate-200 dark:border-slate-700/80 rounded-lg bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1.5 focus:ring-indigo-500/30 focus:border-indigo-500 appearance-none cursor-pointer transition-all shadow-3xs hover:border-slate-300 dark:hover:border-slate-600 truncate"
                   aria-label="Sort options"
                 >
                   <option value="recent">Sort: Date (Newest First)</option>
@@ -1079,14 +1079,14 @@ export default function POListPage() {
                   <option value="due_desc">Sort: Due Amount (High to Low)</option>
                   <option value="due_asc">Sort: Due Amount (Low to High)</option>
                 </select>
-                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-400 pointer-events-none" />
+                <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-400 pointer-events-none" />
               </div>
 
               {/* Quick Reset */}
               {isFilterActive && (
                 <button
                   onClick={handleResetFilters}
-                  className="col-span-2 sm:col-span-1 w-full sm:w-auto justify-center h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors flex items-center gap-1 text-[11px] font-medium shrink-0 cursor-pointer shadow-3xs"
+                  className="col-span-2 sm:col-span-1 w-full sm:w-auto justify-center h-7.5 px-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors flex items-center gap-1 text-[10.5px] font-medium shrink-0 cursor-pointer shadow-3xs"
                   title="Reset filters and sort"
                 >
                   <RotateCcw className="w-3 h-3" />
@@ -1096,12 +1096,12 @@ export default function POListPage() {
             </div>
           </div>
 
-          {/* Mobile & Tablet Responsive View (NO Horizontal Scroll, Displays All Data) */}
-          <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800">
+          {/* Mobile & Tablet Responsive View (NO Horizontal Scroll, Compact Layout) */}
+          <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800 min-w-0 max-w-full overflow-hidden">
             {isLoading ? (
-              <div className="py-12 text-center text-slate-400">Loading purchase orders...</div>
+              <div className="py-10 text-center text-slate-400">Loading purchase orders...</div>
             ) : paginatedPOs.length === 0 ? (
-              <div className="py-12 text-center text-slate-400">
+              <div className="py-10 text-center text-slate-400">
                 <FileText className="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
                 <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">No purchase orders found</p>
                 <p className="text-[11px] text-slate-400">Try adjusting your search or filters.</p>
@@ -1110,22 +1110,22 @@ export default function POListPage() {
               paginatedPOs.map((po, idx) => {
                 const computedIdx = (currentPage - 1) * itemsPerPage + idx + 1;
                 return (
-                  <div key={po.id} className="p-3.5 space-y-2.5 transition-colors hover:bg-indigo-50/20 dark:hover:bg-slate-800/30">
+                  <div key={po.id} className="p-2.5 space-y-1.5 transition-colors hover:bg-indigo-50/20 dark:hover:bg-slate-800/30 min-w-0 overflow-hidden">
                     {/* Top Row: [Checkbox] + #SN + Date + Purchase Status Badge */}
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap min-w-0">
+                    <div className="flex items-center justify-between gap-1.5 flex-wrap min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap min-w-0 flex-1">
                         {isSelectionMode && (
                           <input
                             type="checkbox"
                             checked={isRowSelected(po.id)}
                             onChange={() => handleToggleSelectRow(po.id)}
-                            className="rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4 cursor-pointer align-middle"
+                            className="rounded text-indigo-600 focus:ring-indigo-500 w-3.5 h-3.5 cursor-pointer align-middle shrink-0"
                           />
                         )}
-                        <span className="text-[10px] text-slate-400 font-bold font-mono">
+                        <span className="text-[9.5px] text-slate-400 font-bold font-mono shrink-0">
                           #{computedIdx}
                         </span>
-                        <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">
+                        <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400 font-medium truncate">
                           {po.createdAt ? format(new Date(po.createdAt), 'dd-MM-yyyy') : '—'}
                           {' • '}
                           <span className={po.supplierInvoiceDate ? 'text-slate-700 dark:text-slate-300 font-semibold' : 'text-slate-400'}>
@@ -1134,7 +1134,7 @@ export default function POListPage() {
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1 shrink-0">
                         <StatusChip status={po.status} />
                         {canChangeStatus && ['PENDING', 'ORDERED'].includes(po.status) && (
                           <StatusAdvanceButton po={po} />
@@ -1143,23 +1143,23 @@ export default function POListPage() {
                     </div>
 
                     {/* PO Reference + Invoices / E-Way Tags */}
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div>
+                    <div className="flex items-center justify-between gap-1.5 flex-wrap min-w-0">
+                      <div className="min-w-0 flex-1">
                         <button
                           onClick={() => navigate(`/purchase-orders/${po.id}`)}
-                          className="font-mono font-bold text-sm text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer text-left"
+                          className="font-mono font-bold text-xs text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer text-left truncate max-w-full block"
                         >
                           {po.referenceNo}
                         </button>
                         {(po.supplierInvoiceNo || po.ewayBillNo) && (
-                          <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                          <div className="flex items-center gap-1 mt-0.5 flex-wrap">
                             {po.supplierInvoiceNo && (
-                              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200/60 dark:border-slate-700">
+                              <span className="text-[9.5px] font-mono px-1 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200/60 dark:border-slate-700 truncate max-w-full">
                                 Inv: {po.supplierInvoiceNo}
                               </span>
                             )}
                             {po.ewayBillNo && (
-                              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-200/60">
+                              <span className="text-[9.5px] font-mono px-1 py-0.2 rounded bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-200/60 truncate max-w-full">
                                 E-Way: {po.ewayBillNo}
                               </span>
                             )}
@@ -1175,30 +1175,30 @@ export default function POListPage() {
                     </div>
 
                     {/* Supplier Name */}
-                    <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                      <span className="text-[10px] text-slate-400 uppercase font-bold mr-1">Supplier:</span>
+                    <div className="text-[11px] font-semibold text-slate-800 dark:text-slate-200 truncate">
+                      <span className="text-[9.5px] text-slate-400 uppercase font-bold mr-1">Supplier:</span>
                       {po.supplierName || po.supplier?.name || '—'}
                     </div>
 
                     {/* 3-Column Financial Metrics Subgrid */}
-                    <div className="grid grid-cols-1 min-[380px]:grid-cols-3 gap-1.5 sm:gap-2 text-xs">
-                      <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800 min-w-0">
-                        <span className="text-[9px] uppercase font-bold text-slate-400 block">Grand Total</span>
-                        <span className="font-mono font-black text-[11px] sm:text-xs text-slate-900 dark:text-slate-100 mt-0.5 block truncate">
+                    <div className="grid grid-cols-3 gap-1 text-xs">
+                      <div className="p-1.5 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800 min-w-0">
+                        <span className="text-[8.5px] uppercase font-bold text-slate-400 block truncate">Total</span>
+                        <span className="font-mono font-black text-[10px] sm:text-xs text-slate-900 dark:text-slate-100 mt-0.5 block truncate">
                           ₹{Number(po.totalAmount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </span>
                       </div>
 
                       <div 
                         onClick={() => setPaymentModalPO({ po, initialStatus: po.paymentStatus })}
-                        className="p-2 rounded-lg bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900/40 cursor-pointer hover:bg-emerald-100/50 transition-colors min-w-0"
+                        className="p-1.5 rounded-lg bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900/40 cursor-pointer hover:bg-emerald-100/50 transition-colors min-w-0"
                         title="Click to update payment"
                       >
-                        <div className="flex items-center justify-between">
-                          <span className="text-[9px] uppercase font-bold text-emerald-700 dark:text-emerald-400">Paid</span>
-                          <Edit className="w-2.5 h-2.5 text-emerald-600 dark:text-emerald-400" />
+                        <div className="flex items-center justify-between gap-0.5">
+                          <span className="text-[8.5px] uppercase font-bold text-emerald-700 dark:text-emerald-400 truncate">Paid</span>
+                          <Edit className="w-2.5 h-2.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                         </div>
-                        <span className="font-mono font-bold text-[11px] sm:text-xs text-emerald-600 dark:text-emerald-400 mt-0.5 block truncate">
+                        <span className="font-mono font-bold text-[10px] sm:text-xs text-emerald-600 dark:text-emerald-400 mt-0.5 block truncate">
                           ₹{Number(po.paidAmount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </span>
                       </div>
@@ -1208,30 +1208,30 @@ export default function POListPage() {
                           po, 
                           initialStatus: po.dueAmount > 0 && po.paidAmount > 0 ? 'PARTIALLY_PAID' : (Number(po.dueAmount) === 0 ? 'PAID' : 'PARTIALLY_PAID') 
                         })}
-                        className="p-2 rounded-lg bg-rose-50/60 dark:bg-rose-950/30 border border-rose-200/70 dark:border-rose-900/40 cursor-pointer hover:bg-rose-100/50 transition-colors min-w-0"
+                        className="p-1.5 rounded-lg bg-rose-50/60 dark:bg-rose-950/30 border border-rose-200/70 dark:border-rose-900/40 cursor-pointer hover:bg-rose-100/50 transition-colors min-w-0"
                         title="Click to update payment"
                       >
-                        <div className="flex items-center justify-between">
-                          <span className="text-[9px] uppercase font-bold text-rose-700 dark:text-rose-400">Due</span>
-                          <Edit className="w-2.5 h-2.5 text-rose-600 dark:text-rose-400" />
+                        <div className="flex items-center justify-between gap-0.5">
+                          <span className="text-[8.5px] uppercase font-bold text-rose-700 dark:text-rose-400 truncate">Due</span>
+                          <Edit className="w-2.5 h-2.5 text-rose-600 dark:text-rose-400 shrink-0" />
                         </div>
-                        <span className="font-mono font-black text-[11px] sm:text-xs text-rose-600 dark:text-rose-400 mt-0.5 block truncate">
+                        <span className="font-mono font-black text-[10px] sm:text-xs text-rose-600 dark:text-rose-400 mt-0.5 block truncate">
                           ₹{Number(po.dueAmount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </span>
                       </div>
                     </div>
 
                     {/* Action Buttons Bar */}
-                    <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800 flex-wrap">
+                    <div className="flex items-center justify-between gap-1 pt-1.5 border-t border-slate-100 dark:border-slate-800 flex-wrap">
                       <div className="flex items-center gap-1 flex-wrap">
                         <Button
                           variant="outline"
                           size="sm"
                           onClick={() => navigate(`/purchase-orders/${po.id}`)}
-                          className="h-7 px-2 text-xs font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50/70 dark:bg-indigo-950/50 border-indigo-200 dark:border-indigo-800 rounded-lg hover:bg-indigo-100 cursor-pointer inline-flex items-center gap-1"
+                          className="h-6.5 px-1.5 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50/70 dark:bg-indigo-950/50 border-indigo-200 dark:border-indigo-800 rounded-md hover:bg-indigo-100 cursor-pointer inline-flex items-center gap-1"
                           title="View PO Details"
                         >
-                          <Eye className="w-3.5 h-3.5 text-indigo-600" />
+                          <Eye className="w-3 h-3 text-indigo-600" />
                           <span>View</span>
                         </Button>
 
@@ -1239,10 +1239,10 @@ export default function POListPage() {
                           variant="outline"
                           size="sm"
                           onClick={() => handleExportPDF(po)}
-                          className="h-7 px-2 text-xs font-semibold text-slate-700 dark:text-slate-300 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer inline-flex items-center gap-1"
+                          className="h-6.5 px-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-300 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer inline-flex items-center gap-1"
                           title="Download PDF"
                         >
-                          <Printer className="w-3.5 h-3.5 text-slate-500" />
+                          <Printer className="w-3 h-3 text-slate-500" />
                           <span className="hidden sm:inline">PDF</span>
                         </Button>
 
@@ -1250,10 +1250,10 @@ export default function POListPage() {
                           variant="outline"
                           size="sm"
                           onClick={() => handleExportExcel(po)}
-                          className="h-7 px-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50/60 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 rounded-lg hover:bg-emerald-100 cursor-pointer inline-flex items-center gap-1"
+                          className="h-6.5 px-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50/60 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 rounded-md hover:bg-emerald-100 cursor-pointer inline-flex items-center gap-1"
                           title="Export Excel"
                         >
-                          <Download className="w-3.5 h-3.5 text-emerald-600" />
+                          <Download className="w-3 h-3 text-emerald-600" />
                           <span className="hidden sm:inline">Excel</span>
                         </Button>
 
@@ -1264,14 +1264,14 @@ export default function POListPage() {
                             e.stopPropagation();
                             setInvoiceModalPO(po);
                           }}
-                          className={`h-7 px-2 text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1 ${
+                          className={`h-6.5 px-1.5 text-[11px] font-semibold rounded-md cursor-pointer inline-flex items-center gap-1 ${
                             po.supplierInvoiceFile
                               ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800'
                               : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                           }`}
                           title="Supplier Invoice"
                         >
-                          {po.supplierInvoiceFile ? <FileCheck className="w-3.5 h-3.5 text-emerald-600" /> : <Paperclip className="w-3.5 h-3.5 text-slate-500" />}
+                          {po.supplierInvoiceFile ? <FileCheck className="w-3 h-3 text-emerald-600" /> : <Paperclip className="w-3 h-3 text-slate-500" />}
                           <span>Invoice</span>
                         </Button>
                       </div>
@@ -1389,56 +1389,56 @@ export default function POListPage() {
             )}
           </div>
 
-          {/* Desktop Table View (ONLY on screens lg and larger >= 1024px) */}
-          <div className="hidden lg:block w-full overflow-x-auto">
-            <Table className="w-full table-fixed text-[11px] border-collapse">
+          {/* Desktop Table View (ONLY on screens lg and larger >= 1024px) - Zero Overflow */}
+          <div className="hidden lg:block w-full overflow-hidden">
+            <Table containerClassName="none" className="w-full table-fixed text-[10px] xl:text-[10.5px] border-collapse">
               <colgroup>
-                {isSelectionMode && <col style={{ width: '28px' }} />}
-                <col style={{ width: '30px' }} />
-                <col style={{ width: '74px' }} />
-                <col style={{ width: '80px' }} />
-                <col style={{ width: '86px' }} />
-                <col style={{ width: '120px' }} />
-                <col style={{ width: '110px' }} />
-                <col style={{ width: '84px' }} />
-                <col style={{ width: '78px' }} />
-                <col style={{ width: '78px' }} />
-                <col style={{ width: '84px' }} />
-                <col style={{ width: '120px' }} />
+                {isSelectionMode && <col style={{ width: '3%' }} />}
+                <col style={{ width: '3.5%' }} />
+                <col style={{ width: '8%' }} />
+                <col style={{ width: '8%' }} />
+                <col style={{ width: isSelectionMode ? '9%' : '10%' }} />
+                <col style={{ width: isSelectionMode ? '12%' : '13%' }} />
+                <col style={{ width: isSelectionMode ? '10%' : '11%' }} />
+                <col style={{ width: '9.5%' }} />
+                <col style={{ width: '8.5%' }} />
+                <col style={{ width: '8.5%' }} />
+                <col style={{ width: '8%' }} />
+                <col style={{ width: '12%' }} />
               </colgroup>
               <TableHeader className="bg-slate-50/90 dark:bg-slate-950/70 text-slate-600 dark:text-slate-400 font-bold border-b border-slate-200 dark:border-slate-800 select-none">
                 <TableRow className="dark:border-slate-800">
                   {/* 0. Select All Checkbox: displayed only when Export PDF/Excel is clicked */}
                   {isSelectionMode && (
-                    <TableHead className="py-1.5 px-1 text-center w-[28px] min-w-[28px]">
+                    <TableHead className="py-1.5 px-0.5 text-center">
                       <input
                         type="checkbox"
                         checked={paginatedPOs.length > 0 && paginatedPOs.every(p => isRowSelected(p.id))}
                         onChange={handleToggleSelectAllVisible}
-                        className="rounded text-indigo-600 focus:ring-indigo-500 w-3.5 h-3.5 cursor-pointer align-middle"
+                        className="rounded text-indigo-600 focus:ring-indigo-500 w-3 h-3 cursor-pointer align-middle"
                         title="Select/Deselect visible rows"
                       />
                     </TableHead>
                   )}
 
                   {/* 1. SN */}
-                  <TableHead className="py-1.5 px-1 text-center text-[10px] uppercase tracking-wider font-extrabold w-[30px] min-w-[30px]">
+                  <TableHead className="py-1.5 px-0.5 text-center text-[9.5px] uppercase tracking-tight font-extrabold">
                     SN
                   </TableHead>
 
                   {/* 2. Date */}
                   <TableHead 
                     onClick={handleToggleSortDate}
-                    className="py-1.5 px-1.5 text-[10px] uppercase tracking-wider font-extrabold cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors w-[74px] min-w-[74px]"
+                    className="py-1.5 px-1 text-[9.5px] uppercase tracking-tight font-extrabold cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
                   >
-                    <div className="flex items-center gap-1 truncate">
-                      <span>Date</span>
+                    <div className="flex items-center gap-0.5 min-w-0 truncate">
+                      <span className="truncate">Date</span>
                       {sortBy === 'oldest' ? (
-                        <ArrowUp className="w-3 h-3 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                        <ArrowUp className="w-2.5 h-2.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
                       ) : sortBy === 'recent' ? (
-                        <ArrowDown className="w-3 h-3 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                        <ArrowDown className="w-2.5 h-2.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
                       ) : (
-                        <ArrowUpDown className="w-3 h-3 opacity-40 shrink-0" />
+                        <ArrowUpDown className="w-2.5 h-2.5 opacity-40 shrink-0" />
                       )}
                     </div>
                   </TableHead>
@@ -1446,17 +1446,17 @@ export default function POListPage() {
                   {/* 3. Supplier Invoice Date (Right after Date) */}
                   <TableHead 
                     onClick={handleToggleSortInvDate}
-                    className="py-1.5 px-1.5 text-[10px] uppercase tracking-wider font-extrabold cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors w-[80px] min-w-[80px]"
+                    className="py-1.5 px-1 text-[9.5px] uppercase tracking-tight font-extrabold cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
                     title="Supplier Invoice Date (Click to sort)"
                   >
-                    <div className="flex items-center gap-1 truncate">
-                      <span>Inv Date</span>
+                    <div className="flex items-center gap-0.5 min-w-0 truncate">
+                      <span className="truncate">Inv Date</span>
                       {sortBy === 'inv_asc' ? (
-                        <ArrowUp className="w-3 h-3 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                        <ArrowUp className="w-2.5 h-2.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
                       ) : sortBy === 'inv_desc' ? (
-                        <ArrowDown className="w-3 h-3 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                        <ArrowDown className="w-2.5 h-2.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
                       ) : (
-                        <ArrowUpDown className="w-3 h-3 opacity-40 shrink-0" />
+                        <ArrowUpDown className="w-2.5 h-2.5 opacity-40 shrink-0" />
                       )}
                     </div>
                   </TableHead>
@@ -1464,16 +1464,16 @@ export default function POListPage() {
                   {/* 4. PO Reference */}
                   <TableHead 
                     onClick={handleToggleSortRef}
-                    className="py-1.5 px-1.5 text-[10px] uppercase tracking-wider font-extrabold cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors w-[86px] min-w-[86px]"
+                    className="py-1.5 px-1 text-[9.5px] uppercase tracking-tight font-extrabold cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
                   >
-                    <div className="flex items-center gap-1 truncate">
-                      <span>PO Ref</span>
+                    <div className="flex items-center gap-0.5 min-w-0 truncate">
+                      <span className="truncate">PO Ref</span>
                       {sortBy === 'ref_asc' ? (
-                        <ArrowUp className="w-3 h-3 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                        <ArrowUp className="w-2.5 h-2.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
                       ) : sortBy === 'ref_desc' ? (
-                        <ArrowDown className="w-3 h-3 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                        <ArrowDown className="w-2.5 h-2.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
                       ) : (
-                        <ArrowUpDown className="w-3 h-3 opacity-40 shrink-0" />
+                        <ArrowUpDown className="w-2.5 h-2.5 opacity-40 shrink-0" />
                       )}
                     </div>
                   </TableHead>
@@ -1481,72 +1481,72 @@ export default function POListPage() {
                   {/* 5. Supplier */}
                   <TableHead 
                     onClick={handleToggleSortSupplier}
-                    className="py-1.5 px-1.5 text-[10px] uppercase tracking-wider font-extrabold cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors w-[120px] min-w-[120px]"
+                    className="py-1.5 px-1 text-[9.5px] uppercase tracking-tight font-extrabold cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
                   >
-                    <div className="flex items-center gap-1 truncate">
-                      <span>Supplier</span>
+                    <div className="flex items-center gap-0.5 min-w-0 truncate">
+                      <span className="truncate">Supplier</span>
                       {sortBy === 'supplier_asc' ? (
-                        <ArrowUp className="w-3 h-3 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                        <ArrowUp className="w-2.5 h-2.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
                       ) : sortBy === 'supplier_desc' ? (
-                        <ArrowDown className="w-3 h-3 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                        <ArrowDown className="w-2.5 h-2.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
                       ) : (
-                        <ArrowUpDown className="w-3 h-3 opacity-40 shrink-0" />
+                        <ArrowUpDown className="w-2.5 h-2.5 opacity-40 shrink-0" />
                       )}
                     </div>
                   </TableHead>
 
                   {/* 6. Purchase Status */}
-                  <TableHead className="py-1.5 px-1.5 text-[10px] uppercase tracking-wider font-extrabold w-[110px] min-w-[110px]">
-                    <div className="truncate">Purchase Status</div>
+                  <TableHead className="py-1.5 px-1 text-[9.5px] uppercase tracking-tight font-extrabold">
+                    <div className="truncate">Status</div>
                   </TableHead>
 
                   {/* 7. Grand Total */}
                   <TableHead 
                     onClick={handleToggleSortTotal}
-                    className="py-1.5 px-1.5 text-[10px] uppercase tracking-wider font-extrabold text-right cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors w-[84px] min-w-[84px]"
+                    className="py-1.5 px-1 text-[9.5px] uppercase tracking-tight font-extrabold text-right cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
                   >
-                    <div className="flex items-center justify-end gap-1 truncate">
-                      <span>Grand Total</span>
+                    <div className="flex items-center justify-end gap-0.5 min-w-0 truncate">
+                      <span className="truncate">Total</span>
                       {sortBy === 'total_desc' ? (
-                        <ArrowDown className="w-3 h-3 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                        <ArrowDown className="w-2.5 h-2.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
                       ) : sortBy === 'total_asc' ? (
-                        <ArrowUp className="w-3 h-3 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                        <ArrowUp className="w-2.5 h-2.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
                       ) : (
-                        <ArrowUpDown className="w-3 h-3 opacity-40 shrink-0" />
+                        <ArrowUpDown className="w-2.5 h-2.5 opacity-40 shrink-0" />
                       )}
                     </div>
                   </TableHead>
 
                   {/* 8. Paid Amount */}
-                  <TableHead className="py-1.5 px-1.5 text-[10px] uppercase tracking-wider font-extrabold text-right w-[78px] min-w-[78px]">
-                    <div className="truncate">Paid Amount</div>
+                  <TableHead className="py-1.5 px-1 text-[9.5px] uppercase tracking-tight font-extrabold text-right">
+                    <div className="truncate">Paid</div>
                   </TableHead>
 
                   {/* 9. Due Amount */}
                   <TableHead 
                     onClick={handleToggleSortDue}
-                    className="py-1.5 px-1.5 text-[10px] uppercase tracking-wider font-extrabold text-right cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors w-[78px] min-w-[78px]"
+                    className="py-1.5 px-1 text-[9.5px] uppercase tracking-tight font-extrabold text-right cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
                   >
-                    <div className="flex items-center justify-end gap-1 truncate">
-                      <span>Due Amount</span>
+                    <div className="flex items-center justify-end gap-0.5 min-w-0 truncate">
+                      <span className="truncate">Due</span>
                       {sortBy === 'due_desc' ? (
-                        <ArrowDown className="w-3 h-3 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                        <ArrowDown className="w-2.5 h-2.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
                       ) : sortBy === 'due_asc' ? (
-                        <ArrowUp className="w-3 h-3 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                        <ArrowUp className="w-2.5 h-2.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
                       ) : (
-                        <ArrowUpDown className="w-3 h-3 opacity-40 shrink-0" />
+                        <ArrowUpDown className="w-2.5 h-2.5 opacity-40 shrink-0" />
                       )}
                     </div>
                   </TableHead>
 
                   {/* 10. Payment Status */}
-                  <TableHead className="py-1.5 px-1 text-[10px] uppercase tracking-wider font-extrabold text-center w-[84px] min-w-[84px]">
-                    <div className="truncate">Payment Status</div>
+                  <TableHead className="py-1.5 px-0.5 text-[9.5px] uppercase tracking-tight font-extrabold text-center">
+                    <div className="truncate">Pay</div>
                   </TableHead>
 
                   {/* 11. Action */}
-                  <TableHead className="py-1.5 px-1 text-[10px] uppercase tracking-wider font-extrabold text-center w-[120px] min-w-[120px]">
-                    Action
+                  <TableHead className="h-8 py-1.5 px-1 pr-2 text-[9.5px] uppercase tracking-tight font-extrabold text-center">
+                    <div className="truncate">Action</div>
                   </TableHead>
                 </TableRow>
               </TableHeader>
@@ -1556,14 +1556,14 @@ export default function POListPage() {
                   Array.from({ length: 5 }).map((_, i) => (
                     <TableRow key={i} className="border-b border-slate-100 dark:border-slate-800">
                       {Array.from({ length: isSelectionMode ? 12 : 11 }).map((__, j) => (
-                        <TableCell key={j} className="py-1.5 px-1.5"><Skeleton className="h-4 w-full rounded" /></TableCell>
+                        <TableCell key={j} className="py-1 px-1"><Skeleton className="h-4 w-full rounded" /></TableCell>
                       ))}
                     </TableRow>
                   ))
                 ) : paginatedPOs.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={isSelectionMode ? 12 : 11} className="h-40 text-center py-8 text-slate-400 dark:text-slate-500 font-medium">
-                      <div className="flex flex-col items-center justify-center space-y-1.5">
+                    <TableCell colSpan={isSelectionMode ? 12 : 11} className="h-32 text-center py-6 text-slate-400 dark:text-slate-500 font-medium">
+                      <div className="flex flex-col items-center justify-center space-y-1">
                         <FileText className="w-6 h-6 text-slate-300 dark:text-slate-600" />
                         <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">No purchase orders found</p>
                         <p className="text-[11px] text-slate-400">Try adjusting your search or filters.</p>
@@ -1580,57 +1580,57 @@ export default function POListPage() {
                       >
                         {/* 0. Row Checkbox (only displayed when Export PDF/Excel is clicked) */}
                         {isSelectionMode && (
-                          <TableCell className="py-1.5 px-1 text-center" onClick={(e) => e.stopPropagation()}>
+                          <TableCell className="py-1 px-0.5 text-center" onClick={(e) => e.stopPropagation()}>
                             <input
                               type="checkbox"
                               checked={isRowSelected(po.id)}
                               onChange={() => handleToggleSelectRow(po.id)}
-                              className="rounded text-indigo-600 focus:ring-indigo-500 w-3.5 h-3.5 cursor-pointer align-middle"
+                              className="rounded text-indigo-600 focus:ring-indigo-500 w-3 h-3 cursor-pointer align-middle"
                             />
                           </TableCell>
                         )}
 
                         {/* 1. SN */}
-                        <TableCell className="py-1.5 px-1 text-center font-bold text-slate-400 text-[10px] select-none truncate">
+                        <TableCell className="py-1 px-0.5 text-center font-bold text-slate-400 text-[9.5px] select-none truncate">
                           {computedIdx}
                         </TableCell>
 
                         {/* 2. Date */}
-                        <TableCell className="py-1.5 px-1.5 text-[10.5px] text-slate-600 dark:text-slate-300 font-medium truncate" title={po.createdAt ? format(new Date(po.createdAt), 'dd-MM-yyyy') : '—'}>
+                        <TableCell className="py-1 px-1 text-[9.5px] xl:text-[10px] text-slate-600 dark:text-slate-300 font-medium min-w-0" title={po.createdAt ? format(new Date(po.createdAt), 'dd-MM-yyyy') : '—'}>
                           <span className="truncate block font-mono">
-                            {po.createdAt ? format(new Date(po.createdAt), 'dd-MM-yyyy') : '—'}
+                            {po.createdAt ? format(new Date(po.createdAt), 'dd-MM-yy') : '—'}
                           </span>
                         </TableCell>
 
                         {/* 3. Supplier Invoice Date (Right after Date) */}
                         <TableCell 
-                          className="py-1.5 px-1.5 text-[10.5px] font-mono font-medium truncate"
+                          className="py-1 px-1 text-[9.5px] xl:text-[10px] font-mono font-medium min-w-0"
                           title={`Supplier Invoice Date: ${formatSupplierInvoiceDate(po.supplierInvoiceDate)}`}
                         >
                           <span className={`truncate block ${po.supplierInvoiceDate ? 'text-slate-700 dark:text-slate-300 font-semibold' : 'text-slate-400 dark:text-slate-500'}`}>
-                            {formatSupplierInvoiceDate(po.supplierInvoiceDate)}
+                            {po.supplierInvoiceDate ? format(new Date(po.supplierInvoiceDate), 'dd-MM-yy') : '—'}
                           </span>
                         </TableCell>
 
                         {/* 4. PO Reference */}
-                        <TableCell className="py-1.5 px-1.5 text-xs truncate">
+                        <TableCell className="py-1 px-1 text-xs min-w-0">
                           <button
                             onClick={() => navigate(`/purchase-orders/${po.id}`)}
-                            className="font-mono font-bold text-[11px] text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer block truncate text-left leading-tight"
+                            className="font-mono font-bold text-[10px] xl:text-[10.5px] text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer block truncate max-w-full text-left leading-tight"
                             title={`View ${po.referenceNo}`}
                           >
                             {po.referenceNo}
                           </button>
                           {(po.supplierInvoiceNo || po.ewayBillNo) && (
-                            <div className="flex items-center gap-1 mt-0.5 truncate leading-none">
+                            <div className="flex items-center gap-0.5 mt-0.5 min-w-0 overflow-hidden leading-none">
                               {po.supplierInvoiceNo && (
-                                <span className="text-[9px] font-mono px-1 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200/60 truncate" title={`Invoice: ${po.supplierInvoiceNo}`}>
-                                  Inv: {po.supplierInvoiceNo}
+                                <span className="text-[8px] font-mono px-1 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200/60 truncate max-w-full" title={`Invoice: ${po.supplierInvoiceNo}`}>
+                                  {po.supplierInvoiceNo}
                                 </span>
                               )}
                               {po.ewayBillNo && (
-                                <span className="text-[9px] font-mono px-1 py-0.2 rounded bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-200/60 shrink-0" title={`E-Way: ${po.ewayBillNo}`}>
-                                  E-Way
+                                <span className="text-[8px] font-mono px-0.5 py-0.2 rounded bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-200/60 shrink-0" title={`E-Way: ${po.ewayBillNo}`}>
+                                  EW
                                 </span>
                               )}
                             </div>
@@ -1638,15 +1638,15 @@ export default function POListPage() {
                         </TableCell>
 
                         {/* 5. Supplier */}
-                        <TableCell className="py-1.5 px-1.5 text-[10.5px] text-slate-700 dark:text-slate-300 font-semibold truncate" title={po.supplierName || po.supplier?.name || '—'}>
+                        <TableCell className="py-1 px-1 text-[10px] text-slate-700 dark:text-slate-300 font-semibold min-w-0" title={po.supplierName || po.supplier?.name || '—'}>
                           <span className="truncate block">
                             {po.supplierName || po.supplier?.name || '—'}
                           </span>
                         </TableCell>
 
                         {/* 6. Purchase Status */}
-                        <TableCell className="py-1.5 px-1.5">
-                          <div className="flex items-center gap-1 whitespace-nowrap">
+                        <TableCell className="py-1 px-1 min-w-0">
+                          <div className="flex items-center gap-0.5 flex-wrap max-w-full">
                             <StatusChip status={po.status} />
                             {canChangeStatus && ['PENDING', 'ORDERED'].includes(po.status) && (
                               <StatusAdvanceButton po={po} />
@@ -1655,28 +1655,27 @@ export default function POListPage() {
                         </TableCell>
 
                         {/* 7. Grand Total */}
-                        <TableCell className="py-1.5 px-1.5 text-right font-bold text-slate-900 dark:text-slate-100 font-mono text-[10.5px] truncate">
+                        <TableCell className="py-1 px-1 text-right font-bold text-slate-900 dark:text-slate-100 font-mono text-[9.5px] xl:text-[10px] truncate" title={`₹${Number(po.totalAmount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}>
                           ₹{Number(po.totalAmount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </TableCell>
 
                         {/* 8. Paid Amount */}
                         <TableCell 
-                          className="py-1.5 px-1.5 text-right cursor-pointer group/paid hover:bg-emerald-50/40 dark:hover:bg-emerald-950/20 transition-colors truncate"
+                          className="py-1 px-1 text-right cursor-pointer group/paid hover:bg-emerald-50/40 dark:hover:bg-emerald-950/20 transition-colors truncate"
                           onClick={(e) => {
                             e.stopPropagation();
                             setPaymentModalPO({ po, initialStatus: po.paymentStatus });
                           }}
                           title="Click to update payment"
                         >
-                          <span className="text-emerald-600 dark:text-emerald-400 font-bold text-[10.5px] font-mono group-hover/paid:underline inline-flex items-center justify-end gap-1">
-                            ₹{Number(po.paidAmount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                            <Edit className="w-2.5 h-2.5 opacity-0 group-hover/paid:opacity-100 transition-opacity text-emerald-600 dark:text-emerald-400" />
+                          <span className="text-emerald-600 dark:text-emerald-400 font-bold text-[9.5px] xl:text-[10px] font-mono group-hover/paid:underline inline-flex items-center justify-end gap-0.5 max-w-full truncate">
+                            <span className="truncate">₹{Number(po.paidAmount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                           </span>
                         </TableCell>
 
                         {/* 9. Due Amount */}
                         <TableCell 
-                          className="py-1.5 px-1.5 text-right cursor-pointer group/due hover:bg-rose-50/40 dark:hover:bg-rose-950/20 transition-colors truncate"
+                          className="py-1 px-1 text-right cursor-pointer group/due hover:bg-rose-50/40 dark:hover:bg-rose-950/20 transition-colors truncate"
                           onClick={(e) => {
                             e.stopPropagation();
                             setPaymentModalPO({ 
@@ -1686,49 +1685,48 @@ export default function POListPage() {
                           }}
                           title="Click to update payment"
                         >
-                          <span className="text-rose-500 dark:text-rose-400 font-black text-[10.5px] font-mono group-hover/due:underline inline-flex items-center justify-end gap-1">
-                            ₹{Number(po.dueAmount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                            <Edit className="w-2.5 h-2.5 opacity-0 group-hover/due:opacity-100 transition-opacity text-rose-500 dark:text-rose-400" />
+                          <span className="text-rose-500 dark:text-rose-400 font-black text-[9.5px] xl:text-[10px] font-mono group-hover/due:underline inline-flex items-center justify-end gap-0.5 max-w-full truncate">
+                            <span className="truncate">₹{Number(po.dueAmount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                           </span>
                         </TableCell>
 
                         {/* 10. Payment Status */}
-                        <TableCell className="py-1.5 px-1 text-center whitespace-nowrap">
+                        <TableCell className="py-1 px-0.5 text-center min-w-0">
                           <PaymentStatusCell 
                             po={po} 
                             onOpenSummary={(selectedPo) => setSummaryModalPO(selectedPo)} 
                           />
                         </TableCell>
 
-                        {/* 11. Action: Compact icon buttons with tight spacing */}
-                        <TableCell className="py-1.5 px-1 text-center whitespace-nowrap">
-                          <div className="flex items-center justify-center gap-1 whitespace-nowrap">
+                        {/* 11. Action: Ultra-compact icon buttons centered under Action header */}
+                        <TableCell className="py-1 px-1 pr-2 text-center min-w-0">
+                          <div className="flex items-center justify-center gap-0 flex-wrap">
                             <Button
                               variant="ghost" 
                               size="icon"
                               onClick={() => navigate(`/purchase-orders/${po.id}`)}
-                              className="h-6 w-6 rounded-md text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 transition-colors cursor-pointer shrink-0"
+                              className="h-5 w-5 rounded text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 transition-colors cursor-pointer shrink-0"
                               title="View Details"
                             >
-                              <Eye className="w-3.5 h-3.5" />
+                              <Eye className="w-3 h-3" />
                             </Button>
                             <Button
                               variant="ghost" 
                               size="icon"
                               onClick={() => handleExportPDF(po)}
-                              className="h-6 w-6 rounded-md text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 transition-colors cursor-pointer shrink-0"
+                              className="h-5 w-5 rounded text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 transition-colors cursor-pointer shrink-0"
                               title="Download PDF"
                             >
-                              <Printer className="w-3.5 h-3.5" />
+                              <Printer className="w-3 h-3" />
                             </Button>
                             <Button
                               variant="ghost" 
                               size="icon"
                               onClick={() => handleExportExcel(po)}
-                              className="h-6 w-6 rounded-md text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 transition-colors cursor-pointer shrink-0"
+                              className="h-5 w-5 rounded text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 transition-colors cursor-pointer shrink-0"
                               title="Export to Excel (.xlsx)"
                             >
-                              <Download className="w-3.5 h-3.5" />
+                              <Download className="w-3 h-3" />
                             </Button>
                             <Button
                               variant="ghost" 
@@ -1737,7 +1735,7 @@ export default function POListPage() {
                                 e.stopPropagation();
                                 setInvoiceModalPO(po);
                               }}
-                              className={`h-6 w-6 rounded-md transition-colors cursor-pointer shrink-0 relative ${
+                              className={`h-5 w-5 rounded transition-colors cursor-pointer shrink-0 relative ${
                                 po.supplierInvoiceFile
                                   ? 'text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50'
                                   : 'text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50'
@@ -1746,11 +1744,11 @@ export default function POListPage() {
                             >
                               {po.supplierInvoiceFile ? (
                                 <>
-                                  <FileCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                                  <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 bg-emerald-500 rounded-full" />
+                                  <FileCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                                  <span className="absolute top-0.5 right-0.5 w-1 h-1 bg-emerald-500 rounded-full" />
                                 </>
                               ) : (
-                                <Paperclip className="w-3.5 h-3.5" />
+                                <Paperclip className="w-3 h-3" />
                               )}
                             </Button>
                             {canAddPurchase && (po.status?.toUpperCase() === 'PENDING' || po.status?.toUpperCase() === 'DRAFT' || po.status?.toUpperCase() === 'ORDERED') && (
@@ -1758,19 +1756,19 @@ export default function POListPage() {
                                 variant="ghost" 
                                 size="icon"
                                 onClick={() => navigate(`/purchase-orders/edit/${po.id}`)}
-                                className="h-6 w-6 rounded-md text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 transition-colors cursor-pointer shrink-0"
+                                className="h-5 w-5 rounded text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 transition-colors cursor-pointer shrink-0"
                                 title="Edit Purchase Order"
                               >
-                                <Edit className="w-3.5 h-3.5" />
+                                <Edit className="w-3 h-3" />
                               </Button>
                             )}
                             {canAddPurchase && (po.status?.toUpperCase() === 'PENDING' || po.status?.toUpperCase() === 'DRAFT') && (
                               <AlertDialog>
                                 <AlertDialogTrigger
-                                  className="h-6 w-6 rounded-md text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors cursor-pointer shrink-0 inline-flex items-center justify-center border-0 bg-transparent"
+                                  className="h-5 w-5 rounded text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors cursor-pointer shrink-0 inline-flex items-center justify-center border-0 bg-transparent"
                                   title="Delete"
                                 >
-                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <Trash2 className="w-3 h-3" />
                                 </AlertDialogTrigger>
                                 <AlertDialogContent className="w-[calc(100vw-24px)] max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl p-4 sm:p-6">
                                   <AlertDialogHeader>
@@ -1795,10 +1793,10 @@ export default function POListPage() {
                             {canAddPurchase && (po.status === 'ORDERED' || po.status === 'RECEIVED' || po.status === 'APPROVED' || po.status === 'PARTIALLY_RECEIVED') && (
                               <AlertDialog>
                                 <AlertDialogTrigger
-                                  className="h-6 w-6 rounded-md text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/50 transition-colors cursor-pointer shrink-0 inline-flex items-center justify-center border-0 bg-transparent"
+                                  className="h-5 w-5 rounded text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/50 transition-colors cursor-pointer shrink-0 inline-flex items-center justify-center border-0 bg-transparent"
                                   title={po.status === 'ORDERED' ? "Revert Order to Draft" : "Undo Receive / Revert PO"}
                                 >
-                                  <RotateCcw className="w-3.5 h-3.5" />
+                                  <RotateCcw className="w-3 h-3" />
                                 </AlertDialogTrigger>
                                 <AlertDialogContent className="w-[calc(100vw-24px)] max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl p-4 sm:p-6">
                                   <AlertDialogHeader>
@@ -1867,7 +1865,7 @@ export default function POListPage() {
           </div>
 
           {/* Pagination Footer */}
-          <div className="px-3 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 flex flex-col sm:flex-row justify-between items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+          <div className="px-2.5 py-1.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 flex flex-col sm:flex-row justify-between items-center gap-1.5 text-[10.5px] text-slate-500 dark:text-slate-400">
             <div className="text-center sm:text-left">
               {sortedPOs.length > 0 ? (
                 <span>
