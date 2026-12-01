@@ -173,12 +173,18 @@ router.get('/upcoming',
           const pendingQty = Math.max(0, totalOrderedQty - totalReceivedQty);
           
           // Strict user-controlled fulfillment:
-          // A PO is ONLY fully delivered if it is NOT in ORDERED status and marked via deliveredStatus === 'FULLY_DELIVERED' or status === 'RECEIVED' / 'APPROVED'
-          const isFullyDelivered = po.status !== 'ORDERED' && (po.deliveredStatus === 'FULLY_DELIVERED' || po.status === 'RECEIVED' || po.status === 'APPROVED');
-          const isPartiallyReceived = !isFullyDelivered && (po.status === 'PARTIALLY_RECEIVED' || (totalReceivedQty > 0 && totalReceivedQty < totalOrderedQty));
+          // A PO is ONLY fully delivered when its deliveredStatus is explicitly 'FULLY_DELIVERED'
+          // (set via the "Mark Purchase Order as Fully Delivered" toggle or manual Mark Delivered action).
+          const isPartialStatus = po.deliveredStatus === 'PARTIALLY_DELIVERED' || po.status === 'PARTIALLY_RECEIVED';
+          const isFullyDelivered = po.status !== 'ORDERED' && !isPartialStatus && (
+            po.deliveredStatus === 'FULLY_DELIVERED' || po.status === 'RECEIVED' || po.status === 'APPROVED'
+          );
+          const isPartiallyReceived = !isFullyDelivered && (
+            po.deliveredStatus === 'PARTIALLY_DELIVERED' || po.status === 'PARTIALLY_RECEIVED' || totalReceivedQty > 0
+          );
           const effectiveDeliveredStatus = po.status === 'ORDERED'
             ? (totalReceivedQty > 0 ? 'PARTIALLY_DELIVERED' : 'PENDING')
-            : (po.deliveredStatus || (isFullyDelivered ? 'FULLY_DELIVERED' : (isPartiallyReceived ? 'PARTIALLY_DELIVERED' : 'PENDING')));
+            : (isFullyDelivered ? 'FULLY_DELIVERED' : (isPartiallyReceived ? 'PARTIALLY_DELIVERED' : (po.deliveredStatus || 'PENDING')));
 
           // Enrich item list with per-item received and pending quantities across prior shipments
           const enrichedItems = Array.isArray(po.items) && po.items.length > 0
@@ -350,7 +356,7 @@ router.post('/receive',
         include: { supplier: true, uom: true }
       });
       if (!po) return res.status(404).json({ error: 'Purchase Order not found' });
-      if (!['ORDERED', 'PARTIALLY_RECEIVED', 'RECEIVED'].includes(po.status)) {
+      if (!['ORDERED', 'PARTIALLY_RECEIVED', 'RECEIVED'].includes(po.status) && po.deliveredStatus !== 'PARTIALLY_DELIVERED') {
         return res.status(409).json({ error: 'PO must be in ORDERED or PARTIALLY_RECEIVED status to log delivery' });
       }
       if (po.deliveredStatus === 'FULLY_DELIVERED') {
@@ -641,11 +647,14 @@ router.post('/receive',
           ? po.items.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0)
           : (Number(po.quantity) || 0);
 
-        // If lab exempt, PO status automatically changes to APPROVED.
-        // Only if lab test is required (isAllExempt === false), then PO status is RECEIVED (pending lab test).
-        const isFullyReceived = data.isFinalDelivery === true || cumulativeReceivedQty >= totalOrderedQty;
-        const newPoStatus = isAllExempt ? 'APPROVED' : (isFullyReceived ? 'RECEIVED' : 'PARTIALLY_RECEIVED');
-        const newDeliveredStatus = (isFullyReceived || isAllExempt) ? 'FULLY_DELIVERED' : 'PARTIALLY_DELIVERED';
+        // Respect the user's explicit "Mark Purchase Order as Fully Delivered" toggle (`isFinalDelivery`).
+        // Unless `isFinalDelivery === true`, keep the PO in PARTIALLY_RECEIVED / PARTIALLY_DELIVERED
+        // so it remains active in Upcoming Deliveries ("Receive Pending") for future shipments.
+        const isFullyReceived = data.isFinalDelivery === true;
+        const newPoStatus = isFullyReceived
+          ? (isAllExempt ? 'APPROVED' : 'RECEIVED')
+          : 'PARTIALLY_RECEIVED';
+        const newDeliveredStatus = isFullyReceived ? 'FULLY_DELIVERED' : 'PARTIALLY_DELIVERED';
 
         await tx.rawMaterialPO.update({
           where: { id: data.poId },
@@ -749,7 +758,10 @@ router.patch('/po/:poId/mark-fully-delivered',
       });
       if (!po) return res.status(404).json({ error: 'Purchase Order not found' });
 
-      const newStatus = po.status === 'PARTIALLY_RECEIVED' ? 'RECEIVED' : po.status;
+      const hasPendingLab = Array.isArray(po.grnReceives) && po.grnReceives.some(g => !g.isExempt && g.status !== 'LAB_APPROVED');
+      const newStatus = po.status === 'PARTIALLY_RECEIVED'
+        ? (hasPendingLab ? 'RECEIVED' : 'APPROVED')
+        : po.status;
 
       const updated = await prisma.rawMaterialPO.update({
         where: { id: poId },
@@ -1191,15 +1203,16 @@ router.post('/lab-test',
               }
             }
 
-            // Update PO status to APPROVED once lab test inspection is completed and approved
+            // Update PO status ONLY if this GRN was marked as Final Delivery (or PO already marked FULLY_DELIVERED).
+            // Partial deliveries remain PARTIALLY_RECEIVED / PARTIALLY_DELIVERED so remaining qty stays in Upcoming Deliveries.
             const targetPo = await tx.rawMaterialPO.findUnique({ where: { id: grn.poId } });
             if (targetPo) {
+              const shouldFinalizePo = Boolean(grn.isFinalDelivery) || targetPo.deliveredStatus === 'FULLY_DELIVERED';
               await tx.rawMaterialPO.update({
                 where: { id: grn.poId },
-                data: {
-                  status: 'APPROVED',
-                  deliveredStatus: 'FULLY_DELIVERED'
-                }
+                data: shouldFinalizePo
+                  ? { status: 'APPROVED', deliveredStatus: 'FULLY_DELIVERED' }
+                  : { status: 'PARTIALLY_RECEIVED', deliveredStatus: 'PARTIALLY_DELIVERED' }
               });
             }
           }
