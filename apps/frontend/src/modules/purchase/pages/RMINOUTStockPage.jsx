@@ -4611,9 +4611,12 @@ export default function RMINOUTStockPage() {
                                   className="inline-block mt-0.5 px-1 py-0 rounded bg-yellow-100 dark:bg-yellow-950/70 text-yellow-950 dark:text-yellow-200 border border-yellow-400 text-[8.5px] font-bold leading-tight"
                                   title={mat.hasAlternateUom && mat.alternateUom ? `In Progress WIP: ${Number((wip * (mat.conversionFactor || 1)).toFixed(2)).toLocaleString('en-IN')} ${mat.alternateUom}` : "In Progress WIP (Not deducted until production completes)"}
                                 >
-                                  🟡 {mat.hasAlternateUom && mat.alternateUom && (wip * (mat.conversionFactor || 1)) > 0 
-                                       ? `${Number((wip * (mat.conversionFactor || 1)).toFixed(2)).toLocaleString('en-IN', { maximumFractionDigits: 2 })}${mat.alternateUom}` 
-                                       : wip.toLocaleString('en-IN', { maximumFractionDigits: wip < 1 ? 4 : 1 })}
+                                  🟡 {wip.toLocaleString('en-IN', { maximumFractionDigits: wip < 1 ? 4 : 1 })}
+                                  {mat.hasAlternateUom && mat.alternateUom && (wip * (mat.conversionFactor || 1)) > 0 && (
+                                    <span className="block text-[7.5px] font-semibold leading-tight">
+                                      {Number((wip * (mat.conversionFactor || 1)).toFixed(2)).toLocaleString('en-IN', { maximumFractionDigits: 2 })}{mat.alternateUom}
+                                    </span>
+                                  )}
                                 </span>
                               )}
                             </TableCell>

@@ -400,35 +400,81 @@ async function computeBatchBaseRmCost(db, batchId) {
 
 /**
  * Deducts one inventory lot by ID or batchNumber cleanly inside a transaction.
+ * Returns the quantity actually deducted from that lot (0..amount).
  */
-async function decrementInventoryBatchLot(tx, lotId, lotNum, qty) {
+async function decrementInventoryBatchLot(tx, lotId, lotNum, qty, rawMaterialId = null) {
   const amount = Number(qty || 0);
-  if (amount <= 0) return;
+  if (amount <= 0) return 0;
 
   const cleanId = lotId ? String(lotId).trim() : null;
   const cleanNum = lotNum ? String(lotNum).trim() : null;
+  let totalDeducted = 0;
 
   try {
+    let targetLot = null;
     if (cleanId && UUID_REGEX.test(cleanId)) {
-      await tx.$executeRawUnsafe(`
-        UPDATE "InventoryBatch"
-        SET "netQty" = GREATEST(0, "netQty" - $1),
-            "status" = CASE WHEN ("netQty" - $1) <= 0.0001 THEN 'DEPLETED' ELSE 'AVAILABLE' END,
-            "updatedAt" = CURRENT_TIMESTAMP
-        WHERE id = $2;
-      `, amount, cleanId);
+      const rows = await tx.$queryRawUnsafe(`
+        SELECT id, "netQty", "rawMaterialId" FROM "InventoryBatch" WHERE id = $1 FOR UPDATE;
+      `, cleanId);
+      targetLot = rows?.[0] || null;
     } else if (cleanNum) {
-      await tx.$executeRawUnsafe(`
-        UPDATE "InventoryBatch"
-        SET "netQty" = GREATEST(0, "netQty" - $1),
-            "status" = CASE WHEN ("netQty" - $1) <= 0.0001 THEN 'DEPLETED' ELSE 'AVAILABLE' END,
-            "updatedAt" = CURRENT_TIMESTAMP
-        WHERE "batchNumber" = $2;
-      `, amount, cleanNum);
+      const rows = await tx.$queryRawUnsafe(`
+        SELECT id, "netQty", "rawMaterialId" FROM "InventoryBatch" WHERE "batchNumber" = $1 ORDER BY "createdAt" ASC LIMIT 1 FOR UPDATE;
+      `, cleanNum);
+      targetLot = rows?.[0] || null;
+    }
+
+    if (targetLot) {
+      const lotAvail = Math.max(0, Number(targetLot.netQty || 0));
+      const deductHere = Math.min(amount, lotAvail);
+      if (deductHere > 0) {
+        await tx.$executeRawUnsafe(`
+          UPDATE "InventoryBatch"
+          SET "netQty" = GREATEST(0, "netQty" - $1),
+              "status" = CASE WHEN GREATEST(0, "netQty" - $1) <= 0.0001 THEN 'DEPLETED' ELSE 'AVAILABLE' END,
+              "updatedAt" = CURRENT_TIMESTAMP
+          WHERE id = $2;
+        `, deductHere, targetLot.id);
+        totalDeducted += deductHere;
+      }
+      if (!rawMaterialId && targetLot.rawMaterialId) {
+        rawMaterialId = targetLot.rawMaterialId;
+      }
+    }
+
+    // Cascade any remaining shortfall FEFO across other available lots of the same RM
+    let remaining = Number((amount - totalDeducted).toFixed(4));
+    if (remaining > 0.0001 && rawMaterialId) {
+      const otherLots = await tx.$queryRawUnsafe(`
+        SELECT id, "netQty" FROM "InventoryBatch"
+        WHERE "rawMaterialId" = $1
+          AND "netQty" > 0.0001
+          AND ($2::text IS NULL OR id <> $2)
+        ORDER BY "expiryDate" ASC NULLS LAST, "createdAt" ASC
+        FOR UPDATE;
+      `, rawMaterialId, targetLot?.id || null);
+
+      for (const extraLot of otherLots || []) {
+        if (remaining <= 0.0001) break;
+        const avail = Math.max(0, Number(extraLot.netQty || 0));
+        const take = Math.min(remaining, avail);
+        if (take > 0) {
+          await tx.$executeRawUnsafe(`
+            UPDATE "InventoryBatch"
+            SET "netQty" = GREATEST(0, "netQty" - $1),
+                "status" = CASE WHEN GREATEST(0, "netQty" - $1) <= 0.0001 THEN 'DEPLETED' ELSE 'AVAILABLE' END,
+                "updatedAt" = CURRENT_TIMESTAMP
+            WHERE id = $2;
+          `, take, extraLot.id);
+          totalDeducted += take;
+          remaining = Number((remaining - take).toFixed(4));
+        }
+      }
     }
   } catch (err) {
     console.warn('[standardProductionDay] InventoryBatch decrement warning:', err.message);
   }
+  return totalDeducted;
 }
 
 /**
@@ -473,27 +519,34 @@ async function deductBaseRawMaterialsOnce(tx, batchId) {
 
   // Deduct allocated lots from production_batch_allocations (base RM pool)
   const allocations = await tx.$queryRawUnsafe(`
-    SELECT inventory_batch_id, allocated_qty, lot_number
-    FROM "production_batch_allocations"
-    WHERE batch_id = $1 AND usage_id IS NOT NULL;
+    SELECT pba.inventory_batch_id, pba.allocated_qty, pba.lot_number, u.rm_id
+    FROM "production_batch_allocations" pba
+    LEFT JOIN production_batch_rm_usage u ON u.id = pba.usage_id
+    WHERE pba.batch_id = $1 AND pba.usage_id IS NOT NULL;
   `, batchId);
 
-  const deductedLots = new Set();
+  const rmLotDeductedMap = new Map();
   for (const alloc of allocations || []) {
     const q = Number(alloc.allocated_qty || 0);
     if (q > 0) {
-      await decrementInventoryBatchLot(tx, alloc.inventory_batch_id, alloc.lot_number, q);
-      if (alloc.inventory_batch_id) deductedLots.add(String(alloc.inventory_batch_id).trim());
-      if (alloc.lot_number) deductedLots.add(String(alloc.lot_number).trim());
+      const deducted = await decrementInventoryBatchLot(tx, alloc.inventory_batch_id, alloc.lot_number, q, alloc.rm_id || null);
+      if (alloc.rm_id && deducted > 0) {
+        rmLotDeductedMap.set(alloc.rm_id, (rmLotDeductedMap.get(alloc.rm_id) || 0) + deducted);
+      }
     }
   }
 
+  // Ensure any remaining taken_qty above production_batch_allocations (e.g. edited floor takenQty) is also deducted FEFO
   for (const line of rmLines || []) {
     const taken = Number(line.taken_qty || 0);
+    const alreadyForRm = Number(rmLotDeductedMap.get(line.raw_material_id) || 0);
+    const shortfall = Number((taken - alreadyForRm).toFixed(4));
     const lotId = line.lot_id ? String(line.lot_id).trim() : null;
-    if (taken > 0 && lotId && !deductedLots.has(lotId)) {
-      await decrementInventoryBatchLot(tx, lotId, lotId, taken);
-      deductedLots.add(lotId);
+    if (shortfall > 0.0001 && (lotId || line.raw_material_id)) {
+      const extraDeducted = await decrementInventoryBatchLot(tx, lotId, lotId, shortfall, line.raw_material_id || null);
+      if (line.raw_material_id && extraDeducted > 0) {
+        rmLotDeductedMap.set(line.raw_material_id, alreadyForRm + extraDeducted);
+      }
     }
   }
 
@@ -583,7 +636,7 @@ async function deductDayProductRawMaterials(tx, batchId, allocations = []) {
             ? String(ab.batchNumber || ab.lotNumber || ab.batchNo || ab.batchId).trim()
             : null;
           if (aQty > 0) {
-            await decrementInventoryBatchLot(tx, aLotId, aLotNum, aQty);
+            await decrementInventoryBatchLot(tx, aLotId, aLotNum, aQty, prmId);
           }
         }
       }
@@ -2472,5 +2525,7 @@ module.exports = {
   startNextDayRun,
   updateCompletedDayCosts,
   updateCompletedDayRun,
-  updateDayMetadata
+  updateDayMetadata,
+  decrementInventoryBatchLot,
+  deductBaseRawMaterialsOnce
 };

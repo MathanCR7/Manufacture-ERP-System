@@ -29,7 +29,8 @@ const {
 } = require('./services/standardProductionDay.service');
 const {
   resolveProductRmBaseQty,
-  resolveAllocatedLotBaseQty
+  resolveAllocatedLotBaseQty,
+  resolveUsageQtyToBase
 } = require('../../utils/rmUomNormalize');
 // Helper to generate unique PRODYYYYMMDD-XXXX batch reference (e.g. PROD20261021-0001)
 async function generateBatchReference(tx, inputDate = new Date()) {
@@ -3986,53 +3987,84 @@ class StandardProductionController {
           }
         }
 
-        // 2. Automatically restore Raw Material warehouse stock (dual-layer safety)
-        const allocations = await tx.$queryRawUnsafe(`
-          SELECT inventory_batch_id, lot_number, allocated_qty 
-          FROM production_batch_allocations 
-          WHERE batch_id = $1 AND allocated_qty > 0;
-        `, id).catch(() => []);
+        // 2. Restore Raw Material warehouse stock ONLY if stock was actually deducted
+        // (Draft, Planned, or Day-1-incomplete In Progress batches never deducted stock yet;
+        // blindly restoring ALLOCATED rows created phantom/ghost stock on delete.)
+        const hasDeductedBaseRm = Boolean(batch.base_rm_deducted) ||
+          String(batch.status || '').toLowerCase() === 'completed';
 
-        for (const alloc of allocations) {
-          const lotId = alloc.inventory_batch_id ? String(alloc.inventory_batch_id).trim() : null;
-          const lotNum = alloc.lot_number ? String(alloc.lot_number).trim() : null;
-          const aQty = Number(alloc.allocated_qty || 0);
-          if (aQty > 0) {
-            if (lotId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(lotId)) {
-              await tx.$executeRawUnsafe(`
-                UPDATE "InventoryBatch" 
-                SET "netQty" = "netQty" + $1,
-                    "status" = 'AVAILABLE',
-                    "updatedAt" = CURRENT_TIMESTAMP
-                WHERE id = $2;
-              `, aQty, lotId).catch(() => {});
-            } else if (lotNum) {
-              await tx.$executeRawUnsafe(`
-                UPDATE "InventoryBatch" 
-                SET "netQty" = "netQty" + $1,
-                    "status" = 'AVAILABLE',
-                    "updatedAt" = CURRENT_TIMESTAMP
-                WHERE "batchNumber" = $2;
-              `, aQty, lotNum).catch(() => {});
+        if (hasDeductedBaseRm) {
+          const capLotRestoreSql = (whereClause) => `
+            UPDATE "InventoryBatch"
+            SET "netQty" = CASE
+                  WHEN COALESCE("receivedQty", 0) > 0 THEN LEAST("receivedQty", "netQty" + $1)
+                  ELSE "netQty" + $1
+                END,
+                "status" = 'AVAILABLE',
+                "updatedAt" = CURRENT_TIMESTAMP
+            WHERE ${whereClause};
+          `;
+
+          const allocations = await tx.$queryRawUnsafe(`
+            SELECT inventory_batch_id, lot_number, allocated_qty
+            FROM production_batch_allocations
+            WHERE batch_id = $1 AND allocated_qty > 0;
+          `, id).catch(() => []);
+
+          for (const alloc of allocations) {
+            const lotId = alloc.inventory_batch_id ? String(alloc.inventory_batch_id).trim() : null;
+            const lotNum = alloc.lot_number ? String(alloc.lot_number).trim() : null;
+            const aQty = Number(alloc.allocated_qty || 0);
+            if (aQty > 0) {
+              if (lotId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(lotId)) {
+                await tx.$executeRawUnsafe(capLotRestoreSql('id = $2'), aQty, lotId).catch(() => {});
+              } else if (lotNum) {
+                await tx.$executeRawUnsafe(capLotRestoreSql('"batchNumber" = $2'), aQty, lotNum).catch(() => {});
+              }
             }
           }
-        }
 
-        const usages = await tx.$queryRawUnsafe(`
-          SELECT rm_id, COALESCE(actual_used_qty, required_qty, input_qty, 0) AS qty
-          FROM production_batch_rm_usage
-          WHERE batch_id = $1 AND (status = 'CONSUMED' OR status = 'ALLOCATED');
-        `, id).catch(() => []);
+          // Only restore RM usages that were actually deducted:
+          // - Step 1/completed usages marked CONSUMED
+          // - Step 3 completed-day usages inserted by deductDayProductRawMaterials (id not in production_batch_rm_line)
+          const usages = await tx.$queryRawUnsafe(`
+            SELECT u.rm_id,
+                   COALESCE(u.actual_used_qty, u.required_qty, u.input_qty, 0) AS qty,
+                   u.selected_uom,
+                   u.input_qty,
+                   u.conversion_factor_used,
+                   rm."unitId" AS base_uom,
+                   rm."conversionFactor" AS rm_conversion_factor
+            FROM production_batch_rm_usage u
+            LEFT JOIN "RawMaterial" rm ON rm.id = u.rm_id
+            WHERE u.batch_id = $1
+              AND (
+                UPPER(COALESCE(u.status, '')) = 'CONSUMED'
+                OR NOT EXISTS (
+                  SELECT 1 FROM production_batch_rm_line l
+                  WHERE l.id = u.id AND l.batch_id = u.batch_id
+                )
+              );
+          `, id).catch(() => []);
 
-        for (const u of usages) {
-          const uQty = Number(u.qty || 0);
-          if (uQty > 0 && u.rm_id) {
-            await tx.$executeRawUnsafe(`
-              UPDATE "RawMaterial"
-              SET "currentStock" = "currentStock" + $1,
-                  "updatedAt" = CURRENT_TIMESTAMP
-              WHERE id = $2;
-            `, uQty, u.rm_id).catch(() => {});
+          for (const u of usages) {
+            const uQty = resolveUsageQtyToBase(
+              Number(u.qty || 0),
+              {
+                selectedUom: u.selected_uom,
+                inputQty: u.input_qty,
+                conversionFactorUsed: u.conversion_factor_used
+              },
+              { unitId: u.base_uom, conversionFactor: u.rm_conversion_factor }
+            );
+            if (uQty > 0 && u.rm_id) {
+              await tx.$executeRawUnsafe(`
+                UPDATE "RawMaterial"
+                SET "currentStock" = "currentStock" + $1,
+                    "updatedAt" = CURRENT_TIMESTAMP
+                WHERE id = $2;
+              `, uQty, u.rm_id).catch(() => {});
+            }
           }
         }
 

@@ -1,0 +1,155 @@
+describe('Standard Production Stock Deletion Guard & FEFO Lot Cascade', () => {
+  beforeEach(() => {
+    jest.resetModules();
+  });
+
+  test('deleteBatch does NOT add phantom stock back when batch has base_rm_deducted=false and status="In Progress"', async () => {
+    const executedSql = [];
+    const mockTx = {
+      $queryRawUnsafe: jest.fn(async (sql) => {
+        if (sql.includes('FROM production_batches WHERE id = $1')) {
+          return [{ id: 'batch-1', reference_no: 'PROD-TEST-1', status: 'In Progress', base_rm_deducted: false }];
+        }
+        return [];
+      }),
+      $executeRawUnsafe: jest.fn(async (sql, ...params) => {
+        executedSql.push({ sql, params });
+        return 1;
+      })
+    };
+    const mockPrisma = {
+      $transaction: jest.fn(async (fn) => fn(mockTx))
+    };
+
+    jest.doMock('../../src/database/prisma', () => mockPrisma);
+    jest.doMock('../../src/modules/setup/tax.controller', () => ({ getTaxSettingsData: jest.fn() }));
+    const controller = require('../../src/modules/production/standardProduction.controller');
+
+    const req = { params: { id: 'batch-1' } };
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+    const next = jest.fn();
+
+    await controller.deleteBatch(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
+
+    const rmOrLotUpdates = executedSql.filter(
+      (entry) => entry.sql.includes('UPDATE "InventoryBatch"') || entry.sql.includes('UPDATE "RawMaterial"')
+    );
+    expect(rmOrLotUpdates).toHaveLength(0);
+  });
+
+  test('deleteBatch restores CONSUMED RM stock and caps InventoryBatch netQty when base_rm_deducted=true', async () => {
+    const executedSql = [];
+    const mockTx = {
+      $queryRawUnsafe: jest.fn(async (sql) => {
+        if (sql.includes('FROM production_batches WHERE id = $1')) {
+          return [{ id: 'batch-2', reference_no: 'PROD-TEST-2', status: 'In Progress', base_rm_deducted: true }];
+        }
+        if (sql.includes('FROM production_batch_allocations')) {
+          return [{
+            inventory_batch_id: '152b25c3-3219-4e5b-ae6a-d78e7aa31390',
+            lot_number: 'BATCH-MILKRAW-003',
+            allocated_qty: 160
+          }];
+        }
+        if (sql.includes('FROM production_batch_rm_usage u')) {
+          return [{
+            rm_id: '1ee4933f-92d2-4d8f-86f3-8aa8c769eaf5',
+            qty: 160,
+            selected_uom: 'Ltr',
+            input_qty: 160,
+            conversion_factor_used: 1,
+            base_uom: 'liter',
+            rm_conversion_factor: 1000
+          }];
+        }
+        return [];
+      }),
+      $executeRawUnsafe: jest.fn(async (sql, ...params) => {
+        executedSql.push({ sql, params });
+        return 1;
+      })
+    };
+    const mockPrisma = {
+      $transaction: jest.fn(async (fn) => fn(mockTx))
+    };
+
+    jest.doMock('../../src/database/prisma', () => mockPrisma);
+    jest.doMock('../../src/modules/setup/tax.controller', () => ({ getTaxSettingsData: jest.fn() }));
+    const controller = require('../../src/modules/production/standardProduction.controller');
+
+    const req = { params: { id: 'batch-2' } };
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+    const next = jest.fn();
+
+    await controller.deleteBatch(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    const lotRestore = executedSql.find((e) => e.sql.includes('UPDATE "InventoryBatch"'));
+    const rmRestore = executedSql.find((e) => e.sql.includes('UPDATE "RawMaterial"'));
+    expect(lotRestore).toBeDefined();
+    expect(lotRestore.sql).toContain('LEAST("receivedQty"');
+    expect(lotRestore.params).toEqual([160, '152b25c3-3219-4e5b-ae6a-d78e7aa31390']);
+    expect(rmRestore).toBeDefined();
+    expect(rmRestore.params).toEqual([160, '1ee4933f-92d2-4d8f-86f3-8aa8c769eaf5']);
+  });
+
+  test('deductBaseRawMaterialsOnce cascades remaining taken_qty FEFO when primary lot netQty < taken_qty', async () => {
+    const rmId = '1ee4933f-92d2-4d8f-86f3-8aa8c769eaf5';
+    const lot3Id = '152b25c3-3219-4e5b-ae6a-d78e7aa31390';
+    const lot4Id = 'f13010f5-8adc-4136-9add-615b991b4f21';
+
+    const lotState = new Map([
+      [lot3Id, { id: lot3Id, netQty: 160, rawMaterialId: rmId }],
+      [lot4Id, { id: lot4Id, netQty: 240, rawMaterialId: rmId }]
+    ]);
+    let rmStock = 400;
+
+    const mockTx = {
+      $queryRawUnsafe: jest.fn(async (sql, ...params) => {
+        if (sql.includes('SELECT id, base_rm_deducted FROM production_batches')) {
+          return [{ id: 'batch-milk', base_rm_deducted: false }];
+        }
+        if (sql.includes('SELECT * FROM production_batch_rm_line')) {
+          return [{ raw_material_id: rmId, lot_id: lot3Id, taken_qty: 240, uom: 'Ltr' }];
+        }
+        if (sql.includes('SELECT "currentStock", name')) {
+          return [{ currentStock: rmStock, name: 'MILK RAW', consumptionUnit: 'ml' }];
+        }
+        if (sql.includes('FROM "production_batch_allocations"')) {
+          return [{ inventory_batch_id: lot3Id, allocated_qty: 10, lot_number: 'BATCH-MILKRAW-003', rm_id: rmId }];
+        }
+        if (sql.includes('FROM "InventoryBatch" WHERE id = $1')) {
+          const lot = lotState.get(params[0]);
+          return lot ? [lot] : [];
+        }
+        if (sql.includes('WHERE "rawMaterialId" = $1')) {
+          return [...lotState.values()].filter((l) => l.rawMaterialId === params[0] && l.netQty > 0.0001 && l.id !== params[1]);
+        }
+        return [];
+      }),
+      $executeRawUnsafe: jest.fn(async (sql, ...params) => {
+        if (sql.includes('UPDATE "RawMaterial"')) {
+          rmStock = Math.max(0, rmStock - Number(params[0]));
+        } else if (sql.includes('UPDATE "InventoryBatch"')) {
+          const lot = lotState.get(params[1]);
+          if (lot) {
+            lot.netQty = Math.max(0, lot.netQty - Number(params[0]));
+          }
+        }
+        return 1;
+      })
+    };
+
+    jest.doMock('../../src/database/prisma', () => ({}));
+    const { deductBaseRawMaterialsOnce } = require('../../src/modules/production/services/standardProductionDay.service');
+
+    await deductBaseRawMaterialsOnce(mockTx, 'batch-milk');
+
+    expect(rmStock).toBe(160);
+    expect(lotState.get(lot3Id).netQty).toBe(0);
+    expect(lotState.get(lot4Id).netQty).toBe(160);
+  });
+});
