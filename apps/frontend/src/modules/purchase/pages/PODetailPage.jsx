@@ -138,13 +138,13 @@ function InfoRow({ icon: Icon, label, value }) {
 
 function LifecycleStep({ step, active, done, icon: Icon }) {
   return (
-    <div className={`flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full border transition-all ${
+    <div className={`flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs font-semibold px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full border transition-all ${
       done ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/30'
       : active ? 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/10 dark:text-indigo-400 dark:border-indigo-500/30 ring-1 ring-indigo-400'
       : 'bg-slate-50 text-slate-400 border-slate-200 dark:bg-slate-800 dark:border-slate-700'
     }`}>
-      <Icon className="w-3.5 h-3.5" />
-      {step}
+      <Icon className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+      <span>{step}</span>
     </div>
   );
 }
@@ -476,18 +476,18 @@ export default function PODetailPage() {
       {/* Top Breadcrumb & Navigation */}
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <DashboardBackButton defaultBack="/purchase-orders" />
-        <div className="flex items-center gap-2 text-xs text-slate-500 font-mono">
-          <Link to="/purchase-orders" className="hover:text-indigo-600 transition-colors">Purchase Orders</Link>
+        <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs text-slate-500 font-mono min-w-0 flex-wrap">
+          <Link to="/purchase-orders" className="hover:text-indigo-600 transition-colors shrink-0">Purchase Orders</Link>
           <span>/</span>
-          <span className="font-semibold text-slate-800 dark:text-slate-200">{po.referenceNo || po.id}</span>
+          <span className="font-semibold text-slate-800 dark:text-slate-200 truncate max-w-[200px] sm:max-w-none">{po.referenceNo || po.id}</span>
         </div>
       </div>
 
       {/* Executive Header Bar */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3.5 sm:p-4 shadow-2xs">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 sm:p-4 shadow-2xs">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
           {/* Left: Document Key Info */}
-          <div className="flex items-start sm:items-center gap-3">
+          <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
             <Button 
               variant="outline" 
               size="icon" 
@@ -497,12 +497,12 @@ export default function PODetailPage() {
             >
               <ArrowLeft className="w-4 h-4" />
             </Button>
-            <div className="space-y-1">
-              <div className="flex items-center gap-2 flex-wrap">
+            <div className="space-y-1 min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                 <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
                   Purchase Order
                 </span>
-                <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white font-mono">
+                <h1 className="text-base sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white font-mono break-all sm:break-normal">
                   {po.referenceNo || po.rmId}
                 </h1>
                 <StatusBadge status={po.status} />
@@ -575,7 +575,7 @@ export default function PODetailPage() {
           </div>
 
           {/* Right: Actions Toolbar */}
-          <div className="flex items-center flex-wrap gap-1.5 shrink-0">
+          <div className="flex items-center flex-wrap gap-1.5 w-full lg:w-auto lg:shrink-0">
             {isPending && (
               <>
                 <Button
@@ -793,14 +793,14 @@ export default function PODetailPage() {
       </div>
 
       {/* Procurement & Inventory Lifecycle Bar */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-4 py-2.5 shadow-2xs">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-3 sm:px-4 py-2.5 shadow-2xs">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-1.5 text-[10px] uppercase font-bold text-slate-400 tracking-wider">
             <Layers className="w-3 h-3 text-slate-400" /> Lifecycle Status:
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
             <LifecycleStep step="PO Raised" active={false} done={true} icon={FileText} />
-            <ChevronRight className="w-3 h-3 text-slate-300 dark:text-slate-600" />
+            <ChevronRight className="hidden sm:block w-3 h-3 text-slate-300 dark:text-slate-600" />
             
             <LifecycleStep 
               step={grnList.length > 1 ? `GRN Received (${grnList.length} Shipments)` : 'GRN Received'} 
@@ -808,7 +808,7 @@ export default function PODetailPage() {
               done={hasGRN || inInventory} 
               icon={Truck} 
             />
-            <ChevronRight className="w-3 h-3 text-slate-300 dark:text-slate-600" />
+            <ChevronRight className="hidden sm:block w-3 h-3 text-slate-300 dark:text-slate-600" />
             
             {isLabExempt ? (
               <LifecycleStep 
@@ -825,7 +825,7 @@ export default function PODetailPage() {
                 icon={FlaskConical} 
               />
             )}
-            <ChevronRight className="w-3 h-3 text-slate-300 dark:text-slate-600" />
+            <ChevronRight className="hidden sm:block w-3 h-3 text-slate-300 dark:text-slate-600" />
             
             <LifecycleStep 
               step="Stock Batches Stored" 
@@ -840,7 +840,7 @@ export default function PODetailPage() {
       {/* Main Grid: 3-Columns Left / 1-Column Right */}
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
         {/* Left Column (Primary Content) */}
-        <div className="lg:col-span-3 space-y-4">
+        <div className="lg:col-span-3 min-w-0 space-y-4">
 
           {/* ───────────────────────────────────────────────────────────────────
               TOP SECTION (ABOVE ALL): SUPPLIER & VENDOR DETAILS + LOGISTICS & INVOICE
@@ -848,7 +848,7 @@ export default function PODetailPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             
             {/* 1. Supplier & Vendor Master Details Card */}
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 shadow-2xs flex flex-col justify-between">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 sm:p-4 shadow-2xs flex flex-col justify-between min-w-0">
               <div>
                 <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-slate-100 dark:border-slate-800 flex-wrap gap-2">
                   <div className="flex items-center gap-2">
@@ -881,8 +881,8 @@ export default function PODetailPage() {
                   </button>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="col-span-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                  <div className="col-span-1 sm:col-span-2">
                     <ErpFieldItem
                       label="Company / Vendor Name"
                       value={po.supplier?.name || po.supplierName || '—'}
@@ -917,13 +917,13 @@ export default function PODetailPage() {
                     isMono={true}
                   />
 
-                  <div className="col-span-2">
+                  <div className="col-span-1 sm:col-span-2">
                     <ErpFieldItem
                       label="GSTIN & Tax Category"
                       value={
                         po.supplier?.gstin ? (
-                          <span className="flex items-center justify-between gap-1">
-                            <span className="font-mono font-bold">{po.supplier.gstin}</span>
+                          <span className="flex items-center justify-between flex-wrap gap-1">
+                            <span className="font-mono font-bold break-all">{po.supplier.gstin}</span>
                             <span className="text-[10px] font-semibold px-2 py-0.2 rounded bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200/50">
                               {po.supplier.gstin.trim().startsWith('33') ? 'Intrastate (Tamil Nadu)' : 'Interstate (IGST)'}
                             </span>
@@ -934,7 +934,7 @@ export default function PODetailPage() {
                     />
                   </div>
 
-                  <div className="col-span-2">
+                  <div className="col-span-1 sm:col-span-2">
                     <ErpFieldItem
                       label="Registered Warehouse / Office Address"
                       value={[
@@ -951,7 +951,7 @@ export default function PODetailPage() {
             </div>
 
             {/* 2. Logistics, Invoice & E-Way Bill Card */}
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 shadow-2xs flex flex-col justify-between">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 sm:p-4 shadow-2xs flex flex-col justify-between min-w-0">
               <div>
                 <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-slate-100 dark:border-slate-800 flex-wrap gap-2">
                   <div className="flex items-center gap-2">
@@ -973,7 +973,7 @@ export default function PODetailPage() {
                   )}
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                   <ErpFieldItem
                     label="Supplier Invoice No"
                     value={po.supplierInvoiceNo || '—'}
@@ -1046,9 +1046,9 @@ export default function PODetailPage() {
 
               {/* Supplier Invoice Document Vault */}
               <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-                <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center justify-between flex-wrap gap-2 mb-2">
                   <div className="flex items-center gap-1.5">
-                    <Paperclip className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                    <Paperclip className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
                     <span className="text-[10px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
                       Supplier Tax Invoice Document
                     </span>
@@ -1072,10 +1072,10 @@ export default function PODetailPage() {
                     return (
                       <div 
                         onClick={() => setInvoiceModalOpen(true)}
-                        className="p-2.5 rounded-lg border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 flex items-center justify-between gap-2 cursor-pointer hover:border-indigo-300 dark:hover:border-indigo-700 transition-colors"
+                        className="p-2.5 rounded-lg border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 flex flex-wrap items-center justify-between gap-2 cursor-pointer hover:border-indigo-300 dark:hover:border-indigo-700 transition-colors"
                       >
                         <div className="flex items-center gap-2">
-                          <Paperclip className="w-3.5 h-3.5 text-slate-400" />
+                          <Paperclip className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           <span className="text-[11px] text-slate-500">No original tax invoice file attached</span>
                         </div>
                         <span className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
@@ -1089,7 +1089,7 @@ export default function PODetailPage() {
                   const isPrimaryPdf = primaryDoc ? isPdfDocument(primaryDoc.name || primaryDoc.url) : false;
 
                   return (
-                    <div className="p-2.5 rounded-lg border border-emerald-200 dark:border-emerald-800/80 bg-emerald-50/40 dark:bg-emerald-950/20 flex items-center justify-between gap-2">
+                    <div className="p-2.5 rounded-lg border border-emerald-200 dark:border-emerald-800/80 bg-emerald-50/40 dark:bg-emerald-950/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
                         <div className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 ${
                           isPrimaryPdf ? 'bg-rose-500 text-white' : 'bg-indigo-600 text-white'
@@ -1097,11 +1097,11 @@ export default function PODetailPage() {
                           {isPrimaryPdf ? <FileText className="w-3.5 h-3.5" /> : <ImageIcon className="w-3.5 h-3.5" />}
                         </div>
                         <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
                               {po.supplierInvoiceNo ? `Invoice #${po.supplierInvoiceNo}` : primaryDoc.name}
                             </span>
-                            <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-white dark:bg-slate-800 border text-slate-600 dark:text-slate-300 uppercase">
+                            <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-white dark:bg-slate-800 border text-slate-600 dark:text-slate-300 uppercase shrink-0">
                               {isPrimaryPdf ? 'PDF' : 'IMAGE'}
                             </span>
                           </div>
@@ -1111,7 +1111,7 @@ export default function PODetailPage() {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
                         <Button
                           type="button"
                           variant="outline"
@@ -1141,7 +1141,7 @@ export default function PODetailPage() {
           {/* ───────────────────────────────────────────────────────────────────
               SECOND SECTION: UPDATED INVENTORY & STOCK BATCHES
               ─────────────────────────────────────────────────────────────────── */}
-          <div className={`bg-white dark:bg-slate-900 border rounded-lg p-4 shadow-2xs ${
+          <div className={`bg-white dark:bg-slate-900 border rounded-lg p-3 sm:p-4 shadow-2xs ${
             inInventory 
               ? 'border-emerald-300 dark:border-emerald-800/80 bg-gradient-to-b from-emerald-50/20 to-white dark:from-emerald-950/10 dark:to-slate-900' 
               : 'border-slate-200 dark:border-slate-800'
@@ -1228,7 +1228,7 @@ export default function PODetailPage() {
                         </span>
                       </div>
 
-                      <div className="text-right">
+                      <div className="text-left sm:text-right">
                         <span className="text-[10px] text-slate-400 uppercase font-bold tracking-wider block">Net Stock Stored</span>
                         <p className="text-sm font-extrabold text-slate-900 dark:text-white font-mono">
                           {Number(batch.netQty || batch.receivedQty || batch.quantity || 0).toLocaleString()} {getBatchUom(batch)}
@@ -1236,7 +1236,7 @@ export default function PODetailPage() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs pt-2 border-t border-slate-200/60 dark:border-slate-800">
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs pt-2 border-t border-slate-200/60 dark:border-slate-800">
                       <div>
                         <span className="text-[9px] uppercase font-bold text-slate-400 block tracking-wider">Warehouse Bin / Location</span>
                         <span className="font-semibold text-slate-800 dark:text-slate-200">{batch.storageLocation || 'Main RM Warehouse'}</span>
@@ -1311,7 +1311,7 @@ export default function PODetailPage() {
           {/* ───────────────────────────────────────────────────────────────────
               THIRD SECTION: MULTIPLE GRN & PARTIAL DELIVERIES HISTORY
               ─────────────────────────────────────────────────────────────────── */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 shadow-2xs">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 sm:p-4 shadow-2xs">
             <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-100 dark:border-slate-800 flex-wrap gap-2">
               <div className="flex items-center gap-2">
                 <div className="p-1.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400">
@@ -1429,7 +1429,7 @@ export default function PODetailPage() {
                           )}
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="text-xs text-slate-500 font-medium">
                             Received Date: <strong>{g.receivedDate ? format(new Date(g.receivedDate), 'dd MMM yyyy') : '—'}</strong>
                           </span>
@@ -1471,9 +1471,9 @@ export default function PODetailPage() {
                       {Array.isArray(g.items) && g.items.length > 0 && (
                         <div className="space-y-1.5 pt-1 border-t border-dashed border-slate-200/80 dark:border-slate-800">
                           {g.items.map(it => (
-                            <div key={it.id} className="flex items-center justify-between text-xs py-1 px-2 rounded bg-slate-50/50 dark:bg-slate-900/50 text-slate-600 dark:text-slate-400 flex-wrap gap-2">
-                              <span className="font-medium text-slate-800 dark:text-slate-200">{it.rmName || it.name || po.name}</span>
-                              <div className="flex items-center gap-3 font-mono text-[11px]">
+                            <div key={it.id} className="flex flex-col sm:flex-row sm:items-center justify-between text-xs py-1.5 px-2 rounded bg-slate-50/50 dark:bg-slate-900/50 text-slate-600 dark:text-slate-400 gap-1 sm:gap-2">
+                              <span className="font-medium text-slate-800 dark:text-slate-200 break-words">{it.rmName || it.name || po.name}</span>
+                              <div className="flex flex-wrap items-center gap-2 sm:gap-3 font-mono text-[11px]">
                                 <span>Expected: {Number(it.expectedQty || 0).toLocaleString()}</span>
                                 <span className="font-bold text-emerald-600 dark:text-emerald-400">
                                   Received: {Number(it.actualReceivedQty || 0).toLocaleString()}
@@ -1519,7 +1519,7 @@ export default function PODetailPage() {
           {/* ───────────────────────────────────────────────────────────────────
               MATERIAL & ORDERED ITEMS
               ─────────────────────────────────────────────────────────────────── */}
-          <div className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 shadow-2xs transition-all duration-1000 ${
+          <div className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 sm:p-4 shadow-2xs transition-all duration-1000 ${
             highlightActive ? 'ring-2 ring-indigo-500 ring-offset-2 dark:ring-offset-slate-900 shadow-md bg-indigo-50/10' : ''
           }`}>
             <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-100 dark:border-slate-800 flex-wrap gap-2">
@@ -1668,25 +1668,32 @@ export default function PODetailPage() {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-3 gap-2 text-xs pt-1">
-                        <div className="p-1.5 rounded bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs pt-1">
+                        <div className="p-2 sm:p-1.5 rounded bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex sm:block items-center justify-between gap-2">
                           <span className="text-[9px] uppercase font-bold text-slate-400 block">Ordered</span>
-                          <span className="font-mono font-bold text-xs text-slate-800 dark:text-slate-200 mt-0.5 block">
+                          <span className="font-mono font-bold text-xs text-slate-800 dark:text-slate-200 sm:mt-0.5 block">
                             {item.quantity} {item.uomLabel || item.uom || ''}
                           </span>
                         </div>
-                        <div className="p-1.5 rounded bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
-                          <span className="text-[9px] uppercase font-bold text-slate-400 block">Rate & GST</span>
-                          <span className="font-mono font-bold text-xs text-slate-800 dark:text-slate-200 mt-0.5 block">
-                            ₹{Number(item.unitPrice || 0).toLocaleString('en-IN')}
-                          </span>
-                          <span className="text-[9px] text-indigo-600 font-semibold block">
-                            {item.gstPercentage !== undefined ? item.gstPercentage : 18}% GST
-                          </span>
+                        <div className="p-2 sm:p-1.5 rounded bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex sm:block items-center justify-between gap-2">
+                          <div>
+                            <span className="text-[9px] uppercase font-bold text-slate-400 block">Rate & GST</span>
+                            <span className="text-[9px] text-indigo-600 font-semibold sm:hidden">
+                              {item.gstPercentage !== undefined ? item.gstPercentage : (item.gstPercent !== undefined ? item.gstPercent : 18)}% GST
+                            </span>
+                          </div>
+                          <div className="text-right sm:text-left">
+                            <span className="font-mono font-bold text-xs text-slate-800 dark:text-slate-200 sm:mt-0.5 block">
+                              ₹{Number(item.unitPrice || 0).toLocaleString('en-IN')}
+                            </span>
+                            <span className="hidden sm:block text-[9px] text-indigo-600 font-semibold">
+                              {item.gstPercentage !== undefined ? item.gstPercentage : (item.gstPercent !== undefined ? item.gstPercent : 18)}% GST
+                            </span>
+                          </div>
                         </div>
-                        <div className="p-1.5 rounded bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900">
+                        <div className="p-2 sm:p-1.5 rounded bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900 flex sm:block items-center justify-between gap-2">
                           <span className="text-[9px] uppercase font-bold text-indigo-700 dark:text-indigo-400 block">Total</span>
-                          <span className="font-mono font-black text-xs text-indigo-950 dark:text-indigo-200 mt-0.5 block truncate">
+                          <span className="font-mono font-black text-xs text-indigo-950 dark:text-indigo-200 sm:mt-0.5 block break-all sm:truncate">
                             ₹{Number(item.total || ((item.quantity || 0) * (item.unitPrice || 0))).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                           </span>
                         </div>
@@ -1803,11 +1810,11 @@ export default function PODetailPage() {
               {labCategoryParams && typeof labCategoryParams === 'object' && (
                 <div className="space-y-1.5 mb-3">
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Test Parameters Analyzed</p>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     {Object.entries(labCategoryParams).map(([param, val]) => (
-                      <div key={param} className="flex justify-between items-center p-2 bg-slate-50 dark:bg-slate-800/50 rounded border border-slate-100 dark:border-slate-800 text-xs">
-                        <span className="text-slate-500">{param}</span>
-                        <span className="font-semibold text-slate-800 dark:text-slate-200 font-mono">{String(val)}</span>
+                      <div key={param} className="flex justify-between items-center gap-2 p-2 bg-slate-50 dark:bg-slate-800/50 rounded border border-slate-100 dark:border-slate-800 text-xs">
+                        <span className="text-slate-500 break-words">{param}</span>
+                        <span className="font-semibold text-slate-800 dark:text-slate-200 font-mono shrink-0">{String(val)}</span>
                       </div>
                     ))}
                   </div>
@@ -1815,7 +1822,7 @@ export default function PODetailPage() {
               )}
 
               {labTest.testResults?.map(tr => (
-                <div key={tr.id} className="p-2.5 bg-slate-50 dark:bg-slate-800/50 rounded-lg text-xs flex items-center justify-between border border-slate-100 dark:border-slate-800">
+                <div key={tr.id} className="p-2.5 bg-slate-50 dark:bg-slate-800/50 rounded-lg text-xs flex flex-wrap items-center justify-between gap-2 border border-slate-100 dark:border-slate-800">
                   <div>
                     <p className="font-semibold text-slate-800 dark:text-slate-200">{tr.rmName}</p>
                     <p className="text-[10px] text-slate-400 font-mono">Expiry Date: {tr.expiryDate ? format(new Date(tr.expiryDate), 'dd MMM yyyy') : '—'}</p>
@@ -1889,7 +1896,7 @@ export default function PODetailPage() {
             const displayIgst = Number(po.igst || 0) > 0 ? parseFloat(po.igst) : breakdown.totalIgst;
 
             return (
-              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 shadow-2xs">
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 sm:p-4 shadow-2xs">
                 <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-100 dark:border-slate-800 flex-wrap gap-2">
                   <div className="flex items-center gap-2">
                     <div className="p-1.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
@@ -1908,17 +1915,17 @@ export default function PODetailPage() {
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
                   {/* Left: Key Ledger Figures */}
-                  <div className="space-y-2 bg-slate-50/70 dark:bg-slate-800/40 p-3.5 rounded-lg border border-slate-100 dark:border-slate-800">
-                    <div className="flex justify-between items-center text-xs">
+                  <div className="space-y-2 bg-slate-50/70 dark:bg-slate-800/40 p-3 sm:p-3.5 rounded-lg border border-slate-100 dark:border-slate-800 min-w-0">
+                    <div className="flex flex-wrap justify-between items-center gap-1.5 text-xs">
                       <span className="text-slate-500">Items Subtotal:</span>
                       <span className="font-semibold font-mono text-slate-800 dark:text-slate-200">
                         ₹{parseFloat(po.subtotal || po.amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                       </span>
                     </div>
 
-                    <div className="flex justify-between items-center text-xs">
+                    <div className="flex flex-wrap justify-between items-center gap-1.5 text-xs">
                       <span className="text-slate-500">Taxable Value:</span>
                       <span className="font-semibold font-mono text-slate-800 dark:text-slate-200">
                         ₹{displayTaxable.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
@@ -1927,7 +1934,7 @@ export default function PODetailPage() {
 
                     {isInterState ? (
                       (displayIgst > 0 || breakdown.totalGst > 0) && (
-                        <div className="flex justify-between items-center border-t border-dashed border-slate-200 dark:border-slate-700 pt-1.5 text-xs">
+                        <div className="flex flex-wrap justify-between items-center gap-1.5 border-t border-dashed border-slate-200 dark:border-slate-700 pt-1.5 text-xs">
                           <span className="text-slate-500 inline-flex items-center gap-1.5">
                             <span>{igstLabel}</span>
                             <GstCalculationModal 
@@ -1945,7 +1952,7 @@ export default function PODetailPage() {
                     ) : (
                       <>
                         {(displayCgst > 0 || breakdown.totalCgst > 0) && (
-                          <div className="flex justify-between items-center border-t border-dashed border-slate-200 dark:border-slate-700 pt-1.5 text-xs">
+                          <div className="flex flex-wrap justify-between items-center gap-1.5 border-t border-dashed border-slate-200 dark:border-slate-700 pt-1.5 text-xs">
                             <span className="text-slate-500 inline-flex items-center gap-1.5">
                               <span>{cgstLabel}</span>
                               <GstCalculationModal 
@@ -1962,7 +1969,7 @@ export default function PODetailPage() {
                         )}
 
                         {(displaySgst > 0 || breakdown.totalSgst > 0) && (
-                          <div className="flex justify-between items-center border-t border-dashed border-slate-200 dark:border-slate-700 pt-1.5 text-xs">
+                          <div className="flex flex-wrap justify-between items-center gap-1.5 border-t border-dashed border-slate-200 dark:border-slate-700 pt-1.5 text-xs">
                             <span className="text-slate-500 inline-flex items-center gap-1.5">
                               <span>{sgstLabel}</span>
                               <GstCalculationModal 
@@ -1981,7 +1988,7 @@ export default function PODetailPage() {
                     )}
 
                     {Number(po.discount || 0) > 0 && (
-                      <div className="flex justify-between items-center border-t border-dashed border-slate-200 dark:border-slate-700 pt-1.5 text-xs">
+                      <div className="flex flex-wrap justify-between items-center gap-1.5 border-t border-dashed border-slate-200 dark:border-slate-700 pt-1.5 text-xs">
                         <span className="text-slate-500">Discount:</span>
                         <span className="font-semibold font-mono text-emerald-600 dark:text-emerald-400">
                           -₹{parseFloat(po.discount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
@@ -1990,7 +1997,7 @@ export default function PODetailPage() {
                     )}
 
                     {shippingVal > 0 && (
-                      <div className="flex justify-between items-center border-t border-dashed border-slate-200 dark:border-slate-700 pt-1.5 text-xs">
+                      <div className="flex flex-wrap justify-between items-center gap-1.5 border-t border-dashed border-slate-200 dark:border-slate-700 pt-1.5 text-xs">
                         <span className="text-slate-500">
                           Shipping / Freight {shippingGstApplicable ? `(+${shippingRate}% GST)` : ''}:
                         </span>
@@ -2001,7 +2008,7 @@ export default function PODetailPage() {
                     )}
 
                     {otherVal > 0 && (
-                      <div className="flex justify-between items-center border-t border-dashed border-slate-200 dark:border-slate-700 pt-1.5 text-xs">
+                      <div className="flex flex-wrap justify-between items-center gap-1.5 border-t border-dashed border-slate-200 dark:border-slate-700 pt-1.5 text-xs">
                         <span className="text-slate-500">
                           {otherLabel} {otherGstApplicable ? `(+${otherRate}% GST)` : ''}:
                         </span>
@@ -2011,7 +2018,7 @@ export default function PODetailPage() {
                       </div>
                     )}
 
-                    <div className="flex justify-between items-center border-t border-slate-200 dark:border-slate-700 pt-2 font-bold text-sm text-indigo-600 dark:text-indigo-400">
+                    <div className="flex flex-wrap justify-between items-center gap-2 border-t border-slate-200 dark:border-slate-700 pt-2 font-bold text-sm text-indigo-600 dark:text-indigo-400">
                       <div>
                         <div>Grand Total:</div>
                         <div className="text-[9px] font-normal text-slate-400">Taxes, freight & loading included</div>
@@ -2023,9 +2030,9 @@ export default function PODetailPage() {
                   </div>
 
                   {/* Right: Payment Status & Audit Dates */}
-                  <div className="space-y-2 bg-slate-50/70 dark:bg-slate-800/40 p-3.5 rounded-lg border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
+                  <div className="space-y-2 bg-slate-50/70 dark:bg-slate-800/40 p-3 sm:p-3.5 rounded-lg border border-slate-100 dark:border-slate-800 flex flex-col justify-between min-w-0">
                     <div className="space-y-2">
-                      <div className="flex justify-between items-center text-xs">
+                      <div className="flex flex-wrap justify-between items-center gap-1.5 text-xs">
                         <span className="text-slate-500 font-semibold">Payment Status:</span>
                         <span className={`font-bold px-2 py-0.5 rounded text-[11px] border ${
                           (po.paymentStatus || 'UNPAID') === 'PAID'
@@ -2038,14 +2045,14 @@ export default function PODetailPage() {
                         </span>
                       </div>
 
-                      <div className="flex justify-between items-center text-xs">
+                      <div className="flex flex-wrap justify-between items-center gap-1.5 text-xs">
                         <span className="text-slate-500 font-semibold">Amount Paid:</span>
                         <span className="font-bold text-emerald-600 dark:text-emerald-400 font-mono">
                           ₹{parseFloat(po.paidAmount || (po.paymentStatus === 'PAID' ? (po.grandTotal || po.amount) : 0)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </span>
                       </div>
 
-                      <div className="flex justify-between items-center text-xs">
+                      <div className="flex flex-wrap justify-between items-center gap-1.5 text-xs">
                         <span className="text-slate-500 font-semibold">Balance Due:</span>
                         <span className="font-bold text-rose-600 dark:text-rose-400 font-mono">
                           ₹{Math.max(0, (po.grandTotal && Number(po.grandTotal) > 0 ? Number(po.grandTotal) : Number(po.amount)) - Number(po.paidAmount || (po.paymentStatus === 'PAID' ? (po.grandTotal || po.amount) : 0))).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
@@ -2054,11 +2061,11 @@ export default function PODetailPage() {
                     </div>
 
                     <div className="pt-2 border-t border-slate-200 dark:border-slate-700 text-xs space-y-1">
-                      <div className="flex justify-between">
+                      <div className="flex flex-wrap justify-between gap-1.5">
                         <span className="text-slate-400 text-[10px] uppercase font-bold">Target Delivery</span>
                         <span className="font-medium text-slate-800 dark:text-slate-200">{format(new Date(po.expectedDelivery), 'dd MMM yyyy')}</span>
                       </div>
-                      <div className="flex justify-between">
+                      <div className="flex flex-wrap justify-between gap-1.5">
                         <span className="text-slate-400 text-[10px] uppercase font-bold">Created By</span>
                         <span className="font-medium text-slate-800 dark:text-slate-200">{po.user?.name || 'System User'}</span>
                       </div>
@@ -2100,8 +2107,8 @@ export default function PODetailPage() {
         {/* ───────────────────────────────────────────────────────────────────
             RIGHT COLUMN: TOOLS, QR CODE & AUDIT SIDEBAR
             ─────────────────────────────────────────────────────────────────── */}
-        <div className="lg:col-span-1 space-y-4">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 shadow-2xs flex flex-col items-center space-y-3.5 sticky top-4">
+        <div className="lg:col-span-1 min-w-0 space-y-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 sm:p-4 shadow-2xs flex flex-col items-center space-y-3.5 lg:sticky lg:top-4">
             
             <div className="w-full flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
               <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 flex items-center gap-1">
@@ -2130,7 +2137,7 @@ export default function PODetailPage() {
             </div>
 
             <div className="bg-slate-50 dark:bg-slate-800/60 px-3 py-1.5 rounded border border-slate-200 dark:border-slate-700 w-full text-center">
-              <span className="font-mono text-xs font-bold tracking-wider text-slate-800 dark:text-slate-200">
+              <span className="font-mono text-xs font-bold tracking-wider text-slate-800 dark:text-slate-200 break-all">
                 {po.referenceNo || po.rmId}
               </span>
             </div>

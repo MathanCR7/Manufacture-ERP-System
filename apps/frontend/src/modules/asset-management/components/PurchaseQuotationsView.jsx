@@ -224,17 +224,17 @@ function PQDetailsSection({ pq, onClose, isReadOnly, pos, handleCreatePO }) {
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-3 duration-300">
       {/* Header section with back button */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-5">
-        <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={onClose} className="h-10 w-10 rounded-xl text-slate-500 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-850">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 border-b border-slate-100 dark:border-slate-800 pb-4 sm:pb-5">
+        <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0">
+          <Button variant="ghost" size="icon" onClick={onClose} className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl text-slate-500 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-850 shrink-0">
             <ArrowLeft className="w-5 h-5" />
           </Button>
-          <div>
-            <div className="flex items-center gap-3">
-              <h2 className="text-xl font-bold text-slate-900 dark:text-white font-mono">{pq.pqNo}</h2>
-              <span className={`px-3 py-1 rounded-full text-xs font-bold border ${STATUS_STYLES[pq.status] || STATUS_STYLES.Draft}`}>{pq.status}</span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+              <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white font-mono break-all">{pq.pqNo}</h2>
+              <span className={`px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full text-xs font-bold border ${STATUS_STYLES[pq.status] || STATUS_STYLES.Draft}`}>{pq.status}</span>
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">{pq.vendorName} • Created on {format(new Date(pq.createdAt), 'dd MMM yyyy HH:mm')}</p>
+            <p className="text-xs text-slate-500 mt-0.5 break-words">{pq.vendorName} • Created on {format(new Date(pq.createdAt), 'dd MMM yyyy HH:mm')}</p>
           </div>
         </div>
 
@@ -243,7 +243,7 @@ function PQDetailsSection({ pq, onClose, isReadOnly, pos, handleCreatePO }) {
           <Button
             onClick={() => handleCreatePO(pq)}
             disabled={isPOAlreadyRaised}
-            className="rounded-xl px-6 h-11 bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-600/10 gap-2 shrink-0 disabled:opacity-50"
+            className="w-full sm:w-auto justify-center rounded-xl px-5 sm:px-6 h-10 sm:h-11 bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-600/10 gap-2 shrink-0 disabled:opacity-50"
           >
             <ShoppingCart className="w-4 h-4" />
             {isPOAlreadyRaised ? 'PO Issued' : 'Convert to PO'}
@@ -251,15 +251,15 @@ function PQDetailsSection({ pq, onClose, isReadOnly, pos, handleCreatePO }) {
         )}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
         
         {/* Main Details and Items */}
-        <div className="lg:col-span-2 space-y-6">
+        <div className="lg:col-span-2 min-w-0 space-y-4 sm:space-y-6">
           
           {/* Info Card Grid */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/60 rounded-3xl p-6 shadow-sm">
-            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4">Quotation General Information</h3>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-y-5 gap-x-4 text-sm">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/60 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-sm">
+            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3.5 sm:mb-4">Quotation General Information</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-y-3.5 sm:gap-y-5 gap-x-4 text-sm">
               {[
                 { label: 'Vendor Name', value: pq.vendorName },
                 { label: 'Vendor GSTIN', value: pq.vendorGstin || '—', fontClass: 'font-mono' },
@@ -271,9 +271,9 @@ function PQDetailsSection({ pq, onClose, isReadOnly, pos, handleCreatePO }) {
                 { label: 'Lead Time', value: pq.leadTime ? `${pq.leadTime} Days` : '—' },
                 { label: 'Warranty Period', value: pq.warrantyPeriod ? `${pq.warrantyPeriod} Months` : '—' },
               ].map(({ label, value, fontClass }) => (
-                <div key={label} className="space-y-1">
+                <div key={label} className="space-y-1 min-w-0">
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{label}</p>
-                  <p className={`font-semibold text-slate-800 dark:text-slate-200 text-xs ${fontClass || ''}`} title={value}>{value}</p>
+                  <p className={`font-semibold text-slate-800 dark:text-slate-200 text-xs break-words ${fontClass || ''}`} title={value}>{value}</p>
                 </div>
               ))}
             </div>
@@ -281,9 +281,9 @@ function PQDetailsSection({ pq, onClose, isReadOnly, pos, handleCreatePO }) {
 
           {/* Bank Account Details Card */}
           {(pq.bankName || pq.bankAccountNo) && (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/60 rounded-3xl p-6 shadow-sm space-y-4">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/60 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-sm space-y-3.5 sm:space-y-4">
               <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest">Bank Account Details for Payments</h3>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-y-5 gap-x-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-y-3.5 sm:gap-y-5 gap-x-4 text-xs">
                 {[
                   { label: 'Bank Name', value: pq.bankName },
                   { label: 'Account Holder Name', value: pq.bankAccountHolder },
@@ -292,9 +292,9 @@ function PQDetailsSection({ pq, onClose, isReadOnly, pos, handleCreatePO }) {
                   { label: 'Branch', value: pq.bankBranch },
                   { label: 'UPI ID', value: pq.bankUpi },
                 ].map(({ label, value }) => value && (
-                  <div key={label} className="space-y-1">
+                  <div key={label} className="space-y-1 min-w-0">
                     <p className="font-bold text-slate-400 uppercase text-[9px] tracking-wider">{label}</p>
-                    <p className="font-semibold text-slate-800 dark:text-slate-200 font-mono">{value}</p>
+                    <p className="font-semibold text-slate-800 dark:text-slate-200 font-mono break-all">{value}</p>
                   </div>
                 ))}
               </div>
@@ -303,11 +303,40 @@ function PQDetailsSection({ pq, onClose, isReadOnly, pos, handleCreatePO }) {
 
           {/* Line Items Table */}
           {pq.items && pq.items.length > 0 && (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/60 rounded-3xl overflow-hidden shadow-sm">
-              <div className="p-6 border-b border-slate-100 dark:border-slate-800">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/60 rounded-2xl sm:rounded-3xl overflow-hidden shadow-sm">
+              <div className="p-4 sm:p-6 border-b border-slate-100 dark:border-slate-800">
                 <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest">Requested Assets & Specifications</h3>
               </div>
-              <div className="overflow-x-auto">
+              {/* Mobile / Tablet Card View */}
+              <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800/60">
+                {pq.items.map((item, i) => {
+                  const saved = getSavedItemBreakdown(item);
+                  return (
+                    <div key={i} className="p-4 space-y-2 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-800 dark:text-slate-200 break-words">{item.itemDescription}</p>
+                          {item.remarks && <p className="text-[10px] text-slate-450 italic mt-0.5 break-words">Remarks: {item.remarks}</p>}
+                        </div>
+                        <span className="font-mono font-bold text-slate-900 dark:text-slate-100 shrink-0">
+                          ₹{saved.totalWithGst.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1 text-[11px] text-slate-500">
+                        <div>HSN: <strong className="font-mono text-slate-700 dark:text-slate-300">{item.hsnSac || '—'}</strong></div>
+                        <div>Qty: <strong className="font-mono text-slate-700 dark:text-slate-300">{item.quantity} {item.unit}</strong></div>
+                        <div>Rate: <strong className="font-mono text-slate-700 dark:text-slate-300">₹{Number(item.unitPrice || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong></div>
+                        <div>Taxable: <strong className="font-mono text-slate-700 dark:text-slate-300">₹{saved.taxableBase.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong></div>
+                        <div>GST ({item.gstRate}%): <strong className="font-mono text-slate-700 dark:text-slate-300">₹{saved.gstAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong></div>
+                        {saved.discountAmount > 0 && (
+                          <div className="text-rose-500">Disc: <strong className="font-mono">-₹{saved.discountAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong></div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="hidden lg:block overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead className="bg-slate-50 dark:bg-slate-800/50">
                     <tr className="border-b border-slate-100 dark:border-slate-800">
@@ -356,8 +385,8 @@ function PQDetailsSection({ pq, onClose, isReadOnly, pos, handleCreatePO }) {
         </div>
 
         {/* Pricing Summary Side Card */}
-        <div className="space-y-6">
-          <div className="bg-slate-900/60 border border-slate-800/80 rounded-3xl p-6 backdrop-blur-md sticky top-[80px] space-y-6 shadow-2xl">
+        <div className="space-y-4 sm:space-y-6 min-w-0">
+          <div className="bg-slate-900/60 border border-slate-800/80 rounded-2xl sm:rounded-3xl p-4 sm:p-6 backdrop-blur-md lg:sticky lg:top-[80px] space-y-5 sm:space-y-6 shadow-2xl">
             <h3 className="text-sm font-extrabold uppercase tracking-widest text-slate-400 border-b border-slate-850 pb-3">
               Quotation Summary
             </h3>
@@ -392,7 +421,7 @@ function PQDetailsSection({ pq, onClose, isReadOnly, pos, handleCreatePO }) {
 
                     {/* Rich GST calculations tooltip display inline */}
                     {hasBreakdown && (
-                      <div className="opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 absolute right-0 bottom-full mb-1 w-80 bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-4 text-xs text-slate-300 pointer-events-auto text-left font-normal z-50">
+                      <div className="opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 absolute left-0 sm:left-auto sm:right-0 bottom-full mb-1 w-[min(calc(100vw-2rem),20rem)] sm:w-80 bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-3.5 sm:p-4 text-xs text-slate-300 pointer-events-auto text-left font-normal z-50">
                         <div className="font-bold text-slate-100 border-b border-slate-800 pb-1.5 mb-2 flex justify-between items-center">
                           <span>GST Calculation Details</span>
                           <span className="bg-indigo-500/25 text-indigo-300 px-1.5 py-0.5 rounded text-[10px] font-black">{row.breakdown.rate}% Rate Block</span>
@@ -503,9 +532,9 @@ function PQDetailsSection({ pq, onClose, isReadOnly, pos, handleCreatePO }) {
                 </div>
               )}
 
-              <div className="border-t border-slate-800 pt-4 flex justify-between items-center text-slate-100 font-extrabold text-sm uppercase">
+              <div className="border-t border-slate-800 pt-4 flex flex-wrap justify-between items-center gap-2 text-slate-100 font-extrabold text-sm uppercase">
                 <span>Grand Total:</span>
-                <span className="font-mono text-2xl text-indigo-400 font-black">
+                <span className="font-mono text-lg sm:text-2xl text-indigo-400 font-black">
                   ₹ {grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
               </div>
@@ -561,7 +590,7 @@ function SupplierSelect({ suppliers, value, onChange, onAddNew }) {
 
   return (
     <div className="flex gap-2 w-full">
-      <div ref={containerRef} className="relative flex-1">
+      <div ref={containerRef} className="relative flex-1 min-w-0">
         <button
           type="button"
           onClick={() => setOpen(!open)}
@@ -1292,7 +1321,7 @@ function CreatePQForm({ onBack, isReadOnly, editPQId }) {
       )}
 
       <form onSubmit={handleSubmit} className="space-y-5">
-        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5">
           <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
             <FileSearch className="w-4 h-4 text-indigo-500" /> Link to Purchase Request (Optional)
           </h3>
@@ -1305,7 +1334,7 @@ function CreatePQForm({ onBack, isReadOnly, editPQId }) {
           </div>
         </div>
 
-        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5">
           <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
             <Building2 className="w-4 h-4 text-indigo-500" /> Vendor Details
           </h3>
@@ -1378,7 +1407,7 @@ function CreatePQForm({ onBack, isReadOnly, editPQId }) {
           </div>
         </div>
 
-        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5">
           <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
             <Calendar className="w-4 h-4 text-indigo-500" /> Validity & Terms
           </h3>
@@ -1417,8 +1446,8 @@ function CreatePQForm({ onBack, isReadOnly, editPQId }) {
           </div>
         </div>
 
-        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
-          <div className="flex items-center justify-between mb-4">
+        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
               <Package className="w-4 h-4 text-indigo-500" /> Line Items
             </h3>
@@ -1432,8 +1461,8 @@ function CreatePQForm({ onBack, isReadOnly, editPQId }) {
             {form.items.map((item, idx) => {
               const { discountType, discountValue, discountAmount, taxableBase, gstAmount, totalWithGst } = calcTotals(item);
               return (
-                <div key={idx} className="bg-slate-50/60 dark:bg-slate-800/30 rounded-xl p-4 border border-slate-200/60 dark:border-slate-800/60">
-                  <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                <div key={idx} className="bg-slate-50/60 dark:bg-slate-800/30 rounded-xl p-3 sm:p-4 border border-slate-200/60 dark:border-slate-800/60">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
                     <div className="space-y-1">
                       <Label className="text-xs">Category</Label>
                       <div className="relative">
@@ -1448,7 +1477,7 @@ function CreatePQForm({ onBack, isReadOnly, editPQId }) {
                         {!isPrLinked && <ChevronDown className="w-3 h-3 text-slate-400 absolute right-2 top-3 pointer-events-none" />}
                       </div>
                     </div>
-                    <div className="space-y-1 md:col-span-2">
+                    <div className="space-y-1 sm:col-span-2 md:col-span-2">
                       <Label className="text-xs">Description <span className="text-rose-500">*</span></Label>
                       <Input
                         disabled={isPrLinked}
@@ -1656,7 +1685,7 @@ function CreatePQForm({ onBack, isReadOnly, editPQId }) {
                       {hasBreakdown && (
                         <span className="inline-block relative">
                           <Info className="w-3.5 h-3.5 text-slate-400 hover:text-indigo-600 cursor-pointer transition-colors" />
-                          <span className="opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 delay-100 absolute z-50 bottom-full mb-2 left-0 w-80 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-850 rounded-2xl shadow-xl p-4 text-xs text-slate-700 dark:text-slate-350 pointer-events-none">
+                          <span className="opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 delay-100 absolute z-50 bottom-full mb-2 left-0 w-[min(calc(100vw-2rem),20rem)] sm:w-80 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-850 rounded-2xl shadow-xl p-3.5 sm:p-4 text-xs text-slate-700 dark:text-slate-350 pointer-events-none">
                             <span className="font-bold text-slate-900 dark:text-white border-b border-slate-100 dark:border-slate-800 pb-1.5 mb-2 flex justify-between items-center">
                               <span>GST Calculation Details</span>
                               <span className="bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 px-1.5 py-0.5 rounded text-[10px] font-black">{breakdown.rate}% Rate Block</span>
@@ -1713,7 +1742,7 @@ function CreatePQForm({ onBack, isReadOnly, editPQId }) {
                   </div>
                 );
               })}
-              <div className="pt-2 border-t border-indigo-200 dark:border-indigo-900/50 flex justify-between font-black text-lg text-indigo-700 dark:text-indigo-400">
+              <div className="pt-2 border-t border-indigo-200 dark:border-indigo-900/50 flex flex-wrap justify-between items-center gap-2 font-black text-base sm:text-lg text-indigo-700 dark:text-indigo-400">
                 <span>Quotation Total (Rounded)</span>
                 <span>₹{grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
               </div>
@@ -1721,7 +1750,7 @@ function CreatePQForm({ onBack, isReadOnly, editPQId }) {
           </div>
         </div>
 
-        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5">
           <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
             <Shield className="w-4 h-4 text-indigo-500" /> General Terms & Conditions (GTC)
           </h3>
@@ -1729,9 +1758,9 @@ function CreatePQForm({ onBack, isReadOnly, editPQId }) {
             className="w-full border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-xs bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 resize-y font-mono" />
         </div>
 
-        <div className="flex justify-end gap-3">
-          <Button type="button" variant="outline" onClick={onBack} className="rounded-xl px-6 h-11">Cancel</Button>
-          <Button type="submit" disabled={mutation.isPending || isReadOnly} className="rounded-xl px-6 h-11 bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-600/20 gap-2">
+        <div className="flex flex-col sm:flex-row justify-end gap-2.5 sm:gap-3">
+          <Button type="button" variant="outline" onClick={onBack} className="w-full sm:w-auto rounded-xl px-6 h-11 order-2 sm:order-1">Cancel</Button>
+          <Button type="submit" disabled={mutation.isPending || isReadOnly} className="w-full sm:w-auto rounded-xl px-6 h-11 bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-600/20 gap-2 order-1 sm:order-2">
             {mutation.isPending ? <><Loader2 className="w-4 h-4 animate-spin" /> Saving...</> : <><FileSearch className="w-4 h-4" /> {editPQId ? 'Update Quotation' : 'Save Quotation'}</>}
           </Button>
         </div>
@@ -1858,11 +1887,11 @@ function CompareQuotationsView({ onBack }) {
             <table className="w-full text-sm border-collapse">
               <thead>
                 <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800">
-                  <th className="px-6 py-4 text-left font-bold text-slate-500 uppercase tracking-wider text-xs border-r border-slate-100 dark:border-slate-800 w-64 bg-slate-50/80 dark:bg-slate-800/80 sticky left-0 z-10">Evaluation Parameter</th>
+                  <th className="px-3 sm:px-6 py-3 sm:py-4 text-left font-bold text-slate-500 uppercase tracking-wider text-xs border-r border-slate-100 dark:border-slate-800 w-36 sm:w-64 bg-slate-50/80 dark:bg-slate-800/80 sticky left-0 z-10">Evaluation Parameter</th>
                   {quotations.map(q => {
                     const isRecommended = q.id === recommendedVendorId;
                     return (
-                      <th key={q.id} className={`px-6 py-4 text-center font-bold text-sm min-w-[250px] relative ${
+                      <th key={q.id} className={`px-3 sm:px-6 py-3 sm:py-4 text-center font-bold text-sm min-w-[180px] sm:min-w-[250px] relative ${
                         isRecommended ? 'bg-indigo-50/40 dark:bg-indigo-950/20 text-indigo-700 dark:text-indigo-300 border-x-2 border-indigo-500' : ''
                       }`}>
                         {isRecommended && (
@@ -2254,18 +2283,18 @@ export default function PurchaseQuotationsView() {
   return (
     <div className="space-y-6">
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 dark:text-white">Purchase Quotations</h2>
-          <p className="text-sm text-slate-500 mt-0.5">Compare & evaluate vendor quotes (RFQ/PQ) with GST compliance</p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+        <div className="min-w-0">
+          <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">Purchase Quotations</h2>
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">Compare & evaluate vendor quotes (RFQ/PQ) with GST compliance</p>
         </div>
-        <div className="flex items-center gap-2">
-          <Button onClick={() => setView('compare')} variant="outline" className="gap-2 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 rounded-xl h-10 px-5 hover:bg-slate-50 dark:hover:bg-slate-800">
-            <BarChart3 className="w-4 h-4" /> Compare Quotes
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <Button onClick={() => setView('compare')} variant="outline" className="flex-1 sm:flex-none justify-center gap-2 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 rounded-xl h-10 px-4 sm:px-5 hover:bg-slate-50 dark:hover:bg-slate-800">
+            <BarChart3 className="w-4 h-4 shrink-0" /> Compare Quotes
           </Button>
           {!isReadOnly && (
-            <Button onClick={openCreate} className="gap-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-md shadow-indigo-600/10 h-10 px-5">
-              <Plus className="w-4 h-4" /> New Quotation
+            <Button onClick={openCreate} className="flex-1 sm:flex-none justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-md shadow-indigo-600/10 h-10 px-4 sm:px-5">
+              <Plus className="w-4 h-4 shrink-0" /> New Quotation
             </Button>
           )}
         </div>
@@ -2278,18 +2307,18 @@ export default function PurchaseQuotationsView() {
         onDiscard={discardDraft}
       />
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-4">
         {[
           { label: 'Total Quotes', value: pqs.length, icon: FileSearch, bg: 'bg-indigo-50 dark:bg-indigo-950/30', clr: 'text-indigo-600 dark:text-indigo-400' },
           { label: 'Vendors', value: [...new Set(pqs.map(p => p.vendorName))].length, icon: Building2, bg: 'bg-violet-50 dark:bg-violet-950/30', clr: 'text-violet-600 dark:text-violet-400' },
           { label: 'PO Issued', value: pqs.filter(p => p.status === 'PO Issued').length, icon: CheckCircle2, bg: 'bg-emerald-50 dark:bg-emerald-950/30', clr: 'text-emerald-600 dark:text-emerald-400' },
           { label: 'Quote Value', value: `₹${(totalValue / 100000).toFixed(1)}L`, icon: BarChart3, bg: 'bg-amber-50 dark:bg-amber-950/30', clr: 'text-amber-600 dark:text-amber-400' },
         ].map(({ label, value, icon: Icon, bg, clr }) => (
-          <div key={label} className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/60 rounded-2xl p-4 flex items-center gap-3 shadow-sm">
-            <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${bg} ${clr}`}><Icon className="w-5 h-5" /></div>
-            <div>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{label}</p>
-              <p className="text-xl font-bold text-slate-900 dark:text-white">{value}</p>
+          <div key={label} className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/60 rounded-2xl p-3 sm:p-4 flex items-center gap-2.5 sm:gap-3 shadow-sm min-w-0">
+            <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 ${bg} ${clr}`}><Icon className="w-4 h-4 sm:w-5 sm:h-5" /></div>
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider truncate">{label}</p>
+              <p className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white truncate">{value}</p>
             </div>
           </div>
         ))}
@@ -2302,7 +2331,114 @@ export default function PurchaseQuotationsView() {
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-slate-200/60 dark:border-slate-800/60">
+      {/* Mobile & Tablet Card View */}
+      <div className="lg:hidden space-y-4">
+        {isLoading ? (
+          Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/60 rounded-2xl p-4 space-y-3 animate-pulse">
+              <Skeleton className="h-4 w-32 rounded" />
+              <Skeleton className="h-4 w-3/4 rounded" />
+              <Skeleton className="h-8 w-full rounded" />
+            </div>
+          ))
+        ) : filtered.length === 0 ? (
+          <div className="px-4 py-16 text-center border border-slate-200/60 dark:border-slate-800/60 rounded-2xl">
+            <div className="flex flex-col items-center gap-3">
+              <div className="w-14 h-14 bg-slate-100 dark:bg-slate-800 rounded-full flex items-center justify-center">
+                <FileSearch className="w-7 h-7 text-slate-400" />
+              </div>
+              <div>
+                <p className="font-medium text-slate-700 dark:text-slate-300">No quotations recorded</p>
+                <p className="text-xs text-slate-400 mt-1">Add vendor quotations to compare and evaluate</p>
+              </div>
+            </div>
+          </div>
+        ) : (
+          paginatedEntries.map(([prNo, items]) => (
+            <div key={prNo} className="rounded-2xl border border-slate-200/60 dark:border-slate-800/60 overflow-hidden bg-white dark:bg-slate-900">
+              <div className="bg-indigo-50/50 dark:bg-indigo-950/30 px-3.5 py-2 text-xs font-black text-indigo-700 dark:text-indigo-400 uppercase tracking-wider border-b border-slate-100 dark:border-slate-800">
+                Purchase Request: {prNo} ({items.length} {items.length === 1 ? 'Quotation' : 'Quotations'})
+              </div>
+              <div className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                {items.map(pq => {
+                  const total = pq.grandTotal !== undefined ? Number(pq.grandTotal) : (pq.items?.reduce((s, i) => s + Number(i.totalWithGst), 0) || 0);
+                  const isLocked = pq.status === 'PO Issued' || pos.some(po => po.prNo === pq.prNo && po.status !== 'Cancelled');
+                  return (
+                    <div key={pq.id} className="p-3.5 sm:p-4 space-y-3">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <button onClick={() => setSelectedPQ(pq)} className="font-mono font-bold text-indigo-600 dark:text-indigo-400 text-sm hover:underline break-all text-left">
+                            {pq.pqNo}
+                          </button>
+                          <div className="font-semibold text-slate-800 dark:text-slate-200 text-xs mt-0.5 break-words">{pq.vendorName}</div>
+                          {pq.email && <div className="text-[10px] text-slate-400 font-mono break-all">{pq.email}</div>}
+                        </div>
+                        <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border shrink-0 ${STATUS_STYLES[pq.status] || STATUS_STYLES.Draft}`}>{pq.status}</span>
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 py-2 border-y border-slate-100 dark:border-slate-800/60 text-xs">
+                        <div>
+                          <span className="text-[10px] font-bold text-slate-400 uppercase block">Grand Total</span>
+                          <span className="font-bold text-slate-900 dark:text-white font-mono">₹{total.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-bold text-slate-400 uppercase block">Items / Curr</span>
+                          <span className="text-slate-700 dark:text-slate-300 font-medium">{pq.items?.length || 0} items • {pq.currency}</span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-bold text-slate-400 uppercase block">GSTIN</span>
+                          <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300 break-all">{pq.vendorGstin || '—'}</span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-bold text-slate-400 uppercase block">Terms</span>
+                          <span className="text-slate-600 dark:text-slate-300">{pq.paymentTerms}</span>
+                        </div>
+                        <div className="col-span-2 sm:col-span-2">
+                          <span className="text-[10px] font-bold text-slate-400 uppercase block">Validity</span>
+                          <div className="text-slate-600 dark:text-slate-300"><QuotationValidityCell pq={pq} /></div>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        <Button variant="ghost" size="icon" onClick={() => setSelectedPQ(pq)} className="h-8 w-8 rounded-lg text-slate-400 hover:text-indigo-600" title="View Details">
+                          <Eye className="w-4 h-4" />
+                        </Button>
+                        {pq.secureToken && !isReadOnly && (
+                          <>
+                            <Button variant="ghost" size="icon" onClick={() => handleCopyLink(pq)} className="h-8 w-8 rounded-lg text-slate-400 hover:text-indigo-650" title="Copy Supplier Link">
+                              <Link2 className="w-4 h-4" />
+                            </Button>
+                            {(pq.status === 'Sent' || pq.status === 'Resubmission Requested') && (
+                              <Button variant="ghost" size="icon" onClick={() => handleResendLink(pq)} className="h-8 w-8 rounded-lg text-slate-400 hover:text-amber-600" title={pq.status === 'Resubmission Requested' ? 'Approve & Unlock Revision' : 'Resend Supplier Request'}>
+                                <Mail className="w-4 h-4" />
+                              </Button>
+                            )}
+                          </>
+                        )}
+                        {!isReadOnly && (
+                          <>
+                            <Button variant="ghost" size="icon" onClick={() => openEdit(pq.id)} disabled={isLocked} className="h-8 w-8 rounded-lg text-slate-400 hover:text-amber-600 disabled:opacity-40" title={isLocked ? 'Cannot edit: PO already issued' : 'Edit Quotation'}>
+                              <Edit className="w-4 h-4" />
+                            </Button>
+                            <Button variant="ghost" size="icon" onClick={() => handleDeletePQ(pq.id)} disabled={isLocked} className="h-8 w-8 rounded-lg text-slate-400 hover:text-rose-600 disabled:opacity-40" title={isLocked ? 'Cannot delete: PO already issued' : 'Delete Quotation'}>
+                              <Trash2 className="w-4 h-4" />
+                            </Button>
+                            <Button variant="ghost" size="icon" disabled={isLocked} onClick={() => handleCreatePO(pq)} className="h-8 w-8 rounded-lg text-slate-400 hover:text-indigo-650 disabled:opacity-30" title={isLocked ? 'PO Already Issued' : 'Convert to PO'}>
+                              <ShoppingCart className="w-4 h-4" />
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      <div className="hidden lg:block overflow-x-auto rounded-2xl border border-slate-200/60 dark:border-slate-800/60">
         <table className="w-full text-sm">
           <thead className="bg-slate-50/80 dark:bg-slate-800/50">
             <tr>
@@ -2427,7 +2563,7 @@ export default function PurchaseQuotationsView() {
         </table>
       </div>
       {totalPages > 1 && (
-        <div className="mt-4 border-t border-slate-100 dark:border-slate-800 pt-4">
+        <div className="mt-4 border-t border-slate-100 dark:border-slate-800 pt-4 flex justify-center overflow-x-auto max-w-full">
           <Pagination
             currentPage={currentPage}
             totalPages={totalPages}

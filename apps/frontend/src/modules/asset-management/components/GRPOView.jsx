@@ -37,23 +37,23 @@ const CONDITION_STYLES = {
 
 function GRPODetailModal({ grpo, onClose }) {
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-      <div className="bg-white dark:bg-slate-900 w-full max-w-3xl rounded-3xl shadow-2xl border border-slate-200/60 dark:border-slate-800 max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-        <div className="sticky top-0 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800 px-6 py-4 flex items-center justify-between z-10 rounded-t-3xl">
-          <div>
-            <div className="flex items-center gap-3">
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white font-mono">{grpo.grpoNo}</h2>
-              <span className={`px-3 py-1 rounded-full text-xs font-bold border ${STATUS_STYLES[grpo.status] || STATUS_STYLES.Draft}`}>{grpo.status}</span>
+    <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4" onClick={onClose}>
+      <div className="bg-white dark:bg-slate-900 w-full max-w-3xl rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200/60 dark:border-slate-800 max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+        <div className="sticky top-0 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800 px-4 py-3 sm:px-6 sm:py-4 flex items-start sm:items-center justify-between gap-2 z-10 rounded-t-2xl sm:rounded-t-3xl">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+              <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white font-mono break-all">{grpo.grpoNo}</h2>
+              <span className={`px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full text-[11px] sm:text-xs font-bold border ${STATUS_STYLES[grpo.status] || STATUS_STYLES.Draft}`}>{grpo.status}</span>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">Received {format(new Date(grpo.receivedDate), 'dd MMM yyyy')} by {grpo.receivedBy}</p>
           </div>
-          <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-700 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+          <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-700 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0">
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="p-6 space-y-5">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+        <div className="p-4 sm:p-6 space-y-4 sm:space-y-5">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 text-sm">
             {[
               { label: 'Vendor Name', value: grpo.vendorName },
               { label: 'Delivery Note No.', value: grpo.deliveryNoteNo || '—' },
@@ -62,42 +62,81 @@ function GRPODetailModal({ grpo, onClose }) {
               { label: 'Challan/Invoice No.', value: grpo.challanNo || '—' },
               { label: 'Vehicle No.', value: grpo.vehicleNo || '—' },
             ].map(({ label, value }) => (
-              <div key={label} className="space-y-1">
+              <div key={label} className="space-y-1 min-w-0">
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{label}</p>
-                <p className="font-semibold text-slate-800 dark:text-slate-200 text-xs">{value}</p>
+                <p className="font-semibold text-slate-800 dark:text-slate-200 text-xs break-words">{value}</p>
               </div>
             ))}
           </div>
 
           {grpo.items?.length > 0 && (
-            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
-              <table className="w-full text-xs">
-                <thead className="bg-slate-50 dark:bg-slate-800">
-                  <tr>
-                    {['Item', 'HSN/SAC', 'PO Qty', 'Received Qty', 'Accepted Qty', 'Rejected Qty', 'Condition', 'Serial No.', 'Remarks'].map(h => (
-                      <th key={h} className="px-3 py-2.5 text-left font-bold text-slate-500 uppercase tracking-wider">{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-                  {grpo.items.map((item, i) => (
-                    <tr key={i} className="hover:bg-slate-50/60">
-                      <td className="px-3 py-2.5 font-medium text-slate-800 dark:text-slate-200">{item.itemDescription}</td>
-                      <td className="px-3 py-2.5 font-mono text-slate-500">{item.hsnSac || '—'}</td>
-                      <td className="px-3 py-2.5">{item.poQuantity}</td>
-                      <td className="px-3 py-2.5 font-bold">{item.receivedQuantity}</td>
-                      <td className="px-3 py-2.5 text-emerald-600 font-bold">{item.acceptedQuantity}</td>
-                      <td className="px-3 py-2.5 text-rose-500 font-bold">{item.rejectedQuantity}</td>
-                      <td className="px-3 py-2.5">
-                        <span className={`font-semibold ${CONDITION_STYLES[item.condition] || ''}`}>{item.condition}</span>
-                      </td>
-                      <td className="px-3 py-2.5 font-mono text-slate-500">{item.serialNo || '—'}</td>
-                      <td className="px-3 py-2.5 text-slate-500">{item.inspectionRemarks || '—'}</td>
+            <>
+              <div className="lg:hidden space-y-2.5">
+                {grpo.items.map((item, i) => (
+                  <div key={i} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/30 p-3 space-y-2 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-800 dark:text-slate-200 break-words">{item.itemDescription}</p>
+                        <p className="text-[11px] font-mono text-slate-500 mt-0.5">HSN/SAC: {item.hsnSac || '—'}</p>
+                      </div>
+                      <span className={`font-semibold shrink-0 ${CONDITION_STYLES[item.condition] || ''}`}>{item.condition}</span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-700/60">
+                      <div>
+                        <span className="text-[10px] text-slate-400 uppercase block">PO Qty</span>
+                        <span className="font-medium text-slate-700 dark:text-slate-300">{item.poQuantity}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-slate-400 uppercase block">Received</span>
+                        <span className="font-bold text-slate-800 dark:text-slate-200">{item.receivedQuantity}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-slate-400 uppercase block">Accepted</span>
+                        <span className="font-bold text-emerald-600">{item.acceptedQuantity}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-slate-400 uppercase block">Rejected</span>
+                        <span className="font-bold text-rose-500">{item.rejectedQuantity}</span>
+                      </div>
+                    </div>
+                    {(item.serialNo || item.inspectionRemarks) && (
+                      <div className="pt-1.5 border-t border-slate-200/50 dark:border-slate-700/50 space-y-0.5 text-[11px] text-slate-500">
+                        {item.serialNo && <p className="font-mono break-all">Serial: {item.serialNo}</p>}
+                        {item.inspectionRemarks && <p className="break-words">Remarks: {item.inspectionRemarks}</p>}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <div className="hidden lg:block overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 dark:bg-slate-800">
+                    <tr>
+                      {['Item', 'HSN/SAC', 'PO Qty', 'Received Qty', 'Accepted Qty', 'Rejected Qty', 'Condition', 'Serial No.', 'Remarks'].map(h => (
+                        <th key={h} className="px-3 py-2.5 text-left font-bold text-slate-500 uppercase tracking-wider">{h}</th>
+                      ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                    {grpo.items.map((item, i) => (
+                      <tr key={i} className="hover:bg-slate-50/60">
+                        <td className="px-3 py-2.5 font-medium text-slate-800 dark:text-slate-200">{item.itemDescription}</td>
+                        <td className="px-3 py-2.5 font-mono text-slate-500">{item.hsnSac || '—'}</td>
+                        <td className="px-3 py-2.5">{item.poQuantity}</td>
+                        <td className="px-3 py-2.5 font-bold">{item.receivedQuantity}</td>
+                        <td className="px-3 py-2.5 text-emerald-600 font-bold">{item.acceptedQuantity}</td>
+                        <td className="px-3 py-2.5 text-rose-500 font-bold">{item.rejectedQuantity}</td>
+                        <td className="px-3 py-2.5">
+                          <span className={`font-semibold ${CONDITION_STYLES[item.condition] || ''}`}>{item.condition}</span>
+                        </td>
+                        <td className="px-3 py-2.5 font-mono text-slate-500">{item.serialNo || '—'}</td>
+                        <td className="px-3 py-2.5 text-slate-500">{item.inspectionRemarks || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
 
           {grpo.qualityCheckNotes && (
@@ -350,16 +389,16 @@ function CreateGRPOForm({ onBack, isReadOnly, editGRPOId }) {
   };
 
   return (
-    <div className="space-y-6 w-full">
-      <div className="flex items-center gap-4">
-        <Button variant="ghost" size="icon" onClick={onBack} className="rounded-full border border-slate-200 dark:border-slate-700">
+    <div className="space-y-4 sm:space-y-6 w-full">
+      <div className="flex items-center gap-3 sm:gap-4">
+        <Button variant="ghost" size="icon" onClick={onBack} className="rounded-full border border-slate-200 dark:border-slate-700 shrink-0">
           <ArrowLeft className="w-5 h-5" />
         </Button>
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+        <div className="min-w-0">
+          <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white truncate">
             {editGRPOId ? 'Edit Goods Receipt (GRPO)' : 'Goods Receipt (GRPO)'}
           </h2>
-          <p className="text-sm text-slate-500">SAP B1 Asset Procurement — Step 4 of 8</p>
+          <p className="text-xs sm:text-sm text-slate-500">SAP B1 Asset Procurement — Step 4 of 8</p>
         </div>
       </div>
 
@@ -369,9 +408,9 @@ function CreateGRPOForm({ onBack, isReadOnly, editGRPOId }) {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
         {/* Fill from PO */}
-        <div className="border border-indigo-200 dark:border-indigo-900/50 bg-indigo-50/40 dark:bg-indigo-950/20 rounded-2xl p-5">
+        <div className="border border-indigo-200 dark:border-indigo-900/50 bg-indigo-50/40 dark:bg-indigo-950/20 rounded-2xl p-3.5 sm:p-5">
           <h3 className="text-xs font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider mb-3 flex items-center gap-2">
             <FileText className="w-4 h-4" /> Link to Purchase Order
           </h3>
@@ -386,11 +425,11 @@ function CreateGRPOForm({ onBack, isReadOnly, editGRPOId }) {
         </div>
 
         {/* Receipt Details */}
-        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5">
           <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
             <Truck className="w-4 h-4 text-indigo-500" /> Receipt Details
           </h3>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
             <div className="space-y-1.5">
               <Label>Vendor Name <span className="text-rose-500">*</span></Label>
               <Input required disabled={isPoLinked || !!editGRPOId} value={form.vendorName} onChange={e => update('vendorName', e.target.value)} className="h-10 rounded-xl disabled:opacity-60 disabled:cursor-not-allowed disabled:bg-slate-100/50 dark:disabled:bg-slate-800/50" />
@@ -420,8 +459,8 @@ function CreateGRPOForm({ onBack, isReadOnly, editGRPOId }) {
         </div>
 
         {/* Item Inspection */}
-        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
-          <div className="flex items-center justify-between mb-4">
+        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
               <ClipboardCheck className="w-4 h-4 text-indigo-500" /> Item-wise Inspection
             </h3>
@@ -433,9 +472,9 @@ function CreateGRPOForm({ onBack, isReadOnly, editGRPOId }) {
           </div>
           <div className="space-y-4">
             {form.items.map((item, idx) => (
-              <div key={idx} className="bg-slate-50/60 dark:bg-slate-800/30 rounded-xl p-4 border border-slate-200/60 dark:border-slate-800/60">
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">
-                  <div className="md:col-span-2 space-y-1">
+              <div key={idx} className="bg-slate-50/60 dark:bg-slate-800/30 rounded-xl p-3 sm:p-4 border border-slate-200/60 dark:border-slate-800/60">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 mb-3">
+                  <div className="sm:col-span-2 space-y-1">
                     <Label className="text-xs">Item Description <span className="text-rose-500">*</span></Label>
                     <Input
                       disabled={isPoLinked || !!editGRPOId}
@@ -465,7 +504,7 @@ function CreateGRPOForm({ onBack, isReadOnly, editGRPOId }) {
                     />
                   </div>
                 </div>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
                   <div className="space-y-1">
                     <Label className="text-xs">Received Qty <span className="text-rose-500">*</span></Label>
                     <Input type="number" min="0" value={item.receivedQuantity} onChange={e => updateItem(idx, 'receivedQuantity', e.target.value)} className="h-9 rounded-lg text-sm border-blue-200 dark:border-blue-900 focus:ring-blue-500/20" />
@@ -497,7 +536,7 @@ function CreateGRPOForm({ onBack, isReadOnly, editGRPOId }) {
                     <Label className="text-xs">Asset Tag No.</Label>
                     <Input value={item.assetTagNo} onChange={e => updateItem(idx, 'assetTagNo', e.target.value)} placeholder="AT-XXXXX" className="h-9 rounded-lg text-sm font-mono" />
                   </div>
-                  <div className="md:col-span-2 space-y-1">
+                  <div className="sm:col-span-2 space-y-1">
                     <Label className="text-xs">Inspection Remarks</Label>
                     <Input value={item.inspectionRemarks} onChange={e => updateItem(idx, 'inspectionRemarks', e.target.value)} placeholder="Notes from quality inspection..." className="h-9 rounded-lg text-sm" />
                   </div>
@@ -515,7 +554,7 @@ function CreateGRPOForm({ onBack, isReadOnly, editGRPOId }) {
         </div>
 
         {/* QC Notes */}
-        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5">
           <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
             <Camera className="w-4 h-4 text-indigo-500" /> Quality Check Notes
           </h3>
@@ -524,9 +563,9 @@ function CreateGRPOForm({ onBack, isReadOnly, editGRPOId }) {
             className="w-full border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 resize-none" />
         </div>
 
-        <div className="flex justify-end gap-3">
-          <Button type="button" variant="outline" onClick={onBack} className="rounded-xl px-6 h-11">Cancel</Button>
-          <Button type="submit" disabled={mutation.isPending || isReadOnly} className="rounded-xl px-6 h-11 bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-600/20 gap-2">
+        <div className="flex flex-col-reverse sm:flex-row justify-end gap-2.5 sm:gap-3">
+          <Button type="button" variant="outline" onClick={onBack} className="rounded-xl px-6 h-11 w-full sm:w-auto">Cancel</Button>
+          <Button type="submit" disabled={mutation.isPending || isReadOnly} className="rounded-xl px-6 h-11 w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-600/20 gap-2">
             {mutation.isPending ? <><Loader2 className="w-4 h-4 animate-spin" /> Processing...</> : <><ClipboardCheck className="w-4 h-4" /> {editGRPOId ? 'Save Changes' : 'Confirm Receipt'}</>}
           </Button>
         </div>
@@ -650,13 +689,13 @@ export default function GRPOView() {
     <div className="space-y-6">
       {selectedGRPO && <GRPODetailModal grpo={selectedGRPO} onClose={() => setSelectedGRPO(null)} />}
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900 dark:text-white">Goods Receipt (GRPO)</h2>
-          <p className="text-sm text-slate-500 mt-0.5">Record asset delivery with quality inspection (Step 4/8)</p>
+          <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">Goods Receipt (GRPO)</h2>
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">Record asset delivery with quality inspection (Step 4/8)</p>
         </div>
         {!isReadOnly && (
-          <Button onClick={openCreate} className="gap-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-md shadow-indigo-600/10 h-10 px-5">
+          <Button onClick={openCreate} className="gap-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-md shadow-indigo-600/10 h-10 px-4 sm:px-5 w-full sm:w-auto justify-center">
             <Plus className="w-4 h-4" /> Record Receipt
           </Button>
         )}
@@ -669,18 +708,18 @@ export default function GRPOView() {
         onDiscard={discardDraft}
       />
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-4">
         {[
           { label: 'Total GRPOs', value: grpos.length, icon: Truck, bg: 'bg-indigo-50 dark:bg-indigo-950/30', clr: 'text-indigo-600' },
           { label: 'Accepted', value: acceptedItems, icon: CheckCircle2, bg: 'bg-emerald-50 dark:bg-emerald-950/30', clr: 'text-emerald-600' },
           { label: 'Rejected', value: rejectedItems, icon: AlertOctagon, bg: 'bg-rose-50 dark:bg-rose-950/30', clr: 'text-rose-600' },
           { label: 'Under QC', value: grpos.filter(g => g.status === 'Quality Check').length, icon: Camera, bg: 'bg-amber-50 dark:bg-amber-950/30', clr: 'text-amber-600' },
         ].map(({ label, value, icon: Icon, bg, clr }) => (
-          <div key={label} className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/60 rounded-2xl p-4 flex items-center gap-3 shadow-sm">
-            <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${bg} ${clr}`}><Icon className="w-5 h-5" /></div>
-            <div>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{label}</p>
-              <p className="text-xl font-bold text-slate-900 dark:text-white">{value}</p>
+          <div key={label} className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/60 rounded-2xl p-3 sm:p-4 flex items-center gap-2.5 sm:gap-3 shadow-sm min-w-0">
+            <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 ${bg} ${clr}`}><Icon className="w-4 h-4 sm:w-5 sm:h-5" /></div>
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider truncate">{label}</p>
+              <p className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">{value}</p>
             </div>
           </div>
         ))}
@@ -707,7 +746,99 @@ export default function GRPOView() {
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-slate-200/60 dark:border-slate-800/60">
+      <div className="lg:hidden space-y-2.5">
+        {isLoading ? Array.from({ length: 3 }).map((_, i) => (
+          <div key={i} className="rounded-2xl border border-slate-200/60 dark:border-slate-800/60 bg-white dark:bg-slate-900 p-4 space-y-2.5">
+            <Skeleton className="h-4 w-1/3 rounded" />
+            <Skeleton className="h-4 w-2/3 rounded" />
+            <Skeleton className="h-4 w-1/2 rounded" />
+          </div>
+        )) : sortedAndFiltered.length === 0 ? (
+          <div className="rounded-2xl border border-slate-200/60 dark:border-slate-800/60 bg-white dark:bg-slate-900 px-4 py-12 text-center">
+            <div className="flex flex-col items-center gap-3">
+              <div className="w-14 h-14 bg-slate-100 dark:bg-slate-800 rounded-full flex items-center justify-center">
+                <Truck className="w-7 h-7 text-slate-400" />
+              </div>
+              <div>
+                <p className="font-medium text-slate-700 dark:text-slate-300">No receipts recorded</p>
+                <p className="text-xs text-slate-400 mt-1">Record goods receipt when assets are delivered</p>
+              </div>
+            </div>
+          </div>
+        ) : paginatedItems.map(grpo => {
+          const accepted = grpo.items?.reduce((s, i) => s + Number(i.acceptedQuantity || 0), 0) || 0;
+          const rejected = grpo.items?.reduce((s, i) => s + Number(i.rejectedQuantity || 0), 0) || 0;
+          const hasInvoice = invoices.some(inv => inv.grpoNo === grpo.grpoNo);
+          return (
+            <div key={grpo.id} className="rounded-2xl border border-slate-200/60 dark:border-slate-800/60 bg-white dark:bg-slate-900 p-3.5 space-y-3 shadow-sm">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <button onClick={() => setSelectedGRPO(grpo)} className="font-mono font-bold text-indigo-650 dark:text-indigo-400 text-xs hover:underline break-all text-left">{grpo.grpoNo}</button>
+                  <p className="font-semibold text-sm text-slate-800 dark:text-slate-200 mt-0.5 break-words">{grpo.vendorName}</p>
+                </div>
+                <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border shrink-0 ${STATUS_STYLES[grpo.status] || STATUS_STYLES.Draft}`}>{grpo.status}</span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                <div>
+                  <span className="text-[10px] text-slate-400 uppercase block">Received Date</span>
+                  <span className="text-slate-700 dark:text-slate-300 font-medium">{format(new Date(grpo.receivedDate), 'dd MMM yyyy')}</span>
+                </div>
+                <div className="min-w-0">
+                  <span className="text-[10px] text-slate-400 uppercase block">Received By</span>
+                  <span className="text-slate-700 dark:text-slate-300 truncate block">{grpo.receivedBy}</span>
+                </div>
+                <div className="min-w-0">
+                  <span className="text-[10px] text-slate-400 uppercase block">Location</span>
+                  <span className="text-slate-600 dark:text-slate-400 truncate block">{grpo.receivingLocation || '—'}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-400 uppercase block">Items</span>
+                  <span className="font-semibold text-slate-700 dark:text-slate-300">{grpo.items?.length || 0}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-400 uppercase block">Accepted</span>
+                  <span className="font-bold text-emerald-600">{accepted}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-400 uppercase block">Rejected</span>
+                  <span className="font-bold text-rose-500">{rejected}</span>
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-1 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                <Button variant="ghost" size="icon" onClick={() => setSelectedGRPO(grpo)} className="h-8 w-8 rounded-lg text-slate-400 hover:text-indigo-650" title="View GRPO">
+                  <Eye className="w-4 h-4" />
+                </Button>
+                {!isReadOnly && (
+                  <>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      disabled={hasInvoice}
+                      onClick={() => openEdit(grpo.id)}
+                      className="h-8 w-8 rounded-lg text-slate-400 hover:text-indigo-650 disabled:opacity-40 disabled:cursor-not-allowed"
+                      title={hasInvoice ? "Cannot edit - AP Invoice exists" : "Edit GRPO"}
+                    >
+                      <Edit className="w-4 h-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      disabled={hasInvoice}
+                      onClick={() => handleDeleteGRPO(grpo)}
+                      className="h-8 w-8 rounded-lg text-slate-400 hover:text-rose-600 disabled:opacity-40 disabled:cursor-not-allowed"
+                      title={hasInvoice ? "Cannot delete - AP Invoice exists" : "Delete GRPO"}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  </>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="hidden lg:block overflow-x-auto rounded-2xl border border-slate-200/60 dark:border-slate-800/60">
         <table className="w-full text-sm">
           <thead className="bg-slate-50/80 dark:bg-slate-800/50">
             <tr>
@@ -788,7 +919,7 @@ export default function GRPOView() {
         </table>
       </div>
       {totalPages > 1 && (
-        <div className="mt-4 border-t border-slate-100 dark:border-slate-800 pt-4">
+        <div className="mt-4 border-t border-slate-100 dark:border-slate-800 pt-4 overflow-x-auto max-w-full flex justify-center">
           <Pagination
             currentPage={currentPage}
             totalPages={totalPages}

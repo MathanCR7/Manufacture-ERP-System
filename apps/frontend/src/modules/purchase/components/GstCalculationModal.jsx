@@ -152,10 +152,10 @@ export default function GstCalculationModal({
 
       {/* Floating Popover: Appears on Hover OR Click */}
       <div
-        className={`z-50 w-80 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-4 text-xs text-slate-700 dark:text-slate-300 transition-all duration-200 text-left font-normal select-text ${
+        className={`z-50 w-[min(calc(100vw-2rem),20rem)] sm:w-80 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-3.5 sm:p-4 text-xs text-slate-700 dark:text-slate-300 transition-all duration-200 text-left font-normal select-text ${
           popoverPlacement === 'top'
-            ? 'bottom-full mb-2 right-0 sm:right-auto sm:left-1/2 sm:-translate-x-1/2'
-            : 'top-full mt-2 right-0 sm:right-auto sm:left-1/2 sm:-translate-x-1/2'
+            ? 'bottom-full mb-2 left-0 sm:right-auto sm:left-1/2 sm:-translate-x-1/2'
+            : 'top-full mt-2 left-0 sm:right-auto sm:left-1/2 sm:-translate-x-1/2'
         } ${
           isOpen
             ? 'opacity-100 visible pointer-events-auto block'

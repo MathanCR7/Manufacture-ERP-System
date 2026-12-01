@@ -3,13 +3,14 @@ import { createPortal } from 'react-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm, Controller } from 'react-hook-form';
 import {
-  Plus, Search, Edit2, Trash2, TrendingUp, DollarSign, Calendar, FileText, X,
+  Plus, Search, Edit2, Trash2, DollarSign, Calendar, FileText, X,
   Layers, Download, CheckSquare, Square, ChevronDown, Filter,
   ArrowUpDown, ArrowUp, ArrowDown, Copy, PlusCircle, Check,
   RotateCcw, PieChart as PieChartIcon, BarChart3, Eye,
   Paperclip, Upload, Image as ImageIcon,
   ExternalLink, CreditCard, Loader2, Building2, Percent, Hash,
-  Calculator, Receipt, Info, ShieldCheck, Sparkles, Maximize2, Minimize2
+  Calculator, Receipt, Info, ShieldCheck, Sparkles, Maximize2, Minimize2,
+  SlidersHorizontal, Wallet, User
 } from 'lucide-react';
 import { api } from '@/lib/axios';
 import DatePicker from '@/components/ui/DatePicker';
@@ -20,7 +21,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip, Legend } from 'recharts';
+import {
+  ResponsiveContainer, PieChart, Pie, Cell, Tooltip,
+  BarChart, Bar, AreaChart, Area, XAxis, YAxis, CartesianGrid
+} from 'recharts';
 import { Pagination } from '@/components/ui/Pagination';
 import useCompanyStore from '@/app/store/companyStore';
 import QuickAddSupplierModal from '@/components/forms/QuickAddSupplierModal';
@@ -561,7 +565,8 @@ function MultiSelectCategoryDropdown({ categories = [], selectedValues = [], onC
   const calculateCoords = useCallback(() => {
     if (!buttonRef.current) return null;
     const rect = buttonRef.current.getBoundingClientRect();
-    const dropdownWidth = Math.max(rect.width, 300);
+    const maxAllowed = typeof window !== 'undefined' ? window.innerWidth - 24 : 360;
+    const dropdownWidth = Math.min(Math.max(rect.width, 280), maxAllowed);
     const spaceBelow = window.innerHeight - rect.bottom;
     const openUpwards = spaceBelow < 300 && rect.top > 300;
 
@@ -1317,26 +1322,40 @@ function downloadExpensesCSV(expensesList, filenamePrefix = 'expenses') {
   }
 
   const headers = [
-    'Expense No', 'Date', 'Expense Title', 'Category', 'Supplier', 'Supplier GSTIN', 'Invoice No',
-    'Payment Mode', 'Payment Status', 'Paid Amount (INR)', 'Payment Ref',
+    'Expense No', 'Date', 'Expense Title', 'Category', 'Category Code', 'HSN/SAC Code',
+    'Supplier', 'Supplier GSTIN', 'Invoice No', 'Invoice Date',
+    'Payment Mode', 'Payment Status', 'Paid Amount (INR)', 'Balance Due (INR)', 'Payment Ref',
     'Taxable (INR)', 'Discount (INR)', 'Shipping (INR)', 'Packing (INR)', 'Loading (INR)', 'Other Charges (INR)',
-    'GST %', 'CGST', 'SGST', 'IGST', 'Total Amount (INR)', 'Recorded By', 'Attachments Count', 'Notes'
+    'Supply Type', 'GST %', 'CGST', 'SGST', 'IGST', 'Round Off (INR)', 'Total Amount (INR)',
+    'Recorded By', 'Attachments Count', 'Notes'
   ];
   const csvRows = [headers.join(',')];
 
   expensesList.forEach(item => {
     const attCount = Array.isArray(item.attachments) ? item.attachments.length : 0;
+    const totalAmt = Number(item.totalAmount || item.amount || 0);
+    const payStatus = item.paymentStatus || 'PAID';
+    const paidAmt = item.paidAmount != null
+      ? Number(item.paidAmount)
+      : (payStatus === 'PAID' ? totalAmt : 0);
+    const dueAmt = Math.max(0, totalAmt - paidAmt);
+    const hasTax = Number(item.gstPercentage || 0) > 0 || (Number(item.cgstAmount || 0) + Number(item.sgstAmount || 0) + Number(item.igstAmount || 0)) > 0;
+    const supplyType = !hasTax ? 'Nil / Exempt' : (item.isInterState ? 'Interstate (IGST)' : 'Intrastate (CGST+SGST)');
     const row = [
       `"${item.expenseNumber || ''}"`,
       `"${new Date(item.date).toISOString().split('T')[0]}"`,
       `"${(item.title || '').replace(/"/g, '""')}"`,
-      `"${item.category || ''}"`,
+      `"${(item.category || '').replace(/"/g, '""')}"`,
+      `"${item.expenseCategory?.code || ''}"`,
+      `"${item.hsnSacCode || ''}"`,
       `"${(item.supplierName || '').replace(/"/g, '""')}"`,
       `"${item.supplierGstin || ''}"`,
       `"${item.invoiceNo || ''}"`,
+      `"${item.invoiceDate ? new Date(item.invoiceDate).toISOString().split('T')[0] : ''}"`,
       `"${getPaymentModeShortLabel(item.paymentMode || 'CASH')}"`,
-      `"${item.paymentStatus || 'PAID'}"`,
-      Number(item.paidAmount || 0).toFixed(2),
+      `"${payStatus}"`,
+      paidAmt.toFixed(2),
+      dueAmt.toFixed(2),
       `"${(item.paymentRef || '').replace(/"/g, '""')}"`,
       Number(item.taxableAmount || item.amount || 0).toFixed(2),
       Number(item.discountAmount || 0).toFixed(2),
@@ -1344,11 +1363,13 @@ function downloadExpensesCSV(expensesList, filenamePrefix = 'expenses') {
       Number(item.packingAmount || 0).toFixed(2),
       Number(item.loadingAmount || 0).toFixed(2),
       Number(item.otherCharges || 0).toFixed(2),
+      `"${supplyType}"`,
       Number(item.gstPercentage || 0).toFixed(0),
       Number(item.cgstAmount || 0).toFixed(2),
       Number(item.sgstAmount || 0).toFixed(2),
       Number(item.igstAmount || 0).toFixed(2),
-      Number(item.totalAmount || item.amount || 0).toFixed(2),
+      Number(item.roundOff || 0).toFixed(2),
+      totalAmt.toFixed(2),
       `"${(item.user?.name || item.user?.email || 'N/A').replace(/"/g, '""')}"`,
       attCount,
       `"${(item.notes || '').replace(/"/g, '""')}"`
@@ -1388,6 +1409,19 @@ export default function ExpensesPage() {
   const [datePreset, setDatePreset] = useState('ALL');
   const [customStartDate, setCustomStartDate] = useState('');
   const [customEndDate, setCustomEndDate] = useState('');
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState('ALL');
+  const [expenseTypeFilter, setExpenseTypeFilter] = useState('ALL');
+  const [paymentModeFilter, setPaymentModeFilter] = useState('ALL');
+  const [gstTypeFilter, setGstTypeFilter] = useState('ALL');
+  const [supplierFilter, setSupplierFilter] = useState('ALL');
+  const [minAmount, setMinAmount] = useState('');
+  const [maxAmount, setMaxAmount] = useState('');
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+
+  // Analytics View State
+  const [showAnalytics, setShowAnalytics] = useState(true);
+  const [analyticsChartMode, setAnalyticsChartMode] = useState('donut');
+  const [analyticsBreakdownTab, setAnalyticsBreakdownTab] = useState('category');
 
   // Sorting State
   const [sortBy, setSortBy] = useState('date');
@@ -1395,7 +1429,7 @@ export default function ExpensesPage() {
 
   // Pagination State
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage] = useState(10);
+  const [itemsPerPage, setItemsPerPage] = useState(10);
 
   // Multi-Selection State
   const [selectedExpenseIds, setSelectedExpenseIds] = useState([]);
@@ -1625,7 +1659,8 @@ export default function ExpensesPage() {
     } else if (datePreset === 'THIS_WEEK') {
       const day = now.getDay();
       const diff = now.getDate() - day + (day === 0 ? -6 : 1);
-      const monday = new Date(now.setDate(diff));
+      const monday = new Date(now);
+      monday.setDate(diff);
       start = monday.toISOString().split('T')[0];
       end = new Date().toISOString().split('T')[0];
     } else if (datePreset === 'THIS_MONTH') {
@@ -2251,7 +2286,103 @@ export default function ExpensesPage() {
     });
   };
 
-  // Toggle selection
+  // Dynamic Supplier options present in loaded expenses
+  const supplierFilterOptions = useMemo(() => {
+    const names = new Set();
+    expenses.forEach(exp => {
+      if (exp.supplierName) names.add(exp.supplierName);
+    });
+    return Array.from(names).sort((a, b) => a.localeCompare(b));
+  }, [expenses]);
+
+  // Dynamic Payment Modes present or configured
+  const paymentModeFilterOptions = useMemo(() => {
+    const ids = new Set(PAYMENT_MODES.map(m => m.id));
+    expenses.forEach(exp => {
+      if (exp.paymentMode) ids.add(exp.paymentMode);
+    });
+    return Array.from(ids);
+  }, [expenses]);
+
+  // Apply Client-Side Table Filters on top of API-filtered expenses
+  const filteredExpenses = useMemo(() => {
+    const minVal = minAmount !== '' ? parseFloat(minAmount) : null;
+    const maxVal = maxAmount !== '' ? parseFloat(maxAmount) : null;
+
+    return expenses.filter(exp => {
+      const status = exp.paymentStatus || 'PAID';
+      if (paymentStatusFilter !== 'ALL' && status !== paymentStatusFilter) return false;
+
+      const isSupp = Boolean(exp.isSupplierExpense || exp.supplierId || exp.supplierName);
+      if (expenseTypeFilter === 'SUPPLIER' && !isSupp) return false;
+      if (expenseTypeFilter === 'INTERNAL' && isSupp) return false;
+
+      const mode = exp.paymentMode || 'CASH';
+      if (paymentModeFilter !== 'ALL' && mode !== paymentModeFilter) return false;
+
+      if (supplierFilter !== 'ALL' && (exp.supplierName || '') !== supplierFilter) return false;
+
+      const gstPct = Number(exp.gstPercentage || 0);
+      const totalGst = Number(exp.cgstAmount || 0) + Number(exp.sgstAmount || 0) + Number(exp.igstAmount || 0);
+      const hasGst = gstPct > 0 || totalGst > 0;
+      if (gstTypeFilter === 'WITH_GST' && !hasGst) return false;
+      if (gstTypeFilter === 'ZERO_GST' && hasGst) return false;
+      if (gstTypeFilter === 'INTRASTATE' && (!hasGst || exp.isInterState)) return false;
+      if (gstTypeFilter === 'INTERSTATE' && (!hasGst || !exp.isInterState)) return false;
+
+      const totalAmt = Number(exp.totalAmount || exp.amount || 0);
+      if (minVal !== null && !Number.isNaN(minVal) && totalAmt < minVal) return false;
+      if (maxVal !== null && !Number.isNaN(maxVal) && totalAmt > maxVal) return false;
+
+      return true;
+    });
+  }, [
+    expenses,
+    paymentStatusFilter,
+    expenseTypeFilter,
+    paymentModeFilter,
+    gstTypeFilter,
+    supplierFilter,
+    minAmount,
+    maxAmount
+  ]);
+
+  const advancedFilterCount = useMemo(() => {
+    let count = 0;
+    if (paymentStatusFilter !== 'ALL') count++;
+    if (expenseTypeFilter !== 'ALL') count++;
+    if (paymentModeFilter !== 'ALL') count++;
+    if (gstTypeFilter !== 'ALL') count++;
+    if (supplierFilter !== 'ALL') count++;
+    if (minAmount !== '') count++;
+    if (maxAmount !== '') count++;
+    return count;
+  }, [paymentStatusFilter, expenseTypeFilter, paymentModeFilter, gstTypeFilter, supplierFilter, minAmount, maxAmount]);
+
+  const hasActiveFilters = Boolean(
+    searchTerm.trim() ||
+    selectedCategories.length > 0 ||
+    datePreset !== 'ALL' ||
+    advancedFilterCount > 0
+  );
+
+  const resetAllFilters = () => {
+    setSearchTerm('');
+    setSelectedCategories([]);
+    setDatePreset('ALL');
+    setCustomStartDate('');
+    setCustomEndDate('');
+    setPaymentStatusFilter('ALL');
+    setExpenseTypeFilter('ALL');
+    setPaymentModeFilter('ALL');
+    setGstTypeFilter('ALL');
+    setSupplierFilter('ALL');
+    setMinAmount('');
+    setMaxAmount('');
+    setCurrentPage(1);
+  };
+
+  // Toggle selection scoped to visible filtered expenses
   const handleToggleSelectRow = (id) => {
     setSelectedExpenseIds(prev =>
       prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]
@@ -2259,29 +2390,97 @@ export default function ExpensesPage() {
   };
 
   const handleToggleSelectAll = () => {
-    if (selectedExpenseIds.length === expenses.length && expenses.length > 0) {
-      setSelectedExpenseIds([]);
+    const visibleIds = filteredExpenses.map(exp => exp.id);
+    const allSelected = visibleIds.length > 0 && visibleIds.every(id => selectedExpenseIds.includes(id));
+    if (allSelected) {
+      setSelectedExpenseIds(prev => prev.filter(id => !visibleIds.includes(id)));
     } else {
-      setSelectedExpenseIds(expenses.map(exp => exp.id));
+      setSelectedExpenseIds(visibleIds);
     }
   };
 
-  // Sorting
-  const sortedExpenses = useMemo(() => {
-    const list = [...expenses];
-    list.sort((a, b) => {
-      let valA = a[sortBy];
-      let valB = b[sortBy];
+  const handleQuickCategoryToggle = (rawCategory) => {
+    if (!rawCategory) return;
+    setSelectedCategories(prev =>
+      prev.includes(rawCategory) ? prev.filter(c => c !== rawCategory) : [...prev, rawCategory]
+    );
+    setCurrentPage(1);
+  };
 
-      if (sortBy === 'date') {
-        valA = new Date(valA).getTime();
-        valB = new Date(valB).getTime();
-      } else if (sortBy === 'amount') {
-        valA = parseFloat(valA) || 0;
-        valB = parseFloat(valB) || 0;
-      } else if (typeof valA === 'string') {
-        valA = valA.toLowerCase();
-        valB = (valB || '').toLowerCase();
+  // Comprehensive Multi-Column Sorting
+  const sortedExpenses = useMemo(() => {
+    const list = [...filteredExpenses];
+    const getGstTotal = (e) => Number(e.cgstAmount || 0) + Number(e.sgstAmount || 0) + Number(e.igstAmount || 0);
+    const getPaidVal = (e) => {
+      const totalExp = Number(e.totalAmount || e.amount || 0);
+      const status = e.paymentStatus || 'PAID';
+      return e.paidAmount != null ? Number(e.paidAmount) : (status === 'PAID' ? totalExp : 0);
+    };
+    const getChargesTotal = (e) => (
+      Number(e.shippingAmount || 0) +
+      Number(e.packingAmount || 0) +
+      Number(e.loadingAmount || 0) +
+      Number(e.otherCharges || 0) -
+      Number(e.discountAmount || 0)
+    );
+
+    list.sort((a, b) => {
+      let valA;
+      let valB;
+
+      switch (sortBy) {
+        case 'date':
+          valA = new Date(a.date).getTime() || 0;
+          valB = new Date(b.date).getTime() || 0;
+          break;
+        case 'expenseNumber':
+          valA = (a.expenseNumber || '').toLowerCase();
+          valB = (b.expenseNumber || '').toLowerCase();
+          break;
+        case 'category':
+          valA = (a.category || '').toLowerCase();
+          valB = (b.category || '').toLowerCase();
+          break;
+        case 'title':
+          valA = (a.title || '').toLowerCase();
+          valB = (b.title || '').toLowerCase();
+          break;
+        case 'supplierName':
+          valA = (a.supplierName || (a.isSupplierExpense ? '' : 'internal')).toLowerCase();
+          valB = (b.supplierName || (b.isSupplierExpense ? '' : 'internal')).toLowerCase();
+          break;
+        case 'taxableAmount':
+          valA = Number(a.taxableAmount || a.amount || 0);
+          valB = Number(b.taxableAmount || b.amount || 0);
+          break;
+        case 'gstTax':
+          valA = getGstTotal(a);
+          valB = getGstTotal(b);
+          break;
+        case 'charges':
+          valA = getChargesTotal(a);
+          valB = getChargesTotal(b);
+          break;
+        case 'amount':
+          valA = Number(a.totalAmount || a.amount || 0);
+          valB = Number(b.totalAmount || b.amount || 0);
+          break;
+        case 'paidAmount':
+          valA = getPaidVal(a);
+          valB = getPaidVal(b);
+          break;
+        case 'paymentStatus':
+          valA = (a.paymentStatus || 'PAID').toLowerCase();
+          valB = (b.paymentStatus || 'PAID').toLowerCase();
+          break;
+        case 'attachments':
+          valA = Array.isArray(a.attachments) ? a.attachments.length : 0;
+          valB = Array.isArray(b.attachments) ? b.attachments.length : 0;
+          break;
+        default:
+          valA = (a[sortBy] || '').toString().toLowerCase();
+          valB = (b[sortBy] || '').toString().toLowerCase();
+          break;
       }
 
       if (valA < valB) return sortOrder === 'asc' ? -1 : 1;
@@ -2289,58 +2488,296 @@ export default function ExpensesPage() {
       return 0;
     });
     return list;
-  }, [expenses, sortBy, sortOrder]);
+  }, [filteredExpenses, sortBy, sortOrder]);
 
   const handleSortToggle = (field) => {
+    setCurrentPage(1);
     if (sortBy === field) {
-      setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
+      setSortOrder(prev => (prev === 'asc' ? 'desc' : 'asc'));
     } else {
       setSortBy(field);
-      setSortOrder('desc');
+      setSortOrder(field === 'title' || field === 'category' || field === 'supplierName' ? 'asc' : 'desc');
     }
   };
 
-  // Pagination Slice
-  const totalPages = Math.ceil(sortedExpenses.length / itemsPerPage) || 1;
-  const paginatedExpenses = useMemo(() => {
-    const start = (currentPage - 1) * itemsPerPage;
-    return sortedExpenses.slice(start, start + itemsPerPage);
-  }, [sortedExpenses, currentPage, itemsPerPage]);
-
-  // Chart Data
-  const chartData = useMemo(() => {
-    if (!summary?.categoryBreakdown || !Array.isArray(summary.categoryBreakdown) || summary.categoryBreakdown.length === 0) {
-      return [];
+  const renderSortIcon = (field) => {
+    if (sortBy !== field) {
+      return <ArrowUpDown className="w-3 h-3 text-slate-400/80 shrink-0" />;
     }
-    return summary.categoryBreakdown.map((item) => {
-      const meta = getCategoryMeta(item.category);
-      return {
-        name: meta.label,
-        value: item.amount,
-        color: meta.color
-      };
+    return sortOrder === 'asc'
+      ? <ArrowUp className="w-3 h-3 text-indigo-600 dark:text-indigo-400 shrink-0" />
+      : <ArrowDown className="w-3 h-3 text-indigo-600 dark:text-indigo-400 shrink-0" />;
+  };
+
+  // Keep currentPage valid when filtered rows shrink
+  const totalPages = Math.ceil(sortedExpenses.length / itemsPerPage) || 1;
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const paginatedExpenses = useMemo(() => {
+    const start = (safeCurrentPage - 1) * itemsPerPage;
+    return sortedExpenses.slice(start, start + itemsPerPage);
+  }, [sortedExpenses, safeCurrentPage, itemsPerPage]);
+
+  // Filter-Reactive KPIs & Chart Analytics (updates dynamically with ALL filters!)
+  const filteredAnalytics = useMemo(() => {
+    let totalSpend = 0;
+    let taxableTotal = 0;
+    let gstTotal = 0;
+    let cgstTotal = 0;
+    let sgstTotal = 0;
+    let igstTotal = 0;
+    let totalPaid = 0;
+    let totalDue = 0;
+    let totalDiscount = 0;
+    let totalExtraCharges = 0;
+    let supplierCount = 0;
+    let internalCount = 0;
+
+    const statusCounts = { ALL: filteredExpenses.length, PAID: 0, PARTIALLY_PAID: 0, UNPAID: 0 };
+    const categoryMap = new Map();
+    const modeMap = new Map();
+    const trendMap = new Map();
+
+    filteredExpenses.forEach((exp) => {
+      const totalExp = Number(exp.totalAmount || exp.amount || 0);
+      const taxable = Number(exp.taxableAmount || exp.amount || 0);
+      const cgst = Number(exp.cgstAmount || 0);
+      const sgst = Number(exp.sgstAmount || 0);
+      const igst = Number(exp.igstAmount || 0);
+      const gst = cgst + sgst + igst;
+      const disc = Number(exp.discountAmount || 0);
+      const extra = (
+        Number(exp.shippingAmount || 0) +
+        Number(exp.packingAmount || 0) +
+        Number(exp.loadingAmount || 0) +
+        Number(exp.otherCharges || 0)
+      );
+
+      const status = exp.paymentStatus || 'PAID';
+      if (statusCounts[status] !== undefined) statusCounts[status]++;
+      const paidVal = exp.paidAmount != null
+        ? Number(exp.paidAmount)
+        : (status === 'PAID' ? totalExp : 0);
+      const dueVal = Math.max(0, totalExp - paidVal);
+
+      const isSupp = Boolean(exp.isSupplierExpense || exp.supplierId || exp.supplierName);
+      if (isSupp) supplierCount++;
+      else internalCount++;
+
+      totalSpend += totalExp;
+      taxableTotal += taxable;
+      gstTotal += gst;
+      cgstTotal += cgst;
+      sgstTotal += sgst;
+      igstTotal += igst;
+      totalPaid += paidVal;
+      totalDue += dueVal;
+      totalDiscount += disc;
+      totalExtraCharges += extra;
+
+      // Category aggregation
+      const catKey = exp.category || 'General';
+      const existingCat = categoryMap.get(catKey) || { rawCategory: catKey, amount: 0, count: 0, paid: 0, gst: 0 };
+      existingCat.amount += totalExp;
+      existingCat.count += 1;
+      existingCat.paid += paidVal;
+      existingCat.gst += gst;
+      categoryMap.set(catKey, existingCat);
+
+      // Payment Mode aggregation
+      const modeId = exp.paymentMode || 'CASH';
+      const existingMode = modeMap.get(modeId) || { modeId, amount: 0, count: 0 };
+      existingMode.amount += totalExp;
+      existingMode.count += 1;
+      modeMap.set(modeId, existingMode);
+
+      // Chronological Date Trend aggregation
+      const d = exp.date ? new Date(exp.date) : null;
+      if (d && !Number.isNaN(d.getTime())) {
+        const dateKey = d.toISOString().split('T')[0];
+        const existingDate = trendMap.get(dateKey) || {
+          dateKey,
+          dateLabel: d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
+          amount: 0,
+          taxable: 0,
+          gst: 0,
+          count: 0
+        };
+        existingDate.amount += totalExp;
+        existingDate.taxable += taxable;
+        existingDate.gst += gst;
+        existingDate.count += 1;
+        trendMap.set(dateKey, existingDate);
+      }
     });
-  }, [summary, getCategoryMeta]);
+
+    const categoryBreakdown = Array.from(categoryMap.values())
+      .map((item) => {
+        const meta = getCategoryMeta(item.rawCategory);
+        return {
+          name: meta.label,
+          rawCategory: item.rawCategory,
+          code: meta.code || '',
+          color: meta.color,
+          bg: meta.bg,
+          value: Number(item.amount.toFixed(2)),
+          amount: Number(item.amount.toFixed(2)),
+          count: item.count,
+          gst: Number(item.gst.toFixed(2)),
+          pct: totalSpend > 0 ? Math.round((item.amount / totalSpend) * 1000) / 10 : 0
+        };
+      })
+      .sort((a, b) => b.amount - a.amount);
+
+    const paymentModeBreakdown = Array.from(modeMap.values())
+      .map((item, idx) => ({
+        modeId: item.modeId,
+        name: getPaymentModeShortLabel(item.modeId),
+        value: Number(item.amount.toFixed(2)),
+        amount: Number(item.amount.toFixed(2)),
+        count: item.count,
+        color: PALETTE[idx % PALETTE.length].color,
+        pct: totalSpend > 0 ? Math.round((item.amount / totalSpend) * 1000) / 10 : 0
+      }))
+      .sort((a, b) => b.amount - a.amount);
+
+    const spendTrend = Array.from(trendMap.values())
+      .sort((a, b) => a.dateKey.localeCompare(b.dateKey))
+      .map(d => ({
+        ...d,
+        amount: Number(d.amount.toFixed(2)),
+        taxable: Number(d.taxable.toFixed(2)),
+        gst: Number(d.gst.toFixed(2))
+      }));
+
+    return {
+      totalSpend,
+      taxableTotal,
+      gstTotal,
+      cgstTotal,
+      sgstTotal,
+      igstTotal,
+      totalPaid,
+      totalDue,
+      totalDiscount,
+      totalExtraCharges,
+      supplierCount,
+      internalCount,
+      avgExpense: filteredExpenses.length > 0 ? totalSpend / filteredExpenses.length : 0,
+      settlementPct: totalSpend > 0 ? Math.min(100, Math.round((totalPaid / totalSpend) * 100)) : 100,
+      statusCounts,
+      categoryBreakdown,
+      paymentModeBreakdown,
+      spendTrend
+    };
+  }, [filteredExpenses, getCategoryMeta]);
+
+  const chartData = filteredAnalytics.categoryBreakdown;
+
+  // Status counts computed prior to paymentStatusFilter so tabs retain accurate counts
+  const quickStatusCounts = useMemo(() => {
+    const minVal = minAmount !== '' ? parseFloat(minAmount) : null;
+    const maxVal = maxAmount !== '' ? parseFloat(maxAmount) : null;
+    const counts = { ALL: 0, PAID: 0, PARTIALLY_PAID: 0, UNPAID: 0, SUPPLIER: 0, INTERNAL: 0 };
+
+    expenses.forEach(exp => {
+      const isSupp = Boolean(exp.isSupplierExpense || exp.supplierId || exp.supplierName);
+      if (expenseTypeFilter === 'SUPPLIER' && !isSupp) return;
+      if (expenseTypeFilter === 'INTERNAL' && isSupp) return;
+
+      const mode = exp.paymentMode || 'CASH';
+      if (paymentModeFilter !== 'ALL' && mode !== paymentModeFilter) return;
+      if (supplierFilter !== 'ALL' && (exp.supplierName || '') !== supplierFilter) return;
+
+      const gstPct = Number(exp.gstPercentage || 0);
+      const totalGst = Number(exp.cgstAmount || 0) + Number(exp.sgstAmount || 0) + Number(exp.igstAmount || 0);
+      const hasGst = gstPct > 0 || totalGst > 0;
+      if (gstTypeFilter === 'WITH_GST' && !hasGst) return;
+      if (gstTypeFilter === 'ZERO_GST' && hasGst) return;
+      if (gstTypeFilter === 'INTRASTATE' && (!hasGst || exp.isInterState)) return;
+      if (gstTypeFilter === 'INTERSTATE' && (!hasGst || !exp.isInterState)) return;
+
+      const totalAmt = Number(exp.totalAmount || exp.amount || 0);
+      if (minVal !== null && !Number.isNaN(minVal) && totalAmt < minVal) return;
+      if (maxVal !== null && !Number.isNaN(maxVal) && totalAmt > maxVal) return;
+
+      counts.ALL += 1;
+      const st = exp.paymentStatus || 'PAID';
+      if (counts[st] !== undefined) counts[st] += 1;
+      if (isSupp) counts.SUPPLIER += 1;
+      else counts.INTERNAL += 1;
+    });
+
+    return counts;
+  }, [expenses, expenseTypeFilter, paymentModeFilter, supplierFilter, gstTypeFilter, minAmount, maxAmount]);
+
+  const pageTotals = useMemo(() => {
+    return paginatedExpenses.reduce(
+      (acc, exp) => {
+        const totalExp = Number(exp.totalAmount || exp.amount || 0);
+        const taxable = Number(exp.taxableAmount || exp.amount || 0);
+        const gst = Number(exp.cgstAmount || 0) + Number(exp.sgstAmount || 0) + Number(exp.igstAmount || 0);
+        const status = exp.paymentStatus || 'PAID';
+        const paidVal = exp.paidAmount != null ? Number(exp.paidAmount) : (status === 'PAID' ? totalExp : 0);
+        acc.taxable += taxable;
+        acc.gst += gst;
+        acc.total += totalExp;
+        acc.paid += paidVal;
+        acc.due += Math.max(0, totalExp - paidVal);
+        return acc;
+      },
+      { taxable: 0, gst: 0, total: 0, paid: 0, due: 0 }
+    );
+  }, [paginatedExpenses]);
+
+  const activeFilterSummaryLabel = useMemo(() => {
+    if (!hasActiveFilters) return `All ${filteredExpenses.length} expenses`;
+    return `${filteredExpenses.length} of ${expenses.length} loaded`;
+  }, [hasActiveFilters, filteredExpenses.length, expenses.length]);
 
   return (
-    <div className="w-full overflow-x-hidden px-2 sm:px-3 py-2 space-y-2">
-      {/* Top Header - Ultra-Compact Single Row */}
-      <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/80 dark:border-slate-800">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="p-1 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-900 shrink-0">
-            <DollarSign className="w-3.5 h-3.5 stroke-[2.5]" />
+    <div className="w-full overflow-x-hidden px-2.5 sm:px-4 py-3 space-y-3">
+      {/* Top Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-2.5 border-b border-slate-200/80 dark:border-slate-800">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-sm shadow-indigo-500/20 flex items-center justify-center shrink-0">
+            <DollarSign className="w-4 h-4 stroke-[2.5]" />
           </div>
-          <div className="flex items-baseline gap-1.5 truncate">
-            <h1 className="text-sm sm:text-base font-black text-slate-900 dark:text-white tracking-tight truncate">
-              Expenses
-            </h1>
-            <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 hidden sm:inline">
-              Finance / Expenses Management
-            </span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight truncate">
+                Expenses
+              </h1>
+              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                hasActiveFilters
+                  ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+              }`}>
+                <Sparkles className="w-2.5 h-2.5" />
+                {activeFilterSummaryLabel}
+              </span>
+            </div>
+            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+              Finance / Expense Ledger, GST Input Credit &amp; Cost Center Analytics
+            </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center flex-wrap gap-1.5 sm:gap-2 shrink-0">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setShowAnalytics(prev => !prev)}
+            className={`h-8 px-2.5 rounded-xl border text-xs font-semibold transition-all ${
+              showAnalytics
+                ? 'border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300'
+                : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+            }`}
+            title={showAnalytics ? 'Hide Charts' : 'Show Charts'}
+          >
+            <PieChartIcon className="w-3.5 h-3.5 sm:mr-1.5" />
+            <span className="hidden sm:inline">{showAnalytics ? 'Charts On' : 'Charts Off'}</span>
+          </Button>
+
           <Button
             size="sm"
             variant="outline"
@@ -2349,214 +2786,930 @@ export default function ExpensesPage() {
               refetchSummary();
             }}
             disabled={isFetching}
-            className="h-7 px-2 rounded-lg border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="h-8 px-2.5 rounded-xl border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
             title="Refresh expenses"
           >
-            <RotateCcw className={`w-3 h-3 sm:mr-1 ${isFetching ? 'animate-spin' : ''}`} />
+            <RotateCcw className={`w-3.5 h-3.5 sm:mr-1.5 ${isFetching ? 'animate-spin' : ''}`} />
             <span className="hidden sm:inline">Refresh</span>
           </Button>
 
           <Button
             size="sm"
             variant="outline"
-            onClick={() => downloadExpensesCSV(expenses, 'manufacturing_expenses')}
-            className="h-7 px-2 rounded-lg border-emerald-200 dark:border-emerald-800/60 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50/50 dark:bg-emerald-950/30 hover:bg-emerald-100 dark:hover:bg-emerald-900/40"
-            title="Export CSV"
+            onClick={() => downloadExpensesCSV(sortedExpenses, 'manufacturing_expenses')}
+            className="h-8 px-2.5 rounded-xl border-emerald-200 dark:border-emerald-800/60 text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50/60 dark:bg-emerald-950/30 hover:bg-emerald-100 dark:hover:bg-emerald-900/40"
+            title="Export Filtered CSV"
           >
-            <Download className="w-3 h-3 sm:mr-1" />
-            <span className="hidden sm:inline">Export</span>
+            <Download className="w-3.5 h-3.5 sm:mr-1.5" />
+            <span className="hidden sm:inline">Export ({sortedExpenses.length})</span>
           </Button>
 
           <Button
             size="sm"
             onClick={handleOpenMultiModal}
-            className="h-7 px-2 sm:px-2.5 rounded-lg bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-bold text-[11px] shadow-xs"
+            className="h-8 px-3 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-bold text-xs shadow-sm shadow-indigo-500/20 flex-1 sm:flex-none justify-center"
           >
-            <Plus className="w-3 h-3 mr-1" />
+            <Plus className="w-3.5 h-3.5 mr-1" />
             <span>Add Expenses</span>
           </Button>
         </div>
       </div>
 
-      {/* KPI Cards - Ultra-Compact Reduced Height Row */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5">
-        <div className="min-w-0 rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 px-2 sm:px-2.5 py-1 flex items-center justify-between shadow-2xs">
-          <div className="min-w-0 pr-1 flex-1">
-            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block leading-tight truncate">Total Expenses</span>
-            <div className="flex flex-wrap items-baseline gap-x-1.5 min-w-0">
-              <span className="text-xs sm:text-sm font-black font-mono text-slate-900 dark:text-white leading-tight truncate">
-                ₹{summary?.total ? summary.total.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00'}
+      {/* KPI Cards - Filter-Synced & Responsive */}
+      <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5">
+        {/* Card 1: Total Spend (Filtered) */}
+        <div className="relative overflow-hidden min-w-0 rounded-2xl border border-indigo-200/70 dark:border-indigo-900/60 bg-gradient-to-br from-white via-white to-indigo-50/50 dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/30 p-3 shadow-xs hover:shadow-md transition-all">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <span className="text-[10px] font-extrabold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider block truncate">
+                {hasActiveFilters ? 'Filtered Spend' : 'Total Expenses'}
               </span>
-              <span className="text-[9px] text-slate-400 leading-tight shrink-0">({expenses.length} entries)</span>
+              <div className="text-base sm:text-lg font-black font-mono text-slate-900 dark:text-white leading-tight mt-0.5 truncate">
+                ₹{filteredAnalytics.totalSpend.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </div>
+              <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 mt-1 text-[10px] text-slate-500 dark:text-slate-400">
+                <span className="font-semibold text-slate-700 dark:text-slate-300">{filteredExpenses.length} entries</span>
+                <span>•</span>
+                <span className="font-mono">Avg ₹{filteredAnalytics.avgExpense.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>
+                {hasActiveFilters && summary?.monthly != null && (
+                  <span className="text-slate-400 hidden sm:inline">• Month ₹{Number(summary.monthly).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>
+                )}
+              </div>
             </div>
-          </div>
-          <div className="w-5 h-5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-            <Layers className="w-3 h-3" />
+            <div className="w-8 h-8 rounded-xl bg-indigo-100/80 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+              <Layers className="w-4 h-4" />
+            </div>
           </div>
         </div>
 
-        <div className="min-w-0 rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 px-2 sm:px-2.5 py-1 flex items-center justify-between shadow-2xs">
-          <div className="min-w-0 pr-1 flex-1">
-            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block leading-tight truncate">This Month's Spend</span>
-            <div className="flex flex-wrap items-baseline gap-x-1.5 min-w-0">
-              <span className="text-xs sm:text-sm font-black font-mono text-emerald-600 dark:text-emerald-400 leading-tight truncate">
-                ₹{summary?.monthly ? summary.monthly.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00'}
+        {/* Card 2: Taxable & GST ITC */}
+        <div className="relative overflow-hidden min-w-0 rounded-2xl border border-emerald-200/70 dark:border-emerald-900/60 bg-gradient-to-br from-white via-white to-emerald-50/50 dark:from-slate-900 dark:via-slate-900 dark:to-emerald-950/30 p-3 shadow-xs hover:shadow-md transition-all">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <span className="text-[10px] font-extrabold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider block truncate">
+                Taxable &amp; GST Input
               </span>
-              <span className="text-[9px] text-emerald-600/80 dark:text-emerald-400/80 leading-tight shrink-0">(Current cycle)</span>
+              <div className="text-base sm:text-lg font-black font-mono text-emerald-700 dark:text-emerald-400 leading-tight mt-0.5 truncate">
+                ₹{filteredAnalytics.gstTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </div>
+              <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 mt-1 text-[10px] text-slate-500 dark:text-slate-400">
+                <span className="font-mono">Base: ₹{filteredAnalytics.taxableTotal.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>
+                <span>•</span>
+                <span className="font-mono text-emerald-600 dark:text-emerald-400">
+                  {filteredAnalytics.igstTotal > 0 ? `IGST ₹${filteredAnalytics.igstTotal.toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : 'CGST+SGST'}
+                </span>
+              </div>
             </div>
-          </div>
-          <div className="w-5 h-5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-            <TrendingUp className="w-3 h-3" />
+            <div className="w-8 h-8 rounded-xl bg-emerald-100/80 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <Percent className="w-4 h-4" />
+            </div>
           </div>
         </div>
 
-        <div className="min-w-0 rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 px-2 sm:px-2.5 py-1 flex items-center justify-between shadow-2xs">
-          <div className="min-w-0 pr-1 flex-1">
-            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block leading-tight truncate">Supplier Tagged</span>
-            <div className="flex flex-wrap items-baseline gap-x-1.5 min-w-0">
-              <span className="text-xs sm:text-sm font-black font-mono text-purple-600 dark:text-purple-400 leading-tight">
-                {expenses.filter(e => e.isSupplierExpense || e.supplierId || e.supplierName).length}
+        {/* Card 3: Settled vs Balance Due */}
+        <div className="relative overflow-hidden min-w-0 rounded-2xl border border-cyan-200/70 dark:border-cyan-900/60 bg-gradient-to-br from-white via-white to-cyan-50/50 dark:from-slate-900 dark:via-slate-900 dark:to-cyan-950/30 p-3 shadow-xs hover:shadow-md transition-all">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <span className="text-[10px] font-extrabold text-cyan-700 dark:text-cyan-400 uppercase tracking-wider block truncate">
+                Settled vs Balance Due
               </span>
-              <span className="text-[9px] text-purple-500/80 dark:text-purple-400/80 leading-tight shrink-0">(With vendor inv)</span>
+              <div className="flex items-baseline gap-2 mt-0.5 flex-wrap">
+                <span className="text-base sm:text-lg font-black font-mono text-slate-900 dark:text-white leading-tight truncate">
+                  ₹{filteredAnalytics.totalPaid.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                </span>
+                {filteredAnalytics.totalDue > 0 ? (
+                  <span className="text-[11px] font-mono font-bold text-amber-600 dark:text-amber-400">
+                    Due ₹{filteredAnalytics.totalDue.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                  </span>
+                ) : (
+                  <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">100% Settled</span>
+                )}
+              </div>
+              <div className="mt-1.5 flex items-center gap-2">
+                <div className="flex-1 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-cyan-500 to-emerald-500 transition-all duration-500"
+                    style={{ width: `${filteredAnalytics.settlementPct}%` }}
+                  />
+                </div>
+                <span className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400 shrink-0">
+                  {filteredAnalytics.settlementPct}%
+                </span>
+              </div>
             </div>
-          </div>
-          <div className="w-5 h-5 rounded bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
-            <Building2 className="w-3 h-3" />
+            <div className="w-8 h-8 rounded-xl bg-cyan-100/80 dark:bg-cyan-950 text-cyan-600 dark:text-cyan-400 flex items-center justify-center shrink-0">
+              <Wallet className="w-4 h-4" />
+            </div>
           </div>
         </div>
 
-        <div className="min-w-0 rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 px-2 sm:px-2.5 py-1 flex items-center justify-between shadow-2xs">
-          <div className="min-w-0 pr-1 flex-1">
-            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block leading-tight truncate">Top Cost Center</span>
-            <div className="flex flex-wrap items-baseline gap-x-1.5 min-w-0">
-              <span className="text-xs font-black text-amber-600 dark:text-amber-400 leading-tight truncate max-w-full">
-                {summary?.categoryBreakdown && summary.categoryBreakdown.length > 0
-                  ? [...summary.categoryBreakdown].sort((a, b) => b.amount - a.amount)[0]?.category
-                  : 'None'}
+        {/* Card 4: Top Cost Center & Vendor Mix */}
+        <div className="relative overflow-hidden min-w-0 rounded-2xl border border-amber-200/70 dark:border-amber-900/60 bg-gradient-to-br from-white via-white to-amber-50/50 dark:from-slate-900 dark:via-slate-900 dark:to-amber-950/30 p-3 shadow-xs hover:shadow-md transition-all">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <span className="text-[10px] font-extrabold text-amber-600 dark:text-amber-400 uppercase tracking-wider block truncate">
+                Top Cost Center
               </span>
-              <span className="text-[9px] text-amber-500/80 dark:text-amber-400/80 leading-tight shrink-0">(Highest vol)</span>
+              <div className="text-sm sm:text-base font-black text-slate-900 dark:text-white leading-tight mt-0.5 truncate" title={filteredAnalytics.categoryBreakdown[0]?.name || 'None'}>
+                {filteredAnalytics.categoryBreakdown[0]?.name || 'None'}
+              </div>
+              <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 mt-1 text-[10px] text-slate-500 dark:text-slate-400">
+                <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
+                  {filteredAnalytics.categoryBreakdown[0] ? `${filteredAnalytics.categoryBreakdown[0].pct}% share` : '0% share'}
+                </span>
+                <span>•</span>
+                <span>Vendor {filteredAnalytics.supplierCount} / Int {filteredAnalytics.internalCount}</span>
+              </div>
             </div>
-          </div>
-          <div className="w-5 h-5 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-            <CreditCard className="w-3 h-3" />
+            <div className="w-8 h-8 rounded-xl bg-amber-100/80 dark:bg-amber-950 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+              <Building2 className="w-4 h-4" />
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Filter and Control Bar */}
-      <div className="p-2 sm:p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2 text-xs">
-        <div className="flex flex-1 flex-col sm:flex-row items-stretch sm:items-center gap-2 min-w-0">
-          <div className="relative flex-1 sm:max-w-sm min-w-0">
-            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-            <Input
-              value={searchTerm}
+      {/* Filter & Control Toolbar */}
+      <div className="p-2.5 sm:p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-2.5 text-xs">
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2">
+          {/* Primary Search & Category Filter */}
+          <div className="flex flex-1 flex-col sm:flex-row items-stretch sm:items-center gap-2 min-w-0">
+            <div className="relative flex-1 lg:max-w-sm min-w-0">
+              <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <Input
+                value={searchTerm}
+                onChange={(e) => {
+                  setSearchTerm(e.target.value);
+                  setCurrentPage(1);
+                }}
+                placeholder="Search #, title, supplier, GSTIN, inv, ref..."
+                className="pl-8 pr-7 h-8.5 text-xs rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950"
+              />
+              {searchTerm && (
+                <button
+                  type="button"
+                  onClick={() => { setSearchTerm(''); setCurrentPage(1); }}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="sm:w-64 min-w-0">
+              <MultiSelectCategoryDropdown
+                categories={activeMasterCategories}
+                selectedValues={selectedCategories}
+                onChange={(newVal) => {
+                  setSelectedCategories(newVal);
+                  setCurrentPage(1);
+                }}
+              />
+            </div>
+          </div>
+
+          {/* Date Preset, Advanced Filter Toggle, Sort & Reset */}
+          <div className="flex items-center flex-wrap gap-2 justify-between sm:justify-start lg:justify-end">
+            <select
+              value={datePreset}
               onChange={(e) => {
-                setSearchTerm(e.target.value);
+                setDatePreset(e.target.value);
                 setCurrentPage(1);
               }}
-              placeholder="Search title, supplier, GSTIN, invoice..."
-              className="pl-8 h-8 text-xs rounded-lg border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-950"
-            />
-            {searchTerm && (
-              <button
-                onClick={() => setSearchTerm('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+              className="flex-1 sm:flex-none h-8.5 px-2.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-semibold text-slate-700 dark:text-slate-200"
+            >
+              {DATE_PRESETS.map(preset => (
+                <option key={preset.id} value={preset.id}>{preset.label}</option>
+              ))}
+            </select>
+
+            {datePreset === 'CUSTOM' && (
+              <div className="flex items-center gap-1 w-full sm:w-auto">
+                <input
+                  type="date"
+                  value={customStartDate}
+                  onChange={(e) => {
+                    setCustomStartDate(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className="flex-1 sm:flex-none min-w-0 h-8.5 px-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
+                />
+                <span className="text-slate-400">-</span>
+                <input
+                  type="date"
+                  value={customEndDate}
+                  onChange={(e) => {
+                    setCustomEndDate(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className="flex-1 sm:flex-none min-w-0 h-8.5 px-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
+                />
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowAdvancedFilters(prev => !prev)}
+              className={`h-8.5 px-2.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                showAdvancedFilters || advancedFilterCount > 0
+                  ? 'border-indigo-300 dark:border-indigo-700 bg-indigo-50/70 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
+                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:border-indigo-300'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>Filters</span>
+              {advancedFilterCount > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-indigo-600 text-white text-[10px] font-bold">
+                  {advancedFilterCount}
+                </span>
+              )}
+            </button>
+
+            {hasActiveFilters && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={resetAllFilters}
+                className="h-8.5 px-2.5 rounded-xl text-xs font-bold text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40"
               >
+                <X className="w-3.5 h-3.5 mr-1" />
+                Reset
+              </Button>
+            )}
+
+            {selectedExpenseIds.length > 0 && (
+              <Button
+                size="sm"
+                variant="destructive"
+                onClick={handleBulkDelete}
+                className="h-8.5 px-2.5 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700"
+              >
+                <Trash2 className="w-3.5 h-3.5 mr-1" />
+                Delete ({selectedExpenseIds.length})
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {/* Expandable Advanced Table Filter Drawer */}
+        {showAdvancedFilters && (
+          <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 animate-in fade-in slide-in-from-top-1 duration-150">
+            <div>
+              <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Expense Type</label>
+              <select
+                value={expenseTypeFilter}
+                onChange={(e) => { setExpenseTypeFilter(e.target.value); setCurrentPage(1); }}
+                className="w-full h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950 font-medium"
+              >
+                <option value="ALL">All Types</option>
+                <option value="SUPPLIER">Vendor Linked Only</option>
+                <option value="INTERNAL">Internal Operational</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Payment Status</label>
+              <select
+                value={paymentStatusFilter}
+                onChange={(e) => { setPaymentStatusFilter(e.target.value); setCurrentPage(1); }}
+                className="w-full h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950 font-medium"
+              >
+                <option value="ALL">All Statuses</option>
+                <option value="PAID">Paid</option>
+                <option value="PARTIALLY_PAID">Partially Paid</option>
+                <option value="UNPAID">Unpaid / Due</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Payment Mode</label>
+              <select
+                value={paymentModeFilter}
+                onChange={(e) => { setPaymentModeFilter(e.target.value); setCurrentPage(1); }}
+                className="w-full h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950 font-medium"
+              >
+                <option value="ALL">All Modes</option>
+                {paymentModeFilterOptions.map(modeId => (
+                  <option key={modeId} value={modeId}>{getPaymentModeShortLabel(modeId)}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">GST Classification</label>
+              <select
+                value={gstTypeFilter}
+                onChange={(e) => { setGstTypeFilter(e.target.value); setCurrentPage(1); }}
+                className="w-full h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950 font-medium"
+              >
+                <option value="ALL">All GST Types</option>
+                <option value="WITH_GST">Taxable (Has GST)</option>
+                <option value="INTRASTATE">Intrastate (CGST + SGST)</option>
+                <option value="INTERSTATE">Interstate (IGST)</option>
+                <option value="ZERO_GST">0% / Non-GST</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Supplier</label>
+              <select
+                value={supplierFilter}
+                onChange={(e) => { setSupplierFilter(e.target.value); setCurrentPage(1); }}
+                className="w-full h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950 font-medium"
+              >
+                <option value="ALL">All Suppliers ({supplierFilterOptions.length})</option>
+                {supplierFilterOptions.map(name => (
+                  <option key={name} value={name}>{name}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Amount Range (₹)</label>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min="0"
+                  placeholder="Min"
+                  value={minAmount}
+                  onChange={(e) => { setMinAmount(e.target.value); setCurrentPage(1); }}
+                  className="w-1/2 h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950 font-mono"
+                />
+                <input
+                  type="number"
+                  min="0"
+                  placeholder="Max"
+                  value={maxAmount}
+                  onChange={(e) => { setMaxAmount(e.target.value); setCurrentPage(1); }}
+                  className="w-1/2 h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950 font-mono"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Active Filter Chips */}
+        {hasActiveFilters && (
+          <div className="flex items-center flex-wrap gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800/80 text-[10.5px]">
+            <span className="font-bold text-slate-400 uppercase tracking-wider mr-1">Active:</span>
+            {searchTerm.trim() && (
+              <button
+                type="button"
+                onClick={() => { setSearchTerm(''); setCurrentPage(1); }}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold hover:bg-slate-200"
+              >
+                <span>Search: &quot;{searchTerm.trim()}&quot;</span>
+                <X className="w-3 h-3" />
+              </button>
+            )}
+            {selectedCategories.map(cat => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => handleQuickCategoryToggle(cat)}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-semibold"
+              >
+                <span>Category: {cat}</span>
+                <X className="w-3 h-3" />
+              </button>
+            ))}
+            {datePreset !== 'ALL' && (
+              <button
+                type="button"
+                onClick={() => { setDatePreset('ALL'); setCustomStartDate(''); setCustomEndDate(''); setCurrentPage(1); }}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 font-semibold"
+              >
+                <span>Date: {DATE_PRESETS.find(d => d.id === datePreset)?.label || datePreset}</span>
+                <X className="w-3 h-3" />
+              </button>
+            )}
+            {paymentStatusFilter !== 'ALL' && (
+              <button
+                type="button"
+                onClick={() => { setPaymentStatusFilter('ALL'); setCurrentPage(1); }}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-semibold"
+              >
+                <span>Status: {paymentStatusFilter}</span>
+                <X className="w-3 h-3" />
+              </button>
+            )}
+            {expenseTypeFilter !== 'ALL' && (
+              <button
+                type="button"
+                onClick={() => { setExpenseTypeFilter('ALL'); setCurrentPage(1); }}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800 font-semibold"
+              >
+                <span>Type: {expenseTypeFilter}</span>
+                <X className="w-3 h-3" />
+              </button>
+            )}
+            {paymentModeFilter !== 'ALL' && (
+              <button
+                type="button"
+                onClick={() => { setPaymentModeFilter('ALL'); setCurrentPage(1); }}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-semibold"
+              >
+                <span>Mode: {getPaymentModeShortLabel(paymentModeFilter)}</span>
+                <X className="w-3 h-3" />
+              </button>
+            )}
+            {gstTypeFilter !== 'ALL' && (
+              <button
+                type="button"
+                onClick={() => { setGstTypeFilter('ALL'); setCurrentPage(1); }}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 font-semibold"
+              >
+                <span>GST: {gstTypeFilter}</span>
+                <X className="w-3 h-3" />
+              </button>
+            )}
+            {supplierFilter !== 'ALL' && (
+              <button
+                type="button"
+                onClick={() => { setSupplierFilter('ALL'); setCurrentPage(1); }}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-semibold"
+              >
+                <span>Vendor: {supplierFilter}</span>
+                <X className="w-3 h-3" />
+              </button>
+            )}
+            {(minAmount !== '' || maxAmount !== '') && (
+              <button
+                type="button"
+                onClick={() => { setMinAmount(''); setMaxAmount(''); setCurrentPage(1); }}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 font-semibold"
+              >
+                <span>Amount: ₹{minAmount || '0'} – ₹{maxAmount || '∞'}</span>
                 <X className="w-3 h-3" />
               </button>
             )}
           </div>
-
-          {/* Dynamic Master Categories Dropdown */}
-          <MultiSelectCategoryDropdown
-            categories={activeMasterCategories}
-            selectedValues={selectedCategories}
-            onChange={(newVal) => {
-              setSelectedCategories(newVal);
-              setCurrentPage(1);
-            }}
-          />
-        </div>
-
-        <div className="flex items-center flex-wrap gap-2 justify-between sm:justify-start md:justify-end">
-          {/* Date Presets */}
-          <select
-            value={datePreset}
-            onChange={(e) => {
-              setDatePreset(e.target.value);
-              setCurrentPage(1);
-            }}
-            className="flex-1 sm:flex-none h-8 px-2.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-medium"
-          >
-            {DATE_PRESETS.map(preset => (
-              <option key={preset.id} value={preset.id}>{preset.label}</option>
-            ))}
-          </select>
-
-          {datePreset === 'CUSTOM' && (
-            <div className="flex items-center gap-1 w-full sm:w-auto">
-              <input
-                type="date"
-                value={customStartDate}
-                onChange={(e) => {
-                  setCustomStartDate(e.target.value);
-                  setCurrentPage(1);
-                }}
-                className="flex-1 sm:flex-none min-w-0 h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
-              />
-              <span className="text-slate-400">-</span>
-              <input
-                type="date"
-                value={customEndDate}
-                onChange={(e) => {
-                  setCustomEndDate(e.target.value);
-                  setCurrentPage(1);
-                }}
-                className="flex-1 sm:flex-none min-w-0 h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
-              />
-            </div>
-          )}
-
-          {/* Sort By Dropdown */}
-          <div className="flex items-center border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden h-8">
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              className="h-full px-2 text-xs bg-white dark:bg-slate-950 font-medium border-0 focus:ring-0"
-            >
-              <option value="date">Date</option>
-              <option value="amount">Amount</option>
-              <option value="title">Title</option>
-              <option value="category">Category</option>
-            </select>
-            <button
-              onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
-              className="px-2 h-full bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border-l border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
-              title={sortOrder === 'asc' ? 'Ascending' : 'Descending'}
-            >
-              {sortOrder === 'asc' ? <ArrowUp className="w-3 h-3" /> : <ArrowDown className="w-3 h-3" />}
-            </button>
-          </div>
-
-          {/* Bulk Delete Button */}
-          {selectedExpenseIds.length > 0 && (
-            <Button
-              size="sm"
-              variant="destructive"
-              onClick={handleBulkDelete}
-              className="h-8 px-2.5 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-700"
-            >
-              <Trash2 className="w-3 h-3 mr-1" />
-              Delete ({selectedExpenseIds.length})
-            </Button>
-          )}
-        </div>
+        )}
       </div>
 
-      {/* Main Content: Full-Width Table + Bottom Analytics */}
+      {/* Filter-Synced Interactive Analytics Section */}
+      {showAnalytics && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+          {/* Left Chart Card: Donut / Bar / Trend Switcher (Synced to Filters) */}
+          <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xs flex flex-col">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                  <PieChartIcon className="w-3.5 h-3.5" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                    {analyticsChartMode === 'trend' ? 'Expense Spend Trend' : 'Expense Category Distribution'}
+                  </h4>
+                  <p className="text-[10px] text-slate-400 truncate">
+                    Live chart updated for {filteredExpenses.length} {hasActiveFilters ? 'filtered' : 'total'} expense{filteredExpenses.length === 1 ? '' : 's'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 text-[10.5px] font-bold">
+                {[
+                  { id: 'donut', label: 'Donut' },
+                  { id: 'bar', label: 'Bar' },
+                  { id: 'trend', label: 'Trend' }
+                ].map(tab => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setAnalyticsChartMode(tab.id)}
+                    className={`px-2.5 py-1 rounded-lg transition-all ${
+                      analyticsChartMode === tab.id
+                        ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                        : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {isListLoading ? (
+              <div className="h-56 sm:h-60 flex items-center justify-center">
+                <Skeleton className="w-36 h-36 rounded-full" />
+              </div>
+            ) : chartData.length === 0 ? (
+              <div className="h-56 sm:h-60 flex flex-col items-center justify-center text-slate-400 text-xs text-center p-4">
+                <PieChartIcon className="w-9 h-9 mb-2 text-slate-300 dark:text-slate-700" />
+                <p className="font-semibold text-slate-600 dark:text-slate-300">No matching expense data to chart</p>
+                <p className="text-[11px] mt-0.5">Try clearing or adjusting your active table filters.</p>
+              </div>
+            ) : analyticsChartMode === 'donut' ? (
+              <div className="pt-2 grid grid-cols-1 sm:grid-cols-12 gap-3 items-center flex-1">
+                <div className="sm:col-span-6 h-52 sm:h-56 relative">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={chartData}
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={52}
+                        outerRadius={80}
+                        paddingAngle={3}
+                        dataKey="value"
+                        onClick={(entry) => handleQuickCategoryToggle(entry?.rawCategory)}
+                        className="cursor-pointer outline-none"
+                      >
+                        {chartData.map((entry, index) => (
+                          <Cell
+                            key={`cell-${index}`}
+                            fill={entry.color}
+                            stroke={selectedCategories.includes(entry.rawCategory) ? '#4f46e5' : 'transparent'}
+                            strokeWidth={selectedCategories.includes(entry.rawCategory) ? 2 : 0}
+                          />
+                        ))}
+                      </Pie>
+                      <Tooltip
+                        formatter={(val, _name, props) => [
+                          `₹${Number(val).toLocaleString('en-IN', { maximumFractionDigits: 2 })} (${props?.payload?.pct || 0}%)`,
+                          `${props?.payload?.name || 'Category'} • ${props?.payload?.count || 0} entries`
+                        ]}
+                        contentStyle={{
+                          borderRadius: '10px',
+                          fontSize: '11px',
+                          background: '#0f172a',
+                          color: '#fff',
+                          border: '1px solid #334155',
+                          boxShadow: '0 10px 25px rgba(0,0,0,0.25)'
+                        }}
+                      />
+                    </PieChart>
+                  </ResponsiveContainer>
+                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-2">
+                    <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                      {hasActiveFilters ? 'Filtered' : 'Total'}
+                    </span>
+                    <span className="text-xs sm:text-sm font-black font-mono text-slate-900 dark:text-white leading-tight">
+                      ₹{filteredAnalytics.totalSpend >= 100000
+                        ? `${(filteredAnalytics.totalSpend / 100000).toFixed(2)}L`
+                        : filteredAnalytics.totalSpend.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                    </span>
+                    <span className="text-[9px] text-slate-400 font-medium">
+                      {chartData.length} categor{chartData.length === 1 ? 'y' : 'ies'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Interactive Category Legend Pills (Click slice or row to filter) */}
+                <div className="sm:col-span-6 space-y-1.5 max-h-52 overflow-y-auto pr-1">
+                  {chartData.map((item) => {
+                    const isCatSelected = selectedCategories.includes(item.rawCategory);
+                    return (
+                      <button
+                        key={item.rawCategory}
+                        type="button"
+                        onClick={() => handleQuickCategoryToggle(item.rawCategory)}
+                        className={`w-full text-left px-2.5 py-1.5 rounded-xl border transition-all flex items-center justify-between gap-2 text-[11px] ${
+                          isCatSelected
+                            ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-300 dark:border-indigo-700'
+                            : 'bg-slate-50/60 dark:bg-slate-800/40 border-slate-100 dark:border-slate-800 hover:border-indigo-200 dark:hover:border-indigo-800'
+                        }`}
+                        title="Click to filter by this category"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                          <span className="font-semibold text-slate-700 dark:text-slate-200 truncate">{item.name}</span>
+                          <span className="text-[9.5px] font-mono text-slate-400 shrink-0">({item.count})</span>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <span className="font-mono font-bold text-slate-900 dark:text-white block leading-tight">
+                            ₹{item.amount.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                          </span>
+                          <span className="text-[9.5px] font-mono text-slate-400">{item.pct}%</span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : analyticsChartMode === 'bar' ? (
+              <div className="pt-3 h-56 sm:h-60 w-full text-xs">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={chartData.slice(0, 8)} margin={{ top: 8, right: 8, left: -12, bottom: 4 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                    <XAxis
+                      dataKey="name"
+                      tick={{ fontSize: 10, fill: '#64748b' }}
+                      tickFormatter={(v) => (v && v.length > 10 ? `${v.slice(0, 10)}…` : v)}
+                      interval={0}
+                    />
+                    <YAxis
+                      tick={{ fontSize: 10, fill: '#64748b' }}
+                      tickFormatter={(v) => (v >= 100000 ? `₹${(v / 100000).toFixed(1)}L` : v >= 1000 ? `₹${(v / 1000).toFixed(0)}k` : `₹${v}`)}
+                    />
+                    <Tooltip
+                      formatter={(val, _n, p) => [
+                        `₹${Number(val).toLocaleString('en-IN', { maximumFractionDigits: 2 })} (${p?.payload?.count || 0} entries)`,
+                        'Spend'
+                      ]}
+                      contentStyle={{
+                        borderRadius: '10px',
+                        fontSize: '11px',
+                        background: '#0f172a',
+                        color: '#fff',
+                        border: 'none'
+                      }}
+                    />
+                    <Bar
+                      dataKey="amount"
+                      radius={[6, 6, 0, 0]}
+                      onClick={(entry) => handleQuickCategoryToggle(entry?.rawCategory)}
+                      className="cursor-pointer"
+                    >
+                      {chartData.slice(0, 8).map((entry, idx) => (
+                        <Cell key={`bar-${idx}`} fill={entry.color} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <div className="pt-3 h-56 sm:h-60 w-full text-xs">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={filteredAnalytics.spendTrend} margin={{ top: 8, right: 8, left: -12, bottom: 4 }}>
+                    <defs>
+                      <linearGradient id="expenseTrendGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#6366f1" stopOpacity={0.35} />
+                        <stop offset="95%" stopColor="#6366f1" stopOpacity={0.02} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                    <XAxis dataKey="dateLabel" tick={{ fontSize: 10, fill: '#64748b' }} />
+                    <YAxis
+                      tick={{ fontSize: 10, fill: '#64748b' }}
+                      tickFormatter={(v) => (v >= 100000 ? `₹${(v / 100000).toFixed(1)}L` : v >= 1000 ? `₹${(v / 1000).toFixed(0)}k` : `₹${v}`)}
+                    />
+                    <Tooltip
+                      formatter={(val, name) => [`₹${Number(val).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`, name === 'amount' ? 'Total Spend' : 'GST Tax']}
+                      contentStyle={{
+                        borderRadius: '10px',
+                        fontSize: '11px',
+                        background: '#0f172a',
+                        color: '#fff',
+                        border: 'none'
+                      }}
+                    />
+                    <Area type="monotone" dataKey="amount" stroke="#6366f1" strokeWidth={2.5} fill="url(#expenseTrendGrad)" />
+                    <Area type="monotone" dataKey="gst" stroke="#10b981" strokeWidth={1.8} fillOpacity={0} />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </div>
+
+          {/* Right Card: Ranked Breakdown (Cost Centers / Payment Modes) Synced to Filters */}
+          <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xs flex flex-col">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <BarChart3 className="w-3.5 h-3.5" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                    {analyticsBreakdownTab === 'category' ? 'Top Cost Centers' : 'By Payment Mode'}
+                  </h4>
+                  <p className="text-[10px] text-slate-400 truncate">Click any item to filter table &amp; chart</p>
+                </div>
+              </div>
+
+              <div className="flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 text-[10.5px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => setAnalyticsBreakdownTab('category')}
+                  className={`px-2.5 py-1 rounded-lg transition-all ${
+                    analyticsBreakdownTab === 'category'
+                      ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-2xs'
+                      : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+                  }`}
+                >
+                  Categories
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAnalyticsBreakdownTab('mode')}
+                  className={`px-2.5 py-1 rounded-lg transition-all ${
+                    analyticsBreakdownTab === 'mode'
+                      ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-2xs'
+                      : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+                  }`}
+                >
+                  Modes
+                </button>
+              </div>
+            </div>
+
+            {analyticsBreakdownTab === 'category' ? (
+              filteredAnalytics.categoryBreakdown.length === 0 ? (
+                <div className="flex-1 flex items-center justify-center py-10 text-xs text-slate-400 italic">
+                  No category records match active filters
+                </div>
+              ) : (
+                <div className="pt-3 space-y-2.5 max-h-56 overflow-y-auto pr-1">
+                  {filteredAnalytics.categoryBreakdown.slice(0, 6).map((item, idx) => {
+                    const maxVal = Math.max(...filteredAnalytics.categoryBreakdown.map(c => c.value), 1);
+                    const pctWidth = Math.round((item.value / maxVal) * 100);
+                    const isCatActive = selectedCategories.includes(item.rawCategory);
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => handleQuickCategoryToggle(item.rawCategory)}
+                        className={`w-full text-left p-2 rounded-xl border transition-all space-y-1.5 text-[11px] ${
+                          isCatActive
+                            ? 'bg-indigo-50/70 dark:bg-indigo-950/40 border-indigo-300 dark:border-indigo-700'
+                            : 'border-transparent hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                        }`}
+                      >
+                        <div className="flex justify-between items-center gap-2">
+                          <span className="font-bold text-slate-800 dark:text-slate-200 truncate flex items-center gap-1.5">
+                            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                            <span className="truncate">{item.name}</span>
+                            <span className="text-[9.5px] font-mono text-slate-400 font-normal">({item.count})</span>
+                          </span>
+                          <span className="font-mono font-bold text-slate-900 dark:text-white shrink-0">
+                            ₹{item.value.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                            <span className="text-[9.5px] text-slate-400 font-normal ml-1">({item.pct}%)</span>
+                          </span>
+                        </div>
+                        <div className="w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-all duration-500"
+                            style={{ width: `${pctWidth}%`, backgroundColor: item.color }}
+                          />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )
+            ) : filteredAnalytics.paymentModeBreakdown.length === 0 ? (
+              <div className="flex-1 flex items-center justify-center py-10 text-xs text-slate-400 italic">
+                No payment mode data matches active filters
+              </div>
+            ) : (
+              <div className="pt-3 space-y-2.5 max-h-56 overflow-y-auto pr-1">
+                {filteredAnalytics.paymentModeBreakdown.map((item) => {
+                  const maxVal = Math.max(...filteredAnalytics.paymentModeBreakdown.map(m => m.value), 1);
+                  const pctWidth = Math.round((item.value / maxVal) * 100);
+                  const isModeActive = paymentModeFilter === item.modeId;
+                  return (
+                    <button
+                      key={item.modeId}
+                      type="button"
+                      onClick={() => {
+                        setPaymentModeFilter(prev => (prev === item.modeId ? 'ALL' : item.modeId));
+                        setCurrentPage(1);
+                      }}
+                      className={`w-full text-left p-2 rounded-xl border transition-all space-y-1.5 text-[11px] ${
+                        isModeActive
+                          ? 'bg-indigo-50/70 dark:bg-indigo-950/40 border-indigo-300 dark:border-indigo-700'
+                          : 'border-transparent hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                      }`}
+                    >
+                      <div className="flex justify-between items-center gap-2">
+                        <span className="font-bold text-slate-800 dark:text-slate-200 truncate flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                          <span className="truncate">{item.name}</span>
+                          <span className="text-[9.5px] font-mono text-slate-400 font-normal">({item.count})</span>
+                        </span>
+                        <span className="font-mono font-bold text-slate-900 dark:text-white shrink-0">
+                          ₹{item.value.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                          <span className="text-[9.5px] text-slate-400 font-normal ml-1">({item.pct}%)</span>
+                        </span>
+                      </div>
+                      <div className="w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{ width: `${pctWidth}%`, backgroundColor: item.color }}
+                        />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Main Content: Table & Mobile Cards */}
       <div className="space-y-3">
-        {/* Expenses Table (Full Width, Zero Horizontal Overflow) */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl shadow-2xs overflow-hidden">
+        {/* Expenses Table Container */}
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-xs overflow-hidden">
+          {/* Quick Table Filters & Sort Toolbar */}
+          <div className="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 flex flex-col md:flex-row md:items-center justify-between gap-2 text-xs">
+            {/* Quick Payment Status & Type Tabs */}
+            <div className="flex items-center flex-wrap gap-1.5">
+              {[
+                { id: 'ALL', label: 'All', count: quickStatusCounts.ALL, tone: 'indigo' },
+                { id: 'PAID', label: 'Paid', count: quickStatusCounts.PAID, tone: 'emerald' },
+                { id: 'PARTIALLY_PAID', label: 'Partial', count: quickStatusCounts.PARTIALLY_PAID, tone: 'blue' },
+                { id: 'UNPAID', label: 'Unpaid', count: quickStatusCounts.UNPAID, tone: 'amber' }
+              ].map(tab => {
+                const active = paymentStatusFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => { setPaymentStatusFilter(tab.id); setCurrentPage(1); }}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all inline-flex items-center gap-1 ${
+                      active
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-300'
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    <span className={`px-1.5 py-0.2 rounded-full text-[9.5px] font-mono ${
+                      active ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                    }`}>
+                      {tab.count}
+                    </span>
+                  </button>
+                );
+              })}
+
+              <div className="h-4 w-px bg-slate-200 dark:bg-slate-700 mx-0.5 hidden sm:block" />
+
+              {[
+                { id: 'SUPPLIER', label: 'Vendor', count: quickStatusCounts.SUPPLIER },
+                { id: 'INTERNAL', label: 'Internal', count: quickStatusCounts.INTERNAL }
+              ].map(typeBtn => {
+                const active = expenseTypeFilter === typeBtn.id;
+                return (
+                  <button
+                    key={typeBtn.id}
+                    type="button"
+                    onClick={() => {
+                      setExpenseTypeFilter(prev => (prev === typeBtn.id ? 'ALL' : typeBtn.id));
+                      setCurrentPage(1);
+                    }}
+                    className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition-all inline-flex items-center gap-1 ${
+                      active
+                        ? 'bg-purple-600 text-white border-purple-600 shadow-2xs'
+                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-purple-300'
+                    }`}
+                  >
+                    <span>{typeBtn.label}</span>
+                    <span className={`text-[9.5px] font-mono ${active ? 'text-purple-100' : 'text-slate-400'}`}>
+                      ({typeBtn.count})
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Table Sort Selector & Rows Per Page */}
+            <div className="flex items-center flex-wrap gap-2 justify-between sm:justify-end">
+              <div className="flex items-center border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden h-7.5 bg-white dark:bg-slate-900">
+                <span className="px-2 text-[10px] font-bold text-slate-400 uppercase border-r border-slate-200 dark:border-slate-700">Sort</span>
+                <select
+                  value={sortBy}
+                  onChange={(e) => { setSortBy(e.target.value); setCurrentPage(1); }}
+                  className="h-full px-2 text-xs bg-transparent font-semibold border-0 focus:ring-0 text-slate-700 dark:text-slate-200"
+                >
+                  <option value="date">Date</option>
+                  <option value="expenseNumber">Expense #</option>
+                  <option value="amount">Grand Total</option>
+                  <option value="taxableAmount">Taxable</option>
+                  <option value="gstTax">GST Amount</option>
+                  <option value="title">Title</option>
+                  <option value="category">Category</option>
+                  <option value="supplierName">Supplier</option>
+                  <option value="paymentStatus">Payment Status</option>
+                  <option value="paidAmount">Paid Amount</option>
+                  <option value="attachments">Files</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() => setSortOrder(prev => (prev === 'asc' ? 'desc' : 'asc'))}
+                  className="px-2 h-full bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border-l border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 inline-flex items-center gap-1"
+                  title={sortOrder === 'asc' ? 'Ascending' : 'Descending'}
+                >
+                  {sortOrder === 'asc' ? <ArrowUp className="w-3 h-3 text-indigo-600" /> : <ArrowDown className="w-3 h-3 text-indigo-600" />}
+                </button>
+              </div>
+
+              <select
+                value={itemsPerPage}
+                onChange={(e) => {
+                  setItemsPerPage(Number(e.target.value));
+                  setCurrentPage(1);
+                }}
+                className="h-7.5 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold text-slate-600 dark:text-slate-300"
+                title="Rows per page"
+              >
+                <option value={10}>10 / page</option>
+                <option value={25}>25 / page</option>
+                <option value={50}>50 / page</option>
+              </select>
+            </div>
+          </div>
+
           {isListLoading ? (
             <div className="p-4 space-y-2">
               {Array.from({ length: 6 }).map((_, i) => (
@@ -2565,9 +3718,27 @@ export default function ExpensesPage() {
             </div>
           ) : sortedExpenses.length === 0 ? (
             <div className="p-10 text-center text-slate-400 text-xs">
-              <CreditCard className="w-9 h-9 mx-auto text-slate-300 dark:text-slate-700 mb-2" />
-              <p className="font-bold text-sm text-slate-600 dark:text-slate-300">No expense records found</p>
-              <p className="mt-1">Click &quot;Add Expenses&quot; to record expenses with supplier details, charges &amp; payment modes.</p>
+              <CreditCard className="w-10 h-10 mx-auto text-slate-300 dark:text-slate-700 mb-2" />
+              <p className="font-bold text-sm text-slate-600 dark:text-slate-300">
+                {hasActiveFilters ? 'No expenses match your filters' : 'No expense records found'}
+              </p>
+              <p className="mt-1">
+                {hasActiveFilters
+                  ? 'Try adjusting or clearing the active filter criteria.'
+                  : 'Click "Add Expenses" to record expenses with supplier details, charges & payment modes.'}
+              </p>
+              {hasActiveFilters && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={resetAllFilters}
+                  className="mt-3 h-8 px-3 rounded-xl text-xs font-bold border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400"
+                >
+                  <X className="w-3.5 h-3.5 mr-1" />
+                  Clear All Filters
+                </Button>
+              )}
             </div>
           ) : (
             <>
@@ -2579,17 +3750,17 @@ export default function ExpensesPage() {
                     onClick={handleToggleSelectAll}
                     className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:text-indigo-600"
                   >
-                    {selectedExpenseIds.length === expenses.length && expenses.length > 0 ? (
+                    {filteredExpenses.length > 0 && filteredExpenses.every(exp => selectedExpenseIds.includes(exp.id)) ? (
                       <CheckSquare className="w-3.5 h-3.5 text-indigo-600" />
                     ) : (
                       <Square className="w-3.5 h-3.5" />
                     )}
-                    <span>Select All ({selectedExpenseIds.length}/{expenses.length})</span>
+                    <span>Select All ({selectedExpenseIds.length}/{filteredExpenses.length})</span>
                   </button>
                   <span>{sortedExpenses.length} {sortedExpenses.length === 1 ? 'record' : 'records'}</span>
                 </div>
 
-                <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                <div className="divide-y divide-slate-100 dark:divide-slate-800/80 p-2 space-y-2">
                   {paginatedExpenses.map((exp) => {
                     const isSelected = selectedExpenseIds.includes(exp.id);
                     const catMeta = getCategoryMeta(exp.category);
@@ -2599,6 +3770,7 @@ export default function ExpensesPage() {
                     const totalTax = Number(exp.cgstAmount || 0) + Number(exp.sgstAmount || 0) + Number(exp.igstAmount || 0);
                     const chargeBadges = getExpenseChargesBadges(exp);
                     const totalExp = Number(exp.totalAmount || exp.amount || 0);
+                    const roundOffVal = Number(exp.roundOff || 0);
                     const status = exp.paymentStatus || 'PAID';
                     const paidVal = exp.paidAmount != null
                       ? Number(exp.paidAmount)
@@ -2608,9 +3780,10 @@ export default function ExpensesPage() {
                     return (
                       <div
                         key={exp.id}
-                        className={`p-3 space-y-2 text-xs transition-colors ${
+                        style={{ borderLeftWidth: '4px', borderLeftColor: catMeta.color }}
+                        className={`rounded-xl border border-slate-200/80 dark:border-slate-800 p-3 space-y-2.5 text-xs shadow-2xs transition-colors ${
                           isSelected
-                            ? 'bg-indigo-50/50 dark:bg-indigo-950/30'
+                            ? 'bg-indigo-50/50 dark:bg-indigo-950/30 ring-1 ring-indigo-400'
                             : 'bg-white dark:bg-slate-900'
                         }`}
                       >
@@ -2630,9 +3803,13 @@ export default function ExpensesPage() {
                             </button>
                             <div className="min-w-0 space-y-1">
                               <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="inline-block font-mono font-bold text-[10px] text-indigo-600 dark:text-indigo-400 px-1.5 py-0.5 rounded bg-indigo-50/80 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/80">
+                                <button
+                                  type="button"
+                                  onClick={() => setViewingExpense(exp)}
+                                  className="inline-block font-mono font-bold text-[10px] text-indigo-600 dark:text-indigo-400 px-1.5 py-0.5 rounded bg-indigo-50/80 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/80 hover:underline"
+                                >
                                   {exp.expenseNumber || 'EXP-—'}
-                                </span>
+                                </button>
                                 <span className="font-semibold text-slate-500 dark:text-slate-400 text-[10px]">
                                   {new Date(exp.date).toLocaleDateString('en-IN', {
                                     day: '2-digit',
@@ -2640,9 +3817,10 @@ export default function ExpensesPage() {
                                     year: 'numeric'
                                   })}
                                 </span>
-                                <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-bold border max-w-[140px] truncate ${catMeta.bg}`}>
+                                <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-bold border max-w-[160px] truncate ${catMeta.bg}`}>
                                   <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: catMeta.color }} />
                                   <span className="truncate">{catMeta.label}</span>
+                                  {exp.expenseCategory?.code && <span className="font-mono opacity-75">({exp.expenseCategory.code})</span>}
                                 </span>
                               </div>
                             </div>
@@ -2676,14 +3854,20 @@ export default function ExpensesPage() {
                           </div>
                         </div>
 
-                        {/* Title, SAC & Notes */}
+                        {/* Title, SAC, Recorded By & Notes */}
                         <div className="space-y-0.5 pl-6">
                           <div className="font-bold text-slate-900 dark:text-slate-100 text-xs uppercase break-words">
                             {exp.title}
                           </div>
-                          {(exp.hsnSacCode || exp.notes) && (
+                          {(exp.hsnSacCode || exp.notes || exp.user?.name) && (
                             <div className="flex items-center flex-wrap gap-1.5 text-[10px] text-slate-400">
-                              {exp.hsnSacCode && <span className="font-mono shrink-0">SAC:{exp.hsnSacCode}</span>}
+                              {exp.hsnSacCode && <span className="font-mono px-1 rounded bg-slate-100 dark:bg-slate-800 shrink-0">SAC:{exp.hsnSacCode}</span>}
+                              {exp.user?.name && (
+                                <span className="inline-flex items-center gap-0.5 text-slate-500 dark:text-slate-400">
+                                  <User className="w-2.5 h-2.5" />
+                                  {exp.user.name}
+                                </span>
+                              )}
                               {exp.notes && <span className="italic break-words">{exp.notes}</span>}
                             </div>
                           )}
@@ -2705,6 +3889,7 @@ export default function ExpensesPage() {
                               {exp.invoiceNo && (
                                 <span className="font-mono text-[9px] px-1 py-0.5 rounded bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
                                   #{exp.invoiceNo}
+                                  {exp.invoiceDate ? ` (${new Date(exp.invoiceDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })})` : ''}
                                 </span>
                               )}
                             </div>
@@ -2712,7 +3897,7 @@ export default function ExpensesPage() {
                             <span className="text-slate-400 text-[10px] italic">Internal Operational Expense</span>
                           )}
 
-                          {chargeBadges.length > 0 && (
+                          {(chargeBadges.length > 0 || roundOffVal !== 0) && (
                             <div className="flex flex-wrap gap-1">
                               {chargeBadges.map((b) => (
                                 <span
@@ -2723,6 +3908,11 @@ export default function ExpensesPage() {
                                   {b.gst && <span className="text-indigo-600 dark:text-indigo-400">{b.gst}</span>}
                                 </span>
                               ))}
+                              {roundOffVal !== 0 && (
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold border font-mono bg-slate-50 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700">
+                                  Rnd {roundOffVal > 0 ? `+${roundOffVal}` : roundOffVal}
+                                </span>
+                              )}
                             </div>
                           )}
                         </div>
@@ -2752,7 +3942,7 @@ export default function ExpensesPage() {
                         </div>
 
                         {/* Bottom Bar: Payment Status + Mode + Proof + Attachments */}
-                        <div className="pl-6 flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800/70">
+                        <div className="pl-6 flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100 dark:border-slate-800/70">
                           <div className="flex items-center flex-wrap gap-1.5 min-w-0">
                             <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-bold border uppercase tracking-wider ${
                               status === 'PAID'
@@ -2814,13 +4004,13 @@ export default function ExpensesPage() {
                 <Table className="text-xs w-full">
                 <TableHeader className="bg-slate-50/90 dark:bg-slate-950/80 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
                   <TableRow className="border-b border-slate-100 dark:border-slate-800">
-                    <TableHead className="w-8 px-1.5 py-2 text-center">
+                    <TableHead className="w-8 px-1.5 py-2.5 text-center">
                       <button
                         type="button"
                         onClick={handleToggleSelectAll}
                         className="text-slate-400 hover:text-indigo-600"
                       >
-                        {selectedExpenseIds.length === expenses.length && expenses.length > 0 ? (
+                        {filteredExpenses.length > 0 && filteredExpenses.every(exp => selectedExpenseIds.includes(exp.id)) ? (
                           <CheckSquare className="w-3.5 h-3.5 text-indigo-600" />
                         ) : (
                           <Square className="w-3.5 h-3.5" />
@@ -2828,71 +4018,121 @@ export default function ExpensesPage() {
                       </button>
                     </TableHead>
 
-                    <TableHead
-                      onClick={() => handleSortToggle('date')}
-                      className="w-[108px] px-2 font-bold text-slate-600 dark:text-slate-300 py-2 cursor-pointer select-none"
-                    >
+                    <TableHead className="w-[114px] px-2 font-bold text-slate-600 dark:text-slate-300 py-2.5 select-none">
                       <div className="flex items-center gap-1">
-                        <span>Exp # / Date</span>
-                        <ArrowUpDown className="w-2.5 h-2.5 text-slate-400" />
+                        <button
+                          type="button"
+                          onClick={() => handleSortToggle('expenseNumber')}
+                          className={`hover:text-indigo-600 inline-flex items-center gap-0.5 ${sortBy === 'expenseNumber' ? 'text-indigo-600 dark:text-indigo-400' : ''}`}
+                          title="Sort by Expense #"
+                        >
+                          <span>Exp #</span>
+                          {sortBy === 'expenseNumber' && renderSortIcon('expenseNumber')}
+                        </button>
+                        <span className="text-slate-300 dark:text-slate-700">/</span>
+                        <button
+                          type="button"
+                          onClick={() => handleSortToggle('date')}
+                          className={`hover:text-indigo-600 inline-flex items-center gap-0.5 ${sortBy === 'date' ? 'text-indigo-600 dark:text-indigo-400' : ''}`}
+                          title="Sort by Date"
+                        >
+                          <span>Date</span>
+                          {renderSortIcon('date')}
+                        </button>
                       </div>
                     </TableHead>
 
                     <TableHead
                       onClick={() => handleSortToggle('category')}
-                      className="w-[116px] px-2 font-bold text-slate-600 dark:text-slate-300 py-2 cursor-pointer select-none"
+                      className={`w-[120px] px-2 font-bold py-2.5 cursor-pointer select-none hover:text-indigo-600 ${sortBy === 'category' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-300'}`}
                     >
                       <div className="flex items-center gap-1">
                         <span>Category</span>
-                        <ArrowUpDown className="w-2.5 h-2.5 text-slate-400" />
+                        {renderSortIcon('category')}
                       </div>
                     </TableHead>
 
                     <TableHead
                       onClick={() => handleSortToggle('title')}
-                      className="px-2 font-bold text-slate-600 dark:text-slate-300 py-2 cursor-pointer select-none"
+                      className={`px-2 font-bold py-2.5 cursor-pointer select-none hover:text-indigo-600 ${sortBy === 'title' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-300'}`}
                     >
                       <div className="flex items-center gap-1">
-                        <span>Title &amp; Notes</span>
-                        <ArrowUpDown className="w-2.5 h-2.5 text-slate-400" />
+                        <span>Title &amp; Details</span>
+                        {renderSortIcon('title')}
                       </div>
                     </TableHead>
 
-                    <TableHead className="px-2 font-bold text-slate-600 dark:text-slate-300 py-2">
-                      Supplier / Inv #
+                    <TableHead
+                      onClick={() => handleSortToggle('supplierName')}
+                      className={`px-2 font-bold py-2.5 cursor-pointer select-none hover:text-indigo-600 ${sortBy === 'supplierName' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-300'}`}
+                    >
+                      <div className="flex items-center gap-1">
+                        <span>Supplier / Inv #</span>
+                        {renderSortIcon('supplierName')}
+                      </div>
                     </TableHead>
 
-                    <TableHead className="w-[86px] px-2 text-right font-bold text-slate-600 dark:text-slate-300 py-2">
-                      Taxable
+                    <TableHead
+                      onClick={() => handleSortToggle('taxableAmount')}
+                      className={`w-[88px] px-2 text-right font-bold py-2.5 cursor-pointer select-none hover:text-indigo-600 ${sortBy === 'taxableAmount' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-300'}`}
+                    >
+                      <div className="flex items-center justify-end gap-1">
+                        <span>Taxable</span>
+                        {renderSortIcon('taxableAmount')}
+                      </div>
                     </TableHead>
 
-                    <TableHead className="w-[104px] px-1.5 text-center font-bold text-slate-600 dark:text-slate-300 py-2">
-                      GST
+                    <TableHead
+                      onClick={() => handleSortToggle('gstTax')}
+                      className={`w-[106px] px-1.5 text-center font-bold py-2.5 cursor-pointer select-none hover:text-indigo-600 ${sortBy === 'gstTax' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-300'}`}
+                    >
+                      <div className="flex items-center justify-center gap-1">
+                        <span>GST</span>
+                        {renderSortIcon('gstTax')}
+                      </div>
                     </TableHead>
 
-                    <TableHead className="w-[132px] px-2 font-bold text-slate-600 dark:text-slate-300 py-2">
-                      Charges &amp; Disc
+                    <TableHead
+                      onClick={() => handleSortToggle('charges')}
+                      className={`w-[132px] px-2 font-bold py-2.5 cursor-pointer select-none hover:text-indigo-600 ${sortBy === 'charges' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-300'}`}
+                    >
+                      <div className="flex items-center gap-1">
+                        <span>Charges &amp; Disc</span>
+                        {renderSortIcon('charges')}
+                      </div>
                     </TableHead>
 
                     <TableHead
                       onClick={() => handleSortToggle('amount')}
-                      className="w-[96px] px-2 text-right font-bold text-slate-600 dark:text-slate-300 py-2 cursor-pointer select-none"
+                      className={`w-[96px] px-2 text-right font-bold py-2.5 cursor-pointer select-none hover:text-indigo-600 ${sortBy === 'amount' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-300'}`}
                     >
                       <div className="flex items-center justify-end gap-1">
                         <span>Total (₹)</span>
-                        <ArrowUpDown className="w-2.5 h-2.5 text-slate-400" />
+                        {renderSortIcon('amount')}
                       </div>
                     </TableHead>
 
-                    <TableHead className="w-[136px] px-1.5 text-center font-bold text-slate-600 dark:text-slate-300 py-2">
-                      Payment &amp; Mode
+                    <TableHead
+                      onClick={() => handleSortToggle('paymentStatus')}
+                      className={`w-[140px] px-1.5 text-center font-bold py-2.5 cursor-pointer select-none hover:text-indigo-600 ${sortBy === 'paymentStatus' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-300'}`}
+                    >
+                      <div className="flex items-center justify-center gap-1">
+                        <span>Payment &amp; Mode</span>
+                        {renderSortIcon('paymentStatus')}
+                      </div>
                     </TableHead>
 
-                    <TableHead className="w-[56px] px-1.5 text-center font-bold text-slate-600 dark:text-slate-300 py-2">
-                      Files
+                    <TableHead
+                      onClick={() => handleSortToggle('attachments')}
+                      className={`w-[58px] px-1.5 text-center font-bold py-2.5 cursor-pointer select-none hover:text-indigo-600 ${sortBy === 'attachments' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-300'}`}
+                    >
+                      <div className="flex items-center justify-center gap-1">
+                        <span>Files</span>
+                        {renderSortIcon('attachments')}
+                      </div>
                     </TableHead>
 
-                    <TableHead className="w-[74px] px-2 text-right font-bold text-slate-600 dark:text-slate-300 py-2">
+                    <TableHead className="w-[74px] px-2 text-right font-bold text-slate-600 dark:text-slate-300 py-2.5">
                       Actions
                     </TableHead>
                   </TableRow>
@@ -2907,6 +4147,7 @@ export default function ExpensesPage() {
                     const gstRate = Number(exp.gstPercentage || 0);
                     const totalTax = Number(exp.cgstAmount || 0) + Number(exp.sgstAmount || 0) + Number(exp.igstAmount || 0);
                     const chargeBadges = getExpenseChargesBadges(exp);
+                    const roundOffVal = Number(exp.roundOff || 0);
                     const totalExp = Number(exp.totalAmount || exp.amount || 0);
                     const status = exp.paymentStatus || 'PAID';
                     const paidVal = exp.paidAmount != null
@@ -2923,7 +4164,7 @@ export default function ExpensesPage() {
                             : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/30'
                         }`}
                       >
-                        <TableCell className="text-center px-1 py-1">
+                        <TableCell className="text-center px-1 py-1.5">
                           <button
                             type="button"
                             onClick={() => handleToggleSelectRow(exp.id)}
@@ -2938,12 +4179,16 @@ export default function ExpensesPage() {
                         </TableCell>
 
                         {/* Expense # & Date */}
-                        <TableCell className="px-1.5 py-1 whitespace-nowrap">
+                        <TableCell className="px-1.5 py-1.5 whitespace-nowrap">
                           <div className="space-y-0.5 leading-none">
-                            <span className="inline-block font-mono font-bold text-[9px] text-indigo-600 dark:text-indigo-400 px-1 py-0.2 rounded bg-indigo-50/80 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/80">
+                            <button
+                              type="button"
+                              onClick={() => setViewingExpense(exp)}
+                              className="inline-block font-mono font-bold text-[9.5px] text-indigo-600 dark:text-indigo-400 px-1.5 py-0.5 rounded bg-indigo-50/80 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/80 hover:underline"
+                            >
                               {exp.expenseNumber || 'EXP-—'}
-                            </span>
-                            <div className="font-semibold text-slate-600 dark:text-slate-400 text-[9px] leading-tight mt-0.5">
+                            </button>
+                            <div className="font-semibold text-slate-600 dark:text-slate-400 text-[9.5px] leading-tight mt-0.5">
                               {new Date(exp.date).toLocaleDateString('en-IN', {
                                 day: '2-digit',
                                 month: 'short',
@@ -2954,28 +4199,36 @@ export default function ExpensesPage() {
                         </TableCell>
 
                         {/* Category */}
-                        <TableCell className="px-1.5 py-1">
-                          <span className={`inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full text-[9px] font-bold border max-w-[110px] truncate leading-none ${catMeta.bg}`} title={catMeta.label}>
-                            <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: catMeta.color }} />
-                            <span className="truncate">{catMeta.label}</span>
-                          </span>
+                        <TableCell className="px-1.5 py-1.5">
+                          <div className="space-y-0.5">
+                            <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold border max-w-[114px] truncate leading-none ${catMeta.bg}`} title={catMeta.label}>
+                              <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: catMeta.color }} />
+                              <span className="truncate">{catMeta.label}</span>
+                            </span>
+                            {exp.expenseCategory?.code && (
+                              <div className="text-[8.5px] font-mono text-slate-400 pl-1">
+                                {exp.expenseCategory.code}
+                              </div>
+                            )}
+                          </div>
                         </TableCell>
 
-                        {/* Title, SAC & Notes */}
-                        <TableCell className="px-1.5 py-1 max-w-[180px]">
+                        {/* Title, SAC, User & Notes */}
+                        <TableCell className="px-1.5 py-1.5 max-w-[195px]">
                           <div className="font-bold text-slate-900 dark:text-slate-100 truncate text-[11px] uppercase leading-tight" title={exp.title}>
                             {exp.title}
                           </div>
-                          {(exp.hsnSacCode || exp.notes) && (
-                            <div className="flex items-center gap-1 text-[9px] text-slate-400 truncate leading-none mt-0.5" title={exp.notes || ''}>
-                              {exp.hsnSacCode && <span className="font-mono shrink-0">SAC:{exp.hsnSacCode}</span>}
+                          {(exp.hsnSacCode || exp.notes || exp.user?.name) && (
+                            <div className="flex items-center gap-1 text-[9px] text-slate-400 truncate leading-none mt-0.5" title={[exp.hsnSacCode ? `SAC:${exp.hsnSacCode}` : '', exp.user?.name ? `By ${exp.user.name}` : '', exp.notes].filter(Boolean).join(' • ')}>
+                              {exp.hsnSacCode && <span className="font-mono shrink-0 text-slate-500">SAC:{exp.hsnSacCode}</span>}
+                              {exp.user?.name && <span className="shrink-0 text-slate-500">• {exp.user.name}</span>}
                               {exp.notes && <span className="truncate italic">{exp.notes}</span>}
                             </div>
                           )}
                         </TableCell>
 
                         {/* Supplier / Vendor */}
-                        <TableCell className="px-1.5 py-1 max-w-[180px]">
+                        <TableCell className="px-1.5 py-1.5 max-w-[185px]">
                           {hasSupplier ? (
                             <div className="space-y-0.5 leading-none">
                               <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1 truncate text-[10px]" title={exp.supplierName || ''}>
@@ -2993,6 +4246,11 @@ export default function ExpensesPage() {
                                     #{exp.invoiceNo}
                                   </span>
                                 )}
+                                {exp.invoiceDate && (
+                                  <span className="text-[8px] text-slate-400 font-mono">
+                                    {new Date(exp.invoiceDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
+                                  </span>
+                                )}
                               </div>
                             </div>
                           ) : (
@@ -3001,12 +4259,12 @@ export default function ExpensesPage() {
                         </TableCell>
 
                         {/* Taxable */}
-                        <TableCell className="px-1.5 py-1 text-right font-mono text-slate-700 dark:text-slate-300 whitespace-nowrap text-[10px] leading-tight">
+                        <TableCell className="px-1.5 py-1.5 text-right font-mono text-slate-700 dark:text-slate-300 whitespace-nowrap text-[10px] leading-tight">
                           ₹{Number(exp.taxableAmount || exp.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </TableCell>
 
                         {/* GST Breakdown */}
-                        <TableCell className="px-1 py-1 text-center whitespace-nowrap">
+                        <TableCell className="px-1 py-1.5 text-center whitespace-nowrap">
                           {gstRate > 0 || totalTax > 0 ? (
                             <div className="space-y-0.5 leading-none">
                               <span className={`inline-flex items-center px-1.5 py-0.2 rounded text-[8px] font-bold ${
@@ -3028,8 +4286,8 @@ export default function ExpensesPage() {
                         </TableCell>
 
                         {/* Charges & Discount */}
-                        <TableCell className="px-1.5 py-1 max-w-[140px]">
-                          {chargeBadges.length === 0 ? (
+                        <TableCell className="px-1.5 py-1.5 max-w-[140px]">
+                          {chargeBadges.length === 0 && roundOffVal === 0 ? (
                             <span className="text-[10px] text-slate-300 dark:text-slate-600 leading-none">—</span>
                           ) : (
                             <div className="flex flex-wrap gap-0.5">
@@ -3042,17 +4300,22 @@ export default function ExpensesPage() {
                                   {b.gst && <span className="text-indigo-600 dark:text-indigo-400">{b.gst}</span>}
                                 </span>
                               ))}
+                              {roundOffVal !== 0 && (
+                                <span className="inline-flex items-center px-1 py-0.2 rounded text-[8px] font-bold border font-mono bg-slate-50 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700">
+                                  Rnd {roundOffVal > 0 ? `+${roundOffVal}` : roundOffVal}
+                                </span>
+                              )}
                             </div>
                           )}
                         </TableCell>
 
                         {/* Grand Total */}
-                        <TableCell className="px-1.5 py-1 text-right font-bold font-mono text-slate-900 dark:text-white whitespace-nowrap text-[11px] leading-tight">
+                        <TableCell className="px-1.5 py-1.5 text-right font-bold font-mono text-slate-900 dark:text-white whitespace-nowrap text-[11px] leading-tight">
                           ₹{totalExp.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </TableCell>
 
                         {/* Payment Status, Mode & Ref */}
-                        <TableCell className="px-1 py-1 text-center whitespace-nowrap">
+                        <TableCell className="px-1 py-1.5 text-center whitespace-nowrap">
                           <div className="space-y-0.5 flex flex-col items-center leading-none">
                             <div className="flex items-center gap-1">
                               <span className={`inline-flex items-center px-1 py-0.2 rounded-full text-[8px] font-bold border uppercase tracking-wider ${
@@ -3096,11 +4359,11 @@ export default function ExpensesPage() {
                         </TableCell>
 
                         {/* Attachments */}
-                        <TableCell className="px-1 py-1 text-center whitespace-nowrap">
+                        <TableCell className="px-1 py-1.5 text-center whitespace-nowrap">
                           <button
                             type="button"
                             onClick={() => setViewingAttachmentsExpense(exp)}
-                            className={`inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full text-[9px] font-bold border transition-colors leading-none ${
+                            className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold border transition-colors leading-none ${
                               attachmentsCount > 0
                                 ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100'
                                 : 'bg-slate-50 dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-700 hover:text-indigo-600'
@@ -3112,7 +4375,7 @@ export default function ExpensesPage() {
                         </TableCell>
 
                         {/* Actions */}
-                        <TableCell className="px-1.5 py-1 text-right space-x-0.5 whitespace-nowrap">
+                        <TableCell className="px-1.5 py-1.5 text-right space-x-0.5 whitespace-nowrap">
                           <button
                             type="button"
                             onClick={() => setViewingExpense(exp)}
@@ -3142,122 +4405,68 @@ export default function ExpensesPage() {
                     );
                   })}
                 </TableBody>
+                <tfoot className="bg-indigo-50/50 dark:bg-indigo-950/20 border-t-2 border-indigo-100 dark:border-indigo-900/50 text-[10.5px] font-bold">
+                  <tr>
+                    <td colSpan={5} className="px-3 py-2 text-slate-600 dark:text-slate-300 uppercase tracking-wider">
+                      Filtered Total ({sortedExpenses.length} record{sortedExpenses.length === 1 ? '' : 's'})
+                    </td>
+                    <td className="px-1.5 py-2 text-right font-mono text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                      ₹{filteredAnalytics.taxableTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </td>
+                    <td className="px-1 py-2 text-center font-mono text-indigo-600 dark:text-indigo-400 whitespace-nowrap">
+                      +₹{filteredAnalytics.gstTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </td>
+                    <td className="px-1.5 py-2 font-mono text-[9.5px] text-slate-500">
+                      {filteredAnalytics.totalExtraCharges > 0 ? `+₹${filteredAnalytics.totalExtraCharges.toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : '—'}
+                      {filteredAnalytics.totalDiscount > 0 ? ` / -₹${filteredAnalytics.totalDiscount.toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : ''}
+                    </td>
+                    <td className="px-1.5 py-2 text-right font-mono font-black text-indigo-700 dark:text-indigo-300 whitespace-nowrap">
+                      ₹{filteredAnalytics.totalSpend.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </td>
+                    <td colSpan={3} className="px-2 py-2 text-center font-mono text-[10px]">
+                      <span className="text-emerald-600 dark:text-emerald-400">Paid ₹{filteredAnalytics.totalPaid.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>
+                      {filteredAnalytics.totalDue > 0 && (
+                        <span className="text-amber-600 dark:text-amber-400 ml-2">Due ₹{filteredAnalytics.totalDue.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>
+                      )}
+                    </td>
+                  </tr>
+                </tfoot>
               </Table>
               </div>
             </>
           )}
 
-          {/* Pagination */}
-          {totalPages > 1 && (
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-3 py-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/20 text-xs">
-              <span className="text-[11px] text-slate-400">
-                Showing {(currentPage - 1) * itemsPerPage + 1} to {Math.min(currentPage * itemsPerPage, sortedExpenses.length)} of {sortedExpenses.length}
-              </span>
-              <Pagination
-                currentPage={currentPage}
-                totalPages={totalPages}
-                onPageChange={setCurrentPage}
-              />
+          {/* Pagination & Footer Totals Summary */}
+          {sortedExpenses.length > 0 && (
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 px-3 py-2.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/30 text-xs">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                <span>
+                  Showing <strong className="text-slate-800 dark:text-slate-200">{(safeCurrentPage - 1) * itemsPerPage + 1}</strong>–<strong className="text-slate-800 dark:text-slate-200">{Math.min(safeCurrentPage * itemsPerPage, sortedExpenses.length)}</strong> of <strong className="text-slate-800 dark:text-slate-200">{sortedExpenses.length}</strong>
+                </span>
+                <span className="hidden sm:inline text-slate-300 dark:text-slate-700">|</span>
+                <span className="font-mono">
+                  Page Total: <strong className="text-slate-900 dark:text-white">₹{pageTotals.total.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</strong>
+                </span>
+                <span className="font-mono text-emerald-600 dark:text-emerald-400">
+                  Paid: <strong>₹{pageTotals.paid.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</strong>
+                </span>
+                {pageTotals.due > 0 && (
+                  <span className="font-mono text-amber-600 dark:text-amber-400">
+                    Due: <strong>₹{pageTotals.due.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</strong>
+                  </span>
+                )}
+              </div>
+              {totalPages > 1 && (
+                <div className="overflow-x-auto max-w-full flex justify-center sm:justify-end">
+                  <Pagination
+                    currentPage={safeCurrentPage}
+                    totalPages={totalPages}
+                    onPageChange={setCurrentPage}
+                  />
+                </div>
+              )}
             </div>
           )}
-        </div>
-
-        {/* Compact Bottom 2-Column Analytics Row */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 shadow-2xs">
-            <h4 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5 pb-1.5 border-b border-slate-100 dark:border-slate-800">
-              <PieChartIcon className="w-3.5 h-3.5 text-indigo-500" />
-              Category Breakdown
-            </h4>
-
-            {isSummaryLoading ? (
-              <div className="h-40 flex items-center justify-center">
-                <Skeleton className="w-28 h-28 rounded-full" />
-              </div>
-            ) : chartData.length === 0 ? (
-              <div className="h-40 flex flex-col items-center justify-center text-slate-400 text-xs text-center p-2">
-                <PieChartIcon className="w-8 h-8 mb-1 text-slate-300 dark:text-slate-700" />
-                <span>No expense data to chart</span>
-              </div>
-            ) : (
-              <div className="h-40 w-full text-xs">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={chartData}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={38}
-                      outerRadius={60}
-                      paddingAngle={2}
-                      dataKey="value"
-                    >
-                      {chartData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.color} />
-                      ))}
-                    </Pie>
-                    <Tooltip
-                      formatter={(val) => [`₹${Number(val).toLocaleString('en-IN')}`, 'Amount']}
-                      contentStyle={{
-                        borderRadius: '8px',
-                        fontSize: '11px',
-                        background: '#0f172a',
-                        color: '#fff',
-                        border: 'none'
-                      }}
-                    />
-                    <Legend
-                      layout="horizontal"
-                      verticalAlign="bottom"
-                      align="center"
-                      iconSize={6}
-                      iconType="circle"
-                      wrapperStyle={{ fontSize: '10px' }}
-                    />
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-          </div>
-
-          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 shadow-2xs space-y-2">
-            <h4 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5 pb-1.5 border-b border-slate-100 dark:border-slate-800">
-              <BarChart3 className="w-3.5 h-3.5 text-emerald-500" />
-              Top Cost Centers
-            </h4>
-
-            {chartData.length === 0 ? (
-              <div className="text-center py-6 text-xs text-slate-400 italic">
-                No records yet
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {[...(Array.isArray(chartData) ? chartData : [])]
-                  .sort((a, b) => b.value - a.value)
-                  .slice(0, 5)
-                  .map((item, idx) => {
-                    const maxVal = Math.max(...chartData.map(c => c.value), 1);
-                    const pct = Math.round((item.value / maxVal) * 100);
-                    return (
-                      <div key={idx} className="space-y-1 text-[11px]">
-                        <div className="flex justify-between items-center">
-                          <span className="font-semibold text-slate-700 dark:text-slate-300 truncate max-w-[180px]">{item.name}</span>
-                          <span className="font-mono font-bold text-slate-900 dark:text-white">
-                            ₹{item.value.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-                          </span>
-                        </div>
-                        <div className="w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
-                          <div
-                            className="h-full rounded-full transition-all duration-300"
-                            style={{ width: `${pct}%`, backgroundColor: item.color }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-              </div>
-            )}
-          </div>
         </div>
       </div>
 
@@ -4689,6 +5898,7 @@ export default function ExpensesPage() {
                     </span>
                     <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${getCategoryMeta(viewingExpense.category).bg}`}>
                       {viewingExpense.category || 'General'}
+                      {viewingExpense.expenseCategory?.code ? ` (${viewingExpense.expenseCategory.code})` : ''}
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${
@@ -4754,27 +5964,49 @@ export default function ExpensesPage() {
                     <h2 className="text-base font-black text-slate-900 dark:text-white uppercase tracking-tight">
                       {viewingExpense.title}
                     </h2>
-                    <div className="grid grid-cols-2 gap-2 pt-1 text-[11px] border-t border-slate-100 dark:border-slate-800/80">
-                      <div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1.5 text-[11px] border-t border-slate-100 dark:border-slate-800/80">
+                      <div className="min-w-0">
                         <span className="text-slate-400 block text-[10px]">Category &amp; Cost Center:</span>
-                        <span className="font-semibold text-slate-700 dark:text-slate-300">{viewingExpense.category}</span>
+                        <span className="font-semibold text-slate-700 dark:text-slate-300 break-words">
+                          {viewingExpense.category}
+                          {viewingExpense.expenseCategory?.code && (
+                            <span className="ml-1 font-mono text-[10px] text-indigo-600 dark:text-indigo-400">
+                              [{viewingExpense.expenseCategory.code}]
+                            </span>
+                          )}
+                        </span>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <span className="text-slate-400 block text-[10px]">Expense Date:</span>
                         <span className="font-semibold text-slate-700 dark:text-slate-300">
                           {viewingExpense.date ? new Date(viewingExpense.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}
                         </span>
                       </div>
                       {viewingExpense.hsnSacCode && (
-                        <div>
+                        <div className="min-w-0">
                           <span className="text-slate-400 block text-[10px]">HSN / SAC Code:</span>
                           <span className="font-mono font-semibold text-slate-700 dark:text-slate-300">{viewingExpense.hsnSacCode}</span>
                         </div>
                       )}
+                      {viewingExpense.user && (
+                        <div className="min-w-0">
+                          <span className="text-slate-400 block text-[10px]">Recorded By:</span>
+                          <span className="font-semibold text-slate-700 dark:text-slate-300 break-words">
+                            {viewingExpense.user.name || 'User'}
+                            {viewingExpense.user.email && <span className="text-[10px] text-slate-400 block truncate">{viewingExpense.user.email}</span>}
+                          </span>
+                        </div>
+                      )}
                       {viewingExpense.createdAt && (
-                        <div>
-                          <span className="text-slate-400 block text-[10px]">System Timestamp:</span>
+                        <div className="min-w-0">
+                          <span className="text-slate-400 block text-[10px]">Created At:</span>
                           <span className="font-mono text-[10px] text-slate-500">{new Date(viewingExpense.createdAt).toLocaleString('en-IN')}</span>
+                        </div>
+                      )}
+                      {viewingExpense.updatedAt && (
+                        <div className="min-w-0">
+                          <span className="text-slate-400 block text-[10px]">Last Updated:</span>
+                          <span className="font-mono text-[10px] text-slate-500">{new Date(viewingExpense.updatedAt).toLocaleString('en-IN')}</span>
                         </div>
                       )}
                     </div>
@@ -5011,6 +6243,15 @@ export default function ExpensesPage() {
                               ₹{(Number(viewingExpense.cgstAmount || 0) + Number(viewingExpense.sgstAmount || 0) + Number(viewingExpense.igstAmount || 0)).toFixed(2)}
                             </span>
                           </div>
+                        </div>
+                      )}
+
+                      {Number(viewingExpense.roundOff || 0) !== 0 && (
+                        <div className="flex justify-between items-center text-slate-500 text-[11px] pt-1">
+                          <span>Round Off Adjustment:</span>
+                          <span className="font-mono font-semibold">
+                            {Number(viewingExpense.roundOff) > 0 ? '+' : ''}₹{Number(viewingExpense.roundOff).toFixed(2)}
+                          </span>
                         </div>
                       )}
 

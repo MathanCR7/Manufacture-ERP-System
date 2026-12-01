@@ -75,14 +75,14 @@ function PRDetailModal({ pr, onClose }) {
   const items = Array.isArray(pr.items) ? pr.items : null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4" onClick={onClose}>
-      <div className="bg-white dark:bg-slate-900 w-full max-w-3xl rounded-3xl shadow-2xl border border-slate-200/60 dark:border-slate-800 max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-        <div className="sticky top-0 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800 px-4 sm:px-6 py-4 flex items-center justify-between z-10 rounded-t-3xl">
-          <div>
-            <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white font-mono">{pr.prNo}</h2>
+    <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4" onClick={onClose}>
+      <div className="bg-white dark:bg-slate-900 w-full max-w-3xl rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200/60 dark:border-slate-800 max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+        <div className="sticky top-0 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800 px-4 sm:px-6 py-3.5 sm:py-4 flex flex-wrap items-center justify-between gap-2 z-10 rounded-t-2xl sm:rounded-t-3xl">
+          <div className="min-w-0">
+            <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white font-mono break-all">{pr.prNo}</h2>
             <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">{format(new Date(pr.createdAt), 'dd MMM yyyy')}</p>
           </div>
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <span className={`px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full text-[10px] sm:text-xs font-bold border ${STATUS_STYLES[pr.status] || STATUS_STYLES.Draft}`}>{pr.status}</span>
             <button onClick={onClose} className="w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all active:scale-95" title="Close modal">
               <X className="w-5 h-5" />
@@ -91,7 +91,7 @@ function PRDetailModal({ pr, onClose }) {
         </div>
 
         <div className="p-4 sm:p-6 space-y-5 sm:space-y-6">
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 text-xs sm:text-sm">
+          <div className="grid grid-cols-1 sm:grid-cols-3 md:grid-cols-4 gap-3.5 sm:gap-4 text-xs sm:text-sm">
             {[
               { label: 'Requester', value: pr.requesterName },
               { label: 'Employee ID', value: pr.requesterEmpId },
@@ -100,7 +100,7 @@ function PRDetailModal({ pr, onClose }) {
               { label: 'Priority', value: <span className={`px-2.5 py-0.5 rounded-full text-[10px] sm:text-xs font-bold ${PRIORITY_STYLES[pr.priority]}`}>{pr.priority}</span> },
               { label: 'Required By', value: format(new Date(pr.requiredByDate), 'dd MMM yyyy') },
             ].map(({ label, value }) => (
-              <div key={label} className="space-y-1">
+              <div key={label} className="space-y-1 min-w-0">
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{label}</p>
                 <p className="font-semibold text-slate-800 dark:text-slate-200 break-words">{value}</p>
               </div>
@@ -110,7 +110,30 @@ function PRDetailModal({ pr, onClose }) {
           {items && items.length > 0 ? (
             <div className="space-y-2">
               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Requested Items</p>
-              <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+              {/* Mobile / Tablet Card View */}
+              <div className="lg:hidden space-y-2">
+                {items.map((item, i) => (
+                  <div key={i} className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/30 space-y-1.5 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="font-mono text-[10px] font-bold text-indigo-600 dark:text-indigo-400">#{i + 1} • {item.category}</span>
+                        <p className="font-bold text-slate-900 dark:text-white break-words">{item.assetName}</p>
+                      </div>
+                      <span className="font-mono font-bold text-slate-900 dark:text-white shrink-0">
+                        ₹{(item.quantity * Number(item.estimatedUnitCost)).toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500">
+                      <span>HSN: <strong className="font-mono text-slate-700 dark:text-slate-300">{item.hsnCode || '—'}</strong></span>
+                      <span>Qty: <strong className="text-slate-700 dark:text-slate-300">{item.quantity} {item.uom || 'EA'}</strong></span>
+                      <span>Unit: <strong className="text-slate-700 dark:text-slate-300">₹{Number(item.estimatedUnitCost).toLocaleString('en-IN')}</strong></span>
+                    </div>
+                    {item.specifications && <p className="text-[11px] text-slate-600 dark:text-slate-400 break-words">{item.specifications}</p>}
+                    {item.remarks && <p className="text-[11px] italic text-slate-500 break-words">Remarks: {item.remarks}</p>}
+                  </div>
+                ))}
+              </div>
+              <div className="hidden lg:block overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
                 <table className="w-full text-xs min-w-[600px]">
                   <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 font-bold">
                     <tr>
@@ -144,7 +167,7 @@ function PRDetailModal({ pr, onClose }) {
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-4 text-xs sm:text-sm border-t border-slate-100 dark:border-slate-800 pt-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4 text-xs sm:text-sm border-t border-slate-100 dark:border-slate-800 pt-4">
               {[
                 { label: 'Asset Name', value: pr.assetName },
                 { label: 'Category', value: pr.category },
@@ -220,7 +243,7 @@ function SupplierSelect({ suppliers, value, onChange, onAddNew }) {
 
   return (
     <div className="flex gap-2 w-full">
-      <div ref={containerRef} className="relative flex-1">
+      <div ref={containerRef} className="relative flex-1 min-w-0">
         <button
           type="button"
           onClick={() => setOpen(!open)}
@@ -634,7 +657,7 @@ function CreatePRForm({ onBack, isReadOnly, editPRId }) {
 
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Requester Details */}
-        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5">
           <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
             <User className="w-4 h-4 text-indigo-500" /> Requester Details
           </h3>
@@ -669,8 +692,8 @@ function CreatePRForm({ onBack, isReadOnly, editPRId }) {
         </div>
 
         {/* Line Items */}
-        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
             <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
               <Package className="w-4 h-4 text-indigo-500" /> Requested items ({form.items.length})
             </h3>
@@ -683,7 +706,7 @@ function CreatePRForm({ onBack, isReadOnly, editPRId }) {
             {form.items.map((item, idx) => {
               const rowCost = Number(item.quantity || 0) * Number(item.estimatedUnitCost || 0);
               return (
-                <div key={idx} className="bg-slate-50/60 dark:bg-slate-800/30 rounded-2xl p-4 border border-slate-200/60 dark:border-slate-800/60 relative space-y-4 animate-in fade-in zoom-in-95 duration-200">
+                <div key={idx} className="bg-slate-50/60 dark:bg-slate-800/30 rounded-2xl p-3 sm:p-4 border border-slate-200/60 dark:border-slate-800/60 relative space-y-4 animate-in fade-in zoom-in-95 duration-200">
                   {form.items.length > 1 && (
                     <button type="button" onClick={() => removeItem(idx)} className="absolute top-3 right-3 p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-lg transition-colors">
                       <Trash2 className="w-4 h-4" />
@@ -734,7 +757,7 @@ function CreatePRForm({ onBack, isReadOnly, editPRId }) {
                         </p>
                       )}
                       {aiSuggestion && aiSuggestion.rowIdx === idx && (
-                        <div className="mt-2 p-3 bg-indigo-50 dark:bg-indigo-950/20 border border-indigo-200 dark:border-indigo-900 rounded-xl flex items-center justify-between gap-3 animate-in slide-in-from-top-2">
+                        <div className="mt-2 p-3 bg-indigo-50 dark:bg-indigo-950/20 border border-indigo-200 dark:border-indigo-900 rounded-xl flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 animate-in slide-in-from-top-2">
                           <div className="space-y-0.5">
                             <p className="text-xs font-bold text-indigo-800 dark:text-indigo-300">AI Suggested HSN: {aiSuggestion.hsn}</p>
                             <p className="text-[11px] text-indigo-600 dark:text-indigo-400">{aiSuggestion.description}</p>
@@ -826,7 +849,7 @@ function CreatePRForm({ onBack, isReadOnly, editPRId }) {
         </div>
 
         {/* PR Cost Summary & Approval check */}
-        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5">
           <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
             <Calculator className="w-4 h-4 text-indigo-500" /> PR Financial Summary
           </h3>
@@ -847,7 +870,7 @@ function CreatePRForm({ onBack, isReadOnly, editPRId }) {
         </div>
 
         {/* Dates & Priority */}
-        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5">
           <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
             <Calendar className="w-4 h-4 text-indigo-500" /> Schedule & Priority
           </h3>
@@ -882,7 +905,7 @@ function CreatePRForm({ onBack, isReadOnly, editPRId }) {
         </div>
 
         {/* Justification */}
-        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5">
           <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
             <Briefcase className="w-4 h-4 text-indigo-500" /> Business Justification
             <span className="text-rose-500">*</span>
@@ -948,8 +971,8 @@ function SendRFQModal({ pr, onClose, onSuccess }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-      <div className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-3xl shadow-2xl border border-slate-200/60 dark:border-slate-800 p-6 space-y-6" onClick={e => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4" onClick={onClose}>
+      <div className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200/60 dark:border-slate-800 p-4 sm:p-6 space-y-5 sm:space-y-6 max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
         <div className="flex justify-between items-center pb-3 border-b border-slate-100 dark:border-slate-800">
           <h3 className="text-base font-bold text-slate-900 dark:text-white">Send RFQ to Suppliers</h3>
           <button onClick={onClose} className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-850">
@@ -996,7 +1019,7 @@ function SendRFQModal({ pr, onClose, onSuccess }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
             <div>
               <Label className="text-xs font-bold text-slate-400">Expiry Date</Label>
               <Input type="date" value={validityDate} onChange={e => setValidityDate(e.target.value)} required className="mt-1" />
@@ -1018,7 +1041,7 @@ function SendRFQModal({ pr, onClose, onSuccess }) {
             />
           </div>
 
-          <div className="flex justify-end gap-2.5 pt-4">
+          <div className="flex flex-wrap justify-end gap-2.5 pt-4">
             <Button type="button" variant="outline" onClick={onClose} className="rounded-xl">Cancel</Button>
             <Button type="submit" disabled={submitting} className="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl gap-2">
               {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
@@ -1149,13 +1172,13 @@ export default function PurchaseRequestsView() {
         />
       )}
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 dark:text-white">Purchase Requests</h2>
-          <p className="text-sm text-slate-500 mt-0.5">Initiate asset procurement via internal requests (PR)</p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+        <div className="min-w-0">
+          <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">Purchase Requests</h2>
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">Initiate asset procurement via internal requests (PR)</p>
         </div>
         {!isReadOnly && (
-          <Button onClick={openCreate} className="gap-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-md shadow-indigo-600/10 h-10 px-5">
+          <Button onClick={openCreate} className="w-full sm:w-auto justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-md shadow-indigo-600/10 h-10 px-5 shrink-0">
             <Plus className="w-4 h-4" /> New Request
           </Button>
         )}
@@ -1168,7 +1191,7 @@ export default function PurchaseRequestsView() {
         onDiscard={discardDraft}
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
         <StatCard icon={FileText} label="Total PRs" value={prs.length} bg="bg-indigo-50 dark:bg-indigo-950/30" iconColor="text-indigo-600 dark:text-indigo-400" borderColor="border-slate-200/60 dark:border-slate-800/60" />
         <StatCard icon={Clock} label="Pending" value={pendingCount} bg="bg-amber-50 dark:bg-amber-950/30" iconColor="text-amber-600 dark:text-amber-400" borderColor="border-slate-200/60 dark:border-slate-800/60" />
         <StatCard icon={CheckCircle2} label="Approved" value={approvedCount} bg="bg-emerald-50 dark:bg-emerald-950/30" iconColor="text-emerald-600 dark:text-emerald-400" borderColor="border-slate-200/60 dark:border-slate-800/60" />
@@ -1328,12 +1351,12 @@ export default function PurchaseRequestsView() {
           </div>
 
           {/* Mobile Stacked Card View */}
-          <div className="block lg:hidden space-y-4">
+          <div className="block lg:hidden space-y-3.5">
             {paginatedItems.map(pr => (
-              <div key={pr.id} className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/80 rounded-2xl p-4 shadow-sm hover:shadow-md transition-all space-y-3">
-                <div className="flex items-center justify-between">
-                  <button onClick={() => setSelectedPR(pr)} className="font-mono font-bold text-indigo-600 dark:text-indigo-400 text-sm hover:underline">{pr.prNo}</button>
-                  <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${STATUS_STYLES[pr.status] || STATUS_STYLES.Draft}`}>{pr.status}</span>
+              <div key={pr.id} className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/80 rounded-2xl p-3.5 sm:p-4 shadow-sm hover:shadow-md transition-all space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <button onClick={() => setSelectedPR(pr)} className="font-mono font-bold text-indigo-600 dark:text-indigo-400 text-sm hover:underline break-all text-left">{pr.prNo}</button>
+                  <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border shrink-0 ${STATUS_STYLES[pr.status] || STATUS_STYLES.Draft}`}>{pr.status}</span>
                 </div>
                 
                 <div className="space-y-1">
@@ -1368,7 +1391,7 @@ export default function PurchaseRequestsView() {
                     <span>Required by: </span>
                     <span className="font-semibold text-slate-700 dark:text-slate-300">{format(new Date(pr.requiredByDate), 'dd MMM yyyy')}</span>
                   </div>
-                  <div className="flex items-center justify-end gap-1.5 border-t sm:border-t-0 pt-2 sm:pt-0">
+                  <div className="flex flex-wrap items-center justify-end gap-1.5 border-t sm:border-t-0 pt-2 sm:pt-0">
                     <Button variant="ghost" size="icon" onClick={() => setSelectedPR(pr)} className="h-9 w-9 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-slate-50 dark:hover:bg-slate-800" title="View Details">
                       <Eye className="w-4 h-4" />
                     </Button>
@@ -1424,7 +1447,7 @@ export default function PurchaseRequestsView() {
         </>
       )}
       {totalPages > 1 && (
-        <div className="mt-4 border-t border-slate-100 dark:border-slate-800 pt-4">
+        <div className="mt-4 border-t border-slate-100 dark:border-slate-800 pt-4 flex justify-center overflow-x-auto max-w-full">
           <Pagination
             currentPage={currentPage}
             totalPages={totalPages}

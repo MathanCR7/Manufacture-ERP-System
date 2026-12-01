@@ -73,12 +73,12 @@ export default function AssetManagementPage() {
   };
 
   return (
-    <div className="p-0 space-y-6 w-full max-w-[100%] min-h-screen">
+    <div className="p-0 space-y-4 sm:space-y-6 w-full max-w-full min-h-screen overflow-x-hidden">
       <DashboardBackButton />
       {/* Top Banner indicating read-only mode for Supervisors */}
       {user?.role === 'SUPERVISOR' && (
-        <div className="flex items-center gap-3 p-4 bg-amber-50 dark:bg-amber-955/20 border border-amber-200 dark:border-amber-900/50 rounded-2xl text-amber-800 dark:text-amber-300 text-sm font-medium animate-in fade-in slide-in-from-top-3">
-          <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+        <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 p-3 sm:p-4 bg-amber-50 dark:bg-amber-955/20 border border-amber-200 dark:border-amber-900/50 rounded-2xl text-amber-800 dark:text-amber-300 text-xs sm:text-sm font-medium animate-in fade-in slide-in-from-top-3">
+          <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
           <span>You are logged in as a <strong>Supervisor</strong>. You have <strong>Read-Only access</strong> to the Asset Management module. All actions, additions, and edits are disabled.</span>
         </div>
       )}
@@ -86,9 +86,9 @@ export default function AssetManagementPage() {
       {/* Module Title */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2 sm:gap-3">
-            <div className="p-2 sm:p-2.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-900/30 shadow-sm">
-              <HardDrive className="w-6 h-6 sm:w-7 h-7" />
+          <h1 className="text-xl sm:text-3xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2 sm:gap-3">
+            <div className="p-2 sm:p-2.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-900/30 shadow-sm shrink-0">
+              <HardDrive className="w-5 h-5 sm:w-7 sm:h-7" />
             </div>
             Asset Management
           </h1>
@@ -96,7 +96,7 @@ export default function AssetManagementPage() {
       </div>
 
       {/* Tabs Navigation Header */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/80 rounded-2xl p-1.5 shadow-sm overflow-x-auto scrollbar-none flex gap-1.5">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/80 rounded-2xl p-1.5 shadow-sm overflow-x-auto scrollbar-none flex gap-1.5 max-w-full">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -104,7 +104,7 @@ export default function AssetManagementPage() {
             <button
               key={tab.id}
               onClick={() => handleTabChange(tab.id)}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all shrink-0 active:scale-[0.98] ${
+              className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all shrink-0 active:scale-[0.98] ${
                 isActive
                   ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/10'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/50'
@@ -118,7 +118,7 @@ export default function AssetManagementPage() {
       </div>
 
       {/* Subview Container */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/80 rounded-2xl p-4 sm:p-6 shadow-sm min-h-[500px] transition-all">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/80 rounded-2xl p-3 sm:p-6 shadow-sm min-h-[500px] min-w-0 transition-all">
         {renderActiveView()}
       </div>
     </div>

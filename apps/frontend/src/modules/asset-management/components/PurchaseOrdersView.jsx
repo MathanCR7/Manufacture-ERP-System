@@ -515,17 +515,17 @@ function PODetailModal({ po, onClose }) {
   const combinedLoading = loadingCharges + unloadingCharges;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
-      <div className="bg-white dark:bg-slate-900 w-full max-w-4xl rounded-3xl shadow-2xl border border-slate-200/60 dark:border-slate-800 max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-        <div className="sticky top-0 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800 px-6 py-4 flex items-center justify-between z-10 rounded-t-3xl">
-          <div>
-            <div className="flex items-center gap-3">
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white font-mono">{po.poNo}</h2>
-              <span className={`px-3 py-1 rounded-full text-xs font-bold border ${STATUS_STYLES[po.status] || STATUS_STYLES.Draft}`}>{po.status}</span>
+    <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4" onClick={onClose}>
+      <div className="bg-white dark:bg-slate-900 w-full max-w-4xl rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200/60 dark:border-slate-800 max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+        <div className="sticky top-0 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800 px-4 sm:px-6 py-3.5 sm:py-4 flex flex-wrap items-center justify-between gap-2 z-10 rounded-t-2xl sm:rounded-t-3xl">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+              <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white font-mono break-all">{po.poNo}</h2>
+              <span className={`px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full text-xs font-bold border ${STATUS_STYLES[po.status] || STATUS_STYLES.Draft}`}>{po.status}</span>
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">{po.vendorName} • {format(new Date(po.poDate), 'dd MMM yyyy')}</p>
+            <p className="text-xs text-slate-500 mt-0.5 break-words">{po.vendorName} • {format(new Date(po.poDate), 'dd MMM yyyy')}</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <Button variant="outline" size="sm" className="gap-1.5 h-8 rounded-lg text-xs border-indigo-200 dark:border-indigo-900 text-indigo-600 hover:text-indigo-700 bg-indigo-50/50" onClick={() => handleDownloadPOPDF(po, true, taxSettings)}>
               <Printer className="w-3.5 h-3.5" /> Print
             </Button>
@@ -537,8 +537,8 @@ function PODetailModal({ po, onClose }) {
             </button>
           </div>
         </div>
-        <div className="p-6 space-y-6">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm bg-slate-50/50 dark:bg-slate-800/20 p-4 rounded-2xl border border-slate-100 dark:border-slate-800/60">
+        <div className="p-4 sm:p-6 space-y-5 sm:space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3.5 sm:gap-4 text-sm bg-slate-50/50 dark:bg-slate-800/20 p-3.5 sm:p-4 rounded-2xl border border-slate-100 dark:border-slate-800/60">
             {[
               { label: 'Vendor', value: po.vendorName },
               { label: 'PR Reference', value: po.prNo || '—' },
@@ -560,7 +560,63 @@ function PODetailModal({ po, onClose }) {
             ))}
           </div>
           {po.items?.length > 0 && (
-            <div className="overflow-x-auto rounded-2xl border border-slate-200/80 dark:border-slate-800">
+            <div className="space-y-3">
+              {/* Mobile / Tablet Card View for PO Line Items */}
+              <div className="lg:hidden space-y-2.5">
+                {po.items.map((item, i) => {
+                  const saved = getSavedItemBreakdown(item);
+                  const gst = applyGst ? saved.gstAmount : 0;
+                  return (
+                    <div key={i} className="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/20 space-y-2 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="font-mono text-[10px] font-bold text-indigo-600 dark:text-indigo-400">#{i + 1}</span>
+                          <p className="font-semibold text-slate-800 dark:text-slate-200 break-words">{item.itemDescription}</p>
+                          {item.remarks && (
+                            <p className="text-[11px] italic text-slate-500 dark:text-slate-400 mt-0.5 break-words">Remarks: {item.remarks}</p>
+                          )}
+                        </div>
+                        <span className="font-mono font-bold text-slate-900 dark:text-white shrink-0">
+                          ₹{(saved.taxableBase + gst).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1.5 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500">
+                        <div>HSN: <strong className="font-mono text-slate-700 dark:text-slate-300">{item.hsnSac || '—'}</strong></div>
+                        <div>Qty: <strong className="text-slate-700 dark:text-slate-300">{item.quantity} {item.unit || 'Nos'}</strong></div>
+                        <div>Rate: <strong className="font-mono text-slate-700 dark:text-slate-300">₹{Number(item.unitPrice).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong></div>
+                        <div>Taxable: <strong className="font-mono text-slate-700 dark:text-slate-300">₹{saved.taxableBase.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong></div>
+                        <div>GST ({item.gstRate}%): <strong className="font-mono text-slate-700 dark:text-slate-300">₹{gst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong></div>
+                        {saved.discountAmount > 0 && (
+                          <div className="text-rose-500">Disc: <strong className="font-mono">-₹{saved.discountAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong></div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1.5 text-xs">
+                  <div className="flex justify-between text-slate-600 dark:text-slate-300">
+                    <span>Taxable Value:</span>
+                    <span className="font-mono font-bold">₹{totalTaxable.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                  </div>
+                  {applyGst && taxRows.map((row, ri) => (
+                    <div key={ri} className="flex justify-between text-indigo-600 dark:text-indigo-400">
+                      <span>{row.label}:</span>
+                      <span className="font-mono font-bold">₹{row.value.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                    </div>
+                  ))}
+                  {freight > 0 && <div className="flex justify-between text-slate-600 dark:text-slate-300"><span>Freight:</span><span className="font-mono font-bold">₹{freight.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span></div>}
+                  {combinedLoading > 0 && <div className="flex justify-between text-slate-600 dark:text-slate-300"><span>Loading & Unloading:</span><span className="font-mono font-bold">₹{combinedLoading.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span></div>}
+                  {packingCharges > 0 && <div className="flex justify-between text-slate-600 dark:text-slate-300"><span>Packing:</span><span className="font-mono font-bold">₹{packingCharges.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span></div>}
+                  {insurance > 0 && <div className="flex justify-between text-slate-600 dark:text-slate-300"><span>Insurance:</span><span className="font-mono font-bold">₹{insurance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span></div>}
+                  {otherCharges > 0 && <div className="flex justify-between text-slate-600 dark:text-slate-300"><span>Other Charges:</span><span className="font-mono font-bold">₹{otherCharges.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span></div>}
+                  {tds > 0 && <div className="flex justify-between text-amber-600"><span>TDS Deduction:</span><span className="font-mono font-bold">-₹{tds.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span></div>}
+                  <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex justify-between items-center font-black text-indigo-600 dark:text-indigo-400 text-sm">
+                    <span>Grand Total:</span>
+                    <span className="font-mono text-base">₹{grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                  </div>
+                </div>
+              </div>
+              <div className="hidden lg:block overflow-x-auto rounded-2xl border border-slate-200/80 dark:border-slate-800">
               <table className="w-full text-xs">
                 <thead className="bg-indigo-900 dark:bg-indigo-950 text-white">
                   <tr>
@@ -707,6 +763,7 @@ function PODetailModal({ po, onClose }) {
 
               </table>
             </div>
+            </div>
           )}
           {(po.termsAndConditions || po.termsBlock) && (
             <div className="border-t border-slate-200 dark:border-slate-800 pt-4">
@@ -739,7 +796,7 @@ function SupplierSelect({ suppliers, value, onChange, onAddNew, disabled }) {
   }, []);
   return (
     <div className="flex gap-2 w-full">
-      <div ref={containerRef} className="relative flex-1">
+      <div ref={containerRef} className="relative flex-1 min-w-0">
         <button type="button" disabled={disabled} onClick={() => setOpen(!open)}
           className={`w-full px-4 h-[42px] border rounded-xl text-left flex items-center justify-between transition-all duration-200 shadow-sm ${disabled ? 'opacity-60 cursor-not-allowed bg-slate-100/50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-800' : open ? 'bg-indigo-50/50 border-indigo-400 ring-4 ring-indigo-500/10 dark:bg-indigo-900/10 dark:border-indigo-500' : 'bg-slate-50/50 dark:bg-slate-900/50 border-slate-300 dark:border-slate-700 hover:border-indigo-400 hover:bg-white dark:hover:bg-slate-800'}`}>
           <span className={value ? 'text-slate-900 dark:text-white truncate font-medium text-sm' : 'text-slate-500 dark:text-slate-400 text-sm'}>
@@ -1701,7 +1758,7 @@ function CreatePOForm({ onBack, isReadOnly, prefillFromPQ, editPOId }) {
 
       <form onSubmit={handleSubmit} className="space-y-5">
         {/* PO Source / Workflow Mode */}
-        <div className="border border-indigo-200 dark:border-indigo-900/50 bg-indigo-50/40 dark:bg-indigo-950/20 rounded-2xl p-5 space-y-4">
+        <div className="border border-indigo-200 dark:border-indigo-900/50 bg-indigo-50/40 dark:bg-indigo-950/20 rounded-2xl p-3.5 sm:p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 className="text-xs font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider flex items-center gap-2">
@@ -1712,7 +1769,7 @@ function CreatePOForm({ onBack, isReadOnly, prefillFromPQ, editPOId }) {
               </p>
             </div>
             
-            <div className="inline-flex p-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xs self-start sm:self-auto">
+            <div className="inline-flex flex-wrap p-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xs self-start sm:self-auto">
               <button
                 type="button"
                 disabled={isFinanceLocked}
@@ -1826,7 +1883,7 @@ function CreatePOForm({ onBack, isReadOnly, prefillFromPQ, editPOId }) {
           )}
         </div>
 
-        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5">
           <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
             <Building2 className="w-4 h-4 text-indigo-500" /> Vendor & PO Details
           </h3>
@@ -1875,7 +1932,7 @@ function CreatePOForm({ onBack, isReadOnly, prefillFromPQ, editPOId }) {
           </div>
         </div>
 
-        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5">
           <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
             <Truck className="w-4 h-4 text-indigo-500" /> Delivery & Payment
           </h3>
@@ -1906,8 +1963,8 @@ function CreatePOForm({ onBack, isReadOnly, prefillFromPQ, editPOId }) {
           </div>
         </div>
 
-        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
-          <div className="flex items-center justify-between mb-4">
+        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
               <Package className="w-4 h-4 text-indigo-500" /> Order Line Items
             </h3>
@@ -1930,9 +1987,9 @@ function CreatePOForm({ onBack, isReadOnly, prefillFromPQ, editPOId }) {
               {form.items.map((item, idx) => {
                 const { discountType, discountValue, discountAmount, taxableBase, gstAmount, totalWithGst } = calcTotals(item);
                 return (
-                  <div key={idx} className="bg-slate-50/60 dark:bg-slate-800/30 rounded-xl p-4 border border-slate-200/60 dark:border-slate-800/60">
-                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
-                      <div className="space-y-1 col-span-2">
+                  <div key={idx} className="bg-slate-50/60 dark:bg-slate-800/30 rounded-xl p-3 sm:p-4 border border-slate-200/60 dark:border-slate-800/60">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+                      <div className="space-y-1 sm:col-span-2">
                         <Label className="text-xs">Description <span className="text-rose-500">*</span></Label>
                         <Input value={item.itemDescription} disabled={isFinanceLocked} onChange={e => updateItem(idx, 'itemDescription', e.target.value)} className="h-9 rounded-lg text-sm" />
                       </div>
@@ -2034,13 +2091,13 @@ function CreatePOForm({ onBack, isReadOnly, prefillFromPQ, editPOId }) {
                   </label>
                 </div>
                 <div className="flex flex-col gap-1.5 border-t border-slate-200/60 dark:border-slate-800/60 pt-2.5">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">Supply Type</span>
-                    <div className="flex items-center gap-0.5 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200/50 dark:border-slate-700/50">
-                      <button type="button" disabled={isFinanceLocked} onClick={() => handleIsInterStateChange(false)} className={`px-3 py-1 text-xs font-semibold rounded-md transition-all disabled:opacity-60 ${!form.isInterState ? 'bg-white dark:bg-slate-900 shadow-sm text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-700'}`}>
+                    <div className="flex flex-wrap items-center gap-0.5 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200/50 dark:border-slate-700/50">
+                      <button type="button" disabled={isFinanceLocked} onClick={() => handleIsInterStateChange(false)} className={`px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-semibold rounded-md transition-all disabled:opacity-60 ${!form.isInterState ? 'bg-white dark:bg-slate-900 shadow-sm text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-700'}`}>
                         Intra-state (CGST+SGST)
                       </button>
-                      <button type="button" disabled={isFinanceLocked} onClick={() => handleIsInterStateChange(true)} className={`px-3 py-1 text-xs font-semibold rounded-md transition-all disabled:opacity-60 ${form.isInterState ? 'bg-white dark:bg-slate-900 shadow-sm text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-700'}`}>
+                      <button type="button" disabled={isFinanceLocked} onClick={() => handleIsInterStateChange(true)} className={`px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-semibold rounded-md transition-all disabled:opacity-60 ${form.isInterState ? 'bg-white dark:bg-slate-900 shadow-sm text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-700'}`}>
                         Inter-state (IGST)
                       </button>
                     </div>
@@ -2098,7 +2155,7 @@ function CreatePOForm({ onBack, isReadOnly, prefillFromPQ, editPOId }) {
                       {hasBreakdown && (
                         <span className="inline-block relative">
                           <Info className="w-3.5 h-3.5 text-slate-400 hover:text-indigo-600 cursor-pointer transition-colors" />
-                          <span className="opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 delay-100 absolute z-50 bottom-full mb-1 left-0 w-80 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-850 rounded-2xl shadow-xl p-4 text-xs text-slate-700 dark:text-slate-355 pointer-events-auto">
+                          <span className="opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 delay-100 absolute z-50 bottom-full mb-1 left-0 w-[min(calc(100vw-2rem),20rem)] sm:w-80 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-850 rounded-2xl shadow-xl p-3.5 sm:p-4 text-xs text-slate-700 dark:text-slate-355 pointer-events-auto">
                             <span className="font-bold text-slate-900 dark:text-white border-b border-slate-100 dark:border-slate-800 pb-1.5 mb-2 flex justify-between items-center">
                               <span>GST Calculation Details</span>
                               <span className="bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 px-1.5 py-0.5 rounded text-[10px] font-black">{breakdown.rate}% Rate Block</span>
@@ -2161,7 +2218,7 @@ function CreatePOForm({ onBack, isReadOnly, prefillFromPQ, editPOId }) {
           </div>
         </div>
 
-        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5">
           <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
             <Shield className="w-4 h-4 text-indigo-500" /> General Terms & Conditions (GTC)
           </h3>
@@ -2174,9 +2231,9 @@ function CreatePOForm({ onBack, isReadOnly, prefillFromPQ, editPOId }) {
           />
         </div>
 
-        <div className="flex justify-end gap-3">
-          <Button type="button" variant="outline" onClick={onBack} className="rounded-xl px-6 h-11">Cancel</Button>
-          <Button type="submit" disabled={mutation.isPending || isReadOnly} className="rounded-xl px-6 h-11 bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-600/20 gap-2 cursor-pointer">
+        <div className="flex flex-col sm:flex-row justify-end gap-2.5 sm:gap-3">
+          <Button type="button" variant="outline" onClick={onBack} className="w-full sm:w-auto rounded-xl px-6 h-11 order-2 sm:order-1">Cancel</Button>
+          <Button type="submit" disabled={mutation.isPending || isReadOnly} className="w-full sm:w-auto rounded-xl px-6 h-11 bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-600/20 gap-2 cursor-pointer order-1 sm:order-2">
             {mutation.isPending ? (
               <><Loader2 className="w-4 h-4 animate-spin" /> {editPOId ? 'Updating...' : 'Issuing...'}</>
             ) : (
@@ -2313,13 +2370,13 @@ export default function PurchaseOrdersView() {
     <div className="space-y-6">
       {selectedPO && <PODetailModal po={selectedPO} onClose={() => setSelectedPO(null)} />}
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 dark:text-white">Purchase Orders</h2>
-          <p className="text-sm text-slate-500 mt-0.5">Issue and manage GST-compliant purchase orders (Step 3/8)</p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+        <div className="min-w-0">
+          <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">Purchase Orders</h2>
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">Issue and manage GST-compliant purchase orders (Step 3/8)</p>
         </div>
         {!isReadOnly && (
-          <Button onClick={openCreate} className="gap-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-md shadow-indigo-600/10 h-10 px-5">
+          <Button onClick={openCreate} className="w-full sm:w-auto justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-md shadow-indigo-600/10 h-10 px-5 shrink-0">
             <Plus className="w-4 h-4" /> Issue PO
           </Button>
         )}
@@ -2332,18 +2389,18 @@ export default function PurchaseOrdersView() {
         onDiscard={discardDraft}
       />
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-4">
         {[
           { label: 'Total POs', value: pos.length, icon: ShoppingCart, bg: 'bg-indigo-50 dark:bg-indigo-950/30', clr: 'text-indigo-600 dark:text-indigo-400' },
           { label: 'Open POs', value: openPos, icon: FileText, bg: 'bg-amber-50 dark:bg-amber-950/30', clr: 'text-amber-600 dark:text-amber-400' },
           { label: 'Closed', value: pos.filter(p => p.status === 'Closed').length, icon: CheckCircle2, bg: 'bg-emerald-50 dark:bg-emerald-950/30', clr: 'text-emerald-600 dark:text-emerald-400' },
           { label: 'PO Value', value: `₹${(totalValue / 100000).toFixed(1)}L`, icon: Truck, bg: 'bg-violet-50 dark:bg-violet-950/30', clr: 'text-violet-600 dark:text-violet-400' },
         ].map(({ label, value, icon: Icon, bg, clr }) => (
-          <div key={label} className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/60 rounded-2xl p-4 flex items-center gap-3 shadow-sm">
-            <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${bg} ${clr}`}><Icon className="w-5 h-5" /></div>
-            <div>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{label}</p>
-              <p className="text-xl font-bold text-slate-900 dark:text-white">{value}</p>
+          <div key={label} className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/60 rounded-2xl p-3 sm:p-4 flex items-center gap-2.5 sm:gap-3 shadow-sm min-w-0">
+            <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 ${bg} ${clr}`}><Icon className="w-4 h-4 sm:w-5 sm:h-5" /></div>
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider truncate">{label}</p>
+              <p className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white truncate">{value}</p>
             </div>
           </div>
         ))}
@@ -2366,7 +2423,85 @@ export default function PurchaseOrdersView() {
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-slate-200/60 dark:border-slate-800/60">
+      {/* Mobile & Tablet Card View */}
+      <div className="lg:hidden space-y-3.5">
+        {isLoading ? (
+          Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/60 rounded-2xl p-4 space-y-3 animate-pulse">
+              <Skeleton className="h-4 w-32 rounded" />
+              <Skeleton className="h-4 w-3/4 rounded" />
+              <Skeleton className="h-8 w-full rounded" />
+            </div>
+          ))
+        ) : sortedAndFiltered.length === 0 ? (
+          <div className="px-4 py-16 text-center border border-slate-200/60 dark:border-slate-800/60 rounded-2xl">
+            <div className="flex flex-col items-center gap-3">
+              <div className="w-14 h-14 bg-slate-100 dark:bg-slate-800 rounded-full flex items-center justify-center">
+                <ShoppingCart className="w-7 h-7 text-slate-400" />
+              </div>
+              <div>
+                <p className="font-medium text-slate-700 dark:text-slate-300">No purchase orders yet</p>
+                <p className="text-xs text-slate-400 mt-1">Issue a PO directly from an approved PR</p>
+              </div>
+            </div>
+          </div>
+        ) : (
+          paginatedItems.map(po => {
+            const total = Number(po.grandTotal || po.items?.reduce((s, i) => s + Number(i.totalWithGst || 0), 0) || 0);
+            const hasGrpo = grpos.some(g => g.poNo === po.poNo);
+            return (
+              <div key={po.id} className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/60 rounded-2xl p-3.5 sm:p-4 shadow-sm space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <button onClick={() => setSelectedPO(po)} className="font-mono font-bold text-indigo-650 dark:text-indigo-400 text-sm hover:underline break-all text-left">
+                      {po.poNo}
+                    </button>
+                    <div className="font-semibold text-slate-800 dark:text-slate-200 text-xs mt-0.5 break-words">{po.vendorName}</div>
+                  </div>
+                  <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border shrink-0 ${STATUS_STYLES[po.status] || STATUS_STYLES.Draft}`}>{po.status}</span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 py-2 border-y border-slate-100 dark:border-slate-800/60 text-xs">
+                  <div>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase block">Grand Total</span>
+                    <span className="font-bold text-slate-900 dark:text-white font-mono">₹{total.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase block">PR Ref.</span>
+                    <span className="font-mono text-slate-600 dark:text-slate-300 break-all">{po.prNo || '—'}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase block">Items / Terms</span>
+                    <span className="text-slate-600 dark:text-slate-300">{po.items?.length || 0} items • {po.paymentTerms}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase block">PO Date</span>
+                    <span className="text-slate-600 dark:text-slate-300">{po.poDate ? format(new Date(po.poDate), 'dd MMM yyyy') : '—'}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase block">Delivery Date</span>
+                    <span className="text-slate-600 dark:text-slate-300">{po.deliveryDate ? format(new Date(po.deliveryDate), 'dd MMM yyyy') : '—'}</span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-end gap-1.5">
+                  <Button variant="ghost" size="icon" onClick={() => setSelectedPO(po)} className="h-8 w-8 rounded-lg text-slate-400 hover:text-indigo-600" title="View PO"><Eye className="w-4 h-4" /></Button>
+                  {!isReadOnly && (
+                    <>
+                      <Button variant="ghost" size="icon" onClick={() => openEdit(po.id)} disabled={hasGrpo} className="h-8 w-8 rounded-lg text-slate-400 hover:text-amber-600 disabled:opacity-40" title={hasGrpo ? 'Cannot edit: GRPO already created' : 'Edit PO'}><Edit className="w-4 h-4" /></Button>
+                      <Button variant="ghost" size="icon" onClick={() => handleDeletePO(po.id)} disabled={hasGrpo} className="h-8 w-8 rounded-lg text-slate-400 hover:text-rose-600 disabled:opacity-40" title={hasGrpo ? 'Cannot delete: GRPO already created' : 'Delete PO'}><Trash2 className="w-4 h-4" /></Button>
+                    </>
+                  )}
+                  <Button variant="ghost" size="icon" onClick={() => handleDownloadPOPDF(po, true, taxSettings)} className="h-8 w-8 rounded-lg text-slate-400 hover:text-indigo-600" title="Print PO"><Printer className="w-4 h-4" /></Button>
+                  <Button variant="ghost" size="icon" onClick={() => handleDownloadPOPDF(po, false, taxSettings)} className="h-8 w-8 rounded-lg text-slate-400 hover:text-indigo-600" title="Download PDF"><Download className="w-4 h-4" /></Button>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      <div className="hidden lg:block overflow-x-auto rounded-2xl border border-slate-200/60 dark:border-slate-800/60">
         <table className="w-full text-sm">
           <thead className="bg-slate-50/80 dark:bg-slate-800/50">
             <tr>
@@ -2445,7 +2580,7 @@ export default function PurchaseOrdersView() {
         </table>
       </div>
       {totalPages > 1 && (
-        <div className="mt-4 border-t border-slate-100 dark:border-slate-800 pt-4">
+        <div className="mt-4 border-t border-slate-100 dark:border-slate-800 pt-4 flex justify-center overflow-x-auto max-w-full">
           <Pagination
             currentPage={currentPage}
             totalPages={totalPages}

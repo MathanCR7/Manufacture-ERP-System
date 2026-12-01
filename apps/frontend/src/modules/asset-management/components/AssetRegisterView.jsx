@@ -61,33 +61,33 @@ function AssetDetailModal({ asset, onClose }) {
   const accumulatedDep = purchaseValue - currentBookValue;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4" onClick={onClose}>
       <div
-        className="bg-white dark:bg-slate-900 w-full max-w-3xl rounded-3xl shadow-2xl border border-slate-200/60 dark:border-slate-800 max-h-[90vh] overflow-y-auto"
+        className="bg-white dark:bg-slate-900 w-full max-w-3xl rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200/60 dark:border-slate-800 max-h-[90vh] overflow-y-auto"
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="sticky top-0 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800 px-6 py-4 flex items-center justify-between z-10 rounded-t-3xl">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-lg">
-              <HardDrive className="w-6 h-6 text-white" />
+        <div className="sticky top-0 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800 px-4 py-3 sm:px-6 sm:py-4 flex items-start sm:items-center justify-between gap-2 z-10 rounded-t-2xl sm:rounded-t-3xl">
+          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-lg shrink-0">
+              <HardDrive className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-lg font-bold text-slate-900 dark:text-white font-mono">{asset.assetCode}</h2>
-                <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${STATUS_STYLES[asset.status] || STATUS_STYLES.Active}`}>{asset.status}</span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white font-mono break-all">{asset.assetCode}</h2>
+                <span className={`px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-bold border ${STATUS_STYLES[asset.status] || STATUS_STYLES.Active}`}>{asset.status}</span>
               </div>
-              <p className="text-sm text-slate-500 mt-0.5">{asset.assetName}</p>
+              <p className="text-xs sm:text-sm text-slate-500 mt-0.5 truncate">{asset.assetName}</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-700 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+          <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-700 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0">
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="p-6 space-y-6">
+        <div className="p-4 sm:p-6 space-y-4 sm:space-y-6">
           {/* Core Details */}
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4 text-sm">
             {[
               { label: 'Asset Tag No.', value: asset.assetTagNo || '—', icon: Tag },
               { label: 'Serial No.', value: asset.serialNo || '—', icon: Hash },
@@ -99,50 +99,50 @@ function AssetDetailModal({ asset, onClose }) {
               { label: 'Warranty Expiry', value: asset.warrantyExpiry ? format(new Date(asset.warrantyExpiry), 'dd MMM yyyy') : '—', icon: Shield },
               { label: 'Condition', value: <span className={`font-bold ${CONDITION_COLORS[asset.condition] || ''}`}>{asset.condition}</span>, icon: Wrench },
             ].map(({ label, value, icon: Icon }) => (
-              <div key={label} className="space-y-1">
+              <div key={label} className="space-y-1 min-w-0">
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
-                  <Icon className="w-3 h-3" /> {label}
+                  <Icon className="w-3 h-3 shrink-0" /> {label}
                 </p>
-                <p className="font-semibold text-slate-800 dark:text-slate-200">{value}</p>
+                <p className="font-semibold text-slate-800 dark:text-slate-200 text-xs sm:text-sm break-words">{value}</p>
               </div>
             ))}
           </div>
 
           {/* Financial Info */}
-          <div className="bg-gradient-to-br from-indigo-50 to-violet-50 dark:from-indigo-950/30 dark:to-violet-950/30 rounded-2xl p-5 border border-indigo-100 dark:border-indigo-900/50">
-            <p className="text-xs font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider mb-4">Financial Summary & Depreciation</p>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
-              <div>
+          <div className="bg-gradient-to-br from-indigo-50 to-violet-50 dark:from-indigo-950/30 dark:to-violet-950/30 rounded-2xl p-3.5 sm:p-5 border border-indigo-100 dark:border-indigo-900/50">
+            <p className="text-xs font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider mb-3 sm:mb-4">Financial Summary & Depreciation</p>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 text-sm">
+              <div className="min-w-0">
                 <p className="text-xs text-slate-500">Purchase Value</p>
-                <p className="font-bold text-slate-900 dark:text-white text-lg">₹{purchaseValue.toLocaleString('en-IN')}</p>
+                <p className="font-bold text-slate-900 dark:text-white text-base sm:text-lg break-words">₹{purchaseValue.toLocaleString('en-IN')}</p>
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs text-slate-500">Depreciation Method</p>
-                <p className="font-semibold text-slate-700 dark:text-slate-300 text-xs">{asset.depreciationMethod}</p>
+                <p className="font-semibold text-slate-700 dark:text-slate-300 text-xs break-words">{asset.depreciationMethod}</p>
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs text-slate-500">Dep. Rate / Useful Life</p>
                 <p className="font-bold text-slate-900 dark:text-white">{depRate}% / {asset.usefulLifeYears}Y</p>
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs text-slate-500">Salvage Value</p>
-                <p className="font-bold text-slate-900 dark:text-white">₹{Number(asset.salvageValue || 0).toLocaleString('en-IN')}</p>
+                <p className="font-bold text-slate-900 dark:text-white break-words">₹{Number(asset.salvageValue || 0).toLocaleString('en-IN')}</p>
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs text-slate-500">Acc. Depreciation</p>
-                <p className="font-bold text-rose-500">₹{accumulatedDep.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</p>
+                <p className="font-bold text-rose-500 break-words">₹{accumulatedDep.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</p>
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs text-slate-500">Current Book Value</p>
-                <p className="font-black text-indigo-600 dark:text-indigo-400 text-lg">₹{Math.max(0, currentBookValue).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</p>
+                <p className="font-black text-indigo-600 dark:text-indigo-400 text-base sm:text-lg break-words">₹{Math.max(0, currentBookValue).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</p>
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs text-slate-500">Asset Age</p>
                 <p className="font-bold text-slate-900 dark:text-white">{ageYears.toFixed(1)} years</p>
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs text-slate-500">GL / Cost Center</p>
-                <p className="font-mono font-bold text-slate-700 dark:text-slate-300 text-xs">{asset.glAccount || '—'}</p>
+                <p className="font-mono font-bold text-slate-700 dark:text-slate-300 text-xs break-all">{asset.glAccount || '—'}</p>
               </div>
             </div>
           </div>
@@ -165,12 +165,12 @@ function AssetDetailModal({ asset, onClose }) {
 
           {/* Vendor Info */}
           {(asset.vendorName || asset.vendorContact) && (
-            <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
+            <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4">
               <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Vendor Information</p>
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-sm">
-                {asset.vendorName && <div><p className="text-xs text-slate-500">Vendor</p><p className="font-semibold">{asset.vendorName}</p></div>}
-                {asset.vendorContact && <div><p className="text-xs text-slate-500">Contact</p><p className="font-semibold">{asset.vendorContact}</p></div>}
-                {asset.vendorGstin && <div><p className="text-xs text-slate-500">GSTIN</p><p className="font-mono font-semibold text-xs">{asset.vendorGstin}</p></div>}
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-sm">
+                {asset.vendorName && <div className="min-w-0"><p className="text-xs text-slate-500">Vendor</p><p className="font-semibold break-words">{asset.vendorName}</p></div>}
+                {asset.vendorContact && <div className="min-w-0"><p className="text-xs text-slate-500">Contact</p><p className="font-semibold break-words">{asset.vendorContact}</p></div>}
+                {asset.vendorGstin && <div className="min-w-0"><p className="text-xs text-slate-500">GSTIN</p><p className="font-mono font-semibold text-xs break-all">{asset.vendorGstin}</p></div>}
               </div>
             </div>
           )}
@@ -360,14 +360,14 @@ function CapitalizeAssetForm({ onBack, isReadOnly }) {
   const annualDep = (Number(form.purchaseValue || 0) - Number(form.salvageValue || 0)) / Number(form.usefulLifeYears || 1);
 
   return (
-    <div className="space-y-6 w-full">
-      <div className="flex items-center gap-4">
-        <Button variant="ghost" size="icon" onClick={onBack} className="rounded-full border border-slate-200 dark:border-slate-700">
+    <div className="space-y-4 sm:space-y-6 w-full">
+      <div className="flex items-center gap-3 sm:gap-4">
+        <Button variant="ghost" size="icon" onClick={onBack} className="rounded-full border border-slate-200 dark:border-slate-700 shrink-0">
           <ArrowLeft className="w-5 h-5" />
         </Button>
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 dark:text-white">Capitalize Asset</h2>
-          <p className="text-sm text-slate-500">SAP B1 Asset Procurement — Step 6 of 8 (Fixed Asset Register Entry)</p>
+        <div className="min-w-0">
+          <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white truncate">Capitalize Asset</h2>
+          <p className="text-xs sm:text-sm text-slate-500">SAP B1 Asset Procurement — Step 6 of 8 (Fixed Asset Register Entry)</p>
         </div>
       </div>
 
@@ -377,9 +377,9 @@ function CapitalizeAssetForm({ onBack, isReadOnly }) {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
         {/* Link to AP Invoice */}
-        <div className="border border-indigo-200 dark:border-indigo-900/50 bg-indigo-50/40 dark:bg-indigo-950/20 rounded-2xl p-5">
+        <div className="border border-indigo-200 dark:border-indigo-900/50 bg-indigo-50/40 dark:bg-indigo-950/20 rounded-2xl p-3.5 sm:p-5">
           <h3 className="text-xs font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider mb-3 flex items-center gap-2">
             <HardDrive className="w-4 h-4" /> Link to AP Invoice
           </h3>
@@ -393,11 +393,11 @@ function CapitalizeAssetForm({ onBack, isReadOnly }) {
         </div>
 
         {/* Asset Identity */}
-        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5">
           <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
             <Tag className="w-4 h-4 text-indigo-500" /> Asset Identity
           </h3>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
             <div className="md:col-span-2 space-y-1.5">
               <Label>Asset Name / Description <span className="text-rose-500">*</span></Label>
               <Input required value={form.assetName} onChange={e => update('assetName', e.target.value)} placeholder="e.g. Dell Latitude 5540 Laptop" className="h-10 rounded-xl" />
@@ -434,11 +434,11 @@ function CapitalizeAssetForm({ onBack, isReadOnly }) {
         </div>
 
         {/* Location & Assignment */}
-        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5">
           <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
             <MapPin className="w-4 h-4 text-indigo-500" /> Location & Assignment
           </h3>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
             <div className="space-y-1.5">
               <Label>Department <span className="text-rose-500">*</span></Label>
               <div className="relative">
@@ -466,11 +466,11 @@ function CapitalizeAssetForm({ onBack, isReadOnly }) {
         </div>
 
         {/* Financial / Depreciation */}
-        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5">
           <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
             <TrendingDown className="w-4 h-4 text-indigo-500" /> Financial Details & Depreciation
           </h3>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
             <DatePicker label="Purchase Date *" value={form.purchaseDate} onChange={d => update('purchaseDate', d)} placeholder="Date of purchase" />
             <div className="space-y-1.5">
               <Label>Purchase Value (₹) <span className="text-rose-500">*</span></Label>
@@ -512,11 +512,11 @@ function CapitalizeAssetForm({ onBack, isReadOnly }) {
         </div>
 
         {/* Vendor Details */}
-        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5">
           <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
             <Building2 className="w-4 h-4 text-indigo-500" /> Vendor Details
           </h3>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
             <div className="space-y-1.5">
               <Label>Vendor Name</Label>
               <Input value={form.vendorName} onChange={e => update('vendorName', e.target.value)} className="h-10 rounded-xl" />
@@ -533,17 +533,17 @@ function CapitalizeAssetForm({ onBack, isReadOnly }) {
         </div>
 
         {/* Notes */}
-        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5">
           <Label className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 block">Additional Notes</Label>
           <textarea value={form.notes} onChange={e => update('notes', e.target.value)} rows={3}
             placeholder="Any additional notes about this asset, maintenance schedule, insurance details..."
             className="w-full border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 resize-none" />
         </div>
 
-        <div className="flex justify-end gap-3">
-          <Button type="button" variant="outline" onClick={onBack} className="rounded-xl px-6 h-11">Cancel</Button>
+        <div className="flex flex-col-reverse sm:flex-row justify-end gap-2.5 sm:gap-3">
+          <Button type="button" variant="outline" onClick={onBack} className="rounded-xl px-6 h-11 w-full sm:w-auto">Cancel</Button>
           <Button type="submit" disabled={mutation.isPending || isReadOnly}
-            className="rounded-xl px-6 h-11 bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-600/20 gap-2">
+            className="rounded-xl px-6 h-11 w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-600/20 gap-2">
             {mutation.isPending
               ? <><Loader2 className="w-4 h-4 animate-spin" /> Capitalizing...</>
               : <><HardDrive className="w-4 h-4" /> Capitalize Asset</>}
@@ -644,16 +644,16 @@ export default function AssetRegisterView() {
   const underMaintenance = assets.filter(a => a.status === 'Under Maintenance').length;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {selectedAsset && <AssetDetailModal asset={selectedAsset} onClose={() => setSelectedAsset(null)} />}
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900 dark:text-white">Asset Register</h2>
-          <p className="text-sm text-slate-500 mt-0.5">Fixed Asset Register — capitalization, depreciation & lifecycle tracking</p>
+          <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">Asset Register</h2>
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">Fixed Asset Register — capitalization, depreciation & lifecycle tracking</p>
         </div>
         {!isReadOnly && (
-          <Button onClick={openCreate} className="gap-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-md shadow-indigo-600/10 h-10 px-5">
+          <Button onClick={openCreate} className="gap-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-md shadow-indigo-600/10 h-10 px-4 sm:px-5 w-full sm:w-auto justify-center">
             <Plus className="w-4 h-4" /> Capitalize Asset
           </Button>
         )}
@@ -667,18 +667,18 @@ export default function AssetRegisterView() {
       />
 
       {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-4">
         {[
           { label: 'Total Assets', value: assets.length, icon: HardDrive, bg: 'bg-indigo-50 dark:bg-indigo-950/30', clr: 'text-indigo-600 dark:text-indigo-400' },
           { label: 'Active', value: activeCount, icon: CheckCircle2, bg: 'bg-emerald-50 dark:bg-emerald-950/30', clr: 'text-emerald-600 dark:text-emerald-400' },
           { label: 'Under Maint.', value: underMaintenance, icon: Wrench, bg: 'bg-amber-50 dark:bg-amber-950/30', clr: 'text-amber-600 dark:text-amber-400' },
           { label: 'Book Value', value: `₹${(totalBookValue / 100000).toFixed(1)}L`, icon: TrendingDown, bg: 'bg-violet-50 dark:bg-violet-950/30', clr: 'text-violet-600 dark:text-violet-400' },
         ].map(({ label, value, icon: Icon, bg, clr }) => (
-          <div key={label} className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/60 rounded-2xl p-4 flex items-center gap-3 shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5">
-            <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${bg} ${clr}`}><Icon className="w-5 h-5" /></div>
-            <div>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{label}</p>
-              <p className="text-xl font-bold text-slate-900 dark:text-white">{value}</p>
+          <div key={label} className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/60 rounded-2xl p-3 sm:p-4 flex items-center gap-2.5 sm:gap-3 shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5 min-w-0">
+            <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 ${bg} ${clr}`}><Icon className="w-4 h-4 sm:w-5 sm:h-5" /></div>
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider truncate">{label}</p>
+              <p className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white truncate">{value}</p>
             </div>
           </div>
         ))}
@@ -686,15 +686,15 @@ export default function AssetRegisterView() {
 
       {/* Purchase vs Book Value Bar */}
       {totalPurchaseValue > 0 && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/60 rounded-2xl p-5 shadow-sm">
-          <div className="flex items-center justify-between mb-3">
-            <div>
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/60 rounded-2xl p-3.5 sm:p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div className="min-w-0">
               <p className="text-sm font-bold text-slate-700 dark:text-slate-300">Asset Depreciation Overview</p>
               <p className="text-xs text-slate-400 mt-0.5">Purchase value vs. current book value across all assets</p>
             </div>
-            <div className="text-right">
+            <div className="text-left sm:text-right shrink-0">
               <p className="text-xs text-slate-500">Total Depreciation</p>
-              <p className="text-lg font-black text-rose-500">₹{((totalPurchaseValue - totalBookValue) / 100000).toFixed(1)}L</p>
+              <p className="text-base sm:text-lg font-black text-rose-500">₹{((totalPurchaseValue - totalBookValue) / 100000).toFixed(1)}L</p>
             </div>
           </div>
           <div className="h-3 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
@@ -703,25 +703,25 @@ export default function AssetRegisterView() {
               style={{ width: `${Math.min(100, (totalBookValue / totalPurchaseValue) * 100)}%` }}
             />
           </div>
-          <div className="flex justify-between text-xs text-slate-400 mt-1.5">
+          <div className="flex flex-wrap justify-between gap-2 text-xs text-slate-400 mt-1.5">
             <span>Book Value: ₹{(totalBookValue / 100000).toFixed(1)}L ({((totalBookValue / totalPurchaseValue) * 100).toFixed(1)}%)</span>
             <span>Purchase: ₹{(totalPurchaseValue / 100000).toFixed(1)}L</span>
           </div>
         </div>
       )}
 
-      <div className="bg-slate-50/60 dark:bg-slate-800/20 border border-slate-200/60 dark:border-slate-800/60 rounded-2xl p-3 flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
+      <div className="bg-slate-50/60 dark:bg-slate-800/20 border border-slate-200/60 dark:border-slate-800/60 rounded-2xl p-2.5 sm:p-3 flex flex-col sm:flex-row sm:flex-wrap lg:flex-nowrap gap-2.5 sm:gap-3">
+        <div className="relative flex-1 sm:min-w-[200px]">
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by code, name, tag, department, assigned to..." className="pl-9 h-9 rounded-xl bg-white dark:bg-slate-900" />
         </div>
         <select value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)}
-          className="h-9 px-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none text-slate-700 dark:text-slate-350">
+          className="w-full sm:w-auto h-9 px-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none text-slate-700 dark:text-slate-350">
           <option value="ALL">All Categories</option>
           {CATEGORIES.map(c => <option key={c}>{c}</option>)}
         </select>
         <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}
-          className="h-9 px-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none text-slate-700 dark:text-slate-350">
+          className="w-full sm:w-auto h-9 px-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none text-slate-700 dark:text-slate-350">
           <option value="ALL">All Status</option>
           {['Active', 'Under Maintenance', 'In Transit', 'Idle', 'Disposed', 'Scrapped'].map(s => <option key={s}>{s}</option>)}
         </select>
@@ -738,8 +738,101 @@ export default function AssetRegisterView() {
         </div>
       </div>
 
+      {/* Mobile & Tablet Cards */}
+      <div className="lg:hidden space-y-2.5">
+        {isLoading ? Array.from({ length: 4 }).map((_, i) => (
+          <div key={i} className="rounded-2xl border border-slate-200/60 dark:border-slate-800/60 bg-white dark:bg-slate-900 p-4 space-y-2.5">
+            <Skeleton className="h-4 w-1/3 rounded" />
+            <Skeleton className="h-4 w-2/3 rounded" />
+            <Skeleton className="h-4 w-1/2 rounded" />
+          </div>
+        )) : sortedAndFiltered.length === 0 ? (
+          <div className="rounded-2xl border border-slate-200/60 dark:border-slate-800/60 bg-white dark:bg-slate-900 px-4 py-12 text-center">
+            <div className="flex flex-col items-center gap-3">
+              <div className="w-16 h-16 bg-gradient-to-br from-indigo-50 to-violet-50 dark:from-indigo-950/30 dark:to-violet-950/30 rounded-2xl flex items-center justify-center">
+                <HardDrive className="w-8 h-8 text-indigo-400" />
+              </div>
+              <div>
+                <p className="font-semibold text-slate-700 dark:text-slate-300">No assets in register</p>
+                <p className="text-xs text-slate-400 mt-1">Capitalize assets from AP Invoices to populate the register</p>
+              </div>
+            </div>
+          </div>
+        ) : paginatedItems.map(asset => {
+          const pv = Number(asset.purchaseValue || 0);
+          const rate = Number(asset.depreciationRate || 0);
+          const age = asset.purchaseDate
+            ? (new Date() - new Date(asset.purchaseDate)) / (1000 * 60 * 60 * 24 * 365.25)
+            : 0;
+          const bookValue = Math.max(0, pv * Math.pow(1 - rate / 100, age));
+
+          return (
+            <div key={asset.id} className="rounded-2xl border border-slate-200/60 dark:border-slate-800/60 bg-white dark:bg-slate-900 p-3.5 space-y-3 shadow-sm">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button onClick={() => setSelectedAsset(asset)} className="font-mono font-bold text-indigo-600 dark:text-indigo-400 text-xs hover:underline break-all text-left">{asset.assetCode}</button>
+                    {asset.assetTagNo && <span className="font-mono text-[11px] text-slate-400">{asset.assetTagNo}</span>}
+                  </div>
+                  <p className="font-semibold text-sm text-slate-800 dark:text-slate-200 mt-0.5 break-words">{asset.assetName}</p>
+                  {asset.serialNo && <p className="text-[11px] font-mono text-slate-400 break-all">SN: {asset.serialNo}</p>}
+                </div>
+                <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border shrink-0 ${STATUS_STYLES[asset.status] || STATUS_STYLES.Active}`}>{asset.status}</span>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                <div className="min-w-0">
+                  <span className="text-[10px] text-slate-400 uppercase block">Category</span>
+                  <span className="text-slate-600 dark:text-slate-400 truncate block">{asset.category}</span>
+                </div>
+                <div className="min-w-0">
+                  <span className="text-[10px] text-slate-400 uppercase block">Dept.</span>
+                  <span className="text-slate-600 dark:text-slate-400 truncate block">{asset.department}</span>
+                </div>
+                <div className="min-w-0">
+                  <span className="text-[10px] text-slate-400 uppercase block">Assigned To</span>
+                  <span className="text-slate-600 dark:text-slate-400 truncate block">{asset.assignedTo || <span className="italic text-slate-400">Unassigned</span>}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-400 uppercase block">Purchase Value</span>
+                  <span className="font-medium text-slate-700 dark:text-slate-300">₹{pv.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-400 uppercase block">Book Value</span>
+                  <span className="font-bold text-indigo-600 dark:text-indigo-400">₹{bookValue.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-400 uppercase block">Condition</span>
+                  <span className={`font-bold ${CONDITION_COLORS[asset.condition] || 'text-slate-500'}`}>{asset.condition}</span>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-1 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                <Button variant="ghost" size="icon" onClick={() => setSelectedAsset(asset)} className="h-8 w-8 rounded-lg text-slate-400 hover:text-indigo-600">
+                  <Eye className="w-4 h-4" />
+                </Button>
+                {!isReadOnly && asset.status === 'Active' && (
+                  <Button variant="ghost" size="icon" title="Decommission"
+                    onClick={() => Swal.fire({
+                      title: 'Decommission Asset?',
+                      text: `${asset.assetCode} will be marked as Disposed.`,
+                      icon: 'warning',
+                      showCancelButton: true,
+                      confirmButtonColor: '#ef4444',
+                      confirmButtonText: 'Decommission'
+                    }).then(r => r.isConfirmed && decommissionMutation.mutate(asset.id))}
+                    className="h-8 w-8 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/20">
+                    <Archive className="w-4 h-4" />
+                  </Button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
       {/* Table */}
-      <div className="overflow-x-auto rounded-2xl border border-slate-200/60 dark:border-slate-800/60">
+      <div className="hidden lg:block overflow-x-auto rounded-2xl border border-slate-200/60 dark:border-slate-800/60">
         <table className="w-full text-sm">
           <thead className="bg-slate-50/80 dark:bg-slate-800/50">
             <tr>
@@ -820,7 +913,7 @@ export default function AssetRegisterView() {
         </table>
       </div>
       {totalPages > 1 && (
-        <div className="mt-4 border-t border-slate-100 dark:border-slate-800 pt-4">
+        <div className="mt-4 border-t border-slate-100 dark:border-slate-800 pt-4 overflow-x-auto max-w-full flex justify-center">
           <Pagination
             currentPage={currentPage}
             totalPages={totalPages}
