@@ -2311,7 +2311,16 @@ export default function ExpensesPage() {
 
     return expenses.filter(exp => {
       const status = exp.paymentStatus || 'PAID';
-      if (paymentStatusFilter !== 'ALL' && status !== paymentStatusFilter) return false;
+      if (paymentStatusFilter === 'DUE') {
+        const totalAmt = Number(exp.totalAmount || exp.amount || 0);
+        const paidVal = exp.paidAmount != null
+          ? Number(exp.paidAmount)
+          : (status === 'PAID' ? totalAmt : 0);
+        const hasDue = Math.max(0, totalAmt - paidVal) > 0 || status === 'UNPAID' || status === 'PARTIALLY_PAID';
+        if (!hasDue) return false;
+      } else if (paymentStatusFilter !== 'ALL' && status !== paymentStatusFilter) {
+        return false;
+      }
 
       const isSupp = Boolean(exp.isSupplierExpense || exp.supplierId || exp.supplierName);
       if (expenseTypeFilter === 'SUPPLIER' && !isSupp) return false;
@@ -2677,7 +2686,7 @@ export default function ExpensesPage() {
   const quickStatusCounts = useMemo(() => {
     const minVal = minAmount !== '' ? parseFloat(minAmount) : null;
     const maxVal = maxAmount !== '' ? parseFloat(maxAmount) : null;
-    const counts = { ALL: 0, PAID: 0, PARTIALLY_PAID: 0, UNPAID: 0, SUPPLIER: 0, INTERNAL: 0 };
+    const counts = { ALL: 0, PAID: 0, PARTIALLY_PAID: 0, UNPAID: 0, DUE: 0, SUPPLIER: 0, INTERNAL: 0 };
 
     expenses.forEach(exp => {
       const isSupp = Boolean(exp.isSupplierExpense || exp.supplierId || exp.supplierName);
@@ -2703,6 +2712,10 @@ export default function ExpensesPage() {
       counts.ALL += 1;
       const st = exp.paymentStatus || 'PAID';
       if (counts[st] !== undefined) counts[st] += 1;
+      const paidVal = exp.paidAmount != null ? Number(exp.paidAmount) : (st === 'PAID' ? totalAmt : 0);
+      if (Math.max(0, totalAmt - paidVal) > 0 || st === 'UNPAID' || st === 'PARTIALLY_PAID') {
+        counts.DUE += 1;
+      }
       if (isSupp) counts.SUPPLIER += 1;
       else counts.INTERNAL += 1;
     });
@@ -2815,15 +2828,31 @@ export default function ExpensesPage() {
         </div>
       </div>
 
-      {/* KPI Cards - Filter-Synced & Responsive */}
+      {/* KPI Cards - Filter-Synced, Clickable & Responsive */}
       <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5">
-        {/* Card 1: Total Spend (Filtered) */}
-        <div className="relative overflow-hidden min-w-0 rounded-2xl border border-indigo-200/70 dark:border-indigo-900/60 bg-gradient-to-br from-white via-white to-indigo-50/50 dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/30 p-3 shadow-xs hover:shadow-md transition-all">
+        {/* Card 1: Total Spend (Click to show all expenses) */}
+        <button
+          type="button"
+          onClick={resetAllFilters}
+          title={hasActiveFilters ? 'Click to reset all filters and view all expenses' : 'Showing all expenses'}
+          className={`text-left group relative overflow-hidden min-w-0 rounded-2xl border bg-gradient-to-br from-white via-white to-indigo-50/50 dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/30 p-3 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer ${
+            !hasActiveFilters
+              ? 'border-indigo-400 dark:border-indigo-600 ring-2 ring-indigo-500/20'
+              : 'border-indigo-200/70 dark:border-indigo-900/60 hover:border-indigo-400'
+          }`}
+        >
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 flex-1">
-              <span className="text-[10px] font-extrabold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider block truncate">
-                {hasActiveFilters ? 'Filtered Spend' : 'Total Expenses'}
-              </span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] font-extrabold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider truncate">
+                  {hasActiveFilters ? 'Filtered Spend' : 'Total Expenses'}
+                </span>
+                {hasActiveFilters && (
+                  <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 shrink-0">
+                    Show All
+                  </span>
+                )}
+              </div>
               <div className="text-base sm:text-lg font-black font-mono text-slate-900 dark:text-white leading-tight mt-0.5 truncate">
                 ₹{filteredAnalytics.totalSpend.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
@@ -2840,15 +2869,34 @@ export default function ExpensesPage() {
               <Layers className="w-4 h-4" />
             </div>
           </div>
-        </div>
+        </button>
 
-        {/* Card 2: Taxable & GST ITC */}
-        <div className="relative overflow-hidden min-w-0 rounded-2xl border border-emerald-200/70 dark:border-emerald-900/60 bg-gradient-to-br from-white via-white to-emerald-50/50 dark:from-slate-900 dark:via-slate-900 dark:to-emerald-950/30 p-3 shadow-xs hover:shadow-md transition-all">
+        {/* Card 2: Taxable & GST ITC (Click to filter GST expenses) */}
+        <button
+          type="button"
+          onClick={() => {
+            setGstTypeFilter(prev => (prev === 'WITH_GST' ? 'ALL' : 'WITH_GST'));
+            setCurrentPage(1);
+          }}
+          title={gstTypeFilter === 'WITH_GST' ? 'Click to show all expenses' : 'Click to show GST taxable expenses only'}
+          className={`text-left group relative overflow-hidden min-w-0 rounded-2xl border bg-gradient-to-br from-white via-white to-emerald-50/50 dark:from-slate-900 dark:via-slate-900 dark:to-emerald-950/30 p-3 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer ${
+            gstTypeFilter === 'WITH_GST'
+              ? 'border-emerald-500 dark:border-emerald-500 ring-2 ring-emerald-500/25'
+              : 'border-emerald-200/70 dark:border-emerald-900/60 hover:border-emerald-400'
+          }`}
+        >
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 flex-1">
-              <span className="text-[10px] font-extrabold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider block truncate">
-                Taxable &amp; GST Input
-              </span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] font-extrabold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider truncate">
+                  Taxable &amp; GST Input
+                </span>
+                {gstTypeFilter === 'WITH_GST' && (
+                  <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-600 text-white shrink-0">
+                    Active
+                  </span>
+                )}
+              </div>
               <div className="text-base sm:text-lg font-black font-mono text-emerald-700 dark:text-emerald-400 leading-tight mt-0.5 truncate">
                 ₹{filteredAnalytics.gstTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
@@ -2864,23 +2912,74 @@ export default function ExpensesPage() {
               <Percent className="w-4 h-4" />
             </div>
           </div>
-        </div>
+        </button>
 
-        {/* Card 3: Settled vs Balance Due */}
-        <div className="relative overflow-hidden min-w-0 rounded-2xl border border-cyan-200/70 dark:border-cyan-900/60 bg-gradient-to-br from-white via-white to-cyan-50/50 dark:from-slate-900 dark:via-slate-900 dark:to-cyan-950/30 p-3 shadow-xs hover:shadow-md transition-all">
+        {/* Card 3: Settled vs Balance Due (Click to filter Due / Paid expenses) */}
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => {
+            setPaymentStatusFilter(prev => {
+              if (filteredAnalytics.totalDue > 0) return prev === 'DUE' ? 'ALL' : 'DUE';
+              return prev === 'PAID' ? 'ALL' : 'PAID';
+            });
+            setCurrentPage(1);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setPaymentStatusFilter(prev => {
+                if (filteredAnalytics.totalDue > 0) return prev === 'DUE' ? 'ALL' : 'DUE';
+                return prev === 'PAID' ? 'ALL' : 'PAID';
+              });
+              setCurrentPage(1);
+            }
+          }}
+          title={filteredAnalytics.totalDue > 0 ? 'Click to filter Balance Due (Unpaid / Partial) expenses' : 'Click to filter Paid expenses'}
+          className={`group relative overflow-hidden min-w-0 rounded-2xl border bg-gradient-to-br from-white via-white to-cyan-50/50 dark:from-slate-900 dark:via-slate-900 dark:to-cyan-950/30 p-3 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer ${
+            ['DUE', 'PAID', 'PARTIALLY_PAID', 'UNPAID'].includes(paymentStatusFilter)
+              ? 'border-cyan-500 dark:border-cyan-500 ring-2 ring-cyan-500/25'
+              : 'border-cyan-200/70 dark:border-cyan-900/60 hover:border-cyan-400'
+          }`}
+        >
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 flex-1">
-              <span className="text-[10px] font-extrabold text-cyan-700 dark:text-cyan-400 uppercase tracking-wider block truncate">
-                Settled vs Balance Due
-              </span>
-              <div className="flex items-baseline gap-2 mt-0.5 flex-wrap">
-                <span className="text-base sm:text-lg font-black font-mono text-slate-900 dark:text-white leading-tight truncate">
-                  ₹{filteredAnalytics.totalPaid.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] font-extrabold text-cyan-700 dark:text-cyan-400 uppercase tracking-wider truncate">
+                  Settled vs Balance Due
                 </span>
-                {filteredAnalytics.totalDue > 0 ? (
-                  <span className="text-[11px] font-mono font-bold text-amber-600 dark:text-amber-400">
-                    Due ₹{filteredAnalytics.totalDue.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                {['DUE', 'PAID', 'PARTIALLY_PAID', 'UNPAID'].includes(paymentStatusFilter) && (
+                  <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-cyan-600 text-white shrink-0">
+                    {paymentStatusFilter === 'DUE' ? 'Due' : paymentStatusFilter}
                   </span>
+                )}
+              </div>
+              <div className="flex items-baseline gap-2 mt-0.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setPaymentStatusFilter(prev => (prev === 'PAID' ? 'ALL' : 'PAID'));
+                    setCurrentPage(1);
+                  }}
+                  title="Filter Paid expenses"
+                  className="text-base sm:text-lg font-black font-mono text-slate-900 dark:text-white leading-tight truncate hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors"
+                >
+                  ₹{filteredAnalytics.totalPaid.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                </button>
+                {filteredAnalytics.totalDue > 0 ? (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPaymentStatusFilter(prev => (prev === 'DUE' ? 'ALL' : 'DUE'));
+                      setCurrentPage(1);
+                    }}
+                    title="Filter Balance Due expenses"
+                    className="text-[11px] font-mono font-bold text-amber-600 dark:text-amber-400 hover:underline"
+                  >
+                    Due ₹{filteredAnalytics.totalDue.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                  </button>
                 ) : (
                   <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">100% Settled</span>
                 )}
@@ -2903,29 +3002,56 @@ export default function ExpensesPage() {
           </div>
         </div>
 
-        {/* Card 4: Top Cost Center & Vendor Mix */}
-        <div className="relative overflow-hidden min-w-0 rounded-2xl border border-amber-200/70 dark:border-amber-900/60 bg-gradient-to-br from-white via-white to-amber-50/50 dark:from-slate-900 dark:via-slate-900 dark:to-amber-950/30 p-3 shadow-xs hover:shadow-md transition-all">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0 flex-1">
-              <span className="text-[10px] font-extrabold text-amber-600 dark:text-amber-400 uppercase tracking-wider block truncate">
-                Top Cost Center
-              </span>
-              <div className="text-sm sm:text-base font-black text-slate-900 dark:text-white leading-tight mt-0.5 truncate" title={filteredAnalytics.categoryBreakdown[0]?.name || 'None'}>
-                {filteredAnalytics.categoryBreakdown[0]?.name || 'None'}
+        {/* Card 4: Top Cost Center & Vendor Mix (Click to filter by Top Cost Center) */}
+        {(() => {
+          const topCat = filteredAnalytics.categoryBreakdown[0];
+          const isTopCatFiltered = Boolean(topCat?.rawCategory && selectedCategories.length === 1 && selectedCategories[0] === topCat.rawCategory);
+          return (
+            <button
+              type="button"
+              disabled={!topCat?.rawCategory}
+              onClick={() => {
+                if (!topCat?.rawCategory) return;
+                setSelectedCategories(isTopCatFiltered ? [] : [topCat.rawCategory]);
+                setCurrentPage(1);
+              }}
+              title={topCat ? (isTopCatFiltered ? `Click to clear ${topCat.name} filter` : `Click to show only ${topCat.name} expenses`) : 'No categories'}
+              className={`text-left group relative overflow-hidden min-w-0 rounded-2xl border bg-gradient-to-br from-white via-white to-amber-50/50 dark:from-slate-900 dark:via-slate-900 dark:to-amber-950/30 p-3 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all disabled:opacity-70 disabled:cursor-default cursor-pointer ${
+                isTopCatFiltered
+                  ? 'border-amber-500 dark:border-amber-500 ring-2 ring-amber-500/25'
+                  : 'border-amber-200/70 dark:border-amber-900/60 hover:border-amber-400'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] font-extrabold text-amber-600 dark:text-amber-400 uppercase tracking-wider truncate">
+                      Top Cost Center
+                    </span>
+                    {isTopCatFiltered && (
+                      <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-amber-600 text-white shrink-0">
+                        Active
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-sm sm:text-base font-black text-slate-900 dark:text-white leading-tight mt-0.5 truncate" title={topCat?.name || 'None'}>
+                    {topCat?.name || 'None'}
+                  </div>
+                  <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 mt-1 text-[10px] text-slate-500 dark:text-slate-400">
+                    <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
+                      {topCat ? `${topCat.pct}% share` : '0% share'}
+                    </span>
+                    <span>•</span>
+                    <span>Vendor {filteredAnalytics.supplierCount} / Int {filteredAnalytics.internalCount}</span>
+                  </div>
+                </div>
+                <div className="w-8 h-8 rounded-xl bg-amber-100/80 dark:bg-amber-950 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                  <Building2 className="w-4 h-4" />
+                </div>
               </div>
-              <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 mt-1 text-[10px] text-slate-500 dark:text-slate-400">
-                <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
-                  {filteredAnalytics.categoryBreakdown[0] ? `${filteredAnalytics.categoryBreakdown[0].pct}% share` : '0% share'}
-                </span>
-                <span>•</span>
-                <span>Vendor {filteredAnalytics.supplierCount} / Int {filteredAnalytics.internalCount}</span>
-              </div>
-            </div>
-            <div className="w-8 h-8 rounded-xl bg-amber-100/80 dark:bg-amber-950 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-              <Building2 className="w-4 h-4" />
-            </div>
-          </div>
-        </div>
+            </button>
+          );
+        })()}
       </div>
 
       {/* Filter & Control Toolbar */}
@@ -3076,8 +3202,9 @@ export default function ExpensesPage() {
               >
                 <option value="ALL">All Statuses</option>
                 <option value="PAID">Paid</option>
+                <option value="DUE">Has Balance Due (Unpaid / Partial)</option>
                 <option value="PARTIALLY_PAID">Partially Paid</option>
-                <option value="UNPAID">Unpaid / Due</option>
+                <option value="UNPAID">Unpaid Only</option>
               </select>
             </div>
 
@@ -3189,7 +3316,7 @@ export default function ExpensesPage() {
                 onClick={() => { setPaymentStatusFilter('ALL'); setCurrentPage(1); }}
                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-semibold"
               >
-                <span>Status: {paymentStatusFilter}</span>
+                <span>Status: {paymentStatusFilter === 'DUE' ? 'Balance Due' : paymentStatusFilter}</span>
                 <X className="w-3 h-3" />
               </button>
             )}
@@ -3258,6 +3385,7 @@ export default function ExpensesPage() {
               {[
                 { id: 'ALL', label: 'All', count: quickStatusCounts.ALL, tone: 'indigo' },
                 { id: 'PAID', label: 'Paid', count: quickStatusCounts.PAID, tone: 'emerald' },
+                { id: 'DUE', label: 'Due', count: quickStatusCounts.DUE, tone: 'rose' },
                 { id: 'PARTIALLY_PAID', label: 'Partial', count: quickStatusCounts.PARTIALLY_PAID, tone: 'blue' },
                 { id: 'UNPAID', label: 'Unpaid', count: quickStatusCounts.UNPAID, tone: 'amber' }
               ].map(tab => {
