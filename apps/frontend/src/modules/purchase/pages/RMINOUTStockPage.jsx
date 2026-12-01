@@ -50,6 +50,13 @@ import {
   exportDateWiseLedgerToExcel,
   exportCompleteEnterpriseWorkbookToExcel
 } from '../utils/exportRMINOUTMatrixExcel';
+import {
+  exportStockInOutMatrixToPDF,
+  exportMasterSummaryToPDF,
+  exportDateWiseLedgerToPDF,
+  exportCompleteEnterpriseWorkbookToPDF
+} from '../utils/exportRMINOUTPdf';
+import useCompanyStore from '@/app/store/companyStore';
 import Swal from 'sweetalert2';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -410,6 +417,7 @@ function TimePeriodDropdown({
 }
 
 export default function RMINOUTStockPage() {
+  const companyName = useCompanyStore((s) => s.company?.companyName) || 'Manufacturing ERP';
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -2368,13 +2376,14 @@ export default function RMINOUTStockPage() {
       setIsExportModalOpen(false);
       const fileName = await exportDateWiseLedgerToExcel({
         transactions: filteredTransactions,
+        materials: filteredMaterials,
         period
       });
 
       Swal.fire({
         icon: 'success',
         title: 'Date Ledger Exported',
-        text: `Exported ${filteredTransactions.length} chronological audit transactions with Green IN & Red OUT indicators to ${fileName}`,
+        text: `Exported ${filteredTransactions.length} chronological audit transactions with Alt UOM & WIP indicators to ${fileName}`,
         timer: 3000,
         toast: true,
         position: 'top-end',
@@ -2400,8 +2409,8 @@ export default function RMINOUTStockPage() {
 
       Swal.fire({
         icon: 'success',
-        title: 'Master Enterprise Workbook Exported',
-        text: `Exported multi-sheet workbook containing Date-Wise Matrix, Summary, Chronological Ledger, and Supplier Invoice audits to ${fileName}`,
+        title: '6-Sheet Master Workbook Exported',
+        text: `Exported complete 6-sheet Excel workbook (Matrix, Summary, Ledger, Invoice Audit, Floor WIP, QC Audits) to ${fileName}`,
         timer: 3500,
         toast: true,
         position: 'top-end',
@@ -2412,6 +2421,73 @@ export default function RMINOUTStockPage() {
       Swal.fire({ icon: 'error', title: 'Export Failed', text: err.message });
     }
   };
+
+  // Shared PDF Export Runner
+  const runPdfExport = (generatorFn, title, detail) => {
+    try {
+      setIsExportModalOpen(false);
+      const fileName = generatorFn();
+      Swal.fire({
+        icon: 'success',
+        title,
+        text: `${detail} (${fileName})`,
+        timer: 3200,
+        toast: true,
+        position: 'top-end',
+        showConfirmButton: false
+      });
+    } catch (err) {
+      console.error('PDF Export failed:', err);
+      Swal.fire({ icon: 'error', title: 'PDF Export Failed', text: err.message });
+    }
+  };
+
+  const handleExportMatrixPdf = () => runPdfExport(
+    () => exportStockInOutMatrixToPDF({
+      materials: filteredMaterials,
+      matrixDates,
+      matrixData,
+      period,
+      allTransactions: unifiedAllTransactions,
+      companyName
+    }),
+    'Stock In-Out Matrix PDF Ready',
+    `Generated landscape PDF for ${filteredMaterials.length} raw materials`
+  );
+
+  const handleExportSummaryPdf = () => runPdfExport(
+    () => exportMasterSummaryToPDF({
+      materials: filteredMaterials,
+      period,
+      companyName
+    }),
+    'Master Summary PDF Ready',
+    `Generated PDF for ${filteredMaterials.length} items with Base & Alt UOM`
+  );
+
+  const handleExportLedgerPdf = () => runPdfExport(
+    () => exportDateWiseLedgerToPDF({
+      transactions: filteredTransactions,
+      materials: filteredMaterials,
+      period,
+      companyName
+    }),
+    'Chronological Ledger PDF Ready',
+    `Generated PDF for ${filteredTransactions.length} movements`
+  );
+
+  const handleExportCompleteWorkbookPdf = () => runPdfExport(
+    () => exportCompleteEnterpriseWorkbookToPDF({
+      materials: filteredMaterials,
+      matrixDates,
+      matrixData,
+      period,
+      allTransactions: unifiedAllTransactions,
+      companyName
+    }),
+    'Enterprise Audit PDF Ready',
+    'Generated complete 6-section Master Enterprise PDF'
+  );
 
   const isAnyLoading = isBaseLoading;
   const isAnyFetching = isBaseFetching || isDedicatedFetching;
@@ -4164,8 +4240,18 @@ export default function RMINOUTStockPage() {
                 className="h-6 px-2 text-[11px] text-emerald-700 dark:text-emerald-300 border-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 flex items-center gap-1 cursor-pointer font-semibold shadow-2xs"
                 title="Quick download of the Date-Wise Movement Matrix as Excel"
               >
-                <Download className="w-3 h-3 text-emerald-600" />
-                <span>Export Matrix (Excel)</span>
+                <FileSpreadsheet className="w-3 h-3 text-emerald-600" />
+                <span>Excel</span>
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleExportMatrixPdf}
+                className="h-6 px-2 text-[11px] text-indigo-700 dark:text-indigo-300 border-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 flex items-center gap-1 cursor-pointer font-semibold shadow-2xs"
+                title="Quick download of the Date-Wise Movement Matrix as Landscape PDF"
+              >
+                <FileText className="w-3 h-3 text-indigo-600" />
+                <span>PDF</span>
               </Button>
               <Button
                 variant="outline"
@@ -4240,8 +4326,17 @@ export default function RMINOUTStockPage() {
                       onClick={handleExportMatrixOnly}
                       className="h-8 px-3 text-xs text-emerald-700 dark:text-emerald-300 border-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 flex items-center gap-1.5 cursor-pointer font-semibold shadow-2xs"
                     >
-                      <Download className="w-3.5 h-3.5 text-emerald-600" />
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
                       <span>Export Matrix (Excel)</span>
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleExportMatrixPdf}
+                      className="h-8 px-3 text-xs text-indigo-700 dark:text-indigo-300 border-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 flex items-center gap-1.5 cursor-pointer font-semibold shadow-2xs"
+                    >
+                      <FileText className="w-3.5 h-3.5 text-indigo-600" />
+                      <span>Export Matrix (PDF)</span>
                     </Button>
                     <Button
                       variant="default"
@@ -5448,11 +5543,11 @@ export default function RMINOUTStockPage() {
             </div>
 
             <p className="text-xs text-slate-600 dark:text-slate-400 shrink-0 pt-2 pb-1">
-              Select your export format. Both options include batch numbers, PO numbers, rates, valuations, lab inspection results, and full audit comments.
+              Select your report and download in <strong>Excel (.xlsx)</strong> or <strong>Landscape PDF (.pdf)</strong>. All formats include normalized Base &amp; Alternate UOM quantities, Floor WIP, batch numbers, PO invoice dates, rates, valuations, and lab QC results.
             </p>
 
             <div className="space-y-3 overflow-y-auto pr-1 flex-1 py-1">
-              {/* Option 1: Date-Wise Stock In-Out Matrix (Matches User's Excel Format) */}
+              {/* Option 1: Date-Wise Stock In-Out Matrix */}
               <div
                 onClick={handleExportMatrixOnly}
                 className="group p-3.5 rounded-xl border border-emerald-400 dark:border-emerald-700 hover:border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/40 hover:bg-emerald-100/50 transition-all cursor-pointer flex items-start gap-3 shadow-xs"
@@ -5460,18 +5555,39 @@ export default function RMINOUTStockPage() {
                 <div className="p-2 rounded-lg bg-emerald-600 text-white shrink-0 group-hover:scale-105 transition-transform shadow-xs">
                   <TableProperties className="w-4 h-4" />
                 </div>
-                <div className="space-y-0.5 flex-1">
-                  <div className="flex items-center justify-between">
+                <div className="space-y-1.5 flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
                     <h3 className="text-xs font-bold text-emerald-950 dark:text-emerald-200 group-hover:text-emerald-700">
-                      1. Date-Wise Stock In-Out Matrix Report (Excel Layout)
+                      1. Date-Wise Stock In-Out Matrix Report
                     </h3>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-600 text-white">
-                      Matches Excel Grid
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-600 text-white shrink-0">
+                      {matrixDates.length} Dates • Matrix + Inv Audit
                     </span>
                   </div>
-                  <p className="text-[11px] text-emerald-800/90 dark:text-emerald-400/90">
-                    Full date-by-date matrix grid: RM Code, Material Name, Category, UOM, TotalStock, Available Stock, Period Inward IN, Period Outward OUT, Total Valuation (₹), followed by dynamic chronological date columns ({matrixDates.length} Dates) with Green IN & Red OUT, plus Sheet 2 PO Supplier Invoice Date audit (e.g. 15 Oct 2026).
+                  <p className="text-[11px] text-emerald-800/90 dark:text-emerald-400/90 leading-relaxed">
+                    Full date-by-date matrix grid with Base &amp; Alt UOM stocks, Amber Floor WIP, Green IN &amp; Red OUT movements, Total Valuation (₹), plus Sheet 2 PO Supplier Invoice Date audit.
                   </p>
+                  <div className="flex items-center gap-2 pt-0.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={(e) => { e.stopPropagation(); handleExportMatrixOnly(); }}
+                      className="h-7 px-2.5 text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 cursor-pointer"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5" />
+                      <span>Download Excel (.xlsx)</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={(e) => { e.stopPropagation(); handleExportMatrixPdf(); }}
+                      className="h-7 px-2.5 text-[11px] font-bold border-emerald-500 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 gap-1.5 cursor-pointer"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>Download PDF (.pdf)</span>
+                    </Button>
+                  </div>
                 </div>
               </div>
 
@@ -5483,64 +5599,127 @@ export default function RMINOUTStockPage() {
                 <div className="p-2 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 shrink-0 group-hover:scale-105 transition-transform">
                   <Package className="w-4 h-4" />
                 </div>
-                <div className="space-y-0.5 flex-1">
-                  <div className="flex items-center justify-between">
+                <div className="space-y-1.5 flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
                     <h3 className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-emerald-700">
                       2. Raw Material Master Summary Report
                     </h3>
-                    <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">
+                    <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 shrink-0">
                       {filteredMaterials.length} Items
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    All raw materials with Total Current Stock, In-Progress WIP, Free Available Stock, Period In/Out, Net Flow, Standard Rates, Valuations, Latest PO, Latest Batch, and Lab/QC Decision Comments.
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    All raw materials with Total Current Stock (Base &amp; Alt UOM), In-Progress Floor WIP (Base &amp; Alt), Free Available Stock, Period IN/OUT, Net Flow, Rates, Valuations, Latest PO, Batch, and Lab/QC Status.
                   </p>
+                  <div className="flex items-center gap-2 pt-0.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={(e) => { e.stopPropagation(); handleExportSummaryOnly(); }}
+                      className="h-7 px-2.5 text-[11px] font-bold bg-slate-800 hover:bg-slate-900 text-white gap-1.5 cursor-pointer"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5" />
+                      <span>Download Excel (.xlsx)</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={(e) => { e.stopPropagation(); handleExportSummaryPdf(); }}
+                      className="h-7 px-2.5 text-[11px] font-bold border-slate-300 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 gap-1.5 cursor-pointer"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>Download PDF (.pdf)</span>
+                    </Button>
+                  </div>
                 </div>
               </div>
 
               {/* Option 3: Date-Wise Ledger */}
               <div
                 onClick={handleExportLedgerOnly}
-                className="group p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-emerald-500 dark:hover:border-emerald-500 bg-slate-50/60 dark:bg-slate-800/40 hover:bg-emerald-50/30 transition-all cursor-pointer flex items-start gap-3"
+                className="group p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-blue-500 dark:hover:border-blue-500 bg-slate-50/60 dark:bg-slate-800/40 hover:bg-blue-50/30 transition-all cursor-pointer flex items-start gap-3"
               >
                 <div className="p-2 rounded-lg bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-400 shrink-0 group-hover:scale-105 transition-transform">
                   <Calendar className="w-4 h-4" />
                 </div>
-                <div className="space-y-0.5 flex-1">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-emerald-700">
+                <div className="space-y-1.5 flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <h3 className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-blue-700">
                       3. Chronological Date-Wise In-Out Ledger (with Supplier Invoice Date)
                     </h3>
-                    <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">
+                    <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 shrink-0">
                       {filteredTransactions.length} Transactions
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Complete chronological movement log with exact Date & Time, Flow (IN/OUT), PO Supplier Invoice Date (15 Oct 2026), Invoice No, Document Ref, PO Ref, Batch No, In Qty, Out Qty, Unit Rates, Amount, and QC decisions.
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    Complete chronological audit log with Flow (Green IN / Red OUT / Amber WIP), PO Supplier Invoice Date, Invoice No, Document Ref, Batch No, Qty + Alt UOM Equivalent, Unit Rates, Amount, and QC decisions.
                   </p>
+                  <div className="flex items-center gap-2 pt-0.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={(e) => { e.stopPropagation(); handleExportLedgerOnly(); }}
+                      className="h-7 px-2.5 text-[11px] font-bold bg-blue-600 hover:bg-blue-700 text-white gap-1.5 cursor-pointer"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5" />
+                      <span>Download Excel (.xlsx)</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={(e) => { e.stopPropagation(); handleExportLedgerPdf(); }}
+                      className="h-7 px-2.5 text-[11px] font-bold border-blue-400 text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40 gap-1.5 cursor-pointer"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>Download PDF (.pdf)</span>
+                    </Button>
+                  </div>
                 </div>
               </div>
 
-              {/* Option 4: All-in-One Master Workbook */}
+              {/* Option 4: All-in-One 6-Sheet Master Enterprise Workbook */}
               <div
                 onClick={handleExportCompleteWorkbook}
-                className="group p-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900 hover:bg-slate-100/50 transition-all cursor-pointer flex items-start gap-3"
+                className="group p-3.5 rounded-xl border border-purple-300 dark:border-purple-800 bg-purple-50/40 dark:bg-purple-950/20 hover:bg-purple-50/70 transition-all cursor-pointer flex items-start gap-3"
               >
                 <div className="p-2 rounded-lg bg-purple-600 text-white shrink-0 group-hover:scale-105 transition-transform shadow-xs">
                   <Sparkles className="w-4 h-4" />
                 </div>
-                <div className="space-y-0.5 flex-1">
-                  <div className="flex items-center justify-between">
+                <div className="space-y-1.5 flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
                     <h3 className="text-xs font-bold text-slate-900 dark:text-white">
                       4. Complete Multi-Sheet Enterprise Master Workbook (All-in-One)
                     </h3>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-600 text-white">
-                      6 Sheets
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-600 text-white shrink-0">
+                      6 Sheets / Sections
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                    Comprehensive multi-sheet workbook containing: Sheet 1 (Date-Wise Matrix), Sheet 2 (Summary), Sheet 3 (Chronological Ledger), Sheet 4 (PO Supplier Invoice Date Audit), Sheet 5 (Floor WIP), and Sheet 6 (QC Audits).
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Complete 6-part workbook: 1 (Date-Wise Matrix), 2 (RM Stock Summary w/ Alt UOM), 3 (Chronological Ledger), 4 (PO Supplier Invoice Audit), 5 (Floor WIP Allocations), and 6 (QC &amp; Lab Audits).
                   </p>
+                  <div className="flex items-center gap-2 pt-0.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={(e) => { e.stopPropagation(); handleExportCompleteWorkbook(); }}
+                      className="h-7 px-2.5 text-[11px] font-bold bg-purple-600 hover:bg-purple-700 text-white gap-1.5 cursor-pointer"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5" />
+                      <span>Download 6-Sheet Excel (.xlsx)</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={(e) => { e.stopPropagation(); handleExportCompleteWorkbookPdf(); }}
+                      className="h-7 px-2.5 text-[11px] font-bold border-purple-400 text-purple-700 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-purple-950/40 gap-1.5 cursor-pointer"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>Download 6-Section PDF (.pdf)</span>
+                    </Button>
+                  </div>
                 </div>
               </div>
             </div>
