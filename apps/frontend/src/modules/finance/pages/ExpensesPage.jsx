@@ -3247,356 +3247,6 @@ export default function ExpensesPage() {
         )}
       </div>
 
-      {/* Filter-Synced Interactive Analytics Section */}
-      {showAnalytics && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-          {/* Left Chart Card: Donut / Bar / Trend Switcher (Synced to Filters) */}
-          <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xs flex flex-col">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-                  <PieChartIcon className="w-3.5 h-3.5" />
-                </div>
-                <div className="min-w-0">
-                  <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
-                    {analyticsChartMode === 'trend' ? 'Expense Spend Trend' : 'Expense Category Distribution'}
-                  </h4>
-                  <p className="text-[10px] text-slate-400 truncate">
-                    Live chart updated for {filteredExpenses.length} {hasActiveFilters ? 'filtered' : 'total'} expense{filteredExpenses.length === 1 ? '' : 's'}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 text-[10.5px] font-bold">
-                {[
-                  { id: 'donut', label: 'Donut' },
-                  { id: 'bar', label: 'Bar' },
-                  { id: 'trend', label: 'Trend' }
-                ].map(tab => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setAnalyticsChartMode(tab.id)}
-                    className={`px-2.5 py-1 rounded-lg transition-all ${
-                      analyticsChartMode === tab.id
-                        ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs'
-                        : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {isListLoading ? (
-              <div className="h-56 sm:h-60 flex items-center justify-center">
-                <Skeleton className="w-36 h-36 rounded-full" />
-              </div>
-            ) : chartData.length === 0 ? (
-              <div className="h-56 sm:h-60 flex flex-col items-center justify-center text-slate-400 text-xs text-center p-4">
-                <PieChartIcon className="w-9 h-9 mb-2 text-slate-300 dark:text-slate-700" />
-                <p className="font-semibold text-slate-600 dark:text-slate-300">No matching expense data to chart</p>
-                <p className="text-[11px] mt-0.5">Try clearing or adjusting your active table filters.</p>
-              </div>
-            ) : analyticsChartMode === 'donut' ? (
-              <div className="pt-2 grid grid-cols-1 sm:grid-cols-12 gap-3 items-center flex-1">
-                <div className="sm:col-span-6 h-52 sm:h-56 relative">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={chartData}
-                        cx="50%"
-                        cy="50%"
-                        innerRadius={52}
-                        outerRadius={80}
-                        paddingAngle={3}
-                        dataKey="value"
-                        onClick={(entry) => handleQuickCategoryToggle(entry?.rawCategory)}
-                        className="cursor-pointer outline-none"
-                      >
-                        {chartData.map((entry, index) => (
-                          <Cell
-                            key={`cell-${index}`}
-                            fill={entry.color}
-                            stroke={selectedCategories.includes(entry.rawCategory) ? '#4f46e5' : 'transparent'}
-                            strokeWidth={selectedCategories.includes(entry.rawCategory) ? 2 : 0}
-                          />
-                        ))}
-                      </Pie>
-                      <Tooltip
-                        formatter={(val, _name, props) => [
-                          `₹${Number(val).toLocaleString('en-IN', { maximumFractionDigits: 2 })} (${props?.payload?.pct || 0}%)`,
-                          `${props?.payload?.name || 'Category'} • ${props?.payload?.count || 0} entries`
-                        ]}
-                        contentStyle={{
-                          borderRadius: '10px',
-                          fontSize: '11px',
-                          background: '#0f172a',
-                          color: '#fff',
-                          border: '1px solid #334155',
-                          boxShadow: '0 10px 25px rgba(0,0,0,0.25)'
-                        }}
-                      />
-                    </PieChart>
-                  </ResponsiveContainer>
-                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-2">
-                    <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
-                      {hasActiveFilters ? 'Filtered' : 'Total'}
-                    </span>
-                    <span className="text-xs sm:text-sm font-black font-mono text-slate-900 dark:text-white leading-tight">
-                      ₹{filteredAnalytics.totalSpend >= 100000
-                        ? `${(filteredAnalytics.totalSpend / 100000).toFixed(2)}L`
-                        : filteredAnalytics.totalSpend.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-                    </span>
-                    <span className="text-[9px] text-slate-400 font-medium">
-                      {chartData.length} categor{chartData.length === 1 ? 'y' : 'ies'}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Interactive Category Legend Pills (Click slice or row to filter) */}
-                <div className="sm:col-span-6 space-y-1.5 max-h-52 overflow-y-auto pr-1">
-                  {chartData.map((item) => {
-                    const isCatSelected = selectedCategories.includes(item.rawCategory);
-                    return (
-                      <button
-                        key={item.rawCategory}
-                        type="button"
-                        onClick={() => handleQuickCategoryToggle(item.rawCategory)}
-                        className={`w-full text-left px-2.5 py-1.5 rounded-xl border transition-all flex items-center justify-between gap-2 text-[11px] ${
-                          isCatSelected
-                            ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-300 dark:border-indigo-700'
-                            : 'bg-slate-50/60 dark:bg-slate-800/40 border-slate-100 dark:border-slate-800 hover:border-indigo-200 dark:hover:border-indigo-800'
-                        }`}
-                        title="Click to filter by this category"
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
-                          <span className="font-semibold text-slate-700 dark:text-slate-200 truncate">{item.name}</span>
-                          <span className="text-[9.5px] font-mono text-slate-400 shrink-0">({item.count})</span>
-                        </div>
-                        <div className="text-right shrink-0">
-                          <span className="font-mono font-bold text-slate-900 dark:text-white block leading-tight">
-                            ₹{item.amount.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-                          </span>
-                          <span className="text-[9.5px] font-mono text-slate-400">{item.pct}%</span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ) : analyticsChartMode === 'bar' ? (
-              <div className="pt-3 h-56 sm:h-60 w-full text-xs">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={chartData.slice(0, 8)} margin={{ top: 8, right: 8, left: -12, bottom: 4 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                    <XAxis
-                      dataKey="name"
-                      tick={{ fontSize: 10, fill: '#64748b' }}
-                      tickFormatter={(v) => (v && v.length > 10 ? `${v.slice(0, 10)}…` : v)}
-                      interval={0}
-                    />
-                    <YAxis
-                      tick={{ fontSize: 10, fill: '#64748b' }}
-                      tickFormatter={(v) => (v >= 100000 ? `₹${(v / 100000).toFixed(1)}L` : v >= 1000 ? `₹${(v / 1000).toFixed(0)}k` : `₹${v}`)}
-                    />
-                    <Tooltip
-                      formatter={(val, _n, p) => [
-                        `₹${Number(val).toLocaleString('en-IN', { maximumFractionDigits: 2 })} (${p?.payload?.count || 0} entries)`,
-                        'Spend'
-                      ]}
-                      contentStyle={{
-                        borderRadius: '10px',
-                        fontSize: '11px',
-                        background: '#0f172a',
-                        color: '#fff',
-                        border: 'none'
-                      }}
-                    />
-                    <Bar
-                      dataKey="amount"
-                      radius={[6, 6, 0, 0]}
-                      onClick={(entry) => handleQuickCategoryToggle(entry?.rawCategory)}
-                      className="cursor-pointer"
-                    >
-                      {chartData.slice(0, 8).map((entry, idx) => (
-                        <Cell key={`bar-${idx}`} fill={entry.color} />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            ) : (
-              <div className="pt-3 h-56 sm:h-60 w-full text-xs">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={filteredAnalytics.spendTrend} margin={{ top: 8, right: 8, left: -12, bottom: 4 }}>
-                    <defs>
-                      <linearGradient id="expenseTrendGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#6366f1" stopOpacity={0.35} />
-                        <stop offset="95%" stopColor="#6366f1" stopOpacity={0.02} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                    <XAxis dataKey="dateLabel" tick={{ fontSize: 10, fill: '#64748b' }} />
-                    <YAxis
-                      tick={{ fontSize: 10, fill: '#64748b' }}
-                      tickFormatter={(v) => (v >= 100000 ? `₹${(v / 100000).toFixed(1)}L` : v >= 1000 ? `₹${(v / 1000).toFixed(0)}k` : `₹${v}`)}
-                    />
-                    <Tooltip
-                      formatter={(val, name) => [`₹${Number(val).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`, name === 'amount' ? 'Total Spend' : 'GST Tax']}
-                      contentStyle={{
-                        borderRadius: '10px',
-                        fontSize: '11px',
-                        background: '#0f172a',
-                        color: '#fff',
-                        border: 'none'
-                      }}
-                    />
-                    <Area type="monotone" dataKey="amount" stroke="#6366f1" strokeWidth={2.5} fill="url(#expenseTrendGrad)" />
-                    <Area type="monotone" dataKey="gst" stroke="#10b981" strokeWidth={1.8} fillOpacity={0} />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-          </div>
-
-          {/* Right Card: Ranked Breakdown (Cost Centers / Payment Modes) Synced to Filters */}
-          <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xs flex flex-col">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                  <BarChart3 className="w-3.5 h-3.5" />
-                </div>
-                <div className="min-w-0">
-                  <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
-                    {analyticsBreakdownTab === 'category' ? 'Top Cost Centers' : 'By Payment Mode'}
-                  </h4>
-                  <p className="text-[10px] text-slate-400 truncate">Click any item to filter table &amp; chart</p>
-                </div>
-              </div>
-
-              <div className="flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 text-[10.5px] font-bold">
-                <button
-                  type="button"
-                  onClick={() => setAnalyticsBreakdownTab('category')}
-                  className={`px-2.5 py-1 rounded-lg transition-all ${
-                    analyticsBreakdownTab === 'category'
-                      ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-2xs'
-                      : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
-                  }`}
-                >
-                  Categories
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAnalyticsBreakdownTab('mode')}
-                  className={`px-2.5 py-1 rounded-lg transition-all ${
-                    analyticsBreakdownTab === 'mode'
-                      ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-2xs'
-                      : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
-                  }`}
-                >
-                  Modes
-                </button>
-              </div>
-            </div>
-
-            {analyticsBreakdownTab === 'category' ? (
-              filteredAnalytics.categoryBreakdown.length === 0 ? (
-                <div className="flex-1 flex items-center justify-center py-10 text-xs text-slate-400 italic">
-                  No category records match active filters
-                </div>
-              ) : (
-                <div className="pt-3 space-y-2.5 max-h-56 overflow-y-auto pr-1">
-                  {filteredAnalytics.categoryBreakdown.slice(0, 6).map((item, idx) => {
-                    const maxVal = Math.max(...filteredAnalytics.categoryBreakdown.map(c => c.value), 1);
-                    const pctWidth = Math.round((item.value / maxVal) * 100);
-                    const isCatActive = selectedCategories.includes(item.rawCategory);
-                    return (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => handleQuickCategoryToggle(item.rawCategory)}
-                        className={`w-full text-left p-2 rounded-xl border transition-all space-y-1.5 text-[11px] ${
-                          isCatActive
-                            ? 'bg-indigo-50/70 dark:bg-indigo-950/40 border-indigo-300 dark:border-indigo-700'
-                            : 'border-transparent hover:bg-slate-50 dark:hover:bg-slate-800/40'
-                        }`}
-                      >
-                        <div className="flex justify-between items-center gap-2">
-                          <span className="font-bold text-slate-800 dark:text-slate-200 truncate flex items-center gap-1.5">
-                            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
-                            <span className="truncate">{item.name}</span>
-                            <span className="text-[9.5px] font-mono text-slate-400 font-normal">({item.count})</span>
-                          </span>
-                          <span className="font-mono font-bold text-slate-900 dark:text-white shrink-0">
-                            ₹{item.value.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-                            <span className="text-[9.5px] text-slate-400 font-normal ml-1">({item.pct}%)</span>
-                          </span>
-                        </div>
-                        <div className="w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
-                          <div
-                            className="h-full rounded-full transition-all duration-500"
-                            style={{ width: `${pctWidth}%`, backgroundColor: item.color }}
-                          />
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              )
-            ) : filteredAnalytics.paymentModeBreakdown.length === 0 ? (
-              <div className="flex-1 flex items-center justify-center py-10 text-xs text-slate-400 italic">
-                No payment mode data matches active filters
-              </div>
-            ) : (
-              <div className="pt-3 space-y-2.5 max-h-56 overflow-y-auto pr-1">
-                {filteredAnalytics.paymentModeBreakdown.map((item) => {
-                  const maxVal = Math.max(...filteredAnalytics.paymentModeBreakdown.map(m => m.value), 1);
-                  const pctWidth = Math.round((item.value / maxVal) * 100);
-                  const isModeActive = paymentModeFilter === item.modeId;
-                  return (
-                    <button
-                      key={item.modeId}
-                      type="button"
-                      onClick={() => {
-                        setPaymentModeFilter(prev => (prev === item.modeId ? 'ALL' : item.modeId));
-                        setCurrentPage(1);
-                      }}
-                      className={`w-full text-left p-2 rounded-xl border transition-all space-y-1.5 text-[11px] ${
-                        isModeActive
-                          ? 'bg-indigo-50/70 dark:bg-indigo-950/40 border-indigo-300 dark:border-indigo-700'
-                          : 'border-transparent hover:bg-slate-50 dark:hover:bg-slate-800/40'
-                      }`}
-                    >
-                      <div className="flex justify-between items-center gap-2">
-                        <span className="font-bold text-slate-800 dark:text-slate-200 truncate flex items-center gap-1.5">
-                          <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
-                          <span className="truncate">{item.name}</span>
-                          <span className="text-[9.5px] font-mono text-slate-400 font-normal">({item.count})</span>
-                        </span>
-                        <span className="font-mono font-bold text-slate-900 dark:text-white shrink-0">
-                          ₹{item.value.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-                          <span className="text-[9.5px] text-slate-400 font-normal ml-1">({item.pct}%)</span>
-                        </span>
-                      </div>
-                      <div className="w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
-                        <div
-                          className="h-full rounded-full transition-all duration-500"
-                          style={{ width: `${pctWidth}%`, backgroundColor: item.color }}
-                        />
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
       {/* Main Content: Table & Mobile Cards */}
       <div className="space-y-3">
         {/* Expenses Table Container */}
@@ -4468,6 +4118,356 @@ export default function ExpensesPage() {
             </div>
           )}
         </div>
+
+      {/* Filter-Synced Interactive Analytics Section */}
+      {showAnalytics && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+          {/* Left Chart Card: Donut / Bar / Trend Switcher (Synced to Filters) */}
+          <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xs flex flex-col">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                  <PieChartIcon className="w-3.5 h-3.5" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                    {analyticsChartMode === 'trend' ? 'Expense Spend Trend' : 'Expense Category Distribution'}
+                  </h4>
+                  <p className="text-[10px] text-slate-400 truncate">
+                    Live chart updated for {filteredExpenses.length} {hasActiveFilters ? 'filtered' : 'total'} expense{filteredExpenses.length === 1 ? '' : 's'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 text-[10.5px] font-bold">
+                {[
+                  { id: 'donut', label: 'Donut' },
+                  { id: 'bar', label: 'Bar' },
+                  { id: 'trend', label: 'Trend' }
+                ].map(tab => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setAnalyticsChartMode(tab.id)}
+                    className={`px-2.5 py-1 rounded-lg transition-all ${
+                      analyticsChartMode === tab.id
+                        ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                        : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {isListLoading ? (
+              <div className="h-56 sm:h-60 flex items-center justify-center">
+                <Skeleton className="w-36 h-36 rounded-full" />
+              </div>
+            ) : chartData.length === 0 ? (
+              <div className="h-56 sm:h-60 flex flex-col items-center justify-center text-slate-400 text-xs text-center p-4">
+                <PieChartIcon className="w-9 h-9 mb-2 text-slate-300 dark:text-slate-700" />
+                <p className="font-semibold text-slate-600 dark:text-slate-300">No matching expense data to chart</p>
+                <p className="text-[11px] mt-0.5">Try clearing or adjusting your active table filters.</p>
+              </div>
+            ) : analyticsChartMode === 'donut' ? (
+              <div className="pt-2 grid grid-cols-1 sm:grid-cols-12 gap-3 items-center flex-1">
+                <div className="sm:col-span-6 h-52 sm:h-56 relative">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={chartData}
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={52}
+                        outerRadius={80}
+                        paddingAngle={3}
+                        dataKey="value"
+                        onClick={(entry) => handleQuickCategoryToggle(entry?.rawCategory)}
+                        className="cursor-pointer outline-none"
+                      >
+                        {chartData.map((entry, index) => (
+                          <Cell
+                            key={`cell-${index}`}
+                            fill={entry.color}
+                            stroke={selectedCategories.includes(entry.rawCategory) ? '#4f46e5' : 'transparent'}
+                            strokeWidth={selectedCategories.includes(entry.rawCategory) ? 2 : 0}
+                          />
+                        ))}
+                      </Pie>
+                      <Tooltip
+                        formatter={(val, _name, props) => [
+                          `₹${Number(val).toLocaleString('en-IN', { maximumFractionDigits: 2 })} (${props?.payload?.pct || 0}%)`,
+                          `${props?.payload?.name || 'Category'} • ${props?.payload?.count || 0} entries`
+                        ]}
+                        contentStyle={{
+                          borderRadius: '10px',
+                          fontSize: '11px',
+                          background: '#0f172a',
+                          color: '#fff',
+                          border: '1px solid #334155',
+                          boxShadow: '0 10px 25px rgba(0,0,0,0.25)'
+                        }}
+                      />
+                    </PieChart>
+                  </ResponsiveContainer>
+                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-2">
+                    <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                      {hasActiveFilters ? 'Filtered' : 'Total'}
+                    </span>
+                    <span className="text-xs sm:text-sm font-black font-mono text-slate-900 dark:text-white leading-tight">
+                      ₹{filteredAnalytics.totalSpend >= 100000
+                        ? `${(filteredAnalytics.totalSpend / 100000).toFixed(2)}L`
+                        : filteredAnalytics.totalSpend.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                    </span>
+                    <span className="text-[9px] text-slate-400 font-medium">
+                      {chartData.length} categor{chartData.length === 1 ? 'y' : 'ies'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Interactive Category Legend Pills (Click slice or row to filter) */}
+                <div className="sm:col-span-6 space-y-1.5 max-h-52 overflow-y-auto pr-1">
+                  {chartData.map((item) => {
+                    const isCatSelected = selectedCategories.includes(item.rawCategory);
+                    return (
+                      <button
+                        key={item.rawCategory}
+                        type="button"
+                        onClick={() => handleQuickCategoryToggle(item.rawCategory)}
+                        className={`w-full text-left px-2.5 py-1.5 rounded-xl border transition-all flex items-center justify-between gap-2 text-[11px] ${
+                          isCatSelected
+                            ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-300 dark:border-indigo-700'
+                            : 'bg-slate-50/60 dark:bg-slate-800/40 border-slate-100 dark:border-slate-800 hover:border-indigo-200 dark:hover:border-indigo-800'
+                        }`}
+                        title="Click to filter by this category"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                          <span className="font-semibold text-slate-700 dark:text-slate-200 truncate">{item.name}</span>
+                          <span className="text-[9.5px] font-mono text-slate-400 shrink-0">({item.count})</span>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <span className="font-mono font-bold text-slate-900 dark:text-white block leading-tight">
+                            ₹{item.amount.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                          </span>
+                          <span className="text-[9.5px] font-mono text-slate-400">{item.pct}%</span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : analyticsChartMode === 'bar' ? (
+              <div className="pt-3 h-56 sm:h-60 w-full text-xs">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={chartData.slice(0, 8)} margin={{ top: 8, right: 8, left: -12, bottom: 4 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                    <XAxis
+                      dataKey="name"
+                      tick={{ fontSize: 10, fill: '#64748b' }}
+                      tickFormatter={(v) => (v && v.length > 10 ? `${v.slice(0, 10)}…` : v)}
+                      interval={0}
+                    />
+                    <YAxis
+                      tick={{ fontSize: 10, fill: '#64748b' }}
+                      tickFormatter={(v) => (v >= 100000 ? `₹${(v / 100000).toFixed(1)}L` : v >= 1000 ? `₹${(v / 1000).toFixed(0)}k` : `₹${v}`)}
+                    />
+                    <Tooltip
+                      formatter={(val, _n, p) => [
+                        `₹${Number(val).toLocaleString('en-IN', { maximumFractionDigits: 2 })} (${p?.payload?.count || 0} entries)`,
+                        'Spend'
+                      ]}
+                      contentStyle={{
+                        borderRadius: '10px',
+                        fontSize: '11px',
+                        background: '#0f172a',
+                        color: '#fff',
+                        border: 'none'
+                      }}
+                    />
+                    <Bar
+                      dataKey="amount"
+                      radius={[6, 6, 0, 0]}
+                      onClick={(entry) => handleQuickCategoryToggle(entry?.rawCategory)}
+                      className="cursor-pointer"
+                    >
+                      {chartData.slice(0, 8).map((entry, idx) => (
+                        <Cell key={`bar-${idx}`} fill={entry.color} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <div className="pt-3 h-56 sm:h-60 w-full text-xs">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={filteredAnalytics.spendTrend} margin={{ top: 8, right: 8, left: -12, bottom: 4 }}>
+                    <defs>
+                      <linearGradient id="expenseTrendGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#6366f1" stopOpacity={0.35} />
+                        <stop offset="95%" stopColor="#6366f1" stopOpacity={0.02} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                    <XAxis dataKey="dateLabel" tick={{ fontSize: 10, fill: '#64748b' }} />
+                    <YAxis
+                      tick={{ fontSize: 10, fill: '#64748b' }}
+                      tickFormatter={(v) => (v >= 100000 ? `₹${(v / 100000).toFixed(1)}L` : v >= 1000 ? `₹${(v / 1000).toFixed(0)}k` : `₹${v}`)}
+                    />
+                    <Tooltip
+                      formatter={(val, name) => [`₹${Number(val).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`, name === 'amount' ? 'Total Spend' : 'GST Tax']}
+                      contentStyle={{
+                        borderRadius: '10px',
+                        fontSize: '11px',
+                        background: '#0f172a',
+                        color: '#fff',
+                        border: 'none'
+                      }}
+                    />
+                    <Area type="monotone" dataKey="amount" stroke="#6366f1" strokeWidth={2.5} fill="url(#expenseTrendGrad)" />
+                    <Area type="monotone" dataKey="gst" stroke="#10b981" strokeWidth={1.8} fillOpacity={0} />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </div>
+
+          {/* Right Card: Ranked Breakdown (Cost Centers / Payment Modes) Synced to Filters */}
+          <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xs flex flex-col">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <BarChart3 className="w-3.5 h-3.5" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                    {analyticsBreakdownTab === 'category' ? 'Top Cost Centers' : 'By Payment Mode'}
+                  </h4>
+                  <p className="text-[10px] text-slate-400 truncate">Click any item to filter table &amp; chart</p>
+                </div>
+              </div>
+
+              <div className="flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 text-[10.5px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => setAnalyticsBreakdownTab('category')}
+                  className={`px-2.5 py-1 rounded-lg transition-all ${
+                    analyticsBreakdownTab === 'category'
+                      ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-2xs'
+                      : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+                  }`}
+                >
+                  Categories
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAnalyticsBreakdownTab('mode')}
+                  className={`px-2.5 py-1 rounded-lg transition-all ${
+                    analyticsBreakdownTab === 'mode'
+                      ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-2xs'
+                      : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+                  }`}
+                >
+                  Modes
+                </button>
+              </div>
+            </div>
+
+            {analyticsBreakdownTab === 'category' ? (
+              filteredAnalytics.categoryBreakdown.length === 0 ? (
+                <div className="flex-1 flex items-center justify-center py-10 text-xs text-slate-400 italic">
+                  No category records match active filters
+                </div>
+              ) : (
+                <div className="pt-3 space-y-2.5 max-h-56 overflow-y-auto pr-1">
+                  {filteredAnalytics.categoryBreakdown.slice(0, 6).map((item, idx) => {
+                    const maxVal = Math.max(...filteredAnalytics.categoryBreakdown.map(c => c.value), 1);
+                    const pctWidth = Math.round((item.value / maxVal) * 100);
+                    const isCatActive = selectedCategories.includes(item.rawCategory);
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => handleQuickCategoryToggle(item.rawCategory)}
+                        className={`w-full text-left p-2 rounded-xl border transition-all space-y-1.5 text-[11px] ${
+                          isCatActive
+                            ? 'bg-indigo-50/70 dark:bg-indigo-950/40 border-indigo-300 dark:border-indigo-700'
+                            : 'border-transparent hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                        }`}
+                      >
+                        <div className="flex justify-between items-center gap-2">
+                          <span className="font-bold text-slate-800 dark:text-slate-200 truncate flex items-center gap-1.5">
+                            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                            <span className="truncate">{item.name}</span>
+                            <span className="text-[9.5px] font-mono text-slate-400 font-normal">({item.count})</span>
+                          </span>
+                          <span className="font-mono font-bold text-slate-900 dark:text-white shrink-0">
+                            ₹{item.value.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                            <span className="text-[9.5px] text-slate-400 font-normal ml-1">({item.pct}%)</span>
+                          </span>
+                        </div>
+                        <div className="w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-all duration-500"
+                            style={{ width: `${pctWidth}%`, backgroundColor: item.color }}
+                          />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )
+            ) : filteredAnalytics.paymentModeBreakdown.length === 0 ? (
+              <div className="flex-1 flex items-center justify-center py-10 text-xs text-slate-400 italic">
+                No payment mode data matches active filters
+              </div>
+            ) : (
+              <div className="pt-3 space-y-2.5 max-h-56 overflow-y-auto pr-1">
+                {filteredAnalytics.paymentModeBreakdown.map((item) => {
+                  const maxVal = Math.max(...filteredAnalytics.paymentModeBreakdown.map(m => m.value), 1);
+                  const pctWidth = Math.round((item.value / maxVal) * 100);
+                  const isModeActive = paymentModeFilter === item.modeId;
+                  return (
+                    <button
+                      key={item.modeId}
+                      type="button"
+                      onClick={() => {
+                        setPaymentModeFilter(prev => (prev === item.modeId ? 'ALL' : item.modeId));
+                        setCurrentPage(1);
+                      }}
+                      className={`w-full text-left p-2 rounded-xl border transition-all space-y-1.5 text-[11px] ${
+                        isModeActive
+                          ? 'bg-indigo-50/70 dark:bg-indigo-950/40 border-indigo-300 dark:border-indigo-700'
+                          : 'border-transparent hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                      }`}
+                    >
+                      <div className="flex justify-between items-center gap-2">
+                        <span className="font-bold text-slate-800 dark:text-slate-200 truncate flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                          <span className="truncate">{item.name}</span>
+                          <span className="text-[9.5px] font-mono text-slate-400 font-normal">({item.count})</span>
+                        </span>
+                        <span className="font-mono font-bold text-slate-900 dark:text-white shrink-0">
+                          ₹{item.value.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                          <span className="text-[9.5px] text-slate-400 font-normal ml-1">({item.pct}%)</span>
+                        </span>
+                      </div>
+                      <div className="w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{ width: `${pctWidth}%`, backgroundColor: item.color }}
+                        />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
       </div>
 
       {/* =========================================================================
