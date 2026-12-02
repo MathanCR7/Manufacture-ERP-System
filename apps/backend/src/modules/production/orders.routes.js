@@ -13,10 +13,88 @@ const gstEngine = require('../../utils/gstEngine');
 const multer = require('multer');
 const { saveOrderAttachmentToDisk, saveOrderAttachmentBufferToDisk, UPLOADS_DIR } = require('../../utils/paymentFileStorage');
 const { emitActivityNotification, emitModuleEvent } = require('../../utils/auditAndNotify');
+const { ensureCustomerOrderSourceColumn } = require('../../database/migrations/ensure_customer_portal_schema');
 
 const uploadAttachment = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024 } });
 
 const router = express.Router();
+
+router.use(async (req, res, next) => {
+  await ensureCustomerOrderSourceColumn().catch(() => {});
+  next();
+});
+
+const SAFE_CUSTOMER_ORDER_SELECT_BASE = {
+  id: true,
+  referenceNo: true,
+  customerId: true,
+  type: true,
+  deliveryDate: true,
+  deliveryAddress: true,
+  quotationNote: true,
+  internalNote: true,
+  status: true,
+  paymentTerms: true,
+  totalSubtotal: true,
+  totalCost: true,
+  totalProfit: true,
+  collectTax: true,
+  taxRegNo: true,
+  taxType: true,
+  discountValue: true,
+  tdsDeduction: true,
+  freight: true,
+  freightGst: true,
+  loadingCharges: true,
+  loadingGst: true,
+  packingCharges: true,
+  packingGst: true,
+  insurance: true,
+  insuranceGst: true,
+  otherCharges: true,
+  otherGst: true,
+  cgst: true,
+  sgst: true,
+  igst: true,
+  roundOff: true,
+  grandTotal: true,
+  createdBy: true,
+  deletedAt: true,
+  createdAt: true,
+  updatedAt: true,
+  docNo: true,
+  documentSeries: true,
+  sourceOrderId: true,
+  sellerStateCode: true,
+  buyerStateCode: true,
+  placeOfSupply: true,
+  paymentStatus: true,
+  amountPaid: true,
+  dueDate: true,
+  invoiceDiscount: true,
+  counterId: true,
+  cashierName: true,
+  customerName: true,
+  customerPhone: true,
+  transporterName: true,
+  vehicleNo: true,
+  lrNo: true,
+  ewayBillNo: true,
+  ewayBillDate: true,
+  customerRefNo: true,
+  billToAddress: true,
+  shippingMethod: true,
+  salesEmployee: true,
+  paymentMode: true,
+  orderMode: true,
+  allowPartialDelivery: true,
+  attachmentUrl: true,
+};
+
+function isMissingOrderSourceError(err) {
+  const msg = String(err?.message || '');
+  return err?.code === 'P2022' || (msg.includes('order_source') && msg.includes('does not exist'));
+}
 
 const ALLOCATED_STATUSES = ['Confirmed', 'Ready for Shipment', 'Delivered'];
 
@@ -82,8 +160,8 @@ router.get('/status/kanban', authenticateToken, async (req, res, next) => {
         kanban[column].push({
           id: order.id,
           referenceNo: order.referenceNo,
-          customerName: order.customer.name,
-          products: order.items.map(it => it.product.name),
+          customerName: order.customer?.name || order.customerName || 'Walk-in',
+          products: (order.items || []).map(it => it.product?.name || it.rawMaterial?.name || it.productName || 'Item'),
           total: Number(order.totalSubtotal),
           cost: Number(order.totalCost),
           profit: Number(order.totalProfit),
@@ -444,15 +522,36 @@ function buildDocumentChainsHelper(orders) {
 // GET /api/orders - list all orders with linked document chains
 router.get('/', authenticateToken, async (req, res, next) => {
   try {
-    const orders = await prisma.customerOrder.findMany({
-      where: { deletedAt: null },
-      include: {
-        customer: true,
-        items: { include: { product: true, rawMaterial: true } },
-        deliveries: true
-      },
-      orderBy: { createdAt: 'desc' }
-    });
+    const queryInclude = {
+      customer: true,
+      items: { include: { product: true, rawMaterial: true } },
+      deliveries: true
+    };
+    let orders;
+    try {
+      orders = await prisma.customerOrder.findMany({
+        where: { deletedAt: null },
+        include: queryInclude,
+        orderBy: { createdAt: 'desc' }
+      });
+    } catch (err) {
+      if (!isMissingOrderSourceError(err)) throw err;
+      const ensured = await ensureCustomerOrderSourceColumn(prisma, true);
+      if (ensured) {
+        orders = await prisma.customerOrder.findMany({
+          where: { deletedAt: null },
+          include: queryInclude,
+          orderBy: { createdAt: 'desc' }
+        });
+      } else {
+        const rawRows = await prisma.customerOrder.findMany({
+          where: { deletedAt: null },
+          select: { ...SAFE_CUSTOMER_ORDER_SELECT_BASE, ...queryInclude },
+          orderBy: { createdAt: 'desc' }
+        });
+        orders = rawRows.map(r => ({ ...r, orderSource: 'INTERNAL' }));
+      }
+    }
     const enriched = buildDocumentChainsHelper(orders);
     res.json(enriched);
   } catch (error) {

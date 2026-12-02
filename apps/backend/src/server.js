@@ -15,6 +15,7 @@ const { ensureProductionBatchesRedesignSchema } = require('./database/migrations
 const { ensureUserEmployeeMasterSchema } = require('./database/migrations/ensure_user_employee_master_schema');
 const { ensureExpenseAndAssetSchema } = require('./database/migrations/ensure_expense_and_asset_schema');
 const { ensureBankStatementSchema } = require('./database/migrations/ensure_bank_statement_schema');
+const { ensureCustomerPortalSchema } = require('./database/migrations/ensure_customer_portal_schema');
 
 app.listen(env.PORT, async () => {
   console.log(`🚀 Server running on port ${env.PORT}`);
@@ -37,5 +38,10 @@ app.listen(env.PORT, async () => {
     await ensureUserEmployeeMasterSchema();
   } catch (err) {
     console.error('Initial user schema check notice:', err.message);
+  }
+  try {
+    await ensureCustomerPortalSchema();
+  } catch (err) {
+    console.error('Initial customer portal schema check notice:', err.message);
   }
 });

@@ -1,6 +1,33 @@
 const defaultPrisma = require('../prisma');
 
 let isEnsured = false;
+let orderSourceEnsured = false;
+
+/**
+ * Lightweight, fast check that guarantees customer_orders.order_source exists
+ * before any Prisma CustomerOrder query runs.
+ */
+async function ensureCustomerOrderSourceColumn(prisma = defaultPrisma, force = false) {
+  if (orderSourceEnsured && !force) return true;
+  try {
+    const existing = await prisma.$queryRawUnsafe(`
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'customer_orders' AND column_name = 'order_source'
+      LIMIT 1
+    `).catch(() => []);
+    if (Array.isArray(existing) && existing.length > 0) {
+      orderSourceEnsured = true;
+      return true;
+    }
+    await prisma.$executeRawUnsafe(`ALTER TABLE "customer_orders" ADD COLUMN IF NOT EXISTS "order_source" TEXT DEFAULT 'INTERNAL';`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "customer_orders_order_source_idx" ON "customer_orders"("order_source");`).catch(() => {});
+    orderSourceEnsured = true;
+    return true;
+  } catch (err) {
+    console.warn('[ensureCustomerOrderSourceColumn] Warning:', err?.message || err);
+    return false;
+  }
+}
 
 /**
  * Safely ensures all additive Customer Portal tables, columns, and indexes exist.
@@ -143,6 +170,7 @@ async function ensureCustomerPortalSchema(prisma = defaultPrisma, force = false)
 
   if (errors.length === 0) {
     isEnsured = true;
+    orderSourceEnsured = true;
   }
 
   return { applied, errors };
@@ -162,4 +190,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { ensureCustomerPortalSchema };
+module.exports = { ensureCustomerPortalSchema, ensureCustomerOrderSourceColumn };

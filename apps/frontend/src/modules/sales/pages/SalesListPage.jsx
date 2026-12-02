@@ -39,6 +39,7 @@ export default function SalesListPage() {
 
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState(null);
   const [searchTerm, setSearchTerm] = useState(() => searchParams.get('search') || '');
 
   // Synchronize URL search parameter into searchTerm
@@ -177,13 +178,21 @@ export default function SalesListPage() {
   const compGstin = storeCompany?.companyGstin || '';
 
   const fetchSales = async (silent = false) => {
-    if (!silent) setLoading(true);
+    if (!silent) {
+      setLoading(true);
+      setFetchError(null);
+    }
     try {
       const res = await api.get('/orders');
-      const list = res.data || [];
+      const list = Array.isArray(res.data) ? res.data : (Array.isArray(res.data?.data) ? res.data.data : []);
       setOrders(list.filter(o => o.type === 'Invoice' || o.type === 'Sales Order' || o.type === 'POS' || o.type === 'Quotation'));
+      setFetchError(null);
     } catch (e) {
       console.error('Failed to fetch sales orders', e);
+      if (!silent) {
+        const msg = e?.response?.data?.message || e?.response?.data?.error || e?.message || 'Unable to load sales records from server.';
+        setFetchError(msg);
+      }
     } finally {
       if (!silent) setLoading(false);
     }
@@ -4134,6 +4143,18 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
         <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800 text-xs">
           {loading ? (
             <div className="px-4 py-12 text-center text-slate-400">Loading sales records...</div>
+          ) : fetchError ? (
+            <div className="px-4 py-10 text-center space-y-2">
+              <div className="text-rose-600 dark:text-rose-400 font-bold flex items-center justify-center gap-1.5">
+                <AlertTriangle className="w-4 h-4" />
+                <span>Failed to load sales orders</span>
+              </div>
+              <p className="text-slate-500 text-xs">{fetchError}</p>
+              <Button type="button" size="sm" variant="outline" onClick={() => fetchSales(false)} className="text-xs font-bold">
+                <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
+                Retry
+              </Button>
+            </div>
           ) : filteredOrders.length === 0 ? (
             <div className="px-4 py-12 text-center text-slate-400">No records found matching criteria.</div>
           ) : groupByChain ? (
@@ -4223,6 +4244,21 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
               {loading ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-12 text-center text-slate-400">Loading sales records...</td>
+                </tr>
+              ) : fetchError ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-10 text-center space-y-2">
+                    <div className="text-rose-600 dark:text-rose-400 font-bold flex items-center justify-center gap-1.5">
+                      <AlertTriangle className="w-4 h-4" />
+                      <span>Failed to load sales orders: {fetchError}</span>
+                    </div>
+                    <div>
+                      <Button type="button" size="sm" variant="outline" onClick={() => fetchSales(false)} className="text-xs font-bold">
+                        <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
+                        Retry Loading Orders
+                      </Button>
+                    </div>
+                  </td>
                 </tr>
               ) : filteredOrders.length === 0 ? (
                 <tr>

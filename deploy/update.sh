@@ -65,6 +65,10 @@ sudo -u postgres psql -d erp_manufacture -c "
   ALTER TABLE production_batches OWNER TO leonex_web_user;
   ALTER TABLE IF EXISTS production_moulds OWNER TO leonex_web_user;
   ALTER TABLE IF EXISTS bulk_storage_units OWNER TO leonex_web_user;
+  ALTER TABLE IF EXISTS customer_orders OWNER TO leonex_web_user;
+  ALTER TABLE IF EXISTS customer_orders ADD COLUMN IF NOT EXISTS "order_source" TEXT DEFAULT 'INTERNAL';
+  ALTER TABLE IF EXISTS production_moulds ADD COLUMN IF NOT EXISTS "dimension_source" VARCHAR(50) DEFAULT 'SPECIFICATION';
+  ALTER TABLE IF EXISTS ice_cream_moulds ADD COLUMN IF NOT EXISTS "linked_raw_materials" JSONB DEFAULT '[]'::jsonb;
   GRANT erp_user TO leonex_web_user;
   GRANT ALL PRIVILEGES ON SCHEMA public TO leonex_web_user, erp_user, PUBLIC;
   GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO leonex_web_user, erp_user, PUBLIC;
@@ -92,6 +96,7 @@ npx prisma generate
 node src/database/migrations/ensure_expense_and_asset_schema.js
 node src/database/migrations/ensure_production_batches_redesign_schema.js || true
 node src/database/migrations/ensure_user_employee_master_schema.js || true
+node src/database/migrations/ensure_customer_portal_schema.js || true
 node src/database/migrations/safe_prisma_sync.js
 node src/database/migrations/run_standard_production_migration.js || true
 sudo -u postgres psql -d erp_manufacture -f src/database/migrations/seed_mould_and_bulk_data.sql || true

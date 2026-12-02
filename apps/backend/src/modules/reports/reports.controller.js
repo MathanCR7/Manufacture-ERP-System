@@ -1,6 +1,7 @@
 const prisma = require('../../database/prisma');
 const { resolveDateRange } = require('../../utils/dateRangePresets');
 const { resolveUsageQtyToBase } = require('../../utils/rmUomNormalize');
+const { ensureCustomerOrderSourceColumn } = require('../../database/migrations/ensure_customer_portal_schema');
 
 class ReportsController {
   // ============================================================================
@@ -435,6 +436,8 @@ class ReportsController {
 
       const p = Math.max(1, parseInt(page, 10) || 1);
       const ps = Math.max(1, Math.min(100, parseInt(pageSize, 10) || 20));
+
+      await ensureCustomerOrderSourceColumn();
 
       const [totalRecords, orders, allOrders] = await Promise.all([
         prisma.customerOrder.count({ where: whereClause }),

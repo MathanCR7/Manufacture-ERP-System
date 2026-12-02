@@ -50,6 +50,8 @@ async function ensureMouldTable() {
     await prisma.$executeRawUnsafe(`ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "cavity_length_mm" NUMERIC(10, 2)`);
     await prisma.$executeRawUnsafe(`ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "cavity_width_mm" NUMERIC(10, 2)`);
     await prisma.$executeRawUnsafe(`ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "cavity_depth_mm" NUMERIC(10, 2)`);
+    await prisma.$executeRawUnsafe(`ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "dimension_source" VARCHAR(50) DEFAULT 'SPECIFICATION'`);
+    await prisma.$executeRawUnsafe(`ALTER TABLE IF EXISTS "ice_cream_moulds" ADD COLUMN IF NOT EXISTS "linked_raw_materials" JSONB DEFAULT '[]'::jsonb`).catch(() => {});
 
     // Check count and seed default moulds if empty
     const countRes = await prisma.$queryRawUnsafe(`SELECT COUNT(*)::INT AS count FROM "production_moulds"`).catch(() => [{ count: 0 }]);

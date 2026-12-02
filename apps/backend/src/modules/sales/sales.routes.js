@@ -5,8 +5,14 @@ const authenticateToken = require('../../middlewares/auth.middleware');
 const roleMiddleware = require('../../middlewares/role.middleware');
 const notificationService = require('../notifications/notifications.service');
 const { emitActivityNotification } = require('../../utils/auditAndNotify');
+const { ensureCustomerOrderSourceColumn } = require('../../database/migrations/ensure_customer_portal_schema');
 
 const router = express.Router();
+
+router.use(async (req, res, next) => {
+  await ensureCustomerOrderSourceColumn().catch(() => {});
+  next();
+});
 
 // Helper to generate invoice reference (CO-XXXXXX)
 const generateInvoiceReference = async (tx) => {
