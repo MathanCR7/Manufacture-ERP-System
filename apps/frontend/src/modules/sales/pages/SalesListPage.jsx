@@ -3635,9 +3635,9 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
   }
 
   // ─────────────────────────────────────────────────────────────────────────────
-  // ── TABLE LIST VIEW: 5 CLEAN CORE COMMERCIAL TABS & DIRECT ROW BADGES ───────
+  // ── TABLE LIST VIEW: COMPACT, ZERO-OVERFLOW SHARED ROW & CARD HELPERS ───────
   // ─────────────────────────────────────────────────────────────────────────────
-  const renderMobileOrderCard = (order, showChainBreadcrumbs = true) => {
+  const getOrderRowMeta = (order) => {
     const isPos = order.type === 'POS';
     const isInvoice = order.type === 'Invoice';
     const isQuote = order.type === 'Quotation';
@@ -3653,333 +3653,515 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
     const invoicedTarget = order.invoicedToOrder || (order.childOrders && order.childOrders.find(c => c.type === 'Invoice' || c.orderType === 'Invoice')) || order.documentChain?.find(d => d.type === 'Invoice');
     const isDocLocked = isConvertedQuote || isInvoicedOrder;
     const grandTotalVal = Number(order.grandTotal || order.totalSubtotal || 0);
+    const totalTaxVal = Number(order.cgst || 0) + Number(order.sgst || 0) + Number(order.igst || 0);
     const displayDocNo = (order.docNo && order.docNo !== 'NaN' && !order.docNo.includes('NaN')) ? order.docNo : (order.referenceNo || 'INV0001262711');
+    const partyName = order.customerName || order.customer?.name || (isPos ? 'Walk-in Cash Customer' : 'Unregistered Client');
+    const isB2B = order.customer?.customerType === 'B2B' || order.customer?.customerType === 'DISTRIBUTOR' || order.customer?.customerType === 'WHOLESALE';
+
+    return {
+      isPos,
+      isInvoice,
+      isQuote,
+      isNeedPlanning,
+      isSO,
+      isConvertedQuote,
+      convertedTarget,
+      isInvoicedOrder,
+      invoicedTarget,
+      isDocLocked,
+      grandTotalVal,
+      totalTaxVal,
+      displayDocNo,
+      partyName,
+      isB2B
+    };
+  };
+
+  const renderOrderTypeBadge = (meta) => {
+    const { isPos, isNeedPlanning, isSO, isInvoicedOrder, isQuote, isInvoice } = meta;
+    return (
+      <div className="mt-1 flex items-center gap-1 flex-wrap">
+        {isPos && (
+          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-bold leading-tight bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 shadow-xs">
+            <ShoppingBag className="w-2.5 h-2.5 shrink-0" /> <span>⚡ Retail POS</span>
+          </span>
+        )}
+        {isNeedPlanning && (
+          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-bold leading-tight bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800 shadow-xs">
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping shrink-0" /> <span>⚙️ Need Planning</span>
+          </span>
+        )}
+        {isSO && !isNeedPlanning && (
+          <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-bold leading-tight border shadow-xs ${
+            isInvoicedOrder
+              ? 'bg-blue-100 dark:bg-blue-950/60 text-blue-900 dark:text-blue-300 border-blue-300 dark:border-blue-800'
+              : 'bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border-amber-300 dark:border-amber-800'
+          }`}>
+            {isInvoicedOrder ? <CheckCircle2 className="w-2.5 h-2.5 shrink-0" /> : <Factory className="w-2.5 h-2.5 text-amber-600 animate-pulse shrink-0" />}
+            <span>{isInvoicedOrder ? '🛒 Sales Order' : '⚙️ Sales Order (Need Production)'}</span>
+          </span>
+        )}
+        {isQuote && (
+          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-bold leading-tight bg-purple-100 dark:bg-purple-950/60 text-purple-900 dark:text-purple-300 border border-purple-300 dark:border-purple-800 shadow-xs">
+            <Sparkles className="w-2.5 h-2.5 shrink-0" /> <span>📄 Quotation</span>
+          </span>
+        )}
+        {isInvoice && (
+          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-bold leading-tight bg-indigo-100 dark:bg-indigo-950/60 text-indigo-900 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800 shadow-xs">
+            <FileText className="w-2.5 h-2.5 shrink-0" /> <span>💼 Tax Invoice</span>
+          </span>
+        )}
+      </div>
+    );
+  };
+
+  const renderChainBreadcrumbs = (order) => {
+    if (!order.documentChain || order.documentChain.length <= 1) return null;
+    return (
+      <div className="mt-1 flex items-center gap-1 flex-wrap">
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            openDocumentFlowModal(order);
+          }}
+          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-indigo-50 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100 dark:hover:bg-indigo-900 cursor-pointer transition-colors"
+          title="Click to view full Document Flow & History Map"
+        >
+          <GitFork className="w-2.5 h-2.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+          <span>Flow ({order.documentChain.length})</span>
+        </button>
+        {order.documentChain.map((chainDoc, cIdx) => (
+          <span key={chainDoc.id} className="inline-flex items-center text-[9px] font-mono break-all">
+            {cIdx > 0 && <span className="text-slate-300 dark:text-slate-600 px-0.5 font-bold">→</span>}
+            <span
+              onClick={(e) => {
+                e.stopPropagation();
+                setSearchParams({ id: chainDoc.id });
+              }}
+              className={`px-1 py-0.2 rounded cursor-pointer transition-colors ${
+                chainDoc.id === order.id
+                  ? 'font-black bg-indigo-100 dark:bg-indigo-900/60 text-indigo-900 dark:text-indigo-200 underline'
+                  : 'text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400'
+              }`}
+              title={`Open ${chainDoc.docNo || chainDoc.referenceNo} (${chainDoc.type})`}
+            >
+              {chainDoc.docNo || chainDoc.referenceNo}
+            </span>
+          </span>
+        ))}
+      </div>
+    );
+  };
+
+  const renderPaymentBadge = (meta, order) => (
+    <div className="flex flex-col items-center gap-0.5 text-center">
+      <span className={`px-1.5 py-0.5 text-[9.5px] font-bold rounded-full border leading-tight ${
+        order.paymentStatus === 'PAID'
+          ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30'
+          : order.paymentStatus === 'PARTIAL'
+          ? 'bg-amber-500/10 text-amber-600 border-amber-500/30'
+          : 'bg-rose-500/10 text-rose-600 border-rose-500/30'
+      }`}>
+        {order.paymentStatus || (meta.isPos ? 'PAID' : 'PENDING')}
+      </span>
+      <span className="text-[9.5px] font-mono text-slate-500 dark:text-slate-400 break-words leading-tight">
+        {order.paymentTerms || (meta.isPos ? 'Cash' : 'Net 30')}
+      </span>
+    </div>
+  );
+
+  const renderFulfillmentBadge = (meta, order) => {
+    const { isConvertedQuote, isInvoicedOrder, isSO, isNeedPlanning } = meta;
+    if (isConvertedQuote) {
+      return (
+        <button
+          type="button"
+          onClick={() => openDocumentFlowModal(order)}
+          className="inline-flex items-center justify-center gap-1 px-2 py-0.5 text-[9.5px] font-bold leading-tight rounded-full bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-300 dark:border-purple-800 shadow-xs hover:bg-purple-200 cursor-pointer transition-colors"
+          title="Quotation converted to Sales Order (Locked)! Click to inspect flow & history."
+        >
+          <Lock className="w-2.5 h-2.5 text-purple-600 shrink-0" />
+          <span>Converted</span>
+        </button>
+      );
+    }
+    if (isInvoicedOrder) {
+      return (
+        <button
+          type="button"
+          onClick={() => openDocumentFlowModal(order)}
+          className="inline-flex items-center justify-center gap-1 px-2 py-0.5 text-[9.5px] font-bold leading-tight rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 shadow-xs hover:bg-emerald-200 cursor-pointer transition-colors"
+          title="Sales Order converted to Tax Invoice (Locked)! Click to inspect flow & history."
+        >
+          <Lock className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
+          <span>Invoiced</span>
+        </button>
+      );
+    }
+    if (isSO && !isInvoicedOrder) {
+      return (
+        <span className="inline-flex items-center justify-center gap-1 px-2 py-0.5 text-[9.5px] font-bold leading-tight rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800 shadow-xs">
+          <Factory className="w-2.5 h-2.5 text-amber-600 animate-pulse shrink-0" />
+          <span>Need Production</span>
+        </span>
+      );
+    }
+    if (isNeedPlanning) {
+      return (
+        <span className="inline-flex items-center justify-center gap-1 px-2 py-0.5 text-[9.5px] font-bold leading-tight rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/40">
+          <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping shrink-0" />
+          <span>Need Planning</span>
+        </span>
+      );
+    }
+    return (
+      <span className={`inline-flex items-center justify-center px-2 py-0.5 text-[9.5px] font-bold leading-tight rounded-full border ${
+        order.status === 'Delivered'
+          ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
+          : order.status === 'Ready for Shipment' || order.status === 'Confirmed'
+          ? 'bg-blue-500/10 text-blue-700 border-blue-500/20'
+          : order.status === 'Converted'
+          ? 'bg-purple-500/10 text-purple-700 border-purple-500/20'
+          : 'bg-amber-500/10 text-amber-700 border-amber-500/20'
+      }`}>
+        {order.status || 'Confirmed'}
+      </span>
+    );
+  };
+
+  const renderOrderActionButtons = (meta, order, showLabels = false) => {
+    const {
+      isPos,
+      isSO,
+      isQuote,
+      isNeedPlanning,
+      isDocLocked,
+      isConvertedQuote,
+      convertedTarget,
+      isInvoicedOrder,
+      invoicedTarget
+    } = meta;
+
+    const btnSize = showLabels ? 'h-6.5 px-2' : 'w-6 h-6';
+    const iconBtnSize = showLabels ? 'w-6.5 h-6.5' : 'w-6 h-6';
+    const iconCls = 'w-3 h-3';
 
     return (
-      <div key={order.id} className="p-3.5 space-y-2.5 bg-white dark:bg-slate-900">
+      <div className={`flex flex-wrap items-center ${showLabels ? 'justify-start gap-1.5' : 'justify-center gap-1'}`}>
+        {isSO && !isInvoicedOrder && (
+          <button
+            type="button"
+            onClick={() => navigate(`/production/standard/add?salesOrderId=${order.id}`)}
+            className="h-6 px-1.5 rounded-md flex items-center gap-1 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white text-[9.5px] font-bold shadow-xs transition-transform active:scale-95 cursor-pointer"
+            title="Produce this order in Standard Production"
+          >
+            <Factory className="w-2.5 h-2.5 shrink-0" />
+            <span>Produce</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setSearchParams({ id: order.id })}
+          className={`${showLabels ? `${btnSize} text-[9.5px] font-bold` : iconBtnSize} rounded-md flex items-center justify-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition-transform active:scale-95 cursor-pointer`}
+          title="View Details (SAP Document Studio)"
+        >
+          <Eye className={iconCls} />
+          {showLabels && <span>View</span>}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => openDocumentFlowModal(order)}
+          className={`${iconBtnSize} rounded-md flex items-center justify-center bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/80 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shadow-xs transition-transform active:scale-95 cursor-pointer`}
+          title="View Document Flow (Quotation → Order → Invoice)"
+        >
+          <GitFork className={iconCls} />
+        </button>
+
+        {isDocLocked ? (
+          <button
+            type="button"
+            disabled
+            className={`${iconBtnSize} rounded-md flex items-center justify-center bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed`}
+            title={isConvertedQuote ? "Locked: Converted Quotation is permanent and immutable" : "Locked: Converted Sales Order is permanent and immutable. Only downstream Tax Invoice can be edited."}
+          >
+            <Lock className={iconCls} />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => navigate(isPos ? `/sales/billing?edit=${order.id}&from=/sales/list` : `/sales/order?edit=${order.id}&from=/sales/list`)}
+            className={`${iconBtnSize} rounded-md flex items-center justify-center bg-amber-500 hover:bg-amber-600 text-white shadow-xs transition-transform active:scale-95 cursor-pointer`}
+            title={isPos ? "Edit with POS" : "Edit in Order Studio"}
+          >
+            {isPos ? <ShoppingBag className={iconCls} /> : <FileText className={iconCls} />}
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => {
+            setLayoutMode(isPos ? 'POS' : 'A4');
+            setSearchParams({ id: order.id });
+          }}
+          className={`${iconBtnSize} rounded-md flex items-center justify-center border transition-transform active:scale-95 cursor-pointer ${
+            isPos
+              ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/60 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
+              : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700'
+          }`}
+          title={isPos ? "Print 80mm POS Slip" : "Print A4 Tax Invoice"}
+        >
+          <Printer className={iconCls} />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleShareWhatsApp(order)}
+          className={`${iconBtnSize} rounded-md flex items-center justify-center bg-emerald-500 hover:bg-emerald-600 text-white shadow-xs transition-transform active:scale-95 cursor-pointer`}
+          title="Share on WhatsApp"
+        >
+          <WhatsAppIcon className={iconCls} />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleResendEmail(order)}
+          className={`${iconBtnSize} rounded-md flex items-center justify-center bg-blue-50 hover:bg-blue-100 text-blue-600 dark:bg-blue-950/50 dark:hover:bg-blue-900/60 dark:text-blue-400 border border-blue-200 dark:border-blue-800 transition-transform active:scale-95 cursor-pointer`}
+          title="Send Invoice to Email"
+        >
+          <Mail className={iconCls} />
+        </button>
+
+        {isNeedPlanning && (
+          <button
+            type="button"
+            onClick={() => navigate(`/production/new?orderId=${order.id}`, { state: { orderId: order.id, triggerType: 'Order-Based' } })}
+            className={`${iconBtnSize} rounded-md flex items-center justify-center bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-xs transition-transform active:scale-95 cursor-pointer`}
+            title="Plan Production Work Order"
+          >
+            <Play className={`${iconCls} fill-slate-950`} />
+          </button>
+        )}
+
+        {order.status === 'Confirmed' && !isNeedPlanning && (
+          <button
+            type="button"
+            onClick={() => handleStartProduction(order)}
+            className={`${iconBtnSize} rounded-md flex items-center justify-center bg-amber-50 hover:bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 dark:text-amber-400 border border-amber-300 dark:border-amber-700 transition-transform active:scale-95 cursor-pointer`}
+            title="Start Production Queue"
+          >
+            <Play className={`${iconCls} fill-amber-500`} />
+          </button>
+        )}
+
+        {isConvertedQuote ? (
+          <button
+            type="button"
+            onClick={() => convertedTarget ? setSearchParams({ id: convertedTarget.id }) : openDocumentFlowModal(order)}
+            className={`${iconBtnSize} rounded-md flex items-center justify-center bg-purple-100 hover:bg-purple-200 text-purple-700 dark:bg-purple-950/80 dark:hover:bg-purple-900 dark:text-purple-300 border border-purple-300 dark:border-purple-700 transition-transform active:scale-95 cursor-pointer`}
+            title={`Already Converted: View Sales Order #${convertedTarget?.docNo || ''}`}
+          >
+            <CheckCheck className={iconCls} />
+          </button>
+        ) : isQuote ? (
+          <button
+            type="button"
+            onClick={() => handleConvertToOrder(order)}
+            className={`${iconBtnSize} rounded-md flex items-center justify-center bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/60 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-700 transition-transform active:scale-95 cursor-pointer`}
+            title="Convert Quotation to Confirmed Order"
+          >
+            <CheckCircle2 className={iconCls} />
+          </button>
+        ) : null}
+
+        {isInvoicedOrder ? (
+          <button
+            type="button"
+            onClick={() => invoicedTarget ? setSearchParams({ id: invoicedTarget.id }) : openDocumentFlowModal(order)}
+            className={`${iconBtnSize} rounded-md flex items-center justify-center bg-emerald-100 hover:bg-emerald-200 text-emerald-700 dark:bg-emerald-950/80 dark:hover:bg-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 transition-transform active:scale-95 cursor-pointer`}
+            title={`Already Invoiced: View Tax Invoice #${invoicedTarget?.docNo || ''}`}
+          >
+            <CheckCheck className={`${iconCls} text-emerald-600 dark:text-emerald-300`} />
+          </button>
+        ) : (!isQuote && isSO && order.status !== 'Delivered') && (
+          <button
+            type="button"
+            onClick={() => navigate(`/sales/order?convertFrom=${order.id}&mode=INVOICE`)}
+            className={`${iconBtnSize} rounded-md flex items-center justify-center bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/40 dark:hover:bg-indigo-900/60 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 transition-transform active:scale-95 cursor-pointer`}
+            title="Convert to Tax Invoice"
+          >
+            <ArrowRight className={iconCls} />
+          </button>
+        )}
+      </div>
+    );
+  };
+
+  const renderDesktopOrderRow = (order, showChainBreadcrumbs = true) => {
+    const meta = getOrderRowMeta(order);
+    return (
+      <tr key={order.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors border-b border-slate-100 dark:border-slate-800 last:border-none">
+        {/* Document Ref & Type */}
+        <td className="px-2 py-2 align-middle">
+          <div className="font-mono font-bold text-slate-900 dark:text-white text-[11px] break-all leading-tight">
+            {meta.displayDocNo}
+          </div>
+          {renderOrderTypeBadge(meta)}
+          {showChainBreadcrumbs && renderChainBreadcrumbs(order)}
+        </td>
+
+        {/* Customer & Details */}
+        <td className="px-2 py-2 align-middle">
+          <div className="font-bold text-slate-800 dark:text-white text-[11px] flex items-center gap-1 flex-wrap leading-tight">
+            <span className="break-words">{meta.partyName}</span>
+            {meta.isB2B ? (
+              <span className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded text-[8.5px] font-black bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shrink-0">
+                <Building2 className="w-2.5 h-2.5" /> B2B
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded text-[8.5px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 shrink-0">
+                <User className="w-2.5 h-2.5" /> Retail
+              </span>
+            )}
+          </div>
+          {meta.isPos ? (
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-0.5 text-[9.5px] text-slate-500 font-mono leading-tight">
+              <span className="bg-slate-100 dark:bg-slate-800 px-1 py-0.2 rounded font-bold">{order.counterId || 'COUNTER-01'}</span>
+              <span>• {order.cashierName || 'Staff'}</span>
+              {order.customerPhone && <span className="break-all">• {order.customerPhone}</span>}
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-0.5 text-[9.5px] text-slate-500 font-mono leading-tight">
+              {(order.customer?.gstin || order.taxRegNo) && (
+                <span className="font-bold text-indigo-600 dark:text-indigo-400 break-all">
+                  GSTIN: {order.customer?.gstin || order.taxRegNo}
+                </span>
+              )}
+              {order.customer?.phone && <span className="break-all">Ph: {order.customer.phone}</span>}
+            </div>
+          )}
+        </td>
+
+        {/* Date & Time */}
+        <td className="px-1.5 py-2 text-center align-middle text-slate-500 font-semibold font-mono text-[10px] leading-tight whitespace-nowrap">
+          <div>{new Date(order.createdAt).toLocaleDateString('en-GB')}</div>
+          <div className="text-[9px] text-slate-400">
+            {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          </div>
+        </td>
+
+        {/* Payment */}
+        <td className="px-1.5 py-2 text-center align-middle">
+          {renderPaymentBadge(meta, order)}
+        </td>
+
+        {/* Grand Total */}
+        <td className="px-2 py-2 text-right align-middle">
+          <div className="font-black text-slate-900 dark:text-white font-mono text-[11px] xl:text-xs leading-tight whitespace-nowrap">
+            ₹{meta.grandTotalVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </div>
+          {meta.totalTaxVal > 0 && (
+            <div className="text-[9px] text-slate-400 font-mono whitespace-nowrap">
+              Tax: ₹{meta.totalTaxVal.toFixed(2)}
+            </div>
+          )}
+        </td>
+
+        {/* Fulfillment */}
+        <td className="px-1.5 py-2 text-center align-middle">
+          {renderFulfillmentBadge(meta, order)}
+        </td>
+
+        {/* Actions (wraps cleanly inside column, never clipped) */}
+        <td className="px-1.5 py-2 text-center align-middle">
+          {renderOrderActionButtons(meta, order, false)}
+        </td>
+      </tr>
+    );
+  };
+
+  const renderMobileOrderCard = (order, showChainBreadcrumbs = true) => {
+    const meta = getOrderRowMeta(order);
+    return (
+      <div key={order.id} className="p-2.5 sm:p-3 space-y-2 bg-white dark:bg-slate-900">
         {/* Top Row: Doc No + Commercial Badge + Amount */}
         <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="font-mono font-bold text-slate-900 dark:text-white text-xs break-all">
-              {displayDocNo}
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="font-mono font-bold text-slate-900 dark:text-white text-[11px] break-all leading-tight">
+              {meta.displayDocNo}
             </div>
-            <div className="flex items-center gap-1 flex-wrap">
-              {isPos && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 shadow-xs whitespace-nowrap">
-                  <ShoppingBag className="w-2.5 h-2.5" /> ⚡ Retail POS
-                </span>
-              )}
-              {isNeedPlanning && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800 shadow-xs whitespace-nowrap">
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping" /> ⚙️ Need Planning
-                </span>
-              )}
-              {isSO && !isNeedPlanning && (
-                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black border shadow-xs whitespace-nowrap ${
-                  isInvoicedOrder
-                    ? 'bg-blue-100 dark:bg-blue-950/60 text-blue-900 dark:text-blue-300 border-blue-300 dark:border-blue-800'
-                    : 'bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
-                }`}>
-                  {isInvoicedOrder ? <CheckCircle2 className="w-2.5 h-2.5" /> : <Factory className="w-2.5 h-2.5 text-amber-600 animate-pulse" />}
-                  {isInvoicedOrder ? '🛒 Sales Order' : '⚙️ Sales Order (Need Production)'}
-                </span>
-              )}
-              {isQuote && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-purple-100 dark:bg-purple-950/60 text-purple-900 dark:text-purple-300 border border-purple-300 dark:border-purple-800 shadow-xs whitespace-nowrap">
-                  <Sparkles className="w-2.5 h-2.5" /> 📄 Quotation
-                </span>
-              )}
-              {isInvoice && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-100 dark:bg-indigo-950/60 text-indigo-900 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800 shadow-xs whitespace-nowrap">
-                  <FileText className="w-2.5 h-2.5" /> 💼 Tax Invoice
-                </span>
-              )}
-            </div>
+            {renderOrderTypeBadge(meta)}
           </div>
 
           <div className="text-right shrink-0">
-            <div className="font-black text-slate-900 dark:text-white font-mono text-sm">
-              ₹{grandTotalVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            <div className="font-black text-slate-900 dark:text-white font-mono text-xs">
+              ₹{meta.grandTotalVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
-            {order.cgst > 0 && (
-              <div className="text-[10px] text-slate-400 font-mono">
-                Tax: ₹{(Number(order.cgst) + Number(order.sgst) + Number(order.igst)).toFixed(2)}
+            {meta.totalTaxVal > 0 && (
+              <div className="text-[9.5px] text-slate-400 font-mono">
+                Tax: ₹{meta.totalTaxVal.toFixed(2)}
               </div>
             )}
           </div>
         </div>
 
-        {/* Interactive Connected Document Flow Breadcrumbs */}
-        {showChainBreadcrumbs && order.documentChain && order.documentChain.length > 1 && (
-          <div className="flex items-center gap-1 flex-wrap">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                openDocumentFlowModal(order);
-              }}
-              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-indigo-50 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100 cursor-pointer transition-colors"
-            >
-              <GitFork className="w-2.5 h-2.5 text-indigo-600 dark:text-indigo-400" />
-              <span>Flow ({order.documentChain.length})</span>
-            </button>
-            {order.documentChain.map((chainDoc, cIdx) => (
-              <span key={chainDoc.id} className="flex items-center text-[9px] font-mono">
-                {cIdx > 0 && <span className="text-slate-300 dark:text-slate-600 px-0.5 font-bold">→</span>}
-                <span
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setSearchParams({ id: chainDoc.id });
-                  }}
-                  className={`px-1 py-0.2 rounded cursor-pointer transition-colors ${
-                    chainDoc.id === order.id
-                      ? 'font-black bg-indigo-100 dark:bg-indigo-900/60 text-indigo-900 dark:text-indigo-200 underline'
-                      : 'text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400'
-                  }`}
-                >
-                  {chainDoc.docNo || chainDoc.referenceNo}
-                </span>
-              </span>
-            ))}
-          </div>
-        )}
+        {showChainBreadcrumbs && renderChainBreadcrumbs(order)}
 
         {/* Party Info */}
         <div className="pt-1 border-t border-slate-100 dark:border-slate-800/70">
-          <div className="font-bold text-slate-800 dark:text-white flex items-center gap-1.5 flex-wrap">
-            <span className="break-words">
-              {order.customerName || order.customer?.name || (isPos ? 'Walk-in Cash Customer' : 'Unregistered Client')}
-            </span>
-            {(order.customer?.customerType === 'B2B' || order.customer?.customerType === 'DISTRIBUTOR' || order.customer?.customerType === 'WHOLESALE') ? (
-              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9px] font-black bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shrink-0">
+          <div className="font-bold text-slate-800 dark:text-white text-[11px] flex items-center gap-1.5 flex-wrap leading-tight">
+            <span className="break-words">{meta.partyName}</span>
+            {meta.isB2B ? (
+              <span className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded text-[8.5px] font-black bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shrink-0">
                 <Building2 className="w-2.5 h-2.5" /> B2B
               </span>
             ) : (
-              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 shrink-0">
+              <span className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded text-[8.5px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 shrink-0">
                 <User className="w-2.5 h-2.5" /> Retail
               </span>
             )}
           </div>
-          {isPos ? (
-            <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[10px] text-slate-500 font-mono">
-              <span className="bg-slate-100 dark:bg-slate-800 px-1 py-0.2 rounded font-bold">
-                {order.counterId || 'COUNTER-01'}
-              </span>
+          {meta.isPos ? (
+            <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[9.5px] text-slate-500 font-mono">
+              <span className="bg-slate-100 dark:bg-slate-800 px-1 py-0.2 rounded font-bold">{order.counterId || 'COUNTER-01'}</span>
               <span>• {order.cashierName || 'Staff'}</span>
-              {order.customerPhone && <span>• {order.customerPhone}</span>}
+              {order.customerPhone && <span className="break-all">• {order.customerPhone}</span>}
             </div>
           ) : (
-            <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[10px] text-slate-500 font-mono">
+            <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[9.5px] text-slate-500 font-mono">
               {(order.customer?.gstin || order.taxRegNo) && (
-                <span className="font-bold text-indigo-600 dark:text-indigo-400">
+                <span className="font-bold text-indigo-600 dark:text-indigo-400 break-all">
                   GSTIN: {order.customer?.gstin || order.taxRegNo}
                 </span>
               )}
-              {order.customer?.phone && <span>Ph: {order.customer.phone}</span>}
+              {order.customer?.phone && <span className="break-all">Ph: {order.customer.phone}</span>}
             </div>
           )}
         </div>
 
         {/* Meta Row: Date, Payment & Fulfillment */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] pt-1">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[9.5px] pt-0.5">
           <div className="text-slate-500 font-mono font-semibold">
             {new Date(order.createdAt).toLocaleDateString('en-GB')} • {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full border ${
-              order.paymentStatus === 'PAID'
-                ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30'
-                : order.paymentStatus === 'PARTIAL'
-                ? 'bg-amber-500/10 text-amber-600 border-amber-500/30'
-                : 'bg-rose-500/10 text-rose-600 border-rose-500/30'
-            }`}>
-              {order.paymentStatus || (isPos ? 'PAID' : 'PENDING')}
-            </span>
-            {isConvertedQuote ? (
-              <button
-                type="button"
-                onClick={() => openDocumentFlowModal(order)}
-                className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-black rounded-full bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-300 dark:border-purple-800 cursor-pointer"
-              >
-                <Lock className="w-2.5 h-2.5 text-purple-600" /> Converted
-              </button>
-            ) : isInvoicedOrder ? (
-              <button
-                type="button"
-                onClick={() => openDocumentFlowModal(order)}
-                className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-black rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 cursor-pointer"
-              >
-                <Lock className="w-2.5 h-2.5 text-emerald-600" /> Invoiced
-              </button>
-            ) : (isSO && !isInvoicedOrder) ? (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-black rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
-                <Factory className="w-2.5 h-2.5 text-amber-600" /> Need Production
-              </span>
-            ) : isNeedPlanning ? (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-extrabold rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/40">
-                Need Planning
-              </span>
-            ) : (
-              <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full border ${
-                order.status === 'Delivered'
-                  ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
-                  : order.status === 'Ready for Shipment' || order.status === 'Confirmed'
-                  ? 'bg-blue-500/10 text-blue-700 border-blue-500/20'
-                  : order.status === 'Converted'
-                  ? 'bg-purple-500/10 text-purple-700 border-purple-500/20'
-                  : 'bg-amber-500/10 text-amber-700 border-amber-500/20'
-              }`}>
-                {order.status || 'Confirmed'}
-              </span>
-            )}
+            {renderPaymentBadge(meta, order)}
+            {renderFulfillmentBadge(meta, order)}
           </div>
         </div>
 
         {/* Actions Bar */}
-        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-          {isSO && !isInvoicedOrder && (
-            <button
-              type="button"
-              onClick={() => navigate(`/production/standard/add?salesOrderId=${order.id}`)}
-              className="h-7 px-2.5 rounded-lg flex items-center gap-1 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white text-[10px] font-bold shadow-xs cursor-pointer"
-              title="Produce this order in Standard Production"
-            >
-              <Factory className="w-3 h-3" />
-              <span>Produce</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setSearchParams({ id: order.id })}
-            className="h-7 px-2.5 rounded-lg flex items-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-bold shadow-xs cursor-pointer"
-            title="View Details (SAP Document Studio)"
-          >
-            <Eye className="w-3.5 h-3.5" />
-            <span>View</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => openDocumentFlowModal(order)}
-            className="w-7 h-7 rounded-lg flex items-center justify-center bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 cursor-pointer"
-            title="View Document Flow"
-          >
-            <GitFork className="w-3.5 h-3.5" />
-          </button>
-          {isDocLocked ? (
-            <button
-              type="button"
-              disabled
-              className="w-7 h-7 rounded-lg flex items-center justify-center bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed"
-              title={isConvertedQuote ? "Locked: Converted Quotation" : "Locked: Converted Sales Order"}
-            >
-              <Lock className="w-3.5 h-3.5" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => navigate(isPos ? `/sales/billing?edit=${order.id}&from=/sales/list` : `/sales/order?edit=${order.id}&from=/sales/list`)}
-              className="w-7 h-7 rounded-lg flex items-center justify-center bg-amber-500 hover:bg-amber-600 text-white shadow-xs cursor-pointer"
-              title={isPos ? "Edit with POS" : "Edit in Order Studio"}
-            >
-              {isPos ? <ShoppingBag className="w-3.5 h-3.5" /> : <FileText className="w-3.5 h-3.5" />}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              setLayoutMode(isPos ? 'POS' : 'A4');
-              setSearchParams({ id: order.id });
-            }}
-            className={`w-7 h-7 rounded-lg flex items-center justify-center border cursor-pointer ${
-              isPos
-                ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
-                : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-300 dark:border-slate-700'
-            }`}
-            title={isPos ? "Print 80mm POS Slip" : "Print A4 Tax Invoice"}
-          >
-            <Printer className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => handleShareWhatsApp(order)}
-            className="w-7 h-7 rounded-lg flex items-center justify-center bg-emerald-500 hover:bg-emerald-600 text-white shadow-xs cursor-pointer"
-            title="Share on WhatsApp"
-          >
-            <WhatsAppIcon className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => handleResendEmail(order)}
-            className="w-7 h-7 rounded-lg flex items-center justify-center bg-blue-50 hover:bg-blue-100 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400 border border-blue-200 dark:border-blue-800 cursor-pointer"
-            title="Send Invoice to Email"
-          >
-            <Mail className="w-3.5 h-3.5" />
-          </button>
-          {isNeedPlanning && (
-            <button
-              type="button"
-              onClick={() => navigate(`/production/new?orderId=${order.id}`, { state: { orderId: order.id, triggerType: 'Order-Based' } })}
-              className="w-7 h-7 rounded-lg flex items-center justify-center bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-xs cursor-pointer"
-              title="Plan Production Work Order"
-            >
-              <Play className="w-3.5 h-3.5 fill-slate-950" />
-            </button>
-          )}
-          {order.status === 'Confirmed' && !isNeedPlanning && (
-            <button
-              type="button"
-              onClick={() => handleStartProduction(order)}
-              className="w-7 h-7 rounded-lg flex items-center justify-center bg-amber-50 hover:bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400 border border-amber-300 dark:border-amber-700 cursor-pointer"
-              title="Start Production Queue"
-            >
-              <Play className="w-3.5 h-3.5 fill-amber-500" />
-            </button>
-          )}
-          {isConvertedQuote ? (
-            <button
-              type="button"
-              onClick={() => convertedTarget ? setSearchParams({ id: convertedTarget.id }) : openDocumentFlowModal(order)}
-              className="w-7 h-7 rounded-lg flex items-center justify-center bg-purple-100 hover:bg-purple-200 text-purple-700 dark:bg-purple-950/80 dark:text-purple-300 border border-purple-300 dark:border-purple-700 cursor-pointer"
-              title={`Already Converted: View Sales Order #${convertedTarget?.docNo || ''}`}
-            >
-              <CheckCheck className="w-3.5 h-3.5" />
-            </button>
-          ) : isQuote ? (
-            <button
-              type="button"
-              onClick={() => handleConvertToOrder(order)}
-              className="w-7 h-7 rounded-lg flex items-center justify-center bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-700 cursor-pointer"
-              title="Convert Quotation to Confirmed Order"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-            </button>
-          ) : null}
-          {isInvoicedOrder ? (
-            <button
-              type="button"
-              onClick={() => invoicedTarget ? setSearchParams({ id: invoicedTarget.id }) : openDocumentFlowModal(order)}
-              className="w-7 h-7 rounded-lg flex items-center justify-center bg-emerald-100 hover:bg-emerald-200 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 cursor-pointer"
-              title={`Already Invoiced: View Tax Invoice #${invoicedTarget?.docNo || ''}`}
-            >
-              <CheckCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-300" />
-            </button>
-          ) : (!isQuote && isSO && order.status !== 'Delivered') && (
-            <button
-              type="button"
-              onClick={() => navigate(`/sales/order?convertFrom=${order.id}&mode=INVOICE`)}
-              className="w-7 h-7 rounded-lg flex items-center justify-center bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 cursor-pointer"
-              title="Convert to Tax Invoice"
-            >
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          )}
+        <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800">
+          {renderOrderActionButtons(meta, order, true)}
         </div>
       </div>
     );
   };
 
   return (
-    <div className="w-full max-w-full px-3 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-4 mx-auto transition-all duration-300">
+    <div className="w-full max-w-full px-2.5 sm:px-4 lg:px-5 py-3 sm:py-4 space-y-3 mx-auto transition-all duration-300 overflow-x-hidden">
       <DashboardBackButton />
       
       {isReadOnly && (
@@ -3990,19 +4172,19 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
       )}
 
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 pb-2.5 border-b border-slate-200 dark:border-slate-800">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
-            <h1 className="text-lg sm:text-xl lg:text-2xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center">
-              <FileText className="w-5 h-5 sm:w-5.5 sm:h-5.5 mr-2 text-indigo-600 shrink-0" />
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-base sm:text-lg lg:text-xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center">
+              <FileText className="w-4 h-4 sm:w-5 sm:h-5 mr-1.5 text-indigo-600 shrink-0" />
               <span>Sales Orders & POS Transactions Registry</span>
             </h1>
-            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-bold font-mono shrink-0">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[9.5px] font-bold font-mono shrink-0">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
               <span>LIVE AUTO-SYNC</span>
             </div>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-medium">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-medium">
             Commercial order registry: Walk-in POS, Direct In-Stock Orders, Make-to-Order Deficit Planning, and Quotations.
           </p>
         </div>
@@ -4010,13 +4192,13 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
         <div className="grid grid-cols-2 sm:flex sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto justify-end shrink-0">
           <Button
             onClick={() => navigate('/sales/billing')}
-            className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs h-9 px-3 sm:px-3.5 rounded-xl shadow-sm flex items-center justify-center gap-1.5 cursor-pointer"
+            className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] h-8 px-2.5 sm:px-3 rounded-xl shadow-sm flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <ShoppingBag className="w-3.5 h-3.5 shrink-0" /> Retail POS
           </Button>
           <Button
             onClick={() => navigate('/sales/order')}
-            className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs h-9 px-3 sm:px-3.5 rounded-xl shadow-sm flex items-center justify-center gap-1.5 cursor-pointer"
+            className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] h-8 px-2.5 sm:px-3 rounded-xl shadow-sm flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <FileText className="w-3.5 h-3.5 shrink-0" /> Sales Order
           </Button>
@@ -4024,8 +4206,8 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
       </div>
 
       {/* ── COMMERCIAL CATEGORY TABS (RETAIL POS, TAX INVOICES, SALES ORDERS, QUOTATIONS) ── */}
-      <div className="flex flex-col gap-3 text-xs">
-        <div className="flex items-center gap-1.5 flex-wrap text-xs">
+      <div className="flex flex-col gap-2.5 text-[11px]">
+        <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
           {[
             { id: 'ALL', label: 'All Transactions', count: tabCounts.all, icon: Layers },
             { id: 'POS', label: '⚡ Retail POS', count: tabCounts.pos, icon: ShoppingBag, color: 'text-emerald-600' },
@@ -4037,15 +4219,15 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
               key={tab.id}
               type="button"
               onClick={() => { setTypeFilter(tab.id); setCurrentPage(1); }}
-              className={`px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+              className={`px-2.5 py-1.5 rounded-xl font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
                 typeFilter === tab.id
                   ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-sm'
                   : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:border-slate-400'
               }`}
             >
-              <tab.icon className={`w-3.5 h-3.5 ${tab.color || ''}`} />
+              <tab.icon className={`w-3 h-3 ${tab.color || ''}`} />
               <span>{tab.label}</span>
-              <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold ${
+              <span className={`px-1.5 py-0.2 rounded-full text-[9.5px] font-mono font-bold ${
                 typeFilter === tab.id ? 'bg-white/20 text-white dark:bg-slate-900/20 dark:text-slate-900' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
               }`}>
                 {tab.count}
@@ -4163,31 +4345,31 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
             ) : (
               groupedChains.map((grp) => (
                 <div key={grp.rootOrderId} className="divide-y divide-slate-100 dark:divide-slate-800">
-                  <div className="bg-gradient-to-r from-indigo-50/90 via-purple-50/70 to-slate-100/90 dark:from-indigo-950/60 dark:via-purple-950/40 dark:to-slate-900 px-3.5 py-2.5 border-t border-b border-indigo-200 dark:border-indigo-800 space-y-2">
+                  <div className="bg-gradient-to-r from-indigo-50/90 via-purple-50/70 to-slate-100/90 dark:from-indigo-950/60 dark:via-purple-950/40 dark:to-slate-900 px-2.5 sm:px-3.5 py-2 border-t border-b border-indigo-200 dark:border-indigo-800 space-y-1.5">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black bg-indigo-600 text-white shadow-xs">
-                          <GitFork className="w-3 h-3" />
+                      <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9.5px] font-black bg-indigo-600 text-white shadow-xs shrink-0">
+                          <GitFork className="w-2.5 h-2.5" />
                           Linked Flow
                         </span>
-                        <span className="font-mono font-bold text-xs text-indigo-950 dark:text-indigo-200 break-all">
+                        <span className="font-mono font-bold text-[10.5px] text-indigo-950 dark:text-indigo-200 break-all">
                           {grp.chainSummary}
                         </span>
                       </div>
-                      <span className="font-mono font-black text-xs text-slate-900 dark:text-white">
+                      <span className="font-mono font-black text-[11px] text-slate-900 dark:text-white shrink-0">
                         Total: ₹{grp.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <span className="text-[11px] text-slate-600 dark:text-slate-400 font-semibold">
+                      <span className="text-[10px] text-slate-600 dark:text-slate-400 font-semibold break-words">
                         {grp.customerName} • {grp.orders.length} Document{grp.orders.length > 1 ? 's' : ''} in Chain
                       </span>
                       <button
                         type="button"
                         onClick={() => openDocumentFlowModal(grp.orders[0])}
-                        className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1 shadow-xs cursor-pointer transition-colors"
+                        className="px-2 py-1 text-[10px] font-bold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1 shadow-xs cursor-pointer transition-colors shrink-0 whitespace-nowrap"
                       >
-                        <GitFork className="w-3 h-3" />
+                        <GitFork className="w-2.5 h-2.5" />
                         <span>View Lifecycle History</span>
                       </button>
                     </div>
@@ -4201,43 +4383,43 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
           )}
         </div>
 
-        {/* Desktop Table (>= lg - Unchanged) */}
-        <div className="hidden lg:block w-full text-xs">
-          <table className="w-full text-xs text-left table-auto">
-            <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 font-bold border-b border-slate-200 dark:border-slate-800 uppercase tracking-wider text-[11px]">
+        {/* Desktop Table (>= lg) */}
+        <div className="hidden lg:block w-full overflow-x-auto text-[11px]">
+          <table className="w-full text-[11px] text-left table-fixed">
+            <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 font-bold border-b border-slate-200 dark:border-slate-800 uppercase tracking-wider text-[10px]">
               <tr>
-                <th className="px-3.5 py-3 cursor-pointer group text-left w-[18%]" onClick={() => handleToggleSort('doc')}>
+                <th className="px-2 py-2 cursor-pointer group text-left w-[17%]" onClick={() => handleToggleSort('doc')}>
                   <div className="flex items-center gap-1">
                     <span>Doc Ref & Type</span>
                     {getSortIcon('doc')}
                   </div>
                 </th>
-                <th className="px-3.5 py-3 cursor-pointer group text-left w-[24%]" onClick={() => handleToggleSort('party')}>
+                <th className="px-2 py-2 cursor-pointer group text-left w-[21%]" onClick={() => handleToggleSort('party')}>
                   <div className="flex items-center gap-1">
                     <span>Customer & Details</span>
                     {getSortIcon('party')}
                   </div>
                 </th>
-                <th className="px-3 py-3 text-center cursor-pointer group w-[11%]" onClick={() => handleToggleSort('date')}>
+                <th className="px-1.5 py-2 text-center cursor-pointer group w-[10%]" onClick={() => handleToggleSort('date')}>
                   <div className="flex items-center justify-center gap-1">
                     <span>Date & Time</span>
                     {getSortIcon('date')}
                   </div>
                 </th>
-                <th className="px-3 py-3 text-center cursor-pointer group w-[11%]" onClick={() => handleToggleSort('payment')}>
+                <th className="px-1.5 py-2 text-center cursor-pointer group w-[10%]" onClick={() => handleToggleSort('payment')}>
                   <div className="flex items-center justify-center gap-1">
                     <span>Payment</span>
                     {getSortIcon('payment')}
                   </div>
                 </th>
-                <th className="px-3.5 py-3 text-right cursor-pointer group w-[12%]" onClick={() => handleToggleSort('amount')}>
+                <th className="px-2 py-2 text-right cursor-pointer group w-[12%]" onClick={() => handleToggleSort('amount')}>
                   <div className="flex items-center justify-end gap-1">
                     <span>Total Amount</span>
                     {getSortIcon('amount')}
                   </div>
                 </th>
-                <th className="px-3 py-3 text-center w-[11%]">Fulfillment</th>
-                <th className="px-3 py-3 text-center w-[13%]">Actions</th>
+                <th className="px-1.5 py-2 text-center w-[11%]">Fulfillment</th>
+                <th className="px-1.5 py-2 text-center w-[19%]">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -4274,813 +4456,44 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                     <React.Fragment key={grp.rootOrderId}>
                       {/* Flow Group Banner Header */}
                       <tr className="bg-gradient-to-r from-indigo-50/90 via-purple-50/70 to-slate-100/90 dark:from-indigo-950/60 dark:via-purple-950/40 dark:to-slate-900 border-t-2 border-b border-indigo-200 dark:border-indigo-800">
-                        <td colSpan={7} className="px-3.5 py-2">
+                        <td colSpan={7} className="px-2.5 py-1.5">
                           <div className="flex items-center justify-between gap-2 flex-wrap">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black bg-indigo-600 text-white shadow-xs">
-                                <GitFork className="w-3 h-3" />
+                            <div className="flex items-center gap-1.5 flex-wrap min-w-0 flex-1">
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9.5px] font-black bg-indigo-600 text-white shadow-xs shrink-0">
+                                <GitFork className="w-2.5 h-2.5" />
                                 Linked Flow
                               </span>
-                              <span className="font-mono font-bold text-xs text-indigo-950 dark:text-indigo-200">
+                              <span className="font-mono font-bold text-[10.5px] text-indigo-950 dark:text-indigo-200 break-all">
                                 {grp.chainSummary}
                               </span>
-                              <span className="text-[11px] text-slate-600 dark:text-slate-400 font-semibold">
+                              <span className="text-[10px] text-slate-600 dark:text-slate-400 font-semibold break-words">
                                 • {grp.customerName}
                               </span>
-                              <span className="px-2 py-0.2 rounded-full text-[10px] font-bold bg-white dark:bg-slate-850 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+                              <span className="px-1.5 py-0.2 rounded-full text-[9.5px] font-bold bg-white dark:bg-slate-850 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 shrink-0">
                                 {grp.orders.length} Document{grp.orders.length > 1 ? 's' : ''} in Chain
                               </span>
-                              <span className="font-mono font-black text-xs text-slate-900 dark:text-white">
+                              <span className="font-mono font-black text-[10.5px] text-slate-900 dark:text-white shrink-0">
                                 Total: ₹{grp.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                               </span>
                             </div>
                             <button
                               type="button"
                               onClick={() => openDocumentFlowModal(grp.orders[0])}
-                              className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1 shadow-xs cursor-pointer transition-colors"
+                              className="px-2 py-1 text-[10px] font-bold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1 shadow-xs cursor-pointer transition-colors shrink-0 whitespace-nowrap"
                             >
-                              <GitFork className="w-3 h-3" />
+                              <GitFork className="w-2.5 h-2.5 shrink-0" />
                               <span>View Lifecycle History</span>
                             </button>
                           </div>
                         </td>
                       </tr>
                       {/* Group's Document Rows */}
-                      {grp.orders.map(order => {
-                        const isPos = order.type === 'POS';
-                        const isInvoice = order.type === 'Invoice';
-                        const isQuote = order.type === 'Quotation';
-                        const isNeedPlanning = order.status === 'Waiting for Production' || order.orderMode === 'NEED_PLANNING';
-                        const isSO = order.type === 'Sales Order';
-                        const isConvertedQuote = isQuote && (order.status === 'Converted' || order.isConvertedQuote || (order.childOrders && order.childOrders.length > 0));
-                        const convertedTarget = order.convertedToOrder || (order.childOrders && order.childOrders[0]) || order.documentChain?.find(d => d.type === 'Sales Order');
-                        const isInvoicedOrder = isSO && (
-                          order.status === 'Delivered' ||
-                          order.isInvoicedOrder ||
-                          (order.childOrders && order.childOrders.some(c => c.type === 'Invoice' || c.orderType === 'Invoice'))
-                        );
-                        const invoicedTarget = order.invoicedToOrder || (order.childOrders && order.childOrders.find(c => c.type === 'Invoice' || c.orderType === 'Invoice')) || order.documentChain?.find(d => d.type === 'Invoice');
-                        const isDocLocked = isConvertedQuote || isInvoicedOrder;
-                        const grandTotalVal = Number(order.grandTotal || order.totalSubtotal || 0);
-
-                        return (
-                          <tr key={order.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors border-b border-slate-100 dark:border-slate-800 last:border-none pl-4">
-                            {/* Document Ref & Specific Commercial Badge & Flow Links */}
-                            <td className="px-3.5 py-3 align-middle">
-                              <div className="font-mono font-bold text-slate-900 dark:text-white text-xs truncate max-w-[150px]">
-                                {(order.docNo && order.docNo !== 'NaN' && !order.docNo.includes('NaN')) ? order.docNo : (order.referenceNo || 'INV0001262711')}
-                              </div>
-                              <div className="mt-1 flex items-center gap-1 flex-wrap">
-                                {isPos && (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 shadow-xs whitespace-nowrap">
-                                    <ShoppingBag className="w-2.5 h-2.5" /> ⚡ Retail POS
-                                  </span>
-                                )}
-                                {isNeedPlanning && (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800 shadow-xs whitespace-nowrap">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping" /> ⚙️ Need Planning
-                                  </span>
-                                )}
-                                {isSO && !isNeedPlanning && (
-                                  <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black border shadow-xs whitespace-nowrap ${
-                                    isInvoicedOrder
-                                      ? 'bg-blue-100 dark:bg-blue-950/60 text-blue-900 dark:text-blue-300 border-blue-300 dark:border-blue-800'
-                                      : 'bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
-                                  }`}>
-                                    {isInvoicedOrder ? <CheckCircle2 className="w-2.5 h-2.5" /> : <Factory className="w-2.5 h-2.5 text-amber-600 animate-pulse" />}
-                                    {isInvoicedOrder ? '🛒 Sales Order' : '⚙️ Sales Order (Need Production)'}
-                                  </span>
-                                )}
-                                {isQuote && (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-purple-100 dark:bg-purple-950/60 text-purple-900 dark:text-purple-300 border border-purple-300 dark:border-purple-800 shadow-xs whitespace-nowrap">
-                                    <Sparkles className="w-2.5 h-2.5" /> 📄 Quotation
-                                  </span>
-                                )}
-                                {isInvoice && (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-100 dark:bg-indigo-950/60 text-indigo-900 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800 shadow-xs whitespace-nowrap">
-                                    <FileText className="w-2.5 h-2.5" /> 💼 Tax Invoice
-                                  </span>
-                                )}
-                              </div>
-                            </td>
-
-                            {/* Party & POS Counter Info */}
-                            <td className="px-3.5 py-3 align-middle">
-                              <div className="font-bold text-slate-800 dark:text-white flex items-center gap-1.5">
-                                <span className="truncate max-w-[180px]" title={order.customerName || order.customer?.name || (isPos ? 'Walk-in Cash Customer' : 'Unregistered Client')}>
-                                  {order.customerName || order.customer?.name || (isPos ? 'Walk-in Cash Customer' : 'Unregistered Client')}
-                                </span>
-                                {(order.customer?.customerType === 'B2B' || order.customer?.customerType === 'DISTRIBUTOR' || order.customer?.customerType === 'WHOLESALE') ? (
-                                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9px] font-black bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shrink-0">
-                                    <Building2 className="w-2.5 h-2.5" /> B2B
-                                  </span>
-                                ) : (
-                                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 shrink-0">
-                                    <User className="w-2.5 h-2.5" /> Retail
-                                  </span>
-                                )}
-                              </div>
-                              
-                              {isPos ? (
-                                <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-slate-500 font-mono truncate max-w-[220px]">
-                                  <span className="bg-slate-100 dark:bg-slate-800 px-1 py-0.2 rounded font-bold">
-                                    {order.counterId || 'COUNTER-01'}
-                                  </span>
-                                  <span>•</span>
-                                  <span>{order.cashierName || 'Staff'}</span>
-                                  {order.customerPhone && <span>• {order.customerPhone}</span>}
-                                </div>
-                              ) : (
-                                <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-slate-500 font-mono truncate max-w-[220px]">
-                                  {(order.customer?.gstin || order.taxRegNo) && (
-                                    <span className="font-bold text-indigo-600 dark:text-indigo-400">
-                                      GSTIN: {order.customer?.gstin || order.taxRegNo}
-                                    </span>
-                                  )}
-                                  {order.customer?.phone && <span>Ph: {order.customer.phone}</span>}
-                                </div>
-                              )}
-                            </td>
-
-                            {/* Date & Time */}
-                            <td className="px-3 py-3 text-center align-middle text-slate-500 font-semibold font-mono text-[11px]">
-                              <div>{new Date(order.createdAt).toLocaleDateString('en-GB')}</div>
-                              <div className="text-[10px] text-slate-400">
-                                {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                              </div>
-                            </td>
-
-                            {/* Payment Info */}
-                            <td className="px-3 py-3 text-center align-middle">
-                              <div className="flex flex-col items-center gap-0.5">
-                                <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full border ${
-                                  order.paymentStatus === 'PAID'
-                                    ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30'
-                                    : order.paymentStatus === 'PARTIAL'
-                                    ? 'bg-amber-500/10 text-amber-600 border-amber-500/30'
-                                    : 'bg-rose-500/10 text-rose-600 border-rose-500/30'
-                                }`}>
-                                  {order.paymentStatus || (isPos ? 'PAID' : 'PENDING')}
-                                </span>
-                                <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate max-w-[90px]">
-                                  {order.paymentTerms || (isPos ? 'Cash' : 'Net 30')}
-                                </span>
-                              </div>
-                            </td>
-
-                            {/* Grand Total */}
-                            <td className="px-3.5 py-3 text-right align-middle">
-                              <div className="font-black text-slate-900 dark:text-white font-mono text-xs sm:text-sm">
-                                ₹{grandTotalVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                              </div>
-                              {order.cgst > 0 && (
-                                <div className="text-[10px] text-slate-400 font-mono">
-                                  Tax: ₹{(Number(order.cgst) + Number(order.sgst) + Number(order.igst)).toFixed(2)}
-                                </div>
-                              )}
-                            </td>
-
-                            {/* Fulfillment Status */}
-                            <td className="px-3 py-3 text-center align-middle">
-                              {isConvertedQuote ? (
-                                <button
-                                  type="button"
-                                  onClick={() => openDocumentFlowModal(order)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[10px] font-black rounded-full bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-300 dark:border-purple-800 shadow-xs hover:bg-purple-200 cursor-pointer transition-colors"
-                                  title="Quotation converted to Sales Order (Locked)! Click to inspect flow & history."
-                                >
-                                  <Lock className="w-2.5 h-2.5 text-purple-600" />
-                                  Converted
-                                </button>
-                              ) : isInvoicedOrder ? (
-                                <button
-                                  type="button"
-                                  onClick={() => openDocumentFlowModal(order)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[10px] font-black rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 shadow-xs hover:bg-emerald-200 cursor-pointer transition-colors"
-                                  title="Sales Order converted to Tax Invoice (Locked)! Click to inspect flow & history."
-                                >
-                                  <Lock className="w-2.5 h-2.5 text-emerald-600" />
-                                  Invoiced
-                                </button>
-                              ) : (isSO && !isInvoicedOrder) ? (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[10px] font-black rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800 shadow-xs">
-                                  <Factory className="w-2.5 h-2.5 text-amber-600 animate-pulse" />
-                                  Need Production
-                                </span>
-                              ) : isNeedPlanning ? (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-extrabold rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/40">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping"></span>
-                                  Need Planning
-                                </span>
-                              ) : (
-                                <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full border ${
-                                  order.status === 'Delivered'
-                                    ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
-                                    : order.status === 'Ready for Shipment' || order.status === 'Confirmed'
-                                    ? 'bg-blue-500/10 text-blue-700 border-blue-500/20'
-                                    : order.status === 'Converted'
-                                    ? 'bg-purple-500/10 text-purple-700 border-purple-500/20'
-                                    : 'bg-amber-500/10 text-amber-700 border-amber-500/20'
-                                }`}>
-                                  {order.status || 'Confirmed'}
-                                </span>
-                              )}
-                            </td>
-
-                            {/* Actions Column */}
-                            <td className="px-3 py-2.5 text-center align-middle">
-                              <div className="flex items-center justify-center gap-1 flex-nowrap">
-                                {isSO && !isInvoicedOrder && (
-                                  <button
-                                    type="button"
-                                    onClick={() => navigate(`/production/standard/add?salesOrderId=${order.id}`)}
-                                    className="h-7 px-2 rounded-lg flex items-center gap-1 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white text-[10px] font-bold shadow-xs transition-transform active:scale-95 cursor-pointer shrink-0"
-                                    title="Produce this order in Standard Production"
-                                  >
-                                    <Factory className="w-3 h-3" />
-                                    <span className="hidden sm:inline">Produce</span>
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => setSearchParams({ id: order.id })}
-                                  className="w-7 h-7 rounded-lg flex items-center justify-center bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition-transform active:scale-95 cursor-pointer shrink-0"
-                                  title="View Details (SAP Document Studio)"
-                                >
-                                  <Eye className="w-3.5 h-3.5" />
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={() => openDocumentFlowModal(order)}
-                                  className="w-7 h-7 rounded-lg flex items-center justify-center bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/80 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shadow-xs transition-transform active:scale-95 cursor-pointer shrink-0"
-                                  title="View Document Flow (Quotation → Order → Invoice)"
-                                >
-                                  <GitFork className="w-3.5 h-3.5" />
-                                </button>
-
-                                {isDocLocked ? (
-                                  <button
-                                    type="button"
-                                    disabled
-                                    className="w-7 h-7 rounded-lg flex items-center justify-center bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed shrink-0"
-                                    title={isConvertedQuote ? "Locked: Converted Quotation is permanent and immutable" : "Locked: Converted Sales Order is permanent and immutable. Only downstream Tax Invoice can be edited."}
-                                  >
-                                    <Lock className="w-3.5 h-3.5" />
-                                  </button>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (isPos) {
-                                        navigate(`/sales/billing?edit=${order.id}&from=/sales/list`);
-                                      } else {
-                                        navigate(`/sales/order?edit=${order.id}&from=/sales/list`);
-                                      }
-                                    }}
-                                    className="w-7 h-7 rounded-lg flex items-center justify-center bg-amber-500 hover:bg-amber-600 text-white shadow-xs transition-transform active:scale-95 cursor-pointer shrink-0"
-                                    title={isPos ? "Edit with POS" : "Edit in Order Studio"}
-                                  >
-                                    {isPos ? <ShoppingBag className="w-3.5 h-3.5" /> : <FileText className="w-3.5 h-3.5" />}
-                                  </button>
-                                )}
-
-                                {isPos ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setLayoutMode('POS');
-                                      setSearchParams({ id: order.id });
-                                    }}
-                                    className="w-7 h-7 rounded-lg flex items-center justify-center bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 transition-transform active:scale-95 cursor-pointer shrink-0"
-                                    title="Print 80mm POS Slip"
-                                  >
-                                    <Printer className="w-3.5 h-3.5" />
-                                  </button>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setLayoutMode('A4');
-                                      setSearchParams({ id: order.id });
-                                    }}
-                                    className="w-7 h-7 rounded-lg flex items-center justify-center bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 transition-transform active:scale-95 cursor-pointer shrink-0"
-                                    title="Print A4 Tax Invoice"
-                                  >
-                                    <Printer className="w-3.5 h-3.5" />
-                                  </button>
-                                )}
-
-                                <button
-                                  type="button"
-                                  onClick={() => handleShareWhatsApp(order)}
-                                  className="w-7 h-7 rounded-lg flex items-center justify-center bg-emerald-500 hover:bg-emerald-600 text-white shadow-xs transition-transform active:scale-95 cursor-pointer shrink-0"
-                                  title="Share on WhatsApp"
-                                >
-                                  <WhatsAppIcon className="w-3.5 h-3.5" />
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={() => handleResendEmail(order)}
-                                  className="w-7 h-7 rounded-lg flex items-center justify-center bg-blue-50 hover:bg-blue-100 text-blue-600 dark:bg-blue-950/50 dark:hover:bg-blue-900/60 dark:text-blue-400 border border-blue-200 dark:border-blue-800 transition-transform active:scale-95 cursor-pointer shrink-0"
-                                  title="Send Invoice to Email"
-                                >
-                                  <Mail className="w-3.5 h-3.5" />
-                                </button>
-
-                                {isNeedPlanning && (
-                                  <button
-                                    type="button"
-                                    onClick={() => navigate(`/production/new?orderId=${order.id}`, { state: { orderId: order.id, triggerType: 'Order-Based' } })}
-                                    className="w-7 h-7 rounded-lg flex items-center justify-center bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-xs transition-transform active:scale-95 cursor-pointer shrink-0"
-                                    title="Plan Production Work Order"
-                                  >
-                                    <Play className="w-3.5 h-3.5 fill-slate-950" />
-                                  </button>
-                                )}
-
-                                {order.status === 'Confirmed' && !isNeedPlanning && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleStartProduction(order)}
-                                    className="w-7 h-7 rounded-lg flex items-center justify-center bg-amber-50 hover:bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 dark:text-amber-400 border border-amber-300 dark:border-amber-700 transition-transform active:scale-95 cursor-pointer shrink-0"
-                                    title="Start Production Queue"
-                                  >
-                                    <Play className="w-3.5 h-3.5 fill-amber-500" />
-                                  </button>
-                                )}
-
-                                {isConvertedQuote ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (convertedTarget) {
-                                        setSearchParams({ id: convertedTarget.id });
-                                      } else {
-                                        openDocumentFlowModal(order);
-                                      }
-                                    }}
-                                    className="w-7 h-7 rounded-lg flex items-center justify-center bg-purple-100 hover:bg-purple-200 text-purple-700 dark:bg-purple-950/80 dark:hover:bg-purple-900 dark:text-purple-300 border border-purple-300 dark:border-purple-700 transition-transform active:scale-95 cursor-pointer shrink-0"
-                                    title={`Already Converted: View Sales Order #${convertedTarget?.docNo || ''}`}
-                                  >
-                                    <CheckCheck className="w-3.5 h-3.5" />
-                                  </button>
-                                ) : isQuote ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleConvertToOrder(order)}
-                                    className="w-7 h-7 rounded-lg flex items-center justify-center bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/60 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-700 transition-transform active:scale-95 cursor-pointer shrink-0"
-                                    title="Convert Quotation to Confirmed Order"
-                                  >
-                                    <CheckCircle2 className="w-3.5 h-3.5" />
-                                  </button>
-                                ) : null}
-
-                                {isInvoicedOrder ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (invoicedTarget) {
-                                        setSearchParams({ id: invoicedTarget.id });
-                                      } else {
-                                        openDocumentFlowModal(order);
-                                      }
-                                    }}
-                                    className="w-7 h-7 rounded-lg flex items-center justify-center bg-emerald-100 hover:bg-emerald-200 text-emerald-700 dark:bg-emerald-950/80 dark:hover:bg-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 transition-transform active:scale-95 cursor-pointer shrink-0"
-                                    title={`Already Invoiced: View Tax Invoice #${invoicedTarget?.docNo || ''}`}
-                                  >
-                                    <CheckCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-300" />
-                                  </button>
-                                ) : (!isQuote && isSO && order.status !== 'Delivered') && (
-                                  <button
-                                    type="button"
-                                    onClick={() => navigate(`/sales/order?convertFrom=${order.id}&mode=INVOICE`)}
-                                    className="w-7 h-7 rounded-lg flex items-center justify-center bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/40 dark:hover:bg-indigo-900/60 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 transition-transform active:scale-95 cursor-pointer shrink-0"
-                                    title="Convert to Tax Invoice"
-                                  >
-                                    <ArrowRight className="w-3.5 h-3.5" />
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
+                      {grp.orders.map(order => renderDesktopOrderRow(order, false))}
                     </React.Fragment>
                   ))
                 )
               ) : (
-                paginatedOrders.map(order => {
-                  const isPos = order.type === 'POS';
-                  const isInvoice = order.type === 'Invoice';
-                  const isQuote = order.type === 'Quotation';
-                  const isNeedPlanning = order.status === 'Waiting for Production' || order.orderMode === 'NEED_PLANNING';
-                  const isSO = order.type === 'Sales Order';
-                  const isConvertedQuote = isQuote && (order.status === 'Converted' || order.isConvertedQuote || (order.childOrders && order.childOrders.length > 0));
-                  const convertedTarget = order.convertedToOrder || (order.childOrders && order.childOrders[0]) || order.documentChain?.find(d => d.type === 'Sales Order');
-                  const isInvoicedOrder = isSO && (
-                    order.status === 'Delivered' ||
-                    order.isInvoicedOrder ||
-                    (order.childOrders && order.childOrders.some(c => c.type === 'Invoice' || c.orderType === 'Invoice'))
-                  );
-                  const invoicedTarget = order.invoicedToOrder || (order.childOrders && order.childOrders.find(c => c.type === 'Invoice' || c.orderType === 'Invoice')) || order.documentChain?.find(d => d.type === 'Invoice');
-                  const isDocLocked = isConvertedQuote || isInvoicedOrder;
-
-                  const grandTotalVal = Number(order.grandTotal || order.totalSubtotal || 0);
-
-                  return (
-                    <tr key={order.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors border-b border-slate-100 dark:border-slate-800 last:border-none">
-                      {/* Document Ref & Specific Commercial Badge & Flow Links */}
-                      <td className="px-3.5 py-3 align-middle">
-                        <div className="font-mono font-bold text-slate-900 dark:text-white text-xs truncate max-w-[150px]">
-                          {(order.docNo && order.docNo !== 'NaN' && !order.docNo.includes('NaN')) ? order.docNo : (order.referenceNo || 'INV0001262711')}
-                        </div>
-                        <div className="mt-1 flex items-center gap-1 flex-wrap">
-                          {isPos && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 shadow-xs whitespace-nowrap">
-                              <ShoppingBag className="w-2.5 h-2.5" /> ⚡ Retail POS
-                            </span>
-                          )}
-                          {isNeedPlanning && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800 shadow-xs whitespace-nowrap">
-                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping" /> ⚙️ Need Planning
-                            </span>
-                          )}
-                          {isSO && !isNeedPlanning && (
-                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black border shadow-xs whitespace-nowrap ${
-                              isInvoicedOrder
-                                ? 'bg-blue-100 dark:bg-blue-950/60 text-blue-900 dark:text-blue-300 border-blue-300 dark:border-blue-800'
-                                : 'bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border-amber-300 dark:border-amber-800'
-                            }`}>
-                              {isInvoicedOrder ? <CheckCircle2 className="w-2.5 h-2.5" /> : <Factory className="w-2.5 h-2.5 text-amber-600 animate-pulse" />}
-                              {isInvoicedOrder ? '🛒 Sales Order' : '⚙️ Sales Order (Need Production)'}
-                            </span>
-                          )}
-                          {isQuote && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-purple-100 dark:bg-purple-950/60 text-purple-900 dark:text-purple-300 border border-purple-300 dark:border-purple-800 shadow-xs whitespace-nowrap">
-                              <Sparkles className="w-2.5 h-2.5" /> 📄 Quotation
-                            </span>
-                          )}
-                          {isInvoice && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-100 dark:bg-indigo-950/60 text-indigo-900 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800 shadow-xs whitespace-nowrap">
-                              <FileText className="w-2.5 h-2.5" /> 💼 Tax Invoice
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Interactive Connected Document Flow Breadcrumbs */}
-                        {order.documentChain && order.documentChain.length > 1 && (
-                          <div className="mt-1.5 flex items-center gap-1 flex-wrap">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openDocumentFlowModal(order);
-                              }}
-                              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-indigo-50 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100 dark:hover:bg-indigo-900 cursor-pointer transition-colors"
-                              title="Click to view full Document Flow & History Map"
-                            >
-                              <GitFork className="w-2.5 h-2.5 text-indigo-600 dark:text-indigo-400" />
-                              <span>Flow ({order.documentChain.length})</span>
-                            </button>
-                            {order.documentChain.map((chainDoc, cIdx) => (
-                              <span key={chainDoc.id} className="flex items-center text-[9px] font-mono">
-                                {cIdx > 0 && <span className="text-slate-300 dark:text-slate-600 px-0.5 font-bold">→</span>}
-                                <span
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setSearchParams({ id: chainDoc.id });
-                                  }}
-                                  className={`px-1 py-0.2 rounded cursor-pointer transition-colors ${
-                                    chainDoc.id === order.id
-                                      ? 'font-black bg-indigo-100 dark:bg-indigo-900/60 text-indigo-900 dark:text-indigo-200 underline'
-                                      : 'text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400'
-                                  }`}
-                                  title={`Open ${chainDoc.docNo || chainDoc.referenceNo} (${chainDoc.type})`}
-                                >
-                                  {chainDoc.docNo || chainDoc.referenceNo}
-                                </span>
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </td>
-
-                      {/* Party & POS Counter Info */}
-                      <td className="px-3.5 py-3 align-middle">
-                        <div className="font-bold text-slate-800 dark:text-white flex items-center gap-1.5">
-                          <span className="truncate max-w-[180px]" title={order.customerName || order.customer?.name || (isPos ? 'Walk-in Cash Customer' : 'Unregistered Client')}>
-                            {order.customerName || order.customer?.name || (isPos ? 'Walk-in Cash Customer' : 'Unregistered Client')}
-                          </span>
-                          {(order.customer?.customerType === 'B2B' || order.customer?.customerType === 'DISTRIBUTOR' || order.customer?.customerType === 'WHOLESALE') ? (
-                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9px] font-black bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shrink-0">
-                              <Building2 className="w-2.5 h-2.5" /> B2B
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 shrink-0">
-                              <User className="w-2.5 h-2.5" /> Retail
-                            </span>
-                          )}
-                        </div>
-                        
-                        {isPos ? (
-                          <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-slate-500 font-mono truncate max-w-[220px]">
-                            <span className="bg-slate-100 dark:bg-slate-800 px-1 py-0.2 rounded font-bold">
-                              {order.counterId || 'COUNTER-01'}
-                            </span>
-                            <span>•</span>
-                            <span>{order.cashierName || 'Staff'}</span>
-                            {order.customerPhone && <span>• {order.customerPhone}</span>}
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-slate-500 font-mono truncate max-w-[220px]">
-                            {(order.customer?.gstin || order.taxRegNo) && (
-                              <span className="font-bold text-indigo-600 dark:text-indigo-400">
-                                GSTIN: {order.customer?.gstin || order.taxRegNo}
-                              </span>
-                            )}
-                            {order.customer?.phone && <span>Ph: {order.customer.phone}</span>}
-                          </div>
-                        )}
-                      </td>
-
-                      {/* Date & Time */}
-                      <td className="px-3 py-3 text-center align-middle text-slate-500 font-semibold font-mono text-[11px]">
-                        <div>{new Date(order.createdAt).toLocaleDateString('en-GB')}</div>
-                        <div className="text-[10px] text-slate-400">
-                          {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                        </div>
-                      </td>
-
-                      {/* Payment Info */}
-                      <td className="px-3 py-3 text-center align-middle">
-                        <div className="flex flex-col items-center gap-0.5">
-                          <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full border ${
-                            order.paymentStatus === 'PAID'
-                              ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30'
-                              : order.paymentStatus === 'PARTIAL'
-                              ? 'bg-amber-500/10 text-amber-600 border-amber-500/30'
-                              : 'bg-rose-500/10 text-rose-600 border-rose-500/30'
-                          }`}>
-                            {order.paymentStatus || (isPos ? 'PAID' : 'PENDING')}
-                          </span>
-                          <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate max-w-[90px]">
-                            {order.paymentTerms || (isPos ? 'Cash' : 'Net 30')}
-                          </span>
-                        </div>
-                      </td>
-
-                      {/* Grand Total */}
-                      <td className="px-3.5 py-3 text-right align-middle">
-                        <div className="font-black text-slate-900 dark:text-white font-mono text-xs sm:text-sm">
-                          ₹{grandTotalVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </div>
-                        {order.cgst > 0 && (
-                          <div className="text-[10px] text-slate-400 font-mono">
-                            Tax: ₹{(Number(order.cgst) + Number(order.sgst) + Number(order.igst)).toFixed(2)}
-                          </div>
-                        )}
-                      </td>
-
-                      {/* Fulfillment Status */}
-                      <td className="px-3 py-3 text-center align-middle">
-                        {isConvertedQuote ? (
-                          <button
-                            type="button"
-                            onClick={() => openDocumentFlowModal(order)}
-                            className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[10px] font-black rounded-full bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-300 dark:border-purple-800 shadow-xs hover:bg-purple-200 cursor-pointer transition-colors"
-                            title="Quotation converted to Sales Order (Locked)! Click to inspect flow & history."
-                          >
-                            <Lock className="w-2.5 h-2.5 text-purple-600" />
-                            Converted
-                          </button>
-                        ) : isInvoicedOrder ? (
-                          <button
-                            type="button"
-                            onClick={() => openDocumentFlowModal(order)}
-                            className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[10px] font-black rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 shadow-xs hover:bg-emerald-200 cursor-pointer transition-colors"
-                            title="Sales Order converted to Tax Invoice (Locked)! Click to inspect flow & history."
-                          >
-                            <Lock className="w-2.5 h-2.5 text-emerald-600" />
-                            Invoiced
-                          </button>
-                        ) : (isSO && !isInvoicedOrder) ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[10px] font-black rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800 shadow-xs">
-                            <Factory className="w-2.5 h-2.5 text-amber-600 animate-pulse" />
-                            Need Production
-                          </span>
-                        ) : isNeedPlanning ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-extrabold rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/40">
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping"></span>
-                            Need Planning
-                          </span>
-                        ) : (
-                          <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full border ${
-                            order.status === 'Delivered'
-                              ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20'
-                              : order.status === 'Ready for Shipment' || order.status === 'Confirmed'
-                              ? 'bg-blue-500/10 text-blue-700 border-blue-500/20'
-                              : order.status === 'Converted'
-                              ? 'bg-purple-500/10 text-purple-700 border-purple-500/20'
-                              : 'bg-amber-500/10 text-amber-700 border-amber-500/20'
-                          }`}>
-                            {order.status || 'Confirmed'}
-                          </span>
-                        )}
-                      </td>
-
-                      {/* Actions Column (STRICTLY ICON-ONLY, NO OVERFLOW) */}
-                      <td className="px-3 py-2.5 text-center align-middle">
-                        <div className="flex items-center justify-center gap-1 flex-nowrap">
-                          {isSO && !isInvoicedOrder && (
-                            <button
-                              type="button"
-                              onClick={() => navigate(`/production/standard/add?salesOrderId=${order.id}`)}
-                              className="h-7 px-2 rounded-lg flex items-center gap-1 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white text-[10px] font-bold shadow-xs transition-transform active:scale-95 cursor-pointer shrink-0"
-                              title="Produce this order in Standard Production"
-                            >
-                              <Factory className="w-3 h-3" />
-                              <span className="hidden sm:inline">Produce</span>
-                            </button>
-                          )}
-                          {/* 1. View Details (Document Studio) */}
-                          <button
-                            type="button"
-                            onClick={() => setSearchParams({ id: order.id })}
-                            className="w-7 h-7 rounded-lg flex items-center justify-center bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition-transform active:scale-95 cursor-pointer shrink-0"
-                            title="View Details (SAP Document Studio)"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                          </button>
-
-                          {/* 2. Document Flow & Lifecycle History */}
-                          <button
-                            type="button"
-                            onClick={() => openDocumentFlowModal(order)}
-                            className="w-7 h-7 rounded-lg flex items-center justify-center bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/80 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shadow-xs transition-transform active:scale-95 cursor-pointer shrink-0"
-                            title="View Document Flow (Quotation → Order → Invoice)"
-                          >
-                            <GitFork className="w-3.5 h-3.5" />
-                          </button>
-
-                          {/* 3. Edit Order in Studio / POS */}
-                          {isDocLocked ? (
-                            <button
-                              type="button"
-                              disabled
-                              className="w-7 h-7 rounded-lg flex items-center justify-center bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed shrink-0"
-                              title={isConvertedQuote ? "Locked: Converted Quotation is permanent and immutable" : "Locked: Converted Sales Order is permanent and immutable. Only downstream Tax Invoice can be edited."}
-                            >
-                              <Lock className="w-3.5 h-3.5" />
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (isPos) {
-                                  navigate(`/sales/billing?edit=${order.id}&from=/sales/list`);
-                                } else {
-                                  navigate(`/sales/order?edit=${order.id}&from=/sales/list`);
-                                }
-                              }}
-                              className="w-7 h-7 rounded-lg flex items-center justify-center bg-amber-500 hover:bg-amber-600 text-white shadow-xs transition-transform active:scale-95 cursor-pointer shrink-0"
-                              title={isPos ? "Edit with POS" : "Edit in Order Studio"}
-                            >
-                              {isPos ? <ShoppingBag className="w-3.5 h-3.5" /> : <FileText className="w-3.5 h-3.5" />}
-                            </button>
-                          )}
-
-                          {/* 4. Print Slip / Invoice */}
-                          {isPos ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setLayoutMode('POS');
-                                setSearchParams({ id: order.id });
-                              }}
-                              className="w-7 h-7 rounded-lg flex items-center justify-center bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 transition-transform active:scale-95 cursor-pointer shrink-0"
-                              title="Print 80mm POS Slip"
-                            >
-                              <Printer className="w-3.5 h-3.5" />
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setLayoutMode('A4');
-                                setSearchParams({ id: order.id });
-                              }}
-                              className="w-7 h-7 rounded-lg flex items-center justify-center bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 transition-transform active:scale-95 cursor-pointer shrink-0"
-                              title="Print A4 Tax Invoice"
-                            >
-                              <Printer className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-
-                          {/* 5. WhatsApp (Official WhatsApp SVG Logo) */}
-                          <button
-                            type="button"
-                            onClick={() => handleShareWhatsApp(order)}
-                            className="w-7 h-7 rounded-lg flex items-center justify-center bg-emerald-500 hover:bg-emerald-600 text-white shadow-xs transition-transform active:scale-95 cursor-pointer shrink-0"
-                            title="Share on WhatsApp"
-                          >
-                            <WhatsAppIcon className="w-3.5 h-3.5" />
-                          </button>
-
-                          {/* 6. Resend to Email */}
-                          <button
-                            type="button"
-                            onClick={() => handleResendEmail(order)}
-                            className="w-7 h-7 rounded-lg flex items-center justify-center bg-blue-50 hover:bg-blue-100 text-blue-600 dark:bg-blue-950/50 dark:hover:bg-blue-900/60 dark:text-blue-400 border border-blue-200 dark:border-blue-800 transition-transform active:scale-95 cursor-pointer shrink-0"
-                            title="Send Invoice to Email"
-                          >
-                            <Mail className="w-3.5 h-3.5" />
-                          </button>
-
-                          {/* 7. Plan Work Order (for Need Planning orders) */}
-                          {isNeedPlanning && (
-                            <button
-                              type="button"
-                              onClick={() => navigate(`/production/new?orderId=${order.id}`, { state: { orderId: order.id, triggerType: 'Order-Based' } })}
-                              className="w-7 h-7 rounded-lg flex items-center justify-center bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-xs transition-transform active:scale-95 cursor-pointer shrink-0"
-                              title="Plan Production Work Order"
-                            >
-                              <Play className="w-3.5 h-3.5 fill-slate-950" />
-                            </button>
-                          )}
-
-                          {/* 8. Start Production (for Confirmed orders) */}
-                          {order.status === 'Confirmed' && !isNeedPlanning && (
-                            <button
-                              type="button"
-                              onClick={() => handleStartProduction(order)}
-                              className="w-7 h-7 rounded-lg flex items-center justify-center bg-amber-50 hover:bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 dark:text-amber-400 border border-amber-300 dark:border-amber-700 transition-transform active:scale-95 cursor-pointer shrink-0"
-                              title="Start Production Queue"
-                            >
-                              <Play className="w-3.5 h-3.5 fill-amber-500" />
-                            </button>
-                          )}
-
-                          {/* 9. Convert Quotation to Order OR View Converted Order */}
-                          {isConvertedQuote ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (convertedTarget) {
-                                  setSearchParams({ id: convertedTarget.id });
-                                } else {
-                                  openDocumentFlowModal(order);
-                                }
-                              }}
-                              className="w-7 h-7 rounded-lg flex items-center justify-center bg-purple-100 hover:bg-purple-200 text-purple-700 dark:bg-purple-950/80 dark:hover:bg-purple-900 dark:text-purple-300 border border-purple-300 dark:border-purple-700 transition-transform active:scale-95 cursor-pointer shrink-0"
-                              title={`Already Converted: View Sales Order #${convertedTarget?.docNo || ''}`}
-                            >
-                              <CheckCheck className="w-3.5 h-3.5" />
-                            </button>
-                          ) : isQuote ? (
-                            <button
-                              type="button"
-                              onClick={() => handleConvertToOrder(order)}
-                              className="w-7 h-7 rounded-lg flex items-center justify-center bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/60 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-700 transition-transform active:scale-95 cursor-pointer shrink-0"
-                              title="Convert Quotation to Confirmed Order"
-                            >
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                            </button>
-                          ) : null}
-
-                          {/* 10. Convert to Tax Invoice OR View Converted Tax Invoice */}
-                          {isInvoicedOrder ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (invoicedTarget) {
-                                  setSearchParams({ id: invoicedTarget.id });
-                                } else {
-                                  openDocumentFlowModal(order);
-                                }
-                              }}
-                              className="w-7 h-7 rounded-lg flex items-center justify-center bg-emerald-100 hover:bg-emerald-200 text-emerald-700 dark:bg-emerald-950/80 dark:hover:bg-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 transition-transform active:scale-95 cursor-pointer shrink-0"
-                              title={`Already Invoiced: View Tax Invoice #${invoicedTarget?.docNo || ''}`}
-                            >
-                              <CheckCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-300" />
-                            </button>
-                          ) : (!isQuote && isSO && order.status !== 'Delivered') && (
-                            <button
-                              type="button"
-                              onClick={() => navigate(`/sales/order?convertFrom=${order.id}&mode=INVOICE`)}
-                              className="w-7 h-7 rounded-lg flex items-center justify-center bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/40 dark:hover:bg-indigo-900/60 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 transition-transform active:scale-95 cursor-pointer shrink-0"
-                              title="Convert to Tax Invoice"
-                            >
-                              <ArrowRight className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
+                paginatedOrders.map(order => renderDesktopOrderRow(order, true))
               )}
             </tbody>
           </table>
