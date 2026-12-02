@@ -3964,6 +3964,7 @@ async function computeRmStockCore(queryParams = {}) {
       prisma.$queryRawUnsafe(`
         SELECT
           rl.id, rl.batch_id, rl.raw_material_id, rl.uom, rl.required_qty, rl.taken_qty,
+          rl.unit_rate, rl.total_cost,
           pb.batch_no, pb.reference_no, pb.status AS batch_status, pb.approval_status,
           pb.cancelled_at, pb.deleted_at, pb.start_date, pb.started_at, pb.created_at,
           pb.started_by, pb.complete_date, pb.completed_at,
@@ -4030,9 +4031,18 @@ async function computeRmStockCore(queryParams = {}) {
       return null;
     };
 
-    // Calculate Real-Time PO Line Lots for Stock Valuation & Hover Tooltips
+    // Calculate Real-Time PO Line Lots for Stock Valuation & Historical Transaction Rates
     const rmRateMap = new Map();
     const rmPoLinesMap = new Map();
+    const rmPoRateByPoMap = new Map();
+
+    const recordPoRate = (po, rmId, rateInfo) => {
+      if (!po?.id || !rmId) return;
+      rmPoRateByPoMap.set(`${po.id}_${rmId}`, rateInfo);
+      if (!rmPoRateByPoMap.has(po.id)) {
+        rmPoRateByPoMap.set(po.id, rateInfo);
+      }
+    };
 
     for (const po of pos) {
       const poStatus = String(po.status || '').toUpperCase();
@@ -4072,7 +4082,15 @@ async function computeRmStockCore(queryParams = {}) {
               });
             }
 
-            // Append PO line lot
+            // Append PO line lot & record exact rate for this PO
+            if (rateWithoutTax > 0 || rateWithTax > 0) {
+              recordPoRate(po, matched.id, {
+                rate: Math.round(rateWithTax * 100) / 100,
+                rateWithoutTax: Math.round(rateWithoutTax * 100) / 100,
+                poLineQty,
+                totalWithTax: Math.round(poLineTotalWithTax * 100) / 100
+              });
+            }
             if (poLineQty > 0 && (rateWithoutTax > 0 || rateWithTax > 0)) {
               if (!rmPoLinesMap.has(matched.id)) {
                 rmPoLinesMap.set(matched.id, []);
@@ -4121,6 +4139,15 @@ async function computeRmStockCore(queryParams = {}) {
               poLineQty: qty,
               poLineSubtotal: poSubtotal,
               poLineTotalWithTax: poGrandTotal
+            });
+          }
+
+          if (rateWithoutTax > 0 || rateWithTax > 0) {
+            recordPoRate(po, matched.id, {
+              rate: Math.round(rateWithTax * 100) / 100,
+              rateWithoutTax: Math.round(rateWithoutTax * 100) / 100,
+              poLineQty: qty,
+              totalWithTax: Math.round(poGrandTotal * 100) / 100
             });
           }
 
@@ -4184,8 +4211,13 @@ async function computeRmStockCore(queryParams = {}) {
 
       target.lifetimeIn += qty;
 
-      const rate = rmRateMap.get(rm.id)?.rate || Number(rm.ratePerUnit || 0);
-      const amount = Math.round(qty * rate * 100) / 100;
+      const specificPoRate = poId
+        ? (rmPoRateByPoMap.get(`${poId}_${rm.id}`) || rmPoRateByPoMap.get(poId))
+        : null;
+      const rate = specificPoRate ? specificPoRate.rate : (rmRateMap.get(rm.id)?.rate || Number(rm.ratePerUnit || 0));
+      const amount = (specificPoRate && specificPoRate.poLineQty > 0 && Math.abs(qty - specificPoRate.poLineQty) < 0.001)
+        ? specificPoRate.totalWithTax
+        : Math.round(qty * rate * 100) / 100;
 
       const invDateFormatted = supplierInvDate ? new Date(supplierInvDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : null;
 
@@ -4265,6 +4297,14 @@ async function computeRmStockCore(queryParams = {}) {
 
           target.lifetimeIn += qty;
 
+          const specificPoRate = po.id
+            ? (rmPoRateByPoMap.get(`${po.id}_${rm.id}`) || rmPoRateByPoMap.get(po.id))
+            : null;
+          const rate = specificPoRate ? specificPoRate.rate : (rmRateMap.get(rm.id)?.rate || Number(rm.ratePerUnit || 0));
+          const amount = (specificPoRate && specificPoRate.poLineQty > 0 && Math.abs(qty - specificPoRate.poLineQty) < 0.001)
+            ? specificPoRate.totalWithTax
+            : Math.round(qty * rate * 100) / 100;
+
           const tx = {
             id: `po-${po.id}-${pItem.id || 'single'}`,
             rawMaterialId: rm.id,
@@ -4278,6 +4318,8 @@ async function computeRmStockCore(queryParams = {}) {
             type: 'PO_PROCUREMENT',
             typeLabel: `PO Inward (${po.status})`,
             quantity: qty,
+            rate,
+            amount,
             referenceNo: poRef,
             poReferenceNo: poRef,
             poNumber: poRef,
@@ -4355,6 +4397,8 @@ async function computeRmStockCore(queryParams = {}) {
       conversionFactorUsed: u.conversionFactorUsed || null,
       requiredQty: Number(u.requiredQty || 0),
       actualUsedQty: Number(u.actualUsedQty || 0),
+      unitCost: Number(u.unitCost || 0),
+      totalCost: Number(u.totalCost || 0),
       startDate: u.batch?.startDate || u.batch?.startedAt || u.batch?.createdAt || new Date(),
       startedAt: u.batch?.startedAt || null,
       createdAt: u.batch?.createdAt || null,
@@ -4383,6 +4427,8 @@ async function computeRmStockCore(queryParams = {}) {
         uom: rl.uom || null,
         requiredQty: Number(rl.required_qty || 0),
         actualUsedQty: Number(rl.taken_qty || rl.required_qty || 0),
+        unitCost: Number(rl.unit_rate || 0),
+        totalCost: Number(rl.total_cost || 0),
         startDate: rl.start_date || rl.started_at || rl.created_at || new Date(),
         startedAt: rl.started_at || null,
         createdAt: rl.created_at || null,
@@ -4419,6 +4465,12 @@ async function computeRmStockCore(queryParams = {}) {
         const canonicalBaseQty = resolveProductRmBaseQty(prm, matchedRm);
 
         const isDayCompleted = Boolean(pa.day_status && String(pa.day_status).toUpperCase() !== 'IN_PROGRESS');
+        const allocLotCost = Array.isArray(prm.allocatedBatches)
+          ? prm.allocatedBatches.reduce((sum, ab) => sum + Number(ab?.allocatedAmount || 0), 0)
+          : 0;
+        const prmTotalCost = allocLotCost > 0
+          ? allocLotCost
+          : Number(prm.totalCost || (Number(prm.takenQty ?? prm.qty ?? 0) * Number(prm.unitRate || 0)));
 
         normalizedProdLines.push({
           sourceType: 'alloc',
@@ -4439,6 +4491,8 @@ async function computeRmStockCore(queryParams = {}) {
           canonicalBaseQty,
           requiredQty: prmQty,
           actualUsedQty: prmQty,
+          unitCost: Number(prm.unitRate || 0),
+          totalCost: prmTotalCost,
           startDate: (isDayCompleted ? pa.day_production_date : null) || pa.start_date || pa.started_at || pa.created_at || new Date(),
           startedAt: pa.started_at || null,
           createdAt: pa.created_at || null,
@@ -4537,8 +4591,16 @@ async function computeRmStockCore(queryParams = {}) {
       const batchNoVal = u.batchNo || productionNo;
       const productName = u.productName || 'Manufactured Item';
       const rmBatchTaken = u.rmBatchTaken || (isInProgress ? 'Floor Allocation' : 'Floor Issue');
-      const rate = rmRateMap.get(rm.id)?.rate || Number(rm.ratePerUnit || 0);
-      const amount = Math.round(qty * rate * 100) / 100;
+      const fallbackRate = rmRateMap.get(rm.id)?.rate || Number(rm.ratePerUnit || 0);
+      let rate = fallbackRate;
+      let amount = Math.round(qty * rate * 100) / 100;
+      if (Number(u.totalCost || 0) > 0 && qty > 0) {
+        amount = Math.round(Number(u.totalCost) * 100) / 100;
+        rate = Math.round((amount / qty) * 100) / 100;
+      } else if (Number(u.unitCost || 0) > 0 && qty > 0) {
+        rate = Math.round(Number(u.unitCost) * 100) / 100;
+        amount = Math.round(qty * rate * 100) / 100;
+      }
       const prodDateStr = new Date(prodStartDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 
       if (isInProgress) {
@@ -4914,7 +4976,10 @@ async function computeRmStockCore(queryParams = {}) {
 
       target.lifetimeOut += qty;
 
-      const rate = rmRateMap.get(matchedRm.id)?.rate || Number(matchedRm.ratePerUnit || 0);
+      const specificRetRate = ret.poId
+        ? (rmPoRateByPoMap.get(`${ret.poId}_${matchedRm.id}`) || rmPoRateByPoMap.get(ret.poId))
+        : null;
+      const rate = specificRetRate ? specificRetRate.rate : (rmRateMap.get(matchedRm.id)?.rate || Number(matchedRm.ratePerUnit || 0));
       const amount = Math.round(qty * rate * 100) / 100;
 
       const tx = {

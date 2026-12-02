@@ -1875,6 +1875,20 @@ export default function RMINOUTStockPage() {
     return str;
   };
 
+  // Shared helper to render canonical alternate UOM sub-line (e.g. ml / gm) under primary quantity
+  const renderAltUomSub = (qty, mat, colorClass = 'text-slate-500 dark:text-slate-400', alwaysShowZero = false) => {
+    const numQty = Number(qty || 0);
+    if (!mat?.hasAlternateUom || !mat?.alternateUom) return null;
+    if (!alwaysShowZero && numQty <= 0) return null;
+    const altVal = numQty * (Number(mat.conversionFactor) || 1);
+    const decimals = altVal > 0 && altVal < 1 ? 4 : 1;
+    return (
+      <div className={`text-[8px] font-normal leading-tight ${colorClass}`}>
+        {Number(altVal.toFixed(decimals)).toLocaleString('en-IN', { maximumFractionDigits: decimals })}{mat.alternateUom}
+      </div>
+    );
+  };
+
   // Date formatting helpers
   const formatDate = (dateStr) => {
     if (!dateStr) return '—';
@@ -2263,6 +2277,7 @@ export default function RMINOUTStockPage() {
         'UOM': formatUOM(m.uom),
         'TotalStock': cur,
         'Available Stock': free,
+        'WIP (In Progress)': wip,
         [`Period Inward IN (${period})`]: Number(m.periodInQty || 0),
         [`Period Outward OUT (${period})`]: Number(m.periodOutQty || 0),
         'Total Valuation (₹)': val
@@ -3512,6 +3527,7 @@ export default function RMINOUTStockPage() {
                             <div className="font-bold text-emerald-600 dark:text-emerald-400">
                               +{Number(mat.periodInQty || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                             </div>
+                            {renderAltUomSub(mat.periodInQty, mat, 'text-emerald-600/80 dark:text-emerald-400/80')}
                             {mat.lastIn ? (
                               <button
                                 onClick={() => {
@@ -3533,6 +3549,7 @@ export default function RMINOUTStockPage() {
                             <div className="font-bold text-rose-600 dark:text-rose-400">
                               -{Number(mat.periodOutQty || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                             </div>
+                            {renderAltUomSub(mat.periodOutQty, mat, 'text-rose-600/80 dark:text-rose-400/80')}
                             {mat.lastOut ? (
                               <div
                                 className="text-[10px] text-rose-600/80 dark:text-rose-400/80 text-right truncate max-w-[120px] ml-auto"
@@ -4437,7 +4454,20 @@ export default function RMINOUTStockPage() {
                         </button>
                       </TableHead>
 
-                      {/* 7. IN STK (Pinned Top) */}
+                      {/* 7. Floor WIP (Dedicated Column) */}
+                      <TableHead className="sticky top-0 z-30 bg-slate-100 dark:bg-black text-right w-[66px] min-w-[66px] max-w-[66px] font-bold text-amber-700 dark:text-amber-400 border-b border-slate-200 dark:border-neutral-800 px-1 py-1 shadow-xs">
+                        <button
+                          type="button"
+                          onClick={() => handleColumnSort('wip')}
+                          className="group inline-flex items-center gap-0.5 font-bold text-amber-700 dark:text-amber-400 hover:text-amber-300 transition-colors cursor-pointer select-none ml-auto text-[10px]"
+                          title="Sort by Floor WIP (Reserved for In-Progress Production)"
+                        >
+                          <span>WIP</span>
+                          {renderSortIndicator('wip')}
+                        </button>
+                      </TableHead>
+
+                      {/* 8. IN STK (Pinned Top) */}
                       <TableHead className="sticky top-0 z-30 bg-slate-100 dark:bg-black text-right w-[68px] min-w-[68px] max-w-[68px] font-bold text-emerald-600 dark:text-emerald-400 border-b border-slate-200 dark:border-neutral-800 px-1 py-1 shadow-xs">
                         <button
                           type="button"
@@ -4450,7 +4480,7 @@ export default function RMINOUTStockPage() {
                         </button>
                       </TableHead>
 
-                      {/* 8. OUT STK (Pinned Top) */}
+                      {/* 9. OUT STK (Pinned Top) */}
                       <TableHead className="sticky top-0 z-30 bg-slate-100 dark:bg-black text-right w-[68px] min-w-[68px] max-w-[68px] font-bold text-rose-600 dark:text-rose-400 border-b border-slate-200 dark:border-neutral-800 px-1 py-1 shadow-xs">
                         <button
                           type="button"
@@ -4463,7 +4493,7 @@ export default function RMINOUTStockPage() {
                         </button>
                       </TableHead>
 
-                      {/* 9. Total Valuation (Pinned Top) */}
+                      {/* 10. Total Valuation (Pinned Top) */}
                       <TableHead className="sticky top-0 z-30 bg-slate-100 dark:bg-black text-right w-[78px] min-w-[78px] max-w-[78px] font-semibold text-slate-800 dark:text-white border-r border-b border-slate-200 dark:border-neutral-800 px-1 py-1 shadow-xs">
                         <button
                           type="button"
@@ -4499,14 +4529,14 @@ export default function RMINOUTStockPage() {
                     {isAnyLoading ? (
                       Array.from({ length: 6 }).map((_, idx) => (
                         <TableRow key={idx}>
-                          <TableCell colSpan={9 + Math.max(1, matrixDates.length)} className="py-4">
+                          <TableCell colSpan={10 + Math.max(1, matrixDates.length)} className="py-4">
                             <Skeleton className="h-6 w-full rounded-md" />
                           </TableCell>
                         </TableRow>
                       ))
                     ) : paginatedMaterials.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={9 + Math.max(1, matrixDates.length)} className="py-12 text-center text-slate-400">
+                        <TableCell colSpan={10 + Math.max(1, matrixDates.length)} className="py-12 text-center text-slate-400">
                           <div className="flex flex-col items-center justify-center space-y-2">
                             <Package className="w-8 h-8 text-slate-300 dark:text-slate-600" />
                             <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
@@ -4576,45 +4606,22 @@ export default function RMINOUTStockPage() {
 
                             <TableCell className="text-right font-mono font-bold text-slate-900 dark:text-white py-1 px-1 w-[62px] min-w-[62px] max-w-[62px] text-[10.5px]" title={mat.hasAlternateUom && mat.alternateUom ? `Total Stock: ${Number((cur * (mat.conversionFactor || 1)).toFixed(2)).toLocaleString('en-IN')} ${mat.alternateUom}` : undefined}>
                               <div>{cur.toLocaleString('en-IN', { maximumFractionDigits: cur < 1 ? 4 : 1 })}</div>
-                              {mat.hasAlternateUom && mat.alternateUom && (
-                                <div className="text-[8px] font-normal text-indigo-600 dark:text-indigo-400 leading-tight">
-                                  {Number((cur * (mat.conversionFactor || 1)).toFixed(1)).toLocaleString('en-IN')}{mat.alternateUom}
-                                </div>
-                              )}
+                              {renderAltUomSub(cur, mat, 'text-indigo-600 dark:text-indigo-400', true)}
                             </TableCell>
 
                             <TableCell className="text-right font-mono font-bold text-emerald-700 dark:text-emerald-400 py-1 px-1 w-[62px] min-w-[62px] max-w-[62px] text-[10.5px]" title={mat.hasAlternateUom && mat.alternateUom ? `Available Stock: ${Number((free * (mat.conversionFactor || 1)).toFixed(2)).toLocaleString('en-IN')} ${mat.alternateUom}` : undefined}>
                               <div>{free.toLocaleString('en-IN', { maximumFractionDigits: free < 1 ? 4 : 1 })}</div>
-                              {mat.hasAlternateUom && mat.alternateUom && (
-                                <div className="text-[8px] font-normal text-emerald-600 dark:text-emerald-400 leading-tight font-bold">
-                                  {Number((free * (mat.conversionFactor || 1)).toFixed(1)).toLocaleString('en-IN')}{mat.alternateUom}
-                                </div>
-                              )}
+                              {renderAltUomSub(free, mat, 'text-emerald-600 dark:text-emerald-400 font-bold', true)}
                             </TableCell>
 
-                            <TableCell className="text-right font-mono font-bold text-emerald-600 dark:text-emerald-400 py-1 px-1 w-[68px] min-w-[68px] max-w-[68px] text-[10.5px]">
-                              {Number(mat.periodInQty || 0) > 0 ? (
-                                <span className="text-emerald-600 dark:text-emerald-400 font-bold">
-                                  {Number(mat.periodInQty).toLocaleString('en-IN', { maximumFractionDigits: 1 })}
-                                </span>
-                              ) : '0'}
-                            </TableCell>
-
-                            <TableCell className="text-right font-mono font-bold text-rose-600 dark:text-rose-400 py-1 px-1 w-[68px] min-w-[68px] max-w-[68px] text-[10.5px]">
-                              {Number(mat.periodOutQty || 0) > 0 ? (
-                                <span className="text-rose-600 dark:text-rose-400 font-bold block">
-                                  {Number(mat.periodOutQty).toLocaleString('en-IN', { maximumFractionDigits: 1 })}
-                                </span>
-                              ) : (
-                                <span className="block">0</span>
-                              )}
-                              {wip > 0 && (() => {
+                            <TableCell className="text-right font-mono font-bold py-1 px-1 w-[66px] min-w-[66px] max-w-[66px] text-[10.5px]">
+                              {wip > 0 ? (() => {
                                 const wipAlt = wip * (mat.conversionFactor || 1);
                                 const altDecimals = wipAlt > 0 && wipAlt < 1 ? 4 : 2;
                                 return (
                                   <span
-                                    className="inline-block mt-0.5 px-1 py-0 rounded bg-yellow-100 dark:bg-yellow-950/70 text-yellow-950 dark:text-yellow-200 border border-yellow-400 text-[8.5px] font-bold leading-tight"
-                                    title={mat.hasAlternateUom && mat.alternateUom ? `In Progress WIP: ${Number(wipAlt.toFixed(altDecimals)).toLocaleString('en-IN', { maximumFractionDigits: altDecimals })} ${mat.alternateUom}` : "In Progress WIP (Not deducted until production completes)"}
+                                    className="inline-block px-1 py-0.2 rounded bg-yellow-100 dark:bg-yellow-950/70 text-yellow-950 dark:text-yellow-200 border border-yellow-400 text-[9px] font-bold leading-tight"
+                                    title={mat.hasAlternateUom && mat.alternateUom ? `In Progress WIP: ${Number(wipAlt.toFixed(altDecimals)).toLocaleString('en-IN', { maximumFractionDigits: altDecimals })} ${mat.alternateUom}` : "In Progress WIP (Reserved inside TOT STK until production completes)"}
                                   >
                                     🟡 {wip.toLocaleString('en-IN', { maximumFractionDigits: wip < 1 ? 4 : 1 })}
                                     {mat.hasAlternateUom && mat.alternateUom && wipAlt > 0 && (
@@ -4624,7 +4631,31 @@ export default function RMINOUTStockPage() {
                                     )}
                                   </span>
                                 );
-                              })()}
+                              })() : (
+                                <span className="text-slate-400 font-normal">0</span>
+                              )}
+                            </TableCell>
+
+                            <TableCell className="text-right font-mono font-bold text-emerald-600 dark:text-emerald-400 py-1 px-1 w-[68px] min-w-[68px] max-w-[68px] text-[10.5px]">
+                              <div>
+                                {Number(mat.periodInQty || 0) > 0 ? (
+                                  <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+                                    {Number(mat.periodInQty).toLocaleString('en-IN', { maximumFractionDigits: 1 })}
+                                  </span>
+                                ) : '0'}
+                              </div>
+                              {renderAltUomSub(mat.periodInQty, mat, 'text-emerald-600/80 dark:text-emerald-400/80', true)}
+                            </TableCell>
+
+                            <TableCell className="text-right font-mono font-bold text-rose-600 dark:text-rose-400 py-1 px-1 w-[68px] min-w-[68px] max-w-[68px] text-[10.5px]">
+                              <div>
+                                {Number(mat.periodOutQty || 0) > 0 ? (
+                                  <span className="text-rose-600 dark:text-rose-400 font-bold">
+                                    {Number(mat.periodOutQty).toLocaleString('en-IN', { maximumFractionDigits: 1 })}
+                                  </span>
+                                ) : '0'}
+                              </div>
+                              {renderAltUomSub(mat.periodOutQty, mat, 'text-rose-600/80 dark:text-rose-400/80', true)}
                             </TableCell>
 
                             <TableCell
