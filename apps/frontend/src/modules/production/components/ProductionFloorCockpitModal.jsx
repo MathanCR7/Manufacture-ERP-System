@@ -1421,6 +1421,12 @@ export default function ProductionFloorCockpitModal({
           const yieldMatch = srvYields.find(y => y.productId === (a.product_id || a.productId) || Number(y.seq) === Number(a.seq));
           const resolvedActualYield = a.actualYield ?? a.actual_yield ?? yieldMatch?.actualGoodOutput ?? yieldMatch?.actualOutput ?? matched.actualYield;
           const resolvedRejectOutput = Number(a.rejectOutput ?? a.reject_output ?? yieldMatch?.rejectOutput ?? matched.rejectOutput ?? 0);
+          const loadedProductBatchNo = a.productBatchNo || a.product_batch_no || matched.productBatchNo || '';
+          const expectedAutoProductBatchNo = buildProductBatchNo(
+            resolvedShortCode,
+            a.product_name || a.productName || matchedProd?.name || 'Finished Product',
+            effDayDate
+          );
           return {
             seq: a.seq || (idx + 1),
             productId: a.product_id || a.productId,
@@ -1440,8 +1446,8 @@ export default function ProductionFloorCockpitModal({
             wasteValue: Number(a.waste_value ?? a.wasteValue ?? 0),
             actualYield: resolvedActualYield !== undefined && resolvedActualYield !== null ? resolvedActualYield : undefined,
             rejectOutput: resolvedRejectOutput,
-            productBatchNo: a.productBatchNo || a.product_batch_no || matched.productBatchNo || '',
-            productBatchNoCustomized: Boolean(a.productBatchNo || a.product_batch_no || matched.productBatchNo),
+            productBatchNo: loadedProductBatchNo,
+            productBatchNoCustomized: Boolean(loadedProductBatchNo && loadedProductBatchNo !== expectedAutoProductBatchNo),
             productSerialNo: a.productSerialNo || a.product_serial_no || matched.productSerialNo || '',
             productRms
           };
@@ -1785,15 +1791,27 @@ export default function ProductionFloorCockpitModal({
       if (nextUsers !== undefined) payload.assignedUsers = nextUsers;
       const res = await api.put(`/production/standard/${batchId}/days/${currentDayRecId}/meta`, payload);
       const updatedDay = res.data?.data?.day;
+      const srvBatch = res.data?.data?.batch;
       if (updatedDay) {
         setDaysHistory(prev => prev.map(d => (d.id === updatedDay.id ? { ...d, ...updatedDay } : d)));
+      }
+      if (srvBatch?.referenceNo) {
+        setBatch(prev => prev ? {
+          ...prev,
+          referenceNo: srvBatch.referenceNo,
+          batchNo: srvBatch.batchNo || srvBatch.referenceNo,
+          startDate: srvBatch.startDate || prev.startDate
+        } : prev);
+      }
+      if (srvBatch?.changed && onBatchUpdated) {
+        onBatchUpdated();
       }
     } catch (err) {
       console.error('Failed to sync day metadata:', err);
     } finally {
       setSavingDayMeta(false);
     }
-  }, [batchId, currentDayRecId, isViewMode, isCompleted]);
+  }, [batchId, currentDayRecId, isViewMode, isCompleted, onBatchUpdated]);
 
   const handleDayDateChange = useCallback((nextDate) => {
     if (!nextDate) return;
@@ -5086,6 +5104,7 @@ export default function ProductionFloorCockpitModal({
   // Save full edits for an already-completed Day (Day 1: optional Step 1 & 2 + Steps 3-5; Day 2+: Steps 3-5 only)
   const handleSaveCompletedDayChanges = async (options = {}) => {
     const silent = typeof options === 'boolean' ? options : Boolean(options?.silent);
+    const finalizeProduction = typeof options === 'object' ? Boolean(options?.finalizeProduction) : false;
     const includeBaseProcess = typeof options === 'object' && options?.includeBaseProcess !== undefined ? options.includeBaseProcess : true;
     const customAllocations = typeof options === 'object' && Array.isArray(options?.customAllocations) ? options.customAllocations : null;
 
@@ -5209,21 +5228,22 @@ export default function ProductionFloorCockpitModal({
         labourTotalCost: Number(labourCost || 0),
         overheadAmt: Number(overheadCost || 0),
         productYields: productYieldsPayload,
-        notes: completionNotes
+        notes: completionNotes,
+        finalizeProduction
       });
 
       if (!silent) {
         Swal.fire({
-          title: `Day ${activeDayNo} Changes Saved!`,
+          title: finalizeProduction ? `Day ${activeDayNo} Saved & Completed!` : `Day ${activeDayNo} Changes Saved!`,
           text: Number(activeDayNo) === 1
-            ? 'Day 1 base raw materials, evaporation, products, moulds, timeline, costs, and yields updated with stock & mix cascade.'
+            ? 'Day 1 date, production reference, base raw materials, evaporation, products, moulds, costs, and yields updated without deleting data.'
             : `Day ${activeDayNo} products, moulds, timeline, operational costs, and actual yields updated without affecting Day 1.`,
           icon: 'success',
           timer: 1800
         });
       }
 
-      await fetchAllData(false, activeDayNo);
+      await fetchAllData(false, finalizeProduction ? null : activeDayNo);
       if (onBatchUpdated) onBatchUpdated();
     } catch (err) {
       console.error('Failed to update completed day:', err);
@@ -5952,7 +5972,7 @@ export default function ProductionFloorCockpitModal({
             )}
 
             {/* Reopen Batch */}
-            {isCompleted && !isViewMode && (
+            {isCompleted && !(readOnly || isViewOnly) && (
               <Button
                 variant="outline"
                 size="sm"
@@ -6226,7 +6246,7 @@ export default function ProductionFloorCockpitModal({
               daysHistory={daysHistory}
               onEditDayCosts={(dayObj) => handleSwitchDay(dayObj?.dayNo || 1, 4)}
               onRefreshBatch={fetchAllData}
-              onReopen={!isViewMode ? handleReopenProduction : null}
+              onReopen={!(readOnly || isViewOnly) ? handleReopenProduction : null}
               onSwitchToSteps={() => setViewMode('STEPS')}
               onClose={onClose}
             />
@@ -10658,6 +10678,19 @@ export default function ProductionFloorCockpitModal({
                     {savingCompletedDay ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
                     <span>Save Day {activeDayNo} Changes</span>
                   </Button>
+                  {isPaused && !hasOpenInProgressDay && remainingTankMixAfterCompletedMl <= 1 && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={savingCompletedDay}
+                      onClick={() => handleSaveCompletedDayChanges({ finalizeProduction: true })}
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs h-7 px-3.5 cursor-pointer shadow-xs flex items-center gap-1.5"
+                      title="Save Day updates and finalize batch back to Completed"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>Save &amp; Complete</span>
+                    </Button>
+                  )}
                 </div>
               ) : awaitingNextDayStart ? (
                 <Button

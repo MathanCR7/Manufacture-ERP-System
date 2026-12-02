@@ -1051,6 +1051,17 @@ export default function StandardProductionListPage() {
 
                         {(b.status === 'Completed' || b.status === 'qc_passed' || Number(b.completedDaysCount || 0) > 0) && (
                           <>
+                            {(b.status === 'Completed' || b.status === 'qc_passed') && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenCockpit(b, 'STEPS', false)}
+                                className="inline-flex items-center gap-1.5 h-7.5 px-3 rounded-full border border-amber-300 dark:border-amber-800 bg-amber-50/80 hover:bg-amber-100 text-amber-800 dark:text-amber-300 text-xs font-bold cursor-pointer"
+                                title="Open Cockpit and Reopen to edit Day dates or yields"
+                              >
+                                <Pencil className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                <span>Edit</span>
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => handleOpenCleanSheet(b)}
@@ -1433,6 +1444,18 @@ export default function StandardProductionListPage() {
                             {/* Completed / Has Day Runs Operations */}
                             {(b.status === 'Completed' || b.status === 'qc_passed' || Number(b.completedDaysCount || 0) > 0) && (
                               <>
+                                {(b.status === 'Completed' || b.status === 'qc_passed') && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenCockpit(b, 'STEPS', false)}
+                                    className="inline-flex items-center gap-1.5 h-7.5 px-3.5 rounded-full border border-amber-300/90 dark:border-amber-800 bg-amber-50/80 hover:bg-amber-100 text-amber-800 dark:text-amber-300 text-xs font-bold cursor-pointer shadow-3xs active:scale-[0.98] transition-all shrink-0"
+                                    title="Open Cockpit with Reopen option to edit Day dates or yields"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                    <span>Edit</span>
+                                  </button>
+                                )}
+
                                 <button
                                   type="button"
                                   onClick={() => handleOpenCleanSheet(b)}

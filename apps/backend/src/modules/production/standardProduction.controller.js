@@ -20,6 +20,8 @@ const {
   resolveNetPostEvapMixMl,
   getPreviousDaysAllocatedMl,
   syncParentBatchAggregate,
+  generateNextBatchReferenceForDate,
+  syncBatchReferenceForDay1Date,
   getBatchDaysData,
   completeDayRun,
   startNextDayRun,
@@ -34,35 +36,9 @@ const {
 } = require('../../utils/rmUomNormalize');
 const { emitModuleEvent } = require('../../utils/auditAndNotify');
 // Helper to generate unique PRODYYYYMMDD-XXXX batch reference (e.g. PROD20261021-0001)
-async function generateBatchReference(tx, inputDate = new Date()) {
-  const d = inputDate ? new Date(inputDate) : new Date();
-  const validDate = isNaN(d.getTime()) ? new Date() : d;
-  
-  const year = validDate.getFullYear().toString();
-  const month = String(validDate.getMonth() + 1).padStart(2, '0');
-  const day = String(validDate.getDate()).padStart(2, '0');
-  const datePrefix = `PROD${year}${month}${day}`;
-  const searchPattern = `${datePrefix}-%`;
-
-  const result = await tx.$queryRawUnsafe(`
-    SELECT reference_no FROM production_batches 
-    WHERE reference_no LIKE $1
-    ORDER BY reference_no DESC 
-    LIMIT 1 
-    FOR UPDATE;
-  `, searchPattern);
-  const lastRecord = Array.isArray(result) && result.length > 0 ? result[0] : null;
-
-  let nextNumber = 1;
-  if (lastRecord && lastRecord.reference_no) {
-    const lastNumberStr = lastRecord.reference_no.replace(`${datePrefix}-`, '');
-    const parsed = parseInt(lastNumberStr, 10);
-    if (!isNaN(parsed)) {
-      nextNumber = parsed + 1;
-    }
-  }
-
-  return `${datePrefix}-${String(nextNumber).padStart(4, '0')}`;
+async function generateBatchReference(tx, inputDate = new Date(), excludeBatchId = null) {
+  const res = await generateNextBatchReferenceForDate(tx, inputDate || new Date(), excludeBatchId);
+  return res.referenceNo;
 }
 
 // Helper to determine if current user has permission to see financial costing
@@ -663,7 +639,7 @@ class StandardProductionController {
           });
         }
 
-        const batch = await tx.productionBatchNew.update({
+        let batch = await tx.productionBatchNew.update({
           where: { id },
           data: {
             startDate: data.startDate ? new Date(data.startDate) : undefined,
@@ -688,6 +664,19 @@ class StandardProductionController {
             costPerUnit: data.costPerUnit !== undefined ? Number(data.costPerUnit) : undefined
           }
         });
+
+        if (data.startDate) {
+          const synced = await syncBatchReferenceForDay1Date(tx, id, data.startDate);
+          if (synced) {
+            batch = {
+              ...batch,
+              reference_no: synced.referenceNo,
+              referenceNo: synced.referenceNo,
+              batch_no: synced.batchNo,
+              batchNo: synced.batchNo
+            };
+          }
+        }
 
         // Update RM lines if provided
         if (Array.isArray(data.rawMaterials) && data.rawMaterials.length > 0) {
@@ -1652,11 +1641,17 @@ class StandardProductionController {
           WHERE id = $1;
         `, id, JSON.stringify(computed.allocations), computed.remainingMixMl, resolvedDayCode, targetDayNo);
 
+        let batchRefSync = null;
+        if (Number(targetDayNo) === 1 && prodDateStr) {
+          batchRefSync = await syncBatchReferenceForDay1Date(tx, id, prodDateStr);
+        }
+
         return {
           ...computed,
           dayNo: targetDayNo,
           dayId,
-          dayBatchCode: resolvedDayCode
+          dayBatchCode: resolvedDayCode,
+          batch: batchRefSync
         };
       }, { maxWait: 15000, timeout: 60000 });
 
@@ -3697,6 +3692,7 @@ class StandardProductionController {
       );
 
       // Sync active Day record if present
+      let batchRefSync = null;
       if (dayNo) {
         const stageProdDate = typeof productionDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(productionDate.trim())
           ? productionDate.trim().slice(0, 10)
@@ -3726,6 +3722,10 @@ class StandardProductionController {
            ebEndReading !== undefined && ebEndReading !== null ? Number(ebEndReading) : null,
            finalUnits, finalRate, finalEb, finalLabour, finalOverhead, stageProdDate, stageDayCode
         ).catch(() => {});
+
+        if (Number(dayNo) === 1 && stageProdDate) {
+          batchRefSync = await prisma.$transaction((tx) => syncBatchReferenceForDay1Date(tx, id, stageProdDate)).catch(() => null);
+        }
       }
 
       res.json({
@@ -3735,7 +3735,8 @@ class StandardProductionController {
         productStagesMap,
         labourCost: finalLabour,
         ebTotalCost: finalEb,
-        overheadCost: finalOverhead
+        overheadCost: finalOverhead,
+        batch: batchRefSync
       });
     } catch (err) {
       console.error('Error updating factory stages:', err);
@@ -3941,6 +3942,7 @@ class StandardProductionController {
         productYields: body.productYields,
         notes: body.notes,
         assignedUsers: body.assignedUsers,
+        finalizeProduction: Boolean(body.finalizeProduction),
         userId: req.user?.id || null,
         operatorName
       });

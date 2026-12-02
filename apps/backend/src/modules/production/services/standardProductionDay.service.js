@@ -268,6 +268,124 @@ function addDaysToIsoServer(baseDate, offsetDays = 1) {
 }
 
 /**
+ * Generates the next sequential PRODYYYYMMDD-XXXX reference number for inputDate,
+ * checking all existing production_batches (numeric max, optionally excluding excludeBatchId).
+ */
+async function generateNextBatchReferenceForDate(tx, inputDate, excludeBatchId = null) {
+  const isoDate = addDaysToIsoServer(inputDate, 0);
+  const [year, month, day] = isoDate.split('-');
+  const datePrefix = `PROD${year}${month}${day}`;
+  const searchPattern = `${datePrefix}-%`;
+
+  const existingRows = await tx.$queryRawUnsafe(`
+    SELECT reference_no, batch_no
+    FROM production_batches
+    WHERE (reference_no LIKE $1 OR batch_no LIKE $1)
+      AND ($2::text IS NULL OR id <> $2)
+    FOR UPDATE;
+  `, searchPattern, excludeBatchId ? String(excludeBatchId) : null);
+
+  let maxNum = 0;
+  const takenRefs = new Set();
+  const suffixRe = new RegExp(`^${datePrefix}-(\\d+)$`);
+  for (const r of existingRows || []) {
+    for (const val of [r.reference_no, r.batch_no]) {
+      if (!val) continue;
+      const clean = String(val).trim();
+      takenRefs.add(clean);
+      const m = clean.match(suffixRe);
+      if (m) {
+        const n = parseInt(m[1], 10);
+        if (!isNaN(n) && n > maxNum) maxNum = n;
+      }
+    }
+  }
+
+  let nextNumber = maxNum + 1;
+  let candidate = `${datePrefix}-${String(nextNumber).padStart(4, '0')}`;
+  while (takenRefs.has(candidate)) {
+    nextNumber += 1;
+    candidate = `${datePrefix}-${String(nextNumber).padStart(4, '0')}`;
+  }
+
+  return { isoDate, datePrefix, referenceNo: candidate };
+}
+
+/**
+ * Synchronizes production_batches.start_date, reference_no, batch_no (and downstream
+ * lot/movement/label reference strings without deleting any data) whenever Day 1's date changes.
+ * Keeps the existing running number if the batch already belongs to that YYYY-MM-DD prefix.
+ */
+async function syncBatchReferenceForDay1Date(tx, batchId, day1DateInput) {
+  if (!batchId || !day1DateInput) return null;
+  const isoDate = addDaysToIsoServer(day1DateInput, 0);
+  const [year, month, day] = isoDate.split('-');
+  const datePrefix = `PROD${year}${month}${day}`;
+
+  const rows = await tx.$queryRawUnsafe(`
+    SELECT id, reference_no, batch_no, start_date, expiry_days, shelf_life_days
+    FROM production_batches
+    WHERE id = $1
+    FOR UPDATE;
+  `, batchId);
+  if (!rows || rows.length === 0) return null;
+
+  const batch = rows[0];
+  const oldRef = String(batch.reference_no || batch.batch_no || '').trim();
+  const samePrefix = new RegExp(`^${datePrefix}-\\d+$`).test(oldRef);
+
+  let nextRef = oldRef;
+  if (!samePrefix) {
+    const generated = await generateNextBatchReferenceForDate(tx, isoDate, batchId);
+    nextRef = generated.referenceNo;
+  }
+
+  const nextStartDate = new Date(`${isoDate}T00:00:00Z`);
+  const shelfLife = Number(batch.expiry_days || batch.shelf_life_days || 365);
+  const nextExpiryDate = new Date(nextStartDate.getTime() + shelfLife * 24 * 60 * 60 * 1000);
+
+  await tx.$executeRawUnsafe(`
+    UPDATE production_batches
+    SET start_date = $2,
+        expiry_date = $3,
+        reference_no = $4,
+        batch_no = $4,
+        updated_at = CURRENT_TIMESTAMP
+    WHERE id = $1;
+  `, batchId, nextStartDate, nextExpiryDate, nextRef);
+
+  if (oldRef && nextRef !== oldRef) {
+    await tx.$executeRawUnsafe(`
+      UPDATE finished_product_stock_lots
+      SET reference_no = $2,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE batch_id = $1;
+    `, batchId, nextRef).catch(() => {});
+
+    await tx.$executeRawUnsafe(`
+      UPDATE product_stock_movements
+      SET note = REPLACE(note, $2, $3)
+      WHERE batch_id = $1 AND note LIKE $4;
+    `, batchId, oldRef, nextRef, `%${oldRef}%`).catch(() => {});
+
+    await tx.$executeRawUnsafe(`
+      UPDATE production_barcode_labels
+      SET qr_payload = REPLACE(qr_payload::text, $2, $3),
+          updated_at = CURRENT_TIMESTAMP
+      WHERE batch_id = $1 AND qr_payload::text LIKE $4;
+    `, batchId, oldRef, nextRef, `%${oldRef}%`).catch(() => {});
+  }
+
+  return {
+    oldRef,
+    referenceNo: nextRef,
+    batchNo: nextRef,
+    startDate: isoDate,
+    changed: oldRef !== nextRef
+  };
+}
+
+/**
  * Resolves total post-evaporation available mix (ml) for a batch.
  */
 async function resolveNetPostEvapMixMl(db, batchId, fallbackRequestedMl = 0) {
@@ -1101,6 +1219,16 @@ async function completeDayRun({
     const ddmmyy = formatDDMMYY(effDateStr || effDate);
     const resolvedDayCode = sanitizeToken(dayBatchCode || batch.short_batch_code || ddmmyy, 24, ddmmyy);
 
+    // Sync parent start_date & PRODYYYYMMDD-XXXX reference_no when Day 1's date is set/changed
+    let day1RefSync = null;
+    if (Number(targetDayNo) === 1 && effDateStr) {
+      day1RefSync = await syncBatchReferenceForDay1Date(tx, batchId, effDateStr);
+      if (day1RefSync) {
+        batch.reference_no = day1RefSync.referenceNo;
+        batch.batch_no = day1RefSync.batchNo;
+      }
+    }
+
     // Deduct Step 1 Base RMs ONCE (Day 1 only)
     const baseRmDeductions = await deductBaseRawMaterialsOnce(tx, batchId);
 
@@ -1518,6 +1646,8 @@ async function completeDayRun({
     return {
       batchId,
       referenceNo: batch.reference_no,
+      batchNo: batch.batch_no || batch.reference_no,
+      startDate: day1RefSync?.startDate || (batch.start_date ? new Date(batch.start_date).toISOString().split('T')[0] : null),
       dayId,
       dayNo: targetDayNo,
       dayLabel: `Day ${targetDayNo}`,
@@ -1972,6 +2102,7 @@ async function updateCompletedDayRun({
   productYields = [],
   notes,
   assignedUsers = undefined,
+  finalizeProduction = false,
   userId,
   operatorName = 'Supervisor'
 }) {
@@ -2080,6 +2211,16 @@ async function updateCompletedDayRun({
       ? sanitizeToken(dayBatchCode, 24, ddmmyy)
       : (day.day_batch_code || ddmmyy);
 
+    // Sync parent start_date & PRODYYYYMMDD-XXXX reference_no when Day 1's date changes
+    let batchRefSync = null;
+    if (Number(targetDayNo) === 1 && effDateStr) {
+      batchRefSync = await syncBatchReferenceForDay1Date(tx, batchId, effDateStr);
+      if (batchRefSync) {
+        batch.reference_no = batchRefSync.referenceNo;
+        batch.batch_no = batchRefSync.batchNo;
+      }
+    }
+
     const yieldsArr = Array.isArray(productYields) ? productYields : [];
     const oldOutByKey = new Map();
     for (const oo of oldOutputs || []) {
@@ -2148,6 +2289,7 @@ async function updateCompletedDayRun({
       preparedOutputs.push({
         existingOutputId: matchedOld?.id || null,
         oldActualYield: Number(matchedOld?.actual_yield || 0),
+        oldProductBatchNo: matchedOld?.product_batch_no || null,
         pushedToSales: matchedOld ? Boolean(matchedOld.pushed_to_sales) : !Boolean(day.lab_test_required),
         qcStatus: matchedOld?.qc_status || day.qc_status || 'EXEMPT',
         labTestRequired: matchedOld ? Boolean(matchedOld.lab_test_required) : Boolean(day.lab_test_required),
@@ -2339,15 +2481,43 @@ async function updateCompletedDayRun({
         await tx.$executeRawUnsafe(`
           UPDATE finished_product_stock_lots
           SET
-            product_batch_no = $2,
-            initial_qty = $3,
-            remaining_qty = GREATEST(0, remaining_qty + $4),
-            unit_cost = $5,
-            mfg_date = $6,
-            expiry_date = $7,
+            reference_no = $2,
+            product_batch_no = $3,
+            initial_qty = $4,
+            remaining_qty = GREATEST(0, remaining_qty + $5),
+            unit_cost = $6,
+            mfg_date = $7,
+            expiry_date = $8,
             updated_at = CURRENT_TIMESTAMP
           WHERE day_output_id = $1::uuid;
-        `, out.existingOutputId, out.productBatchNo, out.actualYield, deltaYield, out.unitCost, effDate, expiryDate);
+        `, out.existingOutputId, batch.reference_no, out.productBatchNo, out.actualYield, deltaYield, out.unitCost, effDate, expiryDate);
+
+        // Keep existing product_stock_movements & barcode labels synced to updated product_batch_no & reference_no
+        await tx.$executeRawUnsafe(`
+          UPDATE product_stock_movements
+          SET product_batch_no = $3,
+              note = CASE
+                WHEN $4::text IS NOT NULL AND $4::text <> '' AND note LIKE '%' || $4::text || '%'
+                THEN REPLACE(note, $4::text, $3)
+                ELSE note
+              END
+          WHERE batch_id = $1 AND day_id = $2::uuid AND product_id = $5
+            AND ($6::text IS NULL OR product_serial_no = $6::text);
+        `, batchId, dayId, out.productBatchNo, out.oldProductBatchNo, out.productId, out.productSerialNo || null).catch(() => {});
+
+        await tx.$executeRawUnsafe(`
+          UPDATE production_barcode_labels
+          SET batch_no = $2,
+              mfd = $3,
+              expiry_date = $4,
+              qr_payload = CASE
+                WHEN $5::text IS NOT NULL AND $5::text <> '' AND qr_payload::text LIKE '%' || $5::text || '%'
+                THEN REPLACE(qr_payload::text, $5::text, $2)
+                ELSE qr_payload::text
+              END,
+              updated_at = CURRENT_TIMESTAMP
+          WHERE day_output_id = $1::uuid;
+        `, out.existingOutputId, out.productBatchNo, effDate, expiryDate, out.oldProductBatchNo).catch(() => {});
 
         if (out.pushedToSales && Math.abs(deltaYield) > 0.0001) {
           await tx.$executeRawUnsafe(`
@@ -2466,6 +2636,21 @@ async function updateCompletedDayRun({
     `, batchId, cascadeRemaining, targetDayNo).catch(() => {});
 
     const aggregate = await syncParentBatchAggregate(tx, batchId);
+
+    if (finalizeProduction) {
+      await tx.$executeRawUnsafe(`
+        UPDATE production_batches
+        SET status = 'Completed',
+            is_finalized = TRUE,
+            pause_reason = NULL,
+            completed_by = COALESCE($2, completed_by),
+            completed_at = COALESCE(completed_at, CURRENT_TIMESTAMP),
+            complete_date = COALESCE(complete_date, CURRENT_TIMESTAMP),
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = $1;
+      `, batchId, operatorName).catch(() => {});
+    }
+
     const updatedDays = await getBatchDaysData(tx, batchId, true);
     const updatedDay = updatedDays.find(d => d.id === dayId) || null;
 
@@ -2475,12 +2660,12 @@ async function updateCompletedDayRun({
         VALUES ($1, $2, 'UPDATE_COMPLETED_DAY_RUN', 'production_batch_days', $3, $4::jsonb, $5::jsonb, 'internal', CURRENT_TIMESTAMP);
       `,
         randomUUID(), userId, dayId,
-        JSON.stringify({ dayNo: targetDayNo, allocatedMixMl: Number(day.allocated_mix_ml || 0), totalOutputQty: Number(day.total_output_qty || 0) }),
-        JSON.stringify({ batchId, dayNo: targetDayNo, allocatedMixMl: computed.totalMixUsedMl, totalOutputQty: costing.dayTotalYield, updatedBy: operatorName })
+        JSON.stringify({ dayNo: targetDayNo, allocatedMixMl: Number(day.allocated_mix_ml || 0), totalOutputQty: Number(day.total_output_qty || 0), referenceNo: batchRefSync?.oldRef || batch.reference_no }),
+        JSON.stringify({ batchId, dayNo: targetDayNo, referenceNo: batch.reference_no, allocatedMixMl: computed.totalMixUsedMl, totalOutputQty: costing.dayTotalYield, updatedBy: operatorName })
       ).catch(() => {});
     }
 
-    return { day: updatedDay, days: updatedDays, aggregate };
+    return { day: updatedDay, days: updatedDays, aggregate, batch: batchRefSync, finalized: Boolean(finalizeProduction) };
   }, { maxWait: 15000, timeout: 60000 });
 }
 
@@ -2557,9 +2742,15 @@ async function updateDayMetadata({
       `, batchId, resolvedDayCode);
     }
 
+    // When Day 1's date changes, sync parent batch start_date & PRODYYYYMMDD-XXXX reference_no
+    let batchRefSync = null;
+    if (Number(day.day_no) === 1 && effDateStr) {
+      batchRefSync = await syncBatchReferenceForDay1Date(tx, batchId, effDateStr);
+    }
+
     const updatedDays = await getBatchDaysData(tx, batchId, true);
     const updatedDay = updatedDays.find(d => d.id === dayId) || null;
-    return { day: updatedDay, days: updatedDays };
+    return { day: updatedDay, days: updatedDays, batch: batchRefSync };
   });
 }
 
@@ -2571,6 +2762,8 @@ module.exports = {
   getPreviousDaysAllocatedMl,
   computeBatchBaseRmCost,
   syncParentBatchAggregate,
+  generateNextBatchReferenceForDate,
+  syncBatchReferenceForDay1Date,
   getBatchDaysData,
   completeDayRun,
   startNextDayRun,
