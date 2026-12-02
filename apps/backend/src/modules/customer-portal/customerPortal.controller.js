@@ -5,6 +5,7 @@ const env = require('../../config/env');
 const { ensureCustomerPortalSchema } = require('../../database/migrations/ensure_customer_portal_schema');
 const cashfreeService = require('./cashfree.service');
 const documentSeriesService = require('../../services/documentSeries.service');
+const { emitModuleEvent } = require('../../utils/auditAndNotify');
 
 // Non-blocking startup schema check
 ensureCustomerPortalSchema().catch((err) => {
@@ -538,6 +539,24 @@ async function createPortalOrder(req, res, next) {
       });
     });
 
+    await emitModuleEvent({
+      req,
+      action: 'CREATE',
+      tableName: 'CustomerPortalOrder',
+      recordId: created.id,
+      newValue: {
+        orderNo: created.orderNo,
+        customerName: created.customer?.name,
+        grandTotal: created.grandTotal,
+        status: created.status,
+      },
+      notificationType: 'CUSTOMER_PORTAL_ORDER_CREATED',
+      referenceType: 'CUSTOMER_PORTAL',
+      referenceId: created.id,
+      message: `New Customer Portal order ${created.orderNo || created.id} placed by ${created.customer?.name || 'Customer'} (₹${Number(created.grandTotal || 0).toFixed(2)}).`,
+      metadata: { orderNo: created.orderNo, customerId: created.customerId, grandTotal: created.grandTotal },
+    });
+
     res.status(201).json(created);
   } catch (err) {
     next(err);
@@ -601,6 +620,20 @@ async function respondToQuotation(req, res, next) {
         }
       }).catch(() => {});
     }
+
+    await emitModuleEvent({
+      req,
+      action: `QUOTATION_${action}`,
+      tableName: 'CustomerPortalOrder',
+      recordId: order.id,
+      oldValue: { status: order.status },
+      newValue: { status: nextStatus, action, note },
+      notificationType: 'CUSTOMER_PORTAL_QUOTATION_RESPONDED',
+      referenceType: 'CUSTOMER_PORTAL',
+      referenceId: order.id,
+      message: `Customer ${action === 'ACCEPT' ? 'accepted' : 'rejected'} quotation for Portal Order ${updated.orderNo || order.id}.`,
+      metadata: { orderNo: updated.orderNo, action, status: nextStatus },
+    });
 
     res.json(updated);
   } catch (err) {
@@ -748,6 +781,20 @@ async function verifyPortalPayment(req, res, next) {
       }
     }
 
+    await emitModuleEvent({
+      req,
+      action: isPaid ? 'PORTAL_PAYMENT_SUCCESS' : 'PORTAL_PAYMENT_FAILED',
+      tableName: 'CustomerPortalOrder',
+      recordId: order.id,
+      oldValue: { paymentStatus: order.paymentStatus },
+      newValue: { paymentStatus: updated.paymentStatus, paidAmount: updated.paidAmount, methodCode, paymentReference: updated.paymentReference },
+      notificationType: 'CUSTOMER_PORTAL_PAYMENT_VERIFIED',
+      referenceType: 'CUSTOMER_PORTAL',
+      referenceId: order.id,
+      message: `Customer Portal payment ${isPaid ? 'verified' : 'failed'} for Order ${updated.orderNo || order.id} (₹${Number(updated.paidAmount || 0).toFixed(2)} via ${channelLabel}).`,
+      metadata: { orderNo: updated.orderNo, paymentStatus: updated.paymentStatus, paidAmount: updated.paidAmount },
+    });
+
     res.json({
       success: isPaid,
       order: updated
@@ -893,6 +940,19 @@ async function createOrUpdatePortalAccountAdmin(req, res, next) {
       });
     }
 
+    await emitModuleEvent({
+      req,
+      action: existingForCustomer ? 'UPDATE' : 'CREATE',
+      tableName: 'CustomerPortalAccount',
+      recordId: account.id,
+      newValue: { customerId: account.customerId, customerName: account.customer.name, username: account.username, isActive: account.isActive },
+      notificationType: 'CUSTOMER_PORTAL_ACCOUNT_UPDATED',
+      referenceType: 'CUSTOMER_PORTAL_ACCOUNT',
+      referenceId: account.id,
+      message: `Customer Portal account ${existingForCustomer ? 'updated' : 'created'} for ${account.customer.name} (@${account.username}).`,
+      metadata: { customerId: account.customerId, customerName: account.customer.name, username: account.username },
+    });
+
     res.status(existingForCustomer ? 200 : 201).json({
       id: account.id,
       customerId: account.customerId,
@@ -922,6 +982,20 @@ async function togglePortalAccountAdmin(req, res, next) {
         isActive: typeof isActive === 'boolean' ? isActive : !existing.isActive,
         portalToken: regenerateLink ? generatePortalToken() : existing.portalToken
       }
+    });
+
+    await emitModuleEvent({
+      req,
+      action: 'UPDATE',
+      tableName: 'CustomerPortalAccount',
+      recordId: id,
+      oldValue: { isActive: existing.isActive },
+      newValue: { isActive: updated.isActive, regenerateLink },
+      notificationType: 'CUSTOMER_PORTAL_ACCOUNT_UPDATED',
+      referenceType: 'CUSTOMER_PORTAL_ACCOUNT',
+      referenceId: id,
+      message: `Customer Portal account ${existing.username} ${updated.isActive ? 'activated' : 'deactivated'}.`,
+      metadata: { username: existing.username, isActive: updated.isActive },
     });
 
     res.json({
@@ -1185,6 +1259,19 @@ async function sendQuotationAdmin(req, res, next) {
       });
     });
 
+    await emitModuleEvent({
+      req,
+      action: 'SEND_PORTAL_QUOTATION',
+      tableName: 'CustomerPortalOrder',
+      recordId: updated.id,
+      newValue: { orderNo: updated.orderNo, status: updated.status, grandTotal: updated.grandTotal },
+      notificationType: 'CUSTOMER_PORTAL_QUOTATION_SENT',
+      referenceType: 'CUSTOMER_PORTAL',
+      referenceId: updated.id,
+      message: `Quotation sent for Portal Order ${updated.orderNo || updated.id} (₹${Number(updated.grandTotal || 0).toFixed(2)}).`,
+      metadata: { orderNo: updated.orderNo, grandTotal: updated.grandTotal },
+    });
+
     res.json(updated);
   } catch (err) {
     next(err);
@@ -1292,6 +1379,19 @@ async function convertToSalesOrderAdmin(req, res, next) {
       });
     });
 
+    await emitModuleEvent({
+      req,
+      action: 'CONVERT_TO_SALES_ORDER',
+      tableName: 'CustomerPortalOrder',
+      recordId: updated.id,
+      newValue: { orderNo: updated.orderNo, status: updated.status, erpSalesOrderId: updated.erpSalesOrderId },
+      notificationType: 'CUSTOMER_PORTAL_ORDER_CONVERTED',
+      referenceType: 'CUSTOMER_PORTAL',
+      referenceId: updated.id,
+      message: `Portal Order ${updated.orderNo || updated.id} converted to ERP Sales Order.`,
+      metadata: { orderNo: updated.orderNo, erpSalesOrderId: updated.erpSalesOrderId },
+    });
+
     res.status(201).json(updated);
   } catch (err) {
     next(err);
@@ -1352,6 +1452,20 @@ async function updateManualPaymentAdmin(req, res, next) {
       });
     }
 
+    await emitModuleEvent({
+      req,
+      action: 'MANUAL_PORTAL_PAYMENT_UPDATE',
+      tableName: 'CustomerPortalOrder',
+      recordId: id,
+      oldValue: { paymentStatus: portalOrder.paymentStatus, paidAmount: portalOrder.paidAmount },
+      newValue: { paymentStatus: updated.paymentStatus, paidAmount: updated.paidAmount, paymentMethod },
+      notificationType: 'CUSTOMER_PORTAL_PAYMENT_VERIFIED',
+      referenceType: 'CUSTOMER_PORTAL',
+      referenceId: id,
+      message: `Portal Order ${updated.orderNo || id} manual payment marked ${updated.paymentStatus} (₹${Number(updated.paidAmount || 0).toFixed(2)}).`,
+      metadata: { orderNo: updated.orderNo, paymentStatus: updated.paymentStatus, paidAmount: updated.paidAmount },
+    });
+
     res.json(updated);
   } catch (err) {
     next(err);
@@ -1389,6 +1503,20 @@ async function updatePortalOrderStatusAdmin(req, res, next) {
         data: { status: erpStatus }
       }).catch(() => {});
     }
+
+    await emitModuleEvent({
+      req,
+      action: 'PORTAL_ORDER_STATUS_CHANGE',
+      tableName: 'CustomerPortalOrder',
+      recordId: id,
+      oldValue: { status: portalOrder.status },
+      newValue: { status },
+      notificationType: 'CUSTOMER_PORTAL_STATUS_UPDATED',
+      referenceType: 'CUSTOMER_PORTAL',
+      referenceId: id,
+      message: `Portal Order ${updated.orderNo || id} status changed to ${status}.`,
+      metadata: { orderNo: updated.orderNo, status },
+    });
 
     res.json(updated);
   } catch (err) {
@@ -1495,6 +1623,19 @@ async function raiseInvoiceAdmin(req, res, next) {
         },
         include: { items: true, customer: true }
       });
+    });
+
+    await emitModuleEvent({
+      req,
+      action: 'RAISE_PORTAL_INVOICE',
+      tableName: 'CustomerPortalOrder',
+      recordId: updated.id,
+      newValue: { orderNo: updated.orderNo, status: updated.status, erpInvoiceId: updated.erpInvoiceId },
+      notificationType: 'CUSTOMER_PORTAL_INVOICE_RAISED',
+      referenceType: 'CUSTOMER_PORTAL',
+      referenceId: updated.id,
+      message: `Invoice raised for Customer Portal Order ${updated.orderNo || updated.id}.`,
+      metadata: { orderNo: updated.orderNo, erpInvoiceId: updated.erpInvoiceId },
     });
 
     res.status(201).json(updated);
@@ -1665,6 +1806,19 @@ async function syncFromSalesOrderAdmin(req, res, next) {
         data: nextData,
         include: { items: true, customer: true }
       });
+    });
+
+    await emitModuleEvent({
+      req,
+      action: 'SYNC_PORTAL_FROM_ERP',
+      tableName: 'CustomerPortalOrder',
+      recordId: updated.id,
+      newValue: { orderNo: updated.orderNo, status: updated.status, grandTotal: updated.grandTotal, erpOrderId },
+      notificationType: 'CUSTOMER_PORTAL_STATUS_UPDATED',
+      referenceType: 'CUSTOMER_PORTAL',
+      referenceId: updated.id,
+      message: `Portal Order ${updated.orderNo || updated.id} synced from ERP (${updated.status}).`,
+      metadata: { orderNo: updated.orderNo, erpOrderId, status: updated.status },
     });
 
     res.json(updated);

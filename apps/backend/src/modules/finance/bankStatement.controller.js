@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const ExcelJS = require('exceljs');
 const prisma = require('../../database/prisma');
 const { compactNormalize, filterAndRankFuzzy } = require('../../utils/smartFuzzyMatch');
+const { emitModuleEvent } = require('../../utils/auditAndNotify');
 const {
   MONTH_NAMES,
   VALID_TREATMENTS,
@@ -430,6 +431,19 @@ async function updateAccount(req, res) {
       `, companyId, String(id), JSON.stringify(prev), JSON.stringify(savedRows[0]), userId, userName);
 
       return savedRows[0];
+    });
+
+    await emitModuleEvent({
+      req,
+      action: 'UPDATE',
+      tableName: 'BankAccount',
+      recordId: String(id),
+      newValue: { id, accountName: updated?.account_name },
+      notificationType: 'BANK_TXN_UPDATED',
+      referenceType: 'BANK_ACCOUNT',
+      referenceId: String(id),
+      message: `Bank account ${updated?.account_name || id} updated.`,
+      metadata: { accountName: updated?.account_name },
     });
 
     return res.json({ success: true, data: updated });
@@ -963,6 +977,24 @@ async function commitBatch(req, res) {
       };
     });
 
+    await emitModuleEvent({
+      req,
+      action: 'CREATE',
+      tableName: 'BankStatementBatch',
+      recordId: String(result.batchId || 'BATCH'),
+      newValue: {
+        savedCount: result.savedCount,
+        duplicateCount: result.duplicateCount,
+        totalDebit: result.totalDebit,
+        totalCredit: result.totalCredit,
+      },
+      notificationType: 'BANK_STATEMENT_IMPORTED',
+      referenceType: 'BANK_STATEMENT',
+      referenceId: String(result.batchId || 'BATCH'),
+      message: `Bank statement imported: ${result.savedCount} transactions saved (Dr ₹${result.totalDebit}, Cr ₹${result.totalCredit}).`,
+      metadata: { savedCount: result.savedCount, totalDebit: result.totalDebit, totalCredit: result.totalCredit },
+    });
+
     return res.status(result.savedCount > 0 ? 201 : 200).json({
       success: true,
       data: result
@@ -1444,6 +1476,19 @@ async function updateTransaction(req, res) {
       return { id, version: expectedVersion + 1, dateOrAmountChanged };
     });
 
+    await emitModuleEvent({
+      req,
+      action: 'UPDATE',
+      tableName: 'BankTransaction',
+      recordId: String(id),
+      newValue: { id, version: updated.version, dateOrAmountChanged: updated.dateOrAmountChanged },
+      notificationType: 'BANK_TXN_UPDATED',
+      referenceType: 'BANK_TXN',
+      referenceId: String(id),
+      message: `Bank transaction ${id} updated.`,
+      metadata: { version: updated.version, dateOrAmountChanged: updated.dateOrAmountChanged },
+    });
+
     return res.json({ success: true, data: updated });
   } catch (err) {
     const code = err.statusCode || 500;
@@ -1632,6 +1677,19 @@ async function bulkDeleteTransactions(req, res) {
       }), userId, userName);
 
       return existing.length;
+    });
+
+    await emitModuleEvent({
+      req,
+      action: 'DELETE',
+      tableName: 'BankTransaction',
+      recordId: `BULK_${deletedCount}`,
+      newValue: { deletedCount },
+      notificationType: 'BANK_TXN_UPDATED',
+      referenceType: 'BANK_TXN',
+      referenceId: `BULK_${deletedCount}`,
+      message: `${deletedCount} bank transactions moved to trash.`,
+      metadata: { deletedCount },
     });
 
     return res.json({ success: true, deletedCount });

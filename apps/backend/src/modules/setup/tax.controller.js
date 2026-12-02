@@ -1,5 +1,6 @@
 const prisma = require('../../database/prisma');
 const crypto = require('crypto');
+const { emitModuleEvent } = require('../../utils/auditAndNotify');
 
 const DEFAULT_SETTINGS = {
   companyName: 'Leonex',
@@ -170,6 +171,19 @@ class TaxController {
           { name: 'IGST', rate: '18.00' }
         ]
       };
+
+      await emitModuleEvent({
+        req,
+        action: 'UPDATE',
+        tableName: 'CompanyDetails',
+        recordId: savedRecord?.id || 'TAX_SETTINGS',
+        newValue: { companyName: name, companyGstin: gstin, companyPan: pan, companyMobile: mobile },
+        notificationType: 'TAX_SETTINGS_UPDATED',
+        referenceType: 'TAX_SETTINGS',
+        referenceId: savedRecord?.id || 'TAX_SETTINGS',
+        message: `Tax & Company settings updated (${name}, GSTIN: ${gstin}).`,
+        metadata: { companyName: name, companyGstin: gstin },
+      });
 
       res.json({ success: true, settings });
     } catch (error) {

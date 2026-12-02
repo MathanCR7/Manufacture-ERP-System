@@ -2530,7 +2530,7 @@ router.post('/', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR',
           action: 'CREATE_PRODUCTION_BATCH',
           tableName: 'production_batches',
           recordId: newBatch.id,
-          oldValue: null,
+          oldValue: undefined,
           newValue: {
             referenceNo,
             productId: data.productId,

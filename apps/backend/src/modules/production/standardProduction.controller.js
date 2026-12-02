@@ -32,6 +32,7 @@ const {
   resolveAllocatedLotBaseQty,
   resolveUsageQtyToBase
 } = require('../../utils/rmUomNormalize');
+const { emitModuleEvent } = require('../../utils/auditAndNotify');
 // Helper to generate unique PRODYYYYMMDD-XXXX batch reference (e.g. PROD20261021-0001)
 async function generateBatchReference(tx, inputDate = new Date()) {
   const d = inputDate ? new Date(inputDate) : new Date();
@@ -574,6 +575,25 @@ class StandardProductionController {
         return batch;
       });
 
+      await emitModuleEvent({
+        req,
+        action: 'CREATE',
+        tableName: 'StandardProductionBatch',
+        recordId: created.id,
+        newValue: {
+          batchNo: created.batch_no,
+          referenceNo: created.reference_no,
+          status: created.status,
+          targetQuantity: created.target_quantity,
+          totalCost: created.total_rm_cost,
+        },
+        notificationType: 'PRODUCTION_DRAFT_CREATED',
+        referenceType: 'PRODUCTION',
+        referenceId: created.id,
+        message: `Standard Production draft ${created.batch_no || created.reference_no || created.id} created.`,
+        metadata: { batchNo: created.batch_no, referenceNo: created.reference_no, status: created.status },
+      });
+
       res.status(201).json({
         success: true,
         message: 'Draft batch created successfully',
@@ -827,6 +847,24 @@ class StandardProductionController {
         return batch;
       });
 
+      await emitModuleEvent({
+        req,
+        action: 'UPDATE',
+        tableName: 'StandardProductionBatch',
+        recordId: id,
+        newValue: {
+          batchNo: updated.batch_no,
+          referenceNo: updated.reference_no,
+          status: updated.status,
+          totalCost: updated.total_rm_cost,
+        },
+        notificationType: 'PRODUCTION_UPDATED',
+        referenceType: 'PRODUCTION',
+        referenceId: id,
+        message: `Standard Production draft ${updated.batch_no || updated.reference_no || id} updated.`,
+        metadata: { batchNo: updated.batch_no, referenceNo: updated.reference_no },
+      });
+
       if (!res.headersSent) {
         res.json({
           success: true,
@@ -962,6 +1000,20 @@ class StandardProductionController {
           startedAt: new Date(),
           startedBy: operatorName
         };
+      });
+
+      await emitModuleEvent({
+        req,
+        action: 'UPDATE',
+        tableName: 'StandardProductionBatch',
+        recordId: id,
+        oldValue: { status: 'DRAFT' },
+        newValue: { status: 'In Progress', batchNo: started.batchNo, startedBy: started.startedBy },
+        notificationType: 'PRODUCTION_STARTED',
+        referenceType: 'PRODUCTION',
+        referenceId: id,
+        message: `Standard Production ${started.batchNo || id} started by ${started.startedBy}.`,
+        metadata: { batchNo: started.batchNo, status: 'In Progress' },
       });
 
       if (!res.headersSent) {
@@ -1364,6 +1416,23 @@ class StandardProductionController {
         return computed;
       });
 
+      await emitModuleEvent({
+        req,
+        action: 'UPDATE',
+        tableName: 'StandardProductionBatch',
+        recordId: id,
+        newValue: {
+          stage: 'FLOOR_EXECUTION_PROCESS',
+          netMixMl: result?.netMixMl,
+          mixAfterEvapMl: result?.mixAfterEvapMl,
+        },
+        notificationType: 'PRODUCTION_UPDATED',
+        referenceType: 'PRODUCTION',
+        referenceId: id,
+        message: `Standard Production batch ${id} floor mix & evaporation updated.`,
+        metadata: { netMixMl: result?.netMixMl, mixAfterEvapMl: result?.mixAfterEvapMl },
+      });
+
       if (!res.headersSent) {
         res.json({
           success: true,
@@ -1624,6 +1693,22 @@ class StandardProductionController {
       } catch (rmLotErr) {
         console.warn('Notice persisting product RM lots to production_batch_allocations:', rmLotErr.message);
       }
+
+      await emitModuleEvent({
+        req,
+        action: 'UPDATE',
+        tableName: 'StandardProductionBatch',
+        recordId: id,
+        newValue: {
+          stage: 'MOULD_ALLOCATIONS',
+          allocationsCount: Array.isArray(req.body?.allocations) ? req.body.allocations.length : 0,
+        },
+        notificationType: 'PRODUCTION_UPDATED',
+        referenceType: 'PRODUCTION',
+        referenceId: id,
+        message: `Standard Production batch ${id} mould & product allocations updated.`,
+        metadata: { stage: 'MOULD_ALLOCATIONS' },
+      });
 
       if (!res.headersSent) {
         res.json({
@@ -3471,6 +3556,34 @@ class StandardProductionController {
         } catch (_) {}
       }
 
+      await emitModuleEvent({
+        req,
+        action: 'UPDATE',
+        tableName: 'StandardProductionBatch',
+        recordId: id,
+        oldValue: { status: 'In Progress' },
+        newValue: {
+          batchNo: result.batchNo,
+          referenceNo: result.referenceNo,
+          status: result.status || 'Completed',
+          actualOutput: result.actualOutput,
+          rejectedQuantity: result.rejectedQuantity,
+          labTestRequired: result.labTestRequired,
+        },
+        notificationType: result.labTestRequired ? 'QC_INSPECTION_REQUIRED' : 'PRODUCTION_COMPLETED',
+        referenceType: 'PRODUCTION',
+        referenceId: id,
+        message: result.labTestRequired
+          ? `Production batch ${result.batchNo || id} completed (${result.actualOutput} units) and sent to QC Queue.`
+          : `Production batch ${result.batchNo || id} completed (${result.actualOutput} units) by ${result.completedBy}.`,
+        metadata: {
+          batchNo: result.batchNo,
+          referenceNo: result.referenceNo,
+          actualOutput: result.actualOutput,
+          labTestRequired: result.labTestRequired,
+        },
+      });
+
       if (!res.headersSent) {
         res.json({
           success: true,
@@ -3632,6 +3745,29 @@ class StandardProductionController {
         operatorName
       });
 
+      await emitModuleEvent({
+        req,
+        action: 'UPDATE',
+        tableName: 'StandardProductionBatchDay',
+        recordId: data.dayId || id,
+        newValue: {
+          batchId: id,
+          dayNo: data.dayNo,
+          finalizedEntireProduction: data.finalizedEntireProduction,
+          pushedToSales: data.pushedToSales,
+          remainingMixMl: data.remainingMixMl,
+        },
+        notificationType: data.finalizedEntireProduction
+          ? (data.pushedToSales ? 'PRODUCTION_COMPLETED' : 'QC_INSPECTION_REQUIRED')
+          : 'PRODUCTION_DAY_COMPLETED',
+        referenceType: 'PRODUCTION',
+        referenceId: id,
+        message: data.finalizedEntireProduction
+          ? `Day ${data.dayNo} completed and Standard Production ${id} finalized.`
+          : `Day ${data.dayNo} completed for batch ${id} (${data.remainingMixMl} ml carry-forward remaining).`,
+        metadata: { batchId: id, dayNo: data.dayNo, finalized: data.finalizedEntireProduction, pushedToSales: data.pushedToSales },
+      });
+
       res.json({
         success: true,
         message: data.finalizedEntireProduction
@@ -3661,6 +3797,19 @@ class StandardProductionController {
         dayBatchCode: body.dayBatchCode || body.shortBatchCode,
         assignedUsers: body.assignedUsers,
         operatorName
+      });
+
+      await emitModuleEvent({
+        req,
+        action: 'CREATE',
+        tableName: 'StandardProductionBatchDay',
+        recordId: data.dayId || id,
+        newValue: { batchId: id, dayNo: data.dayNo, openingMixMl: data.openingMixMl },
+        notificationType: 'PRODUCTION_DAY_STARTED',
+        referenceType: 'PRODUCTION',
+        referenceId: id,
+        message: `Day ${data.dayNo} started for batch ${id} (${data.openingMixMl} ml carry-forward mix).`,
+        metadata: { batchId: id, dayNo: data.dayNo, openingMixMl: data.openingMixMl },
       });
 
       res.json({
@@ -3705,6 +3854,19 @@ class StandardProductionController {
         operatorName
       });
 
+      await emitModuleEvent({
+        req,
+        action: 'UPDATE',
+        tableName: 'StandardProductionBatchDay',
+        recordId: dayId,
+        newValue: { batchId: id, dayId, dayNo: data.day?.dayNo, ebTotalCost: body.ebTotalCost ?? body.utilityCost, labourTotalCost: body.labourTotalCost ?? body.labourCost },
+        notificationType: 'PRODUCTION_DAY_UPDATED',
+        referenceType: 'PRODUCTION',
+        referenceId: id,
+        message: `Day ${data.day?.dayNo || ''} operational costs updated for batch ${id}.`,
+        metadata: { batchId: id, dayId, dayNo: data.day?.dayNo },
+      });
+
       res.json({
         success: true,
         message: `Day ${data.day?.dayNo || ''} operational costs updated and unit costs recalculated.`,
@@ -3747,6 +3909,19 @@ class StandardProductionController {
         assignedUsers: body.assignedUsers,
         userId: req.user?.id || null,
         operatorName
+      });
+
+      await emitModuleEvent({
+        req,
+        action: 'UPDATE',
+        tableName: 'StandardProductionBatchDay',
+        recordId: dayId,
+        newValue: { batchId: id, dayId, dayNo: data.day?.dayNo, updatedYieldsCount: Array.isArray(body.productYields) ? body.productYields.length : 0 },
+        notificationType: 'PRODUCTION_DAY_UPDATED',
+        referenceType: 'PRODUCTION',
+        referenceId: id,
+        message: `Day ${data.day?.dayNo || ''} products, costs, and yields updated for batch ${id}.`,
+        metadata: { batchId: id, dayId, dayNo: data.day?.dayNo },
       });
 
       res.json({
@@ -3817,6 +3992,17 @@ class StandardProductionController {
         SET status = 'Paused', is_finalized = FALSE, updated_at = CURRENT_TIMESTAMP
         WHERE id = $1;
       `, id);
+      await emitModuleEvent({
+        req,
+        action: 'UPDATE',
+        tableName: 'StandardProductionBatch',
+        recordId: id,
+        newValue: { status: 'Paused', isFinalized: false },
+        notificationType: 'PRODUCTION_REOPENED',
+        referenceType: 'PRODUCTION',
+        referenceId: id,
+        message: `Production batch ${id} reopened to Paused state.`,
+      });
       res.json({ success: true, message: 'Production batch reopened to Paused state.' });
     } catch (err) {
       next(err);
@@ -3832,6 +4018,19 @@ class StandardProductionController {
         SET status = 'Paused', updated_at = CURRENT_TIMESTAMP 
         WHERE id = $1 AND status = 'In Progress';
       `, id);
+
+      await emitModuleEvent({
+        req,
+        action: 'UPDATE',
+        tableName: 'StandardProductionBatch',
+        recordId: id,
+        oldValue: { status: 'In Progress' },
+        newValue: { status: 'Paused' },
+        notificationType: 'PRODUCTION_ON_HOLD',
+        referenceType: 'PRODUCTION',
+        referenceId: id,
+        message: `Production run ${id} paused.`,
+      });
 
       res.json({ success: true, message: 'Production run paused' });
     } catch (err) {
@@ -3866,6 +4065,18 @@ class StandardProductionController {
             dayBatchCode: body.dayBatchCode || body.shortBatchCode,
             operatorName
           });
+          await emitModuleEvent({
+            req,
+            action: 'UPDATE',
+            tableName: 'StandardProductionBatch',
+            recordId: id,
+            oldValue: { status: 'Paused' },
+            newValue: { status: 'In Progress', startedNextDay: true, dayNo: nextDay.dayNo },
+            notificationType: 'PRODUCTION_DAY_STARTED',
+            referenceType: 'PRODUCTION',
+            referenceId: id,
+            message: `Production resumed and Day ${nextDay.dayNo} started (${nextDay.openingMixMl} ml carry-forward mix).`,
+          });
           return res.json({
             success: true,
             startedNextDay: true,
@@ -3879,6 +4090,19 @@ class StandardProductionController {
           }
         }
       }
+
+      await emitModuleEvent({
+        req,
+        action: 'UPDATE',
+        tableName: 'StandardProductionBatch',
+        recordId: id,
+        oldValue: { status: 'Paused' },
+        newValue: { status: 'In Progress' },
+        notificationType: 'PRODUCTION_RESUMED',
+        referenceType: 'PRODUCTION',
+        referenceId: id,
+        message: `Production run ${id} resumed.`,
+      });
 
       res.json({ success: true, startedNextDay: false, message: 'Production run resumed' });
     } catch (err) {
@@ -4106,6 +4330,19 @@ class StandardProductionController {
       if (result.notFound) {
         return res.status(404).json({ error: 'Production batch not found' });
       }
+
+      await emitModuleEvent({
+        req,
+        action: 'DELETE',
+        tableName: 'StandardProductionBatch',
+        recordId: id,
+        oldValue: { batchNo: result.batchNo, status: result.status },
+        notificationType: 'PRODUCTION_DELETED',
+        referenceType: 'PRODUCTION',
+        referenceId: id,
+        message: `Production batch ${result.batchNo || id} deleted and RM/product stocks reverted.`,
+        metadata: { batchNo: result.batchNo, previousStatus: result.status },
+      });
 
       res.json({
         success: true,

@@ -632,6 +632,17 @@ const deleteBulkExpenses = async (req, res, next) => {
       }
     });
 
+    await notificationService.createNotification({
+      type: 'EXPENSE_DELETED',
+      recipient_roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'],
+      sender_role: req.user?.role || 'SYSTEM',
+      sender_id: userId,
+      reference_type: 'EXPENSE',
+      reference_id: `BULK_${deleteResult.count}`,
+      message: `${deleteResult.count} expense entries deleted by ${req.user?.name || req.user?.username || 'Staff'}.`,
+      metadata: { count: deleteResult.count, ids }
+    });
+
     res.json({ success: true, count: deleteResult.count, message: `${deleteResult.count} expenses deleted successfully.` });
   } catch (err) {
     next(err);

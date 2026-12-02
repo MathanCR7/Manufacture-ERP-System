@@ -4,6 +4,7 @@ const prisma = require('../../database/prisma');
 const authenticateToken = require('../../middlewares/auth.middleware');
 const roleMiddleware = require('../../middlewares/role.middleware');
 const notificationService = require('../notifications/notifications.service');
+const { emitActivityNotification } = require('../../utils/auditAndNotify');
 
 const router = express.Router();
 
@@ -349,38 +350,16 @@ router.post('/pos', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SALES_TEA
           action: 'CREATE_POS_SALE',
           tableName: 'customer_orders',
           recordId: invoice.id,
-          oldValue: null,
+          oldValue: undefined,
           newValue: { referenceNo, totalSubtotal, paymentMode: data.paymentMode, amountPaid: data.amountPaid },
           ip: req.ip || '127.0.0.1'
         }
       });
 
-      // Check if discount exceeds set limit (e.g. 5%) and alert manager if so
+      // Check if discount exceeds set limit (e.g. 5%) and return metadata to notify safely outside transaction
       const originalSub = data.items.reduce((s, item) => s + (item.unitPrice * item.quantity), 0);
       const totalDisc = originalSub - totalSubtotal;
       const discountPercent = originalSub > 0 ? (totalDisc / originalSub) * 100 : 0;
-      if (discountPercent > 5) {
-        await tx.notification.create({
-          data: {
-            title: 'High POS Discount Applied',
-            message: `Discount of ${discountPercent.toFixed(1)}% applied on POS Bill #${referenceNo} by staff. Reason: ${data.discountReason || 'N/A'}.`,
-            type: 'SYSTEM',
-            status: 'UNREAD'
-          }
-        });
-      }
-
-      // If complimentary issue, log separate notification to manager
-      if (data.paymentMode === 'Complimentary') {
-        await tx.notification.create({
-          data: {
-            title: 'Complimentary Issue Created',
-            message: `Complimentary issue of ${invoiceItems.reduce((s, i) => s + i.quantity, 0)} pieces created by staff. Reason: ${data.complimentaryReason || 'N/A'}.`,
-            type: 'SYSTEM',
-            status: 'UNREAD'
-          }
-        });
-      }
 
       return {
         id: invoice.id,
@@ -389,11 +368,27 @@ router.post('/pos', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SALES_TEA
         total: totalSubtotal,
         amountPaid: data.amountPaid,
         balance: Math.max(0, data.amountPaid - totalSubtotal),
-        paymentMode: data.paymentMode
+        paymentMode: data.paymentMode,
+        _discountPercent: discountPercent,
+        _totalPieces: invoiceItems.reduce((s, i) => s + i.quantity, 0),
       };
     }, { maxWait: 15000, timeout: 60000 });
 
-    res.status(201).json(result);
+    await emitActivityNotification({
+      type: 'SALES_INVOICE_CREATED',
+      req,
+      referenceType: 'SALES_ORDER',
+      referenceId: result.id,
+      message: result._discountPercent > 5
+        ? `POS Bill #${result.referenceNo} created for ${result.customerName} (₹${result.total.toFixed(2)}, ${result._discountPercent.toFixed(1)}% discount).`
+        : result.paymentMode === 'Complimentary'
+          ? `Complimentary POS Bill #${result.referenceNo} (${result._totalPieces} pcs) created for ${result.customerName}.`
+          : `POS Bill #${result.referenceNo} created for ${result.customerName} (₹${result.total.toFixed(2)}).`,
+      metadata: { invoiceId: result.id, referenceNo: result.referenceNo, total: result.total, paymentMode: result.paymentMode },
+    });
+
+    const { _discountPercent, _totalPieces, ...publicResult } = result;
+    res.status(201).json(publicResult);
   } catch (error) {
     if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
     res.status(400).json({ error: error.message });
@@ -608,6 +603,15 @@ router.post('/returns', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SALES
       return salesReturn;
     }, { maxWait: 15000, timeout: 60000 });
 
+    await emitActivityNotification({
+      type: 'SALES_RETURN_CREATED',
+      req,
+      referenceType: 'SALES_RETURN',
+      referenceId: result.id,
+      message: `Sales Return ${result.returnNo} created for Invoice ${data.invoiceNo}.`,
+      metadata: { returnNo: result.returnNo, invoiceNo: data.invoiceNo, reason: data.reason },
+    });
+
     res.status(201).json(result);
   } catch (error) {
     if (error instanceof z.ZodError) {
@@ -642,6 +646,15 @@ router.post('/campaigns', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUP
         startDate: new Date(data.startDate),
         endDate: new Date(data.endDate)
       }
+    });
+
+    await emitActivityNotification({
+      type: 'SALES_CAMPAIGN_UPDATED',
+      req,
+      referenceType: 'SALES_CAMPAIGN',
+      referenceId: campaign.id,
+      message: `Sales Campaign "${campaign.name}" created (Target: ${campaign.targetQuantity}).`,
+      metadata: { campaignId: campaign.id, name: campaign.name, targetQuantity: campaign.targetQuantity },
     });
 
     res.status(201).json(campaign);
@@ -970,6 +983,15 @@ router.patch('/returns/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', '
       }
     });
 
+    await emitActivityNotification({
+      type: 'SALES_RETURN_UPDATED',
+      req,
+      referenceType: 'SALES_RETURN',
+      referenceId: id,
+      message: `Sales Return ${updated.returnNo} updated.`,
+      metadata: { returnNo: updated.returnNo, status: updated.status },
+    });
+
     res.json(enrichSalesReturn(updated));
   } catch (error) {
     next(error);
@@ -1034,6 +1056,15 @@ router.delete('/returns/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 
           ip: req.ip || '127.0.0.1'
         }
       });
+    });
+
+    await emitActivityNotification({
+      type: 'SALES_RETURN_DELETED',
+      req,
+      referenceType: 'SALES_RETURN',
+      referenceId: id,
+      message: `Sales Return ${existing.returnNo} deleted and stock adjustments reversed.`,
+      metadata: { returnNo: existing.returnNo },
     });
 
     res.json({ success: true, message: `Sales Return ${existing.returnNo} deleted successfully.` });

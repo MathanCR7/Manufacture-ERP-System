@@ -3,53 +3,12 @@ import { Bell, CheckCircle2, Circle, ExternalLink, Activity, Package, AlertTrian
 import useAuthStore from '@/app/store/authStore';
 import { api } from '@/lib/axios';
 import { useNavigate } from 'react-router-dom';
-import { isVisibleToRole } from '@/config/notifications.config';
+import {
+  isVisibleToRole,
+  NOTIFICATION_PHASE_COLORS as PhaseColors,
+  getNotificationTargetUrl
+} from '@/config/notifications.config';
 import sseManager from '@/utils/sseManager';
-
-const PhaseColors = {
-  PO_CREATED: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/30',
-  PO_UPDATED: 'bg-sky-50 text-sky-700 dark:bg-sky-955/40 dark:text-sky-300 border-sky-200 dark:border-sky-800/30',
-  PO_AMENDED: 'bg-sky-50 text-sky-700 dark:bg-sky-955/40 dark:text-sky-300 border-sky-200 dark:border-sky-800/30',
-  PO_CANCELLED: 'bg-rose-50 text-rose-700 dark:bg-rose-955/40 dark:text-rose-300 border-rose-200 dark:border-rose-800/30',
-  PO_STATUS_CHANGED: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/30',
-  
-  GRN_SUBMITTED: 'bg-cyan-50 text-cyan-700 dark:bg-cyan-950/40 dark:text-cyan-300 border-cyan-200 dark:border-cyan-800/30',
-  
-  LAB_RM_APPROVED: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/30',
-  LAB_RM_REJECTED: 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border-rose-200 dark:border-rose-800/30',
-  LAB_RM_RESAMPLE: 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border-amber-200 dark:border-amber-800/30',
-  
-  FINAL_QTY_SUBMITTED: 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 border-blue-200 dark:border-blue-800/30',
-  
-  PRODUCTION_STARTED: 'bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300 border-purple-200 dark:border-purple-800/30',
-  PRODUCTION_ON_HOLD: 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border-amber-200 dark:border-amber-800/30',
-  PRODUCTION_COMPLETED: 'bg-fuchsia-50 text-fuchsia-700 dark:bg-fuchsia-950/40 dark:text-fuchsia-305 border-fuchsia-200 dark:border-fuchsia-800/30',
-  PRODUCTION_QC_PASSED: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-303 border-emerald-200 dark:border-emerald-800/30',
-  PRODUCTION_QC_FAILED: 'bg-rose-50 text-rose-700 dark:bg-rose-955/40 dark:text-rose-300 border-rose-200 dark:border-rose-800/30',
-  
-  STOCK_LOW_ALERT: 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-303 border-amber-200 dark:border-amber-800/30',
-  RM_LOW_STOCK_ALERT: 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-303 border-amber-200 dark:border-amber-800/30',
-  STOCK_EXPIRY_ALERT: 'bg-rose-50 text-rose-700 dark:bg-rose-955/40 dark:text-rose-303 border-rose-200 dark:border-rose-800/30',
-  STOCK_CRITICAL: 'bg-rose-50 text-rose-707 dark:bg-rose-955/40 dark:text-rose-303 border-rose-200 dark:border-rose-800/30',
-  STOCK_REPRODUCTION: 'bg-amber-50 text-amber-707 dark:bg-amber-950/40 dark:text-amber-303 border-amber-200 dark:border-amber-800/30',
-
-  // Asset Management
-  ASSET_PR_CREATED: 'bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300 border-violet-200 dark:border-violet-800/30',
-  ASSET_PR_APPROVED: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-303 border-emerald-200 dark:border-emerald-800/30',
-  ASSET_PQ_CREATED: 'bg-sky-50 text-sky-700 dark:bg-sky-955/40 dark:text-sky-303 border-sky-200 dark:border-sky-800/30',
-  ASSET_PO_CREATED: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-955/40 dark:text-indigo-303 border-indigo-200 dark:border-indigo-800/30',
-  ASSET_GRPO_CREATED: 'bg-cyan-50 text-cyan-700 dark:bg-cyan-950/40 dark:text-cyan-303 border-cyan-200 dark:border-cyan-800/30',
-  ASSET_INVOICE_CREATED: 'bg-orange-50 text-orange-700 dark:bg-orange-955/40 dark:text-orange-300 border-orange-200 dark:border-orange-800/30',
-  ASSET_INVOICE_PAID: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-303 border-emerald-200 dark:border-emerald-800/30',
-  ASSET_DECOMMISSIONED: 'bg-rose-50 text-rose-700 dark:bg-rose-955/40 dark:text-rose-303 border-rose-200 dark:border-rose-800/30',
-  UPCOMING_DELIVERY: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/30',
-
-  // Quotation & Communication Live Event Colors
-  QUOTATION_RECEIVED: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/30',
-  QUOTATION_RESUBMISSION_REQUESTED: 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border-amber-200 dark:border-amber-800/30',
-  EMAIL_SENT: 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300 border-sky-200 dark:border-sky-800/30',
-  EMAIL_FAILED: 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border-rose-200 dark:border-rose-800/30',
-};
 
 const relativeTime = (dateStr) => {
   if (!dateStr) return '';
@@ -146,17 +105,7 @@ const NotificationBell = () => {
   }, []);
 
   const getNotificationUrl = (notif) => {
-    const { type, metadata = {}, referenceId, referenceType } = notif;
-    const poId = metadata?.purchaseOrderId || metadata?.poId || metadata?.po_id || referenceId;
-    const grnId = metadata?.grn_id || metadata?.grnId || referenceId;
-
-    if (type === 'QUOTATION_RECEIVED' || type === 'QUOTATION_RESUBMISSION_REQUESTED') {
-      if (metadata?.is_asset || type.includes('ASSET') || referenceType === 'ASSET_PQ') {
-        return '/asset-management/quotations';
-      }
-      return '/purchase-quotations';
-    }
-
+    const { type, metadata = {} } = notif;
     if (type === 'EMAIL_SENT' || type === 'EMAIL_FAILED') {
       if (metadata?.documentType === 'PR') return '/asset-management/requests';
       if (metadata?.documentType === 'PO') return metadata?.documentNo ? `/purchase-orders/${metadata.documentNo}` : '/purchase-orders';
@@ -165,55 +114,7 @@ const NotificationBell = () => {
       }
       return '/asset-management/requests';
     }
-
-    if (type.startsWith('PO_')) {
-      return poId && poId !== 'system' ? `/purchase-orders/${poId}` : `/purchase-orders`;
-    }
-    if (type.startsWith('GRN_')) {
-      if (user?.role === 'LAB_ASSISTANT' && !metadata?.is_tested) {
-        return `/lab/test/${grnId}`;
-      }
-      return grnId && grnId !== 'system' ? `/grn/view/${grnId}` : `/grn/list`;
-    }
-    if (type.startsWith('LAB_RM_') || type.startsWith('LAB_')) {
-      return `/lab/results`;
-    }
-    if (type.startsWith('FINAL_QTY_')) {
-      return grnId && grnId !== 'system' ? `/grn/view/${grnId}` : `/grn/list`;
-    }
-    if (type.startsWith('PRODUCTION_') || type === 'STOCK_REPRODUCTION' || type.includes('REPRODUCTION')) {
-      if (type === 'PRODUCTION_QC_PASSED' || type === 'PRODUCTION_QC_FAILED' || type === 'PRODUCTION_COMPLETED') {
-        return `/production/qc-queue`;
-      }
-      return `/production/batches`;
-    }
-    if (type.includes('STOCK_') || type.includes('LOW_STOCK') || type.includes('REORDER')) {
-      if (type.startsWith('RM_')) {
-        return `/purchase/rm-low-stock`;
-      } else {
-        return `/production/low-stock-alerts`;
-      }
-    }
-    // Asset Management routes
-    if (type.startsWith('ASSET_PR_') || type.startsWith('ASSET_PR') || type.includes('ASSET_PR')) {
-      return `/asset-management/requests`;
-    }
-    if (type.startsWith('ASSET_PQ_') || type.includes('ASSET_PQ')) {
-      return `/asset-management/quotations`;
-    }
-    if (type.startsWith('ASSET_PO_') || type.includes('ASSET_PO')) {
-      return `/asset-management/orders`;
-    }
-    if (type.startsWith('ASSET_GRPO_')) {
-      return `/asset-management/grpo`;
-    }
-    if (type.startsWith('ASSET_INVOICE_')) {
-      return `/asset-management/invoice`;
-    }
-    if (type.startsWith('ASSET_')) {
-      return `/asset-management/requests`;
-    }
-    return null;
+    return getNotificationTargetUrl(notif, user);
   };
 
   const handleOpen = async (notif) => {

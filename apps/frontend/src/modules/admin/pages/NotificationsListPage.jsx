@@ -18,59 +18,38 @@ import {
   Activity, 
   AlertTriangle,
   ChevronDown,
-  Package
+  Package,
+  ShoppingCart,
+  Wallet,
+  Globe,
+  Users,
+  Settings,
+  ShieldCheck
 } from 'lucide-react';
 import { api } from '@/lib/axios';
 import { useNavigate } from 'react-router-dom';
 import useAuthStore from '@/app/store/authStore';
 import { Pagination } from '@/components/ui/Pagination';
-import { isVisibleToRole } from '@/config/notifications.config';
+import {
+  isVisibleToRole,
+  NOTIFICATION_PHASE_COLORS as PhaseColors,
+  getNotificationTargetUrl
+} from '@/config/notifications.config';
 
-const PhaseColors = {
-  PO_CREATED: 'bg-indigo-55 text-indigo-700 dark:bg-indigo-955/40 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/30',
-  PO_UPDATED: 'bg-sky-50 text-sky-700 dark:bg-sky-955/40 dark:text-sky-300 border-sky-200 dark:border-sky-800/30',
-  PO_AMENDED: 'bg-sky-50 text-sky-700 dark:bg-sky-955/40 dark:text-sky-300 border-sky-200 dark:border-sky-800/30',
-  PO_CANCELLED: 'bg-rose-50 text-rose-700 dark:bg-rose-955/40 dark:text-rose-300 border-rose-200 dark:border-rose-800/30',
-  PO_STATUS_CHANGED: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-955/40 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/30',
-  
-  GRN_SUBMITTED: 'bg-cyan-55 text-cyan-700 dark:bg-cyan-955/40 dark:text-cyan-300 border-cyan-200 dark:border-cyan-800/30',
-  
-  LAB_RM_APPROVED: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-955/40 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/30',
-  LAB_RM_REJECTED: 'bg-rose-50 text-rose-700 dark:bg-rose-955/40 dark:text-rose-300 border-rose-200 dark:border-rose-800/30',
-  LAB_RM_RESAMPLE: 'bg-amber-50 text-amber-700 dark:bg-amber-955/40 dark:text-amber-300 border-amber-200 dark:border-amber-800/30',
-  
-  FINAL_QTY_SUBMITTED: 'bg-blue-50 text-blue-700 dark:bg-blue-955/40 dark:text-blue-300 border-blue-200 dark:border-blue-800/30',
-  
-  PRODUCTION_STARTED: 'bg-purple-50 text-purple-700 dark:bg-purple-955/40 dark:text-purple-300 border-purple-200 dark:border-purple-800/30',
-  PRODUCTION_ON_HOLD: 'bg-amber-50 text-amber-700 dark:bg-amber-955/40 dark:text-amber-300 border-amber-200 dark:border-amber-800/30',
-  PRODUCTION_COMPLETED: 'bg-fuchsia-50 text-fuchsia-700 dark:bg-fuchsia-955/40 dark:text-fuchsia-300 border-fuchsia-200 dark:border-fuchsia-800/30',
-  PRODUCTION_QC_PASSED: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-955/40 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/30',
-  PRODUCTION_QC_FAILED: 'bg-rose-50 text-rose-700 dark:bg-rose-955/40 dark:text-rose-300 border-rose-200 dark:border-rose-800/30',
-  
-  STOCK_LOW_ALERT: 'bg-amber-50 text-amber-700 dark:bg-amber-955/40 dark:text-amber-300 border-amber-200 dark:border-amber-800/30',
-  STOCK_REPRODUCTION: 'bg-amber-50 text-amber-700 dark:bg-amber-955/40 dark:text-amber-300 border-amber-200 dark:border-amber-800/30',
-  RM_LOW_STOCK_ALERT: 'bg-amber-50 text-amber-700 dark:bg-amber-955/40 dark:text-amber-300 border-amber-200 dark:border-amber-800/30',
-  STOCK_EXPIRY_ALERT: 'bg-rose-50 text-rose-700 dark:bg-rose-955/40 dark:text-rose-300 border-rose-200 dark:border-rose-800/30',
-  STOCK_CRITICAL: 'bg-rose-55 text-rose-700 dark:bg-rose-955/40 dark:text-rose-300 border-rose-200 dark:border-rose-800/30',
-  STOCK_REORDER: 'bg-amber-50 text-amber-700 dark:bg-amber-955/40 dark:text-amber-300 border-amber-200 dark:border-amber-800/30',
-  UPCOMING_DELIVERY: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/30',
-
-  ASSET_PR_CREATED: 'bg-blue-50 text-blue-700 dark:bg-blue-955/40 dark:text-blue-300 border-blue-200 dark:border-blue-800/30',
-  ASSET_PR_APPROVED: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-955/40 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/30',
-  ASSET_PQ_CREATED: 'bg-purple-50 text-purple-700 dark:bg-purple-955/40 dark:text-purple-300 border-purple-200 dark:border-purple-800/30',
-  ASSET_PO_CREATED: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-955/40 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/30',
-  ASSET_GRPO_CREATED: 'bg-cyan-50 text-cyan-700 dark:bg-cyan-955/40 dark:text-cyan-300 border-cyan-200 dark:border-cyan-800/30',
-  ASSET_INVOICE_CREATED: 'bg-sky-50 text-sky-700 dark:bg-sky-955/40 dark:text-sky-300 border-sky-200 dark:border-sky-800/30',
-};
-
-const getCategoryIcon = (type) => {
+const getCategoryIcon = (type = '') => {
   if (type === 'UPCOMING_DELIVERY') return <Truck className="w-4 h-4 text-indigo-650 dark:text-indigo-400" />;
-  if (type.startsWith('PO_')) return <FileText className="w-4 h-4 text-indigo-650 dark:text-indigo-400" />;
-  if (type.startsWith('GRN_')) return <Truck className="w-4 h-4 text-cyan-650 dark:text-cyan-400" />;
+  if (type.startsWith('PO_') || type.startsWith('QUOTATION_') || type.startsWith('PURCHASE_RETURN_')) return <FileText className="w-4 h-4 text-indigo-650 dark:text-indigo-400" />;
+  if (type.startsWith('GRN_') || type.startsWith('FINAL_QTY_')) return <Truck className="w-4 h-4 text-cyan-650 dark:text-cyan-400" />;
   if (type.startsWith('LAB_')) return <FlaskConical className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />;
-  if (type.startsWith('PRODUCTION_')) return <Activity className="w-4 h-4 text-purple-650 dark:text-purple-400" />;
-  if (type.startsWith('ASSET_') || type.includes('ASSET_')) return <Package className="w-4 h-4 text-blue-600 dark:text-blue-400" />;
-  if (type.includes('STOCK_') || type.includes('LOW_STOCK') || type.includes('REORDER') || type.includes('REPRODUCTION')) return <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" />;
+  if (type.startsWith('PRODUCTION_') || type.startsWith('QC_') || type === 'STOCK_REPRODUCTION') return <Activity className="w-4 h-4 text-purple-650 dark:text-purple-400" />;
+  if (type.startsWith('SALES_')) return <ShoppingCart className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />;
+  if (type.startsWith('EXPENSE_') || type.startsWith('PAYMENT_') || type.startsWith('BANK_')) return <Wallet className="w-4 h-4 text-amber-600 dark:text-amber-400" />;
+  if (type.startsWith('CUSTOMER_PORTAL_')) return <Globe className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />;
+  if (type.startsWith('PARTY_')) return <Users className="w-4 h-4 text-sky-600 dark:text-sky-400" />;
+  if (type === 'ITEM_SETUP_UPDATED' || type === 'PRODUCT_UPDATED' || type === 'TAX_SETTINGS_UPDATED' || type.includes('_STOCK_ADJUSTED')) return <Settings className="w-4 h-4 text-blue-600 dark:text-blue-400" />;
+  if (type.startsWith('ASSET_')) return <Package className="w-4 h-4 text-blue-600 dark:text-blue-400" />;
+  if (type.startsWith('USER_') || type === 'PASSWORD_CHANGE_REQUEST' || type.startsWith('ATTENDANCE_') || type.startsWith('COMPANY_REQ_') || type.startsWith('SYSTEM_')) return <ShieldCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />;
+  if (type.includes('STOCK_') || type.includes('LOW_STOCK') || type.includes('REORDER') || type.includes('VARIANCE') || type.includes('WASTE')) return <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" />;
   return <Bell className="w-4 h-4 text-slate-500" />;
 };
 
@@ -91,12 +70,18 @@ const relativeTime = (dateStr) => {
 
 const categories = [
   { value: 'ALL', label: 'All Categories', icon: <Bell className="w-3.5 h-3.5" /> },
+  { value: 'PRODUCTION', label: 'Production & QC', icon: <Activity className="w-3.5 h-3.5 text-purple-550" /> },
+  { value: 'SALES', label: 'Sales & Billing', icon: <ShoppingCart className="w-3.5 h-3.5 text-emerald-500" /> },
+  { value: 'FINANCE', label: 'Finance & Banking', icon: <Wallet className="w-3.5 h-3.5 text-amber-500" /> },
+  { value: 'CUSTOMER_PORTAL', label: 'Customer Portal', icon: <Globe className="w-3.5 h-3.5 text-indigo-500" /> },
+  { value: 'PARTIES', label: 'Parties & Directory', icon: <Users className="w-3.5 h-3.5 text-sky-500" /> },
+  { value: 'ITEM_SETUP', label: 'Item Setup & Tax', icon: <Settings className="w-3.5 h-3.5 text-blue-500" /> },
   { value: 'PO', label: 'Purchase Orders', icon: <FileText className="w-3.5 h-3.5 text-indigo-500" /> },
   { value: 'GRN', label: 'GRN Receipts', icon: <Truck className="w-3.5 h-3.5 text-cyan-550" /> },
   { value: 'LAB', label: 'Lab Quality', icon: <FlaskConical className="w-3.5 h-3.5 text-emerald-500" /> },
-  { value: 'PRODUCTION', label: 'Production Batches', icon: <Activity className="w-3.5 h-3.5 text-purple-550" /> },
   { value: 'ASSET', label: 'Asset Management', icon: <Package className="w-3.5 h-3.5 text-blue-500" /> },
   { value: 'ALERTS', label: 'Inventory Alerts', icon: <AlertTriangle className="w-3.5 h-3.5 text-amber-500" /> },
+  { value: 'ADMIN', label: 'Admin & HR', icon: <ShieldCheck className="w-3.5 h-3.5 text-indigo-500" /> },
 ];
 
 const NotificationsListPage = () => {
@@ -221,59 +206,8 @@ const NotificationsListPage = () => {
     if (!notif.seenAt) {
       handleMarkAsRead(notif.id);
     }
-
-    const { type, metadata, referenceId } = notif;
-    const poId = metadata?.purchaseOrderId || metadata?.poId || metadata?.po_id || referenceId;
-    const grnId = metadata?.grn_id || metadata?.grnId || referenceId;
-
-    if (type === 'UPCOMING_DELIVERY') {
-      navigate('/grn/upcoming', { state: { from: '/notifications' } });
-      return;
-    }
-
-    if (type.startsWith('PO_')) {
-      if (poId && poId !== 'system') {
-        navigate(`/purchase-orders/${poId}`, { state: { from: '/notifications' } });
-      } else {
-        navigate('/purchase-orders', { state: { from: '/notifications' } });
-      }
-    } else if (type.startsWith('GRN_')) {
-      if (user?.role === 'LAB_ASSISTANT' && !metadata?.is_tested) {
-        navigate(`/lab/test/${grnId}`, { state: { from: '/notifications' } });
-      } else if (grnId && grnId !== 'system') {
-        navigate(`/grn/view/${grnId}`, { state: { from: '/notifications' } });
-      } else {
-        navigate('/grn/list', { state: { from: '/notifications' } });
-      }
-    } else if (type.startsWith('LAB_')) {
-      navigate('/lab/results', { state: { from: '/notifications' } });
-    } else if (type.startsWith('PRODUCTION_') || type === 'STOCK_REPRODUCTION' || type.includes('REPRODUCTION')) {
-      if (type === 'PRODUCTION_QC_PASSED' || type === 'PRODUCTION_QC_FAILED' || type === 'PRODUCTION_COMPLETED') {
-        navigate('/production/qc-queue', { state: { from: '/notifications' } });
-      } else {
-        navigate('/production/batches', { state: { from: '/notifications' } });
-      }
-    } else if (type.startsWith('ASSET_PR_') || type.startsWith('ASSET_PR') || type.includes('ASSET_PR')) {
-      navigate('/asset-management/requests', { state: { from: '/notifications' } });
-    } else if (type.startsWith('ASSET_PQ_') || type.includes('ASSET_PQ')) {
-      navigate('/asset-management/quotations', { state: { from: '/notifications' } });
-    } else if (type.startsWith('ASSET_PO_') || type.includes('ASSET_PO')) {
-      navigate('/asset-management/orders', { state: { from: '/notifications' } });
-    } else if (type.startsWith('ASSET_GRPO_')) {
-      navigate('/asset-management/grpo', { state: { from: '/notifications' } });
-    } else if (type.startsWith('ASSET_INVOICE_')) {
-      navigate('/asset-management/invoice', { state: { from: '/notifications' } });
-    } else if (type.startsWith('ASSET_')) {
-      navigate('/asset-management/requests', { state: { from: '/notifications' } });
-    } else if (type.includes('STOCK_') || type.includes('REORDER') || type.includes('LOW_STOCK')) {
-      if (type.startsWith('RM_')) {
-        navigate('/purchase/rm-low-stock', { state: { from: '/notifications' } });
-      } else {
-        navigate('/production/low-stock-alerts', { state: { from: '/notifications' } });
-      }
-    } else {
-      navigate('/notifications');
-    }
+    const targetUrl = getNotificationTargetUrl(notif, user) || '/notifications';
+    navigate(targetUrl, { state: { from: '/notifications' } });
   };
 
   // Filter local state
@@ -298,10 +232,21 @@ const NotificationsListPage = () => {
     // Category / Type filter
     let matchesType = true;
     if (typeFilter !== 'ALL') {
+      const t = notif.type || '';
       if (typeFilter === 'ALERTS') {
-        matchesType = notif.type.includes('STOCK_') || notif.type.includes('LOW_STOCK') || notif.type.includes('REORDER');
+        matchesType = t.includes('STOCK_') || t.includes('LOW_STOCK') || t.includes('REORDER') || t.includes('VARIANCE') || t.includes('WASTE');
+      } else if (typeFilter === 'PRODUCTION') {
+        matchesType = t.startsWith('PRODUCTION_') || t.startsWith('QC_') || t === 'STOCK_REPRODUCTION' || t === 'FINAL_QTY_SUBMITTED';
+      } else if (typeFilter === 'FINANCE') {
+        matchesType = t.startsWith('EXPENSE_') || t.startsWith('PAYMENT_') || t.startsWith('BANK_');
+      } else if (typeFilter === 'PARTIES') {
+        matchesType = t.startsWith('PARTY_') || t.startsWith('COMPANY_REQ_');
+      } else if (typeFilter === 'ITEM_SETUP') {
+        matchesType = t === 'ITEM_SETUP_UPDATED' || t === 'PRODUCT_UPDATED' || t === 'TAX_SETTINGS_UPDATED' || t.includes('_STOCK_ADJUSTED');
+      } else if (typeFilter === 'ADMIN') {
+        matchesType = t.startsWith('USER_') || t === 'PASSWORD_CHANGE_REQUEST' || t.startsWith('ATTENDANCE_') || t.startsWith('SYSTEM_');
       } else {
-        matchesType = notif.type.startsWith(typeFilter + '_');
+        matchesType = t.startsWith(typeFilter + '_');
       }
     }
 

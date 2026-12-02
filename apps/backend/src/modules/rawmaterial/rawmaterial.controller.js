@@ -1589,7 +1589,7 @@ exports.createWaste = async (req, res, next) => {
           action: 'RM_WASTE_CREATED',
           tableName: 'RMWaste',
           recordId: newWaste.id,
-          oldValue: null,
+          oldValue: undefined,
           newValue: {
             referenceNo,
             totalLoss: parsedData.totalLoss,
@@ -1869,7 +1869,7 @@ exports.deleteWaste = async (req, res, next) => {
             totalLoss: existing.totalLoss,
             items: existing.items
           },
-          newValue: null,
+          newValue: { deleted: true },
           ip: typeof clientIp === 'string' ? clientIp.slice(0, 45) : '127.0.0.1',
         }
       });

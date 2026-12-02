@@ -8,6 +8,7 @@ const { ensureProductionBatchesRedesignSchema } = require('../../database/migrat
 const { generateReferenceNo } = require('../../utils/referenceGenerator');
 const { getConversionFactor } = require('../../utils/uomConversion');
 const { resolveAllocatedLotBaseQty, resolveUsageQtyToBase } = require('../../utils/rmUomNormalize');
+const { emitModuleEvent } = require('../../utils/auditAndNotify');
 
 const isUuid = (val) => typeof val === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
 
@@ -1193,6 +1194,24 @@ class ProductionBatchRedesignController {
         return batch;
       });
 
+      await emitModuleEvent({
+        req,
+        action: 'CREATE',
+        tableName: 'ProductionBatchNew',
+        recordId: createdBatch.id,
+        newValue: {
+          batchNumber: createdBatch.batchNumber,
+          referenceNo: createdBatch.referenceNo,
+          status: createdBatch.status,
+          targetQuantity: createdBatch.targetQuantity,
+        },
+        notificationType: createdBatch.status === 'In Progress' ? 'PRODUCTION_STARTED' : 'PRODUCTION_DRAFT_CREATED',
+        referenceType: 'PRODUCTION',
+        referenceId: createdBatch.id,
+        message: `Production batch ${createdBatch.batchNumber || createdBatch.referenceNo || createdBatch.id} created (${createdBatch.status || 'Draft'}).`,
+        metadata: { batchNumber: createdBatch.batchNumber, referenceNo: createdBatch.referenceNo, status: createdBatch.status },
+      });
+
       res.status(201).json(createdBatch);
     } catch (err) {
       console.error('CREATE BATCH ERROR:', err);
@@ -1544,6 +1563,23 @@ class ProductionBatchRedesignController {
         return batch;
       });
 
+      await emitModuleEvent({
+        req,
+        action: 'UPDATE',
+        tableName: 'ProductionBatchNew',
+        recordId: id,
+        newValue: {
+          batchNumber: updatedBatch?.batchNumber,
+          status: updatedBatch?.status,
+          targetQuantity: updatedBatch?.targetQuantity,
+        },
+        notificationType: 'PRODUCTION_UPDATED',
+        referenceType: 'PRODUCTION',
+        referenceId: id,
+        message: `Production batch ${updatedBatch?.batchNumber || id} updated.`,
+        metadata: { batchNumber: updatedBatch?.batchNumber, status: updatedBatch?.status },
+      });
+
       res.json({
         message: 'Production batch updated successfully',
         batch: updatedBatch
@@ -1873,6 +1909,26 @@ class ProductionBatchRedesignController {
         );
 
         return updated;
+      });
+
+      const statusNotifMap = {
+        'In Progress': 'PRODUCTION_STARTED',
+        Paused: 'PRODUCTION_ON_HOLD',
+        'On Hold': 'PRODUCTION_ON_HOLD',
+        Completed: 'PRODUCTION_COMPLETED',
+        Cancelled: 'PRODUCTION_DELETED',
+      };
+      await emitModuleEvent({
+        req,
+        action: 'UPDATE',
+        tableName: 'ProductionBatchNew',
+        recordId: id,
+        newValue: { status, actualYield: finalYield, batchNumber: result?.batchNumber || batch?.batchNumber },
+        notificationType: statusNotifMap[status] || 'PRODUCTION_UPDATED',
+        referenceType: 'PRODUCTION',
+        referenceId: id,
+        message: `Production batch ${result?.batchNumber || batch?.batchNumber || id} status changed to ${status}.`,
+        metadata: { status, actualYield: finalYield, batchNumber: result?.batchNumber || batch?.batchNumber },
       });
 
       res.json({
@@ -2261,6 +2317,19 @@ class ProductionBatchRedesignController {
         JSON.stringify(mouldAllocations || []),
         JSON.stringify(evaporationData)
       );
+
+      await emitModuleEvent({
+        req,
+        action: 'UPDATE',
+        tableName: 'ProductionBatchNew',
+        recordId: id,
+        newValue: { floorStage, mergedPreEvapMl, evaporationRatePct, netPostEvapMixMl },
+        notificationType: 'PRODUCTION_UPDATED',
+        referenceType: 'PRODUCTION',
+        referenceId: id,
+        message: `Production batch ${id} floor execution updated (${floorStage || 'PRE_EVAPORATION'}).`,
+        metadata: { floorStage, netPostEvapMixMl },
+      });
 
       res.json({
         success: true,

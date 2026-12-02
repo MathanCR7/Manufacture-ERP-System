@@ -5,6 +5,7 @@ const XLSX = require('xlsx');
 const prisma = require('../../database/prisma');
 const authenticateToken = require('../../middlewares/auth.middleware');
 const roleMiddleware = require('../../middlewares/role.middleware');
+const { emitActivityNotification } = require('../../utils/auditAndNotify');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
@@ -734,13 +735,22 @@ router.post('/bulk-import', authenticateToken, roleMiddleware(['MAIN_MASTER', 'S
           action: 'BULK_IMPORT_PRODUCTS',
           tableName: 'products',
           recordId: 'BULK',
-          oldValue: null,
+          oldValue: undefined,
           newValue: { importedCount: createdList.length },
           ip: req.ip || '127.0.0.1'
         }
       });
 
       return createdList;
+    });
+
+    await emitActivityNotification({
+      type: 'PRODUCT_UPDATED',
+      req,
+      referenceType: 'PRODUCT',
+      referenceId: 'BULK_IMPORT',
+      message: `${importedProducts.length} finished product(s) imported in bulk.`,
+      metadata: { importedCount: importedProducts.length },
     });
 
     res.json({
@@ -2455,6 +2465,15 @@ router.post('/', authenticateToken, roleMiddleware(['MAIN_MASTER']), async (req,
       return newProduct;
     });
 
+    await emitActivityNotification({
+      type: 'PRODUCT_UPDATED',
+      req,
+      referenceType: 'PRODUCT',
+      referenceId: product.id,
+      message: `Finished Product "${product.name}" (${product.code}) created.`,
+      metadata: { productId: product.id, code: product.code, name: product.name },
+    });
+
     res.status(201).json(product);
   } catch (error) {
     if (error instanceof z.ZodError) {
@@ -2707,6 +2726,15 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER']), async (re
       return updatedProduct;
     });
 
+    await emitActivityNotification({
+      type: 'PRODUCT_UPDATED',
+      req,
+      referenceType: 'PRODUCT',
+      referenceId: id,
+      message: `Finished Product "${product?.name || id}" updated.`,
+      metadata: { productId: id, name: product?.name },
+    });
+
     res.json(product);
   } catch (error) {
     if (error instanceof z.ZodError) {
@@ -2833,7 +2861,7 @@ router.delete('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER']), async 
             tableName: 'products',
             recordId: id,
             oldValue: existing,
-            newValue: null,
+            newValue: { deleted: true },
             ip: req.ip || req.connection?.remoteAddress || '127.0.0.1'
           }
         });
@@ -2841,6 +2869,15 @@ router.delete('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER']), async 
     } catch (auditErr) {
       console.error('[AuditLog Error]', auditErr.message);
     }
+
+    await emitActivityNotification({
+      type: 'PRODUCT_UPDATED',
+      req,
+      referenceType: 'PRODUCT',
+      referenceId: id,
+      message: `Finished Product "${existing?.name || id}" deleted.`,
+      metadata: { productId: id, name: existing?.name, code: existing?.code },
+    });
 
     res.status(200).json({ message: 'Product deleted successfully' });
   } catch (error) {

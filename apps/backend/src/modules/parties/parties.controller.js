@@ -1,5 +1,6 @@
 const PartiesRepository = require('./parties.repository');
 const { checkWhatsAppEligibility } = require('../../utils/communication');
+const { emitActivityNotification } = require('../../utils/auditAndNotify');
 
 class PartiesController {
   async createCustomer(req, res, next) {
@@ -26,6 +27,15 @@ class PartiesController {
         note,
         gstin,
         addedBy: req.user.id
+      });
+
+      await emitActivityNotification({
+        type: 'PARTY_CUSTOMER_CREATED',
+        req,
+        referenceType: 'CUSTOMER',
+        referenceId: customer.id,
+        message: `Customer "${customer.name}" added (${customer.customerType || 'RETAIL'}).`,
+        metadata: { customerId: customer.id, name: customer.name, phone: customer.phone },
       });
 
       res.status(201).json(customer);
@@ -85,6 +95,14 @@ class PartiesController {
       };
 
       const customer = await PartiesRepository.updateCustomer(req.params.id, updatedData);
+      await emitActivityNotification({
+        type: 'PARTY_CUSTOMER_UPDATED',
+        req,
+        referenceType: 'CUSTOMER',
+        referenceId: customer.id || req.params.id,
+        message: `Customer "${customer.name || name}" updated.`,
+        metadata: { customerId: customer.id || req.params.id, name: customer.name || name },
+      });
       res.json(customer);
     } catch (error) {
       next(error);
@@ -94,6 +112,14 @@ class PartiesController {
   async deleteCustomer(req, res, next) {
     try {
       await PartiesRepository.deleteCustomer(req.params.id);
+      await emitActivityNotification({
+        type: 'PARTY_CUSTOMER_DELETED',
+        req,
+        referenceType: 'CUSTOMER',
+        referenceId: req.params.id,
+        message: `Customer record (${req.params.id}) deleted.`,
+        metadata: { customerId: req.params.id },
+      });
       res.status(204).send();
     } catch (error) {
       next(error);
@@ -163,6 +189,15 @@ class PartiesController {
         companySealImage,
         whatsappAvailable,
         addedBy: req.user.id
+      });
+
+      await emitActivityNotification({
+        type: 'PARTY_SUPPLIER_CREATED',
+        req,
+        referenceType: 'SUPPLIER',
+        referenceId: supplier.id,
+        message: `Supplier "${supplier.name}" added.`,
+        metadata: { supplierId: supplier.id, name: supplier.name, phone: supplier.phone },
       });
 
       res.status(201).json(supplier);
@@ -265,6 +300,14 @@ class PartiesController {
       };
 
       const supplier = await PartiesRepository.updateSupplier(req.params.id, updatedData);
+      await emitActivityNotification({
+        type: 'PARTY_SUPPLIER_UPDATED',
+        req,
+        referenceType: 'SUPPLIER',
+        referenceId: supplier.id || req.params.id,
+        message: `Supplier "${supplier.name || name}" updated.`,
+        metadata: { supplierId: supplier.id || req.params.id, name: supplier.name || name },
+      });
       res.json(supplier);
     } catch (error) {
       next(error);
@@ -274,6 +317,14 @@ class PartiesController {
   async deleteSupplier(req, res, next) {
     try {
       await PartiesRepository.deleteSupplier(req.params.id);
+      await emitActivityNotification({
+        type: 'PARTY_SUPPLIER_DELETED',
+        req,
+        referenceType: 'SUPPLIER',
+        referenceId: req.params.id,
+        message: `Supplier record (${req.params.id}) deleted.`,
+        metadata: { supplierId: req.params.id },
+      });
       res.status(204).send();
     } catch (error) {
       next(error);

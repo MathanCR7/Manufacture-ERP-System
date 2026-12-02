@@ -12,7 +12,7 @@ import { Pagination } from '@/components/ui/Pagination';
 
 /* ── Human-readable field labels ── */
 const FIELD_LABELS = {
-  name: 'RM Name',
+  name: 'Name',
   quantity: 'Quantity',
   amount: 'Amount (₹)',
   uomId: 'UOM ID',
@@ -20,9 +20,21 @@ const FIELD_LABELS = {
   expectedDelivery: 'Expected Delivery',
   supplierId: 'Supplier ID',
   supplierName: 'Supplier',
+  customerName: 'Customer',
   referenceNo: 'Reference No',
+  docNo: 'Document No',
+  batchNo: 'Batch No',
+  batchNumber: 'Batch No',
+  orderNo: 'Order No',
+  paymentNo: 'Payment No',
   rmId: 'RM ID',
   status: 'Status',
+  paymentStatus: 'Payment Status',
+  paymentMode: 'Payment Mode',
+  grandTotal: 'Grand Total (₹)',
+  amountPaid: 'Amount Paid (₹)',
+  actualOutput: 'Actual Output',
+  rejectedQuantity: 'Rejected Qty',
   createdBy: 'Created By',
   createdByName: 'Created By Name',
   createdAt: 'Created At',
@@ -30,6 +42,10 @@ const FIELD_LABELS = {
   editedBy: 'Edited By (ID)',
   editedByName: 'Edited By',
   editedByRole: 'Editor Role',
+  endpoint: 'Endpoint',
+  method: 'HTTP Method',
+  _actorName: 'Portal Customer',
+  _actorType: 'Actor Type',
 };
 
 /* ── Format a raw value for display ── */
@@ -38,8 +54,14 @@ function fmtVal(key, val) {
   if (key.toLowerCase().includes('delivery') || key.toLowerCase().includes('at')) {
     try { return format(new Date(val), 'dd MMM yyyy, HH:mm'); } catch { /* fall through */ }
   }
-  if (key === 'amount') return `₹${Number(val).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+  if (key === 'amount' || key === 'grandTotal' || key === 'amountPaid' || key === 'totalSubtotal') {
+    const num = Number(val);
+    if (!Number.isNaN(num)) return `₹${num.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+  }
   if (typeof val === 'boolean') return val ? 'Yes' : 'No';
+  if (typeof val === 'object') {
+    try { return JSON.stringify(val); } catch { /* fall through */ }
+  }
   return String(val);
 }
 
@@ -109,14 +131,18 @@ function DiffPanel({ oldValue, newValue }) {
 }
 
 /* ── Action badge ── */
-function ActionBadge({ action }) {
-  const map = {
-    CREATE: 'bg-emerald-500/10 text-emerald-650 border-emerald-500/20',
-    UPDATE: 'bg-indigo-500/10 text-indigo-600 border-indigo-500/20',
-    DELETE: 'bg-rose-500/10 text-rose-650 border-rose-500/20',
-  };
+function ActionBadge({ action = '' }) {
+  const act = String(action).toUpperCase();
+  let cls = 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700';
+  if (act === 'CREATE' || act.startsWith('CREATE_') || act.includes('CONVERT') || act.includes('RAISE_')) {
+    cls = 'bg-emerald-500/10 text-emerald-650 border-emerald-500/20';
+  } else if (act === 'DELETE' || act.startsWith('DELETE_') || act.includes('CANCEL') || act.includes('REJECT') || act.includes('REVERSE')) {
+    cls = 'bg-rose-500/10 text-rose-650 border-rose-500/20';
+  } else if (act === 'UPDATE' || act.startsWith('UPDATE_') || act.includes('RECORD_') || act.includes('SYNC_') || act.includes('SEND_')) {
+    cls = 'bg-indigo-500/10 text-indigo-600 border-indigo-500/20';
+  }
   return (
-    <span className={`px-2.5 py-0.5 rounded-lg text-3xs font-extrabold border uppercase tracking-wider ${map[action] || 'bg-slate-100 text-slate-600'}`}>
+    <span className={`px-2.5 py-0.5 rounded-lg text-3xs font-extrabold border uppercase tracking-wider ${cls}`}>
       {action}
     </span>
   );
@@ -199,9 +225,9 @@ export default function AuditLogListPage() {
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5 font-bold dark:text-slate-300 min-w-0">
                         <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        <span className="truncate">{log.user?.name || log.userId}</span>
+                        <span className="truncate">{log.newValue?._actorType === 'CUSTOMER' ? `${log.newValue._actorName} (Customer)` : (log.user?.name || log.userId)}</span>
                         <span className="px-2 py-0.5 rounded-lg text-3xs font-extrabold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border dark:border-slate-700 uppercase tracking-wide shrink-0">
-                          {log.user?.role?.replace(/_/g, ' ') || 'SYSTEM'}
+                          {log.newValue?._actorType === 'CUSTOMER' ? 'CUSTOMER PORTAL' : (log.user?.role?.replace(/_/g, ' ') || 'SYSTEM')}
                         </span>
                       </div>
                       <div className="flex items-center gap-1.5 text-slate-500 font-bold font-mono min-w-0">
@@ -269,13 +295,13 @@ export default function AuditLogListPage() {
                           <TableCell className="text-xs dark:text-slate-300 font-bold">
                             <div className="flex items-center space-x-2">
                               <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                              <span>{log.user?.name || log.userId}</span>
+                              <span>{log.newValue?._actorType === 'CUSTOMER' ? `${log.newValue._actorName} (Customer)` : (log.user?.name || log.userId)}</span>
                             </div>
                           </TableCell>
 
                           <TableCell className="text-xs dark:text-slate-300 py-3">
                             <span className="px-2 py-0.5 rounded-lg text-3xs font-extrabold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border dark:border-slate-700 uppercase tracking-wide">
-                              {log.user?.role?.replace(/_/g, ' ') || 'SYSTEM'}
+                              {log.newValue?._actorType === 'CUSTOMER' ? 'CUSTOMER PORTAL' : (log.user?.role?.replace(/_/g, ' ') || 'SYSTEM')}
                             </span>
                           </TableCell>
 

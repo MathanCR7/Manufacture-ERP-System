@@ -50,7 +50,9 @@ app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
 // Context Middleware (Must be before routes)
 const contextMiddleware = require('./middlewares/context.middleware');
+const { activityAuditMiddleware } = require('./middlewares/activityAudit.middleware');
 app.use(contextMiddleware);
+app.use(activityAuditMiddleware);
 
 // Root / Health check route
 app.get('/', (req, res) => {

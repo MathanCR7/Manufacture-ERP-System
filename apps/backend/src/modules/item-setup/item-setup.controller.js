@@ -1,30 +1,22 @@
 const ItemSetupRepository = require('./item-setup.repository');
 const prisma = require('../../database/prisma');
+const { emitActivityNotification, emitModuleEvent } = require('../../utils/auditAndNotify');
 
-// Helper to record deletion snapshot in AuditLog
+// Helper to record deletion snapshot in AuditLog & Notification
 const logDeletionAudit = async (req, action, tableName, recordId, oldValue) => {
-  try {
-    let userId = req.user?.id;
-    if (!userId) {
-      const firstUser = await prisma.user.findFirst({ select: { id: true } });
-      userId = firstUser ? firstUser.id : null;
-    }
-    if (userId) {
-      await prisma.auditLog.create({
-        data: {
-          userId,
-          action,
-          tableName,
-          recordId,
-          oldValue: oldValue || {},
-          newValue: null,
-          ip: req.ip || req.connection?.remoteAddress || '127.0.0.1'
-        }
-      });
-    }
-  } catch (err) {
-    console.error(`[AuditLog Error] Failed to log deletion for ${tableName} (${recordId}):`, err.message);
-  }
+  await emitModuleEvent({
+    req,
+    action,
+    tableName,
+    recordId,
+    oldValue: oldValue || {},
+    newValue: { deleted: true },
+    notificationType: 'ITEM_SETUP_UPDATED',
+    referenceType: 'ITEM_SETUP',
+    referenceId: recordId,
+    message: `${tableName} "${oldValue?.name || oldValue?.code || recordId}" deleted from Item Setup.`,
+    metadata: { action, tableName, recordId, name: oldValue?.name, code: oldValue?.code },
+  });
 };
 
 // Helper to find all Purchase Orders referencing a Raw Material
@@ -384,6 +376,14 @@ const createCrudController = (methodPrefix, pluralPrefix) => ({
       if (data.code && typeof data.code === 'string') data.code = data.code.trim().toUpperCase();
       
       const result = await ItemSetupRepository[`create${methodPrefix}`](data);
+      await emitActivityNotification({
+        type: 'ITEM_SETUP_UPDATED',
+        req,
+        referenceType: 'ITEM_SETUP',
+        referenceId: result?.id || 'NEW',
+        message: `${methodPrefix} "${result?.name || result?.code || result?.id || ''}" created in Item Setup.`,
+        metadata: { entity: methodPrefix, action: 'CREATE', id: result?.id },
+      });
       res.status(201).json(result);
     } catch (error) { next(error); }
   },
@@ -410,12 +410,28 @@ const createCrudController = (methodPrefix, pluralPrefix) => ({
       if (data.code && typeof data.code === 'string') data.code = data.code.trim().toUpperCase();
 
       const result = await ItemSetupRepository[`update${methodPrefix}`](req.params.id, data);
+      await emitActivityNotification({
+        type: 'ITEM_SETUP_UPDATED',
+        req,
+        referenceType: 'ITEM_SETUP',
+        referenceId: req.params.id,
+        message: `${methodPrefix} "${result?.name || result?.code || req.params.id}" updated in Item Setup.`,
+        metadata: { entity: methodPrefix, action: 'UPDATE', id: req.params.id },
+      });
       res.json(result);
     } catch (error) { next(error); }
   },
   delete: async (req, res, next) => {
     try {
       await ItemSetupRepository[`delete${methodPrefix}`](req.params.id);
+      await emitActivityNotification({
+        type: 'ITEM_SETUP_UPDATED',
+        req,
+        referenceType: 'ITEM_SETUP',
+        referenceId: req.params.id,
+        message: `${methodPrefix} (${req.params.id}) deleted from Item Setup.`,
+        metadata: { entity: methodPrefix, action: 'DELETE', id: req.params.id },
+      });
       res.status(204).send();
     } catch (error) { next(error); }
   }
@@ -528,6 +544,14 @@ class ItemSetupController {
         try {
           const data = sanitizeRawMaterialData(req.body);
           const result = await ItemSetupRepository.createRawMaterial(data);
+          await emitActivityNotification({
+            type: 'ITEM_SETUP_UPDATED',
+            req,
+            referenceType: 'RAW_MATERIAL',
+            referenceId: result.id,
+            message: `Raw Material "${result.name}" (${result.code || ''}) created.`,
+            metadata: { entity: 'RawMaterial', action: 'CREATE', id: result.id, name: result.name },
+          });
           res.status(201).json(result);
         } catch (error) { next(error); }
       },
@@ -571,6 +595,15 @@ class ItemSetupController {
           if (isNameChanged) {
             await cascadeRawMaterialNameSync(existing, newName);
           }
+
+          await emitActivityNotification({
+            type: 'ITEM_SETUP_UPDATED',
+            req,
+            referenceType: 'RAW_MATERIAL',
+            referenceId: id,
+            message: `Raw Material "${result.name}" updated.`,
+            metadata: { entity: 'RawMaterial', action: 'UPDATE', id, name: result.name },
+          });
 
           res.json({
             ...result,
@@ -725,6 +758,14 @@ class ItemSetupController {
         try {
           const data = sanitizeNonInventoryData(req.body);
           const result = await ItemSetupRepository.createNonInventoryItem(data);
+          await emitActivityNotification({
+            type: 'ITEM_SETUP_UPDATED',
+            req,
+            referenceType: 'NON_INVENTORY_ITEM',
+            referenceId: result.id,
+            message: `Non-Inventory Item "${result.name}" (${result.code || ''}) created.`,
+            metadata: { entity: 'NonInventoryItem', action: 'CREATE', id: result.id, name: result.name },
+          });
           res.status(201).json(result);
         } catch (error) { next(error); }
       },
@@ -764,6 +805,15 @@ class ItemSetupController {
           if (isNameChanged) {
             await cascadeNonInventoryItemNameSync(existing, newName);
           }
+
+          await emitActivityNotification({
+            type: 'ITEM_SETUP_UPDATED',
+            req,
+            referenceType: 'NON_INVENTORY_ITEM',
+            referenceId: id,
+            message: `Non-Inventory Item "${result.name}" updated.`,
+            metadata: { entity: 'NonInventoryItem', action: 'UPDATE', id, name: result.name },
+          });
 
           res.json({
             ...result,
@@ -914,6 +964,15 @@ class ItemSetupController {
               data: { category: req.body.name.trim() }
             }).catch(err => console.warn('[ItemSetup] Could not sync expense category names:', err.message));
           }
+
+          await emitActivityNotification({
+            type: 'ITEM_SETUP_UPDATED',
+            req,
+            referenceType: 'EXPENSE_CATEGORY',
+            referenceId: id,
+            message: `Expense Category "${result.name}" updated.`,
+            metadata: { entity: 'ExpenseCategory', action: 'UPDATE', id, name: result.name },
+          });
 
           res.json(result);
         } catch (error) { next(error); }

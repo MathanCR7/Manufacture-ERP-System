@@ -1,4 +1,5 @@
 const userService = require('./user.service');
+const { emitActivityNotification } = require('../../utils/auditAndNotify');
 
 class UserController {
   async getAllUsers(req, res, next) {
@@ -18,6 +19,14 @@ class UserController {
   async createUser(req, res, next) {
     try {
       const newUser = await userService.createUser(req.body);
+      await emitActivityNotification({
+        type: 'USER_MANAGEMENT_UPDATED',
+        req,
+        referenceType: 'USER',
+        referenceId: newUser?.id || 'NEW',
+        message: `User account created for ${newUser?.name || req.body?.name} (${newUser?.role || req.body?.role}).`,
+        metadata: { userId: newUser?.id, role: newUser?.role },
+      });
       res.status(201).json(newUser);
     } catch (error) { next(error); }
   }
@@ -25,6 +34,14 @@ class UserController {
   async updateUser(req, res, next) {
     try {
       const updatedUser = await userService.updateUser(req.params.id, req.body);
+      await emitActivityNotification({
+        type: 'USER_MANAGEMENT_UPDATED',
+        req,
+        referenceType: 'USER',
+        referenceId: req.params.id,
+        message: `User "${updatedUser?.name || req.params.id}" updated (${updatedUser?.role || ''}).`,
+        metadata: { userId: req.params.id, role: updatedUser?.role },
+      });
       res.json(updatedUser);
     } catch (error) { next(error); }
   }
@@ -34,9 +51,23 @@ class UserController {
       const { permanent } = req.query;
       if (permanent === 'true' || permanent === true) {
         const result = await userService.hardDeleteUser(req.params.id);
+        await emitActivityNotification({
+          type: 'USER_MANAGEMENT_UPDATED',
+          req,
+          referenceType: 'USER',
+          referenceId: req.params.id,
+          message: `User (${req.params.id}) permanently deleted.`,
+        });
         return res.json({ success: true, message: 'User permanently deleted.', result });
       }
       const result = await userService.deactivateUser(req.params.id);
+      await emitActivityNotification({
+        type: 'USER_MANAGEMENT_UPDATED',
+        req,
+        referenceType: 'USER',
+        referenceId: req.params.id,
+        message: `User "${result?.name || req.params.id}" deactivated.`,
+      });
       res.json(result);
     } catch (error) { next(error); }
   }
@@ -44,6 +75,13 @@ class UserController {
   async deactivateUser(req, res, next) {
     try {
       const result = await userService.deactivateUser(req.params.id);
+      await emitActivityNotification({
+        type: 'USER_MANAGEMENT_UPDATED',
+        req,
+        referenceType: 'USER',
+        referenceId: req.params.id,
+        message: `User "${result?.name || req.params.id}" deactivated.`,
+      });
       res.json(result);
     } catch (error) { next(error); }
   }

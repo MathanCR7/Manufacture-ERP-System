@@ -1,6 +1,7 @@
 const prisma = require('../../database/prisma');
 const sse = require('./notifications.sse');
 const { NOTIFICATION_ROLE_MAP } = require('./notifications.config');
+const { requestContext } = require('../../lib/context');
 
 class NotificationService {
   async createNotification(data, prismaClient = prisma) {
@@ -66,6 +67,9 @@ class NotificationService {
     });
 
     sse.broadcastToRoles(recipient_roles, type, notification);
+
+    const store = requestContext.getStore();
+    if (store) store.notifLogged = true;
 
     return notification;
   }

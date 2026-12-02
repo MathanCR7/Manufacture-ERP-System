@@ -12,6 +12,7 @@ const stockReservationService = require('../../services/stockReservation.service
 const gstEngine = require('../../utils/gstEngine');
 const multer = require('multer');
 const { saveOrderAttachmentToDisk, saveOrderAttachmentBufferToDisk, UPLOADS_DIR } = require('../../utils/paymentFileStorage');
+const { emitActivityNotification, emitModuleEvent } = require('../../utils/auditAndNotify');
 
 const uploadAttachment = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024 } });
 
@@ -1192,7 +1193,7 @@ router.post('/', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR',
           action: 'CREATE_CUSTOMER_ORDER',
           tableName: 'customer_orders',
           recordId: newOrder.id,
-          oldValue: null,
+          oldValue: undefined,
           newValue: {
             referenceNo: newOrder.referenceNo,
             customerId: newOrder.customerId,
@@ -1206,6 +1207,17 @@ router.post('/', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR',
 
       return newOrder;
     }, { maxWait: 15000, timeout: 60000 });
+
+    if (order) {
+      await emitActivityNotification({
+        type: order.type === 'Invoice' ? 'SALES_INVOICE_CREATED' : order.type === 'Quotation' ? 'SALES_QUOTATION_CREATED' : 'SALES_ORDER_CREATED',
+        req,
+        referenceType: 'SALES_ORDER',
+        referenceId: order.id,
+        message: `${order.type || 'Order'} ${order.referenceNo} created (₹${Number(order.totalSubtotal || 0).toFixed(2)}).`,
+        metadata: { orderId: order.id, referenceNo: order.referenceNo, type: order.type, status: order.status },
+      });
+    }
 
     if (order && order.type === 'Invoice') {
       prisma.customerOrder.findUnique({
@@ -1770,7 +1782,7 @@ async function processBillingOrder({ req, type, data, defaultStatus }) {
         action: `CREATE_${docType.toUpperCase().replace(/\s+/g, '_')}`,
         tableName: 'customer_orders',
         recordId: createdOrder.id,
-        oldValue: null,
+        oldValue: undefined,
         newValue: {
           docNo,
           type: docType,
@@ -1783,7 +1795,30 @@ async function processBillingOrder({ req, type, data, defaultStatus }) {
     });
 
     return createdOrder;
-  }, { maxWait: 15000, timeout: 60000 });
+  }, { maxWait: 15000, timeout: 60000 }).then(async (createdOrder) => {
+    const typeMap = {
+      Invoice: 'SALES_INVOICE_CREATED',
+      POS: 'SALES_INVOICE_CREATED',
+      Quotation: 'SALES_QUOTATION_CREATED',
+    };
+    const notifType = typeMap[type] || 'SALES_ORDER_CREATED';
+    await emitActivityNotification({
+      type: notifType,
+      req,
+      referenceType: 'SALES_ORDER',
+      referenceId: createdOrder.id,
+      message: `${type} ${createdOrder.docNo || createdOrder.referenceNo} created (₹${Number(createdOrder.grandTotal || 0).toFixed(2)}).`,
+      metadata: {
+        orderId: createdOrder.id,
+        docNo: createdOrder.docNo,
+        referenceNo: createdOrder.referenceNo,
+        type,
+        grandTotal: createdOrder.grandTotal,
+        paymentStatus: createdOrder.paymentStatus,
+      },
+    });
+    return createdOrder;
+  });
 }
 
 // POST /api/orders/pos - Fast counter retail billing
@@ -2063,6 +2098,15 @@ router.post('/:id/convert-to-invoice', authenticateToken, roleMiddleware(['MAIN_
       defaultStatus: 'Delivered'
     });
 
+    await emitActivityNotification({
+      type: 'SALES_ORDER_CONVERTED',
+      req,
+      referenceType: 'SALES_ORDER',
+      referenceId: newInvoice.id,
+      message: `${sourceOrder.docNo || sourceOrder.referenceNo} converted to Invoice ${newInvoice.docNo || newInvoice.referenceNo}.`,
+      metadata: { sourceOrderId, invoiceId: newInvoice.id, docNo: newInvoice.docNo },
+    });
+
     res.status(201).json(newInvoice);
   } catch (error) {
     res.status(400).json({ error: error.message });
@@ -2154,6 +2198,20 @@ router.post('/:id/convert-to-order', authenticateToken, roleMiddleware(['MAIN_MA
       data: { status: 'Converted' }
     });
 
+    await emitModuleEvent({
+      req,
+      action: 'CONVERT_TO_ORDER',
+      tableName: 'customer_orders',
+      recordId: quotation.id,
+      oldValue: { status: quotation.status },
+      newValue: { status: 'Converted', convertedOrderId: newOrder.id, docNo: newOrder.docNo },
+      notificationType: 'SALES_ORDER_CONVERTED',
+      referenceType: 'SALES_ORDER',
+      referenceId: newOrder.id,
+      message: `Quotation ${quotation.docNo || quotation.referenceNo} converted to Sales Order ${newOrder.docNo || newOrder.referenceNo}.`,
+      metadata: { quotationId: quotation.id, orderId: newOrder.id, docNo: newOrder.docNo },
+    });
+
     res.status(201).json(newOrder);
   } catch (error) {
     res.status(400).json({ error: error.message });
@@ -2172,6 +2230,19 @@ router.post('/:id/start-production', authenticateToken, roleMiddleware(['MAIN_MA
         status: 'In Production'
       },
       include: { customer: true, items: { include: { product: true } } }
+    });
+    await emitModuleEvent({
+      req,
+      action: 'START_ORDER_PRODUCTION',
+      tableName: 'customer_orders',
+      recordId: updated.id,
+      oldValue: { status: order.status },
+      newValue: { status: 'In Production' },
+      notificationType: 'SALES_ORDER_STATUS_CHANGED',
+      referenceType: 'SALES_ORDER',
+      referenceId: updated.id,
+      message: `Order ${updated.docNo || updated.referenceNo} moved to In Production.`,
+      metadata: { status: 'In Production', docNo: updated.docNo },
     });
     res.json(updated);
   } catch (error) {
@@ -2214,6 +2285,19 @@ router.post('/:id/payments', authenticateToken, roleMiddleware(['MAIN_MASTER', '
       });
 
       return updatedOrder;
+    });
+
+    await emitModuleEvent({
+      req,
+      action: 'RECORD_ORDER_PAYMENT',
+      tableName: 'customer_orders',
+      recordId: updated.id,
+      newValue: { amountAdded: addAmt, amountPaid: updated.amountPaid, paymentStatus: updated.paymentStatus, paymentMode, reference },
+      notificationType: 'SALES_PAYMENT_RECORDED',
+      referenceType: 'SALES_ORDER',
+      referenceId: updated.id,
+      message: `Payment of ₹${addAmt.toFixed(2)} recorded for ${updated.docNo || updated.referenceNo} (${updated.paymentStatus}).`,
+      metadata: { orderId: updated.id, amount: addAmt, paymentStatus: updated.paymentStatus, paymentMode },
     });
 
     res.json(updated);
@@ -2262,6 +2346,15 @@ router.post('/:id/cancel', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SU
       });
 
       return cancelled;
+    });
+
+    await emitActivityNotification({
+      type: 'SALES_ORDER_CANCELLED',
+      req,
+      referenceType: 'SALES_ORDER',
+      referenceId: updated.id,
+      message: `Order ${updated.docNo || updated.referenceNo} cancelled and allocated stock restored.`,
+      metadata: { orderId: updated.id, docNo: updated.docNo, status: 'Cancelled' },
     });
 
     res.json(updated);
@@ -2379,6 +2472,15 @@ router.patch('/:id/status', authenticateToken, roleMiddleware(['MAIN_MASTER', 'S
       });
 
       return record;
+    });
+
+    await emitActivityNotification({
+      type: 'SALES_ORDER_STATUS_CHANGED',
+      req,
+      referenceType: 'SALES_ORDER',
+      referenceId: updated.id,
+      message: `Order ${updated.docNo || updated.referenceNo} status updated to ${data.status}.`,
+      metadata: { orderId: updated.id, docNo: updated.docNo, status: data.status },
     });
 
     res.json(updated);
@@ -2500,6 +2602,26 @@ router.patch('/:id/update-details', authenticateToken, roleMiddleware(['MAIN_MAS
         if (m && m[1]) parsedTerms = m[1];
       } catch (e) {}
     }
+
+    await emitModuleEvent({
+      req,
+      action: 'UPDATE_ORDER_DETAILS',
+      tableName: 'customer_orders',
+      recordId: updated.id,
+      newValue: {
+        paymentStatus: updated.paymentStatus,
+        paymentMode: updated.paymentMode,
+        amountPaid: updated.amountPaid,
+        transporterName: updated.transporterName,
+        vehicleNo: updated.vehicleNo,
+        ewayBillNo: updated.ewayBillNo,
+      },
+      notificationType: 'SALES_ORDER_UPDATED',
+      referenceType: 'SALES_ORDER',
+      referenceId: updated.id,
+      message: `Order ${updated.docNo || updated.referenceNo} logistics/payment details updated.`,
+      metadata: { orderId: updated.id, docNo: updated.docNo, paymentStatus: updated.paymentStatus },
+    });
 
     res.json({
       ...updated,
@@ -2897,6 +3019,25 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
       }).catch(err => console.error('Failed to trigger sales invoice dual send on update:', err));
     }
 
+    await emitModuleEvent({
+      req,
+      action: 'UPDATE_ORDER',
+      tableName: 'customer_orders',
+      recordId: id,
+      newValue: {
+        docNo: updated.docNo,
+        referenceNo: updated.referenceNo,
+        type: data.type,
+        grandTotal: updated.grandTotal,
+        status: updated.status,
+      },
+      notificationType: 'SALES_ORDER_UPDATED',
+      referenceType: 'SALES_ORDER',
+      referenceId: id,
+      message: `${data.type || 'Order'} ${updated.docNo || updated.referenceNo || id} updated.`,
+      metadata: { orderId: id, docNo: updated.docNo, type: data.type },
+    });
+
     res.json(updated);
   } catch (error) {
     if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
@@ -2936,6 +3077,20 @@ router.delete('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER']), async 
       for (const item of order.items) {
         await notificationService.checkProductStockAlerts(item.productId, tx);
       }
+    });
+
+    await emitModuleEvent({
+      req,
+      action: 'DELETE_ORDER',
+      tableName: 'customer_orders',
+      recordId: id,
+      oldValue: { deleted: false },
+      newValue: { deleted: true },
+      notificationType: 'SALES_ORDER_DELETED',
+      referenceType: 'SALES_ORDER',
+      referenceId: id,
+      message: `Order ${id} deleted and stock movements restored.`,
+      metadata: { orderId: id },
     });
 
     res.json({ message: 'Order deleted successfully and stock movements updated' });

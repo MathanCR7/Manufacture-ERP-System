@@ -1,4 +1,5 @@
 const prisma = require('../../database/prisma');
+const { emitModuleEvent } = require('../../utils/auditAndNotify');
 
 /**
  * Generate next payment or receipt reference number
@@ -203,6 +204,25 @@ async function createPayment(req, res) {
       return { paymentId, paymentNo };
     });
 
+    await emitModuleEvent({
+      req,
+      action: 'CREATE',
+      tableName: 'Payment',
+      recordId: String(result.paymentId),
+      newValue: {
+        paymentNo: result.paymentNo,
+        direction: req.body?.direction,
+        amount: req.body?.amount,
+        mode: req.body?.mode,
+        partyId: req.body?.party_id,
+      },
+      notificationType: 'PAYMENT_RECORDED',
+      referenceType: 'PAYMENT',
+      referenceId: String(result.paymentId),
+      message: `Payment ${result.paymentNo} (${req.body?.direction === 'IN' ? 'Receipt' : 'Payout'} ₹${Number(req.body?.amount || 0).toFixed(2)}) recorded.`,
+      metadata: { paymentNo: result.paymentNo, amount: req.body?.amount, direction: req.body?.direction },
+    });
+
     return res.status(201).json({
       success: true,
       message: `Payment ${result.paymentNo} recorded successfully`,
@@ -277,6 +297,20 @@ async function reversePayment(req, res) {
       }
     });
 
+    await emitModuleEvent({
+      req,
+      action: 'UPDATE',
+      tableName: 'Payment',
+      recordId: String(id),
+      oldValue: { paymentNo: original.payment_no, isReversed: false },
+      newValue: { isReversed: true, reversalPayNo, reason: reason || 'Mistake / Adjustment' },
+      notificationType: 'PAYMENT_REVERSED',
+      referenceType: 'PAYMENT',
+      referenceId: String(id),
+      message: `Payment ${original.payment_no} reversed via ${reversalPayNo}.`,
+      metadata: { paymentNo: original.payment_no, reversalPayNo, reason },
+    });
+
     return res.json({
       success: true,
       message: `Payment ${original.payment_no} successfully reversed with ${reversalPayNo}`
@@ -346,6 +380,19 @@ async function reallocatePayment(req, res) {
         INSERT INTO payment_allocations (payment_id, doc_type, doc_id, kind, amount, created_at)
         VALUES ($1, $2, $3, 'AGAINST_BILL', $4, now());
       `, alloc.payment_id, target_doc_type, target_doc_id, reallocAmount);
+    });
+
+    await emitModuleEvent({
+      req,
+      action: 'UPDATE',
+      tableName: 'PaymentAllocation',
+      recordId: String(target_doc_id),
+      newValue: { targetDocType: target_doc_type, targetDocNo: doc.doc_no, reallocAmount },
+      notificationType: 'PAYMENT_REALLOCATED',
+      referenceType: 'PAYMENT',
+      referenceId: String(target_doc_id),
+      message: `₹${reallocAmount.toFixed(2)} advance reallocated to ${doc.doc_no}.`,
+      metadata: { targetDocType: target_doc_type, targetDocNo: doc.doc_no, reallocAmount },
     });
 
     return res.json({

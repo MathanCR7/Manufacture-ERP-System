@@ -3,19 +3,7 @@ import { Download, RefreshCw, Eye, Calendar } from 'lucide-react';
 import { api } from '@/lib/axios';
 import Swal from 'sweetalert2';
 import { Pagination } from '@/components/ui/Pagination';
-
-const PhaseColors = {
-  PO_CREATED: 'bg-indigo-100 text-indigo-800 border-indigo-200',
-  GRN_SUBMITTED: 'bg-cyan-100 text-cyan-800 border-cyan-200',
-  LAB_RM_APPROVED: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-  LAB_RM_REJECTED: 'bg-rose-100 text-rose-800 border-rose-200',
-  LAB_RM_RESAMPLE: 'bg-amber-100 text-amber-800 border-amber-200',
-  FINAL_QTY_SUBMITTED: 'bg-blue-100 text-blue-800 border-blue-200',
-  PRODUCTION_STARTED: 'bg-fuchsia-100 text-fuchsia-800 border-fuchsia-200',
-  PRODUCTION_COMPLETED: 'bg-fuchsia-100 text-fuchsia-800 border-fuchsia-200',
-  PRODUCTION_QC_PASSED: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-  PRODUCTION_QC_FAILED: 'bg-rose-100 text-rose-800 border-rose-200',
-};
+import { NOTIFICATION_PHASE_COLORS as PhaseColors } from '@/config/notifications.config';
 
 const NotificationAuditPanel = () => {
   const [logs, setLogs] = useState([]);
