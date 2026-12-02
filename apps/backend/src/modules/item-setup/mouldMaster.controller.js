@@ -41,11 +41,15 @@ async function ensureMouldTable() {
         "linked_raw_materials" JSONB DEFAULT '[]'::jsonb,
         "created_at" TIMESTAMP WITHOUT TIME ZONE DEFAULT CURRENT_TIMESTAMP,
         "updated_at" TIMESTAMP WITHOUT TIME ZONE DEFAULT CURRENT_TIMESTAMP
-      );
-      ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "total_sets_in_plant" INT DEFAULT 10;
-      ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "notes" TEXT;
-      ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "linked_raw_materials" JSONB DEFAULT '[]'::jsonb;
+      )
     `);
+    await prisma.$executeRawUnsafe(`ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "total_sets_in_plant" INT DEFAULT 10`);
+    await prisma.$executeRawUnsafe(`ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "notes" TEXT`);
+    await prisma.$executeRawUnsafe(`ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "linked_raw_materials" JSONB DEFAULT '[]'::jsonb`);
+    await prisma.$executeRawUnsafe(`ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "dimension_text" VARCHAR(100)`);
+    await prisma.$executeRawUnsafe(`ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "cavity_length_mm" NUMERIC(10, 2)`);
+    await prisma.$executeRawUnsafe(`ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "cavity_width_mm" NUMERIC(10, 2)`);
+    await prisma.$executeRawUnsafe(`ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "cavity_depth_mm" NUMERIC(10, 2)`);
 
     // Check count and seed default moulds if empty
     const countRes = await prisma.$queryRawUnsafe(`SELECT COUNT(*)::INT AS count FROM "production_moulds"`).catch(() => [{ count: 0 }]);
@@ -327,6 +331,11 @@ class MouldMasterController {
         tableEnsured = false;
         await ensureMouldTable();
         rows = await prisma.$queryRawUnsafe(sql, ...params).catch(() => []);
+      }
+
+      if (!Array.isArray(rows) || rows.length === 0) {
+        const viewSql = sql.replace('FROM "production_moulds"', 'FROM "ice_cream_mould"');
+        rows = await prisma.$queryRawUnsafe(viewSql, ...params).catch(() => []);
       }
 
       res.json(Array.isArray(rows) ? rows : []);

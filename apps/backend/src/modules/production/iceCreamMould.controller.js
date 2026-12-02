@@ -50,7 +50,7 @@ class IceCreamMouldController {
             "tray_length_mm"::FLOAT AS "lengthMm", "tray_width_mm"::FLOAT AS "widthMm", "tray_height_mm"::FLOAT AS "heightMm",
             "cavity_length_mm"::FLOAT AS "cavityLengthMm", "cavity_width_mm"::FLOAT AS "cavityWidthMm", "cavity_depth_mm"::FLOAT AS "cavityDepthMm",
             "dimension_text" AS "dimensionText",
-            "material", "machine_type" AS "machineType", "dimension_source" AS "dimensionSource",
+            "material", "machine_type" AS "machineType", 'SPECIFICATION' AS "dimensionSource",
             "specification_status" AS "specificationStatus", "supplier_id" AS "supplierId", 
             "supplier_name" AS "supplierName", "status",
             COALESCE("linked_raw_materials", '[]'::jsonb) AS "linkedRawMaterials",

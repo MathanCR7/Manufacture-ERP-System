@@ -748,16 +748,29 @@ export default function ProductionFloorCockpitModal({
     try {
       setLoading(true);
       setLinkedSalesOrder(null);
+      const fetchMouldCatalogSafe = async () => {
+        const extract = (d) => (Array.isArray(d) ? d : (d?.moulds || d?.data || d?.rows || []));
+        for (const ep of ['/item-setup/mould-master?all=1', '/production/standard/moulds?all=1', '/production/moulds']) {
+          try {
+            const r = await api.get(ep);
+            if (extract(r?.data).length > 0) return r;
+          } catch (_) {
+            // Try next fallback endpoint
+          }
+        }
+        return { data: [] };
+      };
+
       const targetDayNo = overrideDayNo !== undefined ? overrideDayNo : selectedDayNoRef.current;
       const [detailRes, mouldsRes, productsRes, rmCatalogRes, usersRes, bulkUnitsRes] = await Promise.all([
         api.get(`/production/standard/${batchId}`, {
           params: targetDayNo ? { dayNo: targetDayNo } : undefined
         }).catch(() => api.get(`/production/batches-redesign/${batchId}`)),
-        api.get('/item-setup/mould-master?all=1').catch(() => api.get('/production/standard/moulds?all=1')).catch(() => api.get('/production/moulds')),
+        fetchMouldCatalogSafe(),
         api.get('/production/standard/products-catalog').catch(() => api.get('/products?limit=100')),
         api.get('/production/standard/raw-materials-catalog').catch(() => ({ data: { data: [] } })),
         api.get('/users').catch(() => ({ data: [] })),
-        api.get('/item-setup/bulk-storage-unit?all=1').catch(() => ({ data: [] }))
+        api.get('/item-setup/bulk-storage-unit?all=1').catch(() => api.get('/item-setup/bulk-storage-unit')).catch(() => ({ data: [] }))
       ]);
 
       const rawUsers = Array.isArray(usersRes?.data?.data) ? usersRes.data.data : (Array.isArray(usersRes?.data) ? usersRes.data : []);
@@ -853,8 +866,11 @@ export default function ProductionFloorCockpitModal({
       setMouldCategories(cats);
 
       // Bulk Storage Units
-      const bulkUnits = Array.isArray(bulkUnitsRes?.data) ? bulkUnitsRes.data : [];
-      setBulkStorageMasterList(bulkUnits);
+      const rawBulkUnits = Array.isArray(bulkUnitsRes?.data)
+        ? bulkUnitsRes.data
+        : (Array.isArray(bulkUnitsRes?.data?.data) ? bulkUnitsRes.data.data : (Array.isArray(bulkUnitsRes?.data?.units) ? bulkUnitsRes.data.units : []));
+      const activeBulkUnits = rawBulkUnits.filter(u => u && String(u.status || 'ACTIVE').toUpperCase() !== 'INACTIVE');
+      setBulkStorageMasterList(activeBulkUnits.length > 0 ? activeBulkUnits : rawBulkUnits);
 
       // Products
       const prods = Array.isArray(productsRes.data?.data) ? productsRes.data.data : (Array.isArray(productsRes.data) ? productsRes.data : []);
@@ -3967,12 +3983,15 @@ export default function ProductionFloorCockpitModal({
         const isGallon = String(value || '').toLowerCase().includes('gallon');
         if (target.useMould === false) {
           // Check bulkStorageMasterList for matching dynamic unit from DB
+          const valLower = String(value || '').trim().toLowerCase();
           const matchedUnit = bulkStorageMasterList.find(u => 
-            u.unitName === value || u.unitType === value || u.unitCode === value
+            u.unitName === value || u.unitType === value || u.unitCode === value ||
+            String(u.unitName || '').toLowerCase() === valLower || String(u.unitType || '').toLowerCase() === valLower
           );
 
           if (matchedUnit) {
             target.capacityMl = Number(matchedUnit.capacityMl || 1000);
+            target.bulkUnitCapacityMl = Number(matchedUnit.capacityMl || 1000);
             target.wasteValue = Number(matchedUnit.standardWastePercent ?? 0.5);
             const dynamicRms = Array.isArray(matchedUnit.linkedRawMaterials) 
               ? matchedUnit.linkedRawMaterials 
@@ -3983,13 +4002,16 @@ export default function ProductionFloorCockpitModal({
             if (dynamicRms.length > 0) {
               const gYield = Math.max(1, Math.floor(Number(target.actualYield || 1)));
               dynamicRms.forEach(drm => {
-                const master = findMaster({ rmId: drm.rawMaterialId, rmCode: drm.code, rmName: drm.name });
+                const rmCode = drm.rmCode || drm.code;
+                const rmName = drm.rmName || drm.name;
+                const qtyPerUnit = Number(drm.quantityPerUnit ?? drm.qtyPerUnit ?? 1);
+                const master = findMaster({ rmId: drm.rawMaterialId, rmCode, rmName });
                 target.productRms.push(createPackagingItem({
                   id: drm.rawMaterialId,
-                  code: drm.code,
-                  name: drm.name,
+                  code: rmCode,
+                  name: rmName,
                   uom: drm.uom || 'pcs'
-                }, gYield * Number(drm.qtyPerUnit || 1), null, master));
+                }, gYield * qtyPerUnit, null, master));
               });
             } else if (isGallon) {
               const gallonMaster = findMaster({ rmId: GALLON_BOX_DEFINITION.id, rmCode: GALLON_BOX_DEFINITION.code, rmName: GALLON_BOX_DEFINITION.name });
@@ -4132,12 +4154,15 @@ export default function ProductionFloorCockpitModal({
 
       if (dynamicRms.length > 0) {
         dynamicRms.forEach(drm => {
-          const stickMaster = findMaster({ rmId: drm.rawMaterialId, rmCode: drm.code, rmName: drm.name });
-          const reqQty = packagingPieces * Number(drm.qtyPerUnit || 1);
+          const rmCode = drm.rmCode || drm.code;
+          const rmName = drm.rmName || drm.name;
+          const qtyPerUnit = Number(drm.quantityPerUnit ?? drm.qtyPerUnit ?? 1);
+          const stickMaster = findMaster({ rmId: drm.rawMaterialId, rmCode, rmName });
+          const reqQty = packagingPieces * qtyPerUnit;
           updatedPrms.push(createPackagingItem({
             id: drm.rawMaterialId,
-            code: drm.code,
-            name: drm.name,
+            code: rmCode,
+            name: rmName,
             uom: drm.uom || 'pcs'
           }, reqQty, null, stickMaster));
         });
@@ -7670,10 +7695,17 @@ export default function ProductionFloorCockpitModal({
                       }
                     } else {
                       const uomLower = bulkUom.toLowerCase();
-                      let unitMl = 1000;
-                      if (uomLower.includes('gallon')) unitMl = 2000;
-                      else if (uomLower.includes('tub')) unitMl = 5000;
-                      else if (uomLower.includes('can')) unitMl = 20000;
+                      const matchedBulk = bulkStorageMasterList.find(u =>
+                        u.unitName === bulkUom || u.unitType === bulkUom || u.unitCode === bulkUom ||
+                        String(u.unitName || '').toLowerCase() === uomLower || String(u.unitType || '').toLowerCase() === uomLower
+                      );
+                      let unitMl = Number(matchedBulk?.capacityMl || alloc.bulkUnitCapacityMl || 0);
+                      if (!unitMl || unitMl <= 0) {
+                        unitMl = 1000;
+                        if (uomLower.includes('can') || uomLower.includes('20 l') || uomLower.includes('20000')) unitMl = 20000;
+                        else if (uomLower.includes('tub') || uomLower.includes('5 l') || uomLower.includes('5000')) unitMl = 5000;
+                        else if (uomLower.includes('gallon') || uomLower.includes('2000')) unitMl = 2000;
+                      }
                       if (liveAlloc.theoreticalGoodPieces !== undefined && liveAlloc.theoreticalGoodPieces !== null) {
                         goodUnits = Number(liveAlloc.theoreticalGoodPieces);
                       } else {
@@ -8599,21 +8631,35 @@ export default function ProductionFloorCockpitModal({
                                   <SearchSelect
                                     size="sm"
                                     disabled={isViewMode}
-                                    value={bulkUom}
+                                    value={(() => {
+                                      if (!bulkStorageMasterList.length) return bulkUom;
+                                      const match = bulkStorageMasterList.find(u =>
+                                        u.unitName === bulkUom || u.unitType === bulkUom || u.unitCode === bulkUom ||
+                                        String(u.unitName || '').toLowerCase() === String(bulkUom || '').toLowerCase() ||
+                                        String(u.unitType || '').toLowerCase() === String(bulkUom || '').toLowerCase()
+                                      );
+                                      return match ? (match.unitName || match.unitType) : bulkUom;
+                                    })()}
                                     onChange={(val) => handleUpdateAllocation(idx, 'bulkUom', val)}
                                     options={
                                       bulkStorageMasterList.length > 0
-                                        ? bulkStorageMasterList.map(u => ({
-                                            value: u.unitName || u.unitType,
-                                            label: `${u.unitName} (${Number(u.capacityMl || 0).toLocaleString()} ml)`,
-                                            code: u.unitCode,
-                                            category: u.unitType
-                                          }))
+                                        ? bulkStorageMasterList.map(u => {
+                                            const name = u.unitName || u.unitType || u.unitCode || 'Bulk Unit';
+                                            const capLabel = Number(u.capacityMl || 0).toLocaleString();
+                                            const hasMlInName = /\(\s*[\d,.]+\s*ml\s*\)/i.test(name);
+                                            return {
+                                              value: u.unitName || u.unitType,
+                                              label: hasMlInName ? name : `${name} (${capLabel} ml)`,
+                                              subLabel: u.description || `${capLabel} ml bulk unit`,
+                                              code: u.unitCode,
+                                              category: u.unitType
+                                            };
+                                          })
                                         : [
-                                            { value: 'Liter', label: 'Liter (1,000 ml)', code: 'BLK-01', category: 'Liter' },
-                                            { value: 'Gallon', label: 'Gallon (2,000 ml)', code: 'BLK-02', category: 'Gallon' },
-                                            { value: 'Tub (5L)', label: 'Tub (5 Litres)', code: 'BLK-03', category: 'Tub' },
-                                            { value: 'Can (20L)', label: 'Can (20 Litres)', code: 'BLK-04', category: 'Can' }
+                                            { value: 'Liter (1,000 ml)', label: 'Liter (1,000 ml)', code: 'BLK-1000ML', category: 'Liter' },
+                                            { value: 'Gallon (2,000 ml)', label: 'Gallon (2,000 ml)', code: 'BLK-2000ML', category: 'Gallon' },
+                                            { value: 'Tub (5 Litres)', label: 'Tub (5 Litres) (5,000 ml)', code: 'BLK-5000ML', category: 'Tub' },
+                                            { value: 'Can (20 Litres)', label: 'Can (20 Litres) (20,000 ml)', code: 'BLK-20000ML', category: 'Can' }
                                           ]
                                     }
                                     placeholder="Select Bulk Unit..."

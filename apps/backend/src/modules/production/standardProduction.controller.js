@@ -247,14 +247,20 @@ class StandardProductionController {
   async getMoulds(req, res, next) {
     try {
       const includeAll = req.query.all === '1' || req.query.all === 'true';
-      const categoryFilter = req.query.category;
+      const categoryFilter = req.query.category && req.query.category !== 'ALL' ? req.query.category : null;
 
-      let whereClause = includeAll ? '' : "WHERE status = 'ACTIVE'";
-      if (categoryFilter) {
-        whereClause += includeAll ? `WHERE mould_category = '${categoryFilter}'` : ` AND mould_category = '${categoryFilter}'`;
+      const conditions = [];
+      const params = [];
+      if (!includeAll) {
+        conditions.push(`status != 'INACTIVE'`);
       }
+      if (categoryFilter) {
+        params.push(categoryFilter);
+        conditions.push(`mould_category = $${params.length}`);
+      }
+      const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
-      const moulds = await prisma.$queryRawUnsafe(`
+      const buildQuery = (tableName) => `
         SELECT 
           id,
           mould_code,
@@ -278,30 +284,58 @@ class StandardProductionController {
           supplier_name,
           status,
           total_nominal_capacity_ml,
+          COALESCE(linked_raw_materials, '[]'::jsonb) AS linked_raw_materials,
           created_at,
           updated_at
-        FROM ice_cream_mould
+        FROM ${tableName}
         ${whereClause}
-        ORDER BY mould_category, mould_code;
-      `);
+        ORDER BY CASE WHEN status = 'ACTIVE' THEN 1 ELSE 2 END, mould_category, mould_code;
+      `;
 
-      // Group by category
+      let rawMoulds = [];
+      try {
+        rawMoulds = await prisma.$queryRawUnsafe(buildQuery('production_moulds'), ...params);
+      } catch (_) {
+        rawMoulds = await prisma.$queryRawUnsafe(buildQuery('ice_cream_mould'), ...params);
+      }
+      if (!Array.isArray(rawMoulds) || rawMoulds.length === 0) {
+        rawMoulds = await prisma.$queryRawUnsafe(buildQuery('ice_cream_mould'), ...params).catch(() => []);
+      }
+
+      // Group by category and normalize both snake_case and camelCase keys
       const grouped = {};
-      moulds.forEach(m => {
+      const moulds = (rawMoulds || []).map(m => {
+        const cap = Number(m.capacity_ml || 0);
+        const cav = m.cavity_count !== null && m.cavity_count !== undefined ? Number(m.cavity_count) : null;
+        const normalized = {
+          ...m,
+          mouldCode: m.mould_code,
+          mouldName: m.mould_name,
+          mouldCategory: m.mould_category,
+          modelNumber: m.model_number,
+          capacityMl: cap,
+          cavityCount: cav,
+          capacity_ml: cap,
+          cavity_count: cav,
+          total_nominal_capacity_ml: m.total_nominal_capacity_ml !== null && m.total_nominal_capacity_ml !== undefined ? Number(m.total_nominal_capacity_ml) : (cav !== null ? cap * cav : null),
+          totalNominalCapacityMl: m.total_nominal_capacity_ml !== null && m.total_nominal_capacity_ml !== undefined ? Number(m.total_nominal_capacity_ml) : (cav !== null ? cap * cav : null),
+          tray_length_mm: m.tray_length_mm !== null && m.tray_length_mm !== undefined ? Number(m.tray_length_mm) : null,
+          tray_width_mm: m.tray_width_mm !== null && m.tray_width_mm !== undefined ? Number(m.tray_width_mm) : null,
+          tray_height_mm: m.tray_height_mm !== null && m.tray_height_mm !== undefined ? Number(m.tray_height_mm) : null,
+          cavity_length_mm: m.cavity_length_mm !== null && m.cavity_length_mm !== undefined ? Number(m.cavity_length_mm) : null,
+          cavity_width_mm: m.cavity_width_mm !== null && m.cavity_width_mm !== undefined ? Number(m.cavity_width_mm) : null,
+          cavity_depth_mm: m.cavity_depth_mm !== null && m.cavity_depth_mm !== undefined ? Number(m.cavity_depth_mm) : null,
+          dimensionText: m.dimension_text,
+          machineType: m.machine_type,
+          specificationStatus: m.specification_status,
+          supplierId: m.supplier_id,
+          supplierName: m.supplier_name,
+          linkedRawMaterials: m.linked_raw_materials || []
+        };
         const cat = m.mould_category || 'Other';
         if (!grouped[cat]) grouped[cat] = [];
-        grouped[cat].push({
-          ...m,
-          capacity_ml: Number(m.capacity_ml),
-          cavity_count: m.cavity_count !== null ? Number(m.cavity_count) : null,
-          total_nominal_capacity_ml: m.total_nominal_capacity_ml !== null ? Number(m.total_nominal_capacity_ml) : null,
-          tray_length_mm: m.tray_length_mm !== null ? Number(m.tray_length_mm) : null,
-          tray_width_mm: m.tray_width_mm !== null ? Number(m.tray_width_mm) : null,
-          tray_height_mm: m.tray_height_mm !== null ? Number(m.tray_height_mm) : null,
-          cavity_length_mm: m.cavity_length_mm !== null ? Number(m.cavity_length_mm) : null,
-          cavity_width_mm: m.cavity_width_mm !== null ? Number(m.cavity_width_mm) : null,
-          cavity_depth_mm: m.cavity_depth_mm !== null ? Number(m.cavity_depth_mm) : null
-        });
+        grouped[cat].push(normalized);
+        return normalized;
       });
 
       res.json({

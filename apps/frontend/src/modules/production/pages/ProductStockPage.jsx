@@ -18,9 +18,6 @@ import {
   ArrowUp,
   ArrowDown,
   Filter,
-  CheckCircle2,
-  Boxes,
-  Activity,
   RotateCcw
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -34,6 +31,7 @@ export default function ProductStockPage() {
   // Search & Filter State
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
+  const [subcategoryFilter, setSubcategoryFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL'); // ALL | OPTIMAL | LOW | CRITICAL
   const [sortBy, setSortBy] = useState('code_asc');
 
@@ -56,8 +54,8 @@ export default function ProductStockPage() {
   const [ledgerPage, setLedgerPage] = useState(1);
   const LEDGER_ITEMS_PER_PAGE = 10;
 
-  // Real-time Auto-Sync via React Query (every 10 seconds, zero stale time, no manual sync button needed)
-  const { data: stock = [], isLoading, isFetching } = useQuery({
+  // Real-time Auto-Sync via React Query
+  const { data: stock = [], isLoading, isFetching, isError, error, refetch } = useQuery({
     queryKey: ['products-stock'],
     queryFn: async () => {
       const res = await api.get('/products/stock');
@@ -82,15 +80,42 @@ export default function ProductStockPage() {
     }
   };
 
-  // Distinct category options
+  const getCategoryLabel = (item) =>
+    typeof item.category === 'object' && item.category !== null
+      ? (item.category.name || '')
+      : (item.category || item.categoryName || '');
+
+  const getSubcategoryLabel = (item) =>
+    typeof item.subcategory === 'object' && item.subcategory !== null
+      ? (item.subcategory.name || '')
+      : (item.subcategory || '');
+
+  // Distinct category & subcategory options
   const categoryOptions = useMemo(() => {
     const set = new Set();
     stock.forEach(item => {
-      const cat = typeof item.category === 'object' && item.category !== null ? item.category.name : (item.category || item.categoryName || '');
+      const cat = getCategoryLabel(item);
       if (cat && cat !== 'N/A') set.add(cat);
     });
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [stock]);
+
+  const subcategoryOptions = useMemo(() => {
+    const set = new Set();
+    stock.forEach(item => {
+      const cat = getCategoryLabel(item);
+      if (categoryFilter !== 'ALL' && (cat || 'Uncategorised') !== categoryFilter) return;
+      const sub = getSubcategoryLabel(item);
+      if (sub && sub !== '-' && sub !== 'N/A') set.add(sub);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [stock, categoryFilter]);
+
+  useEffect(() => {
+    if (subcategoryFilter !== 'ALL' && !subcategoryOptions.includes(subcategoryFilter)) {
+      setSubcategoryFilter('ALL');
+    }
+  }, [subcategoryOptions, subcategoryFilter]);
 
   // Executive inventory metrics
   const { totalValue, totalUnits, lowStockCount, criticalStockCount } = useMemo(() => {
@@ -117,30 +142,34 @@ export default function ProductStockPage() {
   // Reset pagination when search, filter, or sort changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, categoryFilter, statusFilter, sortBy]);
+  }, [searchTerm, categoryFilter, subcategoryFilter, statusFilter, sortBy]);
 
-  // Comprehensive Filter & Sort matching /rm/stock
+  // Comprehensive Filter & Sort
   const sortedAndFiltered = useMemo(() => {
-    let result = stock.filter(item => {
-      // 1. Text Search across name, code, category, unit
+    const result = stock.filter(item => {
       const term = searchTerm.toLowerCase().trim();
-      const itemCat = (typeof item.category === 'object' && item.category !== null ? item.category.name : (item.category || item.categoryName || ''));
+      const itemCat = getCategoryLabel(item);
+      const itemSub = getSubcategoryLabel(item);
+
       if (term) {
         const matchesTerm = (
           String(item.name || '').toLowerCase().includes(term) ||
           String(item.code || '').toLowerCase().includes(term) ||
           String(itemCat || '').toLowerCase().includes(term) ||
+          String(itemSub || '').toLowerCase().includes(term) ||
           String(item.unit || '').toLowerCase().includes(term)
         );
         if (!matchesTerm) return false;
       }
 
-      // 2. Category Filter
       if (categoryFilter !== 'ALL') {
         if ((itemCat || 'Uncategorised') !== categoryFilter) return false;
       }
 
-      // 3. Status Filter
+      if (subcategoryFilter !== 'ALL') {
+        if (itemSub !== subcategoryFilter) return false;
+      }
+
       if (statusFilter === 'OPTIMAL') {
         if (item.status !== 'OK') return false;
       } else if (statusFilter === 'LOW') {
@@ -166,14 +195,10 @@ export default function ProductStockPage() {
         return (b.name || '').localeCompare(a.name || '', undefined, { sensitivity: 'base' });
       }
       if (sortBy === 'category_asc') {
-        const catA = typeof a.category === 'object' && a.category !== null ? (a.category.name || '') : String(a.category || '');
-        const catB = typeof b.category === 'object' && b.category !== null ? (b.category.name || '') : String(b.category || '');
-        return catA.localeCompare(catB, undefined, { sensitivity: 'base' });
+        return getCategoryLabel(a).localeCompare(getCategoryLabel(b), undefined, { sensitivity: 'base' });
       }
       if (sortBy === 'category_desc') {
-        const catA = typeof a.category === 'object' && a.category !== null ? (a.category.name || '') : String(a.category || '');
-        const catB = typeof b.category === 'object' && b.category !== null ? (b.category.name || '') : String(b.category || '');
-        return catB.localeCompare(catA, undefined, { sensitivity: 'base' });
+        return getCategoryLabel(b).localeCompare(getCategoryLabel(a), undefined, { sensitivity: 'base' });
       }
       if (sortBy === 'quantity_desc') {
         return Number(b.currentStock || 0) - Number(a.currentStock || 0);
@@ -207,23 +232,20 @@ export default function ProductStockPage() {
     });
 
     return result;
-  }, [stock, searchTerm, categoryFilter, statusFilter, sortBy]);
+  }, [stock, searchTerm, categoryFilter, subcategoryFilter, statusFilter, sortBy]);
 
-  // Main table pagination
   const totalPages = Math.ceil(sortedAndFiltered.length / ITEMS_PER_PAGE) || 1;
   const paginatedStock = useMemo(() => {
     const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
     return sortedAndFiltered.slice(startIndex, startIndex + ITEMS_PER_PAGE);
   }, [sortedAndFiltered, currentPage]);
 
-  // Ledger table pagination
   const totalLedgerPages = Math.ceil(movements.length / LEDGER_ITEMS_PER_PAGE) || 1;
   const paginatedLedger = movements.slice(
     (ledgerPage - 1) * LEDGER_ITEMS_PER_PAGE,
     ledgerPage * LEDGER_ITEMS_PER_PAGE
   );
 
-  // Column sort toggles
   const handleToggleSort = (field) => {
     setSortBy(prev => {
       if (field === 'code') return prev === 'code_asc' ? 'code_desc' : 'code_asc';
@@ -247,6 +269,9 @@ export default function ProductStockPage() {
     setShowQueryModal(true);
   };
 
+  const isProdMovement = (type) => type === 'PRODUCTION_INFLOW' || type === 'production_in';
+  const isSalesMovement = (type) => type === 'SALES_OUTFLOW' || type === 'order_allocation';
+
   return (
     <div className="w-full max-w-full px-3 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-4 mx-auto transition-all duration-300">
       {/* Header */}
@@ -257,7 +282,6 @@ export default function ProductStockPage() {
               <Package className="w-5 h-5 sm:w-5.5 sm:h-5.5 mr-2 text-indigo-600 shrink-0" />
               <span>Finished Product Stock</span>
             </h1>
-            {/* Auto-Sync Live Badge (Zero manual sync button) */}
             <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-bold font-mono shrink-0">
               <span className={`w-2 h-2 rounded-full bg-emerald-500 ${isFetching ? 'animate-ping' : ''}`} />
               <span>LIVE AUTO-SYNC</span>
@@ -361,22 +385,19 @@ export default function ProductStockPage() {
         </div>
       </div>
 
-      {/* Filter and Sorting Toolbar identical to /rm/stock */}
+      {/* Filter and Sorting Toolbar */}
       <div className="bg-white dark:bg-slate-900 p-3 sm:p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col md:flex-row gap-2.5 sm:gap-3 justify-between items-stretch md:items-center text-xs">
-        {/* Search */}
         <div className="relative w-full md:flex-1 md:max-w-md min-w-0">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-          <Input 
-            placeholder="Search code, product name, category..." 
+          <Input
+            placeholder="Search code, product name, category, subcategory..."
             className="w-full pl-9 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs h-9 rounded-xl focus:ring-indigo-500"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
         </div>
 
-        {/* Filters & Sorting Dropdowns */}
         <div className="flex items-center gap-2 flex-wrap w-full md:w-auto">
-          {/* Category Filter */}
           <div className="flex items-center gap-1.5 flex-1 sm:flex-none min-w-0">
             <Filter className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             <select
@@ -391,7 +412,17 @@ export default function ProductStockPage() {
             </select>
           </div>
 
-          {/* Status Filter */}
+          <select
+            value={subcategoryFilter}
+            onChange={(e) => setSubcategoryFilter(e.target.value)}
+            className="flex-1 sm:flex-none min-w-0 w-full sm:w-auto bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1 text-xs text-slate-700 dark:text-slate-300 font-semibold h-9 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+          >
+            <option value="ALL">All Subcategories</option>
+            {subcategoryOptions.map(sub => (
+              <option key={sub} value={sub}>{sub}</option>
+            ))}
+          </select>
+
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
@@ -403,7 +434,6 @@ export default function ProductStockPage() {
             <option value="CRITICAL">🔴 Critical Shortfall</option>
           </select>
 
-          {/* Sort By Dropdown */}
           <div className="flex items-center gap-1.5 w-full sm:w-auto sm:flex-none min-w-0">
             <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             <select
@@ -411,16 +441,20 @@ export default function ProductStockPage() {
               onChange={(e) => setSortBy(e.target.value)}
               className="w-full sm:w-auto min-w-0 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1 text-xs text-slate-700 dark:text-slate-300 font-semibold h-9 focus:outline-none focus:ring-1 focus:ring-indigo-500"
             >
-              <option value="code_asc">Code (FP-0001 First)</option>
+              <option value="code_asc">Code (Ascending)</option>
               <option value="code_desc">Code (Descending)</option>
               <option value="name_asc">Name (A → Z)</option>
               <option value="name_desc">Name (Z → A)</option>
               <option value="category_asc">Category (A → Z)</option>
+              <option value="category_desc">Category (Z → A)</option>
               <option value="quantity_desc">Stock Qty (Highest)</option>
               <option value="quantity_asc">Stock Qty (Lowest)</option>
+              <option value="rate_desc">Unit Price (Highest)</option>
+              <option value="rate_asc">Unit Price (Lowest)</option>
               <option value="value_desc">Valuation (Highest)</option>
               <option value="value_asc">Valuation (Lowest)</option>
               <option value="latest">Recently Created</option>
+              <option value="oldest">Oldest Created</option>
             </select>
           </div>
         </div>
@@ -428,182 +462,54 @@ export default function ProductStockPage() {
 
       {/* Stock Table & Mobile/Tablet Cards */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xs overflow-hidden">
-        {/* Mobile & Tablet Cards (< lg) */}
-        <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800 text-xs">
-          {isLoading ? (
-            <div className="px-4 py-12 text-center text-slate-400">Loading finished product inventory...</div>
-          ) : paginatedStock.length === 0 ? (
-            <div className="px-4 py-12 text-center text-slate-400">No products found matching filters.</div>
-          ) : (
-            paginatedStock.map(item => (
-              <div key={item.id} className="p-3.5 space-y-2.5">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenStockQuery(item.id)}
-                        className="font-mono font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer break-all"
-                      >
-                        {item.code}
-                      </button>
-                      <span className="bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md font-medium text-[10px] text-slate-600 dark:text-slate-400">
-                        {item.category || 'Finished Goods'}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenStockQuery(item.id)}
-                      className="text-left hover:underline cursor-pointer font-bold text-slate-900 dark:text-white text-sm mt-0.5 break-words block"
-                    >
-                      {item.name}
-                    </button>
-                  </div>
-
-                  <span className={`px-2 py-0.5 text-[9.5px] font-bold rounded-lg shrink-0 ${
-                    item.status === 'OK'
-                      ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
-                      : item.status === 'Low'
-                      ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20'
-                      : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 animate-pulse'
-                  }`}>
-                    {item.status === 'OK' ? 'Optimal' : item.status}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 bg-slate-50 dark:bg-slate-950/60 p-2.5 rounded-xl border border-slate-200/70 dark:border-slate-800 font-mono text-[11px]">
-                  <div>
-                    <span className="text-[9.5px] font-sans font-bold text-slate-400 block">In Stock</span>
-                    <strong className="text-slate-900 dark:text-white">
-                      {item.currentStock} <span className="text-[10px] font-normal text-slate-400">{item.unit}</span>
-                    </strong>
-                  </div>
-                  <div>
-                    <span className="text-[9.5px] font-sans font-bold text-slate-400 block">Reorder / Min</span>
-                    <span className="text-slate-600 dark:text-slate-300">{item.reorderPoint} / {item.minLevel}</span>
-                  </div>
-                  <div>
-                    <span className="text-[9.5px] font-sans font-bold text-slate-400 block">Unit Price</span>
-                    <span className="text-slate-800 dark:text-slate-200">₹{Number(item.unitValue).toFixed(2)}</span>
-                  </div>
-                  <div className="col-span-2 sm:col-span-2 sm:text-right">
-                    <span className="text-[9.5px] font-sans font-bold text-slate-400 block">Total Value</span>
-                    <strong className="text-emerald-600 dark:text-emerald-400">₹{Number(item.totalValue).toLocaleString('en-IN')}</strong>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-end gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenStockQuery(item.id)}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 transition-all cursor-pointer shadow-2xs"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    <span>View Query</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedProductForHistory(item);
-                      setShowProductDrawer(true);
-                    }}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition-all cursor-pointer border border-slate-200 dark:border-slate-700"
-                  >
-                    <History className="w-3.5 h-3.5 text-slate-500" />
-                    <span>Ledger</span>
-                  </button>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-
-        {/* Desktop Table (>= lg - Unchanged) */}
-        <div className="hidden lg:block overflow-x-auto text-xs">
-          <table className="w-full text-xs text-left">
-            <thead className="bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 font-bold border-b border-slate-200 dark:border-slate-800 uppercase tracking-widest text-[11px]">
-              <tr>
-                <th className="px-4 py-3 cursor-pointer group" onClick={() => handleToggleSort('code')}>
-                  <div className="flex items-center">
-                    <span>Product Code</span>
-                    {getSortIcon('code')}
-                  </div>
-                </th>
-                <th className="px-4 py-3 cursor-pointer group" onClick={() => handleToggleSort('name')}>
-                  <div className="flex items-center">
-                    <span>Product Name</span>
-                    {getSortIcon('name')}
-                  </div>
-                </th>
-                <th className="px-4 py-3 cursor-pointer group" onClick={() => handleToggleSort('category')}>
-                  <div className="flex items-center">
-                    <span>Category</span>
-                    {getSortIcon('category')}
-                  </div>
-                </th>
-                <th className="px-4 py-3 text-center">Status</th>
-                <th className="px-4 py-3 text-right cursor-pointer group" onClick={() => handleToggleSort('quantity')}>
-                  <div className="flex items-center justify-end">
-                    <span>In Stock</span>
-                    {getSortIcon('quantity')}
-                  </div>
-                </th>
-                <th className="px-4 py-3 text-right">Reorder Pt</th>
-                <th className="px-4 py-3 text-right">Min Level</th>
-                <th className="px-4 py-3 text-right cursor-pointer group" onClick={() => handleToggleSort('rate')}>
-                  <div className="flex items-center justify-end">
-                    <span>Unit Price</span>
-                    {getSortIcon('rate')}
-                  </div>
-                </th>
-                <th className="px-4 py-3 text-right cursor-pointer group" onClick={() => handleToggleSort('value')}>
-                  <div className="flex items-center justify-end">
-                    <span>Total Value</span>
-                    {getSortIcon('value')}
-                  </div>
-                </th>
-                <th className="px-4 py-3 text-center">Actions & Query</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+        {isError ? (
+          <div className="px-4 py-12 text-center space-y-2 text-xs">
+            <AlertTriangle className="w-7 h-7 text-rose-500 mx-auto" />
+            <p className="font-bold text-rose-600 dark:text-rose-400">
+              Failed to load finished product stock: {error?.message || 'Unknown error'}
+            </p>
+            <Button size="sm" variant="outline" onClick={() => refetch()}>Retry</Button>
+          </div>
+        ) : (
+          <>
+            {/* Mobile & Tablet Cards (< lg) */}
+            <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800 text-xs">
               {isLoading ? (
-                <tr>
-                  <td colSpan={10} className="px-4 py-12 text-center text-slate-400">Loading finished product inventory...</td>
-                </tr>
+                <div className="px-4 py-12 text-center text-slate-400">Loading finished product inventory...</div>
               ) : paginatedStock.length === 0 ? (
-                <tr>
-                  <td colSpan={10} className="px-4 py-12 text-center text-slate-400">No products found matching filters.</td>
-                </tr>
+                <div className="px-4 py-12 text-center text-slate-400">No products found matching filters.</div>
               ) : (
                 paginatedStock.map(item => (
-                  <tr key={item.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-colors border-b border-slate-100 dark:border-slate-800 last:border-none">
-                    <td className="px-4 py-3 font-mono font-bold text-slate-900 dark:text-white">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenStockQuery(item.id)}
-                        className="text-left font-mono font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
-                        title="Open Stock Query"
-                      >
-                        {item.code}
-                      </button>
-                    </td>
-                    <td className="px-4 py-3 font-semibold text-slate-800 dark:text-slate-200">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenStockQuery(item.id)}
-                        className="text-left hover:underline cursor-pointer font-bold text-slate-900 dark:text-white"
-                        title="Click to view comprehensive Stock Query"
-                      >
-                        {item.name}
-                      </button>
-                    </td>
-                    <td className="px-4 py-3 text-slate-600 dark:text-slate-400">
-                      <span className="bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md font-medium text-[10px]">
-                        {item.category || 'Finished Goods'}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-center">
-                      <span className={`px-2 py-0.5 text-[9px] font-bold rounded-lg ${
+                  <div key={item.id} className="p-3.5 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenStockQuery(item.id)}
+                            className="font-mono font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer break-all"
+                          >
+                            {item.code}
+                          </button>
+                          <span className="bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md font-medium text-[10px] text-slate-600 dark:text-slate-400">
+                            {item.category || 'Finished Goods'}
+                          </span>
+                          {item.subcategory && item.subcategory !== '-' && (
+                            <span className="bg-indigo-50 dark:bg-indigo-950/50 px-2 py-0.5 rounded-md font-medium text-[10px] text-indigo-600 dark:text-indigo-300">
+                              {item.subcategory}
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenStockQuery(item.id)}
+                          className="text-left hover:underline cursor-pointer font-bold text-slate-900 dark:text-white text-sm mt-0.5 break-words block"
+                        >
+                          {item.name}
+                        </button>
+                      </div>
+
+                      <span className={`px-2 py-0.5 text-[9.5px] font-bold rounded-lg shrink-0 ${
                         item.status === 'OK'
                           ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
                           : item.status === 'Low'
@@ -612,56 +518,214 @@ export default function ProductStockPage() {
                       }`}>
                         {item.status === 'OK' ? 'Optimal' : item.status}
                       </span>
-                    </td>
-                    <td className="px-4 py-3 text-right font-bold text-slate-900 dark:text-white font-mono">
-                      {item.currentStock} <span className="text-[10px] font-normal text-slate-400">{item.unit}</span>
-                    </td>
-                    <td className="px-4 py-3 text-right text-slate-500 dark:text-slate-400 font-mono">
-                      {item.reorderPoint}
-                    </td>
-                    <td className="px-4 py-3 text-right text-slate-500 dark:text-slate-400 font-mono">
-                      {item.minLevel}
-                    </td>
-                    <td className="px-4 py-3 text-right font-medium text-slate-900 dark:text-white font-mono">
-                      ₹{Number(item.unitValue).toFixed(2)}
-                    </td>
-                    <td className="px-4 py-3 text-right font-bold text-slate-900 dark:text-white font-mono">
-                      ₹{Number(item.totalValue).toLocaleString('en-IN')}
-                    </td>
-                    <td className="px-4 py-3 text-center whitespace-nowrap">
-                      <div className="flex items-center justify-center gap-1.5">
-                        {/* Prominent View Button (Stock Query Modal) */}
-                        <button
-                          type="button"
-                          onClick={() => handleOpenStockQuery(item.id)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 transition-all cursor-pointer shadow-2xs hover:shadow-xs"
-                          title="Open Tally-style Stock Query (BOM, Sales, Returns, Batches)"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                          <span>View</span>
-                        </button>
+                    </div>
 
-                        {/* History Button */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedProductForHistory(item);
-                            setShowProductDrawer(true);
-                          }}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition-all cursor-pointer border border-slate-200 dark:border-slate-700"
-                          title={`View audit trail and movements for ${item.name}`}
-                        >
-                          <History className="w-3.5 h-3.5 text-slate-500" />
-                          <span>Ledger</span>
-                        </button>
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 bg-slate-50 dark:bg-slate-950/60 p-2.5 rounded-xl border border-slate-200/70 dark:border-slate-800 font-mono text-[11px]">
+                      <div>
+                        <span className="text-[9.5px] font-sans font-bold text-slate-400 block">In Stock</span>
+                        <strong className="text-slate-900 dark:text-white">
+                          {item.currentStock} <span className="text-[10px] font-normal text-slate-400">{item.unit}</span>
+                        </strong>
                       </div>
-                    </td>
-                  </tr>
+                      <div>
+                        <span className="text-[9.5px] font-sans font-bold text-slate-400 block">Reorder / Min</span>
+                        <span className="text-slate-600 dark:text-slate-300">{item.reorderPoint} / {item.minLevel}</span>
+                      </div>
+                      <div>
+                        <span className="text-[9.5px] font-sans font-bold text-slate-400 block">Unit Price</span>
+                        <span className="text-slate-800 dark:text-slate-200">₹{Number(item.unitValue).toFixed(2)}</span>
+                      </div>
+                      <div className="col-span-2 sm:col-span-2 sm:text-right">
+                        <span className="text-[9.5px] font-sans font-bold text-slate-400 block">Total Value</span>
+                        <strong className="text-emerald-600 dark:text-emerald-400">₹{Number(item.totalValue).toLocaleString('en-IN')}</strong>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenStockQuery(item.id)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 transition-all cursor-pointer shadow-2xs"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>View Query</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedProductForHistory(item);
+                          setShowProductDrawer(true);
+                        }}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition-all cursor-pointer border border-slate-200 dark:border-slate-700"
+                      >
+                        <History className="w-3.5 h-3.5 text-slate-500" />
+                        <span>Ledger</span>
+                      </button>
+                    </div>
+                  </div>
                 ))
               )}
-            </tbody>
-          </table>
-        </div>
+            </div>
+
+            {/* Desktop Table (>= lg) */}
+            <div className="hidden lg:block overflow-x-auto text-xs">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 font-bold border-b border-slate-200 dark:border-slate-800 uppercase tracking-widest text-[11px]">
+                  <tr>
+                    <th className="px-4 py-3 cursor-pointer group" onClick={() => handleToggleSort('code')}>
+                      <div className="flex items-center">
+                        <span>Product Code</span>
+                        {getSortIcon('code')}
+                      </div>
+                    </th>
+                    <th className="px-4 py-3 cursor-pointer group" onClick={() => handleToggleSort('name')}>
+                      <div className="flex items-center">
+                        <span>Product Name</span>
+                        {getSortIcon('name')}
+                      </div>
+                    </th>
+                    <th className="px-4 py-3 cursor-pointer group" onClick={() => handleToggleSort('category')}>
+                      <div className="flex items-center">
+                        <span>Category / Subcategory</span>
+                        {getSortIcon('category')}
+                      </div>
+                    </th>
+                    <th className="px-4 py-3 text-center">Status</th>
+                    <th className="px-4 py-3 text-right cursor-pointer group" onClick={() => handleToggleSort('quantity')}>
+                      <div className="flex items-center justify-end">
+                        <span>In Stock</span>
+                        {getSortIcon('quantity')}
+                      </div>
+                    </th>
+                    <th className="px-4 py-3 text-right">Reorder Pt</th>
+                    <th className="px-4 py-3 text-right">Min Level</th>
+                    <th className="px-4 py-3 text-right cursor-pointer group" onClick={() => handleToggleSort('rate')}>
+                      <div className="flex items-center justify-end">
+                        <span>Unit Price</span>
+                        {getSortIcon('rate')}
+                      </div>
+                    </th>
+                    <th className="px-4 py-3 text-right cursor-pointer group" onClick={() => handleToggleSort('value')}>
+                      <div className="flex items-center justify-end">
+                        <span>Total Value</span>
+                        {getSortIcon('value')}
+                      </div>
+                    </th>
+                    <th className="px-4 py-3 text-center">Actions & Query</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {isLoading ? (
+                    <tr>
+                      <td colSpan={10} className="px-4 py-12 text-center text-slate-400">Loading finished product inventory...</td>
+                    </tr>
+                  ) : paginatedStock.length === 0 ? (
+                    <tr>
+                      <td colSpan={10} className="px-4 py-12 text-center text-slate-400">No products found matching filters.</td>
+                    </tr>
+                  ) : (
+                    paginatedStock.map(item => (
+                      <tr key={item.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-colors border-b border-slate-100 dark:border-slate-800 last:border-none">
+                        <td className="px-4 py-3 font-mono font-bold text-slate-900 dark:text-white">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenStockQuery(item.id)}
+                            className="text-left font-mono font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                            title="Open Stock Query"
+                          >
+                            {item.code}
+                          </button>
+                        </td>
+                        <td className="px-4 py-3 font-semibold text-slate-800 dark:text-slate-200">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenStockQuery(item.id)}
+                            className="text-left hover:underline cursor-pointer font-bold text-slate-900 dark:text-white"
+                            title="Click to view comprehensive Stock Query"
+                          >
+                            {item.name}
+                          </button>
+                        </td>
+                        <td className="px-4 py-3 text-slate-600 dark:text-slate-400">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md font-medium text-[10px]">
+                              {item.category || 'Finished Goods'}
+                            </span>
+                            {item.subcategory && item.subcategory !== '-' && (
+                              <span className="bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-300 px-2 py-0.5 rounded-md font-medium text-[10px]">
+                                {item.subcategory}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-center">
+                          <span className={`px-2 py-0.5 text-[9px] font-bold rounded-lg ${
+                            item.status === 'OK'
+                              ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
+                              : item.status === 'Low'
+                              ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20'
+                              : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 animate-pulse'
+                          }`}>
+                            {item.status === 'OK' ? 'Optimal' : item.status}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right font-bold text-slate-900 dark:text-white font-mono">
+                          {item.currentStock} <span className="text-[10px] font-normal text-slate-400">{item.unit}</span>
+                          {item.hasStockDeviation && (
+                            <span
+                              className="block text-[9px] text-amber-600 dark:text-amber-400 font-sans"
+                              title={`Raw product.current_stock (${item.directStock}) differs from active lot stock (${item.batchStock})`}
+                            >
+                              Lot-synced (DB: {item.directStock})
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right text-slate-500 dark:text-slate-400 font-mono">
+                          {item.reorderPoint}
+                        </td>
+                        <td className="px-4 py-3 text-right text-slate-500 dark:text-slate-400 font-mono">
+                          {item.minLevel}
+                        </td>
+                        <td className="px-4 py-3 text-right font-medium text-slate-900 dark:text-white font-mono">
+                          ₹{Number(item.unitValue).toFixed(2)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-bold text-slate-900 dark:text-white font-mono">
+                          ₹{Number(item.totalValue).toLocaleString('en-IN')}
+                        </td>
+                        <td className="px-4 py-3 text-center whitespace-nowrap">
+                          <div className="flex items-center justify-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenStockQuery(item.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 transition-all cursor-pointer shadow-2xs hover:shadow-xs"
+                              title="Open Tally-style Stock Query (BOM, Sales, Returns, Batches)"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>View</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedProductForHistory(item);
+                                setShowProductDrawer(true);
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition-all cursor-pointer border border-slate-200 dark:border-slate-700"
+                              title={`View audit trail and movements for ${item.name}`}
+                            >
+                              <History className="w-3.5 h-3.5 text-slate-500" />
+                              <span>Ledger</span>
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
 
         {/* Footer info & Pagination Controls */}
         {totalPages > 1 && (
@@ -671,10 +735,10 @@ export default function ProductStockPage() {
             </div>
 
             <div className="order-1 sm:order-2">
-              <Pagination 
-                currentPage={currentPage} 
-                totalPages={totalPages} 
-                onPageChange={setCurrentPage} 
+              <Pagination
+                currentPage={currentPage}
+                totalPages={totalPages}
+                onPageChange={setCurrentPage}
               />
             </div>
 
@@ -696,14 +760,14 @@ export default function ProductStockPage() {
                 </h3>
                 <p className="text-[10px] text-indigo-100/90 font-medium">Chronological history of finished product stock movements.</p>
               </div>
-              <button 
-                onClick={() => setShowHistoryModal(false)} 
+              <button
+                onClick={() => setShowHistoryModal(false)}
                 className="p-1.5 hover:bg-white/10 text-white/80 hover:text-white rounded-xl transition-colors cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            
+
             <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-4">
               {historyLoading ? (
                 <div className="py-12 text-center text-slate-400 font-semibold">Loading audit logs...</div>
@@ -713,76 +777,77 @@ export default function ProductStockPage() {
                 <div className="border border-slate-200/60 dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs bg-white dark:bg-slate-950">
                   {/* Mobile Ledger Cards (< sm) */}
                   <div className="sm:hidden divide-y divide-slate-100 dark:divide-slate-800">
-                    {paginatedLedger.map(m => {
-                      const isProduction = m.type === 'PRODUCTION_INFLOW';
-                      const isSales = m.type === 'SALES_OUTFLOW';
-                      return (
-                        <div key={`mob-m-${m.id}`} className="p-3 space-y-1.5 text-xs">
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0 flex-1">
-                              <div className="font-bold text-slate-800 dark:text-slate-200 break-words">
-                                {m.product?.name}
-                              </div>
-                              <div className="text-[10px] text-slate-400">
-                                {new Date(m.createdAt).toLocaleString()}
-                              </div>
+                    {paginatedLedger.map(m => (
+                      <div key={`mob-m-${m.id}`} className="p-3 space-y-1.5 text-xs">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="font-bold text-slate-800 dark:text-slate-200 break-words">
+                              {m.product?.code ? `[${m.product.code}] ` : ''}{m.product?.name}
+                              {m.product?.subcategoryName && m.product.subcategoryName !== '-' ? ` (${m.product.subcategoryName})` : ''}
                             </div>
-                            <span className={`font-black font-mono text-sm shrink-0 ${m.direction === 1 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600'}`}>
-                              {m.direction === 1 ? '+' : '-'}{m.quantity}
-                            </span>
+                            <div className="text-[10px] text-slate-400">
+                              {new Date(m.createdAt).toLocaleString()}
+                            </div>
                           </div>
-                          <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1">
-                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 text-[9px] font-bold rounded-lg border ${
-                              m.direction === 1
-                                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
-                                : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20'
-                            }`}>
-                              {isProduction ? (
-                                <Factory className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                              ) : isSales ? (
-                                <ShoppingCart className="w-3 h-3 text-rose-500" />
-                              ) : (
-                                <ArrowRight className="w-3 h-3 text-slate-500" />
-                              )}
-                              {m.type.replace(/_/g, ' ')}
-                            </span>
-                            <span className="font-mono text-[10px] text-slate-500 font-bold">
-                              {m.batch?.referenceNo || m.order?.referenceNo || 'System'}
-                            </span>
-                          </div>
-                          {m.note && (
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400 break-words">{m.note}</p>
-                          )}
+                          <span className={`font-black font-mono text-sm shrink-0 ${m.direction === 1 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600'}`}>
+                            {m.direction === 1 ? '+' : '-'}{m.quantity}
+                          </span>
                         </div>
-                      );
-                    })}
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1">
+                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 text-[9px] font-bold rounded-lg border ${
+                            m.direction === 1
+                              ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
+                              : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20'
+                          }`}>
+                            {isProdMovement(m.type) ? (
+                              <Factory className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                            ) : isSalesMovement(m.type) ? (
+                              <ShoppingCart className="w-3 h-3 text-rose-500" />
+                            ) : (
+                              <ArrowRight className="w-3 h-3 text-slate-500" />
+                            )}
+                            {m.type.replace(/_/g, ' ')}
+                          </span>
+                          <span className="font-mono text-[10px] text-slate-500 font-bold">
+                            {m.productBatchNo || m.batch?.referenceNo || m.order?.referenceNo || 'System'}
+                          </span>
+                        </div>
+                        {m.note && (
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 break-words">{m.note}</p>
+                        )}
+                      </div>
+                    ))}
                   </div>
 
                   {/* Desktop/Tablet Ledger Table (>= sm) */}
                   <div className="hidden sm:block overflow-x-auto">
-                  <table className="w-full text-xs text-left">
-                    <thead className="bg-slate-100/70 dark:bg-slate-950 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider border-b border-slate-200/60 dark:border-slate-800">
-                      <tr>
-                        <th className="px-4 py-3">Date & Time</th>
-                        <th className="px-4 py-3">Product</th>
-                        <th className="px-4 py-3">Type</th>
-                        <th className="px-4 py-3 text-right">Quantity</th>
-                        <th className="px-4 py-3">Reference</th>
-                        <th className="px-4 py-3">Remarks</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {paginatedLedger.map(m => {
-                        const isProduction = m.type === 'PRODUCTION_INFLOW';
-                        const isSales = m.type === 'SALES_OUTFLOW';
-                        
-                        return (
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-slate-100/70 dark:bg-slate-950 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider border-b border-slate-200/60 dark:border-slate-800">
+                        <tr>
+                          <th className="px-4 py-3">Date & Time</th>
+                          <th className="px-4 py-3">Product</th>
+                          <th className="px-4 py-3">Type</th>
+                          <th className="px-4 py-3 text-right">Quantity</th>
+                          <th className="px-4 py-3">Reference</th>
+                          <th className="px-4 py-3">Remarks</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {paginatedLedger.map(m => (
                           <tr key={m.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/20 transition-colors">
                             <td className="px-4 py-3 text-slate-500 dark:text-slate-400 font-semibold">
                               {new Date(m.createdAt).toLocaleString()}
                             </td>
                             <td className="px-4 py-3 font-bold text-slate-800 dark:text-slate-200">
-                              {m.product?.name}
+                              <div>
+                                {m.product?.code ? <span className="font-mono text-indigo-600 dark:text-indigo-400 mr-1.5">[{m.product.code}]</span> : null}
+                                {m.product?.name}
+                              </div>
+                              {m.product?.categoryName && (
+                                <span className="text-[10px] font-medium text-slate-400">
+                                  {m.product.categoryName}{m.product.subcategoryName && m.product.subcategoryName !== '-' ? ` • ${m.product.subcategoryName}` : ''}
+                                </span>
+                              )}
                             </td>
                             <td className="px-4 py-3">
                               <span className={`inline-flex items-center gap-1 px-2 py-0.5 text-[9px] font-bold rounded-lg border ${
@@ -790,9 +855,9 @@ export default function ProductStockPage() {
                                   ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
                                   : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20'
                               }`}>
-                                {isProduction ? (
+                                {isProdMovement(m.type) ? (
                                   <Factory className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                                ) : isSales ? (
+                                ) : isSalesMovement(m.type) ? (
                                   <ShoppingCart className="w-3.5 h-3.5 text-rose-500" />
                                 ) : (
                                   <ArrowRight className="w-3.5 h-3.5 text-slate-500" />
@@ -801,30 +866,32 @@ export default function ProductStockPage() {
                               </span>
                             </td>
                             <td className={`px-4 py-3 text-right font-black font-mono text-[13px] ${m.direction === 1 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600'}`}>
-                              {m.direction === 1 ? '+' : '-'}{m.quantity}
+                              {m.direction === 1 ? '+' : '-'}{m.quantity} <span className="text-[10px] font-normal text-slate-400">{m.product?.unitAbbr || ''}</span>
                             </td>
                             <td className="px-4 py-3 font-mono text-slate-500 dark:text-slate-400 font-bold">
-                              {m.batch?.referenceNo || m.order?.referenceNo || 'System'}
+                              <div>{m.batch?.referenceNo || m.order?.referenceNo || 'System'}</div>
+                              {m.productBatchNo && (
+                                <div className="text-[10px] text-indigo-600 dark:text-indigo-400">{m.productBatchNo}</div>
+                              )}
                             </td>
                             <td className="px-4 py-3 text-slate-500 dark:text-slate-400 font-medium">
                               {m.note}
                             </td>
                           </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
-                  
+
                   {totalLedgerPages > 1 && (
                     <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex flex-col sm:flex-row justify-between items-center gap-3">
                       <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
                         Showing {(ledgerPage - 1) * LEDGER_ITEMS_PER_PAGE + 1} to {Math.min(ledgerPage * LEDGER_ITEMS_PER_PAGE, movements.length)} of {movements.length} entries
                       </div>
-                      <Pagination 
-                        currentPage={ledgerPage} 
-                        totalPages={totalLedgerPages} 
-                        onPageChange={setLedgerPage} 
+                      <Pagination
+                        currentPage={ledgerPage}
+                        totalPages={totalLedgerPages}
+                        onPageChange={setLedgerPage}
                       />
                     </div>
                   )}
@@ -835,7 +902,7 @@ export default function ProductStockPage() {
         </div>
       )}
 
-      {/* Per-Product Stock Query Modal (Tally / ERP Full Experience with BOM, Sales, Returns, Batches) */}
+      {/* Per-Product Stock Query Modal */}
       <ProductStockQueryModal
         productId={selectedQueryProductId}
         isOpen={showQueryModal}

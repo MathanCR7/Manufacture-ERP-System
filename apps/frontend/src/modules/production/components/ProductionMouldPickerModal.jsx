@@ -1,60 +1,130 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { 
-  X, Search, Check, Layers, Sliders, ShieldCheck, 
-  Sparkles, Info, Factory, RefreshCw, Box, AlertCircle,
-  HelpCircle, CheckCircle2, ChevronRight, Award
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  X, Search, ShieldCheck,
+  Sparkles, Info, RefreshCw, Box, AlertCircle
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { api } from '@/lib/axios';
 import { formatIndian } from '../utils/productionCalculation';
 
-const CATEGORY_TABS = [
+const DEFAULT_CATEGORY_TABS = [
   { id: 'ALL', label: 'All Active Moulds' },
   { id: '2000 Series', label: '2000 Series (Egypt)' },
   { id: '3000 Series', label: '3000 Series (Flat Stick)' },
   { id: '8000 Series', label: '8000 Series (Kulfi)' },
-  { id: 'VERIFIED_SPECS', label: '⭐ Verified Specs' }
 ];
+
+function extractMouldList(payload) {
+  if (!payload) return [];
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload.moulds)) return payload.moulds;
+  if (Array.isArray(payload.data)) return payload.data;
+  if (Array.isArray(payload.rows)) return payload.rows;
+  return [];
+}
 
 export default function ProductionMouldPickerModal({
   isOpen = false,
   onClose,
   onSelectMould,
   selectedMouldId = null,
-  initialCategory = 'ALL'
+  initialCategory = 'ALL',
+  moulds: initialMoulds = [],
+  categories: propCategories = [],
 }) {
-  const [moulds, setMoulds] = useState([]);
+  const [moulds, setMoulds] = useState(() => (Array.isArray(initialMoulds) ? initialMoulds : []));
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [activeCategory, setActiveCategory] = useState(initialCategory || 'ALL');
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL'); // ALL, VERIFIED
 
-  // Fetch moulds catalogue
+  const fetchMoulds = useCallback(async () => {
+    const fallbackList = Array.isArray(initialMoulds) && initialMoulds.length > 0 ? initialMoulds : [];
+    try {
+      setLoading(true);
+      setLoadError(null);
+      if (fallbackList.length > 0) {
+        setMoulds(fallbackList);
+      }
+
+      const endpoints = [
+        '/item-setup/mould-master?all=1',
+        '/production/standard/moulds?all=1',
+        '/production/moulds?all=1',
+        '/production/standard/moulds',
+        '/production/moulds',
+      ];
+
+      let loadedList = [];
+      let lastErr = null;
+      for (const endpoint of endpoints) {
+        try {
+          const res = await api.get(endpoint);
+          const candidate = extractMouldList(res?.data);
+          if (candidate.length > 0) {
+            loadedList = candidate;
+            break;
+          }
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+
+      if (loadedList.length > 0) {
+        setMoulds(loadedList);
+      } else if (fallbackList.length > 0) {
+        setMoulds(fallbackList);
+      } else {
+        setMoulds([]);
+        if (lastErr) {
+          setLoadError(lastErr?.response?.data?.error || lastErr?.message || 'Unable to load mould master list.');
+        }
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [initialMoulds]);
+
+  // Fetch moulds catalogue whenever modal opens
   useEffect(() => {
     if (!isOpen) return;
-    const fetchMoulds = async () => {
-      try {
-        setLoading(true);
-        const res = await api.get('/item-setup/mould-master?all=1')
-          .catch(() => api.get('/production/standard/moulds?all=1'))
-          .catch(() => api.get('/production/moulds?all=1'));
-        const list = res.data?.moulds || (Array.isArray(res.data) ? res.data : (res.data?.data || []));
-        setMoulds(list);
-      } catch (err) {
-        console.error('Failed to load ice cream moulds:', err);
-      } finally {
-        setLoading(false);
-      }
-    };
     fetchMoulds();
-  }, [isOpen]);
+  }, [isOpen, fetchMoulds]);
+
+  const activeMoulds = useMemo(
+    () => moulds.filter(m => String(m.status || 'ACTIVE').toUpperCase() !== 'INACTIVE'),
+    [moulds]
+  );
+
+  const categoryTabs = useMemo(() => {
+    const knownIds = new Set(DEFAULT_CATEGORY_TABS.map(t => t.id));
+    const extraCats = [];
+    const seenExtra = new Set();
+
+    const addCat = (raw) => {
+      const cat = String(raw || '').trim();
+      if (!cat || knownIds.has(cat) || seenExtra.has(cat) || cat === 'VERIFIED_SPECS' || cat === 'ALL') return;
+      seenExtra.add(cat);
+      extraCats.push({ id: cat, label: cat });
+    };
+
+    (Array.isArray(propCategories) ? propCategories : []).forEach(addCat);
+    activeMoulds.forEach(m => addCat(m.mould_category || m.mouldCategory));
+
+    return [
+      ...DEFAULT_CATEGORY_TABS,
+      ...extraCats,
+      { id: 'VERIFIED_SPECS', label: '⭐ Verified Specs' }
+    ];
+  }, [activeMoulds, propCategories]);
 
   // Filtered moulds
   const filteredMoulds = useMemo(() => {
-    return moulds.filter(m => {
-      const cat = m.mould_category || m.mouldCategory;
-      const specStatus = m.specification_status || m.specificationStatus;
+    return activeMoulds.filter(m => {
+      const cat = m.mould_category || m.mouldCategory || '';
+      const specStatus = String(m.specification_status || m.specificationStatus || '').toUpperCase();
       const code = (m.mould_code || m.mouldCode || '').toLowerCase();
       const name = (m.mould_name || m.mouldName || '').toLowerCase();
       const model = (m.model_number || m.modelNumber || '').toLowerCase();
@@ -76,19 +146,19 @@ export default function ProductionMouldPickerModal({
       // Search term
       if (searchTerm.trim()) {
         const q = searchTerm.toLowerCase();
-        if (!code.includes(q) && !name.includes(q) && !model.includes(q) && !supplier.includes(q) && !machine.includes(q)) {
+        if (!code.includes(q) && !name.includes(q) && !model.includes(q) && !supplier.includes(q) && !machine.includes(q) && !cat.toLowerCase().includes(q)) {
           return false;
         }
       }
 
       return true;
     });
-  }, [moulds, activeCategory, statusFilter, searchTerm]);
+  }, [activeMoulds, activeCategory, statusFilter, searchTerm]);
 
   if (!isOpen) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/70 backdrop-blur-sm animate-in fade-in duration-150">
+  const modalContent = (
+    <div className="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-5 bg-slate-900/70 backdrop-blur-sm animate-in fade-in duration-150">
       <div 
         className="w-full max-w-4xl max-h-[92vh] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden font-['Plus_Jakarta_Sans',sans-serif]"
         role="dialog"
@@ -106,7 +176,7 @@ export default function ProductionMouldPickerModal({
                   Ice Cream Mould Specifications Master
                 </h2>
                 <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300">
-                  {moulds.length} Moulds Active
+                  {activeMoulds.length} Moulds Active
                 </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -176,7 +246,7 @@ export default function ProductionMouldPickerModal({
 
           {/* Category Tabs */}
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
-            {CATEGORY_TABS.map(tab => {
+            {categoryTabs.map(tab => {
               const active = activeCategory === tab.id;
               return (
                 <button
@@ -206,16 +276,31 @@ export default function ProductionMouldPickerModal({
           ) : filteredMoulds.length === 0 ? (
             <div className="py-20 flex flex-col items-center justify-center text-slate-400 gap-3">
               <AlertCircle className="w-10 h-10 text-slate-300" />
-              <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">No moulds match your criteria</p>
-              <p className="text-xs text-slate-400">Try adjusting your category tabs or search query.</p>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => { setActiveCategory('ALL'); setSearchTerm(''); setStatusFilter('ALL'); }}
-                className="mt-2 text-xs font-bold"
-              >
-                Reset Filters
-              </Button>
+              <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
+                {loadError ? 'Failed to load moulds' : 'No moulds match your criteria'}
+              </p>
+              <p className="text-xs text-slate-400">
+                {loadError || 'Try adjusting your category tabs or search query.'}
+              </p>
+              <div className="flex items-center gap-2 mt-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => { setActiveCategory('ALL'); setSearchTerm(''); setStatusFilter('ALL'); }}
+                  className="text-xs font-bold"
+                >
+                  Reset Filters
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={fetchMoulds}
+                  className="text-xs font-bold"
+                >
+                  <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
+                  Reload Moulds
+                </Button>
+              </div>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -224,7 +309,6 @@ export default function ProductionMouldPickerModal({
                 const name = m.mould_name || m.mouldName;
                 const category = m.mould_category || m.mouldCategory;
                 const supplier = m.supplier_name || m.supplierName;
-                const specStatus = m.specification_status || m.specificationStatus;
                 const cap = Number(m.capacity_ml ?? m.capacityMl ?? 0);
                 const cav = (m.cavity_count !== null && m.cavity_count !== undefined) ? Number(m.cavity_count) : ((m.cavityCount !== null && m.cavityCount !== undefined) ? Number(m.cavityCount) : null);
                 const totalNominal = (m.total_nominal_capacity_ml !== null && m.total_nominal_capacity_ml !== undefined) ? Number(m.total_nominal_capacity_ml) : (cav !== null ? cap * cav : null);
@@ -327,21 +411,25 @@ export default function ProductionMouldPickerModal({
                       if (dynamicRms.length > 0) {
                         return (
                           <div className="my-2 p-2 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/60 space-y-1 text-xs">
-                            {dynamicRms.map((rm, rIdx) => (
-                              <div key={rIdx} className="flex items-center justify-between text-[11px]">
-                                <span className="font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1">
-                                  {rm.role?.toLowerCase().includes('stick') ? (
-                                    <Sparkles className="w-3 h-3 text-amber-500" />
-                                  ) : (
-                                    <Box className="w-3 h-3 text-indigo-500" />
-                                  )}
-                                  {rm.role || 'Linked Material'}:
-                                </span>
-                                <span className="font-mono font-bold text-indigo-700 dark:text-indigo-300 truncate max-w-[170px]" title={rm.name}>
-                                  {rm.name} {rm.code ? `(${rm.code})` : ''}
-                                </span>
-                              </div>
-                            ))}
+                                {dynamicRms.map((rm, rIdx) => {
+                                  const rmLabel = rm.rmName || rm.name || 'Linked Raw Material';
+                                  const rmCode = rm.rmCode || rm.code || '';
+                                  return (
+                                    <div key={rIdx} className="flex items-center justify-between text-[11px]">
+                                      <span className="font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1">
+                                        {rm.role?.toLowerCase().includes('stick') ? (
+                                          <Sparkles className="w-3 h-3 text-amber-500" />
+                                        ) : (
+                                          <Box className="w-3 h-3 text-indigo-500" />
+                                        )}
+                                        {rm.role || 'Linked Material'}:
+                                      </span>
+                                      <span className="font-mono font-bold text-indigo-700 dark:text-indigo-300 truncate max-w-[170px]" title={rmLabel}>
+                                        {rmLabel} {rmCode ? `(${rmCode})` : ''}
+                                      </span>
+                                    </div>
+                                  );
+                                })}
                           </div>
                         );
                       }
@@ -396,7 +484,7 @@ export default function ProductionMouldPickerModal({
                         {m.material || 'Stainless Steel 304'}
                       </span>
                       <span className="font-medium text-slate-400">
-                        {m.machine_type || 'Brine Tank Line'}
+                        {m.machine_type || m.machineType || 'Brine Tank Line'}
                       </span>
                     </div>
                   </div>
@@ -430,4 +518,6 @@ export default function ProductionMouldPickerModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 }

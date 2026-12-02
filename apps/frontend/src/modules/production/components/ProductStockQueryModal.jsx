@@ -202,11 +202,9 @@ export default function ProductStockQueryModal({
 
   // Navigation handlers with redirect option
   const handleOpenBatch = (b) => {
-    if (b.id) {
-      navigate(`/production/batches?id=${b.id}`);
-      onClose();
-    } else if (b.referenceNo || b.batchNo) {
-      navigate(`/production/standard?search=${encodeURIComponent(b.referenceNo || b.batchNo)}`);
+    const query = b.rawReferenceNo || b.referenceNo || b.batchNo || b.id;
+    if (query) {
+      navigate(`/production/standard?search=${encodeURIComponent(query)}`);
       onClose();
     }
   };
@@ -223,7 +221,7 @@ export default function ProductStockQueryModal({
 
   const handleOpenRawMaterial = (rmId) => {
     if (rmId) {
-      navigate(`/inventory/rm-stock?rmId=${rmId}`);
+      navigate(`/rm/stock?rmId=${rmId}`);
       onClose();
     }
   };
@@ -246,7 +244,7 @@ export default function ProductStockQueryModal({
       ['Product Code', product.code],
       ['Product Name', product.name],
       ['Category / Group', typeof product.category === 'object' && product.category !== null ? product.category.name : (product.category || 'Finished Goods')],
-      ['Subcategory', product.subcategory || 'Kulfi Traditional'],
+      ['Subcategory', product.subcategory || '-'],
       ['HSN Code', product.hsnCode || '21050000'],
       ['UOM', baseUom],
       ['Current Stock', `${currentQty} ${baseUom}`],
@@ -413,6 +411,9 @@ export default function ProductStockQueryModal({
                         <div className="truncate pr-2">
                           <span className="font-mono text-amber-400 mr-1.5 font-bold">[{p.code}]</span>
                           <span>{p.name}</span>
+                          {p.subcategory && p.subcategory !== '-' && (
+                            <span className="text-[10px] text-slate-400 ml-1">({p.subcategory})</span>
+                          )}
                         </div>
                         <span className="font-mono text-[10px] text-slate-400 shrink-0">
                           {Number(p.currentStock || 0)} {p.unit || 'pcs'}
@@ -510,7 +511,7 @@ export default function ProductStockQueryModal({
                   <div className="flex items-baseline justify-between leading-tight">
                     <span className="text-slate-500 dark:text-slate-400 text-[11px] font-semibold w-28">Subcategory</span>
                     <span className="font-bold text-indigo-600 dark:text-indigo-400 flex-1 text-left">
-                      : {product.subcategory || 'Kulfi Traditional'}
+                      : {product.subcategory || '-'}
                     </span>
                   </div>
 
@@ -588,7 +589,14 @@ export default function ProductStockQueryModal({
                   <div className="flex items-baseline justify-between leading-tight text-[11px]">
                     <span className="text-slate-500 dark:text-slate-400 font-semibold w-36">Reorder & Health</span>
                     <span className="font-mono text-slate-700 dark:text-slate-300 flex-1 text-left truncate">
-                      : Min: {product.minLevel || 0} • Reorder: {product.reorderPoint || 0} • Status: <strong className="text-emerald-600 dark:text-emerald-400 uppercase">{product.stockHealth}</strong>
+                      : Min: {product.minLevel || 0} • Reorder: {product.reorderPoint || 0} • Status:{' '}
+                      <strong className={`uppercase ${
+                        product.stockHealth === 'OPTIMAL'
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : product.stockHealth === 'LOW'
+                          ? 'text-amber-600 dark:text-amber-400'
+                          : 'text-rose-600 dark:text-rose-400'
+                      }`}>{product.stockHealth}</strong>
                     </span>
                   </div>
                 </div>
@@ -633,7 +641,7 @@ export default function ProductStockQueryModal({
                         </tr>
                       ) : (
                         inwardList.map((b, idx) => (
-                          <tr key={b.id || idx} className="hover:bg-blue-50/50 dark:hover:bg-blue-950/20 transition-colors">
+                          <tr key={b.dayOutputId || b.id || idx} className="hover:bg-blue-50/50 dark:hover:bg-blue-950/20 transition-colors">
                             <td className="py-1.5 px-2.5 whitespace-nowrap">
                               <span className="font-bold text-slate-900 dark:text-white block">
                                 {formatDate(b.startDate || b.createdAt)}
@@ -649,6 +657,9 @@ export default function ProductStockQueryModal({
                                   <span className="text-[9px] text-slate-400">({b.batchNo})</span>
                                 )}
                               </div>
+                              {b.serialNo && (
+                                <div className="text-[9px] text-slate-400 font-mono">{b.serialNo}</div>
+                              )}
                               <span className={`inline-block px-1.5 py-0.2 rounded text-[9px] font-bold uppercase font-sans ${
                                 b.productionType?.toUpperCase().includes('ORDER')
                                   ? 'bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300'
@@ -956,7 +967,7 @@ export default function ProductStockQueryModal({
                                   onClick={() => handleOpenBatch({ id: u.batchId, referenceNo: u.referenceNo, batchNo: u.batchNo })}
                                   className="hover:underline flex items-center gap-1 cursor-pointer"
                                 >
-                                  <span>{u.referenceNo || u.batchNo}</span>
+                                  <span>{u.dayNo ? `${u.referenceNo} • D${u.dayNo}` : (u.referenceNo || u.batchNo)}</span>
                                   <ArrowUpRight className="w-3 h-3" />
                                 </button>
                               </td>
@@ -1074,7 +1085,7 @@ export default function ProductStockQueryModal({
                           </tr>
                         ) : (
                           batches.map((b, idx) => (
-                            <tr key={b.id || idx} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
+                            <tr key={b.dayOutputId || b.id || idx} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
                               <td className="py-1 px-2.5 text-slate-900 dark:text-white font-bold">{b.referenceNo || b.batchNo}</td>
                               <td className="py-1 px-2 text-right text-slate-600 dark:text-slate-400">{b.plannedQuantity} {b.unit}</td>
                               <td className="py-1 px-2 text-right font-black text-emerald-600 dark:text-emerald-400">{b.actualOutput} {b.unit}</td>
@@ -1142,6 +1153,9 @@ export default function ProductStockQueryModal({
                             <td className="py-1 px-2.5 text-slate-900 dark:text-white">
                               <span className="font-bold text-amber-600 dark:text-amber-400 mr-1.5 font-mono">[{item.code}]</span>
                               <span>{item.name}</span>
+                              {item.subcategory && item.subcategory !== '-' && (
+                                <span className="text-[9px] text-slate-400 ml-1">({item.subcategory})</span>
+                              )}
                             </td>
                             <td className="py-1 px-2 text-right font-bold text-slate-700 dark:text-slate-200">
                               {item.currentStock} {item.unit}

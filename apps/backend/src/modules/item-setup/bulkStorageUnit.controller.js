@@ -29,9 +29,9 @@ async function ensureBulkTable() {
         "linked_raw_materials" JSONB DEFAULT '[]'::jsonb,
         "created_at" TIMESTAMP WITHOUT TIME ZONE DEFAULT CURRENT_TIMESTAMP,
         "updated_at" TIMESTAMP WITHOUT TIME ZONE DEFAULT CURRENT_TIMESTAMP
-      );
-      ALTER TABLE "bulk_storage_units" ADD COLUMN IF NOT EXISTS "linked_raw_materials" JSONB DEFAULT '[]'::jsonb;
+      )
     `);
+    await prisma.$executeRawUnsafe(`ALTER TABLE "bulk_storage_units" ADD COLUMN IF NOT EXISTS "linked_raw_materials" JSONB DEFAULT '[]'::jsonb`);
 
     const countRes = await prisma.$queryRawUnsafe(`SELECT COUNT(*)::INT AS count FROM "bulk_storage_units"`).catch(() => [{ count: 0 }]);
     const count = countRes?.[0]?.count || 0;

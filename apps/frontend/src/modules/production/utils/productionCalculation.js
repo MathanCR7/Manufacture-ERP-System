@@ -410,14 +410,21 @@ export function calculateAllocations({
     if (useMould && capacityMl > 0) {
       goodPieces = Math.floor((usableMixMl + EPSILON) / capacityMl);
     } else {
-      // Bulk Storage Mode: Gallon, Liter, Tub or Piece
+      // Bulk Storage Mode: Gallon, Liter, Tub, Can, or dynamic bulk capacity
       const bulkUom = String(item.bulkUom || item.uom || 'L').toLowerCase();
-      if (bulkUom.includes('gallon')) {
+      const explicitBulkCapMl = Number(item.bulkUnitCapacityMl || 0);
+      if (explicitBulkCapMl > 0) {
+        goodPieces = round2(usableMixMl / explicitBulkCapMl);
+      } else if (bulkUom.includes('can') || bulkUom.includes('20 l') || bulkUom.includes('20000')) {
+        goodPieces = round2(usableMixMl / 20000);
+      } else if (bulkUom.includes('tub') || bulkUom.includes('5 l') || bulkUom.includes('5000')) {
+        goodPieces = round2(usableMixMl / 5000);
+      } else if (bulkUom.includes('gallon') || bulkUom.includes('2,000') || bulkUom.includes('2000')) {
         goodPieces = round2(usableMixMl / 2000);
-      } else if (bulkUom.includes('liter') || bulkUom.includes('ltr') || bulkUom === 'l') {
+      } else if (bulkUom.includes('liter') || bulkUom.includes('1,000') || bulkUom.includes('1000') || bulkUom.includes('ltr') || bulkUom === 'l') {
         goodPieces = round2(usableMixMl / 1000);
       } else if (capacityMl > 0) {
-        goodPieces = Math.floor((usableMixMl + EPSILON) / capacityMl);
+        goodPieces = round2(usableMixMl / capacityMl);
       } else {
         goodPieces = round2(usableMixMl / 1000);
       }

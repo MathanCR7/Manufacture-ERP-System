@@ -100,6 +100,7 @@ export default function ProductHistoryDrawer({ productId, isOpen, onClose }) {
       { Parameter: 'Product Code', Value: product.code },
       { Parameter: 'Product Name', Value: product.name },
       { Parameter: 'Category', Value: typeof product.category === 'object' && product.category !== null ? product.category.name : (product.category || 'General') },
+      { Parameter: 'Subcategory', Value: product.subcategory || '-' },
       { Parameter: 'Unit of Measure', Value: product.unit },
       { Parameter: 'Sale Price (INR)', Value: product.salePrice },
       { Parameter: 'Current On-Hand Stock', Value: `${product.currentStock} ${product.unit}` },
@@ -147,7 +148,7 @@ export default function ProductHistoryDrawer({ productId, isOpen, onClose }) {
       'QC Inspector': b.qcTester,
       'Production Status': b.status,
       'Start Date': formatShortDate(b.startDate),
-      'Completion Date': formatShortDate(b.endDate)
+      'Completion Date': formatShortDate(b.completeDate || b.createdAt)
     })) : [{ Note: 'No production batches recorded for this product.' }];
     const batchesSheet = XLSX.utils.json_to_sheet(batchesData);
     XLSX.utils.book_append_sheet(workbook, batchesSheet, 'Production Batches');
@@ -225,6 +226,11 @@ export default function ProductHistoryDrawer({ productId, isOpen, onClose }) {
                   <span className="text-xs px-2 py-0.5 rounded-full font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                     {typeof product.category === 'object' && product.category !== null ? product.category.name : (product.category || 'General')}
                   </span>
+                  {product.subcategory && product.subcategory !== '-' && (
+                    <span className="text-xs px-2 py-0.5 rounded-full font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-900">
+                      {product.subcategory}
+                    </span>
+                  )}
                   {product.stockHealth && (
                     <span
                       className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full border ${
@@ -496,15 +502,20 @@ export default function ProductHistoryDrawer({ productId, isOpen, onClose }) {
                                 </td>
                                 <td className="p-3 font-mono font-bold whitespace-nowrap">
                                   {entry.batchId || entry.batchNo ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => window.open(`/production/batches?id=${entry.batchId || ''}&from=product_stock`, '_blank')}
-                                      className="text-indigo-600 dark:text-indigo-400 hover:underline inline-flex items-center gap-1 cursor-pointer font-bold"
-                                      title="Open Production Batch in new tab"
-                                    >
-                                      <span>{entry.batchNo || entry.referenceNo}</span>
-                                      <ArrowUpRight className="w-3 h-3 opacity-70" />
-                                    </button>
+                                    <div>
+                                      <button
+                                        type="button"
+                                        onClick={() => window.open(`/production/standard?search=${encodeURIComponent(entry.batchNo || entry.referenceNo || '')}&from=product_stock`, '_blank')}
+                                        className="text-indigo-600 dark:text-indigo-400 hover:underline inline-flex items-center gap-1 cursor-pointer font-bold"
+                                        title="Open Production Batch in new tab"
+                                      >
+                                        <span>{entry.batchNo || entry.referenceNo}</span>
+                                        <ArrowUpRight className="w-3 h-3 opacity-70" />
+                                      </button>
+                                      {entry.serialNo && (
+                                        <div className="text-[10px] text-slate-400 font-normal">{entry.serialNo}</div>
+                                      )}
+                                    </div>
                                   ) : entry.orderId || entry.orderNo ? (
                                     <button
                                       type="button"
@@ -572,17 +583,20 @@ export default function ProductHistoryDrawer({ productId, isOpen, onClose }) {
                         </thead>
                         <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                           {batches.map((batch) => (
-                            <tr key={batch.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors font-medium">
+                            <tr key={batch.dayOutputId || batch.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors font-medium">
                               <td className="p-3 font-mono font-bold">
                                 <button
                                   type="button"
-                                  onClick={() => window.open(`/production/batches?id=${batch.id}&from=product_stock`, '_blank')}
+                                  onClick={() => window.open(`/production/standard?search=${encodeURIComponent(batch.rawReferenceNo || batch.referenceNo || batch.batchNo || '')}&from=product_stock`, '_blank')}
                                   className="text-indigo-600 dark:text-indigo-400 hover:underline inline-flex items-center gap-1 cursor-pointer font-bold"
                                   title="Open Production Batch in new tab"
                                 >
                                   <span>{batch.batchNo}</span>
                                   <ArrowUpRight className="w-3 h-3 opacity-70" />
                                 </button>
+                                {batch.referenceNo && batch.referenceNo !== batch.batchNo && (
+                                  <div className="text-[10px] text-slate-400 font-normal">{batch.referenceNo}</div>
+                                )}
                               </td>
                               <td className="p-3 text-right text-slate-600 dark:text-slate-400 whitespace-nowrap">
                                 {batch.plannedQuantity} {batch.unit}
@@ -618,7 +632,7 @@ export default function ProductHistoryDrawer({ productId, isOpen, onClose }) {
                                 </span>
                               </td>
                               <td className="p-3 text-slate-600 dark:text-slate-300 whitespace-nowrap font-mono text-[11px]">
-                                {formatShortDate(batch.endDate || batch.createdAt)}
+                                {formatShortDate(batch.completeDate || batch.createdAt)}
                               </td>
                             </tr>
                           ))}
@@ -769,7 +783,7 @@ export default function ProductHistoryDrawer({ productId, isOpen, onClose }) {
                                 {event.metadata?.batchId ? (
                                   <button
                                     type="button"
-                                    onClick={() => window.open(`/production/batches?id=${event.metadata.batchId}&from=product_stock`, '_blank')}
+                                    onClick={() => window.open(`/production/standard?search=${encodeURIComponent(event.metadata.referenceNo || '')}&from=product_stock`, '_blank')}
                                     className="text-indigo-600 dark:text-indigo-400 hover:underline inline-flex items-center gap-1 cursor-pointer font-bold"
                                   >
                                     <span>Open Batch ({event.metadata.referenceNo})</span>

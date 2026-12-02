@@ -2259,6 +2259,23 @@ async function updateCompletedDayRun({
           await tx.$executeRawUnsafe(`
             UPDATE products SET current_stock = GREATEST(0, COALESCE(current_stock, 0) - $1), updated_at = CURRENT_TIMESTAMP WHERE id = $2;
           `, oldY, oo.product_id);
+
+          if (userId) {
+            await tx.$executeRawUnsafe(`
+              INSERT INTO product_stock_movements (
+                id, product_id, batch_id, day_id, type, quantity, direction,
+                product_batch_no, product_serial_no, note, created_by, created_at
+              ) VALUES (
+                gen_random_uuid()::text, $1, $2, $3::uuid, 'production_reversal', $4, -1,
+                $5, $6, $7, $8, CURRENT_TIMESTAMP
+              );
+            `,
+              oo.product_id, batchId, dayId, oldY,
+              oo.product_batch_no || null, oo.product_serial_no || null,
+              `Day ${targetDayNo} Edit Removed Output | Batch: ${oo.product_batch_no || '-'} | Ref: ${batch.reference_no}`,
+              userId
+            );
+          }
         }
         await tx.$executeRawUnsafe(`DELETE FROM finished_product_stock_lots WHERE day_output_id = $1::uuid;`, oo.id).catch(() => {});
         await tx.$executeRawUnsafe(`DELETE FROM production_batch_day_outputs WHERE id = $1::uuid;`, oo.id);
@@ -2339,6 +2356,25 @@ async function updateCompletedDayRun({
                 updated_at = CURRENT_TIMESTAMP
             WHERE id = $2;
           `, deltaYield, out.productId);
+
+          if (userId) {
+            await tx.$executeRawUnsafe(`
+              INSERT INTO product_stock_movements (
+                id, product_id, batch_id, day_id, type, quantity, direction,
+                product_batch_no, product_serial_no, note, created_by, created_at
+              ) VALUES (
+                gen_random_uuid()::text, $1, $2, $3::uuid, $4, $5, $6,
+                $7, $8, $9, $10, CURRENT_TIMESTAMP
+              );
+            `,
+              out.productId, batchId, dayId,
+              deltaYield > 0 ? 'production_in' : 'production_reversal',
+              Math.abs(deltaYield), deltaYield > 0 ? 1 : -1,
+              out.productBatchNo, out.productSerialNo,
+              `Day ${targetDayNo} Output Edited (${deltaYield > 0 ? '+' : ''}${deltaYield}) | Batch: ${out.productBatchNo} | Ref: ${batch.reference_no}`,
+              userId
+            );
+          }
         }
       } else {
         const newOutId = randomUUID();
@@ -2396,6 +2432,23 @@ async function updateCompletedDayRun({
               SET current_stock = COALESCE(current_stock, 0) + $1, updated_at = CURRENT_TIMESTAMP
               WHERE id = $2;
             `, out.actualYield, out.productId);
+
+            if (userId) {
+              await tx.$executeRawUnsafe(`
+                INSERT INTO product_stock_movements (
+                  id, product_id, batch_id, day_id, type, quantity, direction,
+                  product_batch_no, product_serial_no, note, created_by, created_at
+                ) VALUES (
+                  gen_random_uuid()::text, $1, $2, $3::uuid, 'production_in', $4, 1,
+                  $5, $6, $7, $8, CURRENT_TIMESTAMP
+                );
+              `,
+                out.productId, batchId, dayId, out.actualYield,
+                out.productBatchNo, out.productSerialNo,
+                `Day ${targetDayNo} Output Released to Sales | Batch: ${out.productBatchNo} | Serial: ${out.productSerialNo} | Ref: ${batch.reference_no}`,
+                userId
+              );
+            }
           }
         }
       }
