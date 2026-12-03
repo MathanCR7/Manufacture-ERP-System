@@ -9,6 +9,49 @@ function getDDMMYY(date = new Date()) {
   return `${day}${month}${year}`;
 }
 
+function toNumOrNull(val) {
+  if (val === null || val === undefined || val === '') return null;
+  const n = Number(val);
+  return Number.isFinite(n) ? n : null;
+}
+
+function serializeMouldRow(row) {
+  if (!row) return null;
+  const cap = Number(row.capacityMl ?? row.capacity_ml ?? 0);
+  const cav = Number(row.cavityCount ?? row.cavity_count ?? 1);
+  const totalNom = toNumOrNull(row.totalNominalCapacityMl ?? row.total_nominal_capacity_ml);
+  return {
+    id: row.id,
+    mouldCode: row.mouldCode ?? row.mould_code,
+    mouldName: row.mouldName ?? row.mould_name,
+    mouldCategory: row.mouldCategory ?? row.mould_category,
+    modelNumber: row.modelNumber ?? row.model_number ?? null,
+    capacityMl: cap,
+    cavityCount: cav,
+    totalNominalCapacityMl: totalNom !== null ? totalNom : Number((cap * cav).toFixed(2)),
+    trayLengthMm: toNumOrNull(row.trayLengthMm ?? row.tray_length_mm),
+    trayWidthMm: toNumOrNull(row.trayWidthMm ?? row.tray_width_mm),
+    trayHeightMm: toNumOrNull(row.trayHeightMm ?? row.tray_height_mm),
+    cavityLengthMm: toNumOrNull(row.cavityLengthMm ?? row.cavity_length_mm),
+    cavityWidthMm: toNumOrNull(row.cavityWidthMm ?? row.cavity_width_mm),
+    cavityDepthMm: toNumOrNull(row.cavityDepthMm ?? row.cavity_depth_mm),
+    dimensionText: row.dimensionText ?? row.dimension_text ?? null,
+    material: row.material ?? 'Stainless Steel 304',
+    machineType: row.machineType ?? row.machine_type ?? 'Brine tank line',
+    specificationStatus: row.specificationStatus ?? row.specification_status ?? 'VERIFIED',
+    supplierId: row.supplierId ?? row.supplier_id ?? null,
+    supplierName: row.supplierName ?? row.supplier_name ?? 'Satnam Group',
+    status: row.status ?? 'ACTIVE',
+    totalSetsInPlant: Number(row.totalSetsInPlant ?? row.total_sets_in_plant ?? 10),
+    notes: row.notes ?? null,
+    linkedRawMaterials: Array.isArray(row.linkedRawMaterials ?? row.linked_raw_materials)
+      ? (row.linkedRawMaterials ?? row.linked_raw_materials)
+      : [],
+    createdAt: row.createdAt ?? row.created_at,
+    updatedAt: row.updatedAt ?? row.updated_at
+  };
+}
+
 let tableEnsured = false;
 async function ensureMouldTable() {
   if (tableEnsured) return;
@@ -29,11 +72,12 @@ async function ensureMouldTable() {
         "cavity_length_mm" NUMERIC(10, 2),
         "cavity_width_mm" NUMERIC(10, 2),
         "cavity_depth_mm" NUMERIC(10, 2),
-        "dimension_text" VARCHAR(100),
+        "dimension_text" VARCHAR(255),
         "material" VARCHAR(100) DEFAULT 'SS 304 Food Grade',
         "machine_type" VARCHAR(100) DEFAULT 'Brine Tank Line 1',
-        "specification_status" VARCHAR(30) NOT NULL DEFAULT 'VERIFIED',
-        "supplier_id" UUID,
+        "dimension_source" VARCHAR(150) DEFAULT 'Custom',
+        "specification_status" VARCHAR(50) NOT NULL DEFAULT 'VERIFIED',
+        "supplier_id" VARCHAR(50),
         "supplier_name" VARCHAR(150) DEFAULT 'Satnam Group',
         "status" VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
         "total_sets_in_plant" INT DEFAULT 10,
@@ -46,19 +90,12 @@ async function ensureMouldTable() {
     await prisma.$executeRawUnsafe(`ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "total_sets_in_plant" INT DEFAULT 10`);
     await prisma.$executeRawUnsafe(`ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "notes" TEXT`);
     await prisma.$executeRawUnsafe(`ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "linked_raw_materials" JSONB DEFAULT '[]'::jsonb`);
-    await prisma.$executeRawUnsafe(`ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "dimension_text" VARCHAR(100)`);
+    await prisma.$executeRawUnsafe(`ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "dimension_text" VARCHAR(255)`);
     await prisma.$executeRawUnsafe(`ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "cavity_length_mm" NUMERIC(10, 2)`);
     await prisma.$executeRawUnsafe(`ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "cavity_width_mm" NUMERIC(10, 2)`);
     await prisma.$executeRawUnsafe(`ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "cavity_depth_mm" NUMERIC(10, 2)`);
-    await prisma.$executeRawUnsafe(`ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "dimension_source" VARCHAR(50) DEFAULT 'SPECIFICATION'`);
+    await prisma.$executeRawUnsafe(`ALTER TABLE "production_moulds" ADD COLUMN IF NOT EXISTS "dimension_source" VARCHAR(150) DEFAULT 'Custom'`);
     await prisma.$executeRawUnsafe(`ALTER TABLE IF EXISTS "ice_cream_moulds" ADD COLUMN IF NOT EXISTS "linked_raw_materials" JSONB DEFAULT '[]'::jsonb`).catch(() => {});
-
-    // Check count and seed default moulds if empty
-    const countRes = await prisma.$queryRawUnsafe(`SELECT COUNT(*)::INT AS count FROM "production_moulds"`).catch(() => [{ count: 0 }]);
-    const count = countRes?.[0]?.count || 0;
-    if (count === 0) {
-      await seedDefaultMoulds();
-    }
 
     tableEnsured = true;
   } catch (err) {
@@ -66,201 +103,87 @@ async function ensureMouldTable() {
   }
 }
 
-async function seedDefaultMoulds() {
-  try {
-    const rawMaterials = await prisma.rawMaterial.findMany({
-      where: {
-        OR: [
-          { code: { in: ['RM-00119', 'RM-00120', 'RM-00155', 'RM-00156'] } },
-          { name: { contains: 'STICK', mode: 'insensitive' } },
-          { name: { contains: 'ROLL', mode: 'insensitive' } }
-        ]
-      }
-    }).catch(() => []);
-
-    const getRm = (code, fallbackName) => {
-      const found = rawMaterials.find(r => r.code === code) || rawMaterials.find(r => r.name.toLowerCase().includes(fallbackName.toLowerCase()));
-      return {
-        rawMaterialId: found ? found.id : null,
-        rmCode: found ? found.code : code,
-        rmName: found ? found.name : fallbackName,
-        uom: found ? (found.consumptionUnit || found.uom || 'pcs') : 'pcs'
-      };
-    };
-
-    const rmStick65 = getRm('RM-00119', 'STICK 65 MM (Wooden Stick)');
-    const rmStick144 = getRm('RM-00120', 'STICK 144 MM (Wooden Stick)');
-    const rmRoll130 = getRm('RM-00155', 'PACKING ROLL 130MM');
-    const rmRoll170 = getRm('RM-00156', 'PACKING ROLL 170MM');
-
-    const defaultMoulds = [
-      {
-        mould_code: 'SG-2006',
-        mould_name: 'Egypt Small (SG 2006)',
-        mould_category: '2000 Series',
-        model_number: 'SG-2006',
-        capacity_ml: 18,
-        cavity_count: 42,
-        total_nominal_capacity_ml: 756,
-        tray_length_mm: 325,
-        tray_width_mm: 245,
-        tray_height_mm: 160,
-        dimension_text: '5N Mould / Delivery 210 NOS',
-        material: 'SS 304 Food Grade',
-        machine_type: 'Brine Tank Line 1',
-        specification_status: 'VERIFIED',
-        supplier_name: 'Satnam Group',
-        status: 'ACTIVE',
-        total_sets_in_plant: 10,
-        linked_raw_materials: [
-          { ...rmStick65, quantityPerUnit: 1, role: 'Wooden Stick' },
-          { ...rmRoll130, quantityPerUnit: 0.001, role: 'Wrapper' }
-        ]
-      },
-      {
-        mould_code: 'SG-3006',
-        mould_name: 'Flat Stick (SG 3006)',
-        mould_category: '3000 Series',
-        model_number: 'SG-3006',
-        capacity_ml: 40,
-        cavity_count: 50,
-        total_nominal_capacity_ml: 2000,
-        tray_length_mm: 325,
-        tray_width_mm: 260,
-        tray_height_mm: 160,
-        dimension_text: '10N Mould / Delivery 500 NOS',
-        material: 'SS 304 Food Grade',
-        machine_type: 'Brine Tank Line 1',
-        specification_status: 'VERIFIED',
-        supplier_name: 'Satnam Group',
-        status: 'ACTIVE',
-        total_sets_in_plant: 10,
-        linked_raw_materials: [
-          { ...rmStick144, quantityPerUnit: 1, role: 'Wooden Stick' },
-          { ...rmRoll170, quantityPerUnit: 0.001, role: 'Wrapper' }
-        ]
-      },
-      {
-        mould_code: 'SG-8112',
-        mould_name: 'Kulfi Small (SG 8112)',
-        mould_category: '8000 Series',
-        model_number: 'SG-8112',
-        capacity_ml: 50,
-        cavity_count: 42,
-        total_nominal_capacity_ml: 2100,
-        tray_length_mm: 325,
-        tray_width_mm: 245,
-        tray_height_mm: 160,
-        dimension_text: '20N Mould / Delivery 840 NOS',
-        material: 'SS 304 Food Grade',
-        machine_type: 'Brine Tank Line 1',
-        specification_status: 'VERIFIED',
-        supplier_name: 'Satnam Group',
-        status: 'ACTIVE',
-        total_sets_in_plant: 10,
-        linked_raw_materials: [
-          { ...rmStick144, quantityPerUnit: 1, role: 'Wooden Stick' },
-          { ...rmRoll170, quantityPerUnit: 0.001, role: 'Wrapper' }
-        ]
-      },
-      {
-        mould_code: 'SG-8115',
-        mould_name: 'Kulfi Large (SG 8115)',
-        mould_category: '8000 Series',
-        model_number: 'SG-8115',
-        capacity_ml: 70,
-        cavity_count: 42,
-        total_nominal_capacity_ml: 2940,
-        tray_length_mm: 325,
-        tray_width_mm: 245,
-        tray_height_mm: 160,
-        dimension_text: '10N Mould / Delivery 420 NOS',
-        material: 'SS 304 Food Grade',
-        machine_type: 'Brine Tank Line 1',
-        specification_status: 'VERIFIED',
-        supplier_name: 'Satnam Group',
-        status: 'ACTIVE',
-        total_sets_in_plant: 10,
-        linked_raw_materials: [
-          { ...rmStick144, quantityPerUnit: 1, role: 'Wooden Stick' },
-          { ...rmRoll170, quantityPerUnit: 0.001, role: 'Wrapper' }
-        ]
-      }
-    ];
-
-    for (const m of defaultMoulds) {
-      await prisma.$executeRawUnsafe(`
-        INSERT INTO "production_moulds" (
-          "mould_code", "mould_name", "mould_category", "model_number",
-          "capacity_ml", "cavity_count",
-          "tray_length_mm", "tray_width_mm", "tray_height_mm",
-          "dimension_text", "material", "machine_type",
-          "specification_status", "supplier_name", "status", "total_sets_in_plant", "linked_raw_materials"
-        ) VALUES (
-          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17::jsonb
-        )
-        ON CONFLICT ("mould_code") DO NOTHING;
-      `, m.mould_code, m.mould_name, m.mould_category, m.model_number,
-         m.capacity_ml, m.cavity_count,
-         m.tray_length_mm, m.tray_width_mm, m.tray_height_mm,
-         m.dimension_text, m.material, m.machine_type,
-         m.specification_status, m.supplier_name, m.status, m.total_sets_in_plant,
-         JSON.stringify(m.linked_raw_materials));
-    }
-  } catch (err) {
-    console.error('[MouldMasterController] seedDefaultMoulds error:', err?.message || err);
-  }
-}
-
 class MouldMasterController {
   // GET /api/item-setup/mould-master/next-code
-  async getNextCode(req, res, next) {
+  async getNextCode(req, res) {
     try {
       await ensureMouldTable();
       const dateStr = getDDMMYY();
       const prefix = `MLD${dateStr}-`;
 
-      let result = [];
-      try {
-        result = await prisma.$queryRawUnsafe(`
-          SELECT "mould_code" 
-          FROM "production_moulds" 
+      let lastCode = '';
+      if (prisma.productionMould && typeof prisma.productionMould.findFirst === 'function') {
+        const last = await prisma.productionMould.findFirst({
+          where: { mouldCode: { startsWith: prefix } },
+          orderBy: { mouldCode: 'desc' },
+          select: { mouldCode: true }
+        });
+        lastCode = last?.mouldCode || '';
+      } else {
+        const result = await prisma.$queryRawUnsafe(`
+          SELECT "mould_code" FROM "production_moulds"
           WHERE "mould_code" LIKE $1
           ORDER BY "mould_code" DESC
           LIMIT 1
-        `, `${prefix}%`);
-      } catch (err) {
-        tableEnsured = false;
-        await ensureMouldTable();
-        result = await prisma.$queryRawUnsafe(`
-          SELECT "mould_code" FROM "production_moulds" WHERE "mould_code" LIKE $1 ORDER BY "mould_code" DESC LIMIT 1
         `, `${prefix}%`).catch(() => []);
+        lastCode = result?.[0]?.mould_code || '';
       }
 
       let nextSeq = 1;
-      if (Array.isArray(result) && result.length > 0) {
-        const lastCode = result[0].mould_code;
+      if (lastCode) {
         const match = lastCode.match(/(\d+)$/);
-        if (match) {
-          nextSeq = parseInt(match[1], 10) + 1;
-        }
+        if (match) nextSeq = parseInt(match[1], 10) + 1;
       }
 
-      const nextCode = `${prefix}${String(nextSeq).padStart(4, '0')}`;
-      res.json({ nextCode });
+      return res.json({ nextCode: `${prefix}${String(nextSeq).padStart(4, '0')}` });
     } catch (err) {
       console.error('Failed to get next mould code:', err);
-      // Fallback response instead of 500
-      const dateStr = getDDMMYY();
-      res.json({ nextCode: `MLD${dateStr}-0001` });
+      return res.json({ nextCode: `MLD${getDDMMYY()}-0001` });
     }
   }
 
   // GET /api/item-setup/mould-master
-  async getAll(req, res, next) {
+  async getAll(req, res) {
     try {
       await ensureMouldTable();
       const { search, category, status, specificationStatus, all } = req.query;
+
+      if (prisma.productionMould && typeof prisma.productionMould.findMany === 'function') {
+        const where = {};
+        if (category && category !== 'ALL') where.mouldCategory = category;
+        if (specificationStatus && specificationStatus !== 'ALL') where.specificationStatus = specificationStatus;
+        if (status && status !== 'ALL') {
+          where.status = status;
+        } else if (all !== '1' && all !== 'true') {
+          where.status = { not: 'INACTIVE' };
+        }
+        if (search && search.trim()) {
+          const q = search.trim();
+          where.OR = [
+            { mouldCode: { contains: q, mode: 'insensitive' } },
+            { mouldName: { contains: q, mode: 'insensitive' } },
+            { modelNumber: { contains: q, mode: 'insensitive' } },
+            { supplierName: { contains: q, mode: 'insensitive' } },
+            { material: { contains: q, mode: 'insensitive' } }
+          ];
+        }
+
+        const prismaRows = await prisma.productionMould.findMany({
+          where,
+          orderBy: [{ createdAt: 'desc' }, { mouldCode: 'asc' }]
+        });
+        const sorted = [...prismaRows].sort((a, b) => {
+          const rankA = a.status === 'ACTIVE' ? 1 : 2;
+          const rankB = b.status === 'ACTIVE' ? 1 : 2;
+          if (rankA !== rankB) return rankA - rankB;
+          const timeDiff = new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+          if (timeDiff !== 0) return timeDiff;
+          return String(a.mouldCode || '').localeCompare(String(b.mouldCode || ''));
+        });
+        if (sorted.length > 0) {
+          return res.json(sorted.map(serializeMouldRow));
+        }
+      }
 
       let whereClause = `WHERE 1=1`;
       const params = [];
@@ -270,19 +193,16 @@ class MouldMasterController {
         whereClause += ` AND "mould_category" = $${paramIdx++}`;
         params.push(category);
       }
-
       if (specificationStatus && specificationStatus !== 'ALL') {
         whereClause += ` AND "specification_status" = $${paramIdx++}`;
         params.push(specificationStatus);
       }
-
       if (status && status !== 'ALL') {
         whereClause += ` AND "status" = $${paramIdx++}`;
         params.push(status);
       } else if (all !== '1' && all !== 'true') {
         whereClause += ` AND "status" != 'INACTIVE'`;
       }
-
       if (search && search.trim()) {
         whereClause += ` AND ("mould_code" ILIKE $${paramIdx} OR "mould_name" ILIKE $${paramIdx} OR "model_number" ILIKE $${paramIdx} OR "supplier_name" ILIKE $${paramIdx} OR "material" ILIKE $${paramIdx})`;
         params.push(`%${search.trim()}%`);
@@ -325,77 +245,61 @@ class MouldMasterController {
           "mould_code" ASC
       `;
 
-      let rows = [];
-      try {
-        rows = await prisma.$queryRawUnsafe(sql, ...params);
-      } catch (queryErr) {
-        console.warn('[MouldMasterController] query failed, retrying after table ensure:', queryErr?.message);
-        tableEnsured = false;
-        await ensureMouldTable();
-        rows = await prisma.$queryRawUnsafe(sql, ...params).catch(() => []);
-      }
-
+      let rows = await prisma.$queryRawUnsafe(sql, ...params).catch(() => []);
       if (!Array.isArray(rows) || rows.length === 0) {
         const viewSql = sql.replace('FROM "production_moulds"', 'FROM "ice_cream_mould"');
         rows = await prisma.$queryRawUnsafe(viewSql, ...params).catch(() => []);
       }
 
-      res.json(Array.isArray(rows) ? rows : []);
+      return res.json(Array.isArray(rows) ? rows.map(serializeMouldRow) : []);
     } catch (err) {
       console.error('Failed to get moulds:', err);
-      // Safe fallback array instead of crashing with 500
-      res.json([]);
+      return res.json([]);
     }
   }
 
   // GET /api/item-setup/mould-master/:id
-  async getById(req, res, next) {
+  async getById(req, res) {
     try {
       await ensureMouldTable();
       const { id } = req.params;
       const isUuid = /^[0-9a-fA-F-]{36}$/.test(id);
 
-      const sql = `
+      if (prisma.productionMould && typeof prisma.productionMould.findFirst === 'function') {
+        const found = await prisma.productionMould.findFirst({
+          where: isUuid ? { id } : { mouldCode: id }
+        });
+        if (!found) return res.status(404).json({ error: 'Mould master not found' });
+        return res.json(serializeMouldRow(found));
+      }
+
+      const rows = await prisma.$queryRawUnsafe(`
         SELECT 
-          "id",
-          "mould_code" AS "mouldCode",
-          "mould_name" AS "mouldName",
-          "mould_category" AS "mouldCategory",
-          "model_number" AS "modelNumber",
-          "capacity_ml"::FLOAT AS "capacityMl",
-          "cavity_count" AS "cavityCount",
+          "id", "mould_code" AS "mouldCode", "mould_name" AS "mouldName",
+          "mould_category" AS "mouldCategory", "model_number" AS "modelNumber",
+          "capacity_ml"::FLOAT AS "capacityMl", "cavity_count" AS "cavityCount",
           "total_nominal_capacity_ml"::FLOAT AS "totalNominalCapacityMl",
-          "tray_length_mm"::FLOAT AS "trayLengthMm",
-          "tray_width_mm"::FLOAT AS "trayWidthMm",
-          "tray_height_mm"::FLOAT AS "trayHeightMm",
-          "cavity_length_mm"::FLOAT AS "cavityLengthMm",
-          "cavity_width_mm"::FLOAT AS "cavityWidthMm",
-          "cavity_depth_mm"::FLOAT AS "cavityDepthMm",
-          "dimension_text" AS "dimensionText",
-          "material",
-          "machine_type" AS "machineType",
-          "specification_status" AS "specificationStatus",
-          "supplier_id" AS "supplierId",
-          "supplier_name" AS "supplierName",
-          "status",
+          "tray_length_mm"::FLOAT AS "trayLengthMm", "tray_width_mm"::FLOAT AS "trayWidthMm",
+          "tray_height_mm"::FLOAT AS "trayHeightMm", "cavity_length_mm"::FLOAT AS "cavityLengthMm",
+          "cavity_width_mm"::FLOAT AS "cavityWidthMm", "cavity_depth_mm"::FLOAT AS "cavityDepthMm",
+          "dimension_text" AS "dimensionText", "material", "machine_type" AS "machineType",
+          "specification_status" AS "specificationStatus", "supplier_id" AS "supplierId",
+          "supplier_name" AS "supplierName", "status",
           COALESCE("total_sets_in_plant", 10) AS "totalSetsInPlant",
-          "notes",
-          COALESCE("linked_raw_materials", '[]'::jsonb) AS "linkedRawMaterials",
-          "created_at" AS "createdAt",
-          "updated_at" AS "updatedAt"
+          "notes", COALESCE("linked_raw_materials", '[]'::jsonb) AS "linkedRawMaterials",
+          "created_at" AS "createdAt", "updated_at" AS "updatedAt"
         FROM "production_moulds"
         WHERE ${isUuid ? `"id" = $1::uuid` : `"mould_code" = $1`}
         LIMIT 1
-      `;
+      `, id).catch(() => []);
 
-      let rows = await prisma.$queryRawUnsafe(sql, id).catch(() => []);
       if (!rows || rows.length === 0) {
         return res.status(404).json({ error: 'Mould master not found' });
       }
-      res.json(rows[0]);
+      return res.json(serializeMouldRow(rows[0]));
     } catch (err) {
       console.error('Failed to get mould by id:', err);
-      res.status(404).json({ error: 'Mould not found' });
+      return res.status(404).json({ error: 'Mould not found' });
     }
   }
 
@@ -403,31 +307,49 @@ class MouldMasterController {
   async create(req, res, next) {
     try {
       await ensureMouldTable();
-      const body = req.body;
+      const body = req.body || {};
 
-      // Auto generate code if not passed
       let code = (body.mouldCode || body.mould_code || '').trim();
       if (!code) {
-        const dateStr = getDDMMYY();
-        const prefix = `MLD${dateStr}-`;
-        const result = await prisma.$queryRawUnsafe(`
-          SELECT "mould_code" FROM "production_moulds" WHERE "mould_code" LIKE $1 ORDER BY "mould_code" DESC LIMIT 1
-        `, `${prefix}%`).catch(() => []);
+        const prefix = `MLD${getDDMMYY()}-`;
+        let lastCode = '';
+        if (prisma.productionMould && typeof prisma.productionMould.findFirst === 'function') {
+          const last = await prisma.productionMould.findFirst({
+            where: { mouldCode: { startsWith: prefix } },
+            orderBy: { mouldCode: 'desc' },
+            select: { mouldCode: true }
+          });
+          lastCode = last?.mouldCode || '';
+        } else {
+          const result = await prisma.$queryRawUnsafe(`
+            SELECT "mould_code" FROM "production_moulds" WHERE "mould_code" LIKE $1 ORDER BY "mould_code" DESC LIMIT 1
+          `, `${prefix}%`).catch(() => []);
+          lastCode = result?.[0]?.mould_code || '';
+        }
         let seq = 1;
-        if (Array.isArray(result) && result.length > 0) {
-          const match = result[0].mould_code.match(/(\d+)$/);
+        if (lastCode) {
+          const match = lastCode.match(/(\d+)$/);
           if (match) seq = parseInt(match[1], 10) + 1;
         }
         code = `${prefix}${String(seq).padStart(4, '0')}`;
       }
 
-      // Check unique code
-      const dup = await prisma.$queryRawUnsafe(
-        `SELECT "id" FROM "production_moulds" WHERE LOWER("mould_code") = LOWER($1) LIMIT 1`,
-        code
-      ).catch(() => []);
-      if (Array.isArray(dup) && dup.length > 0) {
-        return res.status(400).json({ error: `Mould with code '${code}' already exists.` });
+      if (prisma.productionMould && typeof prisma.productionMould.findFirst === 'function') {
+        const dup = await prisma.productionMould.findFirst({
+          where: { mouldCode: { equals: code, mode: 'insensitive' } },
+          select: { id: true }
+        });
+        if (dup) {
+          return res.status(400).json({ error: `Mould with code '${code}' already exists.` });
+        }
+      } else {
+        const dup = await prisma.$queryRawUnsafe(
+          `SELECT "id" FROM "production_moulds" WHERE LOWER("mould_code") = LOWER($1) LIMIT 1`,
+          code
+        ).catch(() => []);
+        if (Array.isArray(dup) && dup.length > 0) {
+          return res.status(400).json({ error: `Mould with code '${code}' already exists.` });
+        }
       }
 
       const name = (body.mouldName || body.mould_name || '').trim();
@@ -436,16 +358,16 @@ class MouldMasterController {
       }
 
       const category = body.mouldCategory || body.mould_category || '2000 Series';
-      const modelNumber = body.modelNumber || body.model_number || null;
+      const modelNumber = body.modelNumber || body.model_number || code;
       const capacityMl = Number(body.capacityMl ?? body.capacity_ml ?? 50);
       const cavityCount = parseInt(body.cavityCount ?? body.cavity_count ?? 42, 10);
-      const totalNominal = body.totalNominalCapacityMl ? Number(body.totalNominalCapacityMl) : (capacityMl * cavityCount);
-      const trayLengthMm = body.trayLengthMm ? Number(body.trayLengthMm) : null;
-      const trayWidthMm = body.trayWidthMm ? Number(body.trayWidthMm) : null;
-      const trayHeightMm = body.trayHeightMm ? Number(body.trayHeightMm) : null;
-      const cavityLengthMm = body.cavityLengthMm ? Number(body.cavityLengthMm) : null;
-      const cavityWidthMm = body.cavityWidthMm ? Number(body.cavityWidthMm) : null;
-      const cavityDepthMm = body.cavityDepthMm ? Number(body.cavityDepthMm) : null;
+      const totalNominalCapacityMl = Number((capacityMl * cavityCount).toFixed(2));
+      const trayLengthMm = toNumOrNull(body.trayLengthMm ?? body.tray_length_mm);
+      const trayWidthMm = toNumOrNull(body.trayWidthMm ?? body.tray_width_mm);
+      const trayHeightMm = toNumOrNull(body.trayHeightMm ?? body.tray_height_mm);
+      const cavityLengthMm = toNumOrNull(body.cavityLengthMm ?? body.cavity_length_mm);
+      const cavityWidthMm = toNumOrNull(body.cavityWidthMm ?? body.cavity_width_mm);
+      const cavityDepthMm = toNumOrNull(body.cavityDepthMm ?? body.cavity_depth_mm);
       const dimensionText = body.dimensionText || body.dimension_text || null;
       const material = body.material || 'SS 304 Food Grade';
       const machineType = body.machineType || body.machine_type || 'Brine Tank Line 1';
@@ -454,18 +376,50 @@ class MouldMasterController {
       const status = body.status || 'ACTIVE';
       const totalSetsInPlant = parseInt(body.totalSetsInPlant ?? body.total_sets_in_plant ?? 10, 10);
       const notes = body.notes || null;
-      const linkedRawMaterials = JSON.stringify(body.linkedRawMaterials || body.linked_raw_materials || []);
+      const linkedRawMaterials = Array.isArray(body.linkedRawMaterials || body.linked_raw_materials)
+        ? (body.linkedRawMaterials || body.linked_raw_materials)
+        : [];
 
-      const insertSql = `
+      if (prisma.productionMould && typeof prisma.productionMould.create === 'function') {
+        const created = await prisma.productionMould.create({
+          data: {
+            mouldCode: code,
+            mouldName: name,
+            mouldCategory: category,
+            modelNumber,
+            capacityMl,
+            cavityCount,
+            totalNominalCapacityMl,
+            trayLengthMm,
+            trayWidthMm,
+            trayHeightMm,
+            cavityLengthMm,
+            cavityWidthMm,
+            cavityDepthMm,
+            dimensionText,
+            material,
+            machineType,
+            specificationStatus,
+            supplierName,
+            status,
+            totalSetsInPlant,
+            notes,
+            linkedRawMaterials
+          }
+        });
+        return res.status(201).json(serializeMouldRow(created));
+      }
+
+      const result = await prisma.$queryRawUnsafe(`
         INSERT INTO "production_moulds" (
           "mould_code", "mould_name", "mould_category", "model_number",
-          "capacity_ml", "cavity_count",
+          "capacity_ml", "cavity_count", "total_nominal_capacity_ml",
           "tray_length_mm", "tray_width_mm", "tray_height_mm",
           "cavity_length_mm", "cavity_width_mm", "cavity_depth_mm",
           "dimension_text", "material", "machine_type",
           "specification_status", "supplier_name", "status", "total_sets_in_plant", "notes", "linked_raw_materials"
         ) VALUES (
-          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21::jsonb
+          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22::jsonb
         )
         RETURNING 
           "id", "mould_code" AS "mouldCode", "mould_name" AS "mouldName",
@@ -473,22 +427,18 @@ class MouldMasterController {
           "cavity_count" AS "cavityCount", "total_nominal_capacity_ml"::FLOAT AS "totalNominalCapacityMl",
           "status", "total_sets_in_plant" AS "totalSetsInPlant", "notes",
           "linked_raw_materials" AS "linkedRawMaterials", "created_at" AS "createdAt"
-      `;
+      `,
+      code, name, category, modelNumber,
+      capacityMl, cavityCount, totalNominalCapacityMl,
+      trayLengthMm, trayWidthMm, trayHeightMm,
+      cavityLengthMm, cavityWidthMm, cavityDepthMm,
+      dimensionText, material, machineType,
+      specificationStatus, supplierName, status, totalSetsInPlant, notes, JSON.stringify(linkedRawMaterials));
 
-      const result = await prisma.$queryRawUnsafe(
-        insertSql,
-        code, name, category, modelNumber,
-        capacityMl, cavityCount,
-        trayLengthMm, trayWidthMm, trayHeightMm,
-        cavityLengthMm, cavityWidthMm, cavityDepthMm,
-        dimensionText, material, machineType,
-        specificationStatus, supplierName, status, totalSetsInPlant, notes, linkedRawMaterials
-      );
-
-      res.status(201).json(result[0]);
+      return res.status(201).json(serializeMouldRow(result[0]));
     } catch (err) {
       console.error('Failed to create mould:', err);
-      next(err);
+      return next(err);
     }
   }
 
@@ -497,10 +447,51 @@ class MouldMasterController {
     try {
       await ensureMouldTable();
       const { id } = req.params;
-      const b = req.body;
+      const b = req.body || {};
       const isUuid = /^[0-9a-fA-F-]{36}$/.test(id);
 
-      const updateSql = `
+      if (prisma.productionMould && typeof prisma.productionMould.findFirst === 'function') {
+        const existing = await prisma.productionMould.findFirst({
+          where: isUuid ? { id } : { mouldCode: id }
+        });
+        if (!existing) return res.status(404).json({ error: 'Mould master not found' });
+
+        const nextCap = b.capacityMl !== undefined ? Number(b.capacityMl) : Number(existing.capacityMl || 0);
+        const nextCav = b.cavityCount !== undefined ? parseInt(b.cavityCount, 10) : Number(existing.cavityCount || 1);
+
+        const updated = await prisma.productionMould.update({
+          where: { id: existing.id },
+          data: {
+            ...(b.mouldName || b.mould_name ? { mouldName: b.mouldName || b.mould_name } : {}),
+            ...(b.mouldCategory || b.mould_category ? { mouldCategory: b.mouldCategory || b.mould_category } : {}),
+            ...(b.modelNumber || b.model_number ? { modelNumber: b.modelNumber || b.model_number } : {}),
+            ...(b.capacityMl !== undefined ? { capacityMl: nextCap } : {}),
+            ...(b.cavityCount !== undefined ? { cavityCount: nextCav } : {}),
+            ...(b.capacityMl !== undefined || b.cavityCount !== undefined
+              ? { totalNominalCapacityMl: Number((nextCap * nextCav).toFixed(2)) }
+              : {}),
+            ...(b.trayLengthMm !== undefined ? { trayLengthMm: toNumOrNull(b.trayLengthMm) } : {}),
+            ...(b.trayWidthMm !== undefined ? { trayWidthMm: toNumOrNull(b.trayWidthMm) } : {}),
+            ...(b.trayHeightMm !== undefined ? { trayHeightMm: toNumOrNull(b.trayHeightMm) } : {}),
+            ...(b.cavityLengthMm !== undefined ? { cavityLengthMm: toNumOrNull(b.cavityLengthMm) } : {}),
+            ...(b.cavityWidthMm !== undefined ? { cavityWidthMm: toNumOrNull(b.cavityWidthMm) } : {}),
+            ...(b.cavityDepthMm !== undefined ? { cavityDepthMm: toNumOrNull(b.cavityDepthMm) } : {}),
+            ...(b.dimensionText !== undefined || b.dimension_text !== undefined ? { dimensionText: b.dimensionText ?? b.dimension_text ?? null } : {}),
+            ...(b.material !== undefined ? { material: b.material } : {}),
+            ...(b.machineType !== undefined || b.machine_type !== undefined ? { machineType: b.machineType ?? b.machine_type } : {}),
+            ...(b.specificationStatus !== undefined || b.specification_status !== undefined ? { specificationStatus: b.specificationStatus ?? b.specification_status } : {}),
+            ...(b.supplierName !== undefined || b.supplier_name !== undefined ? { supplierName: b.supplierName ?? b.supplier_name } : {}),
+            ...(b.status !== undefined ? { status: b.status } : {}),
+            ...(b.totalSetsInPlant !== undefined ? { totalSetsInPlant: parseInt(b.totalSetsInPlant, 10) } : {}),
+            ...(b.notes !== undefined ? { notes: b.notes } : {}),
+            ...(b.linkedRawMaterials !== undefined ? { linkedRawMaterials: b.linkedRawMaterials } : {})
+          }
+        });
+        return res.json(serializeMouldRow(updated));
+      }
+
+      const linkedJson = b.linkedRawMaterials !== undefined ? JSON.stringify(b.linkedRawMaterials) : null;
+      const result = await prisma.$queryRawUnsafe(`
         UPDATE "production_moulds" SET
           "mould_name" = COALESCE($2, "mould_name"),
           "mould_category" = COALESCE($3, "mould_category"),
@@ -530,43 +521,36 @@ class MouldMasterController {
           "cavity_count" AS "cavityCount", "total_nominal_capacity_ml"::FLOAT AS "totalNominalCapacityMl",
           "status", "total_sets_in_plant" AS "totalSetsInPlant", "notes",
           "linked_raw_materials" AS "linkedRawMaterials", "updated_at" AS "updatedAt"
-      `;
-
-      const linkedJson = b.linkedRawMaterials !== undefined ? JSON.stringify(b.linkedRawMaterials) : null;
-
-      const result = await prisma.$queryRawUnsafe(
-        updateSql,
-        id,
-        b.mouldName || b.mould_name || null,
-        b.mouldCategory || b.mould_category || null,
-        b.modelNumber || b.model_number || null,
-        b.capacityMl !== undefined ? Number(b.capacityMl) : null,
-        b.cavityCount !== undefined ? parseInt(b.cavityCount, 10) : null,
-        b.trayLengthMm !== undefined ? Number(b.trayLengthMm) : null,
-        b.trayWidthMm !== undefined ? Number(b.trayWidthMm) : null,
-        b.trayHeightMm !== undefined ? Number(b.trayHeightMm) : null,
-        b.cavityLengthMm !== undefined ? Number(b.cavityLengthMm) : null,
-        b.cavityWidthMm !== undefined ? Number(b.cavityWidthMm) : null,
-        b.cavityDepthMm !== undefined ? Number(b.cavityDepthMm) : null,
-        b.dimensionText || b.dimension_text || null,
-        b.material || null,
-        b.machineType || b.machine_type || null,
-        b.specificationStatus || b.specification_status || null,
-        b.supplierName || b.supplier_name || null,
-        b.status || null,
-        b.totalSetsInPlant !== undefined ? parseInt(b.totalSetsInPlant, 10) : null,
-        b.notes !== undefined ? b.notes : null,
-        linkedJson
-      );
+      `,
+      id,
+      b.mouldName || b.mould_name || null,
+      b.mouldCategory || b.mould_category || null,
+      b.modelNumber || b.model_number || null,
+      b.capacityMl !== undefined ? Number(b.capacityMl) : null,
+      b.cavityCount !== undefined ? parseInt(b.cavityCount, 10) : null,
+      b.trayLengthMm !== undefined ? Number(b.trayLengthMm) : null,
+      b.trayWidthMm !== undefined ? Number(b.trayWidthMm) : null,
+      b.trayHeightMm !== undefined ? Number(b.trayHeightMm) : null,
+      b.cavityLengthMm !== undefined ? Number(b.cavityLengthMm) : null,
+      b.cavityWidthMm !== undefined ? Number(b.cavityWidthMm) : null,
+      b.cavityDepthMm !== undefined ? Number(b.cavityDepthMm) : null,
+      b.dimensionText || b.dimension_text || null,
+      b.material || null,
+      b.machineType || b.machine_type || null,
+      b.specificationStatus || b.specification_status || null,
+      b.supplierName || b.supplier_name || null,
+      b.status || null,
+      b.totalSetsInPlant !== undefined ? parseInt(b.totalSetsInPlant, 10) : null,
+      b.notes !== undefined ? b.notes : null,
+      linkedJson);
 
       if (!result || result.length === 0) {
         return res.status(404).json({ error: 'Mould master not found' });
       }
-
-      res.json(result[0]);
+      return res.json(serializeMouldRow(result[0]));
     } catch (err) {
       console.error('Failed to update mould:', err);
-      next(err);
+      return next(err);
     }
   }
 
@@ -577,24 +561,35 @@ class MouldMasterController {
       const { id } = req.params;
       const isUuid = /^[0-9a-fA-F-]{36}$/.test(id);
 
-      const sql = `
+      if (prisma.productionMould && typeof prisma.productionMould.findFirst === 'function') {
+        const existing = await prisma.productionMould.findFirst({
+          where: isUuid ? { id } : { mouldCode: id }
+        });
+        if (!existing) return res.status(404).json({ error: 'Mould not found' });
+        const nextStatus = existing.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+        const updated = await prisma.productionMould.update({
+          where: { id: existing.id },
+          data: { status: nextStatus },
+          select: { id: true, mouldCode: true, status: true, updatedAt: true }
+        });
+        return res.json(updated);
+      }
+
+      const result = await prisma.$queryRawUnsafe(`
         UPDATE "production_moulds"
         SET 
           "status" = CASE WHEN "status" = 'ACTIVE' THEN 'INACTIVE' ELSE 'ACTIVE' END,
           "updated_at" = CURRENT_TIMESTAMP
         WHERE ${isUuid ? `"id" = $1::uuid` : `"mould_code" = $1`}
         RETURNING "id", "mould_code" AS "mouldCode", "status", "updated_at" AS "updatedAt"
-      `;
-
-      const result = await prisma.$queryRawUnsafe(sql, id);
+      `, id);
       if (!result || result.length === 0) {
         return res.status(404).json({ error: 'Mould not found' });
       }
-
-      res.json(result[0]);
+      return res.json(result[0]);
     } catch (err) {
       console.error('Failed to toggle mould status:', err);
-      next(err);
+      return next(err);
     }
   }
 
@@ -605,7 +600,6 @@ class MouldMasterController {
       const { id } = req.params;
       const isUuid = /^[0-9a-fA-F-]{36}$/.test(id);
 
-      // Check if used in production batches
       const inBatch = await prisma.$queryRawUnsafe(`
         SELECT "id" FROM "production_batches" 
         WHERE "mould_id" = $1 OR "mould_code" = $1
@@ -613,23 +607,44 @@ class MouldMasterController {
       `, id).catch(() => []);
 
       if (Array.isArray(inBatch) && inBatch.length > 0) {
-        // Soft delete / set INACTIVE
-        await prisma.$queryRawUnsafe(`
-          UPDATE "production_moulds" SET "status" = 'INACTIVE', "updated_at" = CURRENT_TIMESTAMP
-          WHERE ${isUuid ? `"id" = $1::uuid` : `"mould_code" = $1`}
-        `, id);
+        if (prisma.productionMould && typeof prisma.productionMould.findFirst === 'function') {
+          const existing = await prisma.productionMould.findFirst({
+            where: isUuid ? { id } : { mouldCode: id },
+            select: { id: true }
+          });
+          if (existing) {
+            await prisma.productionMould.update({
+              where: { id: existing.id },
+              data: { status: 'INACTIVE' }
+            });
+          }
+        } else {
+          await prisma.$queryRawUnsafe(`
+            UPDATE "production_moulds" SET "status" = 'INACTIVE', "updated_at" = CURRENT_TIMESTAMP
+            WHERE ${isUuid ? `"id" = $1::uuid` : `"mould_code" = $1`}
+          `, id);
+        }
         return res.json({ message: 'Mould is referenced by production batches. It has been marked INACTIVE.', softDeleted: true });
       }
 
-      await prisma.$queryRawUnsafe(`
-        DELETE FROM "production_moulds" 
-        WHERE ${isUuid ? `"id" = $1::uuid` : `"mould_code" = $1`}
-      `, id);
+      if (prisma.productionMould && typeof prisma.productionMould.findFirst === 'function') {
+        const existing = await prisma.productionMould.findFirst({
+          where: isUuid ? { id } : { mouldCode: id },
+          select: { id: true }
+        });
+        if (!existing) return res.status(404).json({ error: 'Mould not found' });
+        await prisma.productionMould.delete({ where: { id: existing.id } });
+      } else {
+        await prisma.$queryRawUnsafe(`
+          DELETE FROM "production_moulds" 
+          WHERE ${isUuid ? `"id" = $1::uuid` : `"mould_code" = $1`}
+        `, id);
+      }
 
-      res.json({ message: 'Mould deleted successfully.', deleted: true });
+      return res.json({ message: 'Mould deleted successfully.', deleted: true });
     } catch (err) {
       console.error('Failed to delete mould:', err);
-      next(err);
+      return next(err);
     }
   }
 }

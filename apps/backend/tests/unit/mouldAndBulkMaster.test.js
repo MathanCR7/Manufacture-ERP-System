@@ -1,3 +1,5 @@
+const fs = require('fs');
+const path = require('path');
 const prisma = require('../../src/database/prisma');
 const mouldMasterController = require('../../src/modules/item-setup/mouldMaster.controller');
 const bulkStorageUnitController = require('../../src/modules/item-setup/bulkStorageUnit.controller');
@@ -9,6 +11,20 @@ jest.mock('../../src/database/prisma', () => ({
   $queryRawUnsafe: jest.fn(),
   rawMaterial: {
     findMany: jest.fn()
+  },
+  productionMould: {
+    findMany: jest.fn(),
+    findFirst: jest.fn(),
+    create: jest.fn(),
+    update: jest.fn(),
+    delete: jest.fn()
+  },
+  bulkStorageUnit: {
+    findMany: jest.fn(),
+    findFirst: jest.fn(),
+    create: jest.fn(),
+    update: jest.fn(),
+    delete: jest.fn()
   }
 }));
 
@@ -28,42 +44,74 @@ function createRes() {
   return res;
 }
 
-describe('Mould Master & Bulk Storage Unit Controllers', () => {
+describe('Mould Master & Bulk Storage Unit Controllers (Prisma-managed, Zero Seed Data)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
-  test('mouldMasterController.getAll runs single-statement DDL and returns moulds cleanly', async () => {
+  test('mouldMasterController.getAll uses Prisma productionMould and returns all moulds including custom moulds', async () => {
     const sampleMoulds = [
-      { id: '1', mouldCode: 'SG-2006', mouldName: 'Egypt Small (SG 2006)', mouldCategory: '2000 Series', capacityMl: 18, cavityCount: 42, status: 'ACTIVE', specificationStatus: 'VERIFIED' },
-      { id: '2', mouldCode: 'SG-3006', mouldName: 'Flat Stick (SG 3006)', mouldCategory: '3000 Series', capacityMl: 40, cavityCount: 50, status: 'ACTIVE', specificationStatus: 'VERIFIED' }
+      { id: '1', mouldCode: 'SG-2006', mouldName: 'Egypt Small (SG 2006)', mouldCategory: '2000 Series', capacityMl: 18, cavityCount: 42, status: 'ACTIVE', specificationStatus: 'VERIFIED', totalSetsInPlant: 10 },
+      { id: '2', mouldCode: 'SG-3006', mouldName: 'Flat Stick (SG 3006)', mouldCategory: '3000 Series', capacityMl: 40, cavityCount: 50, status: 'ACTIVE', specificationStatus: 'VERIFIED', totalSetsInPlant: 10 },
+      { id: '3', mouldCode: 'SG-8112', mouldName: 'Kulfi Small (SG 8112)', mouldCategory: '8000 Series', capacityMl: 50, cavityCount: 42, status: 'ACTIVE', specificationStatus: 'VERIFIED', totalSetsInPlant: 10 },
+      { id: '4', mouldCode: 'SG-8115', mouldName: 'Kulfi Large (SG 8115)', mouldCategory: '8000 Series', capacityMl: 70, cavityCount: 42, status: 'ACTIVE', specificationStatus: 'VERIFIED', totalSetsInPlant: 10 },
+      { id: '5', mouldCode: 'SG-6016', mouldName: 'Large Flat Stick', mouldCategory: 'Custom', capacityMl: 72, cavityCount: 36, status: 'ACTIVE', specificationStatus: 'VERIFIED', totalSetsInPlant: 5 }
     ];
 
     prisma.$executeRawUnsafe.mockResolvedValue(0);
-    prisma.$queryRawUnsafe
-      .mockResolvedValueOnce([{ count: 4 }])
-      .mockResolvedValueOnce(sampleMoulds);
+    prisma.productionMould.findMany.mockResolvedValueOnce(sampleMoulds);
 
     const res = createRes();
     await mouldMasterController.getAll({ query: { all: '1' } }, res, jest.fn());
 
-    // Every $executeRawUnsafe call should be a single statement (no semicolon-chained ALTER statements)
     for (const call of prisma.$executeRawUnsafe.mock.calls) {
       const sql = String(call[0] || '');
       expect(sql.includes('CREATE TABLE') && sql.includes('ALTER TABLE')).toBe(false);
+      expect(/INSERT\s+INTO/i.test(sql)).toBe(false);
     }
 
+    expect(prisma.productionMould.findMany).toHaveBeenCalledTimes(1);
     expect(Array.isArray(res.body)).toBe(true);
-    expect(res.body).toHaveLength(2);
-    expect(res.body[0].mouldCode).toBe('SG-2006');
+    expect(res.body).toHaveLength(5);
+    expect(res.body.map(m => m.mouldCode)).toContain('SG-6016');
   });
 
-  test('mouldMasterController.getAll falls back to ice_cream_mould when production_moulds returns empty', async () => {
+  test('mouldMasterController.create stores new mould via Prisma productionMould', async () => {
+    prisma.$executeRawUnsafe.mockResolvedValue(0);
+    prisma.productionMould.findFirst.mockResolvedValueOnce(null);
+    prisma.productionMould.create.mockResolvedValueOnce({
+      id: 'm-new',
+      mouldCode: 'SG-6016',
+      mouldName: 'Large Flat Stick',
+      mouldCategory: 'Custom',
+      capacityMl: 72,
+      cavityCount: 36,
+      totalNominalCapacityMl: 2592,
+      status: 'ACTIVE',
+      totalSetsInPlant: 5,
+      linkedRawMaterials: []
+    });
+
+    const res = createRes();
+    await mouldMasterController.create(
+      { body: { mouldCode: 'SG-6016', mouldName: 'Large Flat Stick', mouldCategory: 'Custom', capacityMl: 72, cavityCount: 36, totalSetsInPlant: 5 } },
+      res,
+      jest.fn()
+    );
+
+    expect(res.statusCode).toBe(201);
+    expect(prisma.productionMould.create).toHaveBeenCalledTimes(1);
+    expect(res.body.mouldCode).toBe('SG-6016');
+    expect(res.body.totalNominalCapacityMl).toBe(2592);
+  });
+
+  test('mouldMasterController.getAll falls back to ice_cream_mould view when production_moulds is empty', async () => {
     const viewMoulds = [
-      { id: 'v1', mouldCode: 'SG-8112', mouldName: 'Kulfi Small (SG 8112)', mouldCategory: '8000 Series', status: 'ACTIVE' }
+      { id: 'v1', mouldCode: 'SG-8112', mouldName: 'Kulfi Small (SG 8112)', mouldCategory: '8000 Series', status: 'ACTIVE', capacityMl: 50, cavityCount: 42 }
     ];
 
     prisma.$executeRawUnsafe.mockResolvedValue(0);
+    prisma.productionMould.findMany.mockResolvedValueOnce([]);
     prisma.$queryRawUnsafe
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce(viewMoulds);
@@ -77,18 +125,16 @@ describe('Mould Master & Bulk Storage Unit Controllers', () => {
     expect(secondQuerySql).toContain('FROM "ice_cream_mould"');
   });
 
-  test('bulkStorageUnitController.getAll runs single-statement DDL and returns all active bulk units', async () => {
+  test('bulkStorageUnitController.getAll uses Prisma bulkStorageUnit with zero hardcoded seeding', async () => {
     const sampleUnits = [
-      { id: 'b1', unitCode: 'BLK-1000ML', unitName: 'Liter (1,000 ml)', unitType: 'Liter', capacityMl: 1000, status: 'ACTIVE' },
-      { id: 'b2', unitCode: 'BLK-2000ML', unitName: 'Gallon (2,000 ml)', unitType: 'Gallon', capacityMl: 2000, status: 'ACTIVE' },
-      { id: 'b3', unitCode: 'BLK-5000ML', unitName: 'Tub (5 Litres)', unitType: 'Tub', capacityMl: 5000, status: 'ACTIVE' },
-      { id: 'b4', unitCode: 'BLK-20000ML', unitName: 'Can (20 Litres)', unitType: 'Can', capacityMl: 20000, status: 'ACTIVE' }
+      { id: 'b1', unitCode: 'BLK-1000ML', unitName: 'Liter (1,000 ml)', unitType: 'Liter', capacityMl: 1000, nominalVolumeLtr: 1, status: 'ACTIVE' },
+      { id: 'b2', unitCode: 'BLK-2000ML', unitName: 'Gallon (2,000 ml)', unitType: 'Gallon', capacityMl: 2000, nominalVolumeLtr: 2, status: 'ACTIVE' },
+      { id: 'b3', unitCode: 'BLK-5000ML', unitName: 'Tub (5 Litres)', unitType: 'Tub', capacityMl: 5000, nominalVolumeLtr: 5, status: 'ACTIVE' },
+      { id: 'b4', unitCode: 'BLK-20000ML', unitName: 'Can (20 Litres)', unitType: 'Can', capacityMl: 20000, nominalVolumeLtr: 20, status: 'ACTIVE' }
     ];
 
     prisma.$executeRawUnsafe.mockResolvedValue(0);
-    prisma.$queryRawUnsafe
-      .mockResolvedValueOnce([{ count: 4 }])
-      .mockResolvedValueOnce(sampleUnits);
+    prisma.bulkStorageUnit.findMany.mockResolvedValueOnce(sampleUnits);
 
     const res = createRes();
     await bulkStorageUnitController.getAll({ query: { all: '1' } }, res, jest.fn());
@@ -96,8 +142,10 @@ describe('Mould Master & Bulk Storage Unit Controllers', () => {
     for (const call of prisma.$executeRawUnsafe.mock.calls) {
       const sql = String(call[0] || '');
       expect(sql.includes('CREATE TABLE') && sql.includes('ALTER TABLE')).toBe(false);
+      expect(/INSERT\s+INTO/i.test(sql)).toBe(false);
     }
 
+    expect(prisma.bulkStorageUnit.findMany).toHaveBeenCalledTimes(1);
     expect(res.body).toHaveLength(4);
     expect(res.body.map(u => u.unitCode)).toEqual(['BLK-1000ML', 'BLK-2000ML', 'BLK-5000ML', 'BLK-20000ML']);
   });
@@ -143,19 +191,26 @@ describe('Mould Master & Bulk Storage Unit Controllers', () => {
     expect(res.body.moulds[0].linkedRawMaterials).toHaveLength(1);
   });
 
-  test('seedIceCreamMoulds never deletes custom moulds or overwrites existing mould edits on deploy', async () => {
-    const { seedIceCreamMoulds } = require('../../src/database/migrations/seed_ice_cream_moulds');
+  test('seed_ice_cream_moulds and migration SQL contain zero seed inserts, deletes, or overwrites', async () => {
+    const { seedIceCreamMoulds, MOULD_SEEDS } = require('../../src/database/migrations/seed_ice_cream_moulds');
+    expect(MOULD_SEEDS).toEqual([]);
+
     const fakeDb = {
       $executeRawUnsafe: jest.fn().mockResolvedValue(1)
     };
-
     await seedIceCreamMoulds(fakeDb);
 
-    const sqlStatements = fakeDb.$executeRawUnsafe.mock.calls.map((c) => String(c[0] || ''));
-    expect(sqlStatements.length).toBeGreaterThan(0);
-    for (const sql of sqlStatements) {
+    for (const call of fakeDb.$executeRawUnsafe.mock.calls) {
+      const sql = String(call[0] || '');
       expect(/\bDELETE\b/i.test(sql)).toBe(false);
+      expect(/INSERT\s+INTO/i.test(sql)).toBe(false);
       expect(/DO\s+UPDATE/i.test(sql)).toBe(false);
     }
+
+    const sqlFile = fs.readFileSync(
+      path.resolve(__dirname, '../../src/database/migrations/seed_mould_and_bulk_data.sql'),
+      'utf8'
+    );
+    expect(/INSERT\s+INTO/i.test(sqlFile)).toBe(false);
   });
 });
