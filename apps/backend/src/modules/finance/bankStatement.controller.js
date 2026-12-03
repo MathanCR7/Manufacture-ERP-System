@@ -24,7 +24,9 @@ const {
   parseGridWithMapping,
   evaluatePreviewState,
   resolvePresetDateRange,
-  sanitizeSpreadsheetCell
+  sanitizeSpreadsheetCell,
+  normalizeErpPaymentStatus,
+  parseErpInvoiceAttachments
 } = require('./bankStatement.utils');
 
 let cachedDefaultCompanyId = null;
@@ -1280,6 +1282,162 @@ async function listTransactions(req, res) {
 }
 
 /**
+ * POST /transactions (Add single manual bank transaction entry atomically with duplicate check, GST row, and audit log)
+ */
+async function createSingleTransaction(req, res) {
+  try {
+    const companyId = await resolveCompanyId(req);
+    const payload = req.body || {};
+    const targetAccountId = Number(payload.bankAccountId || payload.bank_account_id);
+
+    if (!targetAccountId) {
+      return res.status(400).json({ success: false, error: 'Bank account is required.' });
+    }
+
+    const account = await assertAccountBelongsToCompany(prisma, companyId, targetAccountId);
+    if (!account) {
+      return res.status(404).json({ success: false, error: 'Bank account not found for this company.' });
+    }
+
+    const validated = normalizeAndValidateRow({
+      txnDate: payload.txnDate ?? payload.txn_date ?? '',
+      valueDate: payload.valueDate ?? payload.value_date ?? '',
+      description: payload.description ?? '',
+      refNo: payload.refNo ?? payload.ref_no ?? '',
+      branchCode: payload.branchCode ?? payload.branch_code ?? '',
+      debit: payload.debit !== undefined && payload.debit !== '' ? payload.debit : 0,
+      credit: payload.credit !== undefined && payload.credit !== '' ? payload.credit : 0,
+      balance: payload.balance !== undefined ? payload.balance : '',
+      remarks: payload.remarks ?? '',
+      type: payload.type ?? payload.txn_type ?? '',
+      month: '',
+      year: ''
+    }, account.id, 0);
+
+    if (!validated.isValid) {
+      return res.status(400).json({ success: false, error: validated.errors.join('; ') });
+    }
+
+    const userId = String(req.user?.id || 'SYSTEM');
+    const userName = String(req.user?.name || req.user?.email || 'User');
+
+    const created = await prisma.$transaction(async (tx) => {
+      const lockKey = `${companyId}:${account.id}`;
+      await tx.$executeRawUnsafe(`SELECT pg_advisory_xact_lock(hashtext($1));`, lockKey);
+
+      const dupCheck = await tx.$queryRawUnsafe(`
+        SELECT id::text as id FROM bank_txn
+        WHERE company_id = $1 AND bank_account_id = $2::bigint AND is_deleted = false
+          AND (dedupe_key = $3 OR source_key = $4)
+        LIMIT 1;
+      `, companyId, Number(account.id), validated.dedupeKey, validated.sourceKey);
+
+      if (dupCheck && dupCheck.length > 0) {
+        const err = new Error('A transaction with these exact details already exists in this account.');
+        err.statusCode = 409;
+        throw err;
+      }
+
+      const txnId = crypto.randomUUID();
+      await tx.$executeRawUnsafe(`
+        INSERT INTO bank_txn (
+          id, company_id, bank_account_id, batch_id, sort_order,
+          txn_date, value_date, description, ref_no, branch_code,
+          debit, credit, balance, remarks, txn_month, fin_year, txn_type,
+          mode, utr, party_name, dedupe_key, source_key,
+          possible_duplicate, keep_possible, balance_gap_flag, balance_gap_diff, created_by
+        ) VALUES (
+          $1::uuid, $2, $3::bigint, NULL, 0,
+          $4::date, $5::date, $6, $7, $8,
+          $9::decimal, $10::decimal, $11::decimal, $12, $13, $14, $15,
+          $16, $17, $18, $19, $20,
+          false, false, false, 0.00, $21
+        );
+      `,
+      txnId,
+      companyId,
+      Number(account.id),
+      validated.txnDate,
+      validated.valueDate || null,
+      validated.description,
+      validated.refNo || '',
+      validated.branchCode || '',
+      paiseToDecimalString(validated.debitPaise),
+      paiseToDecimalString(validated.creditPaise),
+      validated.balancePaise !== null ? paiseToDecimalString(validated.balancePaise) : null,
+      validated.remarks || '',
+      validated.month,
+      validated.year,
+      validated.type || '',
+      validated.mode || '',
+      validated.utr || '',
+      validated.partyName || '',
+      validated.dedupeKey,
+      validated.sourceKey,
+      userId
+      );
+
+      await tx.$executeRawUnsafe(`
+        INSERT INTO bank_txn_gst (
+          company_id, txn_id, treatment, suggested_treatment, suggestion_reason
+        ) VALUES ($1, $2::uuid, 'Unreviewed', $3, $4);
+      `,
+      companyId,
+      txnId,
+      validated.suggestedTreatment || 'Unreviewed',
+      validated.suggestionReason || ''
+      );
+
+      const afterObj = {
+        bankAccountId: account.id,
+        accountName: account.account_name,
+        txnDate: validated.txnDate,
+        valueDate: validated.valueDate,
+        description: validated.description,
+        refNo: validated.refNo,
+        branchCode: validated.branchCode,
+        debit: paiseToDecimalString(validated.debitPaise),
+        credit: paiseToDecimalString(validated.creditPaise),
+        balance: validated.balancePaise !== null ? paiseToDecimalString(validated.balancePaise) : null,
+        remarks: validated.remarks,
+        month: validated.month,
+        year: validated.year,
+        type: validated.type
+      };
+
+      await tx.$executeRawUnsafe(`
+        INSERT INTO bank_audit_log (
+          company_id, action, entity_type, entity_id, txn_id, after_data, changed_by, changed_by_name
+        ) VALUES ($1, 'TXN_CREATE', 'bank_txn', $2, $2::uuid, $3::jsonb, $4, $5);
+      `, companyId, txnId, JSON.stringify(afterObj), userId, userName);
+
+      return { id: txnId, ...afterObj };
+    });
+
+    await emitModuleEvent({
+      req,
+      action: 'CREATE',
+      tableName: 'BankTransaction',
+      recordId: String(created.id),
+      newValue: created,
+      notificationType: 'BANK_TXN_UPDATED',
+      referenceType: 'BANK_TXN',
+      referenceId: String(created.id),
+      message: `Manual bank transaction added for ${created.accountName} (${created.txnDate}).`,
+      metadata: { txnId: created.id, debit: created.debit, credit: created.credit }
+    });
+
+    return res.status(201).json({ success: true, data: created });
+  } catch (err) {
+    console.error('[bankStatement.createSingleTransaction]', err.message);
+    if (err.code === '23505' || String(err.message).includes('uq_bank_txn')) {
+      return res.status(409).json({ success: false, error: 'Duplicate transaction blocked by database unique index.' });
+    }
+    return res.status(err.statusCode || 500).json({ success: false, error: err.message || 'Failed to add bank transaction.' });
+  }
+}
+
+/**
  * PUT /transactions/:id (Step 5: Edit saved row with optimistic locking, duplicate protection, GST unreview if date/amt changes, audit log)
  */
 async function updateTransaction(req, res) {
@@ -2066,6 +2224,49 @@ async function computeGstWorkingPaper(companyId, { finYear = 'ALL', month = 'ALL
     });
   }
 
+  // Enrich linked ERP invoices (PO, Sales, Expense, Asset) with live payment status & uploaded invoice files
+  const erpBySourceId = new Map();
+  const erpBySourceNo = new Map();
+  const erpByNo = new Map();
+  try {
+    const erpList = await fetchUnifiedErpInvoices(companyId);
+    for (const inv of erpList || []) {
+      const src = String(inv.invoice_source || '').toUpperCase();
+      const idKey = `${src}|${String(inv.invoice_id || '')}`;
+      const noUpper = String(inv.invoice_no || '').trim().toUpperCase();
+      if (inv.invoice_id) erpBySourceId.set(idKey, inv);
+      if (noUpper) {
+        erpBySourceNo.set(`${src}|${noUpper}`, inv);
+        if (!erpByNo.has(noUpper)) erpByNo.set(noUpper, inv);
+      }
+    }
+  } catch (_) {
+    // Non-fatal fallback if any optional ERP table is absent in isolated unit tests
+  }
+
+  const resolveMatchedErpInvoice = ({ invoice_source = '', invoice_id = '', invoice_no = '' }) => {
+    const src = String(invoice_source || '').toUpperCase();
+    const idStr = String(invoice_id || '').trim();
+    const noUpper = String(invoice_no || '').trim().toUpperCase();
+    return (
+      (src && idStr ? erpBySourceId.get(`${src}|${idStr}`) : null) ||
+      (src && noUpper ? erpBySourceNo.get(`${src}|${noUpper}`) : null) ||
+      (noUpper ? erpByNo.get(noUpper) : null) ||
+      null
+    );
+  };
+
+  for (const [, list] of allocMap.entries()) {
+    for (const a of list) {
+      const matched = resolveMatchedErpInvoice(a);
+      a.payment_status = matched?.payment_status || null;
+      a.paid_amount = matched?.paid_amount ?? null;
+      a.due_amount = matched?.due_amount ?? null;
+      a.invoice_files = matched?.invoice_files || [];
+      a.has_invoice_file = Boolean(matched?.invoice_files?.length);
+    }
+  }
+
   // Track seen unique ITC invoices so tax is counted ONCE per unique invoice across split payments!
   const seenItcInvoicesComplete = new Set();
   const seenItcInvoicesPending = new Set();
@@ -2124,8 +2325,10 @@ async function computeGstWorkingPaper(companyId, { finYear = 'ALL', month = 'ALL
           parseAmountToPaise(al.invoice_igst).paise;
 
         if (!itcRegisterMap.has(invKey)) {
+          const matchedErp = resolveMatchedErpInvoice(al);
           itcRegisterMap.set(invKey, {
             invoice_source: al.invoice_source,
+            invoice_id: al.invoice_id || matchedErp?.invoice_id || null,
             invoice_no: al.invoice_no,
             invoice_date: al.invoice_date,
             party_name: al.party_name || r.party_name,
@@ -2142,6 +2345,9 @@ async function computeGstWorkingPaper(companyId, { finYear = 'ALL', month = 'ALL
             docs_complete: isDocsComplete,
             payments_count: 1,
             allocated_total: al.allocated_amount,
+            payment_status: al.payment_status || matchedErp?.payment_status || null,
+            invoice_files: al.invoice_files || matchedErp?.invoice_files || [],
+            has_invoice_file: Boolean((al.invoice_files || matchedErp?.invoice_files || []).length),
             txn_refs: [r.utr || r.ref_no || formatDisplayDate(r.txn_date)]
           });
         } else {
@@ -2172,8 +2378,10 @@ async function computeGstWorkingPaper(companyId, { finYear = 'ALL', month = 'ALL
         ? `SINGLE|${r.gstin.trim().toUpperCase()}|${r.invoice_no.trim().toUpperCase()}`
         : `TXN|${r.id}`;
       if (!itcRegisterMap.has(invKey) && (r.invoice_no.trim() || totalTaxPaise > 0)) {
+        const matchedDirect = resolveMatchedErpInvoice({ invoice_no: r.invoice_no });
         itcRegisterMap.set(invKey, {
-          invoice_source: 'DIRECT',
+          invoice_source: matchedDirect?.invoice_source || 'DIRECT',
+          invoice_id: matchedDirect?.invoice_id || null,
           invoice_no: r.invoice_no || 'N/A',
           invoice_date: r.invoice_date ? String(r.invoice_date).slice(0, 10) : '',
           party_name: r.party_name,
@@ -2190,6 +2398,9 @@ async function computeGstWorkingPaper(companyId, { finYear = 'ALL', month = 'ALL
           docs_complete: isDocsComplete,
           payments_count: 1,
           allocated_total: paiseToNumber(debitPaise),
+          payment_status: matchedDirect?.payment_status || null,
+          invoice_files: matchedDirect?.invoice_files || [],
+          has_invoice_file: Boolean(matchedDirect?.invoice_files?.length),
           txn_refs: [r.utr || r.ref_no || formatDisplayDate(r.txn_date)]
         });
       }
@@ -2234,6 +2445,44 @@ async function computeGstWorkingPaper(companyId, { finYear = 'ALL', month = 'ALL
     else if (isItcVerify) mAgg.itcPendingPaise += rowItcTaxPaise;
     if (needsReview) mAgg.needsReviewCount += 1;
 
+    // Aggregate linked ERP payment status & invoice attachment files for this entry
+    const directMatchedInv = allocs.length === 0 && r.invoice_no.trim()
+      ? resolveMatchedErpInvoice({ invoice_no: r.invoice_no })
+      : null;
+    const statusSet = new Set();
+    const entryInvFiles = [];
+    const seenEntryFileUrls = new Set();
+    for (const al of allocs) {
+      if (al.payment_status && ['PAID', 'PARTIAL', 'UNPAID'].includes(al.payment_status)) {
+        statusSet.add(al.payment_status);
+      }
+      for (const f of al.invoice_files || []) {
+        const key = f.url || f.dataUrl;
+        if (key && !seenEntryFileUrls.has(key)) {
+          seenEntryFileUrls.add(key);
+          entryInvFiles.push(f);
+        }
+      }
+    }
+    if (directMatchedInv) {
+      if (directMatchedInv.payment_status && ['PAID', 'PARTIAL', 'UNPAID'].includes(directMatchedInv.payment_status)) {
+        statusSet.add(directMatchedInv.payment_status);
+      }
+      for (const f of directMatchedInv.invoice_files || []) {
+        const key = f.url || f.dataUrl;
+        if (key && !seenEntryFileUrls.has(key)) {
+          seenEntryFileUrls.add(key);
+          entryInvFiles.push(f);
+        }
+      }
+    }
+    let linkedPaymentStatus = null;
+    if (statusSet.size === 1) {
+      linkedPaymentStatus = Array.from(statusSet)[0];
+    } else if (statusSet.size > 1) {
+      linkedPaymentStatus = 'PARTIAL';
+    }
+
     return {
       ...r,
       txn_date: String(r.txn_date).slice(0, 10),
@@ -2247,6 +2496,9 @@ async function computeGstWorkingPaper(companyId, { finYear = 'ALL', month = 'ALL
       igst_amount: paiseToNumber(igstPaise),
       total_tax: paiseToNumber(totalTaxPaise),
       allocations: allocs,
+      linked_payment_status: linkedPaymentStatus,
+      linked_invoice_files: entryInvFiles,
+      has_linked_erp_invoice: Boolean(allocs.length > 0 || directMatchedInv),
       needs_review: needsReview,
       docs_complete: isDocsComplete,
       docs_pending: docsPending
@@ -2602,7 +2854,10 @@ async function fetchUnifiedErpInvoices(companyId, { search = '', source = 'ALL',
         ROUND(COALESCE(co.sgst, 0), 2) as sgst_amount,
         ROUND(COALESCE(co.igst, 0), 2) as igst_amount,
         ROUND(COALESCE(co.grand_total, 0), 2) as invoice_total,
+        ROUND(COALESCE(co.amount_paid, 0), 2) as paid_amount,
         COALESCE(co.payment_status, 'UNPAID') as payment_status,
+        COALESCE(co.attachment_url, '')::text as raw_attachment,
+        COALESCE(co.internal_note, '')::text as attachment_note,
         CONCAT_WS(' ',
           co.doc_no, co.reference_no, co.customer_ref_no, co.eway_bill_no, co.lr_no, co.vehicle_no,
           c.name, co.customer_name, c."contactPerson", c.phone, co.customer_phone, p.phone, c.gstin, p.gstin, co.internal_note
@@ -2631,7 +2886,10 @@ async function fetchUnifiedErpInvoices(companyId, { search = '', source = 'ALL',
         ROUND(COALESCE(po.sgst, 0), 2) as sgst_amount,
         ROUND(COALESCE(po.igst, 0), 2) as igst_amount,
         ROUND(COALESCE(po.grand_total, 0), 2) as invoice_total,
+        ROUND(COALESCE(po.paid_amount, 0), 2) as paid_amount,
         COALESCE(po."paymentStatus", 'UNPAID') as payment_status,
+        COALESCE(po.supplier_invoice_file, '')::text as raw_attachment,
+        ''::text as attachment_note,
         CONCAT_WS(' ',
           po."referenceNo", po.supplier_invoice_no, po.name, po.payment_ref, po.eway_bill_no, po.mfg_batch_no, po.notes,
           s.name, p.name, s."contactPerson", s.phone, p.phone, s.gstin, p.gstin, po."supplierId"
@@ -2660,7 +2918,10 @@ async function fetchUnifiedErpInvoices(companyId, { search = '', source = 'ALL',
         ROUND(COALESCE(ap.sgst, 0), 2) as sgst_amount,
         ROUND(COALESCE(ap.igst, 0), 2) as igst_amount,
         ROUND(COALESCE(ap.grand_total, 0), 2) as invoice_total,
-        COALESCE(ap.status, 'OPEN') as payment_status,
+        0::decimal as paid_amount,
+        COALESCE(ap.status, 'UNPAID') as payment_status,
+        ''::text as raw_attachment,
+        ''::text as attachment_note,
         CONCAT_WS(' ',
           ap.po_no, ap.pq_no, ap.pr_no, ap.vendor_code, ap.vendor_name, ap.vendor_gstin, ap.supplier_quote_ref,
           ap.po_type, ap.purchase_type, ap.gl_account, ap.cost_center, ap.project_code, s.phone, p.phone
@@ -2692,7 +2953,10 @@ async function fetchUnifiedErpInvoices(companyId, { search = '', source = 'ALL',
         ROUND(COALESCE(ai.total_sgst, 0), 2) as sgst_amount,
         ROUND(COALESCE(ai.total_igst, 0), 2) as igst_amount,
         ROUND(COALESCE(ai.invoice_total, 0), 2) as invoice_total,
-        COALESCE(ai.status, 'Open') as payment_status,
+        CASE WHEN UPPER(COALESCE(ai.status, '')) = 'PAID' THEN ROUND(COALESCE(ai.invoice_total, 0), 2) ELSE 0 END as paid_amount,
+        COALESCE(ai.status, 'UNPAID') as payment_status,
+        ''::text as raw_attachment,
+        ''::text as attachment_note,
         CONCAT_WS(' ', ai.invoice_no, ai.vendor_invoice_no, ai.vendor_name, ai.vendor_gstin, p.phone) as search_blob
       FROM asset_ap_invoices ai
       LEFT JOIN LATERAL (
@@ -2718,7 +2982,10 @@ async function fetchUnifiedErpInvoices(companyId, { search = '', source = 'ALL',
         ROUND(COALESCE(e."sgstAmount", 0), 2) as sgst_amount,
         ROUND(COALESCE(e."igstAmount", 0), 2) as igst_amount,
         ROUND(COALESCE(e."totalAmount", e.amount, 0), 2) as invoice_total,
+        ROUND(COALESCE(e."paidAmount", CASE WHEN UPPER(COALESCE(e."paymentStatus", 'PAID')) = 'PAID' THEN COALESCE(e."totalAmount", e.amount, 0) ELSE 0 END), 2) as paid_amount,
         COALESCE(e."paymentStatus", 'PAID') as payment_status,
+        COALESCE(e.attachments, '')::text as raw_attachment,
+        ''::text as attachment_note,
         CONCAT_WS(' ',
           e."expenseNumber", e."invoiceNo", e."supplierName", e.title, e.category, e."supplierGstin",
           e."hsnSacCode", e."paymentRef", e.notes, s.phone, p.phone
@@ -2746,7 +3013,10 @@ async function fetchUnifiedErpInvoices(companyId, { search = '', source = 'ALL',
         0::decimal as sgst_amount,
         0::decimal as igst_amount,
         ROUND(COALESCE(sr.refund_amount, 0), 2) as invoice_total,
+        0::decimal as paid_amount,
         sr.status as payment_status,
+        ''::text as raw_attachment,
+        ''::text as attachment_note,
         CONCAT_WS(' ', sr.return_no, co.customer_name, co.customer_phone, co.doc_no, co.reference_no) as search_blob
       FROM sales_returns sr
       LEFT JOIN customer_orders co ON co.id = sr.invoice_id
@@ -2770,7 +3040,10 @@ async function fetchUnifiedErpInvoices(companyId, { search = '', source = 'ALL',
         0::decimal as sgst_amount,
         0::decimal as igst_amount,
         0::decimal as invoice_total,
+        0::decimal as paid_amount,
         pr.status as payment_status,
+        ''::text as raw_attachment,
+        ''::text as attachment_note,
         CONCAT_WS(' ', pr."debitNoteNumber", pr."referenceNo", po."referenceNo", s.name, s.phone, s.gstin) as search_blob
       FROM "PurchaseReturn" pr
       LEFT JOIN "RawMaterialPO" po ON po.id = pr."poId"
@@ -2795,7 +3068,10 @@ async function fetchUnifiedErpInvoices(companyId, { search = '', source = 'ALL',
         g2.sgst_amount,
         g2.igst_amount,
         g2.invoice_value as invoice_total,
+        0::decimal as paid_amount,
         g2.itc_availability as payment_status,
+        ''::text as raw_attachment,
+        ''::text as attachment_note,
         CONCAT_WS(' ', g2.invoice_no, g2.supplier_name, g2.supplier_gstin, g2.return_period) as search_blob
       FROM bank_gstr2b_entries g2
       WHERE g2.company_id = $1
@@ -2816,7 +3092,10 @@ async function fetchUnifiedErpInvoices(companyId, { search = '', source = 'ALL',
       sgst_amount,
       igst_amount,
       invoice_total,
+      paid_amount,
       payment_status,
+      raw_attachment,
+      attachment_note,
       search_blob,
       EXISTS (
         SELECT 1 FROM bank_gstr2b_entries gb
@@ -2831,26 +3110,47 @@ async function fetchUnifiedErpInvoices(companyId, { search = '', source = 'ALL',
     LIMIT 1000;
   `, companyId, from || null, to || null);
 
-  const normalized = rows.map((r) => ({
-    invoice_source: r.invoice_source,
-    invoice_id: r.invoice_id,
-    invoice_no: r.invoice_no,
-    running_ref: r.running_ref,
-    invoice_date: r.invoice_date ? String(r.invoice_date).slice(0, 10) : '',
-    party_name: r.party_name,
-    party_phone: r.party_phone,
-    party_gstin: r.party_gstin,
-    hsn_sac: r.hsn_sac,
-    nature: r.nature,
-    taxable_amount: Number(r.taxable_amount || 0),
-    cgst_amount: Number(r.cgst_amount || 0),
-    sgst_amount: Number(r.sgst_amount || 0),
-    igst_amount: Number(r.igst_amount || 0),
-    invoice_total: Number(r.invoice_total || 0),
-    payment_status: r.payment_status,
-    in_gstr2b: Boolean(r.in_gstr2b),
-    _searchBlob: r.search_blob || ''
-  }));
+  const normalized = rows.map((r) => {
+    const invTotal = Number(r.invoice_total || 0);
+    const paidAmt = Number(r.paid_amount || 0);
+    const dueAmt = Math.max(0, Number((invTotal - paidAmt).toFixed(2)));
+    const normalizedStatus = normalizeErpPaymentStatus({
+      rawStatus: r.payment_status,
+      paidAmount: paidAmt,
+      totalAmount: invTotal,
+      source: r.invoice_source
+    });
+    const invoiceFiles = parseErpInvoiceAttachments({
+      rawAttachment: r.raw_attachment,
+      extraNote: r.attachment_note,
+      fallbackName: r.invoice_no || 'Invoice'
+    });
+
+    return {
+      invoice_source: r.invoice_source,
+      invoice_id: r.invoice_id,
+      invoice_no: r.invoice_no,
+      running_ref: r.running_ref,
+      invoice_date: r.invoice_date ? String(r.invoice_date).slice(0, 10) : '',
+      party_name: r.party_name,
+      party_phone: r.party_phone,
+      party_gstin: r.party_gstin,
+      hsn_sac: r.hsn_sac,
+      nature: r.nature,
+      taxable_amount: Number(r.taxable_amount || 0),
+      cgst_amount: Number(r.cgst_amount || 0),
+      sgst_amount: Number(r.sgst_amount || 0),
+      igst_amount: Number(r.igst_amount || 0),
+      invoice_total: invTotal,
+      paid_amount: paidAmt,
+      due_amount: dueAmt,
+      payment_status: normalizedStatus,
+      invoice_files: invoiceFiles,
+      has_invoice_file: invoiceFiles.length > 0,
+      in_gstr2b: Boolean(r.in_gstr2b),
+      _searchBlob: r.search_blob || ''
+    };
+  });
 
   // Typo-tolerant, space-in/out & case-insensitive filtering across ALL records
   const searchMatched = hasSearch
@@ -3363,6 +3663,7 @@ module.exports = {
   recheckPreview,
   commitBatch,
   listTransactions,
+  createSingleTransaction,
   updateTransaction,
   deleteTransaction,
   restoreTransaction,

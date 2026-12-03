@@ -13,6 +13,7 @@ export default function GstFilingPage() {
   const initialFinYear = searchParams.get('finYear') || 'ALL';
   const initialMonth = searchParams.get('month') || 'ALL';
   const initialPendingOnly = searchParams.get('pendingOnly') === 'true';
+  const initialTxnId = searchParams.get('txnId') || '';
   const [accounts, setAccounts] = useState([]);
   const [permissions, setPermissions] = useState({
     view: true,
@@ -107,6 +108,7 @@ export default function GstFilingPage() {
               initialFinYear={initialFinYear}
               initialMonth={initialMonth}
               initialPendingOnly={initialPendingOnly}
+              initialTxnId={initialTxnId}
               onDataMutated={() => {
                 setRefreshTrigger((n) => n + 1);
                 loadInit();

@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   AlertTriangle, CheckCircle2, Clock, Download, Upload, Search, Plus, Trash2,
-  X, Loader2, FileCheck2, Link2, FileText
+  X, Loader2, FileCheck2, Link2, FileText, Eye
 } from 'lucide-react';
 import { api } from '@/lib/axios';
 import useCompanyStore from '@/app/store/companyStore';
+import { InvoiceViewerToolModal } from '@/modules/purchase/components/SupplierInvoiceManager';
 import {
   GST_TREATMENT_OPTIONS,
   GSTR2B_OPTION_ITEMS,
@@ -30,7 +31,8 @@ export default function BankStatementGstTab({
   initialAccountId = 'ALL',
   initialFinYear = 'ALL',
   initialMonth = 'ALL',
-  initialPendingOnly = false
+  initialPendingOnly = false,
+  initialTxnId = ''
 }) {
   const { company, fetchCompany } = useCompanyStore();
   const [finYear, setFinYear] = useState(initialFinYear || 'ALL');
@@ -74,6 +76,7 @@ export default function BankStatementGstTab({
   const [successMsg, setSuccessMsg] = useState('');
 
   const gstr2bInputRef = useRef(null);
+  const autoOpenedTxnRef = useRef('');
 
   // Review Popup State
   const [reviewingEntry, setReviewingEntry] = useState(null);
@@ -81,10 +84,13 @@ export default function BankStatementGstTab({
   const [reviewError, setReviewError] = useState('');
   const [erpInvoiceQuery, setErpInvoiceQuery] = useState('');
   const [erpInvoiceSource, setErpInvoiceSource] = useState('ALL');
+  const [erpPaymentFilter, setErpPaymentFilter] = useState('ALL');
   const [erpInvoices, setErpInvoices] = useState([]);
   const [erpInvoiceMeta, setErpInvoiceMeta] = useState({ totalRecords: 0, totalMatched: 0, sourceCounts: {} });
   const [showAllInvoices, setShowAllInvoices] = useState(false);
   const [loadingInvoices, setLoadingInvoices] = useState(false);
+  const [highlightedTxnId, setHighlightedTxnId] = useState(initialTxnId || '');
+  const [previewInvoiceData, setPreviewInvoiceData] = useState(null);
 
   const canReview = Boolean(permissions.gstReview);
 
@@ -249,11 +255,13 @@ export default function BankStatementGstTab({
     }
   };
 
-  const openReviewModal = (entry) => {
+  const openReviewModal = useCallback((entry) => {
     setReviewError('');
     setErpInvoiceQuery('');
     setErpInvoiceSource('ALL');
+    setErpPaymentFilter('ALL');
     setShowAllInvoices(false);
+    setHighlightedTxnId(entry.id);
     setReviewingEntry({
       txnId: entry.id,
       txnDateDisplay: entry.txn_date_display,
@@ -289,11 +297,31 @@ export default function BankStatementGstTab({
         invoiceSgst: a.invoice_sgst,
         invoiceIgst: a.invoice_igst,
         invoiceTotal: a.invoice_total,
-        allocatedAmount: a.allocated_amount
+        allocatedAmount: a.allocated_amount,
+        paymentStatus: a.payment_status || null,
+        paidAmount: a.paid_amount ?? null,
+        dueAmount: a.due_amount ?? null,
+        invoiceFiles: Array.isArray(a.invoice_files) ? a.invoice_files : []
       })) : []
     });
     fetchMatchingErpInvoices('', 'ALL');
-  };
+  }, []);
+
+  // Automatically focus & open the clicked transaction when redirected from /finance/bank-statement
+  useEffect(() => {
+    if (!initialTxnId || autoOpenedTxnRef.current === initialTxnId) return;
+    const pool = allEntries.length > 0 ? allEntries : entries;
+    if (pool.length === 0) return;
+    const target = pool.find((item) => String(item.id) === String(initialTxnId));
+    if (!target) return;
+    autoOpenedTxnRef.current = initialTxnId;
+    setGstViewSection('REVIEW');
+    const idxInEntries = entries.findIndex((item) => String(item.id) === String(initialTxnId));
+    if (idxInEntries >= 0) {
+      setPage(Math.floor(idxInEntries / pageSize) + 1);
+    }
+    openReviewModal(target);
+  }, [initialTxnId, allEntries, entries, pageSize, openReviewModal]);
 
   const linkErpInvoiceToReview = (inv) => {
     if (!reviewingEntry) return;
@@ -315,7 +343,11 @@ export default function BankStatementGstTab({
       invoiceSgst: inv.sgst_amount,
       invoiceIgst: inv.igst_amount,
       invoiceTotal: inv.invoice_total,
-      allocatedAmount: Math.min(bankAmount, inv.invoice_total || bankAmount)
+      allocatedAmount: Math.min(bankAmount, inv.invoice_total || bankAmount),
+      paymentStatus: inv.payment_status || null,
+      paidAmount: inv.paid_amount ?? null,
+      dueAmount: inv.due_amount ?? null,
+      invoiceFiles: Array.isArray(inv.invoice_files) ? inv.invoice_files : []
     };
 
     const nextAllocs = [...reviewingEntry.allocations, newAlloc];
@@ -507,6 +539,78 @@ export default function BankStatementGstTab({
     { value: 'ALL', label: 'All Treatments', badge: 'All', category: 'Filter', tone: 'slate', subLabel: 'Show every GST classification' },
     ...GST_TREATMENT_OPTIONS
   ], []);
+
+  const filteredErpInvoices = useMemo(() => {
+    if (erpPaymentFilter === 'ALL') return erpInvoices;
+    return erpInvoices.filter((inv) => String(inv.payment_status || '').toUpperCase() === erpPaymentFilter);
+  }, [erpInvoices, erpPaymentFilter]);
+
+  const openInvoicePreview = ({ files = [], invoiceNo = '', partyName = '' }) => {
+    if (!Array.isArray(files) || files.length === 0) return;
+    setPreviewInvoiceData({
+      files,
+      invoiceNo: invoiceNo || '',
+      poReference: invoiceNo || 'ERP',
+      title: partyName ? `${partyName} — ${invoiceNo || 'Invoice'}` : (invoiceNo || 'Invoice Document')
+    });
+  };
+
+  const renderPaymentStatusBadge = (status) => {
+    const st = String(status || '').trim().toUpperCase();
+    if (!st) return null;
+    if (st === 'PAID') {
+      return (
+        <span className="inline-flex items-center px-1.5 py-0.2 rounded-full text-[9.5px] font-bold bg-[#E6F5EF] dark:bg-emerald-500/15 text-[#087A55] dark:text-emerald-400 border border-[#087A55]/25 dark:border-emerald-500/30 uppercase tracking-wide">
+          Paid
+        </span>
+      );
+    }
+    if (st === 'PARTIAL' || st === 'PARTIALLY_PAID') {
+      return (
+        <span className="inline-flex items-center px-1.5 py-0.2 rounded-full text-[9.5px] font-bold bg-indigo-50 dark:bg-indigo-950/50 text-[#3646C9] dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 uppercase tracking-wide">
+          Partial
+        </span>
+      );
+    }
+    if (st === 'UNPAID') {
+      return (
+        <span className="inline-flex items-center px-1.5 py-0.2 rounded-full text-[9.5px] font-bold bg-[#FDECEC] dark:bg-rose-500/15 text-[#B4232F] dark:text-rose-400 border border-[#B4232F]/25 dark:border-rose-500/30 uppercase tracking-wide">
+          Unpaid
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center px-1.5 py-0.2 rounded-full text-[9.5px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 uppercase tracking-wide">
+        {st}
+      </span>
+    );
+  };
+
+  const renderInvoiceEyeOrMissing = ({ files = [], invoiceNo = '', partyName = '', showMissing = true }) => {
+    const hasFiles = Array.isArray(files) && files.length > 0;
+    if (hasFiles) {
+      return (
+        <button
+          type="button"
+          onClick={(ev) => {
+            ev.stopPropagation();
+            openInvoicePreview({ files, invoiceNo, partyName });
+          }}
+          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/70 text-[#3646C9] dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-[10px] font-bold cursor-pointer shrink-0"
+          title={`View uploaded invoice (${files.length} file${files.length > 1 ? 's' : ''})`}
+        >
+          <Eye className="w-3 h-3" />
+          <span>View{files.length > 1 ? ` (${files.length})` : ''}</span>
+        </button>
+      );
+    }
+    if (!showMissing) return null;
+    return (
+      <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold shrink-0">
+        Not Uploaded
+      </span>
+    );
+  };
 
   const reviewedCount = Math.max(0, Number(kpis.entries || 0) - Number(kpis.needsReview || 0));
   const readinessPct = Number(kpis.entries || 0) > 0
@@ -905,7 +1009,16 @@ export default function BankStatementGstTab({
                 </div>
               ) : gstViewSection === 'REVIEW' ? (
                 paginatedRows.map((e, idx) => (
-                  <div key={e.id} className={`p-3 space-y-2 ${idx % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-[#F3F6FB]/70 dark:bg-slate-800/35'}`}>
+                  <div
+                    key={e.id}
+                    className={`p-3 space-y-2 ${
+                      highlightedTxnId === e.id
+                        ? 'bg-indigo-100/75 dark:bg-indigo-950/60 ring-1 ring-inset ring-[#3646C9]/40'
+                        : idx % 2 === 0
+                          ? 'bg-white dark:bg-slate-900'
+                          : 'bg-[#F3F6FB]/70 dark:bg-slate-800/35'
+                    }`}
+                  >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 space-y-1">
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -949,10 +1062,17 @@ export default function BankStatementGstTab({
                           Suggested: {e.suggested_treatment}
                         </div>
                       )}
-                      {(e.invoice_no || e.allocations?.length > 0 || e.gstin) && (
-                        <div className="text-[10.5px] font-mono text-slate-500 dark:text-slate-400 flex flex-wrap gap-x-2">
+                      {(e.invoice_no || e.allocations?.length > 0 || e.gstin || e.has_linked_erp_invoice) && (
+                        <div className="text-[10.5px] font-mono text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-1.5">
                           <span>Inv: {e.invoice_no || (e.allocations?.length > 0 ? `${e.allocations.length} linked` : '—')}</span>
                           {e.gstin && <span>GSTIN: {e.gstin}</span>}
+                          {renderPaymentStatusBadge(e.linked_payment_status)}
+                          {renderInvoiceEyeOrMissing({
+                            files: e.linked_invoice_files,
+                            invoiceNo: e.invoice_no,
+                            partyName: e.party_name,
+                            showMissing: Boolean(e.has_linked_erp_invoice)
+                          })}
                         </div>
                       )}
                     </div>
@@ -994,6 +1114,13 @@ export default function BankStatementGstTab({
                         </div>
                       </div>
                       <div className="flex flex-col items-end gap-1 shrink-0">
+                        {renderPaymentStatusBadge(inv.payment_status)}
+                        {renderInvoiceEyeOrMissing({
+                          files: inv.invoice_files,
+                          invoiceNo: inv.invoice_no,
+                          partyName: inv.party_name,
+                          showMissing: Boolean(inv.invoice_id || (inv.invoice_source && inv.invoice_source !== 'DIRECT' && inv.invoice_source !== 'GSTR2B'))
+                        })}
                         <span className={`inline-flex px-2 py-0.5 rounded-full text-[9.5px] font-bold border ${
                           inv.found_in_gstr2b === 'Yes'
                             ? 'bg-[#E6F5EF] dark:bg-emerald-500/15 text-[#087A55] dark:text-emerald-400 border-[#087A55]/25 dark:border-emerald-500/30'
@@ -1061,7 +1188,11 @@ export default function BankStatementGstTab({
                         <tr
                           key={e.id}
                           className={`align-top transition-colors hover:bg-[#E8EEFA]/75 dark:hover:bg-slate-800/90 ${
-                            idx % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-[#F3F6FB] dark:bg-slate-800/45'
+                            highlightedTxnId === e.id
+                              ? 'bg-indigo-100/75 dark:bg-indigo-950/60 ring-1 ring-inset ring-[#3646C9]/40'
+                              : idx % 2 === 0
+                                ? 'bg-white dark:bg-slate-900'
+                                : 'bg-[#F3F6FB] dark:bg-slate-800/45'
                           }`}
                         >
                           <td className="py-1.5 px-2.5">
@@ -1111,9 +1242,20 @@ export default function BankStatementGstTab({
                               </div>
                             )}
                           </td>
-                          <td className="py-1.5 px-2.5 font-mono text-[11px]">
-                            {e.invoice_no || (e.allocations?.length > 0 ? `${e.allocations.length} linked` : '—')}
+                          <td className="py-1.5 px-2.5 font-mono text-[11px] space-y-1">
+                            <div>{e.invoice_no || (e.allocations?.length > 0 ? `${e.allocations.length} linked` : '—')}</div>
                             {e.gstin && <div className="text-[10px] text-slate-500 dark:text-slate-400">{e.gstin}</div>}
+                            {(e.linked_payment_status || e.has_linked_erp_invoice) && (
+                              <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                                {renderPaymentStatusBadge(e.linked_payment_status)}
+                                {renderInvoiceEyeOrMissing({
+                                  files: e.linked_invoice_files,
+                                  invoiceNo: e.invoice_no,
+                                  partyName: e.party_name,
+                                  showMissing: Boolean(e.has_linked_erp_invoice)
+                                })}
+                              </div>
+                            )}
                           </td>
                           <td className="py-1.5 px-2.5 text-right font-mono tabular-nums font-bold whitespace-nowrap">
                             {e.total_tax > 0 ? formatINRBank(e.total_tax) : '—'}
@@ -1138,14 +1280,16 @@ export default function BankStatementGstTab({
                       <th className="py-2 px-2.5 text-right">IGST</th>
                       <th className="py-2 px-2.5 text-right">Total Tax</th>
                       <th className="py-2 px-2.5 text-center">GSTR-2B</th>
+                      <th className="py-2 px-2.5 text-center">Payment</th>
+                      <th className="py-2 px-2.5 text-center">Invoice Doc</th>
                       <th className="py-2 px-2.5 text-center">Docs Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E3E8F0] dark:divide-slate-800 text-xs text-[#14213D] dark:text-slate-100">
                     {loading ? (
-                      <tr><td colSpan={12} className="py-8 text-center text-slate-400 dark:text-slate-400">Loading ITC register...</td></tr>
+                      <tr><td colSpan={14} className="py-8 text-center text-slate-400 dark:text-slate-400">Loading ITC register...</td></tr>
                     ) : paginatedRows.length === 0 ? (
-                      <tr><td colSpan={12} className="py-8 text-center text-slate-400 dark:text-slate-400">No ITC invoices linked or entered for this period.</td></tr>
+                      <tr><td colSpan={14} className="py-8 text-center text-slate-400 dark:text-slate-400">No ITC invoices linked or entered for this period.</td></tr>
                     ) : (
                       paginatedRows.map((inv, idx) => (
                         <tr
@@ -1176,6 +1320,17 @@ export default function BankStatementGstTab({
                             }`}>
                               {inv.found_in_gstr2b || 'Not Checked'}
                             </span>
+                          </td>
+                          <td className="py-1.5 px-2.5 text-center whitespace-nowrap">
+                            {renderPaymentStatusBadge(inv.payment_status) || <span className="text-slate-400">—</span>}
+                          </td>
+                          <td className="py-1.5 px-2.5 text-center whitespace-nowrap">
+                            {renderInvoiceEyeOrMissing({
+                              files: inv.invoice_files,
+                              invoiceNo: inv.invoice_no,
+                              partyName: inv.party_name,
+                              showMissing: Boolean(inv.invoice_id || (inv.invoice_source && inv.invoice_source !== 'DIRECT' && inv.invoice_source !== 'GSTR2B'))
+                            }) || <span className="text-slate-400 text-[10px]">Not Uploaded</span>}
                           </td>
                           <td className="py-1.5 px-2.5 text-center whitespace-nowrap">
                             {inv.docs_complete ? (
@@ -1427,10 +1582,19 @@ export default function BankStatementGstTab({
                 <div className="space-y-1.5">
                   {reviewingEntry.allocations.map((al, i) => (
                     <div key={i} className="bg-white dark:bg-slate-900 p-2 rounded-lg border border-[#E3E8F0] dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <div>
-                        <span className="font-bold text-[#3646C9] dark:text-indigo-400">{al.invoiceSource}</span> • <span className="font-mono font-bold">{al.invoiceNo}</span>
-                        {al.partyName && <span className="text-slate-600 dark:text-slate-300 ml-1.5">({al.partyName})</span>}
-                        <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-bold text-[#3646C9] dark:text-indigo-400">{al.invoiceSource}</span> • <span className="font-mono font-bold">{al.invoiceNo}</span>
+                          {al.partyName && <span className="text-slate-600 dark:text-slate-300">({al.partyName})</span>}
+                          {renderPaymentStatusBadge(al.paymentStatus)}
+                          {renderInvoiceEyeOrMissing({
+                            files: al.invoiceFiles,
+                            invoiceNo: al.invoiceNo,
+                            partyName: al.partyName,
+                            showMissing: al.invoiceSource !== 'GSTR2B'
+                          })}
+                        </div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
                           Inv Total: {formatINRBank(al.invoiceTotal)} • Tax: {formatINRBank((al.invoiceCgst || 0) + (al.invoiceSgst || 0) + (al.invoiceIgst || 0))}
                         </div>
                       </div>
@@ -1499,12 +1663,39 @@ export default function BankStatementGstTab({
                     </div>
 
                     <span className="text-[10.5px] font-bold text-slate-500 dark:text-slate-400 tabular-nums">
-                      Total: <strong className="text-[#14213D] dark:text-slate-100">{erpInvoices.length}</strong>
-                      {erpInvoiceMeta.totalRecords > 0 && erpInvoiceMeta.totalRecords !== erpInvoices.length
+                      Showing <strong className="text-[#14213D] dark:text-slate-100">{filteredErpInvoices.length}</strong>
+                      {erpInvoiceMeta.totalRecords > 0 && erpInvoiceMeta.totalRecords !== filteredErpInvoices.length
                         ? ` of ${erpInvoiceMeta.totalRecords}`
                         : ''}{' '}
                       record(s)
                     </span>
+                  </div>
+
+                  {/* Quick Payment Status Filter (Paid / Partial / Unpaid) */}
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 mr-1">Payment:</span>
+                    {[
+                      { id: 'ALL', label: 'All' },
+                      { id: 'UNPAID', label: 'Unpaid' },
+                      { id: 'PARTIAL', label: 'Partial' },
+                      { id: 'PAID', label: 'Paid' }
+                    ].map((pOpt) => (
+                      <button
+                        key={pOpt.id}
+                        type="button"
+                        onClick={() => {
+                          setErpPaymentFilter(pOpt.id);
+                          setShowAllInvoices(false);
+                        }}
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors cursor-pointer ${
+                          erpPaymentFilter === pOpt.id
+                            ? 'bg-[#111A36] dark:bg-indigo-600 text-white border-transparent'
+                            : 'bg-white dark:bg-slate-900 border-[#E3E8F0] dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {pOpt.label}
+                      </button>
+                    ))}
                   </div>
 
                   <div className="relative">
@@ -1535,27 +1726,36 @@ export default function BankStatementGstTab({
                   <div className="max-h-44 overflow-y-auto space-y-1">
                     {loadingInvoices ? (
                       <div className="text-[11px] text-slate-400 dark:text-slate-400 py-2">Searching ERP invoices...</div>
-                    ) : erpInvoices.length === 0 ? (
+                    ) : filteredErpInvoices.length === 0 ? (
                       <div className="text-[11px] text-slate-400 dark:text-slate-400 py-2 text-center">No matching invoices found.</div>
                     ) : (
-                      (showAllInvoices ? erpInvoices : erpInvoices.slice(0, 40)).map((inv, idx) => (
-                        <div key={`${inv.invoice_source}-${inv.invoice_id}-${idx}`} className="bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded-lg border border-[#E3E8F0] dark:border-slate-800 flex items-center justify-between gap-2 text-[11px]">
+                      (showAllInvoices ? filteredErpInvoices : filteredErpInvoices.slice(0, 40)).map((inv, idx) => (
+                        <div key={`${inv.invoice_source}-${inv.invoice_id}-${idx}`} className="bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded-lg border border-[#E3E8F0] dark:border-slate-800 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 text-[11px]">
                           <div className="min-w-0 flex-1">
-                            <div className="truncate">
-                              <span className="font-bold text-[#14213D] dark:text-slate-100">{inv.invoice_no}</span> • <span className="text-slate-600 dark:text-slate-300">{inv.party_name}</span>
-                              <span className="ml-1.5 text-[10px] px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">{inv.nature}</span>
-                              {inv.in_gstr2b && <span className="ml-1 text-[10px] font-bold text-[#087A55] dark:text-emerald-400">GSTR-2B ✓</span>}
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-bold text-[#14213D] dark:text-slate-100">{inv.invoice_no}</span>
+                              <span className="text-slate-600 dark:text-slate-300 truncate max-w-[180px]">{inv.party_name}</span>
+                              <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">{inv.nature}</span>
+                              {renderPaymentStatusBadge(inv.payment_status)}
+                              {inv.in_gstr2b && <span className="text-[10px] font-bold text-[#087A55] dark:text-emerald-400">GSTR-2B ✓</span>}
                             </div>
-                            <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate font-mono">
+                            <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate font-mono mt-0.5">
                               {[
                                 inv.running_ref && inv.running_ref !== inv.invoice_no ? `Ref: ${inv.running_ref}` : '',
                                 inv.party_phone ? `Ph: ${inv.party_phone}` : '',
                                 inv.party_gstin ? `GSTIN: ${inv.party_gstin}` : '',
-                                inv.invoice_date ? inv.invoice_date : ''
+                                inv.invoice_date ? inv.invoice_date : '',
+                                inv.payment_status === 'PARTIAL' && inv.due_amount > 0 ? `Due: ${formatINRBank(inv.due_amount)}` : ''
                               ].filter(Boolean).join(' • ')}
                             </div>
                           </div>
-                          <div className="flex items-center gap-2 shrink-0">
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {renderInvoiceEyeOrMissing({
+                              files: inv.invoice_files,
+                              invoiceNo: inv.invoice_no,
+                              partyName: inv.party_name,
+                              showMissing: inv.invoice_source !== 'GSTR2B'
+                            })}
                             <span className="font-mono font-bold tabular-nums">{formatINRBank(inv.invoice_total)}</span>
                             <button
                               type="button"
@@ -1568,13 +1768,13 @@ export default function BankStatementGstTab({
                         </div>
                       ))
                     )}
-                    {!loadingInvoices && erpInvoices.length > 40 && !showAllInvoices && (
+                    {!loadingInvoices && filteredErpInvoices.length > 40 && !showAllInvoices && (
                       <button
                         type="button"
                         onClick={() => setShowAllInvoices(true)}
                         className="w-full py-1.5 rounded-lg border border-dashed border-[#CBD5E1] dark:border-slate-700 text-[11px] font-bold text-[#3646C9] dark:text-indigo-400 hover:bg-white dark:hover:bg-slate-900 cursor-pointer"
                       >
-                        Show all {erpInvoices.length} matching records
+                        Show all {filteredErpInvoices.length} matching records
                       </button>
                     )}
                   </div>
@@ -1604,6 +1804,17 @@ export default function BankStatementGstTab({
             </div>
           </form>
         </div>
+      )}
+
+      {/* Invoice Document Preview Modal (Image / PDF) */}
+      {previewInvoiceData && (
+        <InvoiceViewerToolModal
+          files={previewInvoiceData.files}
+          title={previewInvoiceData.title}
+          poReference={previewInvoiceData.poReference}
+          invoiceNo={previewInvoiceData.invoiceNo}
+          onClose={() => setPreviewInvoiceData(null)}
+        />
       )}
     </div>
   );

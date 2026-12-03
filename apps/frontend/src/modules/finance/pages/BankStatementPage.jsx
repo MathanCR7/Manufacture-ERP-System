@@ -29,6 +29,8 @@ export default function BankStatementPage() {
   const [previewState, setPreviewState] = useState(null);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [loadingInit, setLoadingInit] = useState(true);
+  const [toggleAddSidebarTick, setToggleAddSidebarTick] = useState(0);
+  const [isRightSidebarOpen, setIsRightSidebarOpen] = useState(false);
 
   // Add Bank Account Modal (Full Details matching Bank Master + Bank Master redirect)
   const [showAddAccountModal, setShowAddAccountModal] = useState(false);
@@ -159,8 +161,22 @@ export default function BankStatementPage() {
             </div>
           </div>
 
-          {/* Right Top Action Bar — Upload Statement Only */}
+          {/* Right Top Action Bar — Add Single Entry Sidebar Toggle + Upload Statement */}
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
+            {(permissions.upload || permissions.edit) && (
+              <button
+                type="button"
+                onClick={() => setToggleAddSidebarTick((t) => t + 1)}
+                className={`h-8.5 px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-xs transition-all border ${
+                  isRightSidebarOpen
+                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-500'
+                    : 'bg-white/10 hover:bg-white/20 text-white border-white/15'
+                }`}
+              >
+                {isRightSidebarOpen ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                <span>{isRightSidebarOpen ? 'Close Sidebar' : '+ Add Single Entry'}</span>
+              </button>
+            )}
             {permissions.upload && (
               <button
                 type="button"
@@ -302,10 +318,23 @@ export default function BankStatementPage() {
                 refreshTrigger={refreshTrigger}
                 onDataMutated={handleDataMutated}
                 onGoToUpload={() => setShowUploadPanel(true)}
-                onGoToGst={() => navigate('/finance/gst')}
+                onGoToGst={(row) => {
+                  if (!row?.id) {
+                    navigate('/finance/gst');
+                    return;
+                  }
+                  const params = new URLSearchParams();
+                  params.set('txnId', String(row.id));
+                  if (row.bank_account_id) params.set('accountId', String(row.bank_account_id));
+                  if (row.fin_year) params.set('finYear', String(row.fin_year));
+                  if (row.txn_month) params.set('month', String(row.txn_month));
+                  navigate(`/finance/gst?${params.toString()}`);
+                }}
                 externalAccountId={filterAccountId}
                 onExternalAccountChange={setFilterAccountId}
                 initialSearch={initialQuerySearch}
+                toggleAddSidebarTick={toggleAddSidebarTick}
+                onSidebarOpenChange={setIsRightSidebarOpen}
               />
             </section>
           </main>

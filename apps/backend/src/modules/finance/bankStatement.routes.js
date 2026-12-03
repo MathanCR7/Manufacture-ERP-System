@@ -39,8 +39,9 @@ router.post('/preview', ctrl.requirePermission('upload'), handleUploadSingle, ct
 router.post('/recheck', ctrl.requirePermission('upload'), ctrl.recheckPreview);
 router.post('/commit', ctrl.requirePermission('upload'), ctrl.commitBatch);
 
-// Step 4-5: Saved Transactions, Edit, Soft Delete, Restore & Change Log / Import Batches
+// Step 4-5: Saved Transactions, Manual Single Add, Edit, Soft Delete, Restore & Change Log / Import Batches
 router.get('/transactions', ctrl.requirePermission('view'), ctrl.listTransactions);
+router.post('/transactions', ctrl.requirePermission('upload'), ctrl.createSingleTransaction);
 router.put('/transactions/:id', ctrl.requirePermission('edit'), ctrl.updateTransaction);
 router.delete('/transactions/:id', ctrl.requirePermission('delete'), ctrl.deleteTransaction);
 router.post('/transactions/:id/restore', ctrl.requirePermission('delete'), ctrl.restoreTransaction);

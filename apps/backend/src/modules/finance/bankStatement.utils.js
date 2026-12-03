@@ -1854,6 +1854,118 @@ function sanitizeSpreadsheetCell(val) {
   return s;
 }
 
+/**
+ * Normalize ERP payment statuses uniformly into 'PAID' | 'PARTIAL' | 'UNPAID'
+ * (or preserves portal flags for GSTR-2B rows).
+ */
+function normalizeErpPaymentStatus({ rawStatus = '', paidAmount = 0, totalAmount = 0, source = '' } = {}) {
+  const src = String(source || '').toUpperCase();
+  if (src === 'GSTR2B') {
+    return String(rawStatus || 'Yes').trim();
+  }
+  const st = String(rawStatus || '').trim().toUpperCase();
+  const paid = Number(paidAmount || 0);
+  const total = Number(totalAmount || 0);
+
+  if (st === 'PARTIAL' || st === 'PARTIALLY_PAID' || st === 'PARTIAL_PAID') {
+    return 'PARTIAL';
+  }
+  if (st === 'PAID' || st === 'SETTLED') {
+    return 'PAID';
+  }
+  if (Number.isFinite(paid) && Number.isFinite(total) && total > 0 && paid > 0.009) {
+    return paid >= total - 0.01 ? 'PAID' : 'PARTIAL';
+  }
+  if (st === 'UNPAID' || st === 'PENDING' || st === 'OPEN' || st === 'DRAFT' || st === 'APPROVED' || !st) {
+    return 'UNPAID';
+  }
+  return st;
+}
+
+/**
+ * Extract uploaded invoice attachment files cleanly from PO (`supplier_invoice_file`),
+ * Expense (`attachments`), or Sales (`attachment_url` + `[[ATTACHMENT:...]]` note tag).
+ */
+function parseErpInvoiceAttachments({ rawAttachment = null, extraNote = '', fallbackName = 'Invoice' } = {}) {
+  const results = [];
+  const seenUrls = new Set();
+
+  const pushItem = (item, idxHint = 0) => {
+    if (!item) return;
+    if (typeof item === 'string') {
+      const s = item.trim();
+      if (!s) return;
+      if ((s.startsWith('[') && s.endsWith(']')) || (s.startsWith('{') && s.endsWith('}'))) {
+        try {
+          const parsed = JSON.parse(s);
+          if (Array.isArray(parsed)) {
+            parsed.forEach((sub, i) => pushItem(sub, i));
+            return;
+          }
+          if (parsed && typeof parsed === 'object') {
+            pushItem(parsed, idxHint);
+            return;
+          }
+        } catch (_) {}
+      }
+      if (seenUrls.has(s)) return;
+      seenUrls.add(s);
+      const cleanName = s.startsWith('data:')
+        ? `${fallbackName}_${idxHint + 1}`
+        : (s.split('/').pop()?.split('?')[0] || `${fallbackName}_${idxHint + 1}`);
+      results.push({
+        id: `att_${idxHint}_${cleanName}`,
+        name: cleanName,
+        url: s.startsWith('data:') ? null : s,
+        dataUrl: s.startsWith('data:') ? s : null,
+        type: s.toLowerCase().includes('.pdf') || s.startsWith('data:application/pdf') ? 'application/pdf' : 'image/jpeg',
+        size: ''
+      });
+      return;
+    }
+
+    if (typeof item === 'object') {
+      const url = typeof item.url === 'string' ? item.url.trim() : '';
+      const dataUrl = typeof item.dataUrl === 'string' ? item.dataUrl.trim() : '';
+      const key = url || dataUrl;
+      if (!key || seenUrls.has(key)) return;
+      seenUrls.add(key);
+      const name = String(item.name || item.filename || '').trim() ||
+        (url ? url.split('/').pop()?.split('?')[0] : `${fallbackName}_${idxHint + 1}`);
+      results.push({
+        id: item.id || `att_${idxHint}_${name}`,
+        name,
+        url: url || null,
+        dataUrl: dataUrl || null,
+        type: item.type || (String(name + key).toLowerCase().includes('.pdf') || key.startsWith('data:application/pdf') ? 'application/pdf' : 'image/jpeg'),
+        size: item.size || item.fileSize || ''
+      });
+    }
+  };
+
+  if (Array.isArray(rawAttachment)) {
+    rawAttachment.forEach((it, idx) => pushItem(it, idx));
+  } else {
+    pushItem(rawAttachment, 0);
+  }
+
+  if (typeof extraNote === 'string' && extraNote.includes('[[ATTACHMENT:')) {
+    const match =
+      extraNote.match(/\[\[ATTACHMENT:(\[[\s\S]*?\])\]\]/) ||
+      extraNote.match(/\[\[ATTACHMENT:(.*?)\]\]/);
+    if (match && match[1]) {
+      try {
+        const parsedNote = JSON.parse(match[1]);
+        if (Array.isArray(parsedNote)) {
+          parsedNote.forEach((it, idx) => pushItem(it, idx + 100));
+        }
+      } catch (_) {}
+    }
+  }
+
+  return results;
+}
+
 module.exports = {
   MONTH_NAMES,
   VALID_TREATMENTS,
@@ -1884,5 +1996,7 @@ module.exports = {
   parseGridToPreviewRows,
   evaluatePreviewState,
   resolvePresetDateRange,
-  sanitizeSpreadsheetCell
+  sanitizeSpreadsheetCell,
+  normalizeErpPaymentStatus,
+  parseErpInvoiceAttachments
 };

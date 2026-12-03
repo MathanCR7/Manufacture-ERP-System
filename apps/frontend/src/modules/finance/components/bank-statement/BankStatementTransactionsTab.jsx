@@ -1,6 +1,6 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
-  Search, Download, History, Pencil, Trash2, ArrowUpDown,
+  Search, Download, History, Pencil, Trash2, ArrowUpDown, Plus, PanelRightClose,
   AlertTriangle, CheckCircle2, XCircle, Loader2, X, UploadCloud, Clock, FileCheck2,
   RotateCcw, FileSpreadsheet, Layers
 } from 'lucide-react';
@@ -30,7 +30,9 @@ export default function BankStatementTransactionsTab({
   onGoToGst,
   externalAccountId,
   onExternalAccountChange,
-  initialSearch = ''
+  initialSearch = '',
+  toggleAddSidebarTick = 0,
+  onSidebarOpenChange
 }) {
   const [preset, setPreset] = useState('all');
   const [customFrom, setCustomFrom] = useState('');
@@ -57,10 +59,12 @@ export default function BankStatementTransactionsTab({
   const [successMsg, setSuccessMsg] = useState('');
   const [exporting, setExporting] = useState(false);
 
-  // Edit Popup State
+  // Right Sidebar Drawer State (Add Single Entry OR Edit Statement Row)
+  const [sidebarMode, setSidebarMode] = useState(null); // null | 'add' | 'edit'
   const [editingRow, setEditingRow] = useState(null);
   const [editSaving, setEditSaving] = useState(false);
   const [editError, setEditError] = useState('');
+  const lastToggleTickRef = useRef(toggleAddSidebarTick);
 
   // Delete & Bulk Select State
   const [deletingRow, setDeletingRow] = useState(null);
@@ -303,8 +307,73 @@ export default function BankStatementTransactionsTab({
     });
   }, [auditLogs, auditActionFilter, auditSearch]);
 
+  const buildEmptySingleRow = useCallback(() => {
+    const defaultAcct = accountId && accountId !== 'ALL'
+      ? String(accountId)
+      : String(accounts.find((a) => a.is_default)?.id || accounts[0]?.id || '');
+    const todayIso = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    return {
+      bankAccountId: defaultAcct,
+      txnDate: todayIso,
+      valueDate: '',
+      description: '',
+      refNo: '',
+      branchCode: '',
+      type: '',
+      debit: '',
+      credit: '',
+      balance: '',
+      remarks: '',
+      gstReviewed: false
+    };
+  }, [accountId, accounts]);
+
+  const closeSidebar = useCallback(() => {
+    if (editSaving) return;
+    setSidebarMode(null);
+    setEditingRow(null);
+    setEditError('');
+  }, [editSaving]);
+
+  const openAddSidebar = useCallback(() => {
+    setEditError('');
+    setSidebarMode('add');
+    setEditingRow(buildEmptySingleRow());
+  }, [buildEmptySingleRow]);
+
+  const toggleAddSidebar = useCallback(() => {
+    if (sidebarMode && editingRow) {
+      closeSidebar();
+    } else {
+      openAddSidebar();
+    }
+  }, [sidebarMode, editingRow, closeSidebar, openAddSidebar]);
+
+  useEffect(() => {
+    onSidebarOpenChange?.(Boolean(sidebarMode && editingRow));
+  }, [sidebarMode, editingRow, onSidebarOpenChange]);
+
+  useEffect(() => {
+    if (toggleAddSidebarTick !== lastToggleTickRef.current) {
+      lastToggleTickRef.current = toggleAddSidebarTick;
+      toggleAddSidebar();
+    }
+  }, [toggleAddSidebarTick, toggleAddSidebar]);
+
+  useEffect(() => {
+    if (!sidebarMode || !editingRow) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        closeSidebar();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [sidebarMode, editingRow, closeSidebar]);
+
   const openEditPopup = (row) => {
     setEditError('');
+    setSidebarMode('edit');
     setEditingRow({
       id: row.id,
       version: row.version,
@@ -323,12 +392,41 @@ export default function BankStatementTransactionsTab({
     });
   };
 
-  const handleSaveEdit = async (e) => {
-    e.preventDefault();
+  const handleSaveEdit = async (e, keepOpenForNext = false) => {
+    if (e?.preventDefault) e.preventDefault();
     if (!editingRow || editSaving) return;
     try {
       setEditSaving(true);
       setEditError('');
+
+      if (sidebarMode === 'add') {
+        const res = await api.post('/finance/bank-statement/transactions', {
+          bankAccountId: editingRow.bankAccountId,
+          txnDate: editingRow.txnDate,
+          valueDate: editingRow.valueDate,
+          description: editingRow.description,
+          refNo: editingRow.refNo,
+          branchCode: editingRow.branchCode,
+          type: editingRow.type,
+          debit: editingRow.debit || 0,
+          credit: editingRow.credit || 0,
+          balance: editingRow.balance,
+          remarks: editingRow.remarks
+        });
+        if (res.data?.success) {
+          setSuccessMsg('Single bank transaction added successfully.');
+          if (keepOpenForNext) {
+            setEditingRow(buildEmptySingleRow());
+          } else {
+            setSidebarMode(null);
+            setEditingRow(null);
+          }
+          await fetchTransactions();
+          onDataMutated?.();
+        }
+        return;
+      }
+
       const res = await api.put(`/finance/bank-statement/transactions/${editingRow.id}`, {
         version: editingRow.version,
         bankAccountId: editingRow.bankAccountId,
@@ -347,13 +445,14 @@ export default function BankStatementTransactionsTab({
         const msg = res.data.data.dateOrAmountChanged
           ? 'Transaction updated. Date/Amount changed so GST reviewed mark was reset for verification.'
           : 'Transaction updated successfully.';
+        setSidebarMode(null);
         setEditingRow(null);
         setSuccessMsg(msg);
         await fetchTransactions();
         onDataMutated?.();
       }
     } catch (err) {
-      setEditError(err.response?.data?.error || 'Failed to update transaction.');
+      setEditError(err.response?.data?.error || (sidebarMode === 'add' ? 'Failed to add transaction.' : 'Failed to update transaction.'));
     } finally {
       setEditSaving(false);
     }
@@ -450,6 +549,21 @@ export default function BankStatementTransactionsTab({
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Delete Selected ({selectedIds.size})</span>
+              </button>
+            )}
+            {(permissions.upload || permissions.edit) && (
+              <button
+                type="button"
+                onClick={sidebarMode === 'add' ? closeSidebar : openAddSidebar}
+                className={`h-8 px-3 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  sidebarMode === 'add'
+                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                    : 'bg-[#087A55] hover:bg-emerald-800 text-white'
+                }`}
+                title={sidebarMode === 'add' ? 'Close right sidebar' : 'Add a single transaction in right sidebar'}
+              >
+                {sidebarMode === 'add' ? <PanelRightClose className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                <span>{sidebarMode === 'add' ? 'Close Sidebar' : '+ Add Entry'}</span>
               </button>
             )}
             {permissions.upload && onGoToUpload && (
@@ -679,8 +793,9 @@ export default function BankStatementTransactionsTab({
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <button
                       type="button"
-                      onClick={onGoToGst}
+                      onClick={() => onGoToGst?.(r)}
                       className="cursor-pointer text-left"
+                      title="Open this transaction in GST & Filing"
                     >
                       {r.gst_reviewed && !r.gst_needs_recheck ? (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E6F5EF] dark:bg-emerald-500/15 text-[#087A55] dark:text-emerald-400 border border-[#087A55]/20 dark:border-emerald-500/30 text-[10px] font-bold">
@@ -798,11 +913,13 @@ export default function BankStatementTransactionsTab({
                   <tr
                     key={r.id}
                     className={`align-top transition-colors hover:bg-[#E8EEFA]/75 dark:hover:bg-slate-800/90 ${
-                      selectedIds.has(r.id)
-                        ? 'bg-indigo-50/70 dark:bg-indigo-950/50'
-                        : idx % 2 === 0
-                          ? 'bg-white dark:bg-slate-900'
-                          : 'bg-[#F3F6FB] dark:bg-slate-800/45'
+                      sidebarMode === 'edit' && editingRow?.id === r.id
+                        ? 'bg-indigo-100/75 dark:bg-indigo-950/60 ring-1 ring-inset ring-[#3646C9]/40'
+                        : selectedIds.has(r.id)
+                          ? 'bg-indigo-50/70 dark:bg-indigo-950/50'
+                          : idx % 2 === 0
+                            ? 'bg-white dark:bg-slate-900'
+                            : 'bg-[#F3F6FB] dark:bg-slate-800/45'
                     }`}
                   >
                     <td className="py-1.5 px-1.5 text-center">
@@ -862,9 +979,9 @@ export default function BankStatementTransactionsTab({
                     <td className="py-1.5 px-2 whitespace-nowrap">
                       <button
                         type="button"
-                        onClick={onGoToGst}
+                        onClick={() => onGoToGst?.(r)}
                         className="cursor-pointer text-left"
-                        title="Open GST & Filing tab"
+                        title="Open this transaction in GST & Filing"
                       >
                         {r.gst_reviewed && !r.gst_needs_recheck ? (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E6F5EF] dark:bg-emerald-500/15 text-[#087A55] dark:text-emerald-400 border border-[#087A55]/20 dark:border-emerald-500/30 text-[10px] font-bold">
@@ -926,171 +1043,225 @@ export default function BankStatementTransactionsTab({
         />
       </div>
 
-      {/* Edit Transaction Popup */}
-      {editingRow && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-2xs flex items-center justify-center p-4" onClick={() => !editSaving && setEditingRow(null)}>
-          <form
-            onSubmit={handleSaveEdit}
+      {/* Right Sidebar Drawer — Add Single Transaction OR Edit Statement Row */}
+      {sidebarMode && editingRow && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex justify-end"
+          onClick={closeSidebar}
+        >
+          <aside
+            aria-label={sidebarMode === 'add' ? 'Add Single Transaction Sidebar' : 'Edit Transaction Sidebar'}
             onClick={(e) => e.stopPropagation()}
-            className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 w-full max-w-2xl p-4 sm:p-5 space-y-3.5 shadow-xl max-h-[90vh] overflow-y-auto"
+            className="w-full max-w-[460px] h-full bg-white dark:bg-slate-900 border-l border-[#CBD5E1] dark:border-slate-700 shadow-2xl flex flex-col"
           >
-            <div className="flex items-center justify-between border-b border-[#E3E8F0] dark:border-slate-800 pb-2.5">
-              <h3 className="text-sm font-black text-[#14213D] dark:text-slate-100">Edit transaction</h3>
-              <button type="button" onClick={() => setEditingRow(null)} className="p-1 rounded-lg hover:bg-[#F4F6FA] dark:hover:bg-slate-800">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {editingRow.gstReviewed && (
-              <div className="p-2.5 rounded-xl bg-[#FEF4E6] dark:bg-amber-500/15 border border-[#8A5300]/30 dark:border-amber-500/30 text-[#8A5300] dark:text-amber-300 text-xs font-semibold flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 shrink-0" />
-                <span>Changing Txn Date, Debit or Credit removes the GST "reviewed" mark and flags linked invoice allocations for re-check.</span>
-              </div>
-            )}
-
-            {editError && (
-              <div className="p-2.5 rounded-xl bg-[#FDECEC] dark:bg-rose-500/15 border border-[#B4232F]/30 dark:border-rose-500/30 text-[#B4232F] dark:text-rose-400 text-xs font-semibold">
-                {editError}
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-              <div>
-                <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Account</label>
-                <select
-                  value={editingRow.bankAccountId}
-                  onChange={(e) => setEditingRow({ ...editingRow, bankAccountId: e.target.value })}
-                  className="w-full h-9 px-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+            <form onSubmit={(e) => handleSaveEdit(e, false)} className="flex flex-col h-full">
+              {/* Drawer Header */}
+              <div className="bg-[#111A36] dark:bg-slate-950 text-white px-4 py-3 flex items-center justify-between gap-2 border-b border-slate-800 shrink-0">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-sm font-black tracking-tight truncate">
+                      {sidebarMode === 'add' ? 'Add Single Transaction' : 'Edit Transaction'}
+                    </h3>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                      sidebarMode === 'add'
+                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30'
+                        : 'bg-indigo-500/20 text-indigo-300 border-indigo-400/30'
+                    }`}>
+                      {sidebarMode === 'add' ? 'Manual Entry' : 'Update Row'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-300 truncate mt-0.5">
+                    {sidebarMode === 'add'
+                      ? 'Add one bank / cash statement entry directly into the ledger'
+                      : `${formatBankDisplayDate(editingRow.txnDate)} • Version ${editingRow.version || 1}`}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={closeSidebar}
+                  className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer shrink-0"
+                  title="Close right sidebar (Esc)"
+                  aria-label="Close right sidebar"
                 >
-                  {accounts.map((a) => <option key={a.id} value={a.id}>{a.account_name}</option>)}
-                </select>
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <div>
-                <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Txn Date</label>
-                <input
-                  type="date"
-                  required
-                  value={editingRow.txnDate}
-                  onChange={(e) => setEditingRow({ ...editingRow, txnDate: e.target.value })}
-                  className="w-full h-9 px-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 font-mono dark:bg-slate-950 dark:text-slate-100"
-                />
-              </div>
-              <div>
-                <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Value Date</label>
-                <input
-                  type="date"
-                  value={editingRow.valueDate}
-                  onChange={(e) => setEditingRow({ ...editingRow, valueDate: e.target.value })}
-                  className="w-full h-9 px-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 font-mono dark:bg-slate-950 dark:text-slate-100"
-                />
-              </div>
-            </div>
 
-            <div className="text-xs">
-              <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Description</label>
-              <textarea
-                required
-                rows={2}
-                value={editingRow.description}
-                onChange={(e) => setEditingRow({ ...editingRow, description: e.target.value })}
-                className="w-full p-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800"
-              />
-            </div>
+              {/* Scrollable Form Body */}
+              <div className="flex-1 overflow-y-auto p-4 space-y-3 text-xs">
+                {sidebarMode === 'edit' && editingRow.gstReviewed && (
+                  <div className="p-2.5 rounded-xl bg-[#FEF4E6] dark:bg-amber-500/15 border border-[#8A5300]/30 dark:border-amber-500/30 text-[#8A5300] dark:text-amber-300 text-xs font-semibold flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>Changing Txn Date, Debit or Credit removes the GST &quot;reviewed&quot; mark and flags linked invoice allocations for re-check.</span>
+                  </div>
+                )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-              <div>
-                <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Ref No. / Cheque No.</label>
-                <input
-                  type="text"
-                  value={editingRow.refNo}
-                  onChange={(e) => setEditingRow({ ...editingRow, refNo: e.target.value })}
-                  className="w-full h-9 px-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 font-mono dark:bg-slate-950 dark:text-slate-100"
-                />
-              </div>
-              <div>
-                <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Branch Code</label>
-                <input
-                  type="text"
-                  value={editingRow.branchCode}
-                  onChange={(e) => setEditingRow({ ...editingRow, branchCode: e.target.value })}
-                  className="w-full h-9 px-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 font-mono dark:bg-slate-950 dark:text-slate-100"
-                />
-              </div>
-              <div>
-                <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Type</label>
-                <input
-                  type="text"
-                  value={editingRow.type}
-                  onChange={(e) => setEditingRow({ ...editingRow, type: e.target.value })}
-                  className="w-full h-9 px-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
-                />
-              </div>
-            </div>
+                {editError && (
+                  <div className="p-2.5 rounded-xl bg-[#FDECEC] dark:bg-rose-500/15 border border-[#B4232F]/30 dark:border-rose-500/30 text-[#B4232F] dark:text-rose-400 text-xs font-semibold">
+                    {editError}
+                  </div>
+                )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-              <div>
-                <label className="block font-bold text-[#B4232F] dark:text-rose-400 mb-1">Debit</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={editingRow.debit}
-                  onChange={(e) => setEditingRow({ ...editingRow, debit: e.target.value })}
-                  className="w-full h-9 px-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 text-right font-mono tabular-nums dark:bg-slate-950 dark:text-slate-100"
-                />
-              </div>
-              <div>
-                <label className="block font-bold text-[#087A55] dark:text-emerald-400 mb-1">Credit</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={editingRow.credit}
-                  onChange={(e) => setEditingRow({ ...editingRow, credit: e.target.value })}
-                  className="w-full h-9 px-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 text-right font-mono tabular-nums dark:bg-slate-950 dark:text-slate-100"
-                />
-              </div>
-              <div>
-                <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Balance</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  value={editingRow.balance}
-                  onChange={(e) => setEditingRow({ ...editingRow, balance: e.target.value })}
-                  className="w-full h-9 px-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 text-right font-mono tabular-nums dark:bg-slate-950 dark:text-slate-100"
-                />
-              </div>
-            </div>
+                <div>
+                  <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Bank / Cash Account *</label>
+                  <select
+                    required
+                    value={editingRow.bankAccountId}
+                    onChange={(e) => setEditingRow({ ...editingRow, bankAccountId: e.target.value })}
+                    className="w-full h-9 px-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 bg-white dark:bg-slate-950 dark:text-slate-100 font-semibold"
+                  >
+                    {accounts.map((a) => <option key={a.id} value={a.id}>{a.account_name}</option>)}
+                  </select>
+                </div>
 
-            <div className="text-xs">
-              <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Remarks</label>
-              <input
-                type="text"
-                value={editingRow.remarks}
-                onChange={(e) => setEditingRow({ ...editingRow, remarks: e.target.value })}
-                className="w-full h-9 px-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
-              />
-            </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Txn Date *</label>
+                    <input
+                      type="date"
+                      required
+                      value={editingRow.txnDate}
+                      onChange={(e) => setEditingRow({ ...editingRow, txnDate: e.target.value })}
+                      className="w-full h-9 px-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 font-mono dark:bg-slate-950 dark:text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Value Date</label>
+                    <input
+                      type="date"
+                      value={editingRow.valueDate}
+                      onChange={(e) => setEditingRow({ ...editingRow, valueDate: e.target.value })}
+                      className="w-full h-9 px-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 font-mono dark:bg-slate-950 dark:text-slate-100"
+                    />
+                  </div>
+                </div>
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-[#E3E8F0] dark:border-slate-800">
-              <button
-                type="button"
-                disabled={editSaving}
-                onClick={() => setEditingRow(null)}
-                className="px-4 py-1.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 text-xs font-bold text-[#14213D] dark:text-slate-100"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={editSaving}
-                className="px-4 py-1.5 rounded-xl bg-[#3646C9] hover:bg-[#2b39ab] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                {editSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>Save changes</span>
-              </button>
-            </div>
-          </form>
+                <div>
+                  <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Description / Narration *</label>
+                  <textarea
+                    required
+                    rows={3}
+                    value={editingRow.description}
+                    onChange={(e) => setEditingRow({ ...editingRow, description: e.target.value })}
+                    placeholder="e.g. UPI/DR/123456789012/PARTY NAME or NEFT narration..."
+                    className="w-full p-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 bg-white dark:bg-slate-950 dark:text-slate-100"
+                  />
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="block font-bold text-[#B4232F] dark:text-rose-400 mb-1">Debit (Out)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={editingRow.debit}
+                      onChange={(e) => setEditingRow({ ...editingRow, debit: e.target.value })}
+                      placeholder="0.00"
+                      className="w-full h-9 px-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 text-right font-mono tabular-nums dark:bg-slate-950 dark:text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-[#087A55] dark:text-emerald-400 mb-1">Credit (In)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={editingRow.credit}
+                      onChange={(e) => setEditingRow({ ...editingRow, credit: e.target.value })}
+                      placeholder="0.00"
+                      className="w-full h-9 px-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 text-right font-mono tabular-nums dark:bg-slate-950 dark:text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Balance</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={editingRow.balance}
+                      onChange={(e) => setEditingRow({ ...editingRow, balance: e.target.value })}
+                      placeholder="Optional"
+                      className="w-full h-9 px-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 text-right font-mono tabular-nums dark:bg-slate-950 dark:text-slate-100"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Remarks / Party Note</label>
+                  <input
+                    type="text"
+                    value={editingRow.remarks}
+                    onChange={(e) => setEditingRow({ ...editingRow, remarks: e.target.value })}
+                    placeholder="Supplier / customer note or ledger purpose"
+                    className="w-full h-9 px-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+                  />
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="col-span-2">
+                    <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Ref No. / Cheque / UTR</label>
+                    <input
+                      type="text"
+                      value={editingRow.refNo}
+                      onChange={(e) => setEditingRow({ ...editingRow, refNo: e.target.value })}
+                      className="w-full h-9 px-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 font-mono dark:bg-slate-950 dark:text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Type</label>
+                    <input
+                      type="text"
+                      value={editingRow.type}
+                      onChange={(e) => setEditingRow({ ...editingRow, type: e.target.value })}
+                      placeholder="UPI / NEFT"
+                      className="w-full h-9 px-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Branch Code</label>
+                  <input
+                    type="text"
+                    value={editingRow.branchCode}
+                    onChange={(e) => setEditingRow({ ...editingRow, branchCode: e.target.value })}
+                    className="w-full h-9 px-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 font-mono dark:bg-slate-950 dark:text-slate-100"
+                  />
+                </div>
+              </div>
+
+              {/* Sticky Drawer Footer */}
+              <div className="px-4 py-3 border-t border-[#E3E8F0] dark:border-slate-800 bg-[#F4F6FA] dark:bg-slate-950 flex flex-wrap items-center justify-end gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={editSaving}
+                  onClick={closeSidebar}
+                  className="px-3.5 py-2 rounded-xl border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-[#14213D] dark:text-slate-100 cursor-pointer"
+                >
+                  Close
+                </button>
+                {sidebarMode === 'add' && (
+                  <button
+                    type="button"
+                    disabled={editSaving}
+                    onClick={() => handleSaveEdit(null, true)}
+                    className="px-3.5 py-2 rounded-xl border border-[#087A55]/40 bg-[#E6F5EF] dark:bg-emerald-500/15 hover:bg-emerald-100 text-[#087A55] dark:text-emerald-300 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {editSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>Save &amp; Add Next</span>
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  disabled={editSaving}
+                  className="px-4 py-2 rounded-xl bg-[#3646C9] hover:bg-[#2b39ab] disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+                >
+                  {editSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{sidebarMode === 'add' ? 'Save Transaction' : 'Save Changes'}</span>
+                </button>
+              </div>
+            </form>
+          </aside>
         </div>
       )}
 
@@ -1246,6 +1417,7 @@ export default function BankStatementTransactionsTab({
                       <option value="TXN_DELETE">TXN_DELETE (Deleted Rows)</option>
                       <option value="TXN_BULK_DELETE">TXN_BULK_DELETE</option>
                       <option value="TXN_RESTORE">TXN_RESTORE (Restored Rows)</option>
+                      <option value="TXN_CREATE">TXN_CREATE (Manual Entries)</option>
                       <option value="TXN_EDIT">TXN_EDIT (Edits)</option>
                       <option value="ACCOUNT_CREATE">ACCOUNT_CREATE</option>
                       <option value="ACCOUNT_UPDATE">ACCOUNT_UPDATE</option>
@@ -1398,7 +1570,7 @@ export default function BankStatementTransactionsTab({
                           filteredAuditLogs.map((log, idx) => {
                             const data = log.after_data || log.before_data || {};
                             const isDeleteAction = log.action === 'TXN_DELETE' || log.action === 'BATCH_UNDO' || log.action === 'TXN_BULK_DELETE' || log.action === 'ACCOUNT_DELETE';
-                            const isCreateOrRestore = log.action === 'BATCH_IMPORT' || log.action === 'TXN_RESTORE' || log.action === 'BATCH_RESTORE' || log.action === 'ACCOUNT_CREATE';
+                            const isCreateOrRestore = log.action === 'BATCH_IMPORT' || log.action === 'TXN_CREATE' || log.action === 'TXN_RESTORE' || log.action === 'BATCH_RESTORE' || log.action === 'ACCOUNT_CREATE';
                             const actionBadgeCls = isDeleteAction
                               ? 'bg-[#FDECEC] dark:bg-rose-500/15 text-[#B4232F] dark:text-rose-400 border-[#B4232F]/25 dark:border-rose-500/30'
                               : isCreateOrRestore
