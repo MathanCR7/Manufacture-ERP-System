@@ -241,4 +241,57 @@ describe('Standard Production & RM Stock Sync Guards', () => {
     expect(row.inProgressStock).toBeCloseTo(0.2, 4);
     expect(row.availableStock).toBeCloseTo(9.6, 4);
   });
+
+  test('reconcileRmAndLotDeltas caps lot restore at receivedQty and spills remaining restore LIFO to keep InventoryBatch sum synced', async () => {
+    const rmId = '8dcb12bc-44fe-42f3-b8d5-87496094a071';
+    const lot1Id = '526dd60d-8bb8-49e0-b288-51550c0f8c9b';
+    const lot2Id = '19586682-6a8c-49fb-adc3-e3ce9e26d84b';
+
+    const lots = new Map([
+      [lot1Id, { id: lot1Id, rawMaterialId: rmId, receivedQty: 150, netQty: 120, createdAt: new Date('2026-08-12T00:00:00Z'), expiryDate: new Date('2026-06-30T00:00:00Z') }],
+      [lot2Id, { id: lot2Id, rawMaterialId: rmId, receivedQty: 200, netQty: 160, createdAt: new Date('2026-11-27T00:00:00Z'), expiryDate: new Date('2028-01-18T00:00:00Z') }]
+    ]);
+    let rmStock = 280;
+
+    const mockTx = {
+      $queryRawUnsafe: jest.fn(async (sql, ...params) => {
+        if (sql.includes('WHERE id = $1 FOR UPDATE')) {
+          const lot = lots.get(params[0]);
+          return lot ? [lot] : [];
+        }
+        if (sql.includes('WHERE "rawMaterialId" = $1') && sql.includes('"netQty" < "receivedQty"')) {
+          return [...lots.values()]
+            .filter(l => l.rawMaterialId === params[0] && l.netQty < l.receivedQty - 0.0001)
+            .sort((a, b) => b.createdAt - a.createdAt);
+        }
+        return [];
+      }),
+      $executeRawUnsafe: jest.fn(async (sql, ...params) => {
+        if (sql.includes('UPDATE "RawMaterial"')) {
+          rmStock = Number((rmStock + Number(params[0])).toFixed(4));
+        } else if (sql.includes('UPDATE "InventoryBatch"')) {
+          const lot = lots.get(params[1]);
+          if (lot) lot.netQty = Number((lot.netQty + Number(params[0])).toFixed(4));
+        }
+        return 1;
+      })
+    };
+
+    jest.doMock('../../src/database/prisma', () => ({ $transaction: jest.fn() }));
+    const { reconcileRmAndLotDeltas } = require('../../src/modules/production/services/standardProductionDay.service');
+
+    // Old batch line had 50 kg allocated nominally to lot1 (though lot1 only has 30 kg headroom before hitting receivedQty=150)
+    await reconcileRmAndLotDeltas(mockTx, [{
+      rmId,
+      oldQty: 50,
+      newQty: 0,
+      oldLots: [{ lotId: lot1Id, lotNum: 'BATCH-SUGARWHITE-001', qty: 50 }],
+      newLots: []
+    }]);
+
+    expect(lots.get(lot1Id).netQty).toBe(150); // Capped strictly at receivedQty
+    expect(lots.get(lot2Id).netQty).toBe(180); // Remaining 20 spilled cleanly to lot2
+    expect(rmStock).toBe(330);
+    expect(lots.get(lot1Id).netQty + lots.get(lot2Id).netQty).toBe(rmStock);
+  });
 });

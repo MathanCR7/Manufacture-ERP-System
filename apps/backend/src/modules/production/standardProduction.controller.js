@@ -27,7 +27,8 @@ const {
   startNextDayRun,
   updateCompletedDayCosts,
   updateCompletedDayRun,
-  updateDayMetadata
+  updateDayMetadata,
+  reconcileRmAndLotDeltas
 } = require('./services/standardProductionDay.service');
 const {
   resolveProductRmBaseQty,
@@ -1098,9 +1099,9 @@ class StandardProductionController {
           `, id);
         }
 
-        // Snapshot prior RM lines & lot allocations when editing Day 1 after base RM deduction
+        // Snapshot prior RM lines & lot allocations (grouped by rmId) when editing Day 1 after base RM deduction
         const prevRmTakenMap = new Map();
-        const prevLotTakenMap = new Map();
+        const prevLotsByRmMap = new Map();
         let wasMergeLocked = false;
         try {
           const mergeRows = await tx.$queryRawUnsafe(`
@@ -1119,12 +1120,19 @@ class StandardProductionController {
             }
           }
           const prevAllocs = await tx.$queryRawUnsafe(`
-            SELECT inventory_batch_id, lot_number, allocated_qty FROM "production_batch_allocations"
-            WHERE batch_id = $1 AND usage_id IS NOT NULL;
+            SELECT a.inventory_batch_id, a.lot_number, a.allocated_qty, u.rm_id
+            FROM "production_batch_allocations" a
+            LEFT JOIN production_batch_rm_usage u ON u.id = a.usage_id
+            WHERE a.batch_id = $1 AND a.usage_id IS NOT NULL;
           `, id).catch(() => []);
           for (const pa of prevAllocs || []) {
-            const lk = (pa.inventory_batch_id || pa.lot_number || '').trim();
-            if (lk) prevLotTakenMap.set(lk, (prevLotTakenMap.get(lk) || 0) + Number(pa.allocated_qty || 0));
+            if (!pa.rm_id) continue;
+            if (!prevLotsByRmMap.has(pa.rm_id)) prevLotsByRmMap.set(pa.rm_id, []);
+            prevLotsByRmMap.get(pa.rm_id).push({
+              lotId: pa.inventory_batch_id ? String(pa.inventory_batch_id).trim() : null,
+              lotNum: pa.lot_number ? String(pa.lot_number).trim() : null,
+              qty: Number(pa.allocated_qty || 0)
+            });
           }
         }
 
@@ -1198,12 +1206,20 @@ class StandardProductionController {
           evaporationApplied
         });
 
-        // Persist computed lines into production_batch_rm_line and keep production_batch_rm_usage synchronized
-        await tx.$executeRawUnsafe(`DELETE FROM production_batch_rm_line WHERE batch_id = $1;`, id);
+        // Persist computed lines into production_batch_rm_line and keep Step-1 production_batch_rm_usage synchronized
+        // (Preserve any completed-day Step-3 CONSUMED rows in production_batch_rm_usage whose ids are not in production_batch_rm_line)
         try {
-          await tx.$executeRawUnsafe(`DELETE FROM production_batch_rm_usage WHERE batch_id = $1;`, id);
+          await tx.$executeRawUnsafe(`
+            DELETE FROM production_batch_rm_usage
+            WHERE batch_id = $1
+              AND (
+                UPPER(COALESCE(status, '')) <> 'CONSUMED'
+                OR id IN (SELECT id::text FROM production_batch_rm_line WHERE batch_id = $1)
+              );
+          `, id);
           await tx.$executeRawUnsafe(`DELETE FROM "production_batch_allocations" WHERE batch_id = $1;`, id);
         } catch (_) {}
+        await tx.$executeRawUnsafe(`DELETE FROM production_batch_rm_line WHERE batch_id = $1;`, id);
 
         for (const line of computed.lines) {
           const lineId = require('crypto').randomUUID();
@@ -1243,15 +1259,17 @@ class StandardProductionController {
                 internal_batch_no, selected_uom, input_qty
               ) VALUES (
                 $1, $2, $3, $4, $5,
-                $6, $7, $8, 'ALLOCATED',
+                $6, $7, $8, $12,
                 $9, $10, $11
               ) ON CONFLICT (id) DO UPDATE SET
                 actual_used_qty = EXCLUDED.actual_used_qty,
                 total_cost = EXCLUDED.total_cost,
-                input_qty = EXCLUDED.input_qty;`,
+                input_qty = EXCLUDED.input_qty,
+                status = EXCLUDED.status;`,
               lineId, id, line.rawMaterialId, Number(line.requiredQty || 0), Number(line.availableQty || 0),
               Number(line.takenQty || 0), lineRate, lineCost,
-              primaryLotNum, line.uom || 'kg', Number(line.takenQty || 0)
+              primaryLotNum, line.uom || 'kg', Number(line.takenQty || 0),
+              alreadyDeductedBaseRm ? 'CONSUMED' : 'ALLOCATED'
             );
           } catch (_) {}
 
@@ -1341,55 +1359,36 @@ class StandardProductionController {
           console.warn('Notice persisting to production_batch_merge:', mErr.message);
         }
 
-        // If Base RM was already deducted on Day 1 completion, apply ONLY net delta to RawMaterial & InventoryBatch
+        // If Base RM was already deducted on Day 1 completion, apply net delta symmetrically to RawMaterial & InventoryBatch
         if (alreadyDeductedBaseRm) {
           const newRmTakenMap = new Map();
-          const newLotTakenMap = new Map();
+          const newLotsByRmMap = new Map();
           for (const l of computed.lines || []) {
-            if (l.rawMaterialId) {
-              newRmTakenMap.set(l.rawMaterialId, (newRmTakenMap.get(l.rawMaterialId) || 0) + Number(l.takenQty || 0));
-            }
+            if (!l.rawMaterialId) continue;
+            newRmTakenMap.set(l.rawMaterialId, (newRmTakenMap.get(l.rawMaterialId) || 0) + Number(l.takenQty || 0));
             if (Array.isArray(l.allocatedBatches)) {
+              if (!newLotsByRmMap.has(l.rawMaterialId)) newLotsByRmMap.set(l.rawMaterialId, []);
               for (const ab of l.allocatedBatches) {
-                const lk = String(ab.batchId || ab.lotNumber || ab.internalBatchNo || '').trim();
-                if (lk) newLotTakenMap.set(lk, (newLotTakenMap.get(lk) || 0) + Number(ab.allocatedQty || 0));
+                const qty = Number(ab.allocatedQty || 0);
+                if (qty > 0) {
+                  newLotsByRmMap.get(l.rawMaterialId).push({
+                    lotId: ab.batchId ? String(ab.batchId).trim() : null,
+                    lotNum: (ab.lotNumber || ab.internalBatchNo || '') ? String(ab.lotNumber || ab.internalBatchNo).trim() : null,
+                    qty
+                  });
+                }
               }
             }
           }
           const allRmIds = new Set([...prevRmTakenMap.keys(), ...newRmTakenMap.keys()]);
-          for (const rmId of allRmIds) {
-            const delta = round2((newRmTakenMap.get(rmId) || 0) - (prevRmTakenMap.get(rmId) || 0));
-            if (Math.abs(delta) > 0.0001) {
-              await tx.$executeRawUnsafe(`
-                UPDATE "RawMaterial" SET "currentStock" = GREATEST(0, "currentStock" - $1), "updatedAt" = CURRENT_TIMESTAMP WHERE id = $2;
-              `, delta, rmId).catch(() => {});
-            }
-          }
-          const uuidRx = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-          const allLots = new Set([...prevLotTakenMap.keys(), ...newLotTakenMap.keys()]);
-          for (const lk of allLots) {
-            const delta = round2((newLotTakenMap.get(lk) || 0) - (prevLotTakenMap.get(lk) || 0));
-            if (Math.abs(delta) > 0.0001) {
-              if (uuidRx.test(lk)) {
-                await tx.$executeRawUnsafe(`
-                  UPDATE "InventoryBatch"
-                  SET "netQty" = GREATEST(0, "netQty" - $1),
-                      "status" = CASE WHEN GREATEST(0, "netQty" - $1) <= 0.0001 THEN 'DEPLETED' ELSE 'AVAILABLE' END,
-                      "updatedAt" = CURRENT_TIMESTAMP
-                  WHERE id = $2;
-                `, delta, lk).catch(() => {});
-              } else {
-                await tx.$executeRawUnsafe(`
-                  UPDATE "InventoryBatch"
-                  SET "netQty" = GREATEST(0, "netQty" - $1),
-                      "status" = CASE WHEN GREATEST(0, "netQty" - $1) <= 0.0001 THEN 'DEPLETED' ELSE 'AVAILABLE' END,
-                      "updatedAt" = CURRENT_TIMESTAMP
-                  WHERE "batchNumber" = $2;
-                `, delta, lk).catch(() => {});
-              }
-            }
-          }
-          await tx.$executeRawUnsafe(`UPDATE production_batch_rm_usage SET status = 'CONSUMED' WHERE batch_id = $1;`, id).catch(() => {});
+          const rmDeltaEntries = [...allRmIds].map(rmId => ({
+            rmId,
+            oldQty: prevRmTakenMap.get(rmId) || 0,
+            newQty: newRmTakenMap.get(rmId) || 0,
+            oldLots: prevLotsByRmMap.get(rmId) || [],
+            newLots: newLotsByRmMap.get(rmId) || []
+          }));
+          await reconcileRmAndLotDeltas(tx, rmDeltaEntries);
         }
 
         // Mirror to production_batches columns & recalculate Day 1 / active Day carry-forward balances

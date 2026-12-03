@@ -176,4 +176,164 @@ describe('RM In-Out Stock Historical Transaction Rates', () => {
     expect(byRef['PROD20260823-0001']).toMatchObject({ rate: 48, amount: 7680, flow: 'OUT' });
     expect(byRef['PROD20261127-0001']).toMatchObject({ rate: 52, amount: 12480, flow: 'IN_PROGRESS' });
   });
+
+  it('keeps Step-3 completed batch allocations in OUT STK (never drops Completed batches) and populates adjustment rates', async () => {
+    prisma.rawMaterial.findMany.mockResolvedValue([
+      {
+        id: 'rm-vanilla',
+        code: 'RM-00149',
+        name: 'VANILLA 2626(CEC)',
+        unitId: 'ML',
+        hasAlternateUom: true,
+        alternateUom: 'liter',
+        conversionFactor: 0.001,
+        consumptionUnit: 'ML',
+        baseUomQty: 1000,
+        alternateUomQty: 1,
+        openingStock: 0,
+        currentStock: 9910,
+        ratePerUnit: 1.1596,
+        alertLevel: 0,
+        category: { name: 'Essence' },
+        uoms: []
+      },
+      {
+        id: 'rm-adj',
+        code: 'RM-00114',
+        name: 'FERRERO ROCHER',
+        unitId: 'pcs',
+        hasAlternateUom: false,
+        openingStock: 0,
+        currentStock: 9,
+        ratePerUnit: 25,
+        alertLevel: 0,
+        category: { name: 'Topping' },
+        uoms: []
+      }
+    ]);
+    prisma.rawMaterialPO.findMany.mockResolvedValue([]);
+    prisma.gRNReceiveItem.findMany.mockResolvedValue([
+      {
+        id: 'gi-van',
+        rmId: 'rm-vanilla',
+        rmName: 'VANILLA 2626(CEC)',
+        actualReceivedQty: 10000,
+        expectedQty: 10000,
+        batchNumber: 'BATCH-VAN-001',
+        grn: {
+          id: 'grn-van',
+          referenceNo: 'GRN-000045',
+          status: 'LAB_APPROVED',
+          receivedDate: new Date('2026-09-20T00:00:00Z'),
+          po: { id: 'po-van', referenceNo: 'PO-000005', supplier: { name: 'CEC' } },
+          receiver: { name: 'Admin' },
+          inventoryBatches: []
+        }
+      },
+      {
+        id: 'gi-adj',
+        rmId: 'rm-adj',
+        rmName: 'FERRERO ROCHER',
+        actualReceivedQty: 10,
+        expectedQty: 10,
+        batchNumber: 'BATCH-FR-001',
+        grn: {
+          id: 'grn-adj',
+          referenceNo: 'GRN-000046',
+          status: 'LAB_APPROVED',
+          receivedDate: new Date('2026-09-20T00:00:00Z'),
+          po: { id: 'po-adj', referenceNo: 'PO-000006', supplier: { name: 'Sup' } },
+          receiver: { name: 'Admin' },
+          inventoryBatches: []
+        }
+      }
+    ]);
+
+    // Step-3 batch has Day 1 CONSUMED row in production_batch_rm_usage AND Completed alloc rows for Day 1 + Day 2
+    prisma.productionBatchRMUsage.findMany.mockResolvedValue([
+      {
+        id: 'step3-usage-d1',
+        rmId: 'rm-vanilla',
+        batchId: 'b-comp',
+        status: 'CONSUMED',
+        selectedUom: 'ML',
+        requiredQty: 50,
+        actualUsedQty: 50,
+        unitCost: 1.1596,
+        totalCost: 57.98,
+        batch: {
+          id: 'b-comp',
+          referenceNo: 'PROD20260919-0001',
+          batchNo: 'PROD20260919-0001',
+          status: 'Completed',
+          completeDate: new Date('2026-12-02T12:00:00Z'),
+          startDate: new Date('2026-09-19T00:00:00Z'),
+          product: { name: 'FD BASE' }
+        }
+      }
+    ]);
+
+    prisma.rMStockAdjustment.findMany.mockResolvedValue([
+      {
+        id: 'adj-uuid-101c78',
+        rawMaterialId: 'rm-adj',
+        type: 'SUBTRACTION',
+        quantity: 1,
+        notes: 'Missing item',
+        createdAt: new Date('2026-09-30T00:00:00Z'),
+        user: { name: 'Admin' }
+      }
+    ]);
+    prisma.rMWasteItem.findMany.mockResolvedValue([]);
+    prisma.purchaseReturn.findMany.mockResolvedValue([]);
+    prisma.customerOrderItem.findMany.mockResolvedValue([]);
+    prisma.$queryRawUnsafe.mockImplementation(async (sql) => {
+      if (sql.includes('FROM production_batch_allocation pa')) {
+        // Ensure SQL no longer excludes Completed batches
+        expect(sql).not.toContain('pb.completed_at IS NULL');
+        expect(sql).not.toContain("'completed'");
+        return [
+          {
+            id: 'pa-1',
+            batch_id: 'b-comp',
+            day_no: 1,
+            day_status: 'COMPLETED',
+            day_production_date: new Date('2026-09-19T00:00:00Z'),
+            batch_no: 'PROD20260919-0001',
+            reference_no: 'PROD20260919-0001',
+            batch_status: 'Completed',
+            complete_date: new Date('2026-12-02T12:00:00Z'),
+            product_name: 'Vanilla Cup',
+            product_rms: [{ rmId: 'rm-vanilla', takenQty: 50, uom: 'ML', unitRate: 1.1596 }]
+          },
+          {
+            id: 'pa-2',
+            batch_id: 'b-comp',
+            day_no: 2,
+            day_status: 'COMPLETED',
+            day_production_date: new Date('2026-09-20T00:00:00Z'),
+            batch_no: 'PROD20260919-0001',
+            reference_no: 'PROD20260919-0001',
+            batch_status: 'Completed',
+            complete_date: new Date('2026-12-02T12:00:00Z'),
+            product_name: 'Vanilla Cup',
+            product_rms: [{ rmId: 'rm-vanilla', takenQty: 40, uom: 'ML', unitRate: 1.1596 }]
+          }
+        ];
+      }
+      return [];
+    });
+
+    const result = await computeRmStockCore({ period: 'all' });
+    const vanilla = result.materials.find(m => m.code === 'RM-00149');
+    expect(vanilla.periodOutQty).toBeCloseTo(90, 4);
+    expect(vanilla.currentStock).toBeCloseTo(9910, 4);
+
+    const adjRm = result.materials.find(m => m.code === 'RM-00114');
+    expect(adjRm.periodOutQty).toBeCloseTo(1, 4);
+    expect(adjRm.currentStock).toBeCloseTo(9, 4);
+    const adjTx = adjRm.transactions.find(t => t.type === 'ADJUSTMENT_SUB');
+    expect(adjTx).toMatchObject({ rate: 25, amount: 25 });
+  });
 });
+

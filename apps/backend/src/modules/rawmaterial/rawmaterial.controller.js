@@ -3988,9 +3988,7 @@ async function computeRmStockCore(queryParams = {}) {
         LEFT JOIN products fp ON fp.id = COALESCE(pa.product_id, pb.product_id)
         WHERE pb.deleted_at IS NULL
           AND pb.cancelled_at IS NULL
-          AND pb.completed_at IS NULL
-          AND pb.complete_date IS NULL
-          AND LOWER(COALESCE(pb.status, '')) NOT IN ('draft', 'planned', 'scheduled', 'pending', 'cancelled', 'completed')
+          AND LOWER(COALESCE(pb.status, '')) NOT IN ('draft', 'planned', 'scheduled', 'pending', 'cancelled')
       `).catch(() => [])
     ]);
 
@@ -4381,6 +4379,7 @@ async function computeRmStockCore(queryParams = {}) {
 
     const normalizedProdLines = sortedUsages.map(u => ({
       sourceType: 'usage',
+      rawUsageId: u.id,
       sourceId: `usage-${u.id}`,
       rmLookup: [u.rmId, u.rawMaterial?.id, u.rawMaterial?.code, u.rawMaterial?.name],
       batchId: u.batch?.id || u.batchId || null,
@@ -4440,7 +4439,8 @@ async function computeRmStockCore(queryParams = {}) {
       });
     }
 
-    // Fallback: include active in-progress product-specific RM allocations (product_rms) not yet in usages/rm_line
+    // Fallback: include active and completed product-specific RM allocations (product_rms) not yet in usages/rm_line
+    const allocCompletedBatchRmSet = new Set();
     for (const pa of (batchProductAllocs || [])) {
       let prmList = [];
       if (Array.isArray(pa.product_rms)) {
@@ -4465,6 +4465,9 @@ async function computeRmStockCore(queryParams = {}) {
         const canonicalBaseQty = resolveProductRmBaseQty(prm, matchedRm);
 
         const isDayCompleted = Boolean(pa.day_status && String(pa.day_status).toUpperCase() !== 'IN_PROGRESS');
+        if (isDayCompleted && matchedRm && pa.batch_id) {
+          allocCompletedBatchRmSet.add(`${pa.batch_id}_${matchedRm.id}`);
+        }
         const allocLotCost = Array.isArray(prm.allocatedBatches)
           ? prm.allocatedBatches.reduce((sum, ab) => sum + Number(ab?.allocatedAmount || 0), 0)
           : 0;
@@ -4516,10 +4519,13 @@ async function computeRmStockCore(queryParams = {}) {
 
       const batchKey = `${u.batchId || 'batch'}_${rm.id}`;
       if (u.sourceType === 'alloc') {
-        if (u.isDayCompleted && step3ConsumedBatchRmSet.has(batchKey)) continue;
         const rowKey = `${u.allocKey}_${rm.id}`;
         if (seenSource3RowSet.has(rowKey)) continue;
         seenSource3RowSet.add(rowKey);
+      } else if (u.sourceType === 'usage') {
+        // Step-3 allocations are tracked cleanly per-day in production_batch_allocation; skip duplicate Step-3 CONSUMED usage rows when alloc exists
+        const isStep3Usage = !rmLineIdSet.has(u.rawUsageId) && !rmLineBatchRmSet.has(batchKey);
+        if (isStep3Usage && allocCompletedBatchRmSet.has(batchKey)) continue;
       } else if (u.sourceType === 'rmline') {
         if (step1UsageBatchRmSet.has(batchKey) || seenRmLineBatchRmSet.has(batchKey)) continue;
         seenRmLineBatchRmSet.add(batchKey);
@@ -4756,6 +4762,8 @@ async function computeRmStockCore(queryParams = {}) {
       const absQty = Math.abs(qty);
       const adjRef = `ADJ-${adj.id.slice(-6).toUpperCase()}`;
       const userName = adj.user?.name || 'Supervisor';
+      const adjRate = rmRateMap.get(rm.id)?.rate || Number(rm.ratePerUnit || 0);
+      const adjAmount = Math.round(absQty * adjRate * 100) / 100;
 
       if (isAdd) {
         target.lifetimeIn += absQty;
@@ -4771,6 +4779,8 @@ async function computeRmStockCore(queryParams = {}) {
           type: 'ADJUSTMENT_ADD',
           typeLabel: 'Stock Adjustment (+)',
           quantity: absQty,
+          rate: adjRate,
+          amount: adjAmount,
           referenceNo: adjRef,
           poReferenceNo: null,
           poId: null,
@@ -4806,6 +4816,8 @@ async function computeRmStockCore(queryParams = {}) {
           type: 'ADJUSTMENT_SUB',
           typeLabel: 'Stock Adjustment (-)',
           quantity: absQty,
+          rate: adjRate,
+          amount: adjAmount,
           referenceNo: adjRef,
           poReferenceNo: null,
           poId: null,

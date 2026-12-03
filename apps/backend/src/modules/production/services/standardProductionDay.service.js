@@ -596,6 +596,181 @@ async function decrementInventoryBatchLot(tx, lotId, lotNum, qty, rawMaterialId 
 }
 
 /**
+ * Restores `restoreQty` to InventoryBatch lots for `rmId`, prioritizing `preferredLots`
+ * and capping every lot at its `receivedQty` before spilling any remaining restore
+ * LIFO onto other depleted/partially-used lots of the same raw material.
+ */
+async function restoreInventoryBatchLots(tx, rmId, restoreQty, preferredLots = []) {
+  let remaining = Number(Number(restoreQty || 0).toFixed(4));
+  if (remaining <= 0.0001) return 0;
+
+  let totalRestored = 0;
+  const touchedIds = new Set();
+
+  const applyLotGive = async (lotRow, maxGive) => {
+    if (!lotRow || remaining <= 0.0001 || maxGive <= 0.0001) return 0;
+    const curNet = Number(lotRow.netQty || 0);
+    const recQty = Number(lotRow.receivedQty || 0);
+    const headroom = recQty > 0 ? Math.max(0, Number((recQty - curNet).toFixed(4))) : maxGive;
+    const give = Number(Math.min(remaining, maxGive, headroom).toFixed(4));
+    if (give <= 0.0001) return 0;
+
+    await tx.$executeRawUnsafe(`
+      UPDATE "InventoryBatch"
+      SET "netQty" = "netQty" + $1,
+          "status" = CASE WHEN ("netQty" + $1) <= 0.0001 THEN 'DEPLETED' ELSE 'AVAILABLE' END,
+          "updatedAt" = CURRENT_TIMESTAMP
+      WHERE id = $2;
+    `, give, lotRow.id);
+
+    remaining = Number((remaining - give).toFixed(4));
+    totalRestored = Number((totalRestored + give).toFixed(4));
+    return give;
+  };
+
+  for (const pref of preferredLots || []) {
+    if (remaining <= 0.0001) break;
+    const cleanId = pref?.lotId ? String(pref.lotId).trim() : null;
+    const cleanNum = pref?.lotNum ? String(pref.lotNum).trim() : null;
+    const prefCap = Number(pref?.qty || 0) > 0 ? Number(pref.qty) : remaining;
+
+    let rows = [];
+    if (cleanId && UUID_REGEX.test(cleanId)) {
+      rows = await tx.$queryRawUnsafe(`
+        SELECT id, "netQty", "receivedQty", "rawMaterialId" FROM "InventoryBatch" WHERE id = $1 FOR UPDATE;
+      `, cleanId);
+    } else if (cleanNum) {
+      rows = await tx.$queryRawUnsafe(`
+        SELECT id, "netQty", "receivedQty", "rawMaterialId" FROM "InventoryBatch"
+        WHERE "batchNumber" = $1 AND ($2::text IS NULL OR "rawMaterialId" = $2)
+        ORDER BY "createdAt" DESC LIMIT 1 FOR UPDATE;
+      `, cleanNum, rmId || null);
+    }
+    const lotRow = rows?.[0];
+    if (lotRow && (!rmId || !lotRow.rawMaterialId || lotRow.rawMaterialId === rmId)) {
+      touchedIds.add(lotRow.id);
+      await applyLotGive(lotRow, prefCap);
+    }
+  }
+
+  // Spill any remaining restore to other depleted/partial lots of the same RM (LIFO reverse of FEFO)
+  if (remaining > 0.0001 && rmId) {
+    const otherLots = await tx.$queryRawUnsafe(`
+      SELECT id, "netQty", "receivedQty", "rawMaterialId" FROM "InventoryBatch"
+      WHERE "rawMaterialId" = $1
+        AND (COALESCE("receivedQty", 0) <= 0 OR "netQty" < "receivedQty" - 0.0001)
+      ORDER BY "expiryDate" DESC NULLS FIRST, "createdAt" DESC
+      FOR UPDATE;
+    `, rmId);
+
+    for (const lotRow of otherLots || []) {
+      if (remaining <= 0.0001) break;
+      if (touchedIds.has(lotRow.id)) continue;
+      touchedIds.add(lotRow.id);
+      await applyLotGive(lotRow, remaining);
+    }
+  }
+
+  return totalRestored;
+}
+
+/**
+ * Reconciles RawMaterial.currentStock and InventoryBatch.netQty together for a list of
+ * `{ rmId, oldQty, newQty, oldLots, newLots }` entries so lot sums stay locked to currentStock.
+ */
+async function reconcileRmAndLotDeltas(tx, entries = []) {
+  for (const entry of entries || []) {
+    const rmId = entry?.rmId;
+    if (!rmId) continue;
+
+    const rmDelta = Number((Number(entry.newQty || 0) - Number(entry.oldQty || 0)).toFixed(4));
+    const oldLotMap = new Map();
+    const newLotMap = new Map();
+    const lotMetaMap = new Map();
+
+    const addLotMap = (map, list) => {
+      for (const l of list || []) {
+        const key = (l?.lotId && UUID_REGEX.test(String(l.lotId).trim()))
+          ? String(l.lotId).trim()
+          : (l?.lotNum ? String(l.lotNum).trim() : '');
+        const qty = Number(l?.qty || 0);
+        if (!key || qty <= 0) continue;
+        map.set(key, Number(((map.get(key) || 0) + qty).toFixed(4)));
+        if (!lotMetaMap.has(key)) {
+          lotMetaMap.set(key, {
+            lotId: (l?.lotId && UUID_REGEX.test(String(l.lotId).trim())) ? String(l.lotId).trim() : null,
+            lotNum: l?.lotNum ? String(l.lotNum).trim() : (!UUID_REGEX.test(key) ? key : null)
+          });
+        }
+      }
+    };
+    addLotMap(oldLotMap, entry.oldLots);
+    addLotMap(newLotMap, entry.newLots);
+
+    if (rmDelta > 0.0001) {
+      await tx.$executeRawUnsafe(`
+        UPDATE "RawMaterial"
+        SET "currentStock" = GREATEST(0, "currentStock" - $1),
+            "updatedAt" = CURRENT_TIMESTAMP
+        WHERE id = $2;
+      `, rmDelta, rmId);
+
+      // Deduct from positively changed newLots up to rmDelta, cascading FEFO for any shortfall
+      let remainingConsume = rmDelta;
+      const posLotKeys = [...new Set([...oldLotMap.keys(), ...newLotMap.keys()])];
+      for (const lk of posLotKeys) {
+        if (remainingConsume <= 0.0001) break;
+        const lDelta = Number(((newLotMap.get(lk) || 0) - (oldLotMap.get(lk) || 0)).toFixed(4));
+        if (lDelta > 0.0001) {
+          const take = Math.min(remainingConsume, lDelta);
+          const meta = lotMetaMap.get(lk) || {};
+          const deducted = await decrementInventoryBatchLot(tx, meta.lotId, meta.lotNum, take, rmId);
+          remainingConsume = Number((remainingConsume - deducted).toFixed(4));
+        }
+      }
+      if (remainingConsume > 0.0001) {
+        await decrementInventoryBatchLot(tx, null, null, remainingConsume, rmId);
+      }
+    } else if (rmDelta < -0.0001) {
+      const restoreQty = Number((-rmDelta).toFixed(4));
+      await tx.$executeRawUnsafe(`
+        UPDATE "RawMaterial"
+        SET "currentStock" = "currentStock" + $1,
+            "updatedAt" = CURRENT_TIMESTAMP
+        WHERE id = $2;
+      `, restoreQty, rmId);
+
+      const prefRestoreLots = [];
+      for (const [lk, oldQ] of oldLotMap.entries()) {
+        const reduced = Number((oldQ - (newLotMap.get(lk) || 0)).toFixed(4));
+        if (reduced > 0.0001) {
+          const meta = lotMetaMap.get(lk) || {};
+          prefRestoreLots.push({ lotId: meta.lotId, lotNum: meta.lotNum, qty: reduced });
+        }
+      }
+      await restoreInventoryBatchLots(tx, rmId, restoreQty, prefRestoreLots);
+    } else {
+      // Zero net RM change, check if user swapped lots (e.g. Lot A -> Lot B)
+      const allKeys = new Set([...oldLotMap.keys(), ...newLotMap.keys()]);
+      for (const lk of allKeys) {
+        const lDelta = Number(((newLotMap.get(lk) || 0) - (oldLotMap.get(lk) || 0)).toFixed(4));
+        const meta = lotMetaMap.get(lk) || {};
+        if (lDelta < -0.0001) {
+          await restoreInventoryBatchLots(tx, rmId, -lDelta, [{ lotId: meta.lotId, lotNum: meta.lotNum, qty: -lDelta }]);
+        }
+      }
+      for (const lk of allKeys) {
+        const lDelta = Number(((newLotMap.get(lk) || 0) - (oldLotMap.get(lk) || 0)).toFixed(4));
+        const meta = lotMetaMap.get(lk) || {};
+        if (lDelta > 0.0001) {
+          await decrementInventoryBatchLot(tx, meta.lotId, meta.lotNum, lDelta, rmId);
+        }
+      }
+    }
+  }
+}
+
+/**
  * Deducts Step 1 Base Raw Materials ONCE per batch (on Day 1 completion) and locks merge.
  */
 async function deductBaseRawMaterialsOnce(tx, batchId) {
@@ -2006,9 +2181,9 @@ async function reconcileDayProductRmStockDelta(tx, batchId, oldOutputs = [], new
     : [];
   const rmInfoMap = new Map(rawMaterials.map(r => [r.id, r]));
 
-  const sumRms = (list, keySelector) => {
+  const sumRms = (list) => {
     const rmQty = new Map();
-    const lotQty = new Map();
+    const lotsByRm = new Map();
     for (const item of list || []) {
       const prms = Array.isArray(item.productRms || item.product_rms) ? (item.productRms || item.product_rms) : [];
       for (const prm of prms) {
@@ -2017,65 +2192,37 @@ async function reconcileDayProductRmStockDelta(tx, batchId, oldOutputs = [], new
         const baseQty = normalizePrmToBaseQty(prm, rmMeta);
         if (rmId && baseQty > 0) {
           rmQty.set(rmId, (rmQty.get(rmId) || 0) + baseQty);
-        }
-        if (Array.isArray(prm.allocatedBatches)) {
-          for (const ab of prm.allocatedBatches) {
-            const aQty = normalizeAbToBaseQty(ab, rmMeta);
-            const lotKey = keySelector(ab);
-            if (lotKey && aQty > 0) {
-              lotQty.set(lotKey, (lotQty.get(lotKey) || 0) + aQty);
+          if (Array.isArray(prm.allocatedBatches)) {
+            if (!lotsByRm.has(rmId)) lotsByRm.set(rmId, []);
+            for (const ab of prm.allocatedBatches) {
+              const aQty = normalizeAbToBaseQty(ab, rmMeta, prm);
+              if (aQty > 0) {
+                lotsByRm.get(rmId).push({
+                  lotId: ab.batchId ? String(ab.batchId).trim() : null,
+                  lotNum: (ab.batchNumber || ab.lotNumber || ab.batchNo || '') ? String(ab.batchNumber || ab.lotNumber || ab.batchNo).trim() : null,
+                  qty: aQty
+                });
+              }
             }
           }
         }
       }
     }
-    return { rmQty, lotQty };
+    return { rmQty, lotsByRm };
   };
 
-  const lotKeyFn = (ab) => {
-    const id = ab.batchId ? String(ab.batchId).trim() : '';
-    const num = (ab.batchNumber || ab.lotNumber || ab.batchNo || '') ? String(ab.batchNumber || ab.lotNumber || ab.batchNo).trim() : '';
-    return id || num || null;
-  };
+  const oldAgg = sumRms(oldOutputs);
+  const newAgg = sumRms(newAllocations);
 
-  const oldAgg = sumRms(oldOutputs, lotKeyFn);
-  const newAgg = sumRms(newAllocations, lotKeyFn);
+  const deltaEntries = [...allRmIds].map(rmId => ({
+    rmId,
+    oldQty: oldAgg.rmQty.get(rmId) || 0,
+    newQty: newAgg.rmQty.get(rmId) || 0,
+    oldLots: oldAgg.lotsByRm.get(rmId) || [],
+    newLots: newAgg.lotsByRm.get(rmId) || []
+  }));
 
-  for (const rmId of allRmIds) {
-    const delta = Number(((newAgg.rmQty.get(rmId) || 0) - (oldAgg.rmQty.get(rmId) || 0)).toFixed(4));
-    if (Math.abs(delta) > 0.0001) {
-      await tx.$executeRawUnsafe(`
-        UPDATE "RawMaterial"
-        SET "currentStock" = GREATEST(0, "currentStock" - $1),
-            "updatedAt" = CURRENT_TIMESTAMP
-        WHERE id = $2;
-      `, delta, rmId).catch(() => {});
-    }
-  }
-
-  const allLotKeys = new Set([...oldAgg.lotQty.keys(), ...newAgg.lotQty.keys()]);
-  for (const lKey of allLotKeys) {
-    const delta = Number(((newAgg.lotQty.get(lKey) || 0) - (oldAgg.lotQty.get(lKey) || 0)).toFixed(4));
-    if (Math.abs(delta) > 0.0001) {
-      if (UUID_REGEX.test(lKey)) {
-        await tx.$executeRawUnsafe(`
-          UPDATE "InventoryBatch"
-          SET "netQty" = GREATEST(0, "netQty" - $1),
-              "status" = CASE WHEN GREATEST(0, "netQty" - $1) <= 0.0001 THEN 'DEPLETED' ELSE 'AVAILABLE' END,
-              "updatedAt" = CURRENT_TIMESTAMP
-          WHERE id = $2;
-        `, delta, lKey).catch(() => {});
-      } else {
-        await tx.$executeRawUnsafe(`
-          UPDATE "InventoryBatch"
-          SET "netQty" = GREATEST(0, "netQty" - $1),
-              "status" = CASE WHEN GREATEST(0, "netQty" - $1) <= 0.0001 THEN 'DEPLETED' ELSE 'AVAILABLE' END,
-              "updatedAt" = CURRENT_TIMESTAMP
-          WHERE "batchNumber" = $2;
-        `, delta, lKey).catch(() => {});
-      }
-    }
-  }
+  await reconcileRmAndLotDeltas(tx, deltaEntries);
 }
 
 /**
@@ -2771,5 +2918,7 @@ module.exports = {
   updateCompletedDayRun,
   updateDayMetadata,
   decrementInventoryBatchLot,
+  restoreInventoryBatchLots,
+  reconcileRmAndLotDeltas,
   deductBaseRawMaterialsOnce
 };

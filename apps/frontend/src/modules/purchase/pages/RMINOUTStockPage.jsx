@@ -4468,27 +4468,33 @@ export default function RMINOUTStockPage() {
                       </TableHead>
 
                       {/* 8. IN STK (Pinned Top) */}
-                      <TableHead className="sticky top-0 z-30 bg-slate-100 dark:bg-black text-right w-[68px] min-w-[68px] max-w-[68px] font-bold text-emerald-600 dark:text-emerald-400 border-b border-slate-200 dark:border-neutral-800 px-1 py-1 shadow-xs">
+                      <TableHead className="sticky top-0 z-30 bg-slate-100 dark:bg-black text-right w-[78px] min-w-[78px] max-w-[78px] font-bold text-emerald-600 dark:text-emerald-400 border-b border-slate-200 dark:border-neutral-800 px-1 py-1 shadow-xs">
                         <button
                           type="button"
                           onClick={() => handleColumnSort('in')}
-                          className="group inline-flex items-center gap-0.5 font-bold text-emerald-600 dark:text-emerald-400 hover:text-emerald-300 transition-colors cursor-pointer select-none ml-auto text-[9.5px] leading-tight"
+                          className="group inline-flex items-center gap-0.5 font-bold text-emerald-600 dark:text-emerald-400 hover:text-emerald-300 transition-colors cursor-pointer select-none ml-auto text-[9.5px] leading-tight text-right"
                           title="Sort by IN STK"
                         >
-                          <span>IN STK ({summary?.periodLabel || periodDisplayText.shortBadge})</span>
+                          <span className="flex flex-col items-end leading-[1.1]">
+                            <span>IN STK</span>
+                            <span className="text-[8px] font-medium opacity-80 whitespace-nowrap">({summary?.periodLabel || periodDisplayText.shortBadge})</span>
+                          </span>
                           {renderSortIndicator('in')}
                         </button>
                       </TableHead>
 
                       {/* 9. OUT STK (Pinned Top) */}
-                      <TableHead className="sticky top-0 z-30 bg-slate-100 dark:bg-black text-right w-[68px] min-w-[68px] max-w-[68px] font-bold text-rose-600 dark:text-rose-400 border-b border-slate-200 dark:border-neutral-800 px-1 py-1 shadow-xs">
+                      <TableHead className="sticky top-0 z-30 bg-slate-100 dark:bg-black text-right w-[78px] min-w-[78px] max-w-[78px] font-bold text-rose-600 dark:text-rose-400 border-b border-slate-200 dark:border-neutral-800 px-1 py-1 shadow-xs">
                         <button
                           type="button"
                           onClick={() => handleColumnSort('out')}
-                          className="group inline-flex items-center gap-0.5 font-bold text-rose-600 dark:text-rose-400 hover:text-rose-300 transition-colors cursor-pointer select-none ml-auto text-[9.5px] leading-tight"
+                          className="group inline-flex items-center gap-0.5 font-bold text-rose-600 dark:text-rose-400 hover:text-rose-300 transition-colors cursor-pointer select-none ml-auto text-[9.5px] leading-tight text-right"
                           title="Sort by OUT STK"
                         >
-                          <span>OUT STK ({summary?.periodLabel || periodDisplayText.shortBadge})</span>
+                          <span className="flex flex-col items-end leading-[1.1]">
+                            <span>OUT STK</span>
+                            <span className="text-[8px] font-medium opacity-80 whitespace-nowrap">({summary?.periodLabel || periodDisplayText.shortBadge})</span>
+                          </span>
                           {renderSortIndicator('out')}
                         </button>
                       </TableHead>
@@ -4636,7 +4642,7 @@ export default function RMINOUTStockPage() {
                               )}
                             </TableCell>
 
-                            <TableCell className="text-right font-mono font-bold text-emerald-600 dark:text-emerald-400 py-1 px-1 w-[68px] min-w-[68px] max-w-[68px] text-[10.5px]">
+                            <TableCell className="text-right font-mono font-bold text-emerald-600 dark:text-emerald-400 py-1 px-1 w-[78px] min-w-[78px] max-w-[78px] text-[10.5px]">
                               <div>
                                 {Number(mat.periodInQty || 0) > 0 ? (
                                   <span className="text-emerald-600 dark:text-emerald-400 font-bold">
@@ -4647,7 +4653,7 @@ export default function RMINOUTStockPage() {
                               {renderAltUomSub(mat.periodInQty, mat, 'text-emerald-600/80 dark:text-emerald-400/80', true)}
                             </TableCell>
 
-                            <TableCell className="text-right font-mono font-bold text-rose-600 dark:text-rose-400 py-1 px-1 w-[68px] min-w-[68px] max-w-[68px] text-[10.5px]">
+                            <TableCell className="text-right font-mono font-bold text-rose-600 dark:text-rose-400 py-1 px-1 w-[78px] min-w-[78px] max-w-[78px] text-[10.5px]">
                               <div>
                                 {Number(mat.periodOutQty || 0) > 0 ? (
                                   <span className="text-rose-600 dark:text-rose-400 font-bold">
