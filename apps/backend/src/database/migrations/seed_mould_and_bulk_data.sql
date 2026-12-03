@@ -97,20 +97,7 @@ INSERT INTO "production_moulds" (
     )
   )
 )
-ON CONFLICT ("mould_code") DO UPDATE SET
-  "mould_name" = EXCLUDED."mould_name",
-  "mould_category" = EXCLUDED."mould_category",
-  "capacity_ml" = EXCLUDED."capacity_ml",
-  "cavity_count" = EXCLUDED."cavity_count",
-  "dimension_text" = EXCLUDED."dimension_text",
-  "specification_status" = 'VERIFIED',
-  "status" = 'ACTIVE',
-  "linked_raw_materials" = CASE 
-    WHEN "production_moulds"."linked_raw_materials" IS NULL OR "production_moulds"."linked_raw_materials" = '[]'::jsonb 
-    THEN EXCLUDED."linked_raw_materials" 
-    ELSE "production_moulds"."linked_raw_materials" 
-  END,
-  "updated_at" = CURRENT_TIMESTAMP;
+ON CONFLICT ("mould_code") DO NOTHING;
 
 -- SG-3006 Flat Stick (40ml, 50 cavities)
 INSERT INTO "production_moulds" (
@@ -145,20 +132,7 @@ INSERT INTO "production_moulds" (
     )
   )
 )
-ON CONFLICT ("mould_code") DO UPDATE SET
-  "mould_name" = EXCLUDED."mould_name",
-  "mould_category" = EXCLUDED."mould_category",
-  "capacity_ml" = EXCLUDED."capacity_ml",
-  "cavity_count" = EXCLUDED."cavity_count",
-  "dimension_text" = EXCLUDED."dimension_text",
-  "specification_status" = 'VERIFIED',
-  "status" = 'ACTIVE',
-  "linked_raw_materials" = CASE 
-    WHEN "production_moulds"."linked_raw_materials" IS NULL OR "production_moulds"."linked_raw_materials" = '[]'::jsonb 
-    THEN EXCLUDED."linked_raw_materials" 
-    ELSE "production_moulds"."linked_raw_materials" 
-  END,
-  "updated_at" = CURRENT_TIMESTAMP;
+ON CONFLICT ("mould_code") DO NOTHING;
 
 -- SG-8112 Kulfi Small (50ml, 42 cavities)
 INSERT INTO "production_moulds" (
@@ -193,20 +167,7 @@ INSERT INTO "production_moulds" (
     )
   )
 )
-ON CONFLICT ("mould_code") DO UPDATE SET
-  "mould_name" = EXCLUDED."mould_name",
-  "mould_category" = EXCLUDED."mould_category",
-  "capacity_ml" = EXCLUDED."capacity_ml",
-  "cavity_count" = EXCLUDED."cavity_count",
-  "dimension_text" = EXCLUDED."dimension_text",
-  "specification_status" = 'VERIFIED',
-  "status" = 'ACTIVE',
-  "linked_raw_materials" = CASE 
-    WHEN "production_moulds"."linked_raw_materials" IS NULL OR "production_moulds"."linked_raw_materials" = '[]'::jsonb 
-    THEN EXCLUDED."linked_raw_materials" 
-    ELSE "production_moulds"."linked_raw_materials" 
-  END,
-  "updated_at" = CURRENT_TIMESTAMP;
+ON CONFLICT ("mould_code") DO NOTHING;
 
 -- SG-8115 Kulfi Large (70ml, 42 cavities)
 INSERT INTO "production_moulds" (
@@ -241,20 +202,7 @@ INSERT INTO "production_moulds" (
     )
   )
 )
-ON CONFLICT ("mould_code") DO UPDATE SET
-  "mould_name" = EXCLUDED."mould_name",
-  "mould_category" = EXCLUDED."mould_category",
-  "capacity_ml" = EXCLUDED."capacity_ml",
-  "cavity_count" = EXCLUDED."cavity_count",
-  "dimension_text" = EXCLUDED."dimension_text",
-  "specification_status" = 'VERIFIED',
-  "status" = 'ACTIVE',
-  "linked_raw_materials" = CASE 
-    WHEN "production_moulds"."linked_raw_materials" IS NULL OR "production_moulds"."linked_raw_materials" = '[]'::jsonb 
-    THEN EXCLUDED."linked_raw_materials" 
-    ELSE "production_moulds"."linked_raw_materials" 
-  END,
-  "updated_at" = CURRENT_TIMESTAMP;
+ON CONFLICT ("mould_code") DO NOTHING;
 
 -- 5. Seed the 4 Exact Verified Bulk Storage Units
 -- BLK-1000ML Liter (1,000 ml)
@@ -278,19 +226,7 @@ INSERT INTO "bulk_storage_units" (
     )
   )
 )
-ON CONFLICT ("unit_code") DO UPDATE SET
-  "unit_name" = EXCLUDED."unit_name",
-  "unit_type" = EXCLUDED."unit_type",
-  "capacity_ml" = EXCLUDED."capacity_ml",
-  "nominal_volume_ltr" = EXCLUDED."nominal_volume_ltr",
-  "material" = EXCLUDED."material",
-  "status" = 'ACTIVE',
-  "linked_raw_materials" = CASE 
-    WHEN "bulk_storage_units"."linked_raw_materials" IS NULL OR "bulk_storage_units"."linked_raw_materials" = '[]'::jsonb 
-    THEN EXCLUDED."linked_raw_materials" 
-    ELSE "bulk_storage_units"."linked_raw_materials" 
-  END,
-  "updated_at" = CURRENT_TIMESTAMP;
+ON CONFLICT ("unit_code") DO NOTHING;
 
 -- BLK-2000ML Gallon (2,000 ml)
 INSERT INTO "bulk_storage_units" (
@@ -321,19 +257,7 @@ INSERT INTO "bulk_storage_units" (
     )
   )
 )
-ON CONFLICT ("unit_code") DO UPDATE SET
-  "unit_name" = EXCLUDED."unit_name",
-  "unit_type" = EXCLUDED."unit_type",
-  "capacity_ml" = EXCLUDED."capacity_ml",
-  "nominal_volume_ltr" = EXCLUDED."nominal_volume_ltr",
-  "material" = EXCLUDED."material",
-  "status" = 'ACTIVE',
-  "linked_raw_materials" = CASE 
-    WHEN "bulk_storage_units"."linked_raw_materials" IS NULL OR "bulk_storage_units"."linked_raw_materials" = '[]'::jsonb 
-    THEN EXCLUDED."linked_raw_materials" 
-    ELSE "bulk_storage_units"."linked_raw_materials" 
-  END,
-  "updated_at" = CURRENT_TIMESTAMP;
+ON CONFLICT ("unit_code") DO NOTHING;
 
 -- BLK-5000ML Tub (5 Litres)
 INSERT INTO "bulk_storage_units" (
@@ -356,19 +280,7 @@ INSERT INTO "bulk_storage_units" (
     )
   )
 )
-ON CONFLICT ("unit_code") DO UPDATE SET
-  "unit_name" = EXCLUDED."unit_name",
-  "unit_type" = EXCLUDED."unit_type",
-  "capacity_ml" = EXCLUDED."capacity_ml",
-  "nominal_volume_ltr" = EXCLUDED."nominal_volume_ltr",
-  "material" = EXCLUDED."material",
-  "status" = 'ACTIVE',
-  "linked_raw_materials" = CASE 
-    WHEN "bulk_storage_units"."linked_raw_materials" IS NULL OR "bulk_storage_units"."linked_raw_materials" = '[]'::jsonb 
-    THEN EXCLUDED."linked_raw_materials" 
-    ELSE "bulk_storage_units"."linked_raw_materials" 
-  END,
-  "updated_at" = CURRENT_TIMESTAMP;
+ON CONFLICT ("unit_code") DO NOTHING;
 
 -- BLK-20000ML Can (20 Litres)
 INSERT INTO "bulk_storage_units" (
@@ -391,16 +303,4 @@ INSERT INTO "bulk_storage_units" (
     )
   )
 )
-ON CONFLICT ("unit_code") DO UPDATE SET
-  "unit_name" = EXCLUDED."unit_name",
-  "unit_type" = EXCLUDED."unit_type",
-  "capacity_ml" = EXCLUDED."capacity_ml",
-  "nominal_volume_ltr" = EXCLUDED."nominal_volume_ltr",
-  "material" = EXCLUDED."material",
-  "status" = 'ACTIVE',
-  "linked_raw_materials" = CASE 
-    WHEN "bulk_storage_units"."linked_raw_materials" IS NULL OR "bulk_storage_units"."linked_raw_materials" = '[]'::jsonb 
-    THEN EXCLUDED."linked_raw_materials" 
-    ELSE "bulk_storage_units"."linked_raw_materials" 
-  END,
-  "updated_at" = CURRENT_TIMESTAMP;
+ON CONFLICT ("unit_code") DO NOTHING;

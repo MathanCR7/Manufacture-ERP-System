@@ -142,4 +142,20 @@ describe('Mould Master & Bulk Storage Unit Controllers', () => {
     expect(res.body.moulds[0].mould_code).toBe('SG-8112');
     expect(res.body.moulds[0].linkedRawMaterials).toHaveLength(1);
   });
+
+  test('seedIceCreamMoulds never deletes custom moulds or overwrites existing mould edits on deploy', async () => {
+    const { seedIceCreamMoulds } = require('../../src/database/migrations/seed_ice_cream_moulds');
+    const fakeDb = {
+      $executeRawUnsafe: jest.fn().mockResolvedValue(1)
+    };
+
+    await seedIceCreamMoulds(fakeDb);
+
+    const sqlStatements = fakeDb.$executeRawUnsafe.mock.calls.map((c) => String(c[0] || ''));
+    expect(sqlStatements.length).toBeGreaterThan(0);
+    for (const sql of sqlStatements) {
+      expect(/\bDELETE\b/i.test(sql)).toBe(false);
+      expect(/DO\s+UPDATE/i.test(sql)).toBe(false);
+    }
+  });
 });

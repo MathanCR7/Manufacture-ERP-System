@@ -232,19 +232,7 @@ async function setupMouldAndBulkMasters() {
       ) VALUES (
         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18::jsonb
       )
-      ON CONFLICT ("mould_code") DO UPDATE SET
-        "mould_name" = EXCLUDED."mould_name",
-        "capacity_ml" = EXCLUDED."capacity_ml",
-        "cavity_count" = EXCLUDED."cavity_count",
-        "dimension_text" = EXCLUDED."dimension_text",
-        "total_sets_in_plant" = COALESCE("production_moulds"."total_sets_in_plant", EXCLUDED."total_sets_in_plant"),
-        "notes" = COALESCE("production_moulds"."notes", EXCLUDED."notes"),
-        "linked_raw_materials" = CASE 
-          WHEN "production_moulds"."linked_raw_materials" IS NULL OR "production_moulds"."linked_raw_materials" = '[]'::jsonb 
-          THEN EXCLUDED."linked_raw_materials" 
-          ELSE "production_moulds"."linked_raw_materials" 
-        END,
-        "updated_at" = CURRENT_TIMESTAMP;
+      ON CONFLICT ("mould_code") DO NOTHING;
     `, m.mould_code, m.mould_name, m.mould_category, m.model_number,
        m.capacity_ml, m.cavity_count,
        m.tray_length_mm, m.tray_width_mm, m.tray_height_mm,
@@ -329,18 +317,7 @@ async function setupMouldAndBulkMasters() {
       ) VALUES (
         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb
       )
-      ON CONFLICT ("unit_code") DO UPDATE SET
-        "unit_name" = EXCLUDED."unit_name",
-        "unit_type" = EXCLUDED."unit_type",
-        "capacity_ml" = EXCLUDED."capacity_ml",
-        "nominal_volume_ltr" = EXCLUDED."nominal_volume_ltr",
-        "material" = EXCLUDED."material",
-        "linked_raw_materials" = CASE 
-          WHEN "bulk_storage_units"."linked_raw_materials" IS NULL OR "bulk_storage_units"."linked_raw_materials" = '[]'::jsonb 
-          THEN EXCLUDED."linked_raw_materials" 
-          ELSE "bulk_storage_units"."linked_raw_materials" 
-        END,
-        "updated_at" = CURRENT_TIMESTAMP;
+      ON CONFLICT ("unit_code") DO NOTHING;
     `, b.unit_code, b.unit_name, b.unit_type,
        b.capacity_ml, b.nominal_volume_ltr, b.tare_weight_kg,
        b.material, b.standard_waste_percent, b.description,

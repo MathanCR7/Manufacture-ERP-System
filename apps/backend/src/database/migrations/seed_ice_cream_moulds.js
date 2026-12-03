@@ -85,33 +85,9 @@ const MOULD_SEEDS = [
 
 async function seedIceCreamMoulds(customPrisma = null) {
   const db = customPrisma || prisma;
-  console.log(`🔄 Syncing Ice Cream Moulds Catalogue (Total ${MOULD_SEEDS.length} active moulds)...`);
+  console.log(`🔄 Ensuring default Ice Cream Moulds (${MOULD_SEEDS.length} starter specifications)...`);
 
-  const activeCodes = MOULD_SEEDS.map(m => m.mouldCode);
-
-  // 1. Remove previous moulds not in the active list from both tables
-  try {
-    const deletedCount1 = await db.$executeRawUnsafe(`
-      DELETE FROM "ice_cream_moulds" 
-      WHERE "mould_code" NOT IN (${activeCodes.map((_, i) => `$${i + 1}`).join(', ')});
-    `, ...activeCodes);
-    console.log(`Cleaned ${deletedCount1} previous moulds from ice_cream_moulds.`);
-  } catch (err) {
-    console.warn('Notice removing old moulds from ice_cream_moulds:', err.message);
-  }
-
-  try {
-    const deletedCount2 = await db.$executeRawUnsafe(`
-      DELETE FROM "production_moulds" 
-      WHERE "mould_code" NOT IN (${activeCodes.map((_, i) => `$${i + 1}`).join(', ')});
-    `, ...activeCodes);
-    console.log(`Cleaned ${deletedCount2} previous moulds from production_moulds.`);
-  } catch (err) {
-    console.warn('Notice removing old moulds from production_moulds:', err.message);
-  }
-
-  // 2. Insert or update the verified moulds in ice_cream_moulds table
-  // Note: total_nominal_capacity_ml is a GENERATED column in Postgres on ice_cream_moulds
+  // Non-destructive seed: NEVER delete or overwrite user-created / edited moulds!
   let icCount = 0;
   for (const m of MOULD_SEEDS) {
     try {
@@ -125,22 +101,7 @@ async function seedIceCreamMoulds(customPrisma = null) {
         ) VALUES (
           $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
         )
-        ON CONFLICT ("mould_code") DO UPDATE SET
-          "mould_name" = EXCLUDED."mould_name",
-          "mould_category" = EXCLUDED."mould_category",
-          "model_number" = EXCLUDED."model_number",
-          "capacity_ml" = EXCLUDED."capacity_ml",
-          "cavity_count" = EXCLUDED."cavity_count",
-          "length_mm" = EXCLUDED."length_mm",
-          "width_mm" = EXCLUDED."width_mm",
-          "height_mm" = EXCLUDED."height_mm",
-          "material" = EXCLUDED."material",
-          "machine_type" = EXCLUDED."machine_type",
-          "dimension_source" = EXCLUDED."dimension_source",
-          "specification_status" = EXCLUDED."specification_status",
-          "supplier_name" = EXCLUDED."supplier_name",
-          "status" = EXCLUDED."status",
-          "updated_at" = CURRENT_TIMESTAMP;
+        ON CONFLICT ("mould_code") DO NOTHING;
       `,
         m.mouldCode,
         m.mouldName,
@@ -165,7 +126,7 @@ async function seedIceCreamMoulds(customPrisma = null) {
     }
   }
 
-  // 3. Insert or update the verified moulds in production_moulds table (used by ice_cream_mould view on Live)
+  // Insert default starter moulds into production_moulds ONLY if missing (never overwrite edits)
   let pmCount = 0;
   for (const m of MOULD_SEEDS) {
     try {
@@ -179,22 +140,7 @@ async function seedIceCreamMoulds(customPrisma = null) {
         ) VALUES (
           $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
         )
-        ON CONFLICT ("mould_code") DO UPDATE SET
-          "mould_name" = EXCLUDED."mould_name",
-          "mould_category" = EXCLUDED."mould_category",
-          "model_number" = EXCLUDED."model_number",
-          "capacity_ml" = EXCLUDED."capacity_ml",
-          "cavity_count" = EXCLUDED."cavity_count",
-          "tray_length_mm" = EXCLUDED."tray_length_mm",
-          "tray_width_mm" = EXCLUDED."tray_width_mm",
-          "tray_height_mm" = EXCLUDED."tray_height_mm",
-          "dimension_text" = EXCLUDED."dimension_text",
-          "material" = EXCLUDED."material",
-          "machine_type" = EXCLUDED."machine_type",
-          "specification_status" = EXCLUDED."specification_status",
-          "supplier_name" = EXCLUDED."supplier_name",
-          "status" = EXCLUDED."status",
-          "updated_at" = CURRENT_TIMESTAMP;
+        ON CONFLICT ("mould_code") DO NOTHING;
       `,
         m.mouldCode,
         m.mouldName,
@@ -219,41 +165,17 @@ async function seedIceCreamMoulds(customPrisma = null) {
     }
   }
 
-  // 4. Ensure view ice_cream_mould exists and is valid
+  // Ensure view ice_cream_mould exists pointing to all columns of production_moulds
   try {
     await db.$executeRawUnsafe(`
-      CREATE OR REPLACE VIEW ice_cream_mould AS 
-      SELECT 
-        id, 
-        mould_code, 
-        mould_name, 
-        mould_category, 
-        model_number, 
-        capacity_ml, 
-        cavity_count, 
-        total_nominal_capacity_ml, 
-        tray_length_mm, 
-        tray_width_mm, 
-        tray_height_mm, 
-        cavity_length_mm, 
-        cavity_width_mm, 
-        cavity_depth_mm, 
-        dimension_text::varchar(255) AS dimension_text, 
-        material, 
-        machine_type, 
-        specification_status, 
-        supplier_id, 
-        supplier_name, 
-        status, 
-        created_at, 
-        updated_at
-      FROM production_moulds;
+      CREATE OR REPLACE VIEW ice_cream_mould AS
+      SELECT * FROM production_moulds;
     `);
   } catch (viewErr) {
     console.log('View creation notice (view may already point to production_moulds):', viewErr.message);
   }
 
-  console.log(`✅ Synced ${icCount} to ice_cream_moulds and ${pmCount} to production_moulds.`);
+  console.log(`✅ Ensured ${icCount} default rows in ice_cream_moulds and ${pmCount} in production_moulds (non-destructive).`);
 }
 
 module.exports = { seedIceCreamMoulds, MOULD_SEEDS };
