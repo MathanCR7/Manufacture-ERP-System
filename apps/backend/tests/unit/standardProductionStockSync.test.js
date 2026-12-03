@@ -294,4 +294,64 @@ describe('Standard Production & RM Stock Sync Guards', () => {
     expect(rmStock).toBe(330);
     expect(lots.get(lot1Id).netQty + lots.get(lot2Id).netQty).toBe(rmStock);
   });
+
+  test('completeDayRun discards unused empty IN_PROGRESS Day 3 and finishes production when Day 1-2 already allocated 100% mix', async () => {
+    const executedSql = [];
+    const mockTx = {
+      $queryRawUnsafe: jest.fn(async (sql) => {
+        if (sql.includes('SELECT * FROM production_batches WHERE id = $1')) {
+          return [{ id: 'batch-1017', reference_no: 'PROD20261017-0001', batch_no: 'PROD20261017-0001', status: 'In Progress', active_day_no: 3, is_finalized: false, net_post_evap_mix_ml: 184212, pause_history: [] }];
+        }
+        if (sql.includes('SELECT id, status FROM production_batch_days')) {
+          return [{ id: 'day-3-id', status: 'IN_PROGRESS' }];
+        }
+        if (sql.includes('FROM production_batch_allocation')) return [];
+        if (sql.includes('mix_after_evap_ml') || sql.includes('net_post_evap_mix_ml')) {
+          return [{ net_post_evap_mix_ml: 184212, mix_after_evap_ml: 184212 }];
+        }
+        if (sql.includes('COALESCE(SUM(allocated_mix_ml), 0)')) {
+          return [{ used_ml: 184212 }];
+        }
+        if (sql.includes("status <> 'IN_PROGRESS'")) {
+          return [
+            { id: 'day-1', day_no: 1, status: 'COMPLETED', qc_status: 'PASSED', allocated_mix_ml: 130000, total_output_qty: 81, lab_test_required: false, day_batch_code: '171026' },
+            { id: 'day-2', day_no: 2, status: 'COMPLETED', qc_status: 'PASSED', allocated_mix_ml: 54212, total_output_qty: 616, lab_test_required: false, day_batch_code: '191026' }
+          ];
+        }
+        if (sql.includes('SELECT * FROM production_batch_days WHERE batch_id = $1 ORDER BY day_no')) {
+          return [
+            { id: 'day-1', day_no: 1, status: 'COMPLETED', qc_status: 'PASSED', allocated_mix_ml: 130000, total_output_qty: 81, total_rejected_qty: 0, eb_total_cost: 0, labour_total_cost: 0, overhead_amt: 0, product_rm_cost: 0 },
+            { id: 'day-2', day_no: 2, status: 'COMPLETED', qc_status: 'PASSED', allocated_mix_ml: 54212, total_output_qty: 616, total_rejected_qty: 0, eb_total_cost: 0, labour_total_cost: 0, overhead_amt: 0, product_rm_cost: 0 }
+          ];
+        }
+        return [];
+      }),
+      $executeRawUnsafe: jest.fn(async (sql, ...params) => {
+        executedSql.push({ sql, params });
+        return 1;
+      })
+    };
+
+    jest.doMock('../../src/database/prisma', () => ({
+      $transaction: jest.fn(async (fn) => fn(mockTx)),
+      $executeRawUnsafe: jest.fn(async () => 1),
+      $queryRawUnsafe: jest.fn(async () => [{ count: 1 }])
+    }));
+
+    const { completeDayRun } = require('../../src/modules/production/services/standardProductionDay.service');
+    const result = await completeDayRun({
+      batchId: 'batch-1017',
+      dayNo: 3,
+      allocations: [],
+      finalizeProduction: true,
+      operatorName: 'Supervisor'
+    });
+
+    expect(result.finalizedEntireProduction).toBe(true);
+    expect(result.parentStatus).toBe('Completed');
+    expect(result.dayNo).toBe(2);
+    expect(result.discardedUnusedDayNo).toBe(3);
+    expect(executedSql.some(e => e.sql.includes('DELETE FROM production_batch_days') && e.params[1] === 3)).toBe(true);
+    expect(executedSql.some(e => e.sql.includes('UPDATE production_batches') && e.params[1] === 'Completed' && e.params[2] === 2)).toBe(true);
+  });
 });

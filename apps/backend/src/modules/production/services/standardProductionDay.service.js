@@ -1352,6 +1352,109 @@ async function completeDayRun({
     }
 
     if (inputAllocs.length === 0) {
+      const netPostEvapMixMl = await resolveNetPostEvapMixMl(tx, batchId, 0);
+      const previousDaysAllocatedMl = await getPreviousDaysAllocatedMl(tx, batchId, targetDayNo);
+      const remainingAfterPrevMl = Math.max(0, round2(netPostEvapMixMl - previousDaysAllocatedMl));
+
+      if (Boolean(finalizeProduction) && previousDaysAllocatedMl > 0 && remainingAfterPrevMl <= 1) {
+        const completedPrevDays = await tx.$queryRawUnsafe(`
+          SELECT * FROM production_batch_days
+          WHERE batch_id = $1 AND status <> 'IN_PROGRESS'
+          ORDER BY day_no ASC;
+        `, batchId);
+
+        if (completedPrevDays && completedPrevDays.length > 0) {
+          // Discard unused trailing IN_PROGRESS day(s) when previous completed days already allocated 100% of mix
+          await tx.$executeRawUnsafe(`
+            DELETE FROM production_batch_allocation
+            WHERE batch_id = $1 AND COALESCE(day_no, 1) >= $2;
+          `, batchId, targetDayNo).catch(() => {});
+          await tx.$executeRawUnsafe(`
+            DELETE FROM production_batch_days
+            WHERE batch_id = $1 AND day_no >= $2 AND status = 'IN_PROGRESS';
+          `, batchId, targetDayNo);
+
+          const lastDay = completedPrevDays[completedPrevDays.length - 1];
+          const aggregate = await syncParentBatchAggregate(tx, batchId);
+          const allPendingQc = completedPrevDays.length > 0 && completedPrevDays.every(d => d.qc_status === 'PENDING');
+          const parentStatus = allPendingQc ? 'Lab Test In Progress' : 'Completed';
+          const resolvedLastCode = lastDay.day_batch_code || batch.short_batch_code || null;
+
+          let pauseHist = [];
+          try {
+            pauseHist = Array.isArray(batch.pause_history)
+              ? batch.pause_history
+              : (typeof batch.pause_history === 'string' ? JSON.parse(batch.pause_history || '[]') : []);
+          } catch (_) {
+            pauseHist = [];
+          }
+          pauseHist.push({
+            action: `DAY_${lastDay.day_no}_FINISH_ENTIRE_PRODUCTION`,
+            dayNo: Number(lastDay.day_no),
+            dayBatchCode: resolvedLastCode,
+            discardedUnusedDayNo: targetDayNo,
+            allocatedMl: Number(lastDay.allocated_mix_ml || 0),
+            remainingMixMl: remainingAfterPrevMl,
+            totalOutputQty: Number(lastDay.total_output_qty || 0),
+            by: operatorName,
+            at: new Date().toISOString()
+          });
+
+          await tx.$executeRawUnsafe(`
+            UPDATE production_batches
+            SET
+              status = $2,
+              active_day_no = $3,
+              short_batch_code = COALESCE($4, short_batch_code),
+              is_finalized = TRUE,
+              pause_reason = NULL,
+              pause_history = $5::jsonb,
+              completed_by = COALESCE(completed_by, $6),
+              completed_at = COALESCE(completed_at, CURRENT_TIMESTAMP),
+              complete_date = COALESCE(complete_date, CURRENT_TIMESTAMP),
+              updated_at = CURRENT_TIMESTAMP
+            WHERE id = $1;
+          `, batchId, parentStatus, Number(lastDay.day_no), resolvedLastCode, JSON.stringify(pauseHist), operatorName);
+
+          const prevOutputs = await tx.$queryRawUnsafe(`
+            SELECT product_id, product_name, uom, product_batch_no, product_serial_no, actual_yield
+            FROM production_batch_day_outputs
+            WHERE batch_id = $1 AND day_no = $2
+            ORDER BY seq ASC;
+          `, batchId, Number(lastDay.day_no)).catch(() => []);
+
+          return {
+            batchId,
+            referenceNo: batch.reference_no,
+            batchNo: batch.batch_no || batch.reference_no,
+            startDate: batch.start_date ? new Date(batch.start_date).toISOString().split('T')[0] : null,
+            dayId: lastDay.id,
+            dayNo: Number(lastDay.day_no),
+            dayLabel: `Day ${lastDay.day_no}`,
+            dayBatchCode: resolvedLastCode,
+            discardedUnusedDayNo: targetDayNo,
+            dayStatus: lastDay.status,
+            qcStatus: lastDay.qc_status,
+            pushedToSales: Boolean(!lastDay.lab_test_required),
+            labTestRequired: Boolean(lastDay.lab_test_required),
+            finalizedEntireProduction: true,
+            parentStatus,
+            allocatedMixMl: Number(lastDay.allocated_mix_ml || 0),
+            remainingMixMl: remainingAfterPrevMl,
+            finalizedUnits: Number(aggregate?.totalOutputQty ?? lastDay.total_output_qty ?? 0),
+            outputs: (prevOutputs || []).map(o => ({
+              productId: o.product_id,
+              productName: o.product_name,
+              uom: o.uom,
+              productBatchNo: o.product_batch_no,
+              productSerialNo: o.product_serial_no,
+              actualYield: Number(o.actual_yield || 0)
+            })),
+            aggregate
+          };
+        }
+      }
+
       const err = new Error(`No products allocated for Day ${targetDayNo}. Add at least one product in Step 3 before completing the Day.`);
       err.statusCode = 422;
       throw err;
@@ -2785,9 +2888,35 @@ async function updateCompletedDayRun({
     const aggregate = await syncParentBatchAggregate(tx, batchId);
 
     if (finalizeProduction) {
+      if (cascadeRemaining <= 1) {
+        await tx.$executeRawUnsafe(`
+          DELETE FROM production_batch_allocation a
+          WHERE a.batch_id = $1 AND COALESCE(a.day_no, 1) > $2
+            AND EXISTS (
+              SELECT 1 FROM production_batch_days d
+              WHERE d.batch_id = a.batch_id AND d.day_no = COALESCE(a.day_no, 1) AND d.status = 'IN_PROGRESS'
+            )
+            AND NOT EXISTS (
+              SELECT 1 FROM production_batch_day_outputs o
+              WHERE o.batch_id = a.batch_id AND o.day_no = COALESCE(a.day_no, 1)
+            );
+        `, batchId, targetDayNo).catch(() => {});
+        await tx.$executeRawUnsafe(`
+          DELETE FROM production_batch_days d
+          WHERE d.batch_id = $1 AND d.day_no > $2 AND d.status = 'IN_PROGRESS'
+            AND NOT EXISTS (
+              SELECT 1 FROM production_batch_day_outputs o
+              WHERE o.batch_id = d.batch_id AND o.day_no = d.day_no
+            );
+        `, batchId, targetDayNo).catch(() => {});
+      }
+
       await tx.$executeRawUnsafe(`
         UPDATE production_batches
         SET status = 'Completed',
+            active_day_no = COALESCE((
+              SELECT MAX(day_no) FROM production_batch_days WHERE batch_id = $1 AND status <> 'IN_PROGRESS'
+            ), active_day_no),
             is_finalized = TRUE,
             pause_reason = NULL,
             completed_by = COALESCE($2, completed_by),

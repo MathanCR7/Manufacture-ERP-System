@@ -1813,6 +1813,23 @@ export default function ProductionFloorCockpitModal({
     );
   }, [isCompleted, isEditingCompletedDay, completedDaysList.length, hasOpenInProgressDay, remainingTankMixAfterCompletedMl]);
 
+  const hasUnusedOpenInProgressDay = useMemo(() => {
+    const openDays = (Array.isArray(daysHistory) ? daysHistory : []).filter(d => d.status === 'IN_PROGRESS');
+    if (openDays.length === 0) return false;
+    return openDays.every(d => Number(d.allocatedMixMl || 0) <= 0.01 && Number(d.totalOutputQty || 0) <= 0);
+  }, [daysHistory]);
+
+  const canFinalizeWithAlreadyAllocatedMix = useMemo(() => {
+    return Boolean(
+      !isCompleted &&
+      !isViewMode &&
+      !isEditingCompletedDay &&
+      completedDaysList.length > 0 &&
+      remainingTankMixAfterCompletedMl <= 1 &&
+      allocations.filter(a => a.productId).length === 0
+    );
+  }, [isCompleted, isViewMode, isEditingCompletedDay, completedDaysList.length, remainingTankMixAfterCompletedMl, allocations]);
+
   const addDaysToIso = useCallback((isoDate, offsetDays = 1) => {
     const base = isoDate && /^\d{4}-\d{2}-\d{2}/.test(isoDate) ? isoDate.slice(0, 10) : new Date().toISOString().split('T')[0];
     const dt = new Date(`${base}T12:00:00Z`);
@@ -3801,7 +3818,7 @@ export default function ProductionFloorCockpitModal({
     }
 
     // Gating check for Step 4: Product mould allocation configured AND all ingredients/packaging lots allocated
-    if (targetStep > activeStep && targetStep >= 4 && activeStep === 3) {
+    if (targetStep > activeStep && targetStep >= 4 && activeStep === 3 && !canFinalizeWithAlreadyAllocatedMix) {
       if (allocations.length === 0) {
         Swal.fire({
           title: 'Step 3 Allocations Incomplete',
@@ -5341,8 +5358,10 @@ export default function ProductionFloorCockpitModal({
       return;
     }
 
-    // Mandatory labour staff assignment check
-    if (!Array.isArray(dayAssignedUsers) || dayAssignedUsers.length === 0) {
+    const skippingUnusedEmptyDay = Boolean(finalize && canFinalizeWithAlreadyAllocatedMix);
+
+    // Mandatory labour staff assignment check (skip when discarding an unused 0 ml day after mix is already fully allocated)
+    if (!skippingUnusedEmptyDay && (!Array.isArray(dayAssignedUsers) || dayAssignedUsers.length === 0)) {
       Swal.fire({
         title: 'Labour Staff Required (*)',
         text: `Please assign production labour staff for Day ${activeDayNo}. Labour staff assignment is mandatory.`,
@@ -5491,7 +5510,7 @@ export default function ProductionFloorCockpitModal({
         html: `
           <div style="text-align:left;font-size:12.5px;line-height:1.55;">
             <p><strong>Day ${d.dayNo || activeDayNo} Batch No:</strong> <span style="font-family:monospace;font-weight:bold;color:#4f46e5;">${d.dayBatchCode || dayBatchCode}</span></p>
-            <p><strong>Total Day Output:</strong> <span style="font-family:monospace;font-weight:bold;color:#059669;">${totalActual} units</span></p>
+            <p><strong>Total Output:</strong> <span style="font-family:monospace;font-weight:bold;color:#059669;">${d.finalizedUnits ?? totalActual} units</span></p>
             <p><strong>Inventory Status:</strong> <span style="font-weight:bold;color:${d.pushedToSales ? '#059669' : '#d97706'};">${d.pushedToSales ? 'Directly Added to Sellable Sales Stock ✓' : 'Sent to QC Quarantine'}</span></p>
             ${outputsHtml ? `<ul style="margin-top:8px;padding-left:16px;list-style:disc;">${outputsHtml}</ul>` : ''}
           </div>
@@ -7501,6 +7520,19 @@ export default function ProductionFloorCockpitModal({
                         }`}>
                           {unallocatedRemainingMl < 0 ? 'Deficit' : (unallocatedRemainingMl === 0 ? 'Fully Allocated ✓' : 'To Allocate')}
                         </span>
+                        {canFinalizeWithAlreadyAllocatedMix && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={completing}
+                            onClick={() => handleCompleteDaySubmit([], { finalize: true })}
+                            className="ml-1 h-5.5 px-2 text-[10px] font-extrabold bg-[#30914c] hover:bg-emerald-700 text-white rounded cursor-pointer flex items-center gap-1 shadow-3xs"
+                            title="Mix is already 100% allocated in completed days — discard unused Day and finish entire production"
+                          >
+                            <CheckCircle2 className="w-3 h-3" />
+                            <span>Finish Entire Production</span>
+                          </Button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -10726,6 +10758,19 @@ export default function ProductionFloorCockpitModal({
               </Button>
             )}
 
+            {!isCompleted && !isViewMode && activeStep >= 3 && activeStep < 5 && canFinalizeWithAlreadyAllocatedMix && (
+              <Button
+                type="button"
+                size="sm"
+                disabled={completing}
+                onClick={() => handleCompleteDaySubmit([], { finalize: true })}
+                className="bg-[#30914c] hover:bg-emerald-700 text-white font-extrabold text-xs h-7 px-3.5 cursor-pointer shadow-xs flex items-center gap-1.5 animate-pulse ring-2 ring-emerald-400/50"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Finish Entire Production</span>
+              </Button>
+            )}
+
             {/* Step 5 Footer Actions: Save Completed Day Edits vs Complete Day N vs Finish Entire Production */}
             {!isCompleted && !isViewMode && activeStep === 5 && (
               isEditingCompletedDay ? (
@@ -10752,7 +10797,7 @@ export default function ProductionFloorCockpitModal({
                     {savingCompletedDay ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
                     <span>Save Day {activeDayNo} Changes</span>
                   </Button>
-                  {isPaused && !hasOpenInProgressDay && remainingTankMixAfterCompletedMl <= 1 && (
+                  {(isPaused || hasUnusedOpenInProgressDay) && remainingTankMixAfterCompletedMl <= 1 && (
                     <Button
                       type="button"
                       size="sm"
