@@ -323,17 +323,46 @@ function getCoverForMould(mouldCode, mouldName, modelNumber) {
 }
 
 function createPackagingItem(def, pieces, existing = null, master = null) {
-  const resolvedUom = master?.unitId || master?.uom || def.uom || 'pcs';
+  const baseUom = master?.unitId || master?.uom || def.baseUom || def.uom || 'pcs';
+  const altUom = master?.alternateUom || def.alternateUom || null;
+  const hasAlt = Boolean(master ? (master.hasAlternateUom && altUom) : (def.hasAlternateUom && altUom));
+  const resolvedUom = def.uom || baseUom;
+  const isAltSelected = Boolean(
+    hasAlt && altUom && String(resolvedUom).trim().toLowerCase() === String(altUom).trim().toLowerCase()
+  );
+  const factor = hasAlt ? getEffectiveUnitFactor(master || def) : 1;
   const isPcs = ['pcs', 'pc', 'piece', 'pieces', 'nos', 'no', 'unit', 'units'].includes(String(resolvedUom).trim().toLowerCase());
-  
-  // For piece-based packaging (sticks), default/sync to pieces yield.
-  // For roll/weight-based packaging (kg rolls), retain user's takenQty or default to 1 kg (never pieces!).
-  const qty = isPcs
-    ? (pieces > 0 ? pieces : (Number(existing?.takenQty ?? existing?.qty) || 1))
-    : (existing?.takenQty !== undefined && existing?.takenQty !== null && Number(existing.takenQty) > 0 ? Number(existing.takenQty) : (Number(def.defaultQty) || 1));
+  const explicitPerUnit = def.qtyPerUnit !== undefined && def.qtyPerUnit !== null && Number(def.qtyPerUnit) > 0
+    ? Number(def.qtyPerUnit)
+    : null;
 
-  const rate = Number(master?.ratePerUnit || existing?.unitRate || def.rate || 0.25);
-  const totalCost = Number((rate * qty).toFixed(2));
+  // For piece-based packaging or Mould-linked materials with qtyPerUnit, scale by pieces yield.
+  // For legacy roll/weight-based packaging without qtyPerUnit, retain user's takenQty or default to 1.
+  const qty = explicitPerUnit !== null
+    ? Number(((pieces > 0 ? pieces : 1) * explicitPerUnit).toFixed(isAltSelected ? 3 : 4))
+    : (isPcs
+      ? (pieces > 0 ? pieces : (Number(existing?.takenQty ?? existing?.qty) || 1))
+      : (existing?.takenQty !== undefined && existing?.takenQty !== null && Number(existing.takenQty) > 0 ? Number(existing.takenQty) : (Number(def.defaultQty) || 1)));
+
+  let baseQty = qty;
+  if (isAltSelected && factor > 0) {
+    if (isSmallUnit(resolvedUom) && isLargeUnit(baseUom)) {
+      baseQty = Number((qty / factor).toFixed(6));
+    } else if (isLargeUnit(resolvedUom) && isSmallUnit(baseUom)) {
+      baseQty = Number((qty * factor).toFixed(4));
+    } else {
+      baseQty = Number((qty / factor).toFixed(6));
+    }
+  }
+
+  const baseRate = Number(master?.ratePerUnit || existing?.baseRate || existing?.unitRate || def.rate || 0.25);
+  const altRate = (hasAlt && factor > 0)
+    ? (isSmallUnit(altUom) && isLargeUnit(baseUom)
+      ? Number((baseRate / factor).toFixed(4))
+      : (isLargeUnit(altUom) && isSmallUnit(baseUom) ? Number((baseRate * factor).toFixed(4)) : baseRate))
+    : baseRate;
+  const rate = isAltSelected ? altRate : baseRate;
+  const totalCost = Number((baseQty * baseRate).toFixed(2));
   const isUuidStr = (s) => typeof s === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s.trim());
 
   const existingRealBatches = Array.isArray(existing?.allocatedBatches)
@@ -344,12 +373,14 @@ function createPackagingItem(def, pieces, existing = null, master = null) {
   if (existingRealBatches.length > 0) {
     allocatedBatches = existingRealBatches.map(b => ({
       ...b,
-      allocatedQty: qty,
-      unitRate: Number(b.unitRate || rate),
-      allocatedAmount: Number((Number(b.unitRate || rate) * qty).toFixed(2))
+      uom: baseUom,
+      allocatedQty: baseQty,
+      ...(isAltSelected ? { allocatedAltQty: qty } : {}),
+      unitRate: Number(b.unitRate || baseRate),
+      allocatedAmount: Number((Number(b.unitRate || baseRate) * baseQty).toFixed(2))
     }));
   } else if (Array.isArray(master?.availableBatches) && master.availableBatches.length > 0) {
-    let rem = qty;
+    let rem = baseQty;
     for (const lot of master.availableBatches) {
       if (rem <= 0) break;
       const avail = Number(lot.remainingQty ?? lot.availableQty ?? 0);
@@ -360,12 +391,13 @@ function createPackagingItem(def, pieces, existing = null, master = null) {
         lotNumber: lot.batchNo,
         internalBatchNo: lot.batchNo,
         allocatedQty: Number(take.toFixed(6)),
+        ...(isAltSelected ? { allocatedAltQty: Number((qty * (take / (baseQty || 1))).toFixed(3)) } : {}),
         availableQty: avail,
         remainingQty: Math.max(0, Number((avail - take).toFixed(6))),
         expiryDate: lot.expiryDate || null,
-        unitRate: rate,
-        allocatedAmount: Number((take * rate).toFixed(2)),
-        uom: resolvedUom
+        unitRate: baseRate,
+        allocatedAmount: Number((take * baseRate).toFixed(2)),
+        uom: baseUom
       });
       rem = Number((rem - take).toFixed(6));
     }
@@ -379,15 +411,25 @@ function createPackagingItem(def, pieces, existing = null, master = null) {
     rmCode: master?.code || def.code,
     rawMaterialCode: master?.code || def.code,
     uom: resolvedUom,
-    primaryUom: resolvedUom,
-    hasAlternateUom: false,
-    alternateUom: null,
-    conversionFactor: 1,
+    primaryUom: baseUom,
+    baseUom: baseUom,
+    hasAlternateUom: hasAlt,
+    alternateUom: altUom,
+    conversionFactor: factor,
+    baseUomQty: master?.baseUomQty || def.baseUomQty || 1,
+    alternateUomQty: master?.alternateUomQty || def.alternateUomQty || 1,
+    activeEntryMode: isAltSelected ? 'ALT' : 'BASE',
+    ...(explicitPerUnit !== null ? { qtyPerUnit: explicitPerUnit } : {}),
     density: 1.0,
     takenQty: qty,
     qty: qty,
     requiredQty: qty,
+    baseTakenQty: baseQty,
+    baseRequiredQty: baseQty,
+    ...(isAltSelected ? { altTakenQty: qty, altRequiredQty: qty } : {}),
     addToMix: false,
+    baseRate,
+    altRate,
     unitRate: rate,
     totalCost: totalCost,
     currentStock: Number(master?.availableStock ?? master?.currentStock ?? def.stock ?? 50000),
@@ -3261,19 +3303,38 @@ export default function ProductionFloorCockpitModal({
     return productRms.map(prm => {
       if (!isPackagingMaterial(prm) || prm.addToMix === true) return prm;
       const prmUom = String(prm.uom || prm.primaryUom || '').toLowerCase();
-      if (!['pcs', 'pc', 'piece', 'pieces', 'nos', 'no', 'unit', 'units'].includes(prmUom)) return prm;
+      const hasPerUnit = prm.qtyPerUnit !== undefined && prm.qtyPerUnit !== null && Number(prm.qtyPerUnit) > 0;
+      const isPcs = ['pcs', 'pc', 'piece', 'pieces', 'nos', 'no', 'unit', 'units'].includes(prmUom);
+      if (!isPcs && !hasPerUnit) return prm;
+
+      const nextQty = hasPerUnit ? Number((pieces * Number(prm.qtyPerUnit)).toFixed(4)) : pieces;
+      const baseUom = String(prm.primaryUom || prm.baseUom || prm.uom || '').toLowerCase();
+      const isAlt = prm.activeEntryMode === 'ALT' && prm.alternateUom && prmUom !== baseUom;
+      const factor = getEffectiveUnitFactor(prm);
+      let nextBaseQty = nextQty;
+      if (isAlt && factor > 0) {
+        if (isSmallUnit(prmUom) && isLargeUnit(baseUom)) nextBaseQty = Number((nextQty / factor).toFixed(6));
+        else if (isLargeUnit(prmUom) && isSmallUnit(baseUom)) nextBaseQty = Number((nextQty * factor).toFixed(4));
+        else nextBaseQty = Number((nextQty / factor).toFixed(6));
+      }
+
       const rate = Number(prm.unitRate || 0);
-      const totalCost = Number((rate * pieces).toFixed(2));
+      const baseRate = Number(prm.baseRate || rate);
+      const totalCost = Number((nextBaseQty * baseRate).toFixed(2));
       return {
         ...prm,
-        takenQty: pieces,
-        qty: pieces,
-        requiredQty: pieces,
+        takenQty: nextQty,
+        qty: nextQty,
+        requiredQty: nextQty,
+        baseTakenQty: nextBaseQty,
+        baseRequiredQty: nextBaseQty,
+        ...(isAlt ? { altTakenQty: nextQty, altRequiredQty: nextQty } : {}),
         totalCost,
         allocatedBatches: Array.isArray(prm.allocatedBatches) ? prm.allocatedBatches.map(b => ({
           ...b,
-          allocatedQty: pieces,
-          allocatedAmount: Number((Number(b.unitRate || rate) * pieces).toFixed(2))
+          allocatedQty: nextBaseQty,
+          ...(isAlt ? { allocatedAltQty: nextQty } : {}),
+          allocatedAmount: Number((Number(b.unitRate || baseRate) * nextBaseQty).toFixed(2))
         })) : []
       };
     });
@@ -4028,8 +4089,15 @@ export default function ProductionFloorCockpitModal({
                   id: drm.rawMaterialId,
                   code: rmCode,
                   name: rmName,
-                  uom: drm.uom || 'pcs'
-                }, gYield * qtyPerUnit, null, master));
+                  uom: drm.uom || 'pcs',
+                  baseUom: drm.baseUom,
+                  alternateUom: drm.alternateUom,
+                  hasAlternateUom: drm.hasAlternateUom,
+                  baseUomQty: drm.baseUomQty,
+                  alternateUomQty: drm.alternateUomQty,
+                  conversionFactor: drm.conversionFactor,
+                  qtyPerUnit
+                }, gYield, null, master));
               });
             } else if (isGallon) {
               const gallonMaster = findMaster({ rmId: GALLON_BOX_DEFINITION.id, rmCode: GALLON_BOX_DEFINITION.code, rmName: GALLON_BOX_DEFINITION.name });
@@ -4174,15 +4242,21 @@ export default function ProductionFloorCockpitModal({
         dynamicRms.forEach(drm => {
           const rmCode = drm.rmCode || drm.code;
           const rmName = drm.rmName || drm.name;
-          const qtyPerUnit = Number(drm.quantityPerUnit ?? drm.qtyPerUnit ?? 1);
+          const qtyPerUnit = Number(drm.qtyPerUnit ?? drm.quantityPerUnit ?? 1);
           const stickMaster = findMaster({ rmId: drm.rawMaterialId, rmCode, rmName });
-          const reqQty = packagingPieces * qtyPerUnit;
           updatedPrms.push(createPackagingItem({
             id: drm.rawMaterialId,
             code: rmCode,
             name: rmName,
-            uom: drm.uom || 'pcs'
-          }, reqQty, null, stickMaster));
+            uom: drm.uom || 'pcs',
+            baseUom: drm.baseUom,
+            alternateUom: drm.alternateUom,
+            hasAlternateUom: drm.hasAlternateUom,
+            baseUomQty: drm.baseUomQty,
+            alternateUomQty: drm.alternateUomQty,
+            conversionFactor: drm.conversionFactor,
+            qtyPerUnit
+          }, packagingPieces, null, stickMaster));
         });
       } else {
         const pkg = getPackagingForMould(selectedMould.mould_code, selectedMould.mould_name, selectedMould.model_number);

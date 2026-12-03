@@ -414,9 +414,11 @@ export default function ProductionMouldPickerModal({
                                 {dynamicRms.map((rm, rIdx) => {
                                   const rmLabel = rm.rmName || rm.name || 'Linked Raw Material';
                                   const rmCode = rm.rmCode || rm.code || '';
+                                  const rmQty = Number(rm.qtyPerUnit ?? rm.quantityPerUnit ?? 1);
+                                  const rmUom = rm.uom || rm.baseUom || '';
                                   return (
-                                    <div key={rIdx} className="flex items-center justify-between text-[11px]">
-                                      <span className="font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1">
+                                    <div key={rIdx} className="flex items-center justify-between text-[11px] gap-1.5">
+                                      <span className="font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1 shrink-0">
                                         {rm.role?.toLowerCase().includes('stick') ? (
                                           <Sparkles className="w-3 h-3 text-amber-500" />
                                         ) : (
@@ -424,8 +426,8 @@ export default function ProductionMouldPickerModal({
                                         )}
                                         {rm.role || 'Linked Material'}:
                                       </span>
-                                      <span className="font-mono font-bold text-indigo-700 dark:text-indigo-300 truncate max-w-[170px]" title={rmLabel}>
-                                        {rmLabel} {rmCode ? `(${rmCode})` : ''}
+                                      <span className="font-mono font-bold text-indigo-700 dark:text-indigo-300 truncate max-w-[190px]" title={`${rmLabel} ${rmCode ? `(${rmCode})` : ''} • ${rmQty} ${rmUom}`}>
+                                        {rmLabel} {rmCode ? `(${rmCode})` : ''} • {rmQty} {rmUom}
                                       </span>
                                     </div>
                                   );

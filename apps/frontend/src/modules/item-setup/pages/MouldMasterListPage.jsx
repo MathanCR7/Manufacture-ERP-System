@@ -64,6 +64,89 @@ const ROLE_OPTIONS = [
   'Packaging Material'
 ];
 
+const isSmallUnit = (u) => ['ml', 'milliliter', 'millilitre', 'mls', 'gm', 'g', 'gram', 'grams', 'gms', 'grm', 'grms'].includes(String(u || '').toLowerCase().trim());
+const isLargeUnit = (u) => ['liter', 'ltr', 'l', 'litre', 'liters', 'litres', 'kg', 'kgs', 'kilogram', 'kilograms', 'kilo'].includes(String(u || '').toLowerCase().trim());
+
+/**
+ * Resolves selectable UOM options (Base + Alternate UOM) and exact conversion ratio
+ * from a /setup/raw-material master record for Mould Master linked raw materials.
+ */
+function resolveRmUomMeta(master, existingRm = {}) {
+  const baseUom = String(master?.unitId || existingRm?.baseUom || existingRm?.uom || 'pcs').trim();
+  const altUom = String(master?.alternateUom || existingRm?.alternateUom || '').trim();
+  const hasAlt = Boolean(master ? (master.hasAlternateUom && altUom) : (existingRm?.hasAlternateUom && altUom));
+
+  const baseQty = Number(master?.baseUomQty ?? existingRm?.baseUomQty ?? 1) || 1;
+  const altQty = Number(master?.alternateUomQty ?? existingRm?.alternateUomQty ?? 0);
+  const rawConv = Number(master?.conversionFactor ?? existingRm?.conversionFactor ?? 0);
+
+  // Number of altUom units equal to 1 baseUom unit (e.g. 1 kg = 1000 gm -> 1000; 1000 ml = 1 L -> 0.001)
+  let baseToAltFactor = 1;
+  if (hasAlt && altUom.toLowerCase() !== baseUom.toLowerCase()) {
+    if (altQty > 0 && baseQty > 0 && (altQty !== 1 || baseQty !== 1)) {
+      baseToAltFactor = altQty / baseQty;
+    } else if (rawConv > 0 && rawConv !== 1) {
+      baseToAltFactor = rawConv;
+    } else if (isLargeUnit(baseUom) && isSmallUnit(altUom)) {
+      baseToAltFactor = 1000;
+    } else if (isSmallUnit(baseUom) && isLargeUnit(altUom)) {
+      baseToAltFactor = 0.001;
+    }
+  }
+
+  const options = [];
+  const seen = new Set();
+  const pushOpt = (val, isAltOpt = false) => {
+    const clean = String(val || '').trim();
+    if (!clean || seen.has(clean.toLowerCase())) return;
+    seen.add(clean.toLowerCase());
+    options.push({ value: clean, label: clean.toUpperCase(), isAlt: isAltOpt });
+  };
+
+  pushOpt(baseUom, false);
+  if (hasAlt && altUom) pushOpt(altUom, true);
+  if (Array.isArray(master?.uoms)) {
+    master.uoms.forEach((u) => {
+      const uCode = u?.uom?.abbreviation || u?.uom?.name || u?.uomId || u?.abbreviation;
+      if (uCode) pushOpt(uCode, String(uCode).toLowerCase() !== baseUom.toLowerCase());
+    });
+  }
+
+  return {
+    baseUom,
+    altUom,
+    hasAlt: hasAlt && options.length > 1,
+    baseQty,
+    altQty: altQty > 0 ? altQty : baseToAltFactor,
+    baseToAltFactor,
+    options
+  };
+}
+
+function convertLinkedRmQty(qty, fromUom, toUom, meta) {
+  const num = Number(qty || 0);
+  if (!num || !fromUom || !toUom) return num;
+  const fLower = String(fromUom).toLowerCase().trim();
+  const tLower = String(toUom).toLowerCase().trim();
+  if (fLower === tLower) return num;
+
+  const baseLower = String(meta?.baseUom || '').toLowerCase().trim();
+  const altLower = String(meta?.altUom || '').toLowerCase().trim();
+  const factor = Number(meta?.baseToAltFactor || 1);
+
+  if (factor > 0 && factor !== 1 && altLower && baseLower) {
+    if (fLower === baseLower && tLower === altLower) {
+      return Number((num * factor).toFixed(4));
+    }
+    if (fLower === altLower && tLower === baseLower) {
+      return Number((num / factor).toFixed(6));
+    }
+  }
+  if (isLargeUnit(fLower) && isSmallUnit(tLower)) return Number((num * 1000).toFixed(4));
+  if (isSmallUnit(fLower) && isLargeUnit(tLower)) return Number((num / 1000).toFixed(6));
+  return num;
+}
+
 export default function MouldMasterListPage() {
   const queryClient = useQueryClient();
 
@@ -204,9 +287,37 @@ export default function MouldMasterListPage() {
   // Open Edit Modal
   const handleOpenEditModal = (mould) => {
     setEditingMould(mould);
-    const parsedRms = Array.isArray(mould.linkedRawMaterials) 
-      ? mould.linkedRawMaterials 
+    const rawParsed = Array.isArray(mould.linkedRawMaterials)
+      ? mould.linkedRawMaterials
       : (typeof mould.linkedRawMaterials === 'string' ? JSON.parse(mould.linkedRawMaterials || '[]') : []);
+
+    const parsedRms = rawParsed.map((r) => {
+      const master = rawMaterials.find(
+        (m) => m.id === r.rawMaterialId || (r.code && m.code === r.code) || (r.rmCode && m.code === r.rmCode)
+      );
+      const meta = resolveRmUomMeta(master, r);
+      const qtyVal = Number(r.qtyPerUnit ?? r.quantityPerUnit ?? 1);
+      const activeUom = String(r.uom || meta.baseUom || 'pcs').trim();
+      const isAltSelected = Boolean(meta.hasAlt && meta.altUom && activeUom.toLowerCase() === meta.altUom.toLowerCase());
+      return {
+        ...r,
+        rawMaterialId: master?.id || r.rawMaterialId || '',
+        code: master?.code || r.code || r.rmCode || '',
+        rmCode: master?.code || r.rmCode || r.code || '',
+        name: master?.name || r.name || r.rmName || '',
+        rmName: master?.name || r.rmName || r.name || '',
+        qtyPerUnit: qtyVal,
+        quantityPerUnit: qtyVal,
+        uom: activeUom,
+        baseUom: meta.baseUom,
+        alternateUom: meta.altUom || null,
+        hasAlternateUom: meta.hasAlt,
+        baseUomQty: meta.baseQty,
+        alternateUomQty: meta.altQty,
+        conversionFactor: meta.baseToAltFactor,
+        activeEntryMode: isAltSelected ? 'ALT' : 'BASE'
+      };
+    });
 
     setFormData({
       mouldCode: mould.mouldCode || '',
@@ -323,22 +434,60 @@ export default function MouldMasterListPage() {
       return Swal.fire('Required', 'Cavities per Tray must be at least 1', 'warning');
     }
 
-    saveMutation.mutate(formData);
+    const normalizedLinked = (formData.linkedRawMaterials || []).map((rm) => {
+      const master = rawMaterials.find((m) => m.id === rm.rawMaterialId || (rm.code && m.code === rm.code));
+      const meta = resolveRmUomMeta(master, rm);
+      const qtyVal = Number(rm.qtyPerUnit ?? rm.quantityPerUnit ?? 1);
+      const selectedUom = String(rm.uom || meta.baseUom || 'pcs').trim();
+      const isAlt = Boolean(meta.hasAlt && meta.altUom && selectedUom.toLowerCase() === meta.altUom.toLowerCase());
+      return {
+        rawMaterialId: master?.id || rm.rawMaterialId || '',
+        code: master?.code || rm.code || rm.rmCode || '',
+        rmCode: master?.code || rm.rmCode || rm.code || '',
+        name: master?.name || rm.name || rm.rmName || '',
+        rmName: master?.name || rm.rmName || rm.name || '',
+        role: rm.role || 'Packaging Material',
+        qtyPerUnit: qtyVal,
+        quantityPerUnit: qtyVal,
+        uom: selectedUom,
+        baseUom: meta.baseUom,
+        alternateUom: meta.altUom || null,
+        hasAlternateUom: meta.hasAlt,
+        baseUomQty: meta.baseQty,
+        alternateUomQty: meta.altQty,
+        conversionFactor: meta.baseToAltFactor,
+        activeEntryMode: isAlt ? 'ALT' : 'BASE'
+      };
+    });
+
+    saveMutation.mutate({ ...formData, linkedRawMaterials: normalizedLinked });
   };
 
   // Linked RM Helper Methods
   const handleAddLinkedRm = () => {
+    const firstRm = rawMaterials[0];
+    const meta = resolveRmUomMeta(firstRm, {});
     setFormData(prev => ({
       ...prev,
       linkedRawMaterials: [
         ...prev.linkedRawMaterials,
         {
-          rawMaterialId: rawMaterials[0]?.id || '',
-          code: rawMaterials[0]?.code || '',
-          name: rawMaterials[0]?.name || '',
+          rawMaterialId: firstRm?.id || '',
+          code: firstRm?.code || '',
+          rmCode: firstRm?.code || '',
+          name: firstRm?.name || '',
+          rmName: firstRm?.name || '',
           role: 'Wooden Stick',
           qtyPerUnit: 1,
-          uom: 'pcs'
+          quantityPerUnit: 1,
+          uom: meta.baseUom || 'pcs',
+          baseUom: meta.baseUom || 'pcs',
+          alternateUom: meta.altUom || null,
+          hasAlternateUom: meta.hasAlt,
+          baseUomQty: meta.baseQty,
+          alternateUomQty: meta.altQty,
+          conversionFactor: meta.baseToAltFactor,
+          activeEntryMode: 'BASE'
         }
       ]
     }));
@@ -350,10 +499,39 @@ export default function MouldMasterListPage() {
       const target = { ...copy[index] };
       if (field === 'rawMaterialId') {
         const selected = rawMaterials.find(rm => rm.id === value);
+        const meta = resolveRmUomMeta(selected, {});
         target.rawMaterialId = value;
         target.code = selected?.code || '';
+        target.rmCode = selected?.code || '';
         target.name = selected?.name || '';
-        target.uom = selected?.unitId || 'pcs';
+        target.rmName = selected?.name || '';
+        target.uom = meta.baseUom || 'pcs';
+        target.baseUom = meta.baseUom || 'pcs';
+        target.alternateUom = meta.altUom || null;
+        target.hasAlternateUom = meta.hasAlt;
+        target.baseUomQty = meta.baseQty;
+        target.alternateUomQty = meta.altQty;
+        target.conversionFactor = meta.baseToAltFactor;
+        target.activeEntryMode = 'BASE';
+      } else if (field === 'uom') {
+        const master = rawMaterials.find(rm => rm.id === target.rawMaterialId || (target.code && rm.code === target.code));
+        const meta = resolveRmUomMeta(master, target);
+        const prevUom = target.uom || meta.baseUom;
+        const converted = convertLinkedRmQty(target.qtyPerUnit ?? target.quantityPerUnit ?? 1, prevUom, value, meta);
+        const isAlt = Boolean(meta.hasAlt && meta.altUom && String(value).toLowerCase() === meta.altUom.toLowerCase());
+        target.uom = value;
+        target.qtyPerUnit = converted;
+        target.quantityPerUnit = converted;
+        target.baseUom = meta.baseUom;
+        target.alternateUom = meta.altUom || null;
+        target.hasAlternateUom = meta.hasAlt;
+        target.baseUomQty = meta.baseQty;
+        target.alternateUomQty = meta.altQty;
+        target.conversionFactor = meta.baseToAltFactor;
+        target.activeEntryMode = isAlt ? 'ALT' : 'BASE';
+      } else if (field === 'qtyPerUnit') {
+        target.qtyPerUnit = value;
+        target.quantityPerUnit = value;
       } else {
         target[field] = value;
       }
@@ -675,11 +853,11 @@ export default function MouldMasterListPage() {
                             key={idx}
                             className="flex items-center justify-between gap-1.5 px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px]"
                           >
-                            <span className="font-bold text-slate-700 dark:text-slate-300 truncate" title={rm.name}>
-                              {rm.role ? `[${rm.role}] ` : ''}{rm.name}
+                            <span className="font-bold text-slate-700 dark:text-slate-300 truncate" title={rm.name || rm.rmName}>
+                              {rm.role ? `[${rm.role}] ` : ''}{rm.name || rm.rmName}
                             </span>
                             <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 shrink-0">
-                              {rm.qtyPerUnit || 1} {rm.uom || 'pcs'}
+                              {rm.qtyPerUnit ?? rm.quantityPerUnit ?? 1} {rm.uom || 'pcs'}
                             </span>
                           </div>
                         ))}
@@ -815,11 +993,11 @@ export default function MouldMasterListPage() {
                                 key={idx}
                                 className="flex items-center justify-between gap-1.5 px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px]"
                               >
-                                <span className="font-bold text-slate-700 dark:text-slate-300 truncate" title={rm.name}>
-                                  {rm.role ? `[${rm.role}] ` : ''}{rm.name}
+                                <span className="font-bold text-slate-700 dark:text-slate-300 truncate" title={rm.name || rm.rmName}>
+                                  {rm.role ? `[${rm.role}] ` : ''}{rm.name || rm.rmName}
                                 </span>
                                 <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 shrink-0">
-                                  {rm.qtyPerUnit || 1} {rm.uom || 'pcs'}
+                                  {rm.qtyPerUnit ?? rm.quantityPerUnit ?? 1} {rm.uom || 'pcs'}
                                 </span>
                               </div>
                             ))}
@@ -1147,77 +1325,128 @@ export default function MouldMasterListPage() {
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    {formData.linkedRawMaterials.map((rm, idx) => (
-                      <div 
-                        key={idx}
-                        className="grid grid-cols-2 sm:grid-cols-12 gap-2 p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 items-center text-xs"
-                      >
-                        {/* Select RM */}
-                        <div className="col-span-2 sm:col-span-5">
-                          <label className="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">Raw Material</label>
-                          <SearchSelect
-                            size="sm"
-                            value={rm.rawMaterialId}
-                            onChange={(val) => handleUpdateLinkedRm(idx, 'rawMaterialId', val)}
-                            options={rawMaterials.map(item => ({
-                              value: item.id,
-                              label: item.name,
-                              code: item.code,
-                              category: item.category?.name || 'Raw Material',
-                              uom: item.unitId || 'pcs'
-                            }))}
-                            placeholder="Select Raw Material..."
-                            searchPlaceholder="Search material by code, name or category..."
-                          />
-                        </div>
+                    {formData.linkedRawMaterials.map((rm, idx) => {
+                      const master = rawMaterials.find(
+                        (item) => item.id === rm.rawMaterialId || (rm.code && item.code === rm.code) || (rm.rmCode && item.code === rm.rmCode)
+                      );
+                      const uomMeta = resolveRmUomMeta(master, rm);
+                      const currentUom = rm.uom || uomMeta.baseUom || 'pcs';
+                      const isAltSelected = Boolean(
+                        uomMeta.hasAlt && uomMeta.altUom && currentUom.toLowerCase() === uomMeta.altUom.toLowerCase()
+                      );
+                      const baseEquivalent = isAltSelected
+                        ? convertLinkedRmQty(rm.qtyPerUnit ?? rm.quantityPerUnit ?? 1, currentUom, uomMeta.baseUom, uomMeta)
+                        : null;
 
-                        {/* Role */}
-                        <div className="col-span-2 sm:col-span-3">
-                          <label className="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">Role / Purpose</label>
-                          <SearchSelect
-                            size="sm"
-                            showSearch={false}
-                            value={rm.role}
-                            onChange={(val) => handleUpdateLinkedRm(idx, 'role', val)}
-                            options={ROLE_OPTIONS.map(r => ({ value: r, label: r }))}
-                            placeholder="Select Role"
-                          />
-                        </div>
+                      return (
+                        <div
+                          key={idx}
+                          className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5 text-xs"
+                        >
+                          <div className="grid grid-cols-2 sm:grid-cols-12 gap-2 items-center">
+                            {/* Select RM */}
+                            <div className="col-span-2 sm:col-span-5">
+                              <label className="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">Raw Material</label>
+                              <SearchSelect
+                                size="sm"
+                                value={rm.rawMaterialId}
+                                onChange={(val) => handleUpdateLinkedRm(idx, 'rawMaterialId', val)}
+                                options={rawMaterials.map(item => {
+                                  const hasItemAlt = Boolean(item.hasAlternateUom && item.alternateUom && String(item.alternateUom).toLowerCase() !== String(item.unitId || '').toLowerCase());
+                                  return {
+                                    value: item.id,
+                                    label: item.name,
+                                    code: item.code,
+                                    category: item.category?.name || 'Raw Material',
+                                    uom: hasItemAlt ? `${item.unitId || 'pcs'} / ${item.alternateUom}` : (item.unitId || 'pcs'),
+                                    subLabel: hasItemAlt ? `Alt: ${item.baseUomQty || 1} ${item.unitId} = ${item.alternateUomQty || item.conversionFactor || 1} ${item.alternateUom}` : undefined
+                                  };
+                                })}
+                                placeholder="Select Raw Material..."
+                                searchPlaceholder="Search material by code, name or category..."
+                              />
+                            </div>
 
-                        {/* Quantity */}
-                        <div className="col-span-1 sm:col-span-2">
-                          <label className="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">Qty / Output</label>
-                          <Input
-                            type="number"
-                            step="0.01"
-                            min="0.01"
-                            value={rm.qtyPerUnit}
-                            onChange={(e) => handleUpdateLinkedRm(idx, 'qtyPerUnit', parseFloat(e.target.value) || 1)}
-                            className="h-7.5 text-xs font-mono font-bold text-right"
-                          />
-                        </div>
+                            {/* Role */}
+                            <div className="col-span-2 sm:col-span-3">
+                              <label className="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">Role / Purpose</label>
+                              <SearchSelect
+                                size="sm"
+                                showSearch={false}
+                                value={rm.role}
+                                onChange={(val) => handleUpdateLinkedRm(idx, 'role', val)}
+                                options={ROLE_OPTIONS.map(r => ({ value: r, label: r }))}
+                                placeholder="Select Role"
+                              />
+                            </div>
 
-                        {/* UOM & Remove */}
-                        <div className="col-span-1 sm:col-span-2 flex items-end justify-between sm:grid sm:grid-cols-2 sm:gap-1">
-                          <div>
-                            <label className="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">Unit</label>
-                            <span className="font-mono font-bold text-indigo-600 block text-center pt-1 text-xs">
-                              {rm.uom || 'pcs'}
-                            </span>
+                            {/* Quantity */}
+                            <div className="col-span-1 sm:col-span-2">
+                              <label className="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">Qty / Output</label>
+                              <Input
+                                type="number"
+                                step="any"
+                                min="0.0001"
+                                value={rm.qtyPerUnit ?? rm.quantityPerUnit ?? 1}
+                                onChange={(e) => {
+                                  const val = parseFloat(e.target.value);
+                                  handleUpdateLinkedRm(idx, 'qtyPerUnit', Number.isFinite(val) ? val : 0);
+                                }}
+                                className="h-7.5 text-xs font-mono font-bold text-right"
+                              />
+                            </div>
+
+                            {/* Selectable Base / Alternate UOM & Remove */}
+                            <div className="col-span-1 sm:col-span-2 flex items-end justify-between sm:grid sm:grid-cols-3 sm:gap-1">
+                              <div className="sm:col-span-2">
+                                <label className="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">Unit</label>
+                                {uomMeta.options.length > 1 ? (
+                                  <select
+                                    value={currentUom}
+                                    onChange={(e) => handleUpdateLinkedRm(idx, 'uom', e.target.value)}
+                                    className="w-full h-7.5 text-[10.5px] font-bold font-mono bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 rounded-md px-1.5 cursor-pointer focus:ring-1 focus:ring-indigo-500 uppercase"
+                                    title={`Base UOM: ${uomMeta.baseUom} | Alternate UOM: ${uomMeta.altUom}`}
+                                  >
+                                    {uomMeta.options.map((opt) => (
+                                      <option key={opt.value} value={opt.value}>
+                                        {opt.label}{opt.isAlt ? ' (ALT)' : ''}
+                                      </option>
+                                    ))}
+                                  </select>
+                                ) : (
+                                  <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 block text-center pt-1.5 text-xs uppercase">
+                                    {currentUom}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-right pt-3.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveLinkedRm(idx)}
+                                  className="p-1 rounded text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer"
+                                  title="Remove linked material"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
                           </div>
-                          <div className="text-right pt-2.5">
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveLinkedRm(idx)}
-                              className="p-1 rounded text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition-colors"
-                              title="Remove linked material"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
+
+                          {uomMeta.hasAlt && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 px-2 py-1 rounded-lg bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/40 text-[10px]">
+                              <span className="font-semibold text-indigo-700 dark:text-indigo-300">
+                                Alternate UOM Active ({uomMeta.baseQty} {uomMeta.baseUom} = {uomMeta.altQty} {uomMeta.altUom})
+                              </span>
+                              {baseEquivalent !== null && (
+                                <span className="font-mono font-bold text-slate-600 dark:text-slate-300">
+                                  Base Deduction: {baseEquivalent} {uomMeta.baseUom} / output
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
