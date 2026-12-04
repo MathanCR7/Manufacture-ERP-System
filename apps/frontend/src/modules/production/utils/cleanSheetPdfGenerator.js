@@ -2086,7 +2086,6 @@ export function exportCleanSheetPdf({
 
   // 3 Verified Signature boxes calibrated for exact 194mm width (62.67mm each + 3mm gap) with bottom "Signature Here" area
   const sigW = (CONTENT_W - 6) / 3;
-  const floorSignDate = DATE_DMY(batch?.completedAt || batch?.completeDate || filteredDays[filteredDays.length - 1]?.productionDate || batch?.startDate || batch?.start_date);
   const fullBatchId = safeText(batch?.id, prodNo);
   const sigBoxes = [
     {
@@ -2096,7 +2095,7 @@ export function exportCleanSheetPdf({
       badgeBg: COLORS.emeraldLight,
       badgeText: COLORS.emerald,
       name: safeText(batch?.completedBy || batch?.completed_by || batch?.startedBy || batch?.started_by, 'PRODUCTION STAFF'),
-      meta: `Signed & Verified Date: ${floorSignDate}`,
+      meta: '',
       sub: `Ref: ${prodNo}`
     },
     {
@@ -2107,7 +2106,7 @@ export function exportCleanSheetPdf({
       badgeText: labTestRequired ? COLORS.amber : COLORS.emerald,
       name: labTestRequired ? 'QC LAB HOLD' : 'QC CLEARED - GRADE A',
       meta: labTestRequired ? 'Pending Lab Release' : 'Inventory & Lots Verified',
-      sub: `QA Date: ${floorSignDate}`
+      sub: ''
     },
     {
       role: 'Plant Operations Manager',
@@ -2116,7 +2115,7 @@ export function exportCleanSheetPdf({
       badgeBg: COLORS.emeraldLight,
       badgeText: COLORS.emerald,
       name: 'Authorized Signatory',
-      meta: `Approval Date: ${floorSignDate}`,
+      meta: '',
       sub: `ERP ID: #${fullBatchId}`
     }
   ];
@@ -2158,24 +2157,30 @@ export function exportCleanSheetPdf({
     const roleClip = doc.splitTextToSize(sb.role.toUpperCase(), sigW - pillW - 5)[0] || sb.role.toUpperCase();
     doc.text(roleClip, sx + 2.2, y + 4.1);
 
-    // Signatory Name + Date + Metadata in upper-middle block
+    // Signatory Name + Metadata in upper-middle block
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(7.4);
     doc.setTextColor(...COLORS.navy);
-    doc.text(doc.splitTextToSize(sb.name, sigW - 5)[0] || sb.name, sx + sigW / 2, y + 10.4, { align: 'center' });
+    doc.text(doc.splitTextToSize(sb.name, sigW - 5)[0] || sb.name, sx + sigW / 2, y + 10.6, { align: 'center' });
 
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(5.9);
-    doc.setTextColor(...COLORS.slateDark);
-    doc.text(doc.splitTextToSize(sb.meta, sigW - 5)[0] || sb.meta, sx + sigW / 2, y + 13.8, { align: 'center' });
+    let nextInfoY = y + 14.0;
+    if (sb.meta) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(5.9);
+      doc.setTextColor(...COLORS.slateDark);
+      doc.text(doc.splitTextToSize(sb.meta, sigW - 5)[0] || sb.meta, sx + sigW / 2, nextInfoY, { align: 'center' });
+      nextInfoY += 3.0;
+    }
 
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(5.1);
-    doc.setTextColor(...COLORS.slateMuted);
-    const subLines = doc.splitTextToSize(sb.sub, sigW - 5).slice(0, 2);
-    subLines.forEach((ln, li) => {
-      doc.text(ln, sx + sigW / 2, y + 16.8 + li * 2.3, { align: 'center' });
-    });
+    if (sb.sub) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(5.2);
+      doc.setTextColor(...COLORS.slateMuted);
+      const subLines = doc.splitTextToSize(sb.sub, sigW - 5).slice(0, 2);
+      subLines.forEach((ln, li) => {
+        doc.text(ln, sx + sigW / 2, nextInfoY + li * 2.4, { align: 'center' });
+      });
+    }
 
     // Bottom Open Signature Here Box
     const sigBoxZoneY = y + 21.5;

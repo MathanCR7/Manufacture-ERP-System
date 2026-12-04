@@ -3093,7 +3093,6 @@ export default function ProductionCleanReportView({
                 <div className="font-bold text-slate-900 dark:text-white text-sm pt-1">
                   {batch?.completedBy || batch?.completed_by || batch?.startedBy || batch?.started_by || 'PRODUCTION STAFF'}
                 </div>
-                <div className="text-[10.5px] text-slate-500 font-semibold">Signed &amp; Verified Date: {formatDateDMY(lastDate || firstDate)}</div>
                 <div className="text-[10px] text-slate-400 font-mono">Ref: {batch?.referenceNo || batch?.batchNo || '—'}</div>
               </div>
               <div className="rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-300 dark:border-slate-700 px-3 pt-9 pb-2 text-center">
@@ -3117,7 +3116,6 @@ export default function ProductionCleanReportView({
                 <div className="text-[10.5px] text-slate-500 font-semibold">
                   {labTestRequired ? 'Pending Lab Release' : 'Inventory &amp; Lots Verified'}
                 </div>
-                <div className="text-[10px] text-slate-400 font-mono">QA Date: {formatDateDMY(lastDate || firstDate)}</div>
               </div>
               <div className="rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-300 dark:border-slate-700 px-3 pt-9 pb-2 text-center">
                 <div className="border-t border-slate-400/70 pt-1 text-[9.5px] uppercase font-bold tracking-widest text-slate-400">
@@ -3135,7 +3133,6 @@ export default function ProductionCleanReportView({
                 <div className="font-bold text-slate-900 dark:text-white text-sm pt-1">
                   Authorized Signatory
                 </div>
-                <div className="text-[10.5px] text-slate-500 font-semibold">Approval Date: {formatDateDMY(lastDate || firstDate)}</div>
                 <div className="text-[9.5px] text-slate-400 font-mono break-all">
                   ERP ID: #{String(batch?.id || batch?.referenceNo || '—')}
                 </div>
