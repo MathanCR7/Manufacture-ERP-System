@@ -1,9 +1,8 @@
-import React, { useEffect, useState, useRef, useMemo } from 'react';
+import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import { api } from '@/lib/axios';
 import { useNavigate } from 'react-router-dom';
 import {
   ComposedChart,
-  BarChart,
   Bar,
   Line,
   PieChart,
@@ -24,14 +23,11 @@ import {
   RefreshCw,
   Activity,
   BarChart3,
-  Droplets,
   Flame,
   Layers,
   Boxes,
   FileText,
   Sliders,
-  Maximize2,
-  Minimize2,
   Clock,
   Users,
   ShieldCheck,
@@ -40,7 +36,7 @@ import {
   ArrowRight,
   Plus,
   Cpu,
-  Package
+  RotateCcw
 } from 'lucide-react';
 import useAuthStore from '@/app/store/authStore';
 import FioriCard from '../components/FioriCard';
@@ -180,13 +176,17 @@ export default function ProductionDashboardPage() {
   const navigate = useNavigate();
   const { user } = useAuthStore();
   const role = String(user?.role || '').toUpperCase();
-  const isProductionOnly = role === 'PRODUCTION_STAFF' || role === 'OPERATOR' || (role.includes('PRODUCTION') && !['MAIN_MASTER', 'ADMIN', 'SUPERVISOR'].includes(role));
+  const isProductionOnly =
+    role === 'PRODUCTION_STAFF' ||
+    role === 'OPERATOR' ||
+    (role.includes('PRODUCTION') && !['MAIN_MASTER', 'ADMIN', 'SUPERVISOR'].includes(role));
 
   const [period, setPeriod] = useState('all_time');
   const [customRange, setCustomRange] = useState({ startDate: '', endDate: '' });
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [typeFilter, setTypeFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [compareMode, setCompareMode] = useState('yield'); // 'yield' | 'mix' | 'batches' | 'cost'
 
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -195,16 +195,24 @@ export default function ProductionDashboardPage() {
   const [lastUpdated, setLastUpdated] = useState(() => Date.now());
 
   const containerRef = useRef(null);
-  const [isFullscreen, setIsFullscreen] = useState(false);
 
-  const loadDashboard = async (silent = false) => {
+  // Role-safe responsive routes (prevents staff hitting RoleGuard-restricted setup pages)
+  const mouldsRoute = isProductionOnly ? '/production/standard' : '/setup/mould-master';
+  const baseMasterRoute = '/production/masters/base';
+  const yieldForecastRoute = '/forecasting/production';
+
+  const loadDashboard = useCallback(async ({ silent = false, forceFresh = true } = {}) => {
     silent ? setBusy(true) : setLoading(true);
     setError(null);
     try {
       const params = new URLSearchParams({ period, productionType: typeFilter, status: statusFilter });
       if (period === 'custom' && customRange.startDate) params.set('startDate', customRange.startDate);
       if (period === 'custom' && customRange.endDate) params.set('endDate', customRange.endDate);
-      const res = await api.get(`/dashboard/production?${params.toString()}`);
+      if (forceFresh) params.set('_t', String(Date.now()));
+
+      const res = await api.get(`/dashboard/production?${params.toString()}`, {
+        headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' }
+      });
       setData(res.data || {});
       setLastUpdated(Date.now());
     } catch (e) {
@@ -213,37 +221,28 @@ export default function ProductionDashboardPage() {
       setLoading(false);
       setBusy(false);
     }
-  };
+  }, [period, typeFilter, statusFilter, customRange.startDate, customRange.endDate]);
 
+  // Initial load on page mount/reload + filter changes
   useEffect(() => {
     if (period === 'custom' && !customRange.startDate && !customRange.endDate) return;
-    loadDashboard(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [period, statusFilter, typeFilter, customRange.startDate, customRange.endDate]);
+    loadDashboard({ silent: false, forceFresh: true });
+  }, [loadDashboard, period, customRange.startDate, customRange.endDate]);
 
+  // Auto-check live data when user switches back to tab or focuses window
   useEffect(() => {
-    const onFs = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement || document.webkitFullscreenElement));
-    };
-    document.addEventListener('fullscreenchange', onFs);
-    document.addEventListener('webkitfullscreenchange', onFs);
-    return () => {
-      document.removeEventListener('fullscreenchange', onFs);
-      document.removeEventListener('webkitfullscreenchange', onFs);
-    };
-  }, []);
-
-  const toggleFullscreen = async () => {
-    try {
-      if (!document.fullscreenElement) {
-        await (containerRef.current || document.documentElement).requestFullscreen?.();
-      } else {
-        await document.exitFullscreen?.();
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        loadDashboard({ silent: true, forceFresh: true });
       }
-    } catch {
-      setIsFullscreen((p) => !p);
-    }
-  };
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    return () => {
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
+  }, [loadDashboard]);
 
   const d = data || {};
   const canViewCost = d.canViewCost !== undefined ? Boolean(d.canViewCost) && !isProductionOnly : !isProductionOnly;
@@ -252,6 +251,8 @@ export default function ProductionDashboardPage() {
   const moulds = d.mouldSummary || {};
   const util = d.utilitiesSummary || {};
   const statusCounts = d.statusCounts || {};
+  const hasScopedData = Number(d.totalBatches || 0) > 0;
+  const hasAnyDbData = Boolean(d.hasAnyData || Number(d.allTimeBatchesCount || 0) > 0);
 
   const filteredBatches = useMemo(() => {
     const list = Array.isArray(d.recentBatches) ? d.recentBatches : [];
@@ -266,202 +267,129 @@ export default function ProductionDashboardPage() {
     );
   }, [d.recentBatches, searchQuery]);
 
-  // Build Pie Data: Cost Breakdown for Admin/Supervisors, Product Output Mix Share for PRODUCTION_STAFF
+  // Strictly display ONLY 2 batches in Production Cockpit Live Tracking card
+  const cockpitPreviewBatches = useMemo(() => filteredBatches.slice(0, 2), [filteredBatches]);
+  const extraBatchesCount = Math.max(0, filteredBatches.length - 2);
+
+  // Build Comparative Chart Data based on selected compareMode
+  const comparativeChartConfig = useMemo(() => {
+    const daily = Array.isArray(d.dailyTrend) ? d.dailyTrend : [];
+    const weekly = Array.isArray(d.weeklyTrend) ? d.weeklyTrend : [];
+    const batches = Array.isArray(d.batchComparison) ? d.batchComparison : [];
+
+    if (compareMode === 'mix') {
+      if (daily.length > 0) {
+        return {
+          title: 'Comparative Tank Mix Flow — Opening / Post-Evap vs Allocated (Ltr)',
+          data: daily,
+          xKey: 'label',
+          bars: [
+            { key: 'openingMixLtr', name: 'Post-Evap / Opening Mix (Ltr)', color: '#f59e0b' },
+            { key: 'allocatedMixLtr', name: 'Allocated Mix Consumed (Ltr)', color: '#4f46e5' }
+          ],
+          line: { key: 'yieldPct', name: 'Day Yield %', color: '#10b981' },
+          isBatchAxis: false
+        };
+      }
+      return {
+        title: 'Comparative Batch Tank Mix — Pre-Evap vs Post-Evap vs Allocated (Ltr)',
+        data: batches,
+        xKey: 'shortLabel',
+        bars: [
+          { key: 'preEvapLtr', name: 'Pre-Evap Mix (Ltr)', color: '#f59e0b' },
+          { key: 'postEvapLtr', name: 'Post-Evap Mix (Ltr)', color: '#0ea5e9' },
+          { key: 'allocatedLtr', name: 'Allocated Mix (Ltr)', color: '#4f46e5' }
+        ],
+        line: { key: 'evapPct', name: 'Evap Loss %', color: '#ef4444' },
+        isBatchAxis: true
+      };
+    }
+
+    if (compareMode === 'batches') {
+      return {
+        title: 'Batch-to-Batch Comparative Throughput (Planned vs Good vs Rejects)',
+        data: batches,
+        xKey: 'shortLabel',
+        bars: [
+          { key: 'plannedQty', name: 'Planned Target', color: '#94a3b8' },
+          { key: 'goodQty', name: 'Actual Good Yield', color: '#10b981' },
+          { key: 'rejectQty', name: 'Rejected', color: '#ef4444' }
+        ],
+        line: { key: 'yieldPct', name: 'Yield Efficiency %', color: '#4f46e5' },
+        isBatchAxis: true
+      };
+    }
+
+    if (compareMode === 'cost' && canViewCost) {
+      return {
+        title: 'Batch Clean Sheet Cost Comparison (Base RM vs Added RM vs Conversion)',
+        data: batches.map((b) => ({
+          ...b,
+          conversionCost: Number(((b.labourCost || 0) + (b.electricityCost || 0) + (b.overheadCost || 0)).toFixed(2))
+        })),
+        xKey: 'shortLabel',
+        bars: [
+          { key: 'baseRmCost', name: 'Base Mix RM (₹)', color: '#4f46e5' },
+          { key: 'addedRmCost', name: 'Added RMs & Packing (₹)', color: '#9333ea' },
+          { key: 'conversionCost', name: 'Labour + EB + OH (₹)', color: '#f59e0b' }
+        ],
+        line: { key: 'costPerUnit', name: 'Cost / Unit (₹)', color: '#10b981' },
+        isBatchAxis: true,
+        isCostChart: true
+      };
+    }
+
+    // Default: 'yield' — Comparative Planned vs Actual Yield + Efficiency %
+    const useDaily = daily.length > 0;
+    return {
+      title: 'Comparative Production Yield — Planned Target vs Actual Good Output',
+      data: useDaily ? daily : weekly,
+      xKey: useDaily ? 'label' : 'week',
+      bars: [
+        { key: useDaily ? 'plannedQty' : 'planned', name: 'Planned Target (Units)', color: '#94a3b8' },
+        { key: useDaily ? 'goodQty' : 'actual', name: 'Actual Good Yield (Units)', color: '#10b981' },
+        ...(useDaily ? [{ key: 'rejectQty', name: 'Rejected (Units)', color: '#ef4444' }] : [])
+      ],
+      line: useDaily ? { key: 'yieldPct', name: 'Yield %', color: '#4f46e5' } : null,
+      isBatchAxis: false
+    };
+  }, [compareMode, d.dailyTrend, d.weeklyTrend, d.batchComparison, canViewCost]);
+
+  // Build Pie Data: Cost Breakdown for Admin/Supervisors, Product Mix Output Share for PRODUCTION_STAFF
   const pieChartData = useMemo(() => {
     if (canViewCost && Array.isArray(d.costBreakdown) && d.costBreakdown.length > 0) {
       return d.costBreakdown;
     }
     const prods = Array.isArray(d.topProducts) ? d.topProducts.slice(0, 5) : [];
-    return prods.map((p, idx) => ({
-      name: String(p.productName || `SKU ${idx + 1}`).slice(0, 18),
-      value: Math.round(Number(p.allocatedBaseMl || p.actualYield || 0) / 1000) || Number(p.actualYield || 0),
-      color: PIE_PALETTE[idx % PIE_PALETTE.length]
-    })).filter((x) => x.value > 0);
+    return prods
+      .map((p, idx) => ({
+        name: String(p.productName || `SKU ${idx + 1}`).slice(0, 18),
+        value: Math.round(Number(p.allocatedBaseMl || p.actualYield || 0) / 1000) || Number(p.actualYield || 0),
+        color: PIE_PALETTE[idx % PIE_PALETTE.length]
+      }))
+      .filter((x) => x.value > 0);
   }, [canViewCost, d.costBreakdown, d.topProducts]);
 
-  const formattedSync = new Date(lastUpdated).toLocaleTimeString('en-IN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false
-  });
+  const handleResetFiltersAndCheck = () => {
+    setPeriod('all_time');
+    setStatusFilter('ALL');
+    setTypeFilter('ALL');
+    setSearchQuery('');
+    setCustomRange({ startDate: '', endDate: '' });
+  };
 
   return (
     <div
       ref={containerRef}
-      className={`min-h-screen w-full max-w-full overflow-x-hidden bg-[#F3F5F7] dark:bg-slate-950 text-slate-900 dark:text-slate-100 p-2.5 sm:p-4 md:p-5 lg:p-6 space-y-3 sm:space-y-4 ${
-        isFullscreen ? 'fixed inset-0 z-50 overflow-y-auto' : ''
-      }`}
+      className="min-h-screen w-full max-w-full overflow-x-hidden bg-[#F3F5F7] dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors p-2.5 sm:p-4 md:p-5 lg:p-6 space-y-3 sm:space-y-3.5"
     >
-      {/* ── 1. COMMAND HEADER & QUICK MODULE BAR (MOBILE-FIRST RESPONSIVE) ── */}
-      <header className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 sm:p-4 shadow-2xs space-y-3">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="p-2 rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-300 shrink-0">
-                <Factory className="w-5 h-5" />
-              </span>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight">
-                    Production Floor Command Center
-                  </h1>
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    LIVE • Sync {formattedSync}
-                  </span>
-                </div>
-                <p className="text-[11.5px] text-slate-500 dark:text-slate-400">
-                  Standard production batches, multi-day cockpit execution, thermal mix pool (ml / ltr), yield efficiency &amp; clean sheet analytics
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Quick Navigation & Action Controls */}
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <button
-              type="button"
-              onClick={() => navigate('/production/standard/add')}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0A6ED1] hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer transition-colors"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>New Batch</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/production/standard')}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-xs font-bold cursor-pointer"
-            >
-              <Sliders className="w-3.5 h-3.5" />
-              <span>Standard Cockpit</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/setup/mould-master')}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-200 text-xs font-semibold cursor-pointer"
-            >
-              <Cpu className="w-3.5 h-3.5" />
-              <span>Moulds ({moulds.totalMoulds || 0})</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/rm/stock')}
-              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-200 text-xs font-semibold cursor-pointer"
-            >
-              <Package className="w-3.5 h-3.5" />
-              <span>RM Stock</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => loadDashboard(true)}
-              disabled={busy}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 cursor-pointer"
-              title="Refresh Production Metrics"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${busy ? 'animate-spin' : ''}`} />
-              <span className="hidden min-[420px]:inline">Refresh</span>
-            </button>
-            <button
-              type="button"
-              onClick={toggleFullscreen}
-              className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 cursor-pointer"
-              title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen TV Mode'}
-            >
-              {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-            </button>
-          </div>
-        </div>
-
-        {/* Period, Production Type & Status Filter Strip */}
-        <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[10px] font-bold uppercase text-slate-400 mr-1 flex items-center gap-1">
-              <Calendar className="w-3 h-3 text-indigo-500" /> Period:
-            </span>
-            <div className="inline-flex flex-wrap items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-              {PERIOD_OPTIONS.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setPeriod(opt.id)}
-                  className={`px-2 sm:px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
-                    period === opt.id
-                      ? 'bg-[#0A6ED1] text-white shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-
-            {period === 'custom' && (
-              <div className="flex items-center gap-1.5 text-xs">
-                <input
-                  type="date"
-                  value={customRange.startDate}
-                  onChange={(e) => setCustomRange((p) => ({ ...p, startDate: e.target.value }))}
-                  className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
-                />
-                <span className="text-slate-400">to</span>
-                <input
-                  type="date"
-                  value={customRange.endDate}
-                  onChange={(e) => setCustomRange((p) => ({ ...p, endDate: e.target.value }))}
-                  className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
-                />
-              </div>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
-              className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
-              aria-label="Filter by production type"
-            >
-              {TYPE_FILTERS.map((t) => (
-                <option key={t.id} value={t.id}>{t.label}</option>
-              ))}
-            </select>
-
-            <div className="inline-flex flex-wrap items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-              {STATUS_FILTERS.map((sf) => (
-                <button
-                  key={sf.id}
-                  type="button"
-                  onClick={() => setStatusFilter(sf.id)}
-                  className={`px-2 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
-                    statusFilter === sf.id
-                      ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800'
-                  }`}
-                >
-                  {sf.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      </header>
-
-      {error && (
-        <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-semibold flex items-center justify-between gap-2">
-          <span>⚠️ {error}</span>
-          <button type="button" onClick={() => loadDashboard(false)} className="underline font-bold cursor-pointer">
-            Retry
-          </button>
-        </div>
-      )}
-
-      {/* ── 2. PROMINENT PRODUCTION & CLEAN-SHEET SUMMARY STRIP (4 BALANCED CARDS LIKE /dashboard) ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-3">
+      {/* ── 1. PROMINENT PRODUCTION SUMMARY STRIP (4 BALANCED CARDS MATCHING OVERALL /dashboard) ── */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-3" aria-label="Production Summary Overview">
         {/* Card 1: Thermal Mix Pool (ml / ltr) */}
         <div
           onClick={() => navigate('/production/standard')}
-          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-amber-500 rounded-lg p-3.5 shadow-2xs hover:shadow-sm transition-all cursor-pointer flex items-center justify-between gap-2 group min-w-0"
+          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-amber-500 rounded-lg p-3 sm:p-3.5 shadow-2xs hover:shadow-sm transition-all cursor-pointer flex items-center justify-between gap-2 group min-w-0"
+          title="Open Standard Production Batches"
         >
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <div className="p-2.5 rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-300 shrink-0">
@@ -471,8 +399,8 @@ export default function ProductionDashboardPage() {
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 truncate">
                 Pre-Mix &amp; Post-Evap Mix Pool
               </div>
-              <div className="text-base sm:text-lg font-mono font-black text-slate-900 dark:text-white truncate">
-                {formatMlWithLtr(mix.netPostEvapMixMl || 0, 0)}
+              <div className="text-lg sm:text-xl font-mono font-black text-slate-900 dark:text-slate-100 truncate">
+                {loading ? '—' : formatMlWithLtr(mix.netPostEvapMixMl || 0, 0)}
               </div>
               <div className="text-[10.5px] text-amber-700 dark:text-amber-400 font-semibold mt-0.5 truncate">
                 Pre: {formatMlWithLtr(mix.preEvapMixMl || 0, 0)} • Evap: {mix.avgEvapPct || 0}%
@@ -482,10 +410,11 @@ export default function ProductionDashboardPage() {
           <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-amber-600 group-hover:translate-x-0.5 transition-all shrink-0" />
         </div>
 
-        {/* Card 2: Total Yield Output & Multi-Day Execution */}
+        {/* Card 2: End Production Yield & Multi-Day Execution */}
         <div
           onClick={() => navigate('/production/standard')}
-          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-500 rounded-lg p-3.5 shadow-2xs hover:shadow-sm transition-all cursor-pointer flex items-center justify-between gap-2 group min-w-0"
+          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-500 rounded-lg p-3 sm:p-3.5 shadow-2xs hover:shadow-sm transition-all cursor-pointer flex items-center justify-between gap-2 group min-w-0"
+          title="Open Standard Production Cockpit & Multi-Day Tracking"
         >
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <div className="p-2.5 rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-300 shrink-0">
@@ -495,8 +424,8 @@ export default function ProductionDashboardPage() {
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 truncate">
                 End Production Yield ({d.totalDaysExecuted || 0} Days)
               </div>
-              <div className="text-base sm:text-lg font-mono font-black text-emerald-700 dark:text-emerald-300 truncate">
-                {formatIndian(d.actualQtyMonth || 0, 1)}{' '}
+              <div className="text-lg sm:text-xl font-mono font-black text-emerald-700 dark:text-emerald-300 truncate">
+                {loading ? '—' : formatIndian(d.actualQtyMonth || 0, 1)}{' '}
                 <span className="text-[11px] font-normal text-slate-500 font-sans">units good</span>
               </div>
               <div className="text-[10.5px] text-slate-600 dark:text-slate-300 font-semibold mt-0.5 truncate">
@@ -511,7 +440,8 @@ export default function ProductionDashboardPage() {
         {canViewCost ? (
           <div
             onClick={() => navigate('/production/standard')}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-500 rounded-lg p-3.5 shadow-2xs hover:shadow-sm transition-all cursor-pointer flex items-center justify-between gap-2 group min-w-0"
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-500 rounded-lg p-3 sm:p-3.5 shadow-2xs hover:shadow-sm transition-all cursor-pointer flex items-center justify-between gap-2 group min-w-0"
+            title="View Clean Sheet Costing & Reports in Standard Production"
           >
             <div className="flex items-center gap-3 min-w-0 flex-1">
               <div className="p-2.5 rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-300 shrink-0">
@@ -521,8 +451,8 @@ export default function ProductionDashboardPage() {
                 <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 truncate">
                   Clean Sheet Total Prod. Cost
                 </div>
-                <div className="text-base sm:text-lg font-mono font-black text-slate-900 dark:text-white truncate">
-                  {formatRs(fin.totalProductionCost || 0)}
+                <div className="text-lg sm:text-xl font-mono font-black text-slate-900 dark:text-white truncate">
+                  {loading ? '—' : formatRs(fin.totalProductionCost || 0)}
                 </div>
                 <div className="text-[10.5px] text-indigo-600 dark:text-indigo-400 font-semibold mt-0.5 truncate">
                   Avg/Unit: {formatRs(fin.avgCostPerUnit || 0)} • Labour: {formatRs(fin.labourCost || 0)}
@@ -534,18 +464,19 @@ export default function ProductionDashboardPage() {
         ) : (
           <div
             onClick={() => navigate('/production/standard')}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-500 rounded-lg p-3.5 shadow-2xs hover:shadow-sm transition-all cursor-pointer flex items-center justify-between gap-2 group min-w-0"
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-500 rounded-lg p-3 sm:p-3.5 shadow-2xs hover:shadow-sm transition-all cursor-pointer flex items-center justify-between gap-2 group min-w-0"
+            title="Open Floor Cockpit Mix Allocation"
           >
             <div className="flex items-center gap-3 min-w-0 flex-1">
               <div className="p-2.5 rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-300 shrink-0">
-                <Droplets className="w-5 h-5" />
+                <Layers className="w-5 h-5" />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 truncate">
-                  Allocated &amp; Tank Mix Balance
+                  Tank Mix Allocated to Moulds
                 </div>
-                <div className="text-base sm:text-lg font-mono font-black text-indigo-700 dark:text-indigo-300 truncate">
-                  {formatMlWithLtr(mix.allocatedMixMl || 0, 0)}
+                <div className="text-lg sm:text-xl font-mono font-black text-indigo-700 dark:text-indigo-300 truncate">
+                  {loading ? '—' : formatMlWithLtr(mix.allocatedMixMl || 0, 0)}
                 </div>
                 <div className="text-[10.5px] text-slate-600 dark:text-slate-300 font-semibold mt-0.5 truncate">
                   Unallocated Tank Bal: {formatMlWithLtr(mix.remainingMixMl || 0, 0)}
@@ -558,8 +489,9 @@ export default function ProductionDashboardPage() {
 
         {/* Card 4: Floor Cockpit, Moulds & QC Clearance */}
         <div
-          onClick={() => navigate('/setup/mould-master')}
-          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-purple-500 rounded-lg p-3.5 shadow-2xs hover:shadow-sm transition-all cursor-pointer flex items-center justify-between gap-2 group min-w-0"
+          onClick={() => navigate(Number(d.qcHoldBatchesCount || 0) > 0 ? '/production/qc-queue' : mouldsRoute)}
+          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-purple-500 rounded-lg p-3 sm:p-3.5 shadow-2xs hover:shadow-sm transition-all cursor-pointer flex items-center justify-between gap-2 group min-w-0"
+          title="Open Moulds & Quality Control Clearance"
         >
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <div className="p-2.5 rounded-lg bg-purple-50 text-purple-600 dark:bg-purple-950 dark:text-purple-300 shrink-0">
@@ -569,7 +501,7 @@ export default function ProductionDashboardPage() {
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 truncate">
                 Moulds, Bulk &amp; QC Status
               </div>
-              <div className="text-base sm:text-lg font-mono font-black text-slate-900 dark:text-white truncate">
+              <div className="text-lg sm:text-xl font-mono font-black text-slate-900 dark:text-white truncate">
                 {moulds.activeMoulds || 0} / {moulds.totalMoulds || 0}{' '}
                 <span className="text-[11px] font-normal text-slate-500 font-sans">Active Moulds</span>
               </div>
@@ -582,7 +514,157 @@ export default function ProductionDashboardPage() {
         </div>
       </div>
 
-      {/* ── 3. NEEDS ATTENTION STRIP (UNALLOCATED MIX / ACTIVE DAYS / QC HOLDS) ── */}
+      {/* ── 2. SLIM RESPONSIVE FILTER, LIVE DATA-CHECK & REFRESH BAR ── */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 py-2 sm:px-3 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+          <Calendar className="w-3.5 h-3.5 text-[#0A6ED1] shrink-0" />
+          <div className="inline-flex flex-wrap items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+            {PERIOD_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setPeriod(opt.id)}
+                className={`px-2 sm:px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                  period === opt.id
+                    ? 'bg-[#0A6ED1] text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {period === 'custom' && (
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <input
+                type="date"
+                value={customRange.startDate}
+                onChange={(e) => setCustomRange((p) => ({ ...p, startDate: e.target.value }))}
+                className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
+              />
+              <span className="text-slate-400">to</span>
+              <input
+                type="date"
+                value={customRange.endDate}
+                onChange={(e) => setCustomRange((p) => ({ ...p, endDate: e.target.value }))}
+                className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
+              />
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <select
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value)}
+            className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+            aria-label="Filter by production type"
+          >
+            {TYPE_FILTERS.map((t) => (
+              <option key={t.id} value={t.id}>{t.label}</option>
+            ))}
+          </select>
+
+          <div className="inline-flex flex-wrap items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+            {STATUS_FILTERS.map((sf) => (
+              <button
+                key={sf.id}
+                type="button"
+                onClick={() => setStatusFilter(sf.id)}
+                className={`px-2 py-1 rounded-md text-[10.5px] font-bold transition-all cursor-pointer ${
+                  statusFilter === sf.id
+                    ? 'bg-white dark:bg-slate-900 text-[#0A6ED1] dark:text-blue-400 shadow-2xs'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800'
+                }`}
+              >
+                {sf.label}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => loadDashboard({ silent: true, forceFresh: true })}
+            disabled={busy || loading}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer transition-colors"
+            title="Reload fresh production data and check live database"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 text-[#0A6ED1] ${busy || loading ? 'animate-spin' : ''}`} />
+            <span>{busy || loading ? 'Checking...' : 'Refresh Data'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigate('/production/standard/add')}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0A6ED1] hover:bg-blue-700 text-white text-[11px] font-bold shadow-2xs cursor-pointer transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>New Batch</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Live Error Banner */}
+      {error && (
+        <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-semibold flex flex-wrap items-center justify-between gap-2">
+          <span>⚠️ {error}</span>
+          <button
+            type="button"
+            onClick={() => loadDashboard({ silent: false, forceFresh: true })}
+            className="px-2.5 py-1 rounded bg-rose-600 text-white text-[11px] font-bold cursor-pointer"
+          >
+            Retry Data Check
+          </button>
+        </div>
+      )}
+
+      {/* Empty / Data-Availability Guard Banner when current filter returns 0 batches */}
+      {!loading && !error && !hasScopedData && (
+        <div className="p-3 rounded-lg bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+          <div className="flex items-center gap-2 text-amber-900 dark:text-amber-200 font-semibold">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+            {hasAnyDbData ? (
+              <span>
+                Checked live database: <strong>0 batches</strong> match current filter, while{' '}
+                <strong>{d.allTimeBatchesCount} total batches</strong> exist across All Time.
+              </span>
+            ) : (
+              <span>Checked live database: No production batches have been created yet.</span>
+            )}
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {hasAnyDbData && (
+              <button
+                type="button"
+                onClick={handleResetFiltersAndCheck}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Show All ({d.allTimeBatchesCount})</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => loadDashboard({ silent: true, forceFresh: true })}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-amber-300 bg-white dark:bg-slate-900 text-amber-900 dark:text-amber-200 font-bold text-[11px] cursor-pointer"
+            >
+              <RefreshCw className={`w-3 h-3 ${busy ? 'animate-spin' : ''}`} />
+              <span>Re-check</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/production/standard/add')}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#0A6ED1] text-white font-bold text-[11px] cursor-pointer"
+            >
+              <Plus className="w-3 h-3" />
+              <span>Start Batch</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ── 3. NEEDS ATTENTION STRIP ── */}
       {Array.isArray(d.attentionItems) && d.attentionItems.length > 0 && (
         <AttentionStrip items={d.attentionItems} />
       )}
@@ -613,10 +695,14 @@ export default function ProductionDashboardPage() {
           title="OEE Efficiency"
           value={`${d.oee || 0}%`}
           sub={`Perf: ${d.performance || 0}% • Avail: ${d.availability || 0}%`}
-          pill={{ text: d.oee >= 80 ? 'Optimal' : d.oee >= 50 ? 'Moderate' : 'Check Variance', type: d.oee >= 80 ? 'good' : d.oee >= 50 ? 'warning' : 'in-progress' }}
+          pill={{
+            text: d.oee >= 80 ? 'Optimal' : d.oee >= 50 ? 'Moderate' : 'Check Variance',
+            type: d.oee >= 80 ? 'good' : d.oee >= 50 ? 'warning' : 'in-progress'
+          }}
           icon={Zap}
           accent="#f59e0b"
           loading={loading}
+          onClick={() => navigate(yieldForecastRoute)}
         />
         <KpiTile
           title="QC Clearance Rate"
@@ -646,10 +732,11 @@ export default function ProductionDashboardPage() {
           icon={Users}
           accent="#8b5cf6"
           loading={loading}
+          onClick={() => navigate('/production/standard')}
         />
       </div>
 
-      {/* ── 5. COCKPIT FLOOR EXECUTION MONITOR (8 COLS) + OEE & STATUS (4 COLS) ── */}
+      {/* ── 5. COCKPIT FLOOR EXECUTION MONITOR (8 COLS — MAX 2 CARDS + MORE LINK) + OEE (4 COLS) ── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
         <div className="lg:col-span-8 flex flex-col min-w-0">
           <FioriCard
@@ -658,99 +745,137 @@ export default function ProductionDashboardPage() {
             icon={Sliders}
             redirectRoute="/production/standard"
             updatedAt={lastUpdated}
+            action={
+              <button
+                type="button"
+                onClick={() => navigate('/production/standard')}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#0A6ED1]/10 hover:bg-[#0A6ED1] text-[#0A6ED1] hover:text-white dark:bg-blue-950/60 dark:text-blue-300 dark:hover:bg-blue-600 dark:hover:text-white text-[10.5px] font-bold transition-colors cursor-pointer"
+              >
+                <span>More Batches ({filteredBatches.length})</span>
+                <ArrowRight className="w-3 h-3" />
+              </button>
+            }
           >
             {loading ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {[1, 2, 3, 4].map((n) => (
-                  <div key={n} className="h-36 rounded-lg bg-slate-100 dark:bg-slate-800 animate-pulse" />
+                {[1, 2].map((n) => (
+                  <div key={n} className="h-44 rounded-lg bg-slate-100 dark:bg-slate-800 animate-pulse" />
                 ))}
               </div>
-            ) : filteredBatches.length === 0 ? (
-              <div className="py-12 text-center text-xs text-slate-400">
-                No production batches match the selected period/filters.
+            ) : cockpitPreviewBatches.length === 0 ? (
+              <div className="py-10 text-center space-y-2">
+                <div className="text-xs text-slate-400">No production batches match the selected filters.</div>
+                <button
+                  type="button"
+                  onClick={() => navigate('/production/standard')}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#0A6ED1] text-white text-xs font-bold cursor-pointer"
+                >
+                  <span>Go to Standard Production</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {filteredBatches.slice(0, 6).map((b) => {
-                  const stepNo = getFloorStepNumber(b.floorStage);
-                  const stepPct = Math.round((stepNo / 5) * 100);
-                  return (
-                    <div
-                      key={b.id}
-                      className="rounded-lg border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/40 p-3 flex flex-col justify-between gap-2.5 hover:border-[#0A6ED1] transition-all"
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-2 flex-wrap">
-                          <span className="font-mono text-xs font-black text-[#0A6ED1] dark:text-blue-400">
-                            {b.referenceNo}
-                          </span>
-                          <div className="flex items-center gap-1">
-                            <span className="px-1.5 py-0.5 rounded font-mono text-[9.5px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950 dark:text-indigo-300 dark:border-indigo-800">
-                              {b.completedDays}/{b.totalDays} Days • {b.dayBatchCode}
-                            </span>
-                            <FioriStatusPill status={b.status} type={getStatusPillType(b.status)} size="xs" />
+              <div className="flex flex-col justify-between flex-1 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {cockpitPreviewBatches.map((b) => {
+                    const stepNo = getFloorStepNumber(b.floorStage);
+                    const stepPct = Math.round((stepNo / 5) * 100);
+                    return (
+                      <div
+                        key={b.id}
+                        className="rounded-lg border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/40 p-3 flex flex-col justify-between gap-2.5 hover:border-[#0A6ED1] transition-all"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/production/standard?cockpitBatchId=${b.id}`)}
+                              className="font-mono text-xs font-black text-[#0A6ED1] dark:text-blue-400 hover:underline cursor-pointer text-left"
+                            >
+                              {b.referenceNo}
+                            </button>
+                            <div className="flex items-center gap-1">
+                              <span className="px-1.5 py-0.5 rounded font-mono text-[9.5px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950 dark:text-indigo-300 dark:border-indigo-800">
+                                {b.completedDays}/{b.totalDays} Days • {b.dayBatchCode}
+                              </span>
+                              <FioriStatusPill status={b.status} type={getStatusPillType(b.status)} size="xs" />
+                            </div>
                           </div>
-                        </div>
 
-                        <div className="text-xs font-bold text-slate-900 dark:text-white mt-1 truncate">
-                          {b.baseName} <span className="font-normal text-slate-400">→</span> {b.productName}
-                        </div>
+                          <div className="text-xs font-bold text-slate-900 dark:text-white mt-1 truncate" title={`${b.baseName} -> ${b.productName}`}>
+                            {b.baseName} <span className="font-normal text-slate-400">→</span> {b.productName}
+                          </div>
 
-                        <div className="mt-2 space-y-1 text-[10.5px] font-mono">
-                          <div className="flex justify-between text-slate-600 dark:text-slate-300">
-                            <span className="font-sans">Post-Evap / Alloc:</span>
-                            <strong>{formatMlWithLtr(b.allocatedMixMl, 0)}</strong>
-                          </div>
-                          <div className="flex justify-between text-slate-600 dark:text-slate-300">
-                            <span className="font-sans">Good Yield / Plan:</span>
-                            <strong className="text-emerald-600 dark:text-emerald-400">
-                              {formatIndian(b.partiallyDoneQty, 0)} / {formatIndian(b.quantity, 0)} ({b.yieldEfficiencyPct}%)
-                            </strong>
-                          </div>
-                          {canViewCost && (
+                          <div className="mt-2 space-y-1 text-[10.5px] font-mono">
                             <div className="flex justify-between text-slate-600 dark:text-slate-300">
-                              <span className="font-sans">Clean Sheet Total Cost:</span>
-                              <strong className="text-slate-900 dark:text-white">
-                                {formatRs(b.totalCost)} ({formatRs(b.costPerUnit)}/u)
+                              <span className="font-sans">Post-Evap / Alloc:</span>
+                              <strong>{formatMlWithLtr(b.allocatedMixMl, 0)}</strong>
+                            </div>
+                            <div className="flex justify-between text-slate-600 dark:text-slate-300">
+                              <span className="font-sans">Good Yield / Plan:</span>
+                              <strong className="text-emerald-600 dark:text-emerald-400">
+                                {formatIndian(b.partiallyDoneQty, 0)} / {formatIndian(b.quantity, 0)} ({b.yieldEfficiencyPct}%)
                               </strong>
                             </div>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="space-y-2">
-                        <div>
-                          <div className="flex justify-between text-[9.5px] text-slate-500 mb-0.5">
-                            <span>Cockpit Step {stepNo}/5 ({b.floorStage})</span>
-                            <span className="font-mono font-bold">{stepPct}%</span>
-                          </div>
-                          <div className="h-1.5 w-full bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
-                            <div className="h-full bg-indigo-600 rounded-full" style={{ width: `${stepPct}%` }} />
+                            {canViewCost && (
+                              <div className="flex justify-between text-slate-600 dark:text-slate-300">
+                                <span className="font-sans">Clean Sheet Total Cost:</span>
+                                <strong className="text-slate-900 dark:text-white">
+                                  {formatRs(b.totalCost)} ({formatRs(b.costPerUnit)}/u)
+                                </strong>
+                              </div>
+                            )}
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-1.5 pt-1 border-t border-slate-200/70 dark:border-slate-700/60">
-                          <button
-                            type="button"
-                            onClick={() => navigate(`/production/standard?cockpitBatchId=${b.id}`)}
-                            className="flex-1 py-1 px-2 rounded bg-indigo-600 hover:bg-indigo-700 text-white text-[10.5px] font-bold flex items-center justify-center gap-1 cursor-pointer"
-                          >
-                            <Sliders className="w-3 h-3" />
-                            <span>Cockpit</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => navigate(`/production/standard?reportBatchId=${b.id}`)}
-                            className="flex-1 py-1 px-2 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10.5px] font-bold flex items-center justify-center gap-1 cursor-pointer"
-                          >
-                            <FileText className="w-3 h-3" />
-                            <span>Clean Sheet / PDF</span>
-                          </button>
+                        <div className="space-y-2">
+                          <div>
+                            <div className="flex justify-between text-[9.5px] text-slate-500 mb-0.5">
+                              <span>Cockpit Step {stepNo}/5 ({b.floorStage})</span>
+                              <span className="font-mono font-bold">{stepPct}%</span>
+                            </div>
+                            <div className="h-1.5 w-full bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                              <div className="h-full bg-indigo-600 rounded-full" style={{ width: `${stepPct}%` }} />
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 pt-1 border-t border-slate-200/70 dark:border-slate-700/60">
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/production/standard?cockpitBatchId=${b.id}`)}
+                              className="flex-1 py-1.5 px-2 rounded bg-indigo-600 hover:bg-indigo-700 text-white text-[10.5px] font-bold flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                            >
+                              <Sliders className="w-3 h-3" />
+                              <span>Cockpit</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/production/standard?reportBatchId=${b.id}`)}
+                              className="flex-1 py-1.5 px-2 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10.5px] font-bold flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                            >
+                              <FileText className="w-3 h-3" />
+                              <span>Clean Sheet / PDF</span>
+                            </button>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
+
+                {/* Click More -> Responsive Standard Production Page */}
+                <button
+                  type="button"
+                  onClick={() => navigate('/production/standard')}
+                  className="w-full py-2 px-3 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 hover:border-[#0A6ED1] bg-slate-50/60 hover:bg-blue-50/50 dark:bg-slate-800/40 dark:hover:bg-blue-950/30 text-xs font-bold text-[#0A6ED1] dark:text-blue-400 flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                >
+                  <span>
+                    {extraBatchesCount > 0
+                      ? `View More Batches (+${extraBatchesCount} more) — Open All in Standard Production`
+                      : 'Open Full Standard Production & Floor Cockpit Page'}
+                  </span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
               </div>
             )}
           </FioriCard>
@@ -771,7 +896,11 @@ export default function ProductionDashboardPage() {
                 <OeeRing value={d.quality || 0} color="#f59e0b" label="Quality" />
               </div>
 
-              <div className="flex items-center justify-between p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+              <div
+                onClick={() => navigate(yieldForecastRoute)}
+                className="flex items-center justify-between p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 hover:border-[#0A6ED1] cursor-pointer transition-colors"
+                title="View Production Yield Analytics"
+              >
                 <span className="text-xs font-bold text-slate-600 dark:text-slate-300">Composite OEE Score</span>
                 <span className={`text-xl font-mono font-black ${d.oee >= 80 ? 'text-emerald-600' : d.oee >= 50 ? 'text-amber-600' : 'text-indigo-600'}`}>
                   {d.oee || 0}%
@@ -782,7 +911,11 @@ export default function ProductionDashboardPage() {
                 <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Batch Status Distribution</div>
                 <div className="grid grid-cols-2 gap-2">
                   {Object.entries(statusCounts).map(([st, cnt]) => (
-                    <div key={st} className="p-2 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700 flex items-center justify-between">
+                    <div
+                      key={st}
+                      onClick={() => navigate('/production/standard')}
+                      className="p-2 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700 hover:border-[#0A6ED1] flex items-center justify-between cursor-pointer transition-colors"
+                    >
                       <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 truncate">{st}</span>
                       <span className="text-sm font-mono font-black text-slate-900 dark:text-white">{cnt}</span>
                     </div>
@@ -797,45 +930,95 @@ export default function ProductionDashboardPage() {
         </div>
       </div>
 
-      {/* ── 6. ANALYTICS CHARTS PAIR: DAILY OUTPUT + MIX TREND (7 COLS) & COST / MIX DONUT (5 COLS) ── */}
+      {/* ── 6. COMPARATIVE ANALYTICS CHARTS PAIR: COMPARATIVE BAR/LINE (7 COLS) & COMPOSITION DONUT (5 COLS) ── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
         <div className="lg:col-span-7 flex flex-col min-w-0">
           <FioriCard
-            eyebrow="Multi-Day Shop Floor Throughput"
-            title="Day-Wise Production Yield (Units) & Mix Consumed (Ltr)"
+            eyebrow="Comparative Shop Floor Analytics"
+            title={comparativeChartConfig.title}
             icon={BarChart3}
+            redirectRoute={yieldForecastRoute}
             updatedAt={lastUpdated}
+            action={
+              <div className="inline-flex flex-wrap items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                {[
+                  { id: 'yield', label: 'Planned vs Yield' },
+                  { id: 'mix', label: 'Mix Flow (Ltr)' },
+                  { id: 'batches', label: 'Batch Compare' },
+                  ...(canViewCost ? [{ id: 'cost', label: 'Cost Compare' }] : [])
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setCompareMode(tab.id)}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-all cursor-pointer ${
+                      compareMode === tab.id
+                        ? 'bg-[#0A6ED1] text-white shadow-2xs'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            }
           >
-            <div className="h-64 sm:h-72 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={Array.isArray(d.dailyTrend) && d.dailyTrend.length > 0 ? d.dailyTrend : (d.weeklyTrend || [])} margin={{ top: 8, right: 8, bottom: 0, left: -12 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
-                  <XAxis dataKey={Array.isArray(d.dailyTrend) && d.dailyTrend.length > 0 ? 'label' : 'week'} tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
-                  <YAxis yAxisId="left" tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
-                  <YAxis yAxisId="right" orientation="right" tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
-                  <Tooltip {...TT} />
-                  <Legend wrapperStyle={{ fontSize: 11 }} />
-                  <Bar
-                    yAxisId="left"
-                    dataKey={Array.isArray(d.dailyTrend) && d.dailyTrend.length > 0 ? 'goodQty' : 'actual'}
-                    name="Good Output (Units)"
-                    fill="#10b981"
-                    radius={[4, 4, 0, 0]}
-                  />
-                  {Array.isArray(d.dailyTrend) && d.dailyTrend.length > 0 && (
-                    <Line
-                      yAxisId="right"
-                      type="monotone"
-                      dataKey="allocatedMixLtr"
-                      name="Mix Consumed (Ltr)"
-                      stroke="#4f46e5"
-                      strokeWidth={2.5}
-                      dot={{ r: 3.5 }}
+            {(!comparativeChartConfig.data || comparativeChartConfig.data.length === 0) ? (
+              <div className="h-64 sm:h-72 flex items-center justify-center text-xs text-slate-400">
+                No comparative chart series available for selected filters.
+              </div>
+            ) : (
+              <div className="h-64 sm:h-72 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart data={comparativeChartConfig.data} margin={{ top: 10, right: 8, bottom: 0, left: -12 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
+                    <XAxis
+                      dataKey={comparativeChartConfig.xKey}
+                      tick={{ fill: '#94a3b8', fontSize: 10 }}
+                      axisLine={false}
+                      tickLine={false}
+                      interval="preserveStartEnd"
                     />
-                  )}
-                </ComposedChart>
-              </ResponsiveContainer>
-            </div>
+                    <YAxis yAxisId="left" tick={{ fill: '#94a3b8', fontSize: 10 }} axisLine={false} tickLine={false} />
+                    {comparativeChartConfig.line && (
+                      <YAxis yAxisId="right" orientation="right" tick={{ fill: '#94a3b8', fontSize: 10 }} axisLine={false} tickLine={false} />
+                    )}
+                    <Tooltip
+                      {...TT}
+                      formatter={(val, name) => {
+                        if (String(name).includes('₹')) return formatRs(val);
+                        if (String(name).includes('%')) return `${val}%`;
+                        if (String(name).includes('Ltr')) return `${formatIndian(val, 2)} Ltr`;
+                        return formatIndian(val, 1);
+                      }}
+                    />
+                    <Legend wrapperStyle={{ fontSize: 11 }} />
+                    {comparativeChartConfig.bars.map((b) => (
+                      <Bar
+                        key={b.key}
+                        yAxisId="left"
+                        dataKey={b.key}
+                        name={b.name}
+                        fill={b.color}
+                        radius={[4, 4, 0, 0]}
+                        maxBarSize={32}
+                      />
+                    ))}
+                    {comparativeChartConfig.line && (
+                      <Line
+                        yAxisId="right"
+                        type="monotone"
+                        dataKey={comparativeChartConfig.line.key}
+                        name={comparativeChartConfig.line.name}
+                        stroke={comparativeChartConfig.line.color}
+                        strokeWidth={2.5}
+                        dot={{ r: 3.5 }}
+                      />
+                    )}
+                  </ComposedChart>
+                </ResponsiveContainer>
+              </div>
+            )}
           </FioriCard>
         </div>
 
@@ -844,6 +1027,7 @@ export default function ProductionDashboardPage() {
             eyebrow={canViewCost ? 'Clean Sheet Economics' : 'Product Mix Allocation'}
             title={canViewCost ? 'Production Cost Composition Breakdown' : 'Mix & Output Share by Finished SKU'}
             icon={Layers}
+            redirectRoute="/production/standard"
             updatedAt={lastUpdated}
           >
             {pieChartData.length === 0 ? (
@@ -925,7 +1109,11 @@ export default function ProductionDashboardPage() {
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono text-[11px]">
                     {d.topProducts.map((p, idx) => (
-                      <tr key={`top-prod-${idx}`} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                      <tr
+                        key={`top-prod-${idx}`}
+                        onClick={() => navigate('/products/stock')}
+                        className="hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer"
+                      >
                         <td className="py-2 px-2 font-sans font-bold text-slate-900 dark:text-white max-w-[170px] truncate" title={p.productName}>
                           {p.productName}
                         </td>
@@ -956,13 +1144,22 @@ export default function ProductionDashboardPage() {
             eyebrow="Formulation Bases & Moulds"
             title="Base Mix Economics & Mould vs Bulk Utilization"
             icon={Cpu}
-            redirectRoute="/setup/mould-master"
+            redirectRoute={mouldsRoute}
             updatedAt={lastUpdated}
           >
             <div className="space-y-4">
               {/* Formulation Base Summary Table */}
               <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Formulation Bases Executed</div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Formulation Bases Executed</span>
+                  <button
+                    type="button"
+                    onClick={() => navigate(baseMasterRoute)}
+                    className="text-[10.5px] font-bold text-[#0A6ED1] hover:underline cursor-pointer"
+                  >
+                    Open Base Master →
+                  </button>
+                </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs border-collapse">
                     <thead>
@@ -976,7 +1173,11 @@ export default function ProductionDashboardPage() {
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono text-[11px]">
                       {(d.baseUtilization || []).map((b, bi) => (
-                        <tr key={`base-u-${bi}`} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                        <tr
+                          key={`base-u-${bi}`}
+                          onClick={() => navigate(baseMasterRoute)}
+                          className="hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer"
+                        >
                           <td className="py-1.5 px-2 font-sans font-bold text-slate-900 dark:text-white truncate max-w-[150px]">{b.baseName}</td>
                           <td className="py-1.5 px-2 text-right">{b.batchCount}</td>
                           <td className="py-1.5 px-2 text-right text-amber-700 dark:text-amber-400 font-bold">{formatMlWithLtr(b.postEvapMl, 0)}</td>
@@ -994,10 +1195,16 @@ export default function ProductionDashboardPage() {
 
               {/* Top Moulds Used */}
               <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Top Active Moulds ({moulds.mouldOutputCount || 0} Mould Runs vs {moulds.bulkOutputCount || 0} Bulk)</div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                  Top Active Moulds ({moulds.mouldOutputCount || 0} Mould Runs vs {moulds.bulkOutputCount || 0} Bulk)
+                </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {(d.mouldUsage || []).slice(0, 4).map((m, mi) => (
-                    <div key={`mould-u-${mi}`} className="p-2 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
+                    <div
+                      key={`mould-u-${mi}`}
+                      onClick={() => navigate(mouldsRoute)}
+                      className="p-2 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 hover:border-[#0A6ED1] cursor-pointer transition-colors"
+                    >
                       <div className="text-[10px] font-mono font-black text-indigo-600 dark:text-indigo-400 truncate">{m.mouldCode}</div>
                       <div className="text-[11px] font-bold text-slate-800 dark:text-slate-200 truncate">{m.mouldName}</div>
                       <div className="text-[10px] text-slate-500 font-mono mt-0.5">{m.runsCount} runs • {formatIndian(m.totalPieces, 0)} pcs</div>
@@ -1013,7 +1220,7 @@ export default function ProductionDashboardPage() {
         </div>
       </div>
 
-      {/* ── 8. COMPLETE PRODUCTION BATCHES, COCKPIT & CLEAN SHEET AUDIT TABLE (RESPONSIVE ON ALL DEVICES) ── */}
+      {/* ── 8. COMPLETE PRODUCTION BATCHES, COCKPIT & CLEAN SHEET REGISTRY (RESPONSIVE ON ALL DEVICES) ── */}
       <FioriCard
         eyebrow="Complete Production Ledger"
         title={`Production Batches, Cockpit & Clean Sheet Registry (${filteredBatches.length})`}
@@ -1021,7 +1228,7 @@ export default function ProductionDashboardPage() {
         redirectRoute="/production/standard"
         updatedAt={lastUpdated}
         action={
-          <div className="relative w-44 sm:w-64">
+          <div className="relative w-40 sm:w-64">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -1032,13 +1239,29 @@ export default function ProductionDashboardPage() {
             />
           </div>
         }
+        footerContent={
+          <button
+            type="button"
+            onClick={() => navigate('/production/standard')}
+            className="text-[11px] font-bold text-[#0A6ED1] hover:underline flex items-center gap-1 cursor-pointer"
+          >
+            <span>Open Standard Production List</span>
+            <ArrowRight className="w-3 h-3" />
+          </button>
+        }
       >
         {/* Mobile Stacked Cards (< md) for zero horizontal cramping on phones */}
         <div className="md:hidden space-y-2.5">
-          {filteredBatches.map((b) => (
+          {filteredBatches.slice(0, 10).map((b) => (
             <div key={`mob-batch-${b.id}`} className="p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 space-y-2 text-xs">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono font-black text-[#0A6ED1] dark:text-blue-400">{b.referenceNo}</span>
+                <button
+                  type="button"
+                  onClick={() => navigate(`/production/standard?cockpitBatchId=${b.id}`)}
+                  className="font-mono font-black text-[#0A6ED1] dark:text-blue-400 hover:underline cursor-pointer"
+                >
+                  {b.referenceNo}
+                </button>
                 <FioriStatusPill status={b.status} type={getStatusPillType(b.status)} size="xs" />
               </div>
               <div className="font-bold text-slate-900 dark:text-white">{b.baseName} • {b.productName}</div>
@@ -1053,14 +1276,14 @@ export default function ProductionDashboardPage() {
                 <button
                   type="button"
                   onClick={() => navigate(`/production/standard?cockpitBatchId=${b.id}`)}
-                  className="flex-1 py-1.5 rounded bg-indigo-600 text-white text-[11px] font-bold flex items-center justify-center gap-1"
+                  className="flex-1 py-1.5 rounded bg-indigo-600 text-white text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
                 >
                   <Sliders className="w-3 h-3" /> Cockpit
                 </button>
                 <button
                   type="button"
                   onClick={() => navigate(`/production/standard?reportBatchId=${b.id}`)}
-                  className="flex-1 py-1.5 rounded bg-emerald-600 text-white text-[11px] font-bold flex items-center justify-center gap-1"
+                  className="flex-1 py-1.5 rounded bg-emerald-600 text-white text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
                 >
                   <FileText className="w-3 h-3" /> Clean Sheet / PDF
                 </button>
@@ -1089,7 +1312,7 @@ export default function ProductionDashboardPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono text-[11px]">
-              {filteredBatches.map((b) => (
+              {filteredBatches.slice(0, 10).map((b) => (
                 <tr key={`desk-batch-${b.id}`} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
                   <td className="py-2.5 px-2.5">
                     <button

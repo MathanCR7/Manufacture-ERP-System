@@ -371,6 +371,10 @@ class DashboardController {
   // ─────────────────────────── PRODUCTION DASHBOARD ───────────────────────────
   async getProductionDashboard(req, res, next) {
     try {
+      res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.set('Pragma', 'no-cache');
+      res.set('Expires', '0');
+
       const userRole = String(req.user?.role || '').toUpperCase();
       const canViewCost = ['MAIN_MASTER', 'ADMIN', 'SUPERVISOR', 'ACCOUNTANT', 'PURCHASE_ACCOUNTANT'].includes(userRole) && !userRole.includes('PRODUCTION');
 
@@ -804,7 +808,13 @@ class DashboardController {
         activeMoulds = mCounts[0]?.active || totalMoulds;
       } catch (_) {}
 
-      // Day-wise Production Trend (real production_batch_days execution history)
+      // Day-wise Comparative Production Trend (real production_batch_days + output_lines history)
+      const plannedByBatchDay = new Map();
+      outputRows.forEach(o => {
+        const key = `${o.batch_id}::${Number(o.day_no || 1)}`;
+        plannedByBatchDay.set(key, (plannedByBatchDay.get(key) || 0) + fmtNum(o.theoretical_qty));
+      });
+
       const dayTrendMap = new Map();
       dayRows.forEach(d => {
         const dt = d.production_date ? new Date(d.production_date) : new Date(d.created_at);
@@ -814,33 +824,75 @@ class DashboardController {
             date: iso,
             label: !isNaN(dt.getTime()) ? dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : iso,
             daysCount: 0,
+            plannedQty: 0,
             goodQty: 0,
             rejectQty: 0,
+            openingMixMl: 0,
             allocatedMixMl: 0,
-            allocatedMixLtr: 0,
             costTotal: 0
           });
         }
         const row = dayTrendMap.get(iso);
         row.daysCount += 1;
+        row.plannedQty += plannedByBatchDay.get(`${d.batch_id}::${Number(d.day_no || 1)}`) || fmtNum(d.total_output_qty);
         row.goodQty += fmtNum(d.total_output_qty);
         row.rejectQty += fmtNum(d.total_rejected_qty);
+        row.openingMixMl += fmtNum(d.opening_mix_ml);
         row.allocatedMixMl += fmtNum(d.allocated_mix_ml);
-        row.allocatedMixLtr = Number((row.allocatedMixMl / 1000).toFixed(2));
         row.costTotal += fmtNum(d.day_grand_total);
       });
       const dailyTrend = Array.from(dayTrendMap.values())
         .sort((a, b) => a.date.localeCompare(b.date))
         .slice(-14)
-        .map(d => ({
-          date: d.date,
-          label: d.label,
-          daysCount: d.daysCount,
-          goodQty: Number(d.goodQty.toFixed(1)),
-          rejectQty: Number(d.rejectQty.toFixed(1)),
-          allocatedMixMl: Math.round(d.allocatedMixMl),
-          allocatedMixLtr: d.allocatedMixLtr,
-          ...(canViewCost ? { costTotal: Number(d.costTotal.toFixed(2)) } : {})
+        .map(d => {
+          const yieldPct = d.plannedQty > 0 ? Number(((d.goodQty / d.plannedQty) * 100).toFixed(1)) : (d.goodQty > 0 ? 100 : 0);
+          const openingMixLtr = Number((d.openingMixMl / 1000).toFixed(2));
+          const allocatedMixLtr = Number((d.allocatedMixMl / 1000).toFixed(2));
+          return {
+            date: d.date,
+            label: d.label,
+            daysCount: d.daysCount,
+            plannedQty: Number(d.plannedQty.toFixed(1)),
+            goodQty: Number(d.goodQty.toFixed(1)),
+            rejectQty: Number(d.rejectQty.toFixed(1)),
+            yieldPct,
+            openingMixMl: Math.round(d.openingMixMl),
+            openingMixLtr,
+            allocatedMixMl: Math.round(d.allocatedMixMl),
+            allocatedMixLtr,
+            ...(canViewCost ? { costTotal: Number(d.costTotal.toFixed(2)) } : {})
+          };
+        });
+
+      // Batch-by-Batch Comparative Series (last 8 batches oldest -> newest for side-by-side comparison)
+      const batchComparison = enrichedBatches
+        .slice(0, 8)
+        .reverse()
+        .map(b => ({
+          id: b.id,
+          referenceNo: b.referenceNo,
+          shortLabel: String(b.referenceNo || b.shortBatchCode || '').replace(/^PROD/, ''),
+          baseName: b.baseName,
+          plannedQty: b.quantity,
+          goodQty: b.partiallyDoneQty,
+          rejectQty: b.rejectedQty,
+          yieldPct: b.yieldEfficiencyPct,
+          preEvapLtr: Number(((b.preEvapMixMl || 0) / 1000).toFixed(2)),
+          postEvapLtr: Number(((b.netPostEvapMixMl || 0) / 1000).toFixed(2)),
+          allocatedLtr: Number(((b.allocatedMixMl || 0) / 1000).toFixed(2)),
+          evapLossLtr: Number(((b.evapLossMl || 0) / 1000).toFixed(2)),
+          evapPct: b.evapPct || 0,
+          ...(canViewCost
+            ? {
+                totalCost: b.totalCost || 0,
+                costPerUnit: b.costPerUnit || 0,
+                baseRmCost: b.baseRmCost || 0,
+                addedRmCost: b.addedRmCost || 0,
+                labourCost: b.labourTotalCost || 0,
+                electricityCost: b.ebTotalCost || 0,
+                overheadCost: b.overheadAmt || 0
+              }
+            : {})
         }));
 
       // Weekly Trend (last 8 weeks)
@@ -921,9 +973,14 @@ class DashboardController {
           ...(canViewCost ? { totalCost: Number(u.totalCost.toFixed(2)) } : {})
         }));
 
+      const allTimeBatchesCount = Object.values(statusMap).reduce((s, c) => s + Number(c || 0), 0);
+
       res.json({
         canViewCost,
         period: pNorm,
+        lastSyncedAt: new Date().toISOString(),
+        allTimeBatchesCount,
+        hasAnyData: allTimeBatchesCount > 0,
         statusCounts: statusMap,
         totalBatches,
         totalBatchesMonth: totalBatches,
@@ -987,6 +1044,7 @@ class DashboardController {
         scrapRate,
         attentionItems,
         dailyTrend,
+        batchComparison,
         weeklyTrend,
         topProducts,
         baseUtilization,
