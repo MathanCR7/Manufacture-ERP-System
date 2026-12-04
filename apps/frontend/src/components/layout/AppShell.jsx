@@ -657,14 +657,14 @@ const MENU_GROUPS = [
     id: 'dashboards',
     title: 'Dashboards',
     icon: BarChart2,
-    roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'MATERIALS_RECEIVER', 'SALES_TEAM'],
+    roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'],
     items: [
       { name: '📊 Overall Dashboard',     path: '/dashboard',             roles: ['MAIN_MASTER', 'SUPERVISOR'] },
       { name: '🏢 Executive / CEO',        path: '/dashboard/executive',   roles: ['MAIN_MASTER', 'SUPERVISOR'] },
       { name: '🔬 Lab / Quality Control',  path: '/dashboard/lab',         roles: ['MAIN_MASTER', 'SUPERVISOR'] },
       { name: '🧾 Sales',                  path: '/dashboard/sales',       roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
       { name: '🏭 Production',             path: '/dashboard/production',  roles: ['MAIN_MASTER', 'SUPERVISOR'] },
-      { name: '📦 Inventory / Stock',      path: '/dashboard/inventory',   roles: ['MAIN_MASTER', 'SUPERVISOR', 'MATERIALS_RECEIVER', 'PURCHASE_ACCOUNTANT'] },
+      { name: '📦 Inventory / Stock',      path: '/dashboard/inventory',   roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'] },
       { name: '💰 Finance',               path: '/dashboard/finance',     roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'] },
       { name: '🧑‍💼 HR / Workforce',       path: '/dashboard/hr',          roles: ['MAIN_MASTER', 'SUPERVISOR'] },
       { name: '🛠 Maintenance / Assets',   path: '/dashboard/maintenance', roles: ['MAIN_MASTER', 'SUPERVISOR'] },
@@ -683,12 +683,12 @@ const MENU_GROUPS = [
         roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'MATERIALS_RECEIVER'],
         children: [
           { name: '🛒 Direct Order', path: '/purchase-orders', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'MATERIALS_RECEIVER'] },
-          { name: '📝 RM Quotation', path: '/purchase-quotations', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'MATERIALS_RECEIVER'] },
+          { name: '📝 RM Quotation', path: '/purchase-quotations', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'] },
         ]
       },
       { name: '🚚 Upcoming Deliveries', path: '/grn/upcoming', roles: ['MAIN_MASTER', 'SUPERVISOR', 'MATERIALS_RECEIVER', 'LAB_ASSISTANT'], badgeKey: 'upcomingDeliveries' },
       { name: '📥 GRN Records', path: '/grn/list', roles: ['MAIN_MASTER', 'SUPERVISOR', 'MATERIALS_RECEIVER', 'LAB_ASSISTANT'] },
-      { name: '🔄 Purchase Return', path: '/purchase-return/list', roles: ['MAIN_MASTER', 'SUPERVISOR', 'MATERIALS_RECEIVER', 'PURCHASE_ACCOUNTANT'] },
+      { name: '🔄 Purchase Return', path: '/purchase-return/list', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'] },
     ]
   },
   {
@@ -724,15 +724,15 @@ const MENU_GROUPS = [
     id: 'rmStock',
     title: 'RM Stock',
     icon: Factory,
-    roles: ['MAIN_MASTER', 'SUPERVISOR', 'MATERIALS_RECEIVER', 'PURCHASE_ACCOUNTANT'],
+    roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'],
     items: [
-      { name: '🩺 Inventory Health Check', path: '/inventory/health-check', roles: ['MAIN_MASTER', 'SUPERVISOR', 'MATERIALS_RECEIVER', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
-      { name: '🏬 RM Stock', path: '/rm/stock', roles: ['MAIN_MASTER', 'SUPERVISOR', 'MATERIALS_RECEIVER'] },
-      { name: '🔄 RM-IN-OUT Stock', path: '/rm/stock/in-out?period=all', roles: ['MAIN_MASTER', 'SUPERVISOR', 'MATERIALS_RECEIVER', 'PURCHASE_ACCOUNTANT'] },
-      { name: '⏳ Upcoming & Expired RM', path: '/rm/stock/expiry', roles: ['MAIN_MASTER', 'SUPERVISOR', 'MATERIALS_RECEIVER', 'PURCHASE_ACCOUNTANT'] },
-      { name: '⚠️ Low Stock', path: '/rm/stock/low', roles: ['MAIN_MASTER', 'SUPERVISOR', 'MATERIALS_RECEIVER'], badgeKey: 'rmLowStock' },
-      { name: '🔄 Stock Adjustment', path: '/rm/stock-adjustment/list', roles: ['MAIN_MASTER', 'SUPERVISOR', 'MATERIALS_RECEIVER'] },
-      { name: '🗑️ RM Waste', path: '/waste/raw-material', roles: ['MAIN_MASTER', 'SUPERVISOR', 'MATERIALS_RECEIVER'] },
+      { name: '🩺 Inventory Health Check', path: '/inventory/health-check', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
+      { name: '🏬 RM Stock', path: '/rm/stock', roles: ['MAIN_MASTER', 'SUPERVISOR'] },
+      { name: '🔄 RM-IN-OUT Stock', path: '/rm/stock/in-out?period=all', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'] },
+      { name: '⏳ Upcoming & Expired RM', path: '/rm/stock/expiry', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'] },
+      { name: '⚠️ Low Stock', path: '/rm/stock/low', roles: ['MAIN_MASTER', 'SUPERVISOR'], badgeKey: 'rmLowStock' },
+      { name: '🔄 Stock Adjustment', path: '/rm/stock-adjustment/list', roles: ['MAIN_MASTER', 'SUPERVISOR'] },
+      { name: '🗑️ RM Waste', path: '/waste/raw-material', roles: ['MAIN_MASTER', 'SUPERVISOR'] },
     ]
   },
   {
@@ -824,12 +824,12 @@ const MENU_GROUPS = [
     id: 'finance',
     title: 'Finance & Accounts',
     icon: DollarSign,
-    roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'ACCOUNTANT', 'MATERIALS_RECEIVER', 'SALES_TEAM', 'ADMIN', 'OPERATOR'],
+    roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'ACCOUNTANT', 'SALES_TEAM', 'ADMIN', 'OPERATOR'],
     items: [
-      { name: '📊 Finance Dashboard', path: '/finance', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'ACCOUNTANT', 'MATERIALS_RECEIVER', 'SALES_TEAM', 'ADMIN', 'OPERATOR'] },
-      { name: '📁 Financial Documents', path: '/finance/documents', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'ACCOUNTANT', 'MATERIALS_RECEIVER', 'SALES_TEAM', 'ADMIN', 'OPERATOR'] },
-      { name: '👥 Party Ledger & Aging', path: '/finance/ledger', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'ACCOUNTANT', 'MATERIALS_RECEIVER', 'SALES_TEAM', 'ADMIN', 'OPERATOR'] },
-      { name: '🏦 Bank Statement', path: '/finance/bank-statement', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'ACCOUNTANT', 'MATERIALS_RECEIVER', 'SALES_TEAM', 'ADMIN', 'OPERATOR'] },
+      { name: '📊 Finance Dashboard', path: '/finance', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'ACCOUNTANT', 'SALES_TEAM', 'ADMIN', 'OPERATOR'] },
+      { name: '📁 Financial Documents', path: '/finance/documents', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'ACCOUNTANT', 'SALES_TEAM', 'ADMIN', 'OPERATOR'] },
+      { name: '👥 Party Ledger & Aging', path: '/finance/ledger', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'ACCOUNTANT', 'SALES_TEAM', 'ADMIN', 'OPERATOR'] },
+      { name: '🏦 Bank Statement', path: '/finance/bank-statement', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'ACCOUNTANT', 'SALES_TEAM', 'ADMIN', 'OPERATOR'] },
       { name: '🏛️ GST & Filing', path: '/finance/gst', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'ACCOUNTANT', 'ADMIN'] },
       { name: '🗄️ Bank Master', path: '/finance/bank-master', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'ACCOUNTANT', 'ADMIN'] },
     ]
@@ -838,10 +838,10 @@ const MENU_GROUPS = [
     id: 'expense',
     title: 'Expenses',
     icon: Wallet,
-    roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'ACCOUNTANT', 'MATERIALS_RECEIVER', 'SALES_TEAM', 'ADMIN', 'OPERATOR'],
+    roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'ACCOUNTANT', 'SALES_TEAM', 'ADMIN', 'OPERATOR'],
     items: [
-      { name: '💸 Operating Expenses', path: '/finance/expenses', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'ACCOUNTANT', 'MATERIALS_RECEIVER', 'SALES_TEAM', 'ADMIN', 'OPERATOR'] },
-      { name: '💳 Expense Master', path: '/setup/expense-master', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'ACCOUNTANT', 'MATERIALS_RECEIVER', 'SALES_TEAM', 'ADMIN', 'OPERATOR'] },
+      { name: '💸 Operating Expenses', path: '/finance/expenses', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'ACCOUNTANT', 'SALES_TEAM', 'ADMIN', 'OPERATOR'] },
+      { name: '💳 Expense Master', path: '/setup/expense-master', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'ACCOUNTANT', 'SALES_TEAM', 'ADMIN', 'OPERATOR'] },
     ]
   },
 
@@ -850,10 +850,10 @@ const MENU_GROUPS = [
     id: 'companyDirectory',
     title: 'Company Directory',
     icon: Building2,
-    roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'MATERIALS_RECEIVER', 'SALES_TEAM'],
+    roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'],
     items: [
-      { name: '📋 Display List', path: '/company-directory', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'MATERIALS_RECEIVER', 'SALES_TEAM'] },
-      { name: '📝 Req Form', path: '/company-directory/req-form', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'MATERIALS_RECEIVER', 'SALES_TEAM'] },
+      { name: '📋 Display List', path: '/company-directory', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
+      { name: '📝 Req Form', path: '/company-directory/req-form', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
     ]
   },
   {
@@ -918,6 +918,7 @@ const MENU_GROUPS = [
 const SIDEBAR_LAYOUT = [
   { type: 'link', id: 'productionDashboard' },
   { type: 'link', id: 'labDashboard' },
+  { type: 'link', id: 'inventoryDashboard' },
   { type: 'group', id: 'dashboards' },
   { type: 'link', id: 'calendar' },
   { type: 'link', id: 'inventoryHealthCheck' },
@@ -1563,6 +1564,7 @@ const AppShell = () => {
   // Sidebar Filter Logic based on search input
   const isProductionStaffOnly = String(user?.role || '').toUpperCase() === 'PRODUCTION_STAFF';
   const isLabAssistantOnly = String(user?.role || '').toUpperCase() === 'LAB_ASSISTANT';
+  const isMaterialsReceiverOnly = String(user?.role || '').toUpperCase() === 'MATERIALS_RECEIVER';
   const isDeliveryStaffOnly = String(user?.role || '').toUpperCase() === 'DELIVERY_STAFF';
   const showDashboard = !sidebarSearch.trim() || 'dashboard'.toLowerCase().includes(sidebarSearch.toLowerCase());
   const showProductionDashboard =
@@ -1571,19 +1573,31 @@ const AppShell = () => {
   const showLabDashboard =
     isLabAssistantOnly &&
     (!sidebarSearch.trim() || 'lab / quality control'.toLowerCase().includes(sidebarSearch.toLowerCase()));
+  const showInventoryDashboard =
+    isMaterialsReceiverOnly &&
+    (!sidebarSearch.trim() || 'inventory / stock'.toLowerCase().includes(sidebarSearch.toLowerCase()));
   const showCalendar = !sidebarSearch.trim() || 'operations calendar'.toLowerCase().includes(sidebarSearch.toLowerCase());
   const showNotifications = !sidebarSearch.trim() || 'notifications center'.toLowerCase().includes(sidebarSearch.toLowerCase());
 
   const filteredMenuGroups = MENU_GROUPS.map((group) => {
     if (!group.roles.includes(user?.role)) return null;
 
-    const visibleItems = group.items
+    let visibleItems = group.items
       .filter(item => item.roles.includes(user?.role))
       .map(item => item.isNested
         ? { ...item, children: (item.children || []).filter(child => !child.roles || child.roles.includes(user?.role)) }
         : item
       )
       .filter(item => !item.isNested || (item.children && item.children.length > 0));
+
+    if (isMaterialsReceiverOnly && group.id === 'purchases') {
+      const flat = visibleItems.flatMap(item => (item.isNested ? item.children : [item]));
+      const byPath = new Map(flat.map(it => [it.path, it]));
+      visibleItems = ['/grn/upcoming', '/purchase-orders', '/grn/list']
+        .map(p => byPath.get(p))
+        .filter(Boolean);
+    }
+
     if (visibleItems.length === 0) return null;
 
     if (!sidebarSearch.trim()) {
@@ -1795,6 +1809,36 @@ const AppShell = () => {
                   </div>
                 );
               }
+              if (layoutItem.id === 'inventoryDashboard') {
+                const isInvDashActive = location.pathname === '/dashboard/inventory';
+                return showInventoryDashboard && (
+                  <div key="inventoryDashboard" className={`mb-2 w-full flex transition-all duration-300 ${isSidebarCollapsed ? 'justify-center px-2' : 'px-4'}`}>
+                    <Link
+                      to="/dashboard/inventory"
+                      className={`flex items-center rounded-xl transition-all duration-200 group/btn relative ${
+                        isSidebarCollapsed ? 'w-12 h-12 justify-center px-0' : 'w-full px-4 py-3 hover:translate-x-1'
+                      } ${
+                        isInvDashActive
+                          ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-400 font-medium shadow-sm border border-indigo-100 dark:border-indigo-900/30'
+                          : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-200 border border-transparent'
+                      }`}
+                      title={isSidebarCollapsed ? "Inventory / Stock" : undefined}
+                    >
+                      <Package className={`w-5 h-5 flex-shrink-0 transition-colors ${
+                        isSidebarCollapsed ? '' : 'mr-3'
+                      } ${isInvDashActive ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400 group-hover/btn:text-indigo-500'}`} />
+                      <span className={`transition-all duration-300 text-left font-medium whitespace-nowrap overflow-hidden text-ellipsis ${
+                        isSidebarCollapsed ? 'w-0 opacity-0' : 'w-full opacity-100'
+                      }`}>
+                        Inventory / Stock
+                      </span>
+                      {isSidebarCollapsed && isInvDashActive && (
+                        <span className="absolute right-1 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-indigo-650 dark:bg-indigo-400 shadow-sm" />
+                      )}
+                    </Link>
+                  </div>
+                );
+              }
               if (layoutItem.id === 'dashboard') {
                 const dashboardPath = getRedirectPathByRole(user?.role);
                 const isDashboardActive = location.pathname === dashboardPath;
@@ -1863,7 +1907,7 @@ const AppShell = () => {
                 );
               }
               if (layoutItem.id === 'inventoryHealthCheck') {
-                if (isProductionStaffOnly || isLabAssistantOnly || isDeliveryStaffOnly) return null;
+                if (isProductionStaffOnly || isLabAssistantOnly || isDeliveryStaffOnly || isMaterialsReceiverOnly) return null;
                 const isHealthActive = location.pathname.startsWith('/inventory/health-check') || location.pathname.startsWith('/stock/health-check');
                 return (
                   <div key="inventoryHealthCheck" className={`mb-2 w-full flex transition-all duration-300 ${isSidebarCollapsed ? 'justify-center px-2' : 'px-4'}`}>
