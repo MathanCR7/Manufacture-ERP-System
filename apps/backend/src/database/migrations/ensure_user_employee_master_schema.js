@@ -55,15 +55,19 @@ async function ensureUserEmployeeMasterSchema() {
     `UPDATE "User" SET "emp_id" = regexp_replace("emp_id", '^VTE-?0*([0-9]+)$', 'VTE' || lpad('\\1', 4, '0')) WHERE "emp_id" ~* '^VTE-?0{4,}[0-9]+$';`
   ];
 
+  let failedCount = 0;
   for (const sql of alterStatements) {
     try {
       await prisma.$executeRawUnsafe(sql);
     } catch (err) {
-      // Catch individually so one column limitation cannot block the others
+      failedCount += 1;
+      console.warn('[ensureUserEmployeeMasterSchema] Statement notice:', err?.message || err);
     }
   }
 
-  isEnsured = true;
+  if (failedCount === 0) {
+    isEnsured = true;
+  }
 }
 
 if (require.main === module) {
