@@ -360,8 +360,7 @@ class MouldMasterController {
       const category = body.mouldCategory || body.mould_category || '2000 Series';
       const modelNumber = body.modelNumber || body.model_number || code;
       const capacityMl = Number(body.capacityMl ?? body.capacity_ml ?? 50);
-      const cavityCount = parseInt(body.cavityCount ?? body.cavity_count ?? 42, 10);
-      const totalNominalCapacityMl = Number((capacityMl * cavityCount).toFixed(2));
+      const cavityCount = parseInt(body.cavityCount ?? body.cavity_count ?? 42, 10) || 1;
       const trayLengthMm = toNumOrNull(body.trayLengthMm ?? body.tray_length_mm);
       const trayWidthMm = toNumOrNull(body.trayWidthMm ?? body.tray_width_mm);
       const trayHeightMm = toNumOrNull(body.trayHeightMm ?? body.tray_height_mm);
@@ -374,7 +373,8 @@ class MouldMasterController {
       const specificationStatus = body.specificationStatus || body.specification_status || 'VERIFIED';
       const supplierName = body.supplierName || body.supplier_name || 'Satnam Group';
       const status = body.status || 'ACTIVE';
-      const totalSetsInPlant = parseInt(body.totalSetsInPlant ?? body.total_sets_in_plant ?? 10, 10);
+      const rawSets = parseInt(body.totalSetsInPlant ?? body.total_sets_in_plant ?? 10, 10);
+      const totalSetsInPlant = Number.isFinite(rawSets) ? rawSets : 10;
       const notes = body.notes || null;
       const linkedRawMaterials = Array.isArray(body.linkedRawMaterials || body.linked_raw_materials)
         ? (body.linkedRawMaterials || body.linked_raw_materials)
@@ -389,7 +389,6 @@ class MouldMasterController {
             modelNumber,
             capacityMl,
             cavityCount,
-            totalNominalCapacityMl,
             trayLengthMm,
             trayWidthMm,
             trayHeightMm,
@@ -413,13 +412,13 @@ class MouldMasterController {
       const result = await prisma.$queryRawUnsafe(`
         INSERT INTO "production_moulds" (
           "mould_code", "mould_name", "mould_category", "model_number",
-          "capacity_ml", "cavity_count", "total_nominal_capacity_ml",
+          "capacity_ml", "cavity_count",
           "tray_length_mm", "tray_width_mm", "tray_height_mm",
           "cavity_length_mm", "cavity_width_mm", "cavity_depth_mm",
           "dimension_text", "material", "machine_type",
           "specification_status", "supplier_name", "status", "total_sets_in_plant", "notes", "linked_raw_materials"
         ) VALUES (
-          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22::jsonb
+          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21::jsonb
         )
         RETURNING 
           "id", "mould_code" AS "mouldCode", "mould_name" AS "mouldName",
@@ -429,7 +428,7 @@ class MouldMasterController {
           "linked_raw_materials" AS "linkedRawMaterials", "created_at" AS "createdAt"
       `,
       code, name, category, modelNumber,
-      capacityMl, cavityCount, totalNominalCapacityMl,
+      capacityMl, cavityCount,
       trayLengthMm, trayWidthMm, trayHeightMm,
       cavityLengthMm, cavityWidthMm, cavityDepthMm,
       dimensionText, material, machineType,
@@ -456,33 +455,48 @@ class MouldMasterController {
         });
         if (!existing) return res.status(404).json({ error: 'Mould master not found' });
 
+        const nextCodeRaw = (b.mouldCode ?? b.mould_code ?? '').trim();
+        let nextCode;
+        if (nextCodeRaw && nextCodeRaw !== existing.mouldCode) {
+          const dup = await prisma.productionMould.findFirst({
+            where: {
+              mouldCode: { equals: nextCodeRaw, mode: 'insensitive' },
+              id: { not: existing.id }
+            },
+            select: { id: true }
+          });
+          if (dup) {
+            return res.status(400).json({ error: `Mould with code '${nextCodeRaw}' already exists.` });
+          }
+          nextCode = nextCodeRaw;
+        }
+
         const nextCap = b.capacityMl !== undefined ? Number(b.capacityMl) : Number(existing.capacityMl || 0);
-        const nextCav = b.cavityCount !== undefined ? parseInt(b.cavityCount, 10) : Number(existing.cavityCount || 1);
+        const nextCav = b.cavityCount !== undefined ? (parseInt(b.cavityCount, 10) || 1) : Number(existing.cavityCount || 1);
+        const parsedSets = b.totalSetsInPlant !== undefined ? parseInt(b.totalSetsInPlant, 10) : undefined;
 
         const updated = await prisma.productionMould.update({
           where: { id: existing.id },
           data: {
+            ...(nextCode ? { mouldCode: nextCode } : {}),
             ...(b.mouldName || b.mould_name ? { mouldName: b.mouldName || b.mould_name } : {}),
             ...(b.mouldCategory || b.mould_category ? { mouldCategory: b.mouldCategory || b.mould_category } : {}),
-            ...(b.modelNumber || b.model_number ? { modelNumber: b.modelNumber || b.model_number } : {}),
+            ...(b.modelNumber !== undefined || b.model_number !== undefined ? { modelNumber: (b.modelNumber ?? b.model_number) || null } : {}),
             ...(b.capacityMl !== undefined ? { capacityMl: nextCap } : {}),
             ...(b.cavityCount !== undefined ? { cavityCount: nextCav } : {}),
-            ...(b.capacityMl !== undefined || b.cavityCount !== undefined
-              ? { totalNominalCapacityMl: Number((nextCap * nextCav).toFixed(2)) }
-              : {}),
             ...(b.trayLengthMm !== undefined ? { trayLengthMm: toNumOrNull(b.trayLengthMm) } : {}),
             ...(b.trayWidthMm !== undefined ? { trayWidthMm: toNumOrNull(b.trayWidthMm) } : {}),
             ...(b.trayHeightMm !== undefined ? { trayHeightMm: toNumOrNull(b.trayHeightMm) } : {}),
             ...(b.cavityLengthMm !== undefined ? { cavityLengthMm: toNumOrNull(b.cavityLengthMm) } : {}),
             ...(b.cavityWidthMm !== undefined ? { cavityWidthMm: toNumOrNull(b.cavityWidthMm) } : {}),
             ...(b.cavityDepthMm !== undefined ? { cavityDepthMm: toNumOrNull(b.cavityDepthMm) } : {}),
-            ...(b.dimensionText !== undefined || b.dimension_text !== undefined ? { dimensionText: b.dimensionText ?? b.dimension_text ?? null } : {}),
+            ...(b.dimensionText !== undefined || b.dimension_text !== undefined ? { dimensionText: (b.dimensionText ?? b.dimension_text) || null } : {}),
             ...(b.material !== undefined ? { material: b.material } : {}),
             ...(b.machineType !== undefined || b.machine_type !== undefined ? { machineType: b.machineType ?? b.machine_type } : {}),
             ...(b.specificationStatus !== undefined || b.specification_status !== undefined ? { specificationStatus: b.specificationStatus ?? b.specification_status } : {}),
             ...(b.supplierName !== undefined || b.supplier_name !== undefined ? { supplierName: b.supplierName ?? b.supplier_name } : {}),
             ...(b.status !== undefined ? { status: b.status } : {}),
-            ...(b.totalSetsInPlant !== undefined ? { totalSetsInPlant: parseInt(b.totalSetsInPlant, 10) } : {}),
+            ...(parsedSets !== undefined && Number.isFinite(parsedSets) ? { totalSetsInPlant: parsedSets } : {}),
             ...(b.notes !== undefined ? { notes: b.notes } : {}),
             ...(b.linkedRawMaterials !== undefined ? { linkedRawMaterials: b.linkedRawMaterials } : {})
           }

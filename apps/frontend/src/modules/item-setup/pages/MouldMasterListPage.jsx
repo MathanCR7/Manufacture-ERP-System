@@ -358,7 +358,7 @@ export default function MouldMasterListPage() {
       });
     },
     onError: (err) => {
-      Swal.fire('Error', err.response?.data?.message || 'Failed to update status', 'error');
+      Swal.fire('Error', err.response?.data?.error || err.response?.data?.message || 'Failed to update status', 'error');
     }
   });
 
@@ -373,7 +373,7 @@ export default function MouldMasterListPage() {
       Swal.fire('Deleted!', data.message || 'Mould successfully deleted.', 'success');
     },
     onError: (err) => {
-      Swal.fire('Error', err.response?.data?.message || 'Failed to delete mould.', 'error');
+      Swal.fire('Error', err.response?.data?.error || err.response?.data?.message || 'Failed to delete mould.', 'error');
     }
   });
 
@@ -416,7 +416,7 @@ export default function MouldMasterListPage() {
       });
     },
     onError: (err) => {
-      Swal.fire('Validation Error', err.response?.data?.message || 'Failed to save mould', 'error');
+      Swal.fire('Validation Error', err.response?.data?.error || err.response?.data?.message || 'Failed to save mould', 'error');
     }
   });
 

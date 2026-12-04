@@ -76,14 +76,14 @@ describe('Mould Master & Bulk Storage Unit Controllers (Prisma-managed, Zero See
     expect(res.body.map(m => m.mouldCode)).toContain('SG-6016');
   });
 
-  test('mouldMasterController.create stores new mould via Prisma productionMould', async () => {
+  test('mouldMasterController.create stores new mould without writing generated column totalNominalCapacityMl', async () => {
     prisma.$executeRawUnsafe.mockResolvedValue(0);
     prisma.productionMould.findFirst.mockResolvedValueOnce(null);
     prisma.productionMould.create.mockResolvedValueOnce({
       id: 'm-new',
       mouldCode: 'SG-6016',
       mouldName: 'Large Flat Stick',
-      mouldCategory: 'Custom',
+      mouldCategory: '6000 Series',
       capacityMl: 72,
       cavityCount: 36,
       totalNominalCapacityMl: 2592,
@@ -94,15 +94,61 @@ describe('Mould Master & Bulk Storage Unit Controllers (Prisma-managed, Zero See
 
     const res = createRes();
     await mouldMasterController.create(
-      { body: { mouldCode: 'SG-6016', mouldName: 'Large Flat Stick', mouldCategory: 'Custom', capacityMl: 72, cavityCount: 36, totalSetsInPlant: 5 } },
+      { body: { mouldCode: 'SG-6016', mouldName: 'Large Flat Stick', mouldCategory: '6000 Series', capacityMl: 72, cavityCount: 36, totalSetsInPlant: 5 } },
       res,
       jest.fn()
     );
 
     expect(res.statusCode).toBe(201);
     expect(prisma.productionMould.create).toHaveBeenCalledTimes(1);
+    const createPayload = prisma.productionMould.create.mock.calls[0][0].data;
+    expect(createPayload).not.toHaveProperty('totalNominalCapacityMl');
+    expect(createPayload.mouldCategory).toBe('6000 Series');
     expect(res.body.mouldCode).toBe('SG-6016');
     expect(res.body.totalNominalCapacityMl).toBe(2592);
+  });
+
+  test('mouldMasterController.update updates capacityMl, cavityCount, and 6000 Series without writing generated column', async () => {
+    prisma.$executeRawUnsafe.mockResolvedValue(0);
+    prisma.productionMould.findFirst.mockResolvedValueOnce({
+      id: '11111111-1111-1111-1111-111111111111',
+      mouldCode: 'SG-6016',
+      mouldName: 'Large Flat Stick',
+      mouldCategory: 'Custom',
+      capacityMl: 72,
+      cavityCount: 36
+    });
+    prisma.productionMould.update.mockResolvedValueOnce({
+      id: '11111111-1111-1111-1111-111111111111',
+      mouldCode: 'SG-6016',
+      mouldName: 'Large Flat Stick',
+      mouldCategory: '6000 Series',
+      capacityMl: 80,
+      cavityCount: 40,
+      totalNominalCapacityMl: 3200,
+      status: 'ACTIVE',
+      totalSetsInPlant: 5,
+      linkedRawMaterials: []
+    });
+
+    const res = createRes();
+    await mouldMasterController.update(
+      {
+        params: { id: '11111111-1111-1111-1111-111111111111' },
+        body: { mouldCategory: '6000 Series', capacityMl: 80, cavityCount: 40, totalSetsInPlant: 5 }
+      },
+      res,
+      jest.fn()
+    );
+
+    expect(prisma.productionMould.update).toHaveBeenCalledTimes(1);
+    const updateData = prisma.productionMould.update.mock.calls[0][0].data;
+    expect(updateData).not.toHaveProperty('totalNominalCapacityMl');
+    expect(updateData.mouldCategory).toBe('6000 Series');
+    expect(updateData.capacityMl).toBe(80);
+    expect(updateData.cavityCount).toBe(40);
+    expect(res.body.mouldCategory).toBe('6000 Series');
+    expect(res.body.totalNominalCapacityMl).toBe(3200);
   });
 
   test('mouldMasterController.getAll falls back to ice_cream_mould view when production_moulds is empty', async () => {
