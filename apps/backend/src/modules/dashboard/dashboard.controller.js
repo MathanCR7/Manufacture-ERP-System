@@ -1449,12 +1449,63 @@ class DashboardController {
   // ─────────────────────────── LAB ASSISTANT DASHBOARD ───────────────────────────
   async getLabDashboard(req, res, next) {
     try {
-      const now = new Date();
-      const last30Days = new Date(); last30Days.setDate(last30Days.getDate() - 30);
+      res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.set('Pragma', 'no-cache');
+      res.set('Expires', '0');
 
-      // 1. Lab Inventory Stats
-      const labItems = await prisma.labInventoryItem.findMany();
-      let totalItems = labItems.length;
+      const {
+        period = 'all_time',
+        startDate: customStart,
+        endDate: customEnd
+      } = req.query || {};
+
+      const kolkataNow = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+      const kYear = kolkataNow.getFullYear();
+      const kMonth = kolkataNow.getMonth();
+      const kDate = kolkataNow.getDate();
+      const pNorm = String(period || 'all_time').toLowerCase().trim();
+
+      let rangeStart = null;
+      let rangeEnd = null;
+      if (pNorm === 'today') {
+        rangeStart = new Date(kYear, kMonth, kDate, 0, 0, 0, 0);
+        rangeEnd = new Date(kYear, kMonth, kDate, 23, 59, 59, 999);
+      } else if (pNorm === '7d' || pNorm === '7') {
+        rangeStart = new Date(kYear, kMonth, kDate - 6, 0, 0, 0, 0);
+        rangeEnd = new Date(kYear, kMonth, kDate, 23, 59, 59, 999);
+      } else if (pNorm === '30d' || pNorm === '30') {
+        rangeStart = new Date(kYear, kMonth, kDate - 29, 0, 0, 0, 0);
+        rangeEnd = new Date(kYear, kMonth, kDate, 23, 59, 59, 999);
+      } else if (pNorm === 'this_month' || pNorm === 'month') {
+        rangeStart = new Date(kYear, kMonth, 1, 0, 0, 0, 0);
+        rangeEnd = new Date(kYear, kMonth, kDate, 23, 59, 59, 999);
+      } else if (pNorm === 'custom' && (customStart || customEnd)) {
+        if (customStart) {
+          const [sy, sm, sd] = String(customStart).split('-').map(Number);
+          rangeStart = new Date(sy, sm - 1, sd, 0, 0, 0, 0);
+        }
+        if (customEnd) {
+          const [ey, em, ed] = String(customEnd).split('-').map(Number);
+          rangeEnd = new Date(ey, em - 1, ed, 23, 59, 59, 999);
+        }
+      }
+
+      const dateWhere = rangeStart || rangeEnd
+        ? {
+            createdAt: {
+              ...(rangeStart ? { gte: rangeStart } : {}),
+              ...(rangeEnd ? { lte: rangeEnd } : {})
+            }
+          }
+        : {};
+
+      const now = new Date();
+      const plus30 = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+      const plus60 = new Date(now.getTime() + 60 * 24 * 60 * 60 * 1000);
+
+      // 1. Lab Inventory Stats (Reagents, Chemicals, Glassware, Safety)
+      const labItems = await prisma.labInventoryItem.findMany({ orderBy: { createdAt: 'desc' } }).catch(() => []);
+      const totalItems = labItems.length;
       let lowStockCount = 0;
       let criticalCount = 0;
       let expiredCount = 0;
@@ -1463,14 +1514,15 @@ class DashboardController {
       const lowStockLabItems = [];
 
       labItems.forEach(item => {
-        const stock = Number(item.currentStock);
-        const min = Number(item.minimumStockLevel);
+        const stock = Number(item.currentStock || 0);
+        const min = Number(item.minimumStockLevel || 0);
         const isExpired = item.expiryDate && new Date(item.expiryDate) <= now;
-        
+
         itemsByCategory[item.itemCategory] = (itemsByCategory[item.itemCategory] || 0) + 1;
 
         if (isExpired) {
           expiredCount++;
+          lowStockLabItems.push(item);
         } else if (stock <= 0) {
           criticalCount++;
           lowStockLabItems.push(item);
@@ -1480,125 +1532,409 @@ class DashboardController {
         }
       });
 
-      // 2. Pending Tests
-      // Raw Material Pending Tests (GRN with status PENDING or IN_PROGRESS)
-      const pendingRmTests = await prisma.gRNLabTest.findMany({
-        where: { status: { in: ['PENDING', 'IN_PROGRESS'] } },
+      // 2. Pending RM GRN Tests (Matches /api/grn/lab-tests using GRNReceive status = PENDING_LAB)
+      const pendingGrns = await prisma.gRNReceive.findMany({
+        where: {
+          status: 'PENDING_LAB',
+          po: { status: { notIn: ['PENDING', 'DELETED'] } }
+        },
         include: {
-          grn: {
-            include: {
-              po: {
-                include: { supplier: true }
-              }
-            }
-          },
-          rmLabCategory: true
+          items: true,
+          po: { include: { supplier: true, uom: true } },
+          receiver: { select: { name: true } }
         },
         orderBy: { createdAt: 'asc' }
-      });
+      }).catch(() => []);
 
-      // Production Batches Pending QC (Completed, not yet QC evaluated)
-      const pendingProdBatches = await prisma.productionBatchNew.findMany({
-        where: {
-          status: 'Completed',
-          deletedAt: null
-        },
-        include: {
-          product: { include: { unit: true } }
-        },
-        orderBy: { updatedAt: 'desc' }
-      });
+      // 3. Production Batches Pending QC (using production_batches where QC required or Completed awaiting release)
+      let pendingProdBatches = [];
+      let prodQcCounts = { total: 0, exempt: 0, tested: 0, pending: 0 };
+      try {
+        const batchQcRows = await prisma.$queryRawUnsafe(`
+          SELECT
+            pb.id, pb.reference_no, pb.status, pb.is_finalized, pb.lab_test_required, pb.qc_status,
+            pb.quantity, pb.good_quantity, pb.actual_output, pb.updated_at, pb.created_at,
+            COALESCE(p.name, p2.name, bm.name, pt.name, 'Production Run') AS product_name
+          FROM production_batches pb
+          LEFT JOIN base_master bm ON bm.id = pb.base_id
+          LEFT JOIN production_templates pt ON pt.id = pb.template_id
+          LEFT JOIN products p ON p.id = pb.product_id
+          LEFT JOIN "Product" p2 ON p2.id = pb.product_id
+          WHERE pb.deleted_at IS NULL
+          ORDER BY pb.updated_at DESC
+          LIMIT 250;
+        `);
+        prodQcCounts.total = batchQcRows.length;
+        batchQcRows.forEach(b => {
+          const qcSt = String(b.qc_status || '').toUpperCase();
+          if (qcSt === 'EXEMPT' || !b.lab_test_required) prodQcCounts.exempt += 1;
+          else if (['PASSED', 'APPROVED', 'FAILED'].includes(qcSt)) prodQcCounts.tested += 1;
+          else prodQcCounts.pending += 1;
 
-      // 3. Completed Tests stats in last 30 days
-      const rmTestsLast30 = await prisma.gRNLabTest.findMany({
-        where: {
-          status: { in: ['APPROVED', 'REJECTED'] },
-          createdAt: { gte: last30Days }
-        }
-      });
-      let rmApproved = rmTestsLast30.filter(t => t.overallDecision === 'APPROVED').length;
-      let rmRejected = rmTestsLast30.filter(t => t.overallDecision === 'REJECTED').length;
-      let rmResample = rmTestsLast30.filter(t => t.overallDecision === 'NEED_SAMPLE').length;
+          const needsQc = (b.lab_test_required && !['PASSED', 'EXEMPT'].includes(qcSt)) ||
+            (['COMPLETED'].includes(String(b.status || '').toUpperCase()) && !['EXEMPT', 'PASSED'].includes(qcSt));
+          if (needsQc) {
+            pendingProdBatches.push({
+              id: b.id,
+              batchNumber: b.reference_no,
+              productName: b.product_name,
+              quantity: fmtNum(b.good_quantity) || fmtNum(b.actual_output) || fmtNum(b.quantity),
+              unit: 'pcs',
+              qcStatus: b.qc_status || 'PENDING',
+              updatedAt: b.updated_at || b.created_at
+            });
+          }
+        });
+      } catch (_) {
+        const fallbackBatches = await prisma.productionBatchNew.findMany({
+          where: { status: 'Completed', deletedAt: null },
+          include: { product: { include: { unit: true } } },
+          orderBy: { updatedAt: 'desc' }
+        }).catch(() => []);
+        pendingProdBatches = fallbackBatches.map(b => ({
+          id: b.id,
+          batchNumber: b.referenceNo,
+          productName: b.product?.name || 'Production Batch',
+          quantity: b.quantity,
+          unit: b.product?.unit?.abbreviation || 'pcs',
+          qcStatus: 'PENDING',
+          updatedAt: b.updatedAt
+        }));
+      }
 
-      const prodTestsLast30 = await prisma.labProductionTestNew.findMany({
-        where: {
-          createdAt: { gte: last30Days }
-        }
-      });
-      let prodPassed = prodTestsLast30.filter(t => t.result.toLowerCase() === 'pass').length;
-      let prodFailed = prodTestsLast30.filter(t => t.result.toLowerCase() === 'fail').length;
-
-      // 4. Recent Test Results (Combined or separate)
-      const recentRmResults = await prisma.gRNLabTest.findMany({
-        orderBy: { createdAt: 'desc' },
-        take: 5,
-        include: {
-          grn: {
-            include: {
-              po: {
-                include: { supplier: true }
-              }
-            }
+      // 4. GRN Lab Tests & RM Tested Line Evaluations across scoped period
+      const [scopedRmTests, allRmTestsCount, scopedProdTests, allGrnReceives] = await Promise.all([
+        prisma.gRNLabTest.findMany({
+          where: {
+            ...dateWhere,
+            grn: { po: { status: { notIn: ['PENDING', 'DELETED'] } } }
           },
-          tester: { select: { name: true } }
-        }
-      });
-
-      const recentProdResults = await prisma.labProductionTestNew.findMany({
-        orderBy: { createdAt: 'desc' },
-        take: 5,
-        include: {
-          batch: {
-            include: { product: true }
-          },
-          tester: { select: { name: true } }
-        }
-      });
-
-      // 5. Recent Lab Inventory Usages
-      const recentUsages = await prisma.labInventoryUsage.findMany({
-        orderBy: { createdAt: 'desc' },
-        take: 5,
-        include: {
-          labItem: true,
-          user: { select: { name: true } },
-          labTest: {
-            include: {
-              grn: {
-                include: { po: true }
+          orderBy: { createdAt: 'desc' },
+          include: {
+            testResults: true,
+            grn: {
+              include: {
+                items: true,
+                po: { include: { supplier: true } },
+                receiver: { select: { name: true } }
               }
+            },
+            tester: { select: { name: true } }
+          }
+        }).catch(() => []),
+        prisma.gRNLabTest.count().catch(() => 0),
+        prisma.labProductionTestNew.findMany({
+          where: dateWhere,
+          orderBy: { createdAt: 'desc' },
+          include: {
+            batch: { include: { product: true } },
+            tester: { select: { name: true } }
+          }
+        }).catch(() => []),
+        prisma.gRNReceive.findMany({
+          where: {
+            ...dateWhere,
+            po: { status: { notIn: ['PENDING', 'DELETED'] } }
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 100,
+          include: {
+            items: true,
+            po: { include: { supplier: true } },
+            receiver: { select: { name: true } }
+          }
+        }).catch(() => [])
+      ]);
+
+      const rmApproved = scopedRmTests.filter(t => t.overallDecision === 'APPROVED').length;
+      const rmRejected = scopedRmTests.filter(t => t.overallDecision === 'REJECTED').length;
+      const rmResample = scopedRmTests.filter(t => !['APPROVED', 'REJECTED'].includes(t.overallDecision || '')).length;
+
+      const prodPassed = scopedProdTests.filter(t => String(t.result || '').toLowerCase() === 'pass').length;
+      const prodFailed = scopedProdTests.filter(t => String(t.result || '').toLowerCase() === 'fail').length;
+
+      // Extract tested individual RM items (GRNLabTestResult) for item-level audit table
+      const testedItemsLedger = [];
+      let rmItemsPassed = 0;
+      let rmItemsFailed = 0;
+      scopedRmTests.forEach(lt => {
+        const results = Array.isArray(lt.testResults) ? lt.testResults : [];
+        if (results.length > 0) {
+          results.forEach(tr => {
+            if (tr.passed) rmItemsPassed += 1;
+            else rmItemsFailed += 1;
+            testedItemsLedger.push({
+              id: tr.id,
+              grnId: lt.grnId,
+              grnRef: lt.grn?.referenceNo || '—',
+              supplierName: lt.grn?.po?.supplier?.name || '—',
+              rmId: tr.rmId,
+              rmName: tr.rmName || 'Material',
+              passed: Boolean(tr.passed),
+              needTesting: Boolean(tr.needTesting),
+              expiryDate: tr.expiryDate,
+              testNotes: tr.testNotes || lt.labNotes || null,
+              testerName: lt.tester?.name || '—',
+              testedAt: tr.createdAt || lt.createdAt
+            });
+          });
+        }
+      });
+
+      // Normalize recentRmResults with material summary chips
+      const recentRmResults = scopedRmTests.slice(0, 50).map(lt => {
+        const matNames = new Set();
+        (lt.testResults || []).forEach(tr => tr.rmName && matNames.add(tr.rmName.trim()));
+        (lt.grn?.items || []).forEach(gi => gi.rmName && matNames.add(gi.rmName.trim()));
+        if (matNames.size === 0 && lt.grn?.po?.name) matNames.add(lt.grn.po.name.trim());
+        const materials = Array.from(matNames);
+        return {
+          ...lt,
+          materials,
+          materialSummary: materials.length > 0
+            ? `${materials[0]}${materials.length > 1 ? ` (+${materials.length - 1} more)` : ''}`
+            : (lt.grn?.po?.name || '—')
+        };
+      });
+
+      // 5. Raw Material Lot Inventory Expiry & QC Health Radar (InventoryBatch)
+      const invBatches = await prisma.inventoryBatch.findMany({
+        orderBy: { expiryDate: 'asc' },
+        include: {
+          uom: { select: { abbreviation: true, name: true } },
+          po: { include: { supplier: { select: { name: true } } } }
+        }
+      }).catch(() => []);
+
+      let totalRmLots = invBatches.length;
+      let activeRmLots = 0;
+      let expiredRmLots = 0;
+      let expiring30dLots = 0;
+      let expiring60dLots = 0;
+      let healthyRmLots = 0;
+      let holdRmLots = 0;
+      const expiryWatchlist = [];
+
+      invBatches.forEach(lot => {
+        const netQty = fmtNum(lot.netQty);
+        const st = String(lot.status || 'AVAILABLE').toUpperCase();
+        if (st !== 'AVAILABLE' && st !== 'EXHAUSTED' && st !== 'DEPLETED') {
+          holdRmLots += 1;
+        }
+        if (netQty > 0) {
+          activeRmLots += 1;
+          const exp = lot.expiryDate ? new Date(lot.expiryDate) : null;
+          if (exp && !isNaN(exp.getTime())) {
+            const daysRemaining = Math.ceil((exp.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+            if (exp <= now) {
+              expiredRmLots += 1;
+              expiryWatchlist.push({
+                id: lot.id,
+                batchNumber: lot.batchNumber,
+                rawMaterialName: lot.rawMaterialName,
+                rmCategory: lot.rmCategory || 'General',
+                netQty,
+                uom: lot.uom?.abbreviation || lot.uom?.name || 'units',
+                mfgBatchNo: lot.mfgBatchNo,
+                expiryDate: lot.expiryDate,
+                daysRemaining,
+                status: lot.status,
+                severity: 'EXPIRED',
+                grnId: lot.grnId,
+                supplierName: lot.po?.supplier?.name || '—'
+              });
+            } else if (exp <= plus30) {
+              expiring30dLots += 1;
+              expiryWatchlist.push({
+                id: lot.id,
+                batchNumber: lot.batchNumber,
+                rawMaterialName: lot.rawMaterialName,
+                rmCategory: lot.rmCategory || 'General',
+                netQty,
+                uom: lot.uom?.abbreviation || lot.uom?.name || 'units',
+                mfgBatchNo: lot.mfgBatchNo,
+                expiryDate: lot.expiryDate,
+                daysRemaining,
+                status: lot.status,
+                severity: 'CRITICAL',
+                grnId: lot.grnId,
+                supplierName: lot.po?.supplier?.name || '—'
+              });
+            } else if (exp <= plus60) {
+              expiring60dLots += 1;
+              expiryWatchlist.push({
+                id: lot.id,
+                batchNumber: lot.batchNumber,
+                rawMaterialName: lot.rawMaterialName,
+                rmCategory: lot.rmCategory || 'General',
+                netQty,
+                uom: lot.uom?.abbreviation || lot.uom?.name || 'units',
+                mfgBatchNo: lot.mfgBatchNo,
+                expiryDate: lot.expiryDate,
+                daysRemaining,
+                status: lot.status,
+                severity: 'SOON',
+                grnId: lot.grnId,
+                supplierName: lot.po?.supplier?.name || '—'
+              });
+            } else {
+              healthyRmLots += 1;
             }
+          } else {
+            healthyRmLots += 1;
           }
         }
       });
 
-      // 6. Monthly Testing Volume (Last 6 Months)
+      // 6. Finished Product Stock Lots Expiry Summary
+      let fgLotStats = { totalLots: 0, activeLots: 0, expiredLots: 0, expiringSoonLots: 0 };
+      try {
+        const fgRows = await prisma.$queryRawUnsafe(`
+          SELECT
+            COUNT(*)::int AS total,
+            COUNT(*) FILTER (WHERE remaining_qty > 0)::int AS active,
+            COUNT(*) FILTER (WHERE remaining_qty > 0 AND expiry_date IS NOT NULL AND expiry_date <= NOW())::int AS expired,
+            COUNT(*) FILTER (WHERE remaining_qty > 0 AND expiry_date IS NOT NULL AND expiry_date > NOW() AND expiry_date <= NOW() + INTERVAL '45 days')::int AS soon
+          FROM finished_product_stock_lots;
+        `);
+        if (fgRows[0]) {
+          fgLotStats = {
+            totalLots: fgRows[0].total || 0,
+            activeLots: fgRows[0].active || 0,
+            expiredLots: fgRows[0].expired || 0,
+            expiringSoonLots: fgRows[0].soon || 0
+          };
+        }
+      } catch (_) {}
+
+      // 7. RM Lab Testing Categories & Standards (RMLabCategory)
+      const rmLabCategories = await prisma.rMLabCategory.findMany({
+        orderBy: { name: 'asc' },
+        select: {
+          id: true,
+          name: true,
+          code: true,
+          labTests: true,
+          acceptableResults: true,
+          rmExamples: true,
+          status: true
+        }
+      }).catch(() => []);
+
+      // 8. Recent Lab Inventory Usages
+      const recentUsages = await prisma.labInventoryUsage.findMany({
+        where: dateWhere,
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+        include: {
+          labItem: true,
+          user: { select: { name: true } },
+          labTest: { include: { grn: { include: { po: true } } } }
+        }
+      }).catch(() => []);
+
+      // 9. GRN Receipt Summary (Tested vs Lab-Exempt vs Pending)
+      const totalGrns = allGrnReceives.length;
+      const exemptGrns = allGrnReceives.filter(g => Boolean(g.isExempt)).length;
+      const pendingLabGrnCount = pendingGrns.length;
+      const testedGrns = totalGrns - exemptGrns;
+
+      const recentGrnReceipts = allGrnReceives.slice(0, 50).map(g => ({
+        id: g.id,
+        referenceNo: g.referenceNo,
+        status: g.status,
+        inventoryStatus: g.inventoryStatus,
+        isExempt: Boolean(g.isExempt),
+        materialName: g.po?.name || (Array.isArray(g.items) && g.items[0]?.rmName) || 'RM Delivery',
+        supplierName: g.po?.supplier?.name || '—',
+        itemCount: Array.isArray(g.items) ? g.items.length : 0,
+        receiverName: g.receiver?.name || '—',
+        receivedDate: g.receivedDate || g.createdAt
+      }));
+
+      // 10. Monthly Comparative Testing Volume (Last 6 Months)
       const monthlyTestingVolume = [];
       for (let i = 5; i >= 0; i--) {
-        const d = new Date();
-        d.setMonth(d.getMonth() - i);
-        const firstDay = new Date(d.getFullYear(), d.getMonth(), 1);
-        const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59);
-        const monthLabel = d.toLocaleString('default', { month: 'short' });
+        const d = new Date(kYear, kMonth - i, 1);
+        const firstDay = new Date(d.getFullYear(), d.getMonth(), 1, 0, 0, 0, 0);
+        const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59, 999);
+        const monthLabel = d.toLocaleString('en-IN', { month: 'short' });
 
-        const [rmCount, prodCount] = await Promise.all([
-          prisma.gRNLabTest.count({
-            where: { createdAt: { gte: firstDay, lte: lastDay } }
-          }),
-          prisma.labProductionTestNew.count({
-            where: { createdAt: { gte: firstDay, lte: lastDay } }
-          })
+        const [rmCount, rmItemCount, prodCount] = await Promise.all([
+          prisma.gRNLabTest.count({ where: { createdAt: { gte: firstDay, lte: lastDay } } }).catch(() => 0),
+          prisma.gRNLabTestResult.count({ where: { createdAt: { gte: firstDay, lte: lastDay } } }).catch(() => 0),
+          prisma.labProductionTestNew.count({ where: { createdAt: { gte: firstDay, lte: lastDay } } }).catch(() => 0)
         ]);
 
         monthlyTestingVolume.push({
           month: monthLabel,
-          'Raw Materials': rmCount,
-          'Production Batches': prodCount,
+          'GRN Inspections': rmCount,
+          'Tested RM Items': rmItemCount,
+          'Batch QC Tests': prodCount,
           total: rmCount + prodCount
         });
       }
 
+      // 11. Comparative Shelf-Life Breakdown for Chart
+      const lotHealthComparison = [
+        { bucket: 'Expired', count: expiredRmLots, fill: '#EF4444' },
+        { bucket: '<= 30 Days', count: expiring30dLots, fill: '#F59E0B' },
+        { bucket: '31-60 Days', count: expiring60dLots, fill: '#0EA5E9' },
+        { bucket: 'Safe (>60d)', count: healthyRmLots, fill: '#10B981' }
+      ];
+
+      // 12. Actionable Attention Items (AttentionStrip format: CRITICAL / WARNING, title, route)
+      const attentionItems = [];
+      if (pendingGrns.length > 0) {
+        attentionItems.push({
+          id: 'lab-pending-rm',
+          severity: 'CRITICAL',
+          title: `${pendingGrns.length} GRN${pendingGrns.length > 1 ? 's' : ''} Pending RM Lab Testing`,
+          route: '/lab/pending'
+        });
+      }
+      if (pendingProdBatches.length > 0) {
+        attentionItems.push({
+          id: 'lab-pending-prod',
+          severity: 'WARNING',
+          title: `${pendingProdBatches.length} Production Batch${pendingProdBatches.length > 1 ? 'es' : ''} Awaiting QC Release`,
+          route: '/production/qc-queue'
+        });
+      }
+      if (expiredRmLots > 0) {
+        attentionItems.push({
+          id: 'lab-expired-rm',
+          severity: 'CRITICAL',
+          title: `${expiredRmLots} Expired RM Stock Lots Require Quarantine Check`,
+          route: '/rm/stock/expiry'
+        });
+      }
+      if (expiring30dLots > 0) {
+        attentionItems.push({
+          id: 'lab-expiring-rm',
+          severity: 'WARNING',
+          title: `${expiring30dLots} RM Lots Expiring Within 30 Days`,
+          route: '/rm/stock/expiry'
+        });
+      }
+      if (expiredCount > 0 || lowStockCount > 0 || criticalCount > 0) {
+        attentionItems.push({
+          id: 'lab-reagents-alert',
+          severity: expiredCount > 0 || criticalCount > 0 ? 'CRITICAL' : 'WARNING',
+          title: `Lab Stock Alerts: ${criticalCount} Critical • ${lowStockCount} Low • ${expiredCount} Expired`,
+          route: '/lab-inventory/list'
+        });
+      }
+
+      const hasScopedTests = scopedRmTests.length > 0 || scopedProdTests.length > 0 || allGrnReceives.length > 0;
+      const hasAnyData = allRmTestsCount > 0 || totalRmLots > 0 || totalItems > 0 || prodQcCounts.total > 0;
+
       res.json({
+        period: pNorm,
+        lastSyncedAt: new Date().toISOString(),
+        hasAnyData,
+        hasScopedTests,
+        allTimeRmTestsCount: allRmTestsCount,
         inventoryStats: {
           totalItems,
           lowStockCount,
@@ -1609,37 +1945,65 @@ class DashboardController {
             count: itemsByCategory[cat]
           }))
         },
+        labInventoryItems: labItems.slice(0, 50),
         pendingTests: {
-          rm: pendingRmTests.map(t => ({
-            id: t.id,
-            grnId: t.grnId,
-            referenceNo: t.grn?.referenceNo,
-            materialName: t.grn?.po?.name,
-            supplierName: t.grn?.po?.supplier?.name,
-            createdAt: t.createdAt,
-            status: t.status,
-            itemCount: t.grn?.items?.length || 0
+          rm: pendingGrns.map(g => ({
+            id: g.id,
+            grnId: g.id,
+            referenceNo: g.referenceNo,
+            materialName: g.po?.name || (Array.isArray(g.items) && g.items[0]?.rmName) || 'Raw Material GRN',
+            supplierName: g.po?.supplier?.name || '—',
+            createdAt: g.receivedDate || g.createdAt,
+            status: g.status,
+            itemCount: Array.isArray(g.items) ? g.items.length : 0
           })),
-          production: pendingProdBatches.map(b => ({
-            id: b.id,
-            batchNumber: b.referenceNo,
-            productName: b.product?.name,
-            quantity: b.quantity,
-            unit: b.product?.unit?.abbreviation || 'pcs',
-            updatedAt: b.updatedAt
-          }))
+          production: pendingProdBatches
         },
         testStats: {
-          rm: { approved: rmApproved, rejected: rmRejected, resample: rmResample, total: rmApproved + rmRejected + rmResample },
-          production: { passed: prodPassed, failed: prodFailed, total: prodPassed + prodFailed }
+          rm: {
+            approved: rmApproved,
+            rejected: rmRejected,
+            resample: rmResample,
+            total: rmApproved + rmRejected + rmResample,
+            itemsTested: testedItemsLedger.length,
+            itemsPassed: rmItemsPassed,
+            itemsFailed: rmItemsFailed
+          },
+          production: {
+            passed: prodPassed,
+            failed: prodFailed,
+            total: prodPassed + prodFailed,
+            ...prodQcCounts
+          }
         },
+        grnSummary: {
+          totalGrns,
+          exemptGrns,
+          testedGrns,
+          pendingLabGrns: pendingLabGrnCount
+        },
+        rmLotExpiry: {
+          totalLots: totalRmLots,
+          activeLots: activeRmLots,
+          expiredCount: expiredRmLots,
+          expiring30dCount: expiring30dLots,
+          expiring60dCount: expiring60dLots,
+          healthyCount: healthyRmLots,
+          holdCount: holdRmLots,
+          watchlist: expiryWatchlist
+        },
+        fgLotStats,
+        rmLabCategories,
+        testedItemsLedger,
         recentRmResults,
-        recentProdResults,
+        recentProdResults: scopedProdTests.slice(0, 50),
+        recentGrnReceipts,
         recentUsages,
         lowStockLabItems,
-        monthlyTestingVolume
+        monthlyTestingVolume,
+        lotHealthComparison,
+        attentionItems
       });
-
     } catch (error) {
       next(error);
     }

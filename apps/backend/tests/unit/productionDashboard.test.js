@@ -1,12 +1,36 @@
 jest.mock('../../src/database/prisma', () => ({
   productionBatchNew: {
     groupBy: jest.fn(),
-    aggregate: jest.fn()
+    aggregate: jest.fn(),
+    findMany: jest.fn()
   },
   labProductionTestNew: {
-    count: jest.fn()
+    count: jest.fn(),
+    findMany: jest.fn()
   },
   productionLoss: {
+    findMany: jest.fn()
+  },
+  labInventoryItem: {
+    findMany: jest.fn()
+  },
+  labInventoryUsage: {
+    findMany: jest.fn()
+  },
+  gRNReceive: {
+    findMany: jest.fn()
+  },
+  gRNLabTest: {
+    findMany: jest.fn(),
+    count: jest.fn()
+  },
+  gRNLabTestResult: {
+    count: jest.fn()
+  },
+  inventoryBatch: {
+    findMany: jest.fn()
+  },
+  rMLabCategory: {
     findMany: jest.fn()
   },
   $queryRawUnsafe: jest.fn()
@@ -340,5 +364,186 @@ describe('Production Dashboard Command Center Controller', () => {
     expect(next).not.toHaveBeenCalled();
     expect(res.body.recentBatches).toHaveLength(30);
     expect(res.body.batchComparison).toHaveLength(8);
+  });
+});
+
+describe('Lab Assistant Dashboard Controller', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+
+    prisma.labInventoryItem.findMany.mockResolvedValue([
+      {
+        id: 'lab-inv-1',
+        name: 'Butyrometer Reagent H2SO4',
+        itemCategory: 'REAGENT',
+        currentStock: 2,
+        minimumStockLevel: 5,
+        uom: 'Ltr',
+        expiryDate: '2027-05-01T00:00:00.000Z'
+      }
+    ]);
+    prisma.labInventoryUsage.findMany.mockResolvedValue([]);
+    prisma.gRNReceive.findMany.mockImplementation(async (args) => {
+      if (args?.where?.status === 'PENDING_LAB') {
+        return [
+          {
+            id: 'grn-p1',
+            referenceNo: 'GRN-000099',
+            status: 'PENDING_LAB',
+            isExempt: false,
+            items: [{ id: 'gi-1', rmName: 'MILK RAW' }],
+            po: { name: 'MILK RAW', supplier: { name: 'Dairy Co' } },
+            receiver: { name: 'Receiver' },
+            receivedDate: '2026-12-03T10:00:00.000Z',
+            createdAt: '2026-12-03T10:00:00.000Z'
+          }
+        ];
+      }
+      return [
+        {
+          id: 'grn-1',
+          referenceNo: 'GRN-000036',
+          status: 'LAB_APPROVED',
+          inventoryStatus: 'UPLOADED',
+          isExempt: false,
+          items: [{ id: 'gi-2', rmName: 'OREO' }],
+          po: { name: 'OREO', supplier: { name: 'Bakery Supply' } },
+          receiver: { name: 'Admin' },
+          receivedDate: '2026-10-26T10:00:00.000Z',
+          createdAt: '2026-10-26T10:00:00.000Z'
+        },
+        {
+          id: 'grn-2',
+          referenceNo: 'GRN-000051',
+          status: 'LAB_APPROVED',
+          inventoryStatus: 'UPLOADED',
+          isExempt: true,
+          items: [{ id: 'gi-3', rmName: 'PACKING ROLL' }],
+          po: { name: 'PACKING ROLL', supplier: { name: 'Pack Co' } },
+          receiver: { name: 'Admin' },
+          receivedDate: '2026-12-01T10:00:00.000Z',
+          createdAt: '2026-12-01T10:00:00.000Z'
+        }
+      ];
+    });
+    prisma.gRNLabTest.findMany.mockResolvedValue([
+      {
+        id: 'lt-1',
+        grnId: 'grn-1',
+        overallDecision: 'APPROVED',
+        status: 'APPROVED',
+        createdAt: '2026-10-26T11:10:00.000Z',
+        tester: { name: 'Lab Tech' },
+        grn: { referenceNo: 'GRN-000036', items: [{ rmName: 'OREO' }], po: { name: 'OREO', supplier: { name: 'Bakery Supply' } } },
+        testResults: [
+          {
+            id: 'tr-1',
+            rmId: 'RM-112',
+            rmName: 'OREO',
+            passed: true,
+            needTesting: true,
+            expiryDate: '2027-10-26T00:00:00.000Z',
+            createdAt: '2026-10-26T11:10:00.000Z'
+          }
+        ]
+      }
+    ]);
+    prisma.gRNLabTest.count.mockResolvedValue(1);
+    prisma.gRNLabTestResult.count.mockResolvedValue(1);
+    prisma.labProductionTestNew.findMany.mockResolvedValue([]);
+    prisma.labProductionTestNew.count.mockResolvedValue(0);
+    prisma.inventoryBatch.findMany.mockResolvedValue([
+      {
+        id: 'lot-exp',
+        batchNumber: 'BATCH-MILK-001',
+        rawMaterialName: 'MILK RAW',
+        rmCategory: 'Dairy',
+        netQty: 120,
+        expiryDate: new Date(Date.now() - 5 * 86400000).toISOString(),
+        status: 'AVAILABLE',
+        uom: { abbreviation: 'Ltr' },
+        po: { supplier: { name: 'Dairy Co' } }
+      },
+      {
+        id: 'lot-soon',
+        batchNumber: 'BATCH-SUGAR-001',
+        rawMaterialName: 'SUGAR WHITE',
+        rmCategory: 'Sweetener',
+        netQty: 50,
+        expiryDate: new Date(Date.now() + 10 * 86400000).toISOString(),
+        status: 'AVAILABLE',
+        uom: { abbreviation: 'KG' },
+        po: { supplier: { name: 'Sweet Co' } }
+      },
+      {
+        id: 'lot-ok',
+        batchNumber: 'BATCH-COCOA-001',
+        rawMaterialName: 'COCOA POWDER',
+        rmCategory: 'Cocoa',
+        netQty: 80,
+        expiryDate: new Date(Date.now() + 180 * 86400000).toISOString(),
+        status: 'AVAILABLE',
+        uom: { abbreviation: 'KG' },
+        po: { supplier: { name: 'Cocoa Co' } }
+      }
+    ]);
+    prisma.rMLabCategory.findMany.mockResolvedValue([
+      {
+        id: 'cat-1',
+        name: 'Dairy RM',
+        code: 'DAIRY_RM',
+        labTests: ['Fat %', 'SNF', 'MBRT'],
+        acceptableResults: 'Fresh milk parameters ok',
+        rmExamples: 'Raw Milk, Cream',
+        status: 'ACTIVE'
+      }
+    ]);
+    prisma.$queryRawUnsafe.mockImplementation(async (sql) => {
+      if (sql.includes('FROM production_batches pb')) return [];
+      if (sql.includes('FROM finished_product_stock_lots')) {
+        return [{ total: 10, active: 10, expired: 0, soon: 1 }];
+      }
+      return [];
+    });
+  });
+
+  test('returns full live lab inventory, expiry radar, RM test ledger, lab standards, GRN coverage & no-cache headers', async () => {
+    const req = {
+      user: { role: 'LAB_ASSISTANT' },
+      query: { period: 'all_time' }
+    };
+    const res = createMockRes();
+    const next = jest.fn();
+
+    await dashboardController.getLabDashboard(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.headers['Cache-Control']).toContain('no-store');
+    expect(res.body.hasAnyData).toBe(true);
+    expect(res.body.pendingTests.rm).toHaveLength(1);
+    expect(res.body.pendingTests.rm[0].referenceNo).toBe('GRN-000099');
+    expect(res.body.testStats.rm).toMatchObject({
+      approved: 1,
+      itemsTested: 1,
+      itemsPassed: 1
+    });
+    expect(res.body.grnSummary).toMatchObject({
+      totalGrns: 2,
+      exemptGrns: 1,
+      testedGrns: 1,
+      pendingLabGrns: 1
+    });
+    expect(res.body.rmLotExpiry).toMatchObject({
+      totalLots: 3,
+      activeLots: 3,
+      expiredCount: 1,
+      expiring30dCount: 1,
+      healthyCount: 1
+    });
+    expect(res.body.rmLotExpiry.watchlist).toHaveLength(2);
+    expect(res.body.rmLabCategories).toHaveLength(1);
+    expect(res.body.testedItemsLedger).toHaveLength(1);
+    expect(res.body.attentionItems.some((a) => a.severity === 'CRITICAL' && a.route === '/lab/pending')).toBe(true);
+    expect(res.body.attentionItems.some((a) => a.severity === 'CRITICAL' && a.route === '/rm/stock/expiry')).toBe(true);
   });
 });
