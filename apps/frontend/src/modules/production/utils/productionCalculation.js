@@ -669,3 +669,32 @@ export function resolveSubcategoryName(item) {
   return '';
 }
 
+/**
+ * Formats an ml volume with nearby litre equivalent whenever >= 1000 ml (e.g., "3,200 ml / 3.2 ltr").
+ */
+export function formatMlWithLtr(mlVal, dec = 0, alwaysShowLtr = false) {
+  const num = Number(mlVal || 0);
+  const mlStr = `${formatIndian(num, dec)} ml`;
+  if (alwaysShowLtr || Math.abs(num) >= 1000) {
+    const ltr = Math.round((num / 1000) * 100) / 100;
+    const decCount = alwaysShowLtr
+      ? 2
+      : (Number.isInteger(ltr) ? 0 : (Math.round(ltr * 10) === ltr * 10 ? 1 : 2));
+    return `${mlStr} / ${formatIndian(ltr, decCount)} ltr`;
+  }
+  return mlStr;
+}
+
+/**
+ * Formats any quantity+UOM pair; appends "/ X ltr" when UOM is ml and quantity >= 1000 ml.
+ */
+export function formatQtyWithLtr(qtyVal, uom = 'pcs', dec = 2) {
+  const num = Number(qtyVal || 0);
+  const cleanUom = String(uom || 'pcs').trim();
+  const isMl = /^(ml|mls|milliliter|millilitre|milliliters|millilitres)$/i.test(cleanUom);
+  if (isMl && Math.abs(num) >= 1000) {
+    return formatMlWithLtr(num, dec);
+  }
+  return `${formatIndian(num, dec)} ${cleanUom}`.trim();
+}
+

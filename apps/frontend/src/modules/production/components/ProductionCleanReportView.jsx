@@ -8,7 +8,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/axios';
 import Swal from 'sweetalert2';
-import { round2, formatIndian, toMl, formatCleanUom } from '../utils/productionCalculation';
+import { round2, formatIndian, toMl, formatCleanUom, formatMlWithLtr, formatQtyWithLtr } from '../utils/productionCalculation';
 import { exportCleanSheetPdf } from '../utils/cleanSheetPdfGenerator';
 
 const formatDateDMY = (dateVal, fallback = '—') => {
@@ -1497,15 +1497,15 @@ export default function ProductionCleanReportView({
             <div className="text-xs font-mono space-y-1 pt-0.5 text-slate-800 dark:text-slate-200">
               <div className="flex justify-between items-baseline">
                 <span className="font-sans text-[11px] text-slate-500">Pre-Mix:</span>
-                <strong>{formatIndian(totalBeforeEvapMl, 2)} ml ({formatIndian(totalBeforeEvapMl / 1000, 2)} L)</strong>
+                <strong>{formatMlWithLtr(totalBeforeEvapMl, 2, true)}</strong>
               </div>
               <div className="flex justify-between items-baseline text-amber-700 dark:text-amber-400">
                 <span className="font-sans text-[11px]">Evaporation ({evaporationPct}%):</span>
-                <strong>-{formatIndian(evaporationLossMl, 2)} ml (-{formatIndian(evaporationLossMl / 1000, 2)} L)</strong>
+                <strong>-{formatMlWithLtr(evaporationLossMl, 2, true)}</strong>
               </div>
               <div className="flex justify-between items-baseline text-emerald-700 dark:text-emerald-400">
                 <span className="font-sans text-[11px]">Post-Mix:</span>
-                <strong>{formatIndian(netPostEvapMixMl, 2)} ml ({formatIndian(netPostEvapMixMl / 1000, 2)} L)</strong>
+                <strong>{formatMlWithLtr(netPostEvapMixMl, 2, true)}</strong>
               </div>
             </div>
           </div>
@@ -1534,7 +1534,7 @@ export default function ProductionCleanReportView({
                 {formatIndian(selectedReportDayNo === 'ALL' ? plannedOutput : totalExpectedOutput, 0)} {productUom}
               </div>
               <div className="text-[11px] font-mono space-y-0.5 pt-1 border-t border-blue-200/70 text-slate-700 dark:text-slate-300">
-                <div className="flex justify-between"><span>Allocated Mix:</span><strong>{formatIndian(totalAllocatedMixMl, 2)} ml ({formatIndian(totalAllocatedMixMl / 1000, 2)} L)</strong></div>
+                <div className="flex justify-between"><span>Allocated Mix:</span><strong>{formatMlWithLtr(totalAllocatedMixMl, 2, true)}</strong></div>
                 <div className="flex justify-between"><span>Rejected Qty:</span><strong className="text-rose-600">{formatIndian(totalRejected, 0)} {productUom}</strong></div>
               </div>
             </div>
@@ -1630,25 +1630,25 @@ export default function ProductionCleanReportView({
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs font-mono pt-1">
             <div className="bg-white/80 dark:bg-slate-900/80 p-2.5 rounded-lg border border-amber-200 dark:border-amber-900/40">
               <span className="block text-[9.5px] uppercase font-bold text-slate-500 font-sans">Pre-Evap Mix</span>
-              <span className="text-sm font-black text-slate-800 dark:text-slate-100">{formatIndian(totalBeforeEvapMl)} ml</span>
-              <span className="block text-[9px] text-slate-400 font-sans">≈ {round2(totalBeforeEvapMl / 1000)} L</span>
+              <span className="text-sm font-black text-slate-800 dark:text-slate-100">{formatMlWithLtr(totalBeforeEvapMl, 0)}</span>
+              <span className="block text-[9px] text-slate-400 font-sans">Pre-heating volume</span>
             </div>
 
             <div className="bg-white/80 dark:bg-slate-900/80 p-2.5 rounded-lg border border-amber-200 dark:border-amber-900/40">
               <span className="block text-[9.5px] uppercase font-bold text-amber-600 dark:text-amber-400 font-sans">Evap Thermal Loss</span>
-              <span className="text-sm font-black text-amber-600 dark:text-amber-400">-{formatIndian(evaporationLossMl)} ml</span>
+              <span className="text-sm font-black text-amber-600 dark:text-amber-400">-{formatMlWithLtr(evaporationLossMl, 0)}</span>
               <span className="block text-[9px] text-amber-600 font-sans">{evaporationPct}% shrinkage</span>
             </div>
 
             <div className="bg-white/80 dark:bg-slate-900/80 p-2.5 rounded-lg border border-emerald-200 dark:border-emerald-900/40">
               <span className="block text-[9.5px] uppercase font-bold text-emerald-600 dark:text-emerald-400 font-sans">Net Post-Evap Mix</span>
-              <span className="text-sm font-black text-emerald-700 dark:text-emerald-300">{formatIndian(netPostEvapMixMl)} ml</span>
-              <span className="block text-[9px] text-emerald-600 font-sans">≈ {round2(netPostEvapMixMl / 1000)} L</span>
+              <span className="text-sm font-black text-emerald-700 dark:text-emerald-300">{formatMlWithLtr(netPostEvapMixMl, 0)}</span>
+              <span className="block text-[9px] text-emerald-600 font-sans">Available tank mix</span>
             </div>
 
             <div className="bg-white/80 dark:bg-slate-900/80 p-2.5 rounded-lg border border-purple-200 dark:border-purple-900/40">
               <span className="block text-[9.5px] uppercase font-bold text-purple-600 dark:text-purple-400 font-sans">Allocated ({scopedDays.length} Day{scopedDays.length > 1 ? 's' : ''})</span>
-              <span className="text-sm font-black text-purple-700 dark:text-purple-300">{formatIndian(totalAllocatedMixMl)} ml</span>
+              <span className="text-sm font-black text-purple-700 dark:text-purple-300">{formatMlWithLtr(totalAllocatedMixMl, 0)}</span>
               <span className="block text-[9px] text-purple-600 font-sans">
                 {netPostEvapMixMl > 0 ? `${round2((totalAllocatedMixMl / netPostEvapMixMl) * 100)}% of batch pool` : '—'}
               </span>
@@ -1656,7 +1656,7 @@ export default function ProductionCleanReportView({
 
             <div className="bg-white/80 dark:bg-slate-900/80 p-2.5 rounded-lg border border-indigo-200 dark:border-indigo-900/40">
               <span className="block text-[9.5px] uppercase font-bold text-indigo-600 dark:text-indigo-400 font-sans">Unallocated Tank Bal.</span>
-              <span className="text-sm font-black text-indigo-700 dark:text-indigo-300">{formatIndian(isCompleted ? 0 : remainingTankMixMl)} ml</span>
+              <span className="text-sm font-black text-indigo-700 dark:text-indigo-300">{formatMlWithLtr(isCompleted ? 0 : remainingTankMixMl, 0)}</span>
               <span className="block text-[9px] text-slate-400 font-sans">
                 {isCompleted ? 'Batch finalized' : (remainingTankMixMl > 0 ? 'Available for next day' : '100% allocated')}
               </span>
@@ -1719,12 +1719,12 @@ export default function ProductionCleanReportView({
                             </td>
                             <td className="py-2 px-3 font-black text-indigo-600 dark:text-indigo-400">{lot.lotNumber}</td>
                             <td className="py-2 px-3 text-right font-bold text-slate-900 dark:text-white">
-                              {formatIndian(lot.allocatedQty)} {formatCleanUom(lot.uom || uomClean, 'kg', line)}
+                              {formatQtyWithLtr(lot.allocatedQty, formatCleanUom(lot.uom || uomClean, 'kg', line), 2)}
                             </td>
                             <td className={`py-2 px-3 text-center ${expInfo.cls}`}>{expInfo.label}</td>
                             {canViewCost && <td className="py-2 px-3 text-right">₹{formatIndian(lot.unitRate ?? line.unitRate)} / {uomClean}</td>}
                             {canViewCost && <td className="py-2 px-3 text-right font-bold text-emerald-600 dark:text-emerald-400">₹{formatIndian(lot.totalCost)}</td>}
-                            <td className="py-2 px-3 text-right text-blue-600 dark:text-blue-400">{lIdx === 0 ? `${formatIndian(liquidMl)} ml` : '—'}</td>
+                            <td className="py-2 px-3 text-right text-blue-600 dark:text-blue-400">{lIdx === 0 ? formatMlWithLtr(liquidMl, 0) : '—'}</td>
                           </tr>
                         );
                       });
@@ -1737,12 +1737,12 @@ export default function ProductionCleanReportView({
                         <td className="py-2.5 px-3 text-slate-500 font-bold">{line.rawMaterialCode || 'RM'}</td>
                         <td className="py-2.5 px-3 font-sans font-extrabold text-slate-900 dark:text-white">{line.rawMaterialName}</td>
                         <td className="py-2.5 px-3 font-black text-indigo-600 dark:text-indigo-400">{singleLot?.lotNumber || line.lotBatchNo || 'BATCH-DIRECT'}</td>
-                        <td className="py-2.5 px-3 text-right font-bold text-slate-900 dark:text-white">{formatIndian(line.takenQty)} {uomClean}</td>
+                        <td className="py-2.5 px-3 text-right font-bold text-slate-900 dark:text-white">{formatQtyWithLtr(line.takenQty, uomClean, 2)}</td>
                         <td className={`py-2.5 px-3 text-center ${expInfo.cls}`}>{expInfo.label}</td>
                         {canViewCost && <td className="py-2.5 px-3 text-right text-slate-700 dark:text-slate-300">₹{formatIndian(line.unitRate)} / {uomClean}</td>}
                         {canViewCost && <td className="py-2.5 px-3 text-right font-bold text-emerald-600 dark:text-emerald-400">₹{formatIndian(line.totalCost)}</td>}
                         <td className="py-2.5 px-3 text-right text-blue-600 dark:text-blue-400 font-bold">
-                          {formatIndian(liquidMl)} ml {evaporates ? '(Evap)' : ''}
+                          {formatMlWithLtr(liquidMl, 0)} {evaporates ? '(Evap)' : ''}
                         </td>
                       </tr>
                     )];
@@ -1755,12 +1755,12 @@ export default function ProductionCleanReportView({
                     TOTAL: {baseRmLines.length} Base Materials
                   </td>
                   <td className="py-2.5 px-3 text-right font-black text-slate-900 dark:text-white">
-                    <div>{formatIndian(totalBaseTakenQty)} {baseUomEntries.length === 1 ? baseUomEntries[0][0] : ''}</div>
+                    <div>{baseUomEntries.length === 1 ? formatQtyWithLtr(totalBaseTakenQty, baseUomEntries[0][0], 2) : formatIndian(totalBaseTakenQty)}</div>
                   </td>
                   <td className="py-2.5 px-3 text-center text-slate-400">—</td>
                   {canViewCost && <td className="py-2.5 px-3 text-right">Total Base:</td>}
                   {canViewCost && <td className="py-2.5 px-3 text-right text-emerald-600 dark:text-emerald-400 font-black">₹{formatIndian(totalBaseConsumedCost)}</td>}
-                  <td className="py-2.5 px-3 text-right text-blue-600 dark:text-blue-400 font-black">{formatIndian(totalBaseLiquidVolumeMl)} ml</td>
+                  <td className="py-2.5 px-3 text-right text-blue-600 dark:text-blue-400 font-black">{formatMlWithLtr(totalBaseLiquidVolumeMl, 0)}</td>
                 </tr>
               </tfoot>
             </table>
@@ -1782,21 +1782,21 @@ export default function ProductionCleanReportView({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-indigo-200/70 dark:border-indigo-900/40">
                 <span className="block text-[9.5px] uppercase font-bold text-slate-500 font-sans">1. Base Mix Prepared (Tank)</span>
-                <span className="text-sm font-black text-slate-900 dark:text-white">{formatIndian(netPostEvapMixMl, 0)} ml</span>
+                <span className="text-sm font-black text-slate-900 dark:text-white">{formatMlWithLtr(netPostEvapMixMl, 0)}</span>
                 {canViewCost && (
                   <span className="block text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">₹{formatIndian(totalBaseConsumedCost)} total value</span>
                 )}
               </div>
               <div className="bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-indigo-200/70 dark:border-indigo-900/40">
                 <span className="block text-[9.5px] uppercase font-bold text-purple-600 dark:text-purple-400 font-sans">2. Allocated Mix Consumed ({durationDaysLabel})</span>
-                <span className="text-sm font-black text-purple-700 dark:text-purple-300">{formatIndian(totalAllocatedMixMl, 0)} ml</span>
+                <span className="text-sm font-black text-purple-700 dark:text-purple-300">{formatMlWithLtr(totalAllocatedMixMl, 0)}</span>
                 <span className="block text-[10px] text-purple-600 dark:text-purple-400 font-bold">
                   {canViewCost ? `₹${formatIndian(scopedBaseRmCost)} (${round2(preEvapMixVolumeMl > 0 ? (totalAllocatedMixMl / preEvapMixVolumeMl) * 100 : 0)}% of pool)` : `${round2(preEvapMixVolumeMl > 0 ? (totalAllocatedMixMl / preEvapMixVolumeMl) * 100 : 0)}% of tank pool`}
                 </span>
               </div>
               <div className="bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-indigo-200/70 dark:border-indigo-900/40">
                 <span className="block text-[9.5px] uppercase font-bold text-amber-600 dark:text-amber-400 font-sans">3. Unallocated Tank Balance</span>
-                <span className="text-sm font-black text-amber-700 dark:text-amber-300">{formatIndian(isCompleted ? 0 : remainingTankMixMl, 0)} ml</span>
+                <span className="text-sm font-black text-amber-700 dark:text-amber-300">{formatMlWithLtr(isCompleted ? 0 : remainingTankMixMl, 0)}</span>
                 <span className="block text-[10px] text-slate-500 font-sans">
                   {isCompleted ? 'Batch finalized' : (canViewCost ? `₹${formatIndian(round2(remainingTankMixMl * baseCostPerMl))} available for next day` : 'Available for next day')}
                 </span>
@@ -1972,7 +1972,7 @@ export default function ProductionCleanReportView({
                               {row.lotBatchNo}
                             </td>
                             <td className="py-2 px-3 text-right font-bold text-slate-900 dark:text-white">
-                              {formatIndian(row.consumedQty, 2)} {row.uom}
+                              {formatQtyWithLtr(row.consumedQty, row.uom, 2)}
                             </td>
                             <td className={`py-2 px-3 text-center ${expInfo.cls}`}>
                               {expInfo.label}
@@ -2106,7 +2106,7 @@ export default function ProductionCleanReportView({
                       </span>
                     </div>
                     <div className="text-purple-700 dark:text-purple-300 font-bold">
-                      Mix Flow: Open {formatIndian(d.openingMixMl, 0)} ml → Used {formatIndian(d.allocatedMixMl, 0)} ml → Rem {formatIndian(d.remainingMixMl, 0)} ml | Output: {formatIndian(d.totalOutputQty, 0)} (Rej: {formatIndian(d.totalRejectedQty, 0)})
+                      Mix Flow: Open {formatMlWithLtr(d.openingMixMl, 0)} → Used {formatMlWithLtr(d.allocatedMixMl, 0)} → Rem {formatMlWithLtr(d.remainingMixMl, 0)} | Output: {formatIndian(d.totalOutputQty, 0)} (Rej: {formatIndian(d.totalRejectedQty, 0)})
                     </div>
                   </div>
 
@@ -2147,7 +2147,7 @@ export default function ProductionCleanReportView({
                                         : `Bulk (${out.bulkUom || out.uom})`}
                                     </td>
                                     <td className="py-2.5 px-2.5 text-right font-bold text-purple-700 dark:text-purple-400">
-                                      <div>{formatIndian(out.allocatedBaseMl, 0)} ml</div>
+                                      <div>{formatMlWithLtr(out.allocatedBaseMl, 0)}</div>
                                       {canViewCost && (
                                         <div className="text-[10px] text-slate-500 font-normal">
                                           (₹{formatIndian(outBaseCost)})
@@ -2155,10 +2155,10 @@ export default function ProductionCleanReportView({
                                       )}
                                     </td>
                                     <td className="py-2.5 px-2.5 text-right text-slate-600 dark:text-slate-400">
-                                      {formatIndian(out.theoreticalQty, 0)} {out.uom}
+                                      {formatQtyWithLtr(out.theoreticalQty, out.uom, 0)}
                                     </td>
                                     <td className="py-2.5 px-2.5 text-right font-black text-emerald-700 dark:text-emerald-400">
-                                      {formatIndian(out.actualYield, 0)} {out.uom}
+                                      {formatQtyWithLtr(out.actualYield, out.uom, 0)}
                                     </td>
                                     <td className="py-2.5 px-2.5 text-right font-bold text-rose-600 dark:text-rose-400">
                                       {formatIndian(out.rejectOutput, 0)}
@@ -2186,7 +2186,7 @@ export default function ProductionCleanReportView({
                                   TOTAL Day {d.dayNo} Output Total
                                 </td>
                                 <td className="py-2 px-2.5 text-right text-purple-700 dark:text-purple-400">
-                                  <div>{formatIndian(d.allocatedMixMl, 0)} ml</div>
+                                  <div>{formatMlWithLtr(d.allocatedMixMl, 0)}</div>
                                   {canViewCost && (
                                     <div className="text-[10px] text-slate-500 font-normal">
                                       (₹{formatIndian(dayBaseCost)})
@@ -2286,7 +2286,7 @@ export default function ProductionCleanReportView({
                                             {d.dayBatchCode || batch?.shortBatchCode || 'BASE-MIX'}
                                           </td>
                                           <td className="py-2 px-3 text-right font-black text-purple-700 dark:text-purple-300">
-                                            {formatIndian(out.allocatedBaseMl, 0)} ml
+                                            {formatMlWithLtr(out.allocatedBaseMl, 0)}
                                           </td>
                                           <td className="py-2 px-3 text-center text-slate-600 dark:text-slate-300">
                                             {baseMixExpiryDate ? formatDateDMY(baseMixExpiryDate) : '—'}
@@ -2325,13 +2325,13 @@ export default function ProductionCleanReportView({
                                                 {prm.lotBatchNo || (Array.isArray(prm.allocatedBatches) && prm.allocatedBatches[0]?.lotNumber) || 'BATCH-DIRECT'}
                                               </td>
                                               <td className="py-1.5 px-3 text-right font-bold text-slate-900 dark:text-white">
-                                                {formatIndian(taken, 2)} {formatCleanUom(prm.uom, 'pcs', prm)}
+                                                {formatQtyWithLtr(taken, formatCleanUom(prm.uom, 'pcs', prm), 2)}
                                               </td>
                                               <td className={`py-1.5 px-3 text-center ${expInfo.cls}`}>
                                                 {expInfo.label}
                                               </td>
                                               <td className="py-1.5 px-3 font-sans text-[10px] text-slate-500">
-                                                {isMix ? `Mix (+${formatIndian(toMl(taken, prm.uom, Number(prm.density || 1)), 0)} ml)` : 'Packaging / Stick'}
+                                                {isMix ? `Mix (+${formatMlWithLtr(toMl(taken, prm.uom, Number(prm.density || 1)), 0)})` : 'Packaging / Stick'}
                                               </td>
                                               {canViewCost && (
                                                 <td className="py-1.5 px-3 text-right text-slate-700 dark:text-slate-300">
@@ -2376,7 +2376,7 @@ export default function ProductionCleanReportView({
                     ) : (
                       <div className="p-3 rounded-lg bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
                         <AlertTriangle className="w-4 h-4 shrink-0" />
-                        <span>Day {d.dayNo} is currently In Progress with {formatIndian(d.openingMixMl, 0)} ml opening mix available and no submitted product outputs yet.</span>
+                        <span>Day {d.dayNo} is currently In Progress with {formatMlWithLtr(d.openingMixMl, 0)} opening mix available and no submitted product outputs yet.</span>
                       </div>
                     )}
 
@@ -2444,9 +2444,9 @@ export default function ProductionCleanReportView({
                         {yr.productName} <span className="font-mono text-[10px] text-slate-400 font-normal">({yr.productCode})</span>
                       </td>
                       <td className="py-2 px-3 text-center font-bold text-indigo-600 dark:text-indigo-400">{yr.daysLabel}</td>
-                      <td className="py-2 px-3 text-right text-purple-700 dark:text-purple-400 font-bold">{formatIndian(yr.mixUsedMl, 0)} ml</td>
-                      <td className="py-2 px-3 text-right">{formatIndian(yr.expectedQty, 0)} {yr.uom}</td>
-                      <td className="py-2 px-3 text-right font-black text-emerald-600 dark:text-emerald-400">{formatIndian(yr.actualGood, 0)} {yr.uom}</td>
+                      <td className="py-2 px-3 text-right text-purple-700 dark:text-purple-400 font-bold">{formatMlWithLtr(yr.mixUsedMl, 0)}</td>
+                      <td className="py-2 px-3 text-right">{formatQtyWithLtr(yr.expectedQty, yr.uom, 0)}</td>
+                      <td className="py-2 px-3 text-right font-black text-emerald-600 dark:text-emerald-400">{formatQtyWithLtr(yr.actualGood, yr.uom, 0)}</td>
                       <td className="py-2 px-3 text-right font-bold text-rose-600">{formatIndian(yr.rejectOutput, 0)}</td>
                       <td className={`py-2 px-3 text-right font-bold ${yr.variance >= 0 ? 'text-emerald-600' : 'text-amber-600'}`}>
                         {yr.variance >= 0 ? `+${formatIndian(yr.variance, 0)}` : formatIndian(yr.variance, 0)}
@@ -2465,7 +2465,7 @@ export default function ProductionCleanReportView({
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
               <div className="bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-200 dark:border-slate-700">
                 <span className="block text-[9.5px] uppercase font-bold text-slate-500 font-sans">1. Thermal + Mould Loss</span>
-                <span className="text-sm font-black text-amber-600 dark:text-amber-400">-{formatIndian(evaporationLossMl + totalWasteMixMl, 0)} ml</span>
+                <span className="text-sm font-black text-amber-600 dark:text-amber-400">-{formatMlWithLtr(evaporationLossMl + totalWasteMixMl, 0)}</span>
                 <span className="block text-[9px] text-slate-400 font-sans">Evap ({evaporationPct}%) + Trim waste</span>
               </div>
               <div className="bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-200 dark:border-slate-700">
@@ -2526,7 +2526,7 @@ export default function ProductionCleanReportView({
                       1. Base Raw Materials Consumed (Allocated Mix)
                     </td>
                     <td className="py-2.5 px-3 font-sans text-slate-600 dark:text-slate-400">
-                      Allocated share: {formatIndian(totalAllocatedMixMl, 0)} ml @ base mix rate (₹{baseCostPerMl.toFixed(4)}/ml)
+                      Allocated share: {formatMlWithLtr(totalAllocatedMixMl, 0)} @ base mix rate (₹{baseCostPerMl.toFixed(4)}/ml)
                     </td>
                     <td className="py-2.5 px-3 text-right font-black text-slate-900 dark:text-white">
                       ₹{formatIndian(scopedBaseRmCost)}
@@ -2660,7 +2660,7 @@ export default function ProductionCleanReportView({
                               1. Base Mix Formulation (Allocated)
                             </td>
                             <td className="py-1.5 px-3 text-slate-500 text-[10px]">
-                              {formatIndian(out.allocatedBaseMl, 0)} ml @ ₹{baseCostPerMl.toFixed(4)}/ml
+                              {formatMlWithLtr(out.allocatedBaseMl, 0)} @ ₹{baseCostPerMl.toFixed(4)}/ml
                             </td>
                             <td className="py-1.5 px-3 text-right font-bold text-slate-900 dark:text-white">
                               ₹{formatIndian(outBaseCost)}
@@ -3084,48 +3084,66 @@ export default function ProductionCleanReportView({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 text-xs">
-            <div className="border border-slate-200 dark:border-slate-700 rounded-xl p-4 bg-white dark:bg-slate-900 text-center space-y-2 relative">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-400 text-[10px] uppercase font-bold tracking-wider">Production Floor In-Charge</span>
-                <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-emerald-100 text-emerald-700 border border-emerald-300">VERIFIED ✓</span>
-              </div>
-              <div className="h-10 border-b border-dashed border-slate-300 dark:border-slate-700 flex items-end justify-center pb-1">
-                <span className="font-serif italic font-bold text-slate-700 dark:text-slate-300">
+            <div className="border border-slate-200 dark:border-slate-700 rounded-xl p-4 bg-white dark:bg-slate-900 flex flex-col justify-between gap-3">
+              <div className="space-y-1.5 text-center">
+                <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-100 dark:border-slate-800">
+                  <span className="text-slate-500 text-[10px] uppercase font-bold tracking-wider">Production Floor In-Charge</span>
+                  <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-emerald-100 text-emerald-700 border border-emerald-300">VERIFIED ✓</span>
+                </div>
+                <div className="font-bold text-slate-900 dark:text-white text-sm pt-1">
                   {batch?.completedBy || batch?.completed_by || batch?.startedBy || batch?.started_by || 'PRODUCTION STAFF'}
-                </span>
+                </div>
+                <div className="text-[10.5px] text-slate-500 font-semibold">Signed &amp; Verified Date: {formatDateDMY(lastDate || firstDate)}</div>
+                <div className="text-[10px] text-slate-400 font-mono">Ref: {batch?.referenceNo || batch?.batchNo || '—'}</div>
               </div>
-              <div className="text-[10px] text-slate-500 font-semibold">Signed Date: {formatDateDMY(lastDate || firstDate)}</div>
+              <div className="rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-300 dark:border-slate-700 px-3 pt-9 pb-2 text-center">
+                <div className="border-t border-slate-400/70 pt-1 text-[9.5px] uppercase font-bold tracking-widest text-slate-400">
+                  Signature Here
+                </div>
+              </div>
             </div>
 
-            <div className="border border-slate-200 dark:border-slate-700 rounded-xl p-4 bg-white dark:bg-slate-900 text-center space-y-2 relative">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-400 text-[10px] uppercase font-bold tracking-wider">Quality Assurance Inspector</span>
-                <span className={`px-2 py-0.5 rounded-full text-[9px] font-black border ${labTestRequired ? 'bg-amber-100 text-amber-800 border-amber-300' : 'bg-emerald-100 text-emerald-700 border-emerald-300'}`}>
-                  {labTestRequired ? 'LAB HOLD' : 'VERIFIED ✓'}
-                </span>
-              </div>
-              <div className="h-10 border-b border-dashed border-slate-300 dark:border-slate-700 flex items-end justify-center pb-1">
-                <span className="font-serif italic font-bold text-emerald-700 dark:text-emerald-400">
+            <div className="border border-slate-200 dark:border-slate-700 rounded-xl p-4 bg-white dark:bg-slate-900 flex flex-col justify-between gap-3">
+              <div className="space-y-1.5 text-center">
+                <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-100 dark:border-slate-800">
+                  <span className="text-slate-500 text-[10px] uppercase font-bold tracking-wider">Quality Assurance Inspector</span>
+                  <span className={`px-2 py-0.5 rounded-full text-[9px] font-black border ${labTestRequired ? 'bg-amber-100 text-amber-800 border-amber-300' : 'bg-emerald-100 text-emerald-700 border-emerald-300'}`}>
+                    {labTestRequired ? 'LAB HOLD' : 'VERIFIED ✓'}
+                  </span>
+                </div>
+                <div className="font-bold text-emerald-700 dark:text-emerald-400 text-sm pt-1">
                   {labTestRequired ? 'QC LAB HOLD' : 'QC CLEARED - GRADE A'}
-                </span>
+                </div>
+                <div className="text-[10.5px] text-slate-500 font-semibold">
+                  {labTestRequired ? 'Pending Lab Release' : 'Inventory &amp; Lots Verified'}
+                </div>
+                <div className="text-[10px] text-slate-400 font-mono">QA Date: {formatDateDMY(lastDate || firstDate)}</div>
               </div>
-              <div className="text-[10px] text-slate-500 font-semibold">
-                {labTestRequired ? 'Pending Lab Release' : `Inventory Verified • Date: ${formatDateDMY(lastDate || firstDate)}`}
+              <div className="rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-300 dark:border-slate-700 px-3 pt-9 pb-2 text-center">
+                <div className="border-t border-slate-400/70 pt-1 text-[9.5px] uppercase font-bold tracking-widest text-slate-400">
+                  Signature Here
+                </div>
               </div>
             </div>
 
-            <div className="border border-slate-200 dark:border-slate-700 rounded-xl p-4 bg-white dark:bg-slate-900 text-center space-y-2 relative">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-400 text-[10px] uppercase font-bold tracking-wider">Plant Operations Manager</span>
-                <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-emerald-100 text-emerald-700 border border-emerald-300">VERIFIED ✓</span>
-              </div>
-              <div className="h-10 border-b border-dashed border-slate-300 dark:border-slate-700 flex items-end justify-center pb-1">
-                <span className="font-serif italic font-bold text-slate-700 dark:text-slate-300">
+            <div className="border border-slate-200 dark:border-slate-700 rounded-xl p-4 bg-white dark:bg-slate-900 flex flex-col justify-between gap-3">
+              <div className="space-y-1.5 text-center">
+                <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-100 dark:border-slate-800">
+                  <span className="text-slate-500 text-[10px] uppercase font-bold tracking-wider">Plant Operations Manager</span>
+                  <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-emerald-100 text-emerald-700 border border-emerald-300">VERIFIED ✓</span>
+                </div>
+                <div className="font-bold text-slate-900 dark:text-white text-sm pt-1">
                   Authorized Signatory
-                </span>
+                </div>
+                <div className="text-[10.5px] text-slate-500 font-semibold">Approval Date: {formatDateDMY(lastDate || firstDate)}</div>
+                <div className="text-[9.5px] text-slate-400 font-mono break-all">
+                  ERP ID: #{String(batch?.id || batch?.referenceNo || '—')}
+                </div>
               </div>
-              <div className="text-[9.5px] text-slate-500 font-mono break-all">
-                Approval Date: {formatDateDMY(lastDate || firstDate)} • ERP ID: #{String(batch?.id || batch?.referenceNo || '—')}
+              <div className="rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-300 dark:border-slate-700 px-3 pt-9 pb-2 text-center">
+                <div className="border-t border-slate-400/70 pt-1 text-[9.5px] uppercase font-bold tracking-widest text-slate-400">
+                  Signature Here
+                </div>
               </div>
             </div>
           </div>

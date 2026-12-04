@@ -1,5 +1,5 @@
 import { jsPDF } from 'jspdf';
-import { round2, formatIndian, toMl, formatCleanUom } from './productionCalculation.js';
+import { round2, formatIndian, toMl, formatCleanUom, formatMlWithLtr, formatQtyWithLtr } from './productionCalculation.js';
 
 const INR_FMT = (val, dec = 2) => {
   const num = Number(val || 0);
@@ -582,10 +582,7 @@ export function exportCleanSheetPdf({
     ? activeDayPool.filter(d => Number(d.dayNo) === Number(targetDayNo))
     : activeDayPool;
 
-  const fmtMlLtr = (mlVal) => {
-    const ml = Number(mlVal || 0);
-    return `${formatIndian(ml, 2)} ml (${formatIndian(ml / 1000, 2)} L)`;
-  };
+  const fmtMlLtr = (mlVal) => formatMlWithLtr(mlVal, 2, true);
 
   const preMixValMl = Number(summary.preEvapMixVolumeMl ?? summary.totalBeforeEvapMl ?? 0);
   const evapLossValMl = Number(summary.evaporationLossMl ?? 0);
@@ -798,7 +795,7 @@ export function exportCleanSheetPdf({
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(6.8);
   doc.setTextColor(...COLORS.slateDark);
-  const mixSummaryText = `Pre-Evap: ${fmtMlLtr(preMixValMl)}  |  Evap Loss (${evapPctVal}%): -${fmtMlLtr(evapLossValMl)}  |  Post-Evap: ${fmtMlLtr(postMixValMl)}  |  Alloc: ${formatIndian(summary.totalAllocatedMixMl, 0)} ml  |  Bal: ${formatIndian(summary.remainingMixBalanceMl, 0)} ml`;
+  const mixSummaryText = `Pre-Evap: ${fmtMlLtr(preMixValMl)}  |  Evap Loss (${evapPctVal}%): -${fmtMlLtr(evapLossValMl)}  |  Post-Evap: ${fmtMlLtr(postMixValMl)}  |  Alloc: ${formatMlWithLtr(summary.totalAllocatedMixMl, 0)}  |  Bal: ${formatMlWithLtr(summary.remainingMixBalanceMl, 0)}`;
   const clippedMixLine = doc.splitTextToSize(mixSummaryText, CONTENT_W - 6)[0] || mixSummaryText;
   doc.text(clippedMixLine, MARGIN + 3, y + 8.3);
   y += 13.8;
@@ -809,22 +806,22 @@ export function exportCleanSheetPdf({
   // Section 1 Columns calibrated for exact 194mm width
   const baseCols = canViewCost
     ? [
-        { key: 'code', label: 'Code', width: 18 },
-        { key: 'name', label: 'Raw Material Name', width: 40, bold: true },
-        { key: 'batchNo', label: 'RM Batch / Lot No', width: 32, color: COLORS.indigo, bold: true },
+        { key: 'code', label: 'Code', width: 17 },
+        { key: 'name', label: 'Raw Material Name', width: 39, bold: true },
+        { key: 'batchNo', label: 'RM Batch / Lot No', width: 31, color: COLORS.indigo, bold: true },
         { key: 'qty', label: 'Consumed Qty', width: 22, align: 'right', bold: true },
-        { key: 'expiry', label: 'Expiry Date', width: 18, align: 'center' },
+        { key: 'expiry', label: 'Expiry Date', width: 17, align: 'center' },
         { key: 'rate', label: 'Unit Rate', width: 18, align: 'right' },
-        { key: 'cost', label: 'Total Cost', width: 24, align: 'right', color: COLORS.emerald, bold: true },
-        { key: 'evap', label: 'Liquid / Evap', width: 22, align: 'right' }
+        { key: 'cost', label: 'Total Cost', width: 23, align: 'right', color: COLORS.emerald, bold: true },
+        { key: 'evap', label: 'Liquid / Evap', width: 27, align: 'right' }
       ]
     : [
-        { key: 'code', label: 'Code', width: 20 },
-        { key: 'name', label: 'Raw Material Name', width: 54, bold: true },
-        { key: 'batchNo', label: 'RM Batch / Lot No', width: 46, color: COLORS.indigo, bold: true },
-        { key: 'qty', label: 'Consumed Qty', width: 26, align: 'right', bold: true },
+        { key: 'code', label: 'Code', width: 19 },
+        { key: 'name', label: 'Raw Material Name', width: 52, bold: true },
+        { key: 'batchNo', label: 'RM Batch / Lot No', width: 44, color: COLORS.indigo, bold: true },
+        { key: 'qty', label: 'Consumed Qty', width: 27, align: 'right', bold: true },
         { key: 'expiry', label: 'Expiry Date', width: 22, align: 'center' },
-        { key: 'evap', label: 'Liquid / Evap', width: 26, align: 'right' }
+        { key: 'evap', label: 'Liquid / Evap', width: 30, align: 'right' }
       ];
 
   const basePdfRows = [];
@@ -837,11 +834,11 @@ export function exportCleanSheetPdf({
           code: lIdx === 0 ? safeText(line.rawMaterialCode, 'RM') : '  L Lot',
           name: lIdx === 0 ? safeText(line.rawMaterialName) : `Lot ${lIdx + 1} for ${safeText(line.rawMaterialName)}`,
           batchNo: safeText(lot.lotNumber, 'BATCH-DIRECT'),
-          qty: `${formatIndian(lot.allocatedQty)} ${formatCleanUom(lot.uom || uomClean, 'kg', line)}`,
+          qty: formatQtyWithLtr(lot.allocatedQty, formatCleanUom(lot.uom || uomClean, 'kg', line), 2),
           expiry: DATE_DMY(resolveExpiryDate(lot) || resolveExpiryDate(line), 'N/A'),
           rate: INR_FMT(lot.unitRate ?? line.unitRate),
           cost: INR_FMT(lot.totalCost ?? round2(Number(lot.allocatedQty || 0) * Number(lot.unitRate ?? line.unitRate ?? 0))),
-          evap: lIdx === 0 ? `${formatIndian(line.liquidVolumeMl, 0)}ml` : '-'
+          evap: lIdx === 0 ? formatMlWithLtr(line.liquidVolumeMl, 0) : '-'
         });
       });
     } else {
@@ -850,11 +847,11 @@ export function exportCleanSheetPdf({
         code: safeText(line.rawMaterialCode, 'RM'),
         name: safeText(line.rawMaterialName),
         batchNo: safeText(singleLot?.lotNumber || line.lotBatchNo, 'BATCH-DIRECT'),
-        qty: `${formatIndian(line.takenQty)} ${uomClean}`,
+        qty: formatQtyWithLtr(line.takenQty, uomClean, 2),
         expiry: DATE_DMY(resolveExpiryDate(singleLot) || resolveExpiryDate(line), 'N/A'),
         rate: INR_FMT(line.unitRate),
         cost: INR_FMT(line.totalCost),
-        evap: line.evaporates ? `${formatIndian(line.liquidVolumeMl, 0)}ml (Evap)` : `${formatIndian(line.liquidVolumeMl, 0)}ml`
+        evap: line.evaporates ? `${formatMlWithLtr(line.liquidVolumeMl, 0)} (Evap)` : formatMlWithLtr(line.liquidVolumeMl, 0)
       });
     }
   });
@@ -868,7 +865,7 @@ export function exportCleanSheetPdf({
       expiry: '-',
       rate: '-',
       cost: 'Rs. 0.00',
-      evap: '0ml'
+      evap: '0 ml'
     });
   }
 
@@ -880,7 +877,7 @@ export function exportCleanSheetPdf({
   });
   const baseUomEntries = Object.entries(baseUomMap);
   const baseQtyPdf = baseUomEntries.length === 1
-    ? `${formatIndian(totalBaseQty)} ${baseUomEntries[0][0]}`
+    ? formatQtyWithLtr(totalBaseQty, baseUomEntries[0][0], 2)
     : `${formatIndian(totalBaseQty)}`;
 
   const totalBasePrepared = Number(summary.totalBasePreparedCost || 0) > 0
@@ -896,7 +893,7 @@ export function exportCleanSheetPdf({
         expiry: '',
         rate: 'Total Base:',
         cost: INR_FMT(totalBasePrepared),
-        evap: `${formatIndian(summary.totalBaseLiquidVolumeMl, 0)}ml`
+        evap: formatMlWithLtr(summary.totalBaseLiquidVolumeMl, 0)
       }
     : {
         code: 'TOTAL',
@@ -904,7 +901,7 @@ export function exportCleanSheetPdf({
         batchNo: '',
         qty: baseQtyPdf,
         expiry: '',
-        evap: `${formatIndian(summary.totalBaseLiquidVolumeMl, 0)}ml`
+        evap: formatMlWithLtr(summary.totalBaseLiquidVolumeMl, 0)
       };
 
   drawTable(baseCols, basePdfRows, baseFooter, {
@@ -996,9 +993,9 @@ export function exportCleanSheetPdf({
     doc.setTextColor(...COLORS.slateMuted);
     doc.text('1. BASE MIX PREPARED (TANK)', bx + 2, boxY + 2.5);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.8);
+    doc.setFontSize(7.4);
     doc.setTextColor(...COLORS.navy);
-    doc.text(`${formatIndian(netMixMl, 0)} ml`, bx + 2, boxY + 5.5);
+    doc.text(formatMlWithLtr(netMixMl, 0), bx + 2, boxY + 5.5);
     if (canViewCost) {
       doc.setFontSize(5.8);
       doc.setTextColor(...COLORS.emerald);
@@ -1016,9 +1013,9 @@ export function exportCleanSheetPdf({
     const allocPct = netMixMl > 0 ? round2((allocMixMl / netMixMl) * 100) : 0;
     doc.text('2. ALLOCATED MIX CONSUMED', bx + 2, boxY + 2.5);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.8);
+    doc.setFontSize(7.4);
     doc.setTextColor(...COLORS.indigo);
-    doc.text(`${formatIndian(allocMixMl, 0)} ml`, bx + 2, boxY + 5.5);
+    doc.text(formatMlWithLtr(allocMixMl, 0), bx + 2, boxY + 5.5);
     if (canViewCost) {
       doc.setFontSize(5.8);
       doc.setTextColor(109, 40, 217);
@@ -1035,9 +1032,9 @@ export function exportCleanSheetPdf({
     doc.setTextColor(180, 83, 9);
     doc.text('3. UNALLOCATED TANK BALANCE', bx + 2, boxY + 2.5);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.8);
+    doc.setFontSize(7.4);
     doc.setTextColor(146, 64, 14);
-    doc.text(`${formatIndian(unallocMixMl, 0)} ml`, bx + 2, boxY + 5.5);
+    doc.text(formatMlWithLtr(unallocMixMl, 0), bx + 2, boxY + 5.5);
     if (canViewCost) {
       doc.setFontSize(5.8);
       doc.setTextColor(...COLORS.slateDark);
@@ -1093,7 +1090,7 @@ export function exportCleanSheetPdf({
       name: safeText(r.rawMaterialName),
       usedFor: safeText(r.usedFor),
       lotNo: safeText(r.lotBatchNo, 'BATCH-DIRECT'),
-      qty: `${formatIndian(r.consumedQty)} ${r.uom}`,
+      qty: formatQtyWithLtr(r.consumedQty, r.uom, 2),
       expiry: DATE_DMY(r.expiryDate, 'N/A'),
       rate: INR_FMT(r.unitRate),
       cost: INR_FMT(r.totalCost)
@@ -1183,8 +1180,8 @@ export function exportCleanSheetPdf({
   filteredDays.forEach((dayObj) => {
     const outputs = Array.isArray(dayObj.outputs) ? dayObj.outputs : [];
 
-    const dayHeaderH = 17.5;
-    // Reserve Day Header + Table Header + first row (~36mm) so multi-product Day tables flow without blank page gaps
+    const dayHeaderH = 20.5;
+    // Reserve Day Header + Table Header + first row (~38mm) so multi-product Day tables flow without blank page gaps
     const minDayStartH = dayHeaderH + (outputs.length > 0 ? 18 : 10);
     ensureSpace(minDayStartH);
 
@@ -1192,36 +1189,39 @@ export function exportCleanSheetPdf({
     doc.setFillColor(...COLORS.indigoLight);
     doc.setDrawColor(...COLORS.indigo);
     doc.setLineWidth(0.35);
-    doc.roundedRect(MARGIN, y, CONTENT_W, 15.2, 1.2, 1.2, 'FD');
+    doc.roundedRect(MARGIN, y, CONTENT_W, 18.8, 1.2, 1.2, 'FD');
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.5);
+    doc.setFontSize(8.4);
     doc.setTextColor(...COLORS.indigo);
     doc.text(
       `DAY ${dayObj.dayNo}  |  PRODUCTION DATE: ${DATE_DMY(dayObj.productionDate)}  |  DAY BATCH NO: ${safeText(dayObj.dayBatchCode)}`,
       MARGIN + 3,
-      y + 4.3
+      y + 4.2
     );
 
-    doc.setFontSize(7.2);
+    doc.setFontSize(7.1);
     doc.setTextColor(...COLORS.emerald);
-    doc.text(safeText(dayObj.statusLabel, 'COMPLETED'), PAGE_W - MARGIN - 3, y + 4.3, { align: 'right' });
+    doc.text(safeText(dayObj.statusLabel, 'COMPLETED'), PAGE_W - MARGIN - 3, y + 4.2, { align: 'right' });
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.1);
+    doc.setFontSize(6.9);
     doc.setTextColor(...COLORS.navy);
     const staffClipped = doc.splitTextToSize(`ASSIGNED STAFF: ${formatDayUsersText(dayObj)}`, CONTENT_W - 6)[0] || '';
-    doc.text(staffClipped, MARGIN + 3, y + 8.9);
+    doc.text(staffClipped, MARGIN + 3, y + 8.6);
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(6.8);
+    doc.setFontSize(6.6);
     doc.setTextColor(...COLORS.slateDark);
-    const dayMetaLine = canViewCost
-      ? `Mix Flow: Open ${formatIndian(dayObj.openingMixMl, 0)} ml -> Used ${formatIndian(dayObj.allocatedMixMl, 0)} ml -> Rem ${formatIndian(dayObj.remainingMixMl, 0)} ml  |  Output: ${formatIndian(dayObj.totalOutputQty, 0)} (Rej: ${formatIndian(dayObj.totalRejectedQty, 0)})  |  EB: ${INR_FMT(dayObj.ebTotalCost)}  |  Labour: ${INR_FMT(dayObj.labourTotalCost)}  |  OH: ${INR_FMT(dayObj.overheadAmt)}`
-      : `Mix Flow: Open ${formatIndian(dayObj.openingMixMl, 0)} ml -> Used ${formatIndian(dayObj.allocatedMixMl, 0)} ml -> Rem ${formatIndian(dayObj.remainingMixMl, 0)} ml  |  Good Output: ${formatIndian(dayObj.totalOutputQty, 0)}  |  Rejects: ${formatIndian(dayObj.totalRejectedQty, 0)}`;
-    const dayMetaClipped = doc.splitTextToSize(dayMetaLine, CONTENT_W - 6)[0] || dayMetaLine;
-    doc.text(dayMetaClipped, MARGIN + 3, y + 13.3);
-    y += 17.2;
+    const dayMixLine = `Mix Flow: Open ${formatMlWithLtr(dayObj.openingMixMl, 0)}  ->  Used ${formatMlWithLtr(dayObj.allocatedMixMl, 0)}  ->  Rem ${formatMlWithLtr(dayObj.remainingMixMl, 0)}`;
+    doc.text(doc.splitTextToSize(dayMixLine, CONTENT_W - 6)[0] || dayMixLine, MARGIN + 3, y + 12.8);
+
+    const dayOutMetaLine = canViewCost
+      ? `Output: ${formatIndian(dayObj.totalOutputQty, 0)} (Rejects: ${formatIndian(dayObj.totalRejectedQty, 0)})  |  EB: ${INR_FMT(dayObj.ebTotalCost)}  |  Labour: ${INR_FMT(dayObj.labourTotalCost)}  |  OH: ${INR_FMT(dayObj.overheadAmt)}`
+      : `Good Output: ${formatIndian(dayObj.totalOutputQty, 0)}  |  Rejects: ${formatIndian(dayObj.totalRejectedQty, 0)}`;
+    doc.setFont('helvetica', 'bold');
+    doc.text(doc.splitTextToSize(dayOutMetaLine, CONTENT_W - 6)[0] || dayOutMetaLine, MARGIN + 3, y + 16.6);
+    y += 20.6;
 
     // 2A. Products Produced on this Date (194mm total width)
     const prodCols = canViewCost
@@ -1265,16 +1265,16 @@ export function exportCleanSheetPdf({
       const outMixMl = Number(out.allocatedBaseMl || 0);
       const outBaseCost = round2(outMixMl * baseRatePerMl);
       const mixCell = canViewCost && outBaseCost > 0
-        ? `${formatIndian(outMixMl, 0)} ml\n(${INR_FMT(outBaseCost)})`
-        : `${formatIndian(outMixMl, 0)} ml`;
+        ? `${formatMlWithLtr(outMixMl, 0)}\n(${INR_FMT(outBaseCost)})`
+        : formatMlWithLtr(outMixMl, 0);
 
       return {
         seq: `#${out.seq || idx + 1}`,
         product: productCell,
         spec: specText,
         mix: mixCell,
-        expected: `${formatIndian(out.theoreticalQty, 0)} ${uom}`,
-        actual: `${formatIndian(out.actualYield, 0)} ${uom}`,
+        expected: formatQtyWithLtr(out.theoreticalQty, uom, 0),
+        actual: formatQtyWithLtr(out.actualYield, uom, 0),
         reject: `${formatIndian(out.rejectOutput, 0)}`,
         yieldPct: `${out.yieldPct}%`,
         unitCost: `${INR_FMT(out.unitCost)}\n(Tot ${INR_FMT(out.totalCost)})`
@@ -1296,7 +1296,7 @@ export function exportCleanSheetPdf({
           seq: 'TOTAL',
           product: `Day ${dayObj.dayNo} Output Total`,
           spec: '',
-          mix: `${formatIndian(totMix, 0)} ml\n(${INR_FMT(totDayBaseCost)})`,
+          mix: `${formatMlWithLtr(totMix, 0)}\n(${INR_FMT(totDayBaseCost)})`,
           expected: `${formatIndian(totPlanned, 0)}`,
           actual: `${formatIndian(totActual, 0)}`,
           reject: `${formatIndian(totReject, 0)}`,
@@ -1307,7 +1307,7 @@ export function exportCleanSheetPdf({
           seq: 'TOTAL',
           product: `Day ${dayObj.dayNo} Output Total`,
           spec: '',
-          mix: `${formatIndian(totMix, 0)} ml`,
+          mix: formatMlWithLtr(totMix, 0),
           expected: `${formatIndian(totPlanned, 0)}`,
           actual: `${formatIndian(totActual, 0)}`,
           reject: `${formatIndian(totReject, 0)}`,
@@ -1362,7 +1362,7 @@ export function exportCleanSheetPdf({
         code: 'BASE-MIX',
         rmName: 'Base Mix Formulation (Allocated Share)',
         lotNo: safeText(dayObj.dayBatchCode || shortCode, 'BASE-MIX'),
-        qty: `${formatIndian(outMixMl, 0)} ml`,
+        qty: formatMlWithLtr(outMixMl, 0),
         expiry: DATE_DMY(baseMixExpiry, 'N/A'),
         rate: `${INR_FMT(baseRatePerMl, 4)}/ml`,
         cost: INR_FMT(outBaseCost),
@@ -1389,7 +1389,7 @@ export function exportCleanSheetPdf({
               code: safeText(prm.rawMaterialCode || prm.rmCode, `RM-${pIdx + 1}`),
               rmName: safeText(prm.rawMaterialName || prm.rmName),
               lotNo: safeText(lot.lotNumber || lot.internalBatchNo || prm.lotBatchNo, 'BATCH-DIRECT'),
-              qty: `${formatIndian(qtyVal, 2)} ${formatCleanUom(lot.uom || pUom, 'pcs', prm)}`,
+              qty: formatQtyWithLtr(qtyVal, formatCleanUom(lot.uom || pUom, 'pcs', prm), 2),
               expiry: DATE_DMY(resolveExpiryDate(lot) || resolveExpiryDate(prm), 'N/A'),
               rate: INR_FMT(lot.unitRate ?? rate),
               cost: INR_FMT(rCost)
@@ -1403,7 +1403,7 @@ export function exportCleanSheetPdf({
             code: safeText(prm.rawMaterialCode || prm.rmCode, `RM-${pIdx + 1}`),
             rmName: safeText(prm.rawMaterialName || prm.rmName),
             lotNo: safeText(prm.lotBatchNo, 'BATCH-DIRECT'),
-            qty: `${formatIndian(qtyVal, 2)} ${pUom}`,
+            qty: formatQtyWithLtr(qtyVal, pUom, 2),
             expiry: DATE_DMY(resolveExpiryDate(prm), 'N/A'),
             rate: INR_FMT(rate),
             cost: INR_FMT(rCost)
@@ -1460,8 +1460,8 @@ export function exportCleanSheetPdf({
         ? `${out.mouldCode} (${out.trays || 0}T x ${out.cavities || 1}C)`
         : `Bulk (${safeText(out.bulkUom, uom)})`;
       const prodSubText = canViewCost
-        ? `Mould/Spec: ${specText}   |   Allocated Mix: ${formatIndian(outMixMl, 0)} ml (${INR_FMT(outBaseCost)})   |   Actual Output: ${formatIndian(out.actualYield, 0)} ${uom}`
-        : `Mould/Spec: ${specText}   |   Allocated Mix: ${formatIndian(outMixMl, 0)} ml   |   Actual Output: ${formatIndian(out.actualYield, 0)} ${uom}`;
+        ? `Mould/Spec: ${specText}   |   Allocated Mix: ${formatMlWithLtr(outMixMl, 0)} (${INR_FMT(outBaseCost)})   |   Actual Output: ${formatQtyWithLtr(out.actualYield, uom, 0)}`
+        : `Mould/Spec: ${specText}   |   Allocated Mix: ${formatMlWithLtr(outMixMl, 0)}   |   Actual Output: ${formatQtyWithLtr(out.actualYield, uom, 0)}`;
       doc.text(doc.splitTextToSize(prodSubText, CONTENT_W - 6)[0] || prodSubText, MARGIN + 3, y + 7.6);
 
       y += 10.8;
@@ -1515,9 +1515,9 @@ export function exportCleanSheetPdf({
     // Section 4 Columns calibrated for exact 194mm width
     const yCols = canViewCost
       ? [
-          { key: 'product', label: 'Product Name', width: 48, bold: true },
-          { key: 'days', label: 'Days Run', width: 20, align: 'center' },
-          { key: 'mix', label: 'Total Mix (ml)', width: 24, align: 'right' },
+          { key: 'product', label: 'Product Name', width: 45, bold: true },
+          { key: 'days', label: 'Days Run', width: 18, align: 'center' },
+          { key: 'mix', label: 'Total Mix (ml / ltr)', width: 29, align: 'right' },
           { key: 'expected', label: 'Planned Qty', width: 20, align: 'right' },
           { key: 'actual', label: 'Actual Good', width: 22, align: 'right', color: COLORS.emerald, bold: true },
           { key: 'reject', label: 'Rejected', width: 16, align: 'right', color: COLORS.rose },
@@ -1525,9 +1525,9 @@ export function exportCleanSheetPdf({
           { key: 'totalCost', label: 'Total Cost', width: 26, align: 'right', color: COLORS.indigo, bold: true }
         ]
       : [
-          { key: 'product', label: 'Product Name', width: 58, bold: true },
-          { key: 'days', label: 'Days Run', width: 26, align: 'center' },
-          { key: 'mix', label: 'Total Mix (ml)', width: 28, align: 'right' },
+          { key: 'product', label: 'Product Name', width: 55, bold: true },
+          { key: 'days', label: 'Days Run', width: 24, align: 'center' },
+          { key: 'mix', label: 'Total Mix (ml / ltr)', width: 33, align: 'right' },
           { key: 'expected', label: 'Planned Qty', width: 24, align: 'right' },
           { key: 'actual', label: 'Actual Good', width: 26, align: 'right', color: COLORS.emerald, bold: true },
           { key: 'reject', label: 'Rejected', width: 16, align: 'right', color: COLORS.rose },
@@ -1537,9 +1537,9 @@ export function exportCleanSheetPdf({
     const yPdfRows = yieldRows.map(yr => ({
       product: `${safeText(yr.productName)} (${safeText(yr.productCode, 'FP')})`,
       days: safeText(yr.daysLabel, '-'),
-      mix: `${formatIndian(yr.mixUsedMl, 0)} ml`,
-      expected: `${formatIndian(yr.expectedQty, 0)} ${safeText(yr.uom, 'pcs')}`,
-      actual: `${formatIndian(yr.actualGood, 0)} ${safeText(yr.uom, 'pcs')}`,
+      mix: formatMlWithLtr(yr.mixUsedMl, 0),
+      expected: formatQtyWithLtr(yr.expectedQty, safeText(yr.uom, 'pcs'), 0),
+      actual: formatQtyWithLtr(yr.actualGood, safeText(yr.uom, 'pcs'), 0),
       reject: `${formatIndian(yr.rejectOutput, 0)}`,
       eff: `${yr.yieldPct}%`,
       totalCost: INR_FMT(yr.totalCost)
@@ -1548,7 +1548,7 @@ export function exportCleanSheetPdf({
     const yFooter = {
       product: 'GRAND TOTAL',
       days: `${filteredDays.length} Day(s)`,
-      mix: `${formatIndian(summary.totalAllocatedMixMl, 0)} ml`,
+      mix: formatMlWithLtr(summary.totalAllocatedMixMl, 0),
       expected: `${formatIndian(summary.totalExpectedOutput, 0)}`,
       actual: `${formatIndian(summary.actualGood, 0)}`,
       reject: `${formatIndian(summary.totalRejected, 0)}`,
@@ -1579,7 +1579,7 @@ export function exportCleanSheetPdf({
       { key: 'amount', label: 'Amount (INR)', width: 40, align: 'right', color: COLORS.navy, bold: true }
     ];
     const costRows = [
-      { head: '1. Base Raw Materials Consumed (Allocated Mix)', notes: `Allocated share: ${formatIndian(summary.totalAllocatedMixMl, 0)} ml @ base mix rate (${INR_FMT(baseRatePerMl, 4)}/ml)`, amount: INR_FMT(summary.totalBaseConsumedCost) },
+      { head: '1. Base Raw Materials Consumed (Allocated Mix)', notes: `Allocated share: ${formatMlWithLtr(summary.totalAllocatedMixMl, 0)} @ base mix rate (${INR_FMT(baseRatePerMl, 4)}/ml)`, amount: INR_FMT(summary.totalBaseConsumedCost) },
       { head: '2. Product-Specific Added RMs & Packaging', notes: 'Flavours, essences, sticks & poly covers', amount: INR_FMT(summary.totalAddedRmsCost) },
       { head: '3. Direct Production Labour', notes: `Total crew cost across ${filteredDays.length || 1} day(s)`, amount: INR_FMT(summary.directLabourCost) },
       { head: '4. Electricity & Freezer Utilities (EB)', notes: 'Metered chiller / tank / tunnel consumption', amount: INR_FMT(summary.electricityCost) },
@@ -1645,7 +1645,7 @@ export function exportCleanSheetPdf({
         ];
 
         const pCostRows = [
-          { head: '1. Base Mix Formulation (Allocated)', notes: `Allocated share: ${formatIndian(pMix, 0)} ml @ base mix rate (${INR_FMT(baseRatePerMl, 4)}/ml)`, amount: INR_FMT(pBaseCost) },
+          { head: '1. Base Mix Formulation (Allocated)', notes: `Allocated share: ${formatMlWithLtr(pMix, 0)} @ base mix rate (${INR_FMT(baseRatePerMl, 4)}/ml)`, amount: INR_FMT(pBaseCost) },
           { head: '2. Product-Specific Added RMs & Packaging', notes: `Flavours, essences, packaging & direct additions (${p.productRms?.length || 0} items)`, amount: INR_FMT(pAddedCost) },
           { head: '3. Direct Production Labour', notes: 'Allocated production crew cost', amount: INR_FMT(pLabour) },
           { head: '4. Electricity & Freezer Utilities (EB)', notes: 'Allocated chiller / tank / freezer power', amount: INR_FMT(pEb) },
@@ -2038,23 +2038,29 @@ export function exportCleanSheetPdf({
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(5.0);
       doc.setTextColor(...COLORS.slateMuted);
-      const valTxt = canViewCost ? `${pct}% (${INR_FMT(sl.val)})` : `${pct}% (${formatIndian(sl.val, 0)} ml)`;
+      const valTxt = canViewCost ? `${pct}% (${INR_FMT(sl.val)})` : `${pct}% (${formatMlWithLtr(sl.val, 0)})`;
       doc.text(doc.splitTextToSize(valTxt, 29)[0] || valTxt, lx + 3.2, ly + 2.5);
     });
   }
 
   y = cy + chartBoxH + 4.0;
 
-  // ── SECTION 7 / 6: VERIFIED REMARKS & AUTHORIZED PROCESS SIGN-OFF ──
+  // ── SECTION 7 / 6: VERIFIED REMARKS & AUTHORIZED PROCESS SIGNATURES (ANCHORED AT BOTTOM) ──
   const signSectionNo = canViewCost ? '7' : '6';
   const remarksStr = safeText(completionNotes, `Day ${filteredDays.length} execution completed by ${formatDayUsersText(filteredDays[filteredDays.length - 1] || {})}`);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.1);
   const remarksLines = doc.splitTextToSize(remarksStr, CONTENT_W - 6).slice(0, 2);
   const remarksH = 5.5 + remarksLines.length * 3.4 + 2;
-  const sigBoxH = 26;
-  const totalSignBlockH = 14 + remarksH + 3 + sigBoxH + 4;
+  const sigBoxH = 35;
+  const totalSignBlockH = 12.5 + remarksH + 3 + sigBoxH + 2;
   ensureSpace(totalSignBlockH);
+
+  // Anchor Section 7/6 cleanly at the bottom of the final page right above the running footer
+  const targetSignTopY = BOTTOM_SAFE - totalSignBlockH - 2;
+  if (y < targetSignTopY) {
+    y = targetSignTopY;
+  }
 
   drawSectionHeading(
     signSectionNo,
@@ -2078,14 +2084,15 @@ export function exportCleanSheetPdf({
   });
   y += remarksH + 3.0;
 
-  // 3 Verified Signature boxes calibrated for exact 194mm width (62.67mm each + 3mm gap)
+  // 3 Verified Signature boxes calibrated for exact 194mm width (62.67mm each + 3mm gap) with bottom "Signature Here" area
   const sigW = (CONTENT_W - 6) / 3;
   const floorSignDate = DATE_DMY(batch?.completedAt || batch?.completeDate || filteredDays[filteredDays.length - 1]?.productionDate || batch?.startDate || batch?.start_date);
   const fullBatchId = safeText(batch?.id, prodNo);
   const sigBoxes = [
     {
       role: 'Production Floor In-Charge',
-      badge: 'VERIFIED ✓',
+      badge: 'VERIFIED',
+      isVerified: true,
       badgeBg: COLORS.emeraldLight,
       badgeText: COLORS.emerald,
       name: safeText(batch?.completedBy || batch?.completed_by || batch?.startedBy || batch?.started_by, 'PRODUCTION STAFF'),
@@ -2094,7 +2101,8 @@ export function exportCleanSheetPdf({
     },
     {
       role: 'Quality Assurance Inspector',
-      badge: labTestRequired ? 'LAB HOLD' : 'VERIFIED ✓',
+      badge: labTestRequired ? 'LAB HOLD' : 'VERIFIED',
+      isVerified: !labTestRequired,
       badgeBg: labTestRequired ? COLORS.amberLight : COLORS.emeraldLight,
       badgeText: labTestRequired ? COLORS.amber : COLORS.emerald,
       name: labTestRequired ? 'QC LAB HOLD' : 'QC CLEARED - GRADE A',
@@ -2103,7 +2111,8 @@ export function exportCleanSheetPdf({
     },
     {
       role: 'Plant Operations Manager',
-      badge: 'VERIFIED ✓',
+      badge: 'VERIFIED',
+      isVerified: true,
       badgeBg: COLORS.emeraldLight,
       badgeText: COLORS.emerald,
       name: 'Authorized Signatory',
@@ -2118,43 +2127,72 @@ export function exportCleanSheetPdf({
     doc.setLineWidth(0.25);
     doc.roundedRect(sx, y, sigW, sigBoxH, 1.3, 1.3, 'FD');
 
-    // Top verified status pill
+    // Top verified header bar
+    doc.setFillColor(...COLORS.rowAlt);
+    doc.rect(sx + 0.2, y + 0.2, sigW - 0.4, 6.2, 'F');
+
+    const pillW = 17.5;
+    const pillX = sx + sigW - pillW - 1.6;
+    const pillY = y + 1.3;
     doc.setFillColor(...sb.badgeBg);
     doc.setDrawColor(...sb.badgeText);
     doc.setLineWidth(0.18);
-    doc.roundedRect(sx + sigW - 19.5, y + 1.8, 17.5, 4.0, 0.8, 0.8, 'FD');
+    doc.roundedRect(pillX, pillY, pillW, 4.0, 0.8, 0.8, 'FD');
+
+    // Vector checkmark inside pill when verified (avoids broken Helvetica unicode glyph)
+    if (sb.isVerified) {
+      doc.setDrawColor(...sb.badgeText);
+      doc.setLineWidth(0.35);
+      doc.line(pillX + 1.8, pillY + 2.1, pillX + 2.6, pillY + 2.9);
+      doc.line(pillX + 2.6, pillY + 2.9, pillX + 4.0, pillY + 1.2);
+    }
+
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(5.4);
+    doc.setFontSize(5.2);
     doc.setTextColor(...sb.badgeText);
-    doc.text(sb.badge, sx + sigW - 10.75, y + 4.4, { align: 'center' });
+    doc.text(sb.badge, sb.isVerified ? pillX + 10.6 : pillX + pillW / 2, pillY + 2.75, { align: 'center' });
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(6.1);
+    doc.setFontSize(5.8);
     doc.setTextColor(...COLORS.slateMuted);
-    const roleClip = doc.splitTextToSize(sb.role.toUpperCase(), sigW - 23)[0] || sb.role.toUpperCase();
-    doc.text(roleClip, sx + 2.4, y + 4.5);
+    const roleClip = doc.splitTextToSize(sb.role.toUpperCase(), sigW - pillW - 5)[0] || sb.role.toUpperCase();
+    doc.text(roleClip, sx + 2.2, y + 4.1);
 
+    // Signatory Name + Date + Metadata in upper-middle block
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.6);
+    doc.setFontSize(7.4);
     doc.setTextColor(...COLORS.navy);
-    doc.text(doc.splitTextToSize(sb.name, sigW - 6)[0] || sb.name, sx + sigW / 2, y + 12.2, { align: 'center' });
-
-    doc.setDrawColor(148, 163, 184);
-    doc.setLineWidth(0.2);
-    doc.line(sx + 6, y + 14.0, sx + sigW - 6, y + 14.0);
+    doc.text(doc.splitTextToSize(sb.name, sigW - 5)[0] || sb.name, sx + sigW / 2, y + 10.4, { align: 'center' });
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(6.1);
+    doc.setFontSize(5.9);
     doc.setTextColor(...COLORS.slateDark);
-    doc.text(doc.splitTextToSize(sb.meta, sigW - 5)[0] || sb.meta, sx + sigW / 2, y + 18.2, { align: 'center' });
+    doc.text(doc.splitTextToSize(sb.meta, sigW - 5)[0] || sb.meta, sx + sigW / 2, y + 13.8, { align: 'center' });
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(5.3);
+    doc.setFontSize(5.1);
     doc.setTextColor(...COLORS.slateMuted);
     const subLines = doc.splitTextToSize(sb.sub, sigW - 5).slice(0, 2);
     subLines.forEach((ln, li) => {
-      doc.text(ln, sx + sigW / 2, y + 21.6 + li * 2.5, { align: 'center' });
+      doc.text(ln, sx + sigW / 2, y + 16.8 + li * 2.3, { align: 'center' });
     });
+
+    // Bottom Open Signature Here Box
+    const sigBoxZoneY = y + 21.5;
+    const sigLineY = y + sigBoxH - 4.6;
+    doc.setFillColor(250, 250, 252);
+    doc.setDrawColor(226, 232, 240);
+    doc.setLineWidth(0.18);
+    doc.roundedRect(sx + 2.2, sigBoxZoneY, sigW - 4.4, sigBoxH - 23.0, 0.8, 0.8, 'FD');
+
+    doc.setDrawColor(148, 163, 184);
+    doc.setLineWidth(0.25);
+    doc.line(sx + 7, sigLineY, sx + sigW - 7, sigLineY);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(5.2);
+    doc.setTextColor(...COLORS.slateMuted);
+    doc.text('SIGNATURE HERE', sx + sigW / 2, y + sigBoxH - 2.1, { align: 'center' });
   });
 
   // ── PAGE NUMBERS & FOOTER ON ALL PAGES ──
