@@ -116,7 +116,7 @@ router.patch('/po/:id/status',
 // GET /api/grn/upcoming — POs with status ORDERED or PARTIALLY_RECEIVED awaiting deliveries
 router.get('/upcoming',
   authenticateToken,
-  roleMiddleware(['MAIN_MASTER', 'SUPERVISOR', 'MATERIALS_RECEIVER']),
+  roleMiddleware(['MAIN_MASTER', 'SUPERVISOR', 'MATERIALS_RECEIVER', 'LAB_ASSISTANT']),
   async (req, res, next) => {
     try {
       const pos = await prisma.rawMaterialPO.findMany({
