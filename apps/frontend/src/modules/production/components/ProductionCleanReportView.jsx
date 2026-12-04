@@ -202,7 +202,6 @@ export default function ProductionCleanReportView({
   const [entireRmSearch, setEntireRmSearch] = useState('');
   const [entireRmCategoryFilter, setEntireRmCategoryFilter] = useState('ALL');
   const [entireRmDayFilter, setEntireRmDayFilter] = useState('ALL');
-  const [rmTableViewMode, setRmTableViewMode] = useState('UNIQUE');
 
   // Live company settings
   const [fetchedCompany, setFetchedCompany] = useState(null);
@@ -929,12 +928,43 @@ export default function ProductionCleanReportView({
     return list;
   }, [baseRmLines, normalizedDays, batch]);
 
-  // Filtered view for Entire Raw Materials Table
+  // Section 2 Detailed Ledger strictly excludes Base Formulation (Tank Mix) rows (shown in Section 1)
+  const detailedNonBaseRmLines = useMemo(() => (
+    entireProductionRmLines.filter(
+      row => row.sourceType !== 'BASE' && !/base formulation|tank mix/i.test(String(row.usedFor || row.sourceCategory || ''))
+    )
+  ), [entireProductionRmLines]);
+
+  // Distinct Raw Material counts for KPI Card 5 (Base, Raw Material Added, Packing)
+  const rmCategoryStats = useMemo(() => {
+    const baseSet = new Set();
+    baseRmLines.forEach((b, idx) => {
+      baseSet.add(b.rawMaterialId || b.rawMaterialCode || b.rawMaterialName || `base-${idx}`);
+    });
+    const addedSet = new Set();
+    const packingSet = new Set();
+    scopedDays.forEach((d) => {
+      (d.outputs || []).forEach((out) => {
+        (out.productRms || []).forEach((prm, pIdx) => {
+          const key = prm.rawMaterialId || prm.rawMaterialCode || prm.rawMaterialName || `prm-${pIdx}`;
+          if (prm.addToMix === false) packingSet.add(key);
+          else addedSet.add(key);
+        });
+      });
+    });
+    return {
+      baseRmCount: baseSet.size,
+      addedRmCount: addedSet.size,
+      packingRmCount: packingSet.size,
+      totalUniqueRmCount: baseSet.size + addedSet.size + packingSet.size
+    };
+  }, [baseRmLines, scopedDays]);
+
+  // Filtered view for Entire Raw Materials Detailed Ledger (Non-Base)
   const filteredEntireRmLines = useMemo(() => {
-    return entireProductionRmLines.filter(row => {
-      if (entireRmCategoryFilter !== 'ALL' && row.sourceType !== entireRmCategoryFilter) {
-        return false;
-      }
+    return detailedNonBaseRmLines.filter(row => {
+      if (entireRmCategoryFilter === 'ADDED' && !row.isMix) return false;
+      if (entireRmCategoryFilter === 'PACKING' && row.isMix) return false;
       if (entireRmDayFilter !== 'ALL' && String(row.dayNo) !== String(entireRmDayFilter)) {
         return false;
       }
@@ -952,7 +982,7 @@ export default function ProductionCleanReportView({
       }
       return true;
     });
-  }, [entireProductionRmLines, entireRmCategoryFilter, entireRmDayFilter, entireRmSearch]);
+  }, [detailedNonBaseRmLines, entireRmCategoryFilter, entireRmDayFilter, entireRmSearch]);
 
   // ── 21 UNIQUE RAW MATERIALS CONSOLIDATED SUMMARY (SINGLE TABLE ROLLUP) ──
   const uniqueRawMaterialsSummary = useMemo(() => {
@@ -1055,31 +1085,6 @@ export default function ProductionCleanReportView({
     });
   }, [entireProductionRmLines]);
 
-  // Filtered view for 21 Unique Raw Materials Table
-  const filteredUniqueRmLines = useMemo(() => {
-    return uniqueRawMaterialsSummary.filter(row => {
-      if (entireRmCategoryFilter !== 'ALL') {
-        if (entireRmCategoryFilter === 'BASE' && !row.sourceTypes.has('BASE')) return false;
-        if (entireRmCategoryFilter === 'PRODUCT_RM' && !row.sourceTypes.has('PRODUCT_RM')) return false;
-      }
-      if (entireRmDayFilter !== 'ALL') {
-        if (!row.dayNumbers.has(Number(entireRmDayFilter))) return false;
-      }
-      if (entireRmSearch.trim()) {
-        const q = entireRmSearch.toLowerCase().trim();
-        const match =
-          (row.rawMaterialName && row.rawMaterialName.toLowerCase().includes(q)) ||
-          (row.rawMaterialCode && row.rawMaterialCode.toLowerCase().includes(q)) ||
-          (row.lotsText && row.lotsText.toLowerCase().includes(q)) ||
-          (row.batchCodesText && row.batchCodesText.toLowerCase().includes(q)) ||
-          (row.usedForText && row.usedForText.toLowerCase().includes(q)) ||
-          (row.daysText && row.daysText.toLowerCase().includes(q));
-        if (!match) return false;
-      }
-      return true;
-    });
-  }, [uniqueRawMaterialsSummary, entireRmCategoryFilter, entireRmDayFilter, entireRmSearch]);
-
   // Duration calculation (number of production days, date span & total factory stage hours)
   const dayCount = Math.max(1, normalizedDays.length);
   const firstDate = normalizedDays[0]?.productionDate || batch?.startDate || batch?.start_date;
@@ -1136,12 +1141,15 @@ export default function ProductionCleanReportView({
         electricityCost,
         overheadCost,
         totalCost,
-        costPerUnit
+        costPerUnit,
+        baseRmCount: rmCategoryStats.baseRmCount,
+        addedRmCount: rmCategoryStats.addedRmCount,
+        packingRmCount: rmCategoryStats.packingRmCount
       },
       baseRmLines,
-      entireProductionRmLines,
+      entireProductionRmLines: detailedNonBaseRmLines,
       uniqueRawMaterialsSummary,
-      dayEntries: normalizedDays,
+      dayEntries: scopedDays,
       yieldRows: consolidatedYieldRows,
       timelineStages,
       productStagesMap,
@@ -1459,77 +1467,150 @@ export default function ProductionCleanReportView({
           </div>
         )}
 
-        {/* ── 2. EXECUTIVE PERFORMANCE, OUTPUT & COSTING KPI CARDS ── */}
-        <div className="grid grid-cols-2 sm:grid-cols-6 gap-3 print-break-avoid">
-          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
-            <div className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Target Planned</div>
-            <div className="text-lg font-mono font-black text-slate-900 dark:text-white mt-1">
-              {formatIndian(selectedReportDayNo === 'ALL' ? plannedOutput : totalExpectedOutput, 0)} {productUom}
+        {/* ── 2. EXECUTIVE PERFORMANCE, OUTPUT & COSTING KPI CARDS (3x2 RICH GRID) ── */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 print-break-avoid">
+          {/* Card 1: No. of Days Production */}
+          <div className="p-3.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-black uppercase text-indigo-700 dark:text-indigo-400 tracking-wider">1. No. of Days Production</span>
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300">
+                {totalProcessDurationText}
+              </span>
             </div>
-            <div className="text-[10px] text-slate-400 mt-0.5">
-              {selectedReportDayNo === 'ALL' ? 'Order scheduled target' : `Day ${selectedReportDayNo} theoretical`}
+            <div className="text-xl font-mono font-black text-indigo-900 dark:text-white">
+              {scopedDays.length} Day{scopedDays.length !== 1 ? 's' : ''}
+            </div>
+            <div className="text-[11px] font-mono text-slate-600 dark:text-slate-300 space-y-0.5 pt-1 border-t border-indigo-200/70 dark:border-indigo-800/40">
+              <div className="flex justify-between"><span>Date Span:</span><strong>{dateRangeText}</strong></div>
+              <div className="flex justify-between"><span>Batch Codes:</span><strong className="truncate max-w-[140px]">{allBatchCodes}</strong></div>
             </div>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60">
-            <div className="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-400 tracking-wider">Actual Good Yield</div>
-            <div className="text-lg font-mono font-black text-emerald-700 dark:text-emerald-300 mt-1">
+          {/* Card 2: Pre-Mix, Evaporation (% + ml + L) & Post-Mix (ml + L) */}
+          <div className="p-3.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-black uppercase text-amber-800 dark:text-amber-300 tracking-wider">2. Pre-Mix, Evap &amp; Post-Mix</span>
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300">
+                {evaporationPct}% Evap
+              </span>
+            </div>
+            <div className="text-xs font-mono space-y-1 pt-0.5 text-slate-800 dark:text-slate-200">
+              <div className="flex justify-between items-baseline">
+                <span className="font-sans text-[11px] text-slate-500">Pre-Mix:</span>
+                <strong>{formatIndian(totalBeforeEvapMl, 2)} ml ({formatIndian(totalBeforeEvapMl / 1000, 2)} L)</strong>
+              </div>
+              <div className="flex justify-between items-baseline text-amber-700 dark:text-amber-400">
+                <span className="font-sans text-[11px]">Evaporation ({evaporationPct}%):</span>
+                <strong>-{formatIndian(evaporationLossMl, 2)} ml (-{formatIndian(evaporationLossMl / 1000, 2)} L)</strong>
+              </div>
+              <div className="flex justify-between items-baseline text-emerald-700 dark:text-emerald-400">
+                <span className="font-sans text-[11px]">Post-Mix:</span>
+                <strong>{formatIndian(netPostEvapMixMl, 2)} ml ({formatIndian(netPostEvapMixMl / 1000, 2)} L)</strong>
+              </div>
+            </div>
+          </div>
+
+          {/* Card 3: Total Production Cost Breakdown (Admin) OR Target & Mix Status (PRODUCTION_STAFF) */}
+          {canViewCost ? (
+            <div className="p-3.5 rounded-xl bg-slate-900 text-white border border-slate-800 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-black uppercase text-emerald-400 tracking-wider">3. Total Production Cost</span>
+                <span className="text-sm font-mono font-black text-emerald-300">₹{formatIndian(totalCost)}</span>
+              </div>
+              <div className="text-[11px] font-mono space-y-0.5 pt-1 border-t border-slate-700/80 text-slate-300">
+                <div className="flex justify-between"><span className="font-sans text-slate-400">Base Mix Formulation:</span><strong>₹{formatIndian(scopedBaseRmCost)}</strong></div>
+                <div className="flex justify-between"><span className="font-sans text-slate-400">Added RMs &amp; Packaging:</span><strong>₹{formatIndian(totalAddedRmsCost)}</strong></div>
+                <div className="flex justify-between"><span className="font-sans text-slate-400">Labour | Factory OH:</span><strong>₹{formatIndian(directLabourCost)} | ₹{formatIndian(overheadCost)}</strong></div>
+                <div className="flex justify-between"><span className="font-sans text-slate-400">Electricity &amp; Freezer (EB):</span><strong className="text-blue-300">₹{formatIndian(electricityCost)}</strong></div>
+              </div>
+            </div>
+          ) : (
+            <div className="p-3.5 rounded-xl bg-blue-50/80 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/60 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-black uppercase text-blue-700 dark:text-blue-400 tracking-wider">3. Target &amp; Mix Flow</span>
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-blue-100 text-blue-800">{yieldEfficiency}%</span>
+              </div>
+              <div className="text-xl font-mono font-black text-blue-900 dark:text-white">
+                {formatIndian(selectedReportDayNo === 'ALL' ? plannedOutput : totalExpectedOutput, 0)} {productUom}
+              </div>
+              <div className="text-[11px] font-mono space-y-0.5 pt-1 border-t border-blue-200/70 text-slate-700 dark:text-slate-300">
+                <div className="flex justify-between"><span>Allocated Mix:</span><strong>{formatIndian(totalAllocatedMixMl, 2)} ml ({formatIndian(totalAllocatedMixMl / 1000, 2)} L)</strong></div>
+                <div className="flex justify-between"><span>Rejected Qty:</span><strong className="text-rose-600">{formatIndian(totalRejected, 0)} {productUom}</strong></div>
+              </div>
+            </div>
+          )}
+
+          {/* Card 4: Unit Cost & Efficiency (Admin) OR Quality & Process Status (PRODUCTION_STAFF) */}
+          {canViewCost ? (
+            <div className="p-3.5 rounded-xl bg-emerald-950/90 text-white border border-emerald-700 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-black uppercase text-emerald-300 tracking-wider">4. Cost / Unit &amp; Efficiency</span>
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-800 text-emerald-200">{yieldEfficiency}% Eff.</span>
+              </div>
+              <div className="text-xl font-mono font-black text-emerald-200">
+                ₹{formatIndian(costPerUnit)} <span className="text-xs font-normal text-emerald-400">/ {productUom}</span>
+              </div>
+              <div className="text-[11px] font-mono space-y-0.5 pt-1 border-t border-emerald-800 text-emerald-200/90">
+                <div className="flex justify-between"><span>Target Planned:</span><strong>{formatIndian(selectedReportDayNo === 'ALL' ? plannedOutput : totalExpectedOutput, 0)} {productUom}</strong></div>
+                <div className="flex justify-between"><span>Allocated Pool:</span><strong>{formatIndian(totalAllocatedMixMl / 1000, 2)} L</strong></div>
+              </div>
+            </div>
+          ) : (
+            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-black uppercase text-slate-600 dark:text-slate-300 tracking-wider">4. Process &amp; QC Status</span>
+                <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded ${labTestRequired ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
+                  {labTestRequired ? 'QC HOLD' : 'CLEARED'}
+                </span>
+              </div>
+              <div className="text-xl font-mono font-black text-slate-900 dark:text-white">
+                {isCompleted ? 'COMPLETED' : (batch?.status?.toUpperCase() || 'ACTIVE')}
+              </div>
+              <div className="text-[11px] font-mono space-y-0.5 pt-1 border-t border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+                <div className="flex justify-between"><span>Line / Shift:</span><strong>{batch?.machineLine || 'Main Line'} ({batch?.shift || 'Morning'})</strong></div>
+                <div className="flex justify-between"><span>Crew Size:</span><strong>{batch?.labourCount || batch?.labour_count || 1} Staff</strong></div>
+              </div>
+            </div>
+          )}
+
+          {/* Card 5: No. of Raw Materials Used (Base, Added RM, Packing) */}
+          <div className="p-3.5 rounded-xl bg-purple-50/80 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800/60 space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-black uppercase text-purple-700 dark:text-purple-400 tracking-wider">5. No. of Raw Materials Used</span>
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-200">
+                {rmCategoryStats.totalUniqueRmCount} Unique
+              </span>
+            </div>
+            <div className="text-xl font-mono font-black text-purple-900 dark:text-white">
+              {rmCategoryStats.totalUniqueRmCount} Materials
+            </div>
+            <div className="text-[11px] font-mono space-y-0.5 pt-1 border-t border-purple-200/70 dark:border-purple-800/40 text-slate-700 dark:text-slate-300">
+              <div className="flex justify-between"><span className="font-sans">Base Raw Materials:</span><strong>{rmCategoryStats.baseRmCount}</strong></div>
+              <div className="flex justify-between"><span className="font-sans">Raw Material Added:</span><strong>{rmCategoryStats.addedRmCount}</strong></div>
+              <div className="flex justify-between"><span className="font-sans">Packing Materials:</span><strong>{rmCategoryStats.packingRmCount}</strong></div>
+            </div>
+          </div>
+
+          {/* Card 6: No. of End Production Yield (Total + Day-Wise Breakdown) */}
+          <div className="p-3.5 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-black uppercase text-emerald-700 dark:text-emerald-400 tracking-wider">6. End Production Yield</span>
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-300">
+                Rej: {formatIndian(totalRejected, 0)}
+              </span>
+            </div>
+            <div className="text-xl font-mono font-black text-emerald-700 dark:text-emerald-300">
               {formatIndian(actualGood, 0)} {productUom}
             </div>
-            <div className="text-[10px] text-rose-600 dark:text-rose-400 mt-0.5 font-mono">
-              Rejected: {formatIndian(totalRejected, 0)} {productUom}
+            <div className="text-[11px] font-mono space-y-0.5 pt-1 border-t border-emerald-200/70 dark:border-emerald-800/40 text-slate-700 dark:text-slate-300">
+              {scopedDays.map(d => (
+                <div key={`kpi-yield-d-${d.dayNo}`} className="flex justify-between">
+                  <span className="font-sans">Day {d.dayNo} Yield:</span>
+                  <strong className="text-emerald-700 dark:text-emerald-300">{formatIndian(d.totalOutputQty, 0)} {productUom}</strong>
+                </div>
+              ))}
             </div>
           </div>
-
-          <div className="p-3.5 rounded-xl bg-purple-50/80 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800/60">
-            <div className="text-[10px] font-bold uppercase text-purple-700 dark:text-purple-400 tracking-wider">Yield Efficiency</div>
-            <div className="text-lg font-mono font-black text-purple-700 dark:text-purple-300 mt-1">
-              {yieldEfficiency}%
-            </div>
-            <div className="text-[10px] text-purple-600 dark:text-purple-400 mt-0.5">
-              {yieldEfficiency >= 100 ? 'Target achieved ✓' : `${scopedDays.length} day(s) output`}
-            </div>
-          </div>
-
-          <div className="p-3.5 rounded-xl bg-blue-50/80 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/60">
-            <div className="text-[10px] font-bold uppercase text-blue-700 dark:text-blue-400 tracking-wider">Post-Evap Net Mix</div>
-            <div className="text-lg font-mono font-black text-blue-700 dark:text-blue-300 mt-1">
-              {formatIndian(netPostEvapMixMl, 0)} ml
-            </div>
-            <div className="text-[10px] text-blue-600 dark:text-blue-400 mt-0.5 font-mono">
-              Used: {formatIndian(totalAllocatedMixMl, 0)} ml
-            </div>
-          </div>
-
-          {canViewCost ? (
-            <div className="p-3.5 rounded-xl bg-slate-900 text-white border border-slate-800">
-              <div className="text-[10px] font-bold uppercase text-emerald-400 tracking-wider">Total Prod. Cost</div>
-              <div className="text-lg font-mono font-black text-emerald-300 mt-1">
-                ₹{formatIndian(totalCost)}
-              </div>
-              <div className="text-[10px] text-slate-400 mt-0.5">RMs + EB + Labour + OH</div>
-            </div>
-          ) : (
-            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
-              <div className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Cost Access</div>
-              <div className="text-sm font-semibold text-slate-500 mt-2">Restricted</div>
-            </div>
-          )}
-
-          {canViewCost ? (
-            <div className="p-3.5 rounded-xl bg-emerald-950/90 text-white border border-emerald-700">
-              <div className="text-[10px] font-bold uppercase text-emerald-300 tracking-wider">Net Cost / Unit</div>
-              <div className="text-xl font-mono font-black text-emerald-200 mt-0.5">
-                ₹{formatIndian(costPerUnit)}
-              </div>
-              <div className="text-[10px] text-emerald-400 mt-0.5">All-in unit economics</div>
-            </div>
-          ) : (
-            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
-              <div className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Unit Economics</div>
-              <div className="text-sm font-semibold text-slate-500 mt-2">Restricted</div>
-            </div>
-          )}
         </div>
 
         {/* ── 2B. THERMAL EVAPORATION & MULTI-DAY MIX POOL BALANCE ── */}
@@ -1692,31 +1773,39 @@ export default function ProductionCleanReportView({
                 <Factory className="w-3.5 h-3.5 text-indigo-600" />
                 Base Mix Allocation Audit &amp; Multi-Day Economics
               </span>
-              <span className="text-[10px] text-indigo-700 dark:text-indigo-300 font-bold bg-white dark:bg-slate-900 px-2 py-0.5 rounded border border-indigo-200 dark:border-indigo-800">
-                Formula Rate: ₹{baseCostPerMl.toFixed(4)} / ml
-              </span>
+              {canViewCost && (
+                <span className="text-[10px] text-indigo-700 dark:text-indigo-300 font-bold bg-white dark:bg-slate-900 px-2 py-0.5 rounded border border-indigo-200 dark:border-indigo-800">
+                  Formula Rate: ₹{baseCostPerMl.toFixed(4)} / ml
+                </span>
+              )}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-indigo-200/70 dark:border-indigo-900/40">
                 <span className="block text-[9.5px] uppercase font-bold text-slate-500 font-sans">1. Base Mix Prepared (Tank)</span>
                 <span className="text-sm font-black text-slate-900 dark:text-white">{formatIndian(netPostEvapMixMl, 0)} ml</span>
-                <span className="block text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">₹{formatIndian(totalBaseConsumedCost)} total value</span>
+                {canViewCost && (
+                  <span className="block text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">₹{formatIndian(totalBaseConsumedCost)} total value</span>
+                )}
               </div>
               <div className="bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-indigo-200/70 dark:border-indigo-900/40">
                 <span className="block text-[9.5px] uppercase font-bold text-purple-600 dark:text-purple-400 font-sans">2. Allocated Mix Consumed ({durationDaysLabel})</span>
                 <span className="text-sm font-black text-purple-700 dark:text-purple-300">{formatIndian(totalAllocatedMixMl, 0)} ml</span>
-                <span className="block text-[10px] text-purple-600 dark:text-purple-400 font-bold">₹{formatIndian(scopedBaseRmCost)} ({round2(preEvapMixVolumeMl > 0 ? (totalAllocatedMixMl / preEvapMixVolumeMl) * 100 : 0)}% of pool)</span>
+                <span className="block text-[10px] text-purple-600 dark:text-purple-400 font-bold">
+                  {canViewCost ? `₹${formatIndian(scopedBaseRmCost)} (${round2(preEvapMixVolumeMl > 0 ? (totalAllocatedMixMl / preEvapMixVolumeMl) * 100 : 0)}% of pool)` : `${round2(preEvapMixVolumeMl > 0 ? (totalAllocatedMixMl / preEvapMixVolumeMl) * 100 : 0)}% of tank pool`}
+                </span>
               </div>
               <div className="bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-indigo-200/70 dark:border-indigo-900/40">
                 <span className="block text-[9.5px] uppercase font-bold text-amber-600 dark:text-amber-400 font-sans">3. Unallocated Tank Balance</span>
                 <span className="text-sm font-black text-amber-700 dark:text-amber-300">{formatIndian(isCompleted ? 0 : remainingTankMixMl, 0)} ml</span>
-                <span className="block text-[10px] text-slate-500 font-sans">{isCompleted ? 'Batch finalized' : `₹${formatIndian(round2(remainingTankMixMl * baseCostPerMl))} available for next day`}</span>
+                <span className="block text-[10px] text-slate-500 font-sans">
+                  {isCompleted ? 'Batch finalized' : (canViewCost ? `₹${formatIndian(round2(remainingTankMixMl * baseCostPerMl))} available for next day` : 'Available for next day')}
+                </span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* ── 4. SECTION 2: ENTIRE PRODUCTION RAW MATERIAL CONSUMPTION & LOT TRACEABILITY (MASTER SINGLE TABLE) ── */}
+        {/* ── 4. SECTION 2: ENTIRE RAW MATERIAL CONSUMPTION & LOT TRACEABILITY — DETAILED LEDGER (NO BASE TANK MIX) ── */}
         <div className="space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center gap-2">
@@ -1724,52 +1813,12 @@ export default function ProductionCleanReportView({
                 2
               </span>
               <h3 className="text-sm font-black text-slate-900 dark:text-white uppercase tracking-wider">
-                Entire Raw Material Consumption &amp; Lot Traceability — Master Production Ledger
+                Entire Raw Material Consumption &amp; Lot Traceability — Detailed Ledger
               </h3>
             </div>
             <span className="text-xs text-slate-500 font-mono">
-              {entireProductionRmLines.length} Total Material Entries • All Days, Products &amp; Formulations in Single Master Table
+              {detailedNonBaseRmLines.length} Material Entries • Added RMs &amp; Packaging Across All Days &amp; Products
             </span>
-
-            {/* View Mode Switcher: 21 Unique Raw Materials vs All 46 Detailed Lot Entries vs Both */}
-            <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs shadow-2xs">
-              <button
-                type="button"
-                onClick={() => setRmTableViewMode('UNIQUE')}
-                className={`px-3 py-1 rounded-md font-bold transition-all flex items-center gap-1.5 ${
-                  rmTableViewMode === 'UNIQUE'
-                    ? 'bg-emerald-600 text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                <Boxes className="w-3.5 h-3.5" />
-                <span>21 Unique Raw Materials ({uniqueRawMaterialsSummary.length})</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setRmTableViewMode('DETAILED')}
-                className={`px-3 py-1 rounded-md font-bold transition-all flex items-center gap-1.5 ${
-                  rmTableViewMode === 'DETAILED'
-                    ? 'bg-indigo-600 text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                <Layers className="w-3.5 h-3.5" />
-                <span>All 46 Detailed Lot Entries ({entireProductionRmLines.length})</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setRmTableViewMode('BOTH')}
-                className={`px-3 py-1 rounded-md font-bold transition-all flex items-center gap-1.5 ${
-                  rmTableViewMode === 'BOTH'
-                    ? 'bg-slate-900 text-white dark:bg-slate-200 dark:text-slate-900 shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                <FileSpreadsheet className="w-3.5 h-3.5" />
-                <span>Show Both Tables</span>
-              </button>
-            </div>
           </div>
 
           {/* Quick Filters Strip: Search, Category Tabs & Day Selector */}
@@ -1799,25 +1848,11 @@ export default function ProductionCleanReportView({
             <div className="flex items-center gap-2 flex-wrap">
               {/* Category Filter */}
               <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-200 dark:bg-slate-700 font-mono text-[11px]">
-                {(rmTableViewMode === 'UNIQUE'
-                  ? [
-                      { id: 'ALL', label: `All (${uniqueRawMaterialsSummary.length} RMs)` },
-                      { id: 'BASE', label: `Base Mix (${uniqueRawMaterialsSummary.filter(r => r.sourceTypes && r.sourceTypes.has('BASE')).length})` },
-                      { id: 'PRODUCT_RM', label: `Added RMs (${uniqueRawMaterialsSummary.filter(r => r.sourceTypes && r.sourceTypes.has('PRODUCT_RM')).length})` }
-                    ]
-                  : (rmTableViewMode === 'DETAILED'
-                    ? [
-                        { id: 'ALL', label: `All (${entireProductionRmLines.length} Lots)` },
-                        { id: 'BASE', label: `Base Mix (${entireProductionRmLines.filter(r => r.sourceType === 'BASE').length})` },
-                        { id: 'PRODUCT_RM', label: `Added RMs (${entireProductionRmLines.filter(r => r.sourceType === 'PRODUCT_RM').length})` }
-                      ]
-                    : [
-                        { id: 'ALL', label: `All (${uniqueRawMaterialsSummary.length} RMs / ${entireProductionRmLines.length} Lots)` },
-                        { id: 'BASE', label: `Base Mix (${uniqueRawMaterialsSummary.filter(r => r.sourceTypes && r.sourceTypes.has('BASE')).length})` },
-                        { id: 'PRODUCT_RM', label: `Added RMs (${uniqueRawMaterialsSummary.filter(r => r.sourceTypes && r.sourceTypes.has('PRODUCT_RM')).length})` }
-                      ]
-                  )
-                ).map(tab => (
+                {[
+                  { id: 'ALL', label: `All (${detailedNonBaseRmLines.length})` },
+                  { id: 'ADDED', label: `Added RMs (${detailedNonBaseRmLines.filter(r => r.isMix).length})` },
+                  { id: 'PACKING', label: `Packaging (${detailedNonBaseRmLines.filter(r => !r.isMix).length})` }
+                ].map(tab => (
                   <button
                     key={tab.id}
                     type="button"
@@ -1866,170 +1901,26 @@ export default function ProductionCleanReportView({
             </div>
           </div>
 
-          {/* ══════════════════════════════════════════════════════════════════════════════ */}
-          {/* ── TABLE 1: 21 UNIQUE RAW MATERIALS CONSOLIDATED MASTER TABLE (TOTAL AMOUNT) ── */}
-          {/* ══════════════════════════════════════════════════════════════════════════════ */}
-          {(rmTableViewMode === 'UNIQUE' || rmTableViewMode === 'BOTH') && (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between px-1">
-                <span className="font-sans font-bold text-slate-800 dark:text-slate-200 text-xs flex items-center gap-1.5 uppercase tracking-wide">
-                  <Boxes className="w-4 h-4 text-emerald-600" />
-                  <span>21 Unique Raw Materials Consolidated Summary ({filteredUniqueRmLines.length} Materials)</span>
-                </span>
-                <span className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400 font-bold">
-                  Rollup across all days, outputs &amp; formulation stages
-                </span>
-              </div>
-
-              <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead>
-                    <tr className="bg-emerald-50/80 dark:bg-emerald-950/40 text-emerald-950 dark:text-emerald-200 font-bold border-b border-emerald-200 dark:border-emerald-800 text-[11px]">
-                      <th className="py-2.5 px-3 w-10 text-center">#</th>
-                      <th className="py-2.5 px-3">RM Code</th>
-                      <th className="py-2.5 px-3 font-sans">Raw Material Description</th>
-                      <th className="py-2.5 px-3 text-center font-sans">Material Type</th>
-                      <th className="py-2.5 px-3">Used In (Days)</th>
-                      <th className="py-2.5 px-3 font-sans">Target Products / Usage Stages</th>
-                      <th className="py-2.5 px-3 font-mono">Traced Batch / Lot Numbers</th>
-                      <th className="py-2.5 px-3 text-right">Total Consumed Qty</th>
-                      <th className="py-2.5 px-3 text-center">Earliest Expiry</th>
-                      <th className="py-2.5 px-3 text-center">Entries</th>
-                      {canViewCost && <th className="py-2.5 px-3 text-right">Avg Unit Rate</th>}
-                      {canViewCost && <th className="py-2.5 px-3 text-right font-black">Total Amount Used</th>}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800 font-mono text-[11.5px]">
-                    {filteredUniqueRmLines.length === 0 ? (
-                      <tr>
-                        <td colSpan={canViewCost ? 12 : 10} className="py-6 px-3 text-center font-sans text-slate-400">
-                          No unique raw materials match the selected filters.
-                        </td>
-                      </tr>
-                    ) : (
-                      filteredUniqueRmLines.map((row, rIdx) => {
-                        const expInfo = getExpiryBadge(row.earliestExpiry);
-                        return (
-                          <tr
-                            key={row.key || `unique-rm-${rIdx}`}
-                            className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors"
-                          >
-                            <td className="py-2 px-3 text-center text-slate-400 font-bold">{rIdx + 1}</td>
-                            <td className="py-2 px-3 text-slate-700 dark:text-slate-300 font-bold">
-                              {row.rawMaterialCode}
-                            </td>
-                            <td className="py-2 px-3 font-sans font-extrabold text-slate-900 dark:text-white">
-                              {row.rawMaterialName}
-                            </td>
-                            <td className="py-2 px-3 text-center font-sans">
-                              <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold border ${row.categoryBadgeCls}`}>
-                                {row.categoryLabel}
-                              </span>
-                            </td>
-                            <td className="py-2 px-3 font-sans font-bold text-slate-800 dark:text-slate-200">
-                              <span className="bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700 text-[10.5px]">
-                                {row.daysText}
-                              </span>
-                            </td>
-                            <td className="py-2 px-3 font-sans">
-                              <div className="font-semibold text-slate-800 dark:text-slate-200 text-[11px] max-w-xs truncate" title={row.usedForText}>
-                                {row.usedForText}
-                              </div>
-                            </td>
-                            <td className="py-2 px-3 font-black text-indigo-600 dark:text-indigo-400 text-[11px] max-w-xs truncate" title={row.lotsText}>
-                              {row.lotsText}
-                            </td>
-                            <td className="py-2 px-3 text-right font-black text-slate-900 dark:text-white">
-                              {formatIndian(row.totalConsumedQty, 2)} {row.uom}
-                            </td>
-                            <td className={`py-2 px-3 text-center ${expInfo.cls}`}>
-                              {expInfo.label}
-                            </td>
-                            <td className="py-2 px-3 text-center font-sans">
-                              <span className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-1.5 py-0.5 rounded text-[10px] font-bold">
-                                {row.entriesCount}
-                              </span>
-                            </td>
-                            {canViewCost && (
-                              <td className="py-2 px-3 text-right text-slate-600 dark:text-slate-400">
-                                ₹{formatIndian(row.avgRate, 2)} / {row.uom}
-                              </td>
-                            )}
-                            {canViewCost && (
-                              <td className="py-2 px-3 text-right font-black text-emerald-600 dark:text-emerald-400">
-                                ₹{formatIndian(row.totalCost, 2)}
-                              </td>
-                            )}
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                  <tfoot className="bg-emerald-50/60 dark:bg-emerald-950/30 font-bold text-slate-900 dark:text-white border-t border-emerald-200 dark:border-emerald-800 font-mono text-[11px]">
-                    <tr className="divide-x divide-slate-200 dark:divide-slate-700">
-                      <td colSpan={7} className="py-2.5 px-3 font-sans uppercase">
-                        <div className="flex items-center justify-between flex-wrap gap-2">
-                          <span className="text-xs font-black text-emerald-900 dark:text-emerald-200">
-                            TOTAL: {filteredUniqueRmLines.length} Unique Raw Materials Consumed
-                          </span>
-                          <span className="text-[10.5px] text-slate-500 font-normal">
-                            Base Materials: {filteredUniqueRmLines.filter(r => r.sourceTypes.has('BASE')).length} • Product Materials &amp; Packaging: {filteredUniqueRmLines.filter(r => r.sourceTypes.has('PRODUCT_RM')).length}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-black text-slate-900 dark:text-white">
-                        {formatIndian(filteredUniqueRmLines.reduce((s, r) => s + Number(r.totalConsumedQty || 0), 0), 2)}
-                      </td>
-                      <td colSpan={2} className="py-2.5 px-3 text-center text-slate-500 font-sans text-[10.5px]">
-                        {new Set(filteredUniqueRmLines.flatMap(r => Array.from(r.lotBatchNumbers))).size} Unique Lots Traced
-                      </td>
-                      {canViewCost && <td className="py-2.5 px-3 text-right font-sans uppercase text-[10px] text-slate-600 dark:text-slate-400">Grand Total Amount:</td>}
-                      {canViewCost && (
-                        <td className="py-2.5 px-3 text-right text-emerald-600 dark:text-emerald-400 font-black text-xs">
-                          ₹{formatIndian(filteredUniqueRmLines.reduce((s, r) => s + Number(r.totalCost || 0), 0), 2)}
-                        </td>
-                      )}
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-            </div>
-          )}
-
-          {/* ══════════════════════════════════════════════════════════════════════════════ */}
-          {/* ── TABLE 2: ALL 46 DETAILED MATERIAL & LOT ALLOCATION ENTRIES TABLE ───────── */}
-          {/* ══════════════════════════════════════════════════════════════════════════════ */}
-          {(rmTableViewMode === 'DETAILED' || rmTableViewMode === 'BOTH') && (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between px-1">
-                <span className="font-sans font-bold text-slate-800 dark:text-slate-200 text-xs flex items-center gap-1.5 uppercase tracking-wide">
-                  <Layers className="w-4 h-4 text-indigo-600" />
-                  <span>All 46 Detailed Lot Allocations &amp; Day-Wise Traceability Ledger ({filteredEntireRmLines.length} Entries)</span>
-                </span>
-                <span className="text-[11px] font-mono text-indigo-600 dark:text-indigo-400 font-bold">
-                  Complete day-by-day, output-by-output batch line items
-                </span>
-              </div>
-
-              <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead>
-                    <tr className="bg-slate-100 dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-700 text-[11px]">
-                      <th className="py-2.5 px-3 w-10 text-center">#</th>
-                      <th className="py-2.5 px-3">Day &amp; Date</th>
-                      <th className="py-2.5 px-3 font-mono">Day / Batch No</th>
-                      <th className="py-2.5 px-3">RM Code</th>
-                      <th className="py-2.5 px-3 font-sans">Raw Material Name</th>
-                      <th className="py-2.5 px-3 font-sans">Used For / Target Product</th>
-                      <th className="py-2.5 px-3 font-mono">RM Lot / Batch No</th>
-                      <th className="py-2.5 px-3 text-right">Consumed Qty</th>
-                      <th className="py-2.5 px-3 text-center">Lot Expiry</th>
-                      <th className="py-2.5 px-3 text-center font-sans">Material Type</th>
-                      {canViewCost && <th className="py-2.5 px-3 text-right">Unit Rate</th>}
-                      {canViewCost && <th className="py-2.5 px-3 text-right">Total Cost</th>}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800 font-mono text-[11.5px]">
+          <div className="space-y-2">
+            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-slate-100 dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-700 text-[11px]">
+                    <th className="py-2.5 px-3 w-10 text-center">#</th>
+                    <th className="py-2.5 px-3">Day &amp; Date</th>
+                    <th className="py-2.5 px-3 font-mono">Day / Batch No</th>
+                    <th className="py-2.5 px-3">RM Code</th>
+                    <th className="py-2.5 px-3 font-sans">Raw Material Name</th>
+                    <th className="py-2.5 px-3 font-sans">Used For / Target Product</th>
+                    <th className="py-2.5 px-3 font-mono">RM Lot / Batch No</th>
+                    <th className="py-2.5 px-3 text-right">Consumed Qty</th>
+                    <th className="py-2.5 px-3 text-center">Lot Expiry</th>
+                    <th className="py-2.5 px-3 text-center font-sans">Material Type</th>
+                    {canViewCost && <th className="py-2.5 px-3 text-right">Unit Rate</th>}
+                    {canViewCost && <th className="py-2.5 px-3 text-right">Total Cost</th>}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800 font-mono text-[11.5px]">
                     {filteredEntireRmLines.length === 0 ? (
                       <tr>
                         <td colSpan={canViewCost ? 12 : 10} className="py-6 px-3 text-center font-sans text-slate-400">
@@ -2114,7 +2005,7 @@ export default function ProductionCleanReportView({
                             TOTAL: {filteredEntireRmLines.length} Material Entries ({new Set(filteredEntireRmLines.map(r => r.rawMaterialName)).size} Unique Raw Materials)
                           </span>
                           <span className="text-[10px] text-slate-500 font-normal">
-                            Base RMs: {filteredEntireRmLines.filter(r => r.sourceType === 'BASE').length} • Added RMs: {filteredEntireRmLines.filter(r => r.sourceType === 'PRODUCT_RM').length}
+                            Added RMs: {filteredEntireRmLines.filter(r => r.isMix).length} • Packaging: {filteredEntireRmLines.filter(r => !r.isMix).length}
                           </span>
                         </div>
                       </td>
@@ -2134,8 +2025,7 @@ export default function ProductionCleanReportView({
                   </tfoot>
                 </table>
               </div>
-            </div>
-          )}
+          </div>
         </div>
 
         {/* ── 5. SECTION 3: DAY-WISE PRODUCTION BREAKDOWN & PER-PRODUCT RM TRACEABILITY ── */}
@@ -2231,7 +2121,7 @@ export default function ProductionCleanReportView({
                                 <th className="py-2 px-2.5">#</th>
                                 <th className="py-2 px-2.5 font-sans">Product / Batch &amp; Serial No</th>
                                 <th className="py-2 px-2.5 font-sans">Mould / Spec</th>
-                                <th className="py-2 px-2.5 text-right">Mix Used &amp; Base Cost</th>
+                                <th className="py-2 px-2.5 text-right">{canViewCost ? 'Mix Used & Base Cost' : 'Mix Used'}</th>
                                 <th className="py-2 px-2.5 text-right">Planned</th>
                                 <th className="py-2 px-2.5 text-right text-emerald-400">Actual Good</th>
                                 <th className="py-2 px-2.5 text-right text-rose-400">Reject</th>
@@ -2519,7 +2409,7 @@ export default function ProductionCleanReportView({
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center gap-2">
               <span className="w-6 h-6 rounded-md bg-purple-600 text-white font-bold text-xs flex items-center justify-center">
-                4
+                {canViewCost ? '3B' : '4'}
               </span>
               <h3 className="text-sm font-black text-slate-900 dark:text-white uppercase tracking-wider">
                 Output Yield Report, Wastage &amp; Variance Accounting
@@ -2603,13 +2493,13 @@ export default function ProductionCleanReportView({
           </div>
         </div>
 
-        {/* ── 7. SECTION 5: COMPREHENSIVE FINANCIAL COST STATEMENT ── */}
+        {/* ── 7. SECTION 4: COMPREHENSIVE FINANCIAL COST STATEMENT ── */}
         {canViewCost && (
           <div className="space-y-4 print-break-avoid">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <div className="flex items-center gap-2">
                 <span className="w-6 h-6 rounded-md bg-slate-900 text-white font-bold text-xs flex items-center justify-center">
-                  5
+                  4
                 </span>
                 <h3 className="text-sm font-black text-slate-900 dark:text-white uppercase tracking-wider">
                   Comprehensive Financial Cost Statement
@@ -2842,13 +2732,18 @@ export default function ProductionCleanReportView({
               </div>
             </div>
 
-            {/* 4C. Direct Production Labour Day-Wise Crew Bifurcation Audit */}
+            {/* 5. Direct Production Labour Day-Wise Crew Bifurcation Audit */}
             <div className="space-y-3 pt-3">
               <div className="flex items-center justify-between flex-wrap gap-2">
-                <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5 font-sans">
-                  <Users className="w-3.5 h-3.5 text-amber-600" />
-                  Direct Production Labour Day-Wise Crew Bifurcation Audit
-                </h4>
+                <div className="flex items-center gap-2">
+                  <span className="w-6 h-6 rounded-md bg-amber-600 text-white font-bold text-xs flex items-center justify-center">
+                    5
+                  </span>
+                  <h4 className="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5 font-sans">
+                    <Users className="w-4 h-4 text-amber-600" />
+                    Direct Production Labour Day-Wise Crew Bifurcation Audit
+                  </h4>
+                </div>
                 <span className="text-[10px] text-slate-500 font-mono">
                   Day-Wise Assigned Staff • Monthly CTC / 30 Day Salary Breakdown
                 </span>
@@ -2973,18 +2868,209 @@ export default function ProductionCleanReportView({
           </div>
         )}
 
-        {/* ── 8. SECTION 6: QUALITY ASSURANCE & FINAL PROCESS SIGN-OFF ── */}
+        {/* ── 8. COMPACT ANALYTICS CHARTS (BAR, LINE & PIE IN SINGLE ROW) ── */}
+        {(() => {
+          const chartBarItems = scopedDays.length > 1
+            ? scopedDays.slice(0, 6).map(d => ({
+                label: `D${d.dayNo}`,
+                planned: Number(d.totalExpectedQty || 0),
+                actual: Number(d.totalOutputQty || 0)
+              }))
+            : consolidatedYieldRows.slice(0, 5).map((yr, idx) => ({
+                label: (yr.productCode || yr.productName || `P${idx + 1}`).slice(0, 8),
+                planned: Number(yr.expectedQty || 0),
+                actual: Number(yr.actualGood || 0)
+              }));
+          const barMax = Math.max(1, ...chartBarItems.flatMap(b => [b.planned, b.actual]));
+
+          const chartLinePts = scopedDays.length > 1
+            ? scopedDays.slice(0, 7).map(d => ({
+                label: `D${d.dayNo}`,
+                pct: d.totalExpectedQty > 0 ? round2((Number(d.totalOutputQty || 0) / Number(d.totalExpectedQty)) * 100) : 100
+              }))
+            : consolidatedYieldRows.slice(0, 6).map((yr, idx) => ({
+                label: (yr.productCode || yr.productName || `P${idx + 1}`).slice(0, 6),
+                pct: Number(yr.yieldPct || 0)
+              }));
+          const lineMax = Math.max(105, ...chartLinePts.map(p => p.pct));
+
+          const piePalette = ['#4f46e5', '#059669', '#d97706', '#9333ea', '#e11d48'];
+          const pieRaw = canViewCost
+            ? [
+                { label: 'Base Mix', val: Number(scopedBaseRmCost || 0) },
+                { label: 'Added+Pkg', val: Number(totalAddedRmsCost || 0) },
+                { label: 'Labour', val: Number(directLabourCost || 0) },
+                { label: 'EB Power', val: Number(electricityCost || 0) },
+                { label: 'Overheads', val: Number(overheadCost || 0) }
+              ].filter(s => s.val > 0)
+            : (() => {
+                const sorted = [...consolidatedYieldRows].sort((a, b) => Number(b.mixUsedMl || 0) - Number(a.mixUsedMl || 0));
+                const top = sorted.slice(0, 4).map(r => ({ label: (r.productName || 'Product').slice(0, 12), val: Number(r.mixUsedMl || 0) }));
+                const rest = sorted.slice(4).reduce((s, r) => s + Number(r.mixUsedMl || 0), 0);
+                if (rest > 0) top.push({ label: 'Others', val: rest });
+                return top.filter(s => s.val > 0);
+              })();
+          const pieSlices = pieRaw.length > 0 ? pieRaw : [{ label: 'Allocated', val: 100 }];
+          const pieSum = pieSlices.reduce((s, x) => s + x.val, 0) || 1;
+          let pieOffset = 0;
+          const circumference = 2 * Math.PI * 22;
+
+          return (
+            <div className="space-y-3 print-break-avoid">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="w-6 h-6 rounded-md bg-indigo-600 text-white font-bold text-xs flex items-center justify-center">
+                    {canViewCost ? 6 : 5}
+                  </span>
+                  <h3 className="text-sm font-black text-slate-900 dark:text-white uppercase tracking-wider">
+                    Production Analytics &amp; Performance Charts
+                  </h3>
+                </div>
+                <span className="text-[11px] font-mono text-slate-500">
+                  Compact Bar (Yield) • Line (Efficiency %) • Pie ({canViewCost ? 'Cost Share' : 'Mix Share'})
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                {/* Bar Chart */}
+                <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900 space-y-1.5">
+                  <div className="text-[10.5px] font-black uppercase text-slate-700 dark:text-slate-200">
+                    Bar: {scopedDays.length > 1 ? 'Day-Wise Planned vs Good Yield' : 'Product Planned vs Good Yield'}
+                  </div>
+                  <svg viewBox="0 0 240 105" className="w-full h-28">
+                    <line x1="26" y1="84" x2="232" y2="84" stroke="#94a3b8" strokeWidth="1" />
+                    <line x1="26" y1="12" x2="26" y2="84" stroke="#94a3b8" strokeWidth="1" />
+                    {chartBarItems.map((b, bi) => {
+                      const slot = 200 / Math.max(1, chartBarItems.length);
+                      const cx = 28 + bi * slot + slot / 2;
+                      const bw = Math.min(14, Math.max(6, slot * 0.3));
+                      const pH = Math.max(2, (b.planned / barMax) * 66);
+                      const aH = Math.max(2, (b.actual / barMax) * 66);
+                      return (
+                        <g key={`ui-bar-${bi}`}>
+                          <rect x={cx - bw - 1} y={84 - pH} width={bw} height={pH} fill="#94a3b8" rx="1.5" />
+                          <rect x={cx + 1} y={84 - aH} width={bw} height={aH} fill="#059669" rx="1.5" />
+                          <text x={cx + 1 + bw / 2} y={81 - aH} fontSize="8" fontWeight="700" textAnchor="middle" fill="#059669">
+                            {Math.round(b.actual)}
+                          </text>
+                          <text x={cx} y="96" fontSize="8" fontWeight="700" textAnchor="middle" fill="#475569">
+                            {b.label}
+                          </text>
+                        </g>
+                      );
+                    })}
+                  </svg>
+                </div>
+
+                {/* Line Chart */}
+                <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900 space-y-1.5">
+                  <div className="text-[10.5px] font-black uppercase text-slate-700 dark:text-slate-200">
+                    Line: Yield Efficiency % Trend ({yieldEfficiency}%)
+                  </div>
+                  <svg viewBox="0 0 240 105" className="w-full h-28">
+                    <line x1="28" y1="84" x2="230" y2="84" stroke="#94a3b8" strokeWidth="1" />
+                    <line x1="28" y1="12" x2="28" y2="84" stroke="#94a3b8" strokeWidth="1" />
+                    <line x1="28" y1={84 - (100 / lineMax) * 66} x2="230" y2={84 - (100 / lineMax) * 66} stroke="#a7f3d0" strokeDasharray="3 2" strokeWidth="1" />
+                    {chartLinePts.length > 0 && (() => {
+                      const pts = chartLinePts.map((pt, pi) => ({
+                        ...pt,
+                        x: chartLinePts.length === 1 ? 129 : 42 + (pi * 172) / (chartLinePts.length - 1),
+                        y: 84 - Math.min(66, Math.max(3, (pt.pct / lineMax) * 66))
+                      }));
+                      return (
+                        <>
+                          {pts.length > 1 && (
+                            <polyline
+                              fill="none"
+                              stroke="#4f46e5"
+                              strokeWidth="2.2"
+                              points={pts.map(p => `${p.x},${p.y}`).join(' ')}
+                            />
+                          )}
+                          {pts.map((p, pi) => (
+                            <g key={`ui-line-${pi}`}>
+                              <circle cx={p.x} cy={p.y} r="3.5" fill="#4f46e5" />
+                              <text x={p.x} y={Math.max(10, p.y - 6)} fontSize="8" fontWeight="700" textAnchor="middle" fill="#4f46e5">
+                                {round2(p.pct)}%
+                              </text>
+                              <text x={p.x} y="96" fontSize="8" fontWeight="700" textAnchor="middle" fill="#475569">
+                                {p.label}
+                              </text>
+                            </g>
+                          ))}
+                        </>
+                      );
+                    })()}
+                  </svg>
+                </div>
+
+                {/* Pie / Donut Chart */}
+                <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900 space-y-1.5">
+                  <div className="text-[10.5px] font-black uppercase text-slate-700 dark:text-slate-200">
+                    Pie: {canViewCost ? 'Production Cost Share' : 'Mix Allocation Share'}
+                  </div>
+                  <div className="flex items-center gap-3 h-28">
+                    <svg viewBox="0 0 64 64" className="w-24 h-24 shrink-0">
+                      <g transform="rotate(-90 32 32)">
+                        {pieSlices.map((sl, si) => {
+                          const segLen = (sl.val / pieSum) * circumference;
+                          const dashArray = `${segLen} ${circumference}`;
+                          const dashOffset = -pieOffset;
+                          pieOffset += segLen;
+                          return (
+                            <circle
+                              key={`ui-pie-${si}`}
+                              cx="32"
+                              cy="32"
+                              r="22"
+                              fill="transparent"
+                              stroke={piePalette[si % piePalette.length]}
+                              strokeWidth="12"
+                              strokeDasharray={dashArray}
+                              strokeDashoffset={dashOffset}
+                            />
+                          );
+                        })}
+                      </g>
+                      <text x="32" y="34" fontSize="7" fontWeight="800" textAnchor="middle" fill="#334155">
+                        {canViewCost ? 'COST' : 'MIX'}
+                      </text>
+                    </svg>
+                    <div className="space-y-1 text-[10px] font-mono min-w-0 flex-1">
+                      {pieSlices.map((sl, si) => (
+                        <div key={`ui-pie-leg-${si}`} className="flex items-center justify-between gap-1 truncate">
+                          <span className="flex items-center gap-1.5 truncate text-slate-700 dark:text-slate-300 font-sans font-semibold">
+                            <span className="w-2 h-2 rounded-xs shrink-0" style={{ backgroundColor: piePalette[si % piePalette.length] }} />
+                            <span className="truncate">{sl.label}</span>
+                          </span>
+                          <span className="font-bold text-slate-900 dark:text-white shrink-0">
+                            {round2((sl.val / pieSum) * 100)}%
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* ── 9. SECTION 7 / 6: VERIFIED REMARKS & AUTHORIZED PROCESS SIGN-OFF ── */}
         <div className="border-t border-slate-200 dark:border-slate-800 pt-5 space-y-4 print-break-avoid">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center gap-2">
+              <span className="w-6 h-6 rounded-md bg-emerald-600 text-white font-bold text-xs flex items-center justify-center">
+                {canViewCost ? 7 : 6}
+              </span>
               <ShieldCheck className="w-5 h-5 text-emerald-600" />
               <h3 className="text-sm font-black text-slate-900 dark:text-white uppercase tracking-wider">
-                Quality Assurance &amp; Final Process Sign-Off
+                Quality Assurance &amp; Verified Authorized Signatures
               </h3>
             </div>
             <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
               <CheckCircle2 className="w-4 h-4" />
-              <span>Verified Clean Execution Ledger</span>
+              <span>All Signatories Verified</span>
             </span>
           </div>
 
@@ -2998,35 +3084,48 @@ export default function ProductionCleanReportView({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 text-xs">
-            <div className="border border-slate-200 dark:border-slate-700 rounded-xl p-4 bg-white dark:bg-slate-900 text-center space-y-2">
-              <div className="text-slate-400 text-[10px] uppercase font-bold tracking-wider">Production Floor In-Charge</div>
+            <div className="border border-slate-200 dark:border-slate-700 rounded-xl p-4 bg-white dark:bg-slate-900 text-center space-y-2 relative">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-400 text-[10px] uppercase font-bold tracking-wider">Production Floor In-Charge</span>
+                <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-emerald-100 text-emerald-700 border border-emerald-300">VERIFIED ✓</span>
+              </div>
               <div className="h-10 border-b border-dashed border-slate-300 dark:border-slate-700 flex items-end justify-center pb-1">
                 <span className="font-serif italic font-bold text-slate-700 dark:text-slate-300">
-                  {batch?.startedBy || batch?.started_by || 'Floor Operator'}
+                  {batch?.completedBy || batch?.completed_by || batch?.startedBy || batch?.started_by || 'PRODUCTION STAFF'}
                 </span>
               </div>
-              <div className="text-[10px] text-slate-400">Start Date: {formatDateDMY(firstDate)}</div>
+              <div className="text-[10px] text-slate-500 font-semibold">Signed Date: {formatDateDMY(lastDate || firstDate)}</div>
             </div>
 
-            <div className="border border-slate-200 dark:border-slate-700 rounded-xl p-4 bg-white dark:bg-slate-900 text-center space-y-2">
-              <div className="text-slate-400 text-[10px] uppercase font-bold tracking-wider">Quality Assurance Inspector</div>
+            <div className="border border-slate-200 dark:border-slate-700 rounded-xl p-4 bg-white dark:bg-slate-900 text-center space-y-2 relative">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-400 text-[10px] uppercase font-bold tracking-wider">Quality Assurance Inspector</span>
+                <span className={`px-2 py-0.5 rounded-full text-[9px] font-black border ${labTestRequired ? 'bg-amber-100 text-amber-800 border-amber-300' : 'bg-emerald-100 text-emerald-700 border-emerald-300'}`}>
+                  {labTestRequired ? 'LAB HOLD' : 'VERIFIED ✓'}
+                </span>
+              </div>
               <div className="h-10 border-b border-dashed border-slate-300 dark:border-slate-700 flex items-end justify-center pb-1">
                 <span className="font-serif italic font-bold text-emerald-700 dark:text-emerald-400">
-                  {labTestRequired ? 'QC LAB HOLD' : 'QC CLEARED ✓'}
+                  {labTestRequired ? 'QC LAB HOLD' : 'QC CLEARED - GRADE A'}
                 </span>
               </div>
-              <div className="text-[10px] text-slate-400">Status: {labTestRequired ? 'Quarantine Lab Check' : 'Grade-A Verified'}</div>
+              <div className="text-[10px] text-slate-500 font-semibold">
+                {labTestRequired ? 'Pending Lab Release' : `Inventory Verified • Date: ${formatDateDMY(lastDate || firstDate)}`}
+              </div>
             </div>
 
-            <div className="border border-slate-200 dark:border-slate-700 rounded-xl p-4 bg-white dark:bg-slate-900 text-center space-y-2">
-              <div className="text-slate-400 text-[10px] uppercase font-bold tracking-wider">Plant Operations Manager</div>
+            <div className="border border-slate-200 dark:border-slate-700 rounded-xl p-4 bg-white dark:bg-slate-900 text-center space-y-2 relative">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-400 text-[10px] uppercase font-bold tracking-wider">Plant Operations Manager</span>
+                <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-emerald-100 text-emerald-700 border border-emerald-300">VERIFIED ✓</span>
+              </div>
               <div className="h-10 border-b border-dashed border-slate-300 dark:border-slate-700 flex items-end justify-center pb-1">
                 <span className="font-serif italic font-bold text-slate-700 dark:text-slate-300">
-                  Standard Authorization
+                  Authorized Signatory
                 </span>
               </div>
-              <div className="text-[10px] text-slate-400 font-mono">
-                ERP Hash: #{String(batch?.id || '').slice(0, 16)}
+              <div className="text-[9.5px] text-slate-500 font-mono break-all">
+                Approval Date: {formatDateDMY(lastDate || firstDate)} • ERP ID: #{String(batch?.id || batch?.referenceNo || '—')}
               </div>
             </div>
           </div>
