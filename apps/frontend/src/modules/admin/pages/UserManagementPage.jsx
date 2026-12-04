@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { format } from 'date-fns';
 import Swal from 'sweetalert2';
+import useAuthStore from '@/app/store/authStore';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -171,6 +172,7 @@ function SearchableSelect({
 const INITIAL_FORM_DATA = {
   hasAppAccess: true,
   name: '',
+  username: '',
   emails: [''],
   email: '',
   password: '',
@@ -290,7 +292,7 @@ function ProofUploadButton({ label, value, onUpload, onRemove, accept = "image/*
   );
 }
 
-function UserRowActions({ user, onView, onEdit, onToggleStatus, onDelete, compact = false }) {
+function UserRowActions({ user, onView, onEdit, onToggleStatus, onDelete, compact = false, readOnly = false }) {
   const btnHeight = compact ? 'h-8' : 'h-9';
   return (
     <div className={`flex flex-wrap items-center ${compact ? 'justify-start gap-1.5 w-full' : 'justify-end gap-1.5'}`}>
@@ -305,82 +307,88 @@ function UserRowActions({ user, onView, onEdit, onToggleStatus, onDelete, compac
         {compact && <span className="ml-1 text-xs">View</span>}
       </Button>
 
-      <Button
-        variant="ghost"
-        size="sm"
-        onClick={onEdit}
-        className={`rounded-xl ${btnHeight} px-3 border text-indigo-650 hover:bg-indigo-50 border-indigo-200 font-medium flex items-center gap-1.5 cursor-pointer`}
-      >
-        <Edit className="w-3.5 h-3.5" />
-        <span>Edit</span>
-      </Button>
+      {!readOnly && (
+        <>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onEdit}
+            className={`rounded-xl ${btnHeight} px-3 border text-indigo-650 hover:bg-indigo-50 border-indigo-200 font-medium flex items-center gap-1.5 cursor-pointer`}
+          >
+            <Edit className="w-3.5 h-3.5" />
+            <span>Edit</span>
+          </Button>
 
-      <AlertDialog>
-        <AlertDialogTrigger
-          className={`rounded-xl ${btnHeight} px-3 border transition-all font-medium inline-flex items-center justify-center cursor-pointer text-xs ${
-            user.isActive
-              ? 'text-amber-600 hover:bg-amber-50 border-amber-200'
-              : 'text-emerald-600 hover:bg-emerald-50 border-emerald-200'
-          }`}
-        >
-          {user.isActive ? 'Deactivate' : 'Activate'}
-        </AlertDialogTrigger>
-        <AlertDialogContent className="bg-white dark:bg-slate-900 border border-slate-200 rounded-2xl max-w-[calc(100vw-2rem)] sm:max-w-md">
-          <AlertDialogHeader>
-            <AlertDialogTitle className="text-lg font-bold">
-              {user.isActive ? 'Deactivate Employee?' : 'Reactivate Employee?'}
-            </AlertDialogTitle>
-            <AlertDialogDescription className="text-xs text-slate-500">
-              {user.isActive ? `Are you sure you want to deactivate ${user.name}?` : `Reactivate ${user.name}?`}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel className="rounded-xl">Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={onToggleStatus}
-              className="rounded-xl bg-indigo-600 text-white"
+          <AlertDialog>
+            <AlertDialogTrigger
+              className={`rounded-xl ${btnHeight} px-3 border transition-all font-medium inline-flex items-center justify-center cursor-pointer text-xs ${
+                user.isActive
+                  ? 'text-amber-600 hover:bg-amber-50 border-amber-200'
+                  : 'text-emerald-600 hover:bg-emerald-50 border-emerald-200'
+              }`}
             >
-              Confirm
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+              {user.isActive ? 'Deactivate' : 'Activate'}
+            </AlertDialogTrigger>
+            <AlertDialogContent className="bg-white dark:bg-slate-900 border border-slate-200 rounded-2xl max-w-[calc(100vw-2rem)] sm:max-w-md">
+              <AlertDialogHeader>
+                <AlertDialogTitle className="text-lg font-bold">
+                  {user.isActive ? 'Deactivate Employee?' : 'Reactivate Employee?'}
+                </AlertDialogTitle>
+                <AlertDialogDescription className="text-xs text-slate-500">
+                  {user.isActive ? `Are you sure you want to deactivate ${user.name}?` : `Reactivate ${user.name}?`}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel className="rounded-xl">Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={onToggleStatus}
+                  className="rounded-xl bg-indigo-600 text-white"
+                >
+                  Confirm
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
 
-      {/* Permanent Hard Delete Button */}
-      <AlertDialog>
-        <AlertDialogTrigger
-          className={`rounded-xl ${btnHeight} px-2.5 border transition-all font-medium inline-flex items-center justify-center cursor-pointer text-xs text-rose-600 hover:bg-rose-50 border-rose-200 dark:border-rose-900/40`}
-          title="Permanently Delete Employee"
-        >
-          <Trash2 className="w-3.5 h-3.5 mr-1 text-rose-500" />
-          Delete
-        </AlertDialogTrigger>
-        <AlertDialogContent className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-[calc(100vw-2rem)] sm:max-w-md">
-          <AlertDialogHeader>
-            <AlertDialogTitle className="text-lg font-bold text-rose-600 flex items-center gap-2">
-              <Trash2 className="w-5 h-5 text-rose-600" />
-              Permanently Delete Employee?
-            </AlertDialogTitle>
-            <AlertDialogDescription className="text-xs text-slate-500 dark:text-slate-400">
-              Are you sure you want to permanently delete <strong>{user.name}</strong> ({user.empId || 'No ID'})? This will completely erase this employee record from the system and release the ID. This cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel className="rounded-xl">Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={onDelete}
-              className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold"
+          {/* Permanent Hard Delete Button */}
+          <AlertDialog>
+            <AlertDialogTrigger
+              className={`rounded-xl ${btnHeight} px-2.5 border transition-all font-medium inline-flex items-center justify-center cursor-pointer text-xs text-rose-600 hover:bg-rose-50 border-rose-200 dark:border-rose-900/40`}
+              title="Permanently Delete Employee"
             >
-              Permanently Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+              <Trash2 className="w-3.5 h-3.5 mr-1 text-rose-500" />
+              Delete
+            </AlertDialogTrigger>
+            <AlertDialogContent className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-[calc(100vw-2rem)] sm:max-w-md">
+              <AlertDialogHeader>
+                <AlertDialogTitle className="text-lg font-bold text-rose-600 flex items-center gap-2">
+                  <Trash2 className="w-5 h-5 text-rose-600" />
+                  Permanently Delete Employee?
+                </AlertDialogTitle>
+                <AlertDialogDescription className="text-xs text-slate-500 dark:text-slate-400">
+                  Are you sure you want to permanently delete <strong>{user.name}</strong> ({user.empId || 'No ID'})? This will completely erase this employee record from the system and release the ID. This cannot be undone.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel className="rounded-xl">Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={onDelete}
+                  className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold"
+                >
+                  Permanently Delete
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </>
+      )}
     </div>
   );
 }
 
 export default function UserManagementPage() {
+  const authUser = useAuthStore((state) => state.user);
+  const isReadOnly = authUser?.role === 'SUPERVISOR';
   const queryClient = useQueryClient();
   const [isCreating, setIsCreating] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
@@ -655,6 +663,7 @@ export default function UserManagementPage() {
     setFormData({
       hasAppAccess: !isNoAppAccess,
       name: (user.name || '').toUpperCase(),
+      username: isNoAppAccess ? '' : (user.username || ''),
       email: isNoAppAccess ? '' : singleEmail,
       emails: isNoAppAccess ? [] : [singleEmail],
       password: '',
@@ -1012,6 +1021,7 @@ export default function UserManagementPage() {
     'MATERIALS_RECEIVER',
     'LAB_ASSISTANT',
     'SALES_TEAM',
+    'DELIVERY_STAFF',
     'PRODUCTION_STAFF'
   ];
 
@@ -1029,6 +1039,7 @@ export default function UserManagementPage() {
       const term = searchTerm.toLowerCase().trim();
       const matchesSearch = !term || (
         (user.name || '').toLowerCase().includes(term) ||
+        (user.username || '').toLowerCase().includes(term) ||
         (user.email || '').toLowerCase().includes(term) ||
         (user.empId || '').toLowerCase().includes(term) ||
         (user.role || '').toLowerCase().includes(term) ||
@@ -1169,7 +1180,7 @@ export default function UserManagementPage() {
             Running ID sequence (<strong className="text-indigo-600 dark:text-indigo-400 font-mono">VTE0001</strong>), mandatory validations (Man: x), per-field document proofs (Attac: X / XX), multi-contacts (++), and GPS-tagged selfie verification.
           </p>
         </div>
-        {!isCreating && !editingUser && (
+        {!isReadOnly && !isCreating && !editingUser && (
           <Button 
             onClick={handleAddUserClick} 
             className="w-full sm:w-auto justify-center bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-lg shadow-indigo-600/20 hover:shadow-indigo-600/30 transition-all font-semibold flex items-center gap-2 h-10 sm:h-11 px-4 sm:px-5 cursor-pointer shrink-0"
@@ -1621,27 +1632,49 @@ export default function UserManagementPage() {
                     </div>
                   </div>
 
-                  {/* Single Email Address for Login (Only for App Access) */}
+                  {/* Single Email Address & Optional Username for Login (Only for App Access) */}
                   {formData.hasAppAccess !== false && (
-                    <div className="space-y-2 md:col-span-2 lg:col-span-3 p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800">
-                      <div className="flex items-center justify-between">
-                        <Label className="text-slate-800 dark:text-slate-200 font-semibold text-xs flex items-center gap-1.5">
-                          <span className="font-bold text-xs text-indigo-500">@</span>
-                          Email Address (Login ID) <span className="text-rose-500 font-bold">*</span>
-                        </Label>
-                        <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Single email used for login page</span>
-                      </div>
+                    <div className="space-y-3 md:col-span-2 lg:col-span-3 p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between">
+                            <Label className="text-slate-800 dark:text-slate-200 font-semibold text-xs flex items-center gap-1.5">
+                              <User className="w-3.5 h-3.5 text-indigo-500" />
+                              Username <span className="text-slate-400 font-normal text-[10px]">(Optional Login ID)</span>
+                            </Label>
+                          </div>
+                          <div className="relative">
+                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-mono text-xs">@</span>
+                            <Input
+                              type="text"
+                              value={formData.username || ''}
+                              onChange={e => setFormData({ ...formData, username: e.target.value.toLowerCase().replace(/\s+/g, '_') })}
+                              placeholder="sales_staff or delivery_staff"
+                              className="pl-8 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white rounded-xl h-11 text-xs font-mono"
+                            />
+                          </div>
+                        </div>
 
-                      <div className="relative">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-mono text-xs">@</span>
-                        <Input 
-                          required={formData.hasAppAccess !== false}
-                          type="email"
-                          value={formData.email} 
-                          onChange={e => handleSingleEmailChange(e.target.value)} 
-                          placeholder="official.email@kulfierp.com" 
-                          className="pl-8 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white rounded-xl h-11 text-xs font-mono"
-                        />
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between">
+                            <Label className="text-slate-800 dark:text-slate-200 font-semibold text-xs flex items-center gap-1.5">
+                              <span className="font-bold text-xs text-indigo-500">@</span>
+                              Email Address (Login ID) <span className="text-rose-500 font-bold">*</span>
+                            </Label>
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium hidden sm:inline">Used for login</span>
+                          </div>
+                          <div className="relative">
+                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-mono text-xs">@</span>
+                            <Input 
+                              required={formData.hasAppAccess !== false}
+                              type="email"
+                              value={formData.email} 
+                              onChange={e => handleSingleEmailChange(e.target.value)} 
+                              placeholder="official.email@kulfierp.com" 
+                              className="pl-8 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white rounded-xl h-11 text-xs font-mono"
+                            />
+                          </div>
+                        </div>
                       </div>
                     </div>
                   )}
@@ -2704,7 +2737,10 @@ export default function UserManagementPage() {
                           <UserX className="w-3 h-3 text-slate-400 shrink-0" /> No Login Access (Staff)
                         </span>
                       ) : (
-                        <p className="text-[11px] text-slate-500 font-mono break-all mt-0.5">{user.email}</p>
+                        <p className="text-[11px] text-slate-500 font-mono break-all mt-0.5">
+                          {user.username ? <span className="text-indigo-600 dark:text-indigo-400 font-semibold mr-1.5">@{user.username}</span> : null}
+                          {user.email}
+                        </p>
                       )}
                     </div>
                   </div>
@@ -2753,6 +2789,7 @@ export default function UserManagementPage() {
                   <UserRowActions
                     user={user}
                     compact
+                    readOnly={isReadOnly}
                     onView={() => setViewingUser(user)}
                     onEdit={() => handleEditClick(user)}
                     onToggleStatus={() => toggleStatusMutation.mutate({ id: user.id, isActive: user.isActive })}
@@ -2853,7 +2890,10 @@ export default function UserManagementPage() {
                               <UserX className="w-3 h-3 text-slate-400" /> No Login Access (Staff)
                             </span>
                           ) : (
-                            <p className="text-xs text-slate-500 font-mono">{user.email}</p>
+                            <p className="text-xs text-slate-500 font-mono">
+                              {user.username ? <span className="text-indigo-600 dark:text-indigo-400 font-semibold mr-1.5">@{user.username}</span> : null}
+                              {user.email}
+                            </p>
                           )}
                         </div>
                       </div>
@@ -2916,6 +2956,7 @@ export default function UserManagementPage() {
                     <TableCell className="text-right pr-6">
                       <UserRowActions
                         user={user}
+                        readOnly={isReadOnly}
                         onView={() => setViewingUser(user)}
                         onEdit={() => handleEditClick(user)}
                         onToggleStatus={() => toggleStatusMutation.mutate({ id: user.id, isActive: user.isActive })}
@@ -3023,16 +3064,18 @@ export default function UserManagementPage() {
               </div>
 
               <div className="flex items-center gap-2 w-full sm:w-auto justify-end shrink-0">
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    handleEditClick(viewingUser);
-                    setViewingUser(null);
-                  }}
-                  className="bg-indigo-600 text-white rounded-xl text-xs font-semibold h-9 px-3.5 flex items-center gap-1.5 cursor-pointer flex-1 sm:flex-none justify-center"
-                >
-                  <Edit className="w-3.5 h-3.5" /> Edit Master
-                </Button>
+                {!isReadOnly && (
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      handleEditClick(viewingUser);
+                      setViewingUser(null);
+                    }}
+                    className="bg-indigo-600 text-white rounded-xl text-xs font-semibold h-9 px-3.5 flex items-center gap-1.5 cursor-pointer flex-1 sm:flex-none justify-center"
+                  >
+                    <Edit className="w-3.5 h-3.5" /> Edit Master
+                  </Button>
+                )}
                 <button onClick={() => setViewingUser(null)} className="p-1.5 rounded-xl hover:bg-slate-100 cursor-pointer shrink-0">
                   <X className="w-5 h-5" />
                 </button>
@@ -3093,9 +3136,16 @@ export default function UserManagementPage() {
 
                 <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2">
                   <h4 className="font-bold text-slate-900 dark:text-white uppercase tracking-wider text-[11px] flex items-center gap-1.5 text-indigo-600">
-                    <span className="text-xs font-bold">@</span> Email Address (Login ID)
+                    <span className="text-xs font-bold">@</span> Login Credentials (Email / Username)
                   </h4>
                   <div className="space-y-1 font-mono">
+                    {viewingUser.username && (
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] text-slate-400">User</span>
+                        <span className="font-semibold text-indigo-600 dark:text-indigo-400">{viewingUser.username}</span>
+                        <span className="text-[9px] px-1 bg-indigo-50 text-indigo-600 rounded">Username</span>
+                      </div>
+                    )}
                     <div className="flex items-center gap-2">
                       <span className="text-[10px] text-slate-400">#1</span>
                       <span className="font-semibold">{viewingUser.email || (Array.isArray(viewingUser.emails) ? viewingUser.emails[0] : '—')}</span>

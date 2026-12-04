@@ -739,7 +739,7 @@ const MENU_GROUPS = [
     id: 'salesAndOrders',
     title: 'Sales & Order Management',
     icon: ShoppingBag,
-    roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'],
+    roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM', 'DELIVERY_STAFF'],
     items: [
       {
         id: 'billingSubmenu',
@@ -755,9 +755,9 @@ const MENU_GROUPS = [
         id: 'salesSubmenu',
         name: '💰 Sales & Billing',
         isNested: true,
-        roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'],
+        roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM', 'DELIVERY_STAFF'],
         children: [
-          { name: '🧾 Sales Records', path: '/sales/list', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
+          { name: '🧾 Sales Records', path: '/sales/list', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM', 'DELIVERY_STAFF'] },
           { name: '↩️ Returns & Replacements', path: '/sales/return', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] }
         ]
       }
@@ -767,9 +767,9 @@ const MENU_GROUPS = [
     id: 'customerPortalSection',
     title: 'Customer Portal',
     icon: Users,
-    roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'],
+    roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM', 'DELIVERY_STAFF'],
     items: [
-      { name: '🛍️ Customer Side Orders', path: '/customer-portal-admin', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
+      { name: '🛍️ Customer Side Orders', path: '/customer-portal-admin', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM', 'DELIVERY_STAFF'] },
       { name: '🔗 Customer Logins & Links', path: '/customer-portal-admin/accounts', roles: ['MAIN_MASTER', 'SUPERVISOR', 'SALES_TEAM'] }
     ]
   },
@@ -1563,6 +1563,7 @@ const AppShell = () => {
   // Sidebar Filter Logic based on search input
   const isProductionStaffOnly = String(user?.role || '').toUpperCase() === 'PRODUCTION_STAFF';
   const isLabAssistantOnly = String(user?.role || '').toUpperCase() === 'LAB_ASSISTANT';
+  const isDeliveryStaffOnly = String(user?.role || '').toUpperCase() === 'DELIVERY_STAFF';
   const showDashboard = !sidebarSearch.trim() || 'dashboard'.toLowerCase().includes(sidebarSearch.toLowerCase());
   const showProductionDashboard =
     isProductionStaffOnly &&
@@ -1576,7 +1577,13 @@ const AppShell = () => {
   const filteredMenuGroups = MENU_GROUPS.map((group) => {
     if (!group.roles.includes(user?.role)) return null;
 
-    const visibleItems = group.items.filter(item => item.roles.includes(user?.role));
+    const visibleItems = group.items
+      .filter(item => item.roles.includes(user?.role))
+      .map(item => item.isNested
+        ? { ...item, children: (item.children || []).filter(child => !child.roles || child.roles.includes(user?.role)) }
+        : item
+      )
+      .filter(item => !item.isNested || (item.children && item.children.length > 0));
     if (visibleItems.length === 0) return null;
 
     if (!sidebarSearch.trim()) {
@@ -1856,7 +1863,7 @@ const AppShell = () => {
                 );
               }
               if (layoutItem.id === 'inventoryHealthCheck') {
-                if (isProductionStaffOnly || isLabAssistantOnly) return null;
+                if (isProductionStaffOnly || isLabAssistantOnly || isDeliveryStaffOnly) return null;
                 const isHealthActive = location.pathname.startsWith('/inventory/health-check') || location.pathname.startsWith('/stock/health-check');
                 return (
                   <div key="inventoryHealthCheck" className={`mb-2 w-full flex transition-all duration-300 ${isSidebarCollapsed ? 'justify-center px-2' : 'px-4'}`}>
@@ -2373,7 +2380,7 @@ const AppShell = () => {
             ? 'p-0 m-0 overflow-y-auto flex flex-col bg-[var(--sap-bg-window,#ece9d8)]' 
             : location.pathname.startsWith('/production/') || location.pathname.startsWith('/rm/stock')
             ? 'p-0 m-0 overflow-y-auto flex flex-col bg-slate-50 dark:bg-slate-950'
-            : location.pathname === '/dashboard' || location.pathname === '/dashboard/production' || location.pathname === '/dashboard/lab'
+            : location.pathname === '/dashboard' || location.pathname === '/dashboard/production' || location.pathname === '/dashboard/lab' || location.pathname === '/dashboard/inventory'
             ? 'p-0 m-0 overflow-y-auto flex flex-col bg-[#F3F5F7] dark:bg-slate-950'
             : 'overflow-auto bg-slate-50 dark:bg-slate-900/50 p-4 sm:p-6 lg:p-8'
         }`}>

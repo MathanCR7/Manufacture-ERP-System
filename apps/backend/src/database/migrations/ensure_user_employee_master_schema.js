@@ -6,6 +6,9 @@ async function ensureUserEmployeeMasterSchema() {
   if (isEnsured) return;
 
   const alterStatements = [
+    `ALTER TYPE "Role" ADD VALUE IF NOT EXISTS 'DELIVERY_STAFF';`,
+    `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "username" VARCHAR(100);`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS "User_username_key" ON "User"("username");`,
     `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "contact_no" VARCHAR(50);`,
     `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "dob" TIMESTAMP WITHOUT TIME ZONE;`,
     `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "doj" TIMESTAMP WITHOUT TIME ZONE;`,

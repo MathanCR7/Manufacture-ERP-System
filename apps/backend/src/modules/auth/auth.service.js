@@ -4,23 +4,23 @@ const env = require('../../config/env');
 const authRepository = require('./auth.repository');
 
 class AuthService {
-  async login(email, password, ip) {
-    if (!email || !password) {
-      throw { status: 400, name: 'BadRequest', code: 'REQUIRED_FIELDS_MISSING', message: 'Email and password are required.' };
+  async login(identifier, password, ip) {
+    if (!identifier || !password) {
+      throw { status: 400, name: 'BadRequest', code: 'REQUIRED_FIELDS_MISSING', message: 'Username/email and password are required.' };
     }
 
-    const user = await authRepository.findUserByEmail(email);
+    const user = await authRepository.findUserByLogin(identifier);
     if (!user || !user.isActive) {
-      throw { status: 401, name: 'Unauthorized', code: 'INVALID_CREDENTIALS', message: 'Invalid email or password.' };
+      throw { status: 401, name: 'Unauthorized', code: 'INVALID_CREDENTIALS', message: 'Invalid username/email or password.' };
     }
 
     const isMatch = await bcrypt.compare(password, user.passwordHash);
     if (!isMatch) {
-      throw { status: 401, name: 'Unauthorized', code: 'INVALID_CREDENTIALS', message: 'Invalid email or password.' };
+      throw { status: 401, name: 'Unauthorized', code: 'INVALID_CREDENTIALS', message: 'Invalid username/email or password.' };
     }
 
     const token = jwt.sign(
-      { id: user.id, role: user.role, name: user.name },
+      { id: user.id, role: user.role, name: user.name, username: user.username || null },
       env.JWT_SECRET,
       { expiresIn: '7d' }
     );
@@ -43,6 +43,7 @@ class AuthService {
       user: {
         id: user.id,
         name: user.name,
+        username: user.username || null,
         email: user.email,
         role: user.role,
         profilePhoto: user.profilePhoto || null,

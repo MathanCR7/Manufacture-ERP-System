@@ -16,6 +16,8 @@ export const getRedirectPathByRole = (role) => {
       return '/dashboard/production';
     case 'SALES_TEAM':
       return '/dashboard/sales';
+    case 'DELIVERY_STAFF':
+      return '/sales/list';
     default:
       return '/dashboard';
   }

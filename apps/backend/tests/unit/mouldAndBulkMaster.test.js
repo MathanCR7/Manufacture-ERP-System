@@ -191,20 +191,21 @@ describe('Mould Master & Bulk Storage Unit Controllers (Prisma-managed, Zero See
     expect(res.body.moulds[0].linkedRawMaterials).toHaveLength(1);
   });
 
-  test('seed_ice_cream_moulds and migration SQL contain zero seed inserts, deletes, or overwrites', async () => {
-    const { seedIceCreamMoulds, MOULD_SEEDS } = require('../../src/database/migrations/seed_ice_cream_moulds');
-    expect(MOULD_SEEDS).toEqual([]);
+  test('schema migration SQL, redesign migration, and removed seeding scripts contain zero seed inserts or deletes', async () => {
+    const redesignPath = path.resolve(__dirname, '../../src/database/migrations/ensure_production_batches_redesign_schema.js');
+    const redesignSource = fs.readFileSync(redesignPath, 'utf8');
+    expect(redesignSource.includes('seed_ice_cream_moulds')).toBe(false);
+    expect(/INSERT\s+INTO\s+"?(?:production_moulds|ice_cream_moulds)"?/i.test(redesignSource)).toBe(false);
+    expect(/\bDELETE\s+FROM\s+"?(?:production_moulds|ice_cream_moulds)"?/i.test(redesignSource)).toBe(false);
 
-    const fakeDb = {
-      $executeRawUnsafe: jest.fn().mockResolvedValue(1)
-    };
-    await seedIceCreamMoulds(fakeDb);
-
-    for (const call of fakeDb.$executeRawUnsafe.mock.calls) {
-      const sql = String(call[0] || '');
-      expect(/\bDELETE\b/i.test(sql)).toBe(false);
-      expect(/INSERT\s+INTO/i.test(sql)).toBe(false);
-      expect(/DO\s+UPDATE/i.test(sql)).toBe(false);
+    const removedSeedScripts = [
+      '../../src/database/prisma/seed.js',
+      '../../src/database/migrations/seed_ice_cream_moulds.js',
+      '../../src/database/migrations/seed_master_prompt_moulds.js',
+      '../../src/scripts/seed_sales_engine.js'
+    ];
+    for (const relPath of removedSeedScripts) {
+      expect(fs.existsSync(path.resolve(__dirname, relPath))).toBe(false);
     }
 
     const sqlFile = fs.readFileSync(

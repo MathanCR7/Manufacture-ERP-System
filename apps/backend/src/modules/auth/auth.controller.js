@@ -3,9 +3,10 @@ const authService = require('./auth.service');
 class AuthController {
   async login(req, res, next) {
     try {
-      const { email, password } = req.body;
+      const { email, username, identifier, password } = req.body;
+      const loginId = identifier || username || email;
       const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress || req.ip || '127.0.0.1';
-      const result = await authService.login(email, password, ip);
+      const result = await authService.login(loginId, password, ip);
       res.json({ message: 'Login successful', ...result });
     } catch (error) {
       next(error);

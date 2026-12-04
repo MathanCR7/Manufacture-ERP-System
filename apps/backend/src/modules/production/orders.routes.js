@@ -2463,7 +2463,7 @@ router.post('/:id/cancel', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SU
 });
 
 // PATCH /api/orders/:id/status - Update Order Status & Handle Stock Allocation
-router.patch('/:id/status', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SALES_TEAM', 'SUPERVISOR']), async (req, res, next) => {
+router.patch('/:id/status', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SALES_TEAM', 'SUPERVISOR', 'DELIVERY_STAFF']), async (req, res, next) => {
   try {
     const id = req.params.id;
     const check = await checkOrderImmutability(id);
@@ -2590,7 +2590,7 @@ router.patch('/:id/status', authenticateToken, roleMiddleware(['MAIN_MASTER', 'S
 });
 
 // PATCH /api/orders/:id/update-details - Update order logistics, payment status, transport, and notes
-router.patch('/:id/update-details', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR', 'SALES_TEAM', 'PURCHASE_ACCOUNTANT', 'PRODUCTION_STAFF', 'MATERIALS_RECEIVER', 'LAB_ASSISTANT']), async (req, res, next) => {
+router.patch('/:id/update-details', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR', 'SALES_TEAM', 'DELIVERY_STAFF', 'PURCHASE_ACCOUNTANT', 'PRODUCTION_STAFF', 'MATERIALS_RECEIVER', 'LAB_ASSISTANT']), async (req, res, next) => {
   try {
     const id = req.params.id;
     const check = await checkOrderImmutability(id);

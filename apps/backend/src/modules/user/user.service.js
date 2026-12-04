@@ -44,6 +44,7 @@ class UserService {
   async createUser(userData) {
     const {
       name,
+      username,
       email,
       emails,
       password,
@@ -136,6 +137,12 @@ class UserService {
       if (existingUser) throw { status: 400, message: `Email "${primaryEmail}" already exists.` };
     }
 
+    const cleanUsername = parseString(username)?.toLowerCase() || null;
+    if (cleanUsername) {
+      const existingByUsername = await userRepository.findByUsername(cleanUsername);
+      if (existingByUsername) throw { status: 400, message: `Username "${cleanUsername}" already exists.` };
+    }
+
     const passwordHash = (hasAppAccess && password)
       ? await bcrypt.hash(password, 10)
       : await bcrypt.hash('NO_APP_ACCESS_' + Date.now(), 10);
@@ -165,6 +172,7 @@ class UserService {
 
     return userRepository.create({
       name: name.trim().toUpperCase(),
+      username: cleanUsername,
       email: primaryEmail,
       emails: emailsList.length > 0 ? emailsList : [primaryEmail],
       passwordHash,
@@ -222,6 +230,7 @@ class UserService {
 
     const {
       password,
+      username,
       email,
       emails,
       empId,
@@ -286,6 +295,17 @@ class UserService {
       }
       payload.email = primaryEmail;
       payload.emails = emailsList.length > 0 ? emailsList : [primaryEmail];
+    }
+
+    if (username !== undefined) {
+      const cleanUsername = parseString(username)?.toLowerCase() || null;
+      if (cleanUsername && cleanUsername !== (existing.username || '').toLowerCase()) {
+        const usernameInUse = await userRepository.findByUsername(cleanUsername);
+        if (usernameInUse && usernameInUse.id !== id) {
+          throw { status: 400, message: `Username "${cleanUsername}" already exists.` };
+        }
+      }
+      payload.username = cleanUsername;
     }
 
     if (password && password.trim()) {

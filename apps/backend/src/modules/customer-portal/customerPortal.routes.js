@@ -6,7 +6,7 @@ const roleMiddleware = require('../../middlewares/role.middleware');
 
 const router = express.Router();
 
-const erpAdminRoles = ['MAIN_MASTER', 'SUPERVISOR', 'SALES_TEAM', 'PURCHASE_ACCOUNTANT', 'PRODUCTION_STAFF'];
+const erpAdminRoles = ['MAIN_MASTER', 'SUPERVISOR', 'SALES_TEAM', 'DELIVERY_STAFF', 'PURCHASE_ACCOUNTANT', 'PRODUCTION_STAFF'];
 
 // ── Customer-Side Portal Auth & Storefront Routes ──────────────────────────
 router.post('/auth/login', controller.portalLogin);
@@ -32,7 +32,7 @@ router.post('/admin/orders/:id/sync-from-sales-order', authMiddleware, roleMiddl
 router.post('/admin/orders/:id/send-quotation', authMiddleware, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR', 'SALES_TEAM']), controller.sendQuotationAdmin);
 router.post('/admin/orders/:id/convert-to-sales-order', authMiddleware, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR', 'SALES_TEAM']), controller.convertToSalesOrderAdmin);
 router.patch('/admin/orders/:id/manual-payment', authMiddleware, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR', 'SALES_TEAM', 'PURCHASE_ACCOUNTANT']), controller.updateManualPaymentAdmin);
-router.patch('/admin/orders/:id/status', authMiddleware, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR', 'SALES_TEAM', 'PRODUCTION_STAFF']), controller.updatePortalOrderStatusAdmin);
+router.patch('/admin/orders/:id/status', authMiddleware, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR', 'SALES_TEAM', 'DELIVERY_STAFF', 'PRODUCTION_STAFF']), controller.updatePortalOrderStatusAdmin);
 router.post('/admin/orders/:id/raise-invoice', authMiddleware, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR', 'SALES_TEAM', 'PURCHASE_ACCOUNTANT']), controller.raiseInvoiceAdmin);
 
 module.exports = router;

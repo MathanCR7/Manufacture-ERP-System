@@ -16,6 +16,7 @@ enum Role {
   LAB_ASSISTANT
   PRODUCTION_STAFF
   SALES_TEAM
+  DELIVERY_STAFF
 }
 
 enum IdRegistryStatus {
@@ -78,6 +79,7 @@ enum LabProductionTestDecision {
 model User {
   id              String            @id @default(uuid())
   name            String
+  username        String?           @unique
   email           String            @unique
   passwordHash    String
   role            Role

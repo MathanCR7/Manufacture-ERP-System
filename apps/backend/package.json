@@ -9,8 +9,7 @@
     "postinstall": "prisma generate"
   },
   "prisma": {
-    "schema": "src/database/prisma/schema.prisma",
-    "seed": "node src/database/prisma/seed.js"
+    "schema": "src/database/prisma/schema.prisma"
   },
   "keywords": [],
   "author": "",

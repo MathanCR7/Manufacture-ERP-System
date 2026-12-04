@@ -10,7 +10,7 @@ const COLORS = ['#6366f1','#10b981','#f59e0b','#ef4444','#3b82f6','#ec4899','#14
 const ROLE_COLORS = {
   MAIN_MASTER: '#6366f1', SUPERVISOR: '#8b5cf6', PURCHASE_ACCOUNTANT: '#10b981',
   MATERIALS_RECEIVER: '#3b82f6', LAB_ASSISTANT: '#f59e0b',
-  PRODUCTION_STAFF: '#ec4899', SALES_TEAM: '#14b8a6'
+  PRODUCTION_STAFF: '#ec4899', SALES_TEAM: '#14b8a6', DELIVERY_STAFF: '#0ea5e9'
 };
 const TT = {
   contentStyle: { background: '#1e293b', border: '1px solid #334155', borderRadius: 8, fontSize: 12 },

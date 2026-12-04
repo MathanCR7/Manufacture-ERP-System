@@ -459,15 +459,18 @@ const AppRouter = () => {
               <Route path="/sales/order" element={<SalesOrderSAPPage />} />
               <Route path="/sales/sap-order" element={<SalesOrderSAPPage />} />
               <Route path="/sales/add" element={<SalesBillingPage />} />
-              <Route path="/sales/orders" element={<SalesListPage />} />
-              <Route path="/sales/list" element={<SalesListPage />} />
               <Route path="/sales/return" element={<SalesReturnsPage />} />
               <Route path="/sales/dashboard" element={<SalesDashboard />} />
             </Route>
 
-            {/* Customer Portal Admin Management */}
-            <Route element={<RoleGuard allowedRoles={['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM']} />}>
+            <Route element={<RoleGuard allowedRoles={['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM', 'DELIVERY_STAFF']} />}>
+              <Route path="/sales/orders" element={<SalesListPage />} />
+              <Route path="/sales/list" element={<SalesListPage />} />
               <Route path="/customer-portal-admin" element={<CustomerPortalAdminPage defaultTab="orders" />} />
+            </Route>
+
+            {/* Customer Portal Admin Accounts */}
+            <Route element={<RoleGuard allowedRoles={['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM']} />}>
               <Route path="/customer-portal-admin/accounts" element={<CustomerPortalAdminPage defaultTab="accounts" />} />
             </Route>
             {/* Products */}
@@ -515,7 +518,7 @@ const AppRouter = () => {
             <Route path="/production/wastage" element={<Navigate to="/production/standard" replace />} />
 
             {/* Customer Orders */}
-            <Route element={<RoleGuard allowedRoles={['MAIN_MASTER', 'SUPERVISOR', 'LAB_ASSISTANT', 'MATERIALS_RECEIVER', 'PURCHASE_ACCOUNTANT', 'PRODUCTION_STAFF', 'SALES_TEAM']} />}>
+            <Route element={<RoleGuard allowedRoles={['MAIN_MASTER', 'SUPERVISOR', 'LAB_ASSISTANT', 'MATERIALS_RECEIVER', 'PURCHASE_ACCOUNTANT', 'PRODUCTION_STAFF', 'SALES_TEAM', 'DELIVERY_STAFF']} />}>
               <Route path="/orders" element={<Navigate to="/sales/list" replace />} />
               <Route path="/orders/add" element={<Navigate to="/sales/order" replace />} />
               <Route path="/orders/create" element={<Navigate to="/sales/order" replace />} />
@@ -525,7 +528,7 @@ const AppRouter = () => {
             </Route>
 
             {/* Operations Calendar */}
-            <Route element={<RoleGuard allowedRoles={['MAIN_MASTER', 'SUPERVISOR', 'LAB_ASSISTANT', 'MATERIALS_RECEIVER', 'PURCHASE_ACCOUNTANT', 'PRODUCTION_STAFF', 'SALES_TEAM']} />}>
+            <Route element={<RoleGuard allowedRoles={['MAIN_MASTER', 'SUPERVISOR', 'LAB_ASSISTANT', 'MATERIALS_RECEIVER', 'PURCHASE_ACCOUNTANT', 'PRODUCTION_STAFF', 'SALES_TEAM', 'DELIVERY_STAFF']} />}>
               <Route path="/calendar" element={<OperationsCalendarPage />} />
             </Route>
 
@@ -616,9 +619,13 @@ const AppRouter = () => {
               <Route path="/reports/profitability" element={<ProfitabilityReportPage />} />
             </Route>
 
+            {/* Staff / User Management (Admin full edit, Supervisor view-only) */}
+            <Route element={<RoleGuard allowedRoles={['MAIN_MASTER', 'SUPERVISOR']} />}>
+              <Route path="/admin/users" element={<UserManagementPage />} />
+            </Route>
+
             {/* Admin only */}
             <Route element={<RoleGuard allowedRoles={['MAIN_MASTER']} />}>
-              <Route path="/admin/users" element={<UserManagementPage />} />
               <Route path="/admin/roles" element={<UserRolePage />} />
             </Route>
           </Route>

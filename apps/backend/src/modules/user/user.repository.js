@@ -3,6 +3,7 @@ const prisma = require('../../database/prisma');
 const USER_SAFE_SELECT = {
   id: true,
   name: true,
+  username: true,
   email: true,
   role: true,
   empId: true,
@@ -58,6 +59,7 @@ const USER_SAFE_SELECT = {
 const USER_BASIC_SELECT = {
   id: true,
   name: true,
+  username: true,
   email: true,
   role: true,
   empId: true,
@@ -179,6 +181,32 @@ class UserRepository {
       _hasEmployeeMasterColumns = false;
       const basic = await prisma.user.findUnique({
         where: { email },
+        select: USER_BASIC_SELECT
+      });
+      return enrichWithDefaultEmployeeFields(basic);
+    }
+  }
+
+  async findByUsername(username) {
+    const clean = typeof username === 'string' ? username.trim() : '';
+    if (!clean) return null;
+    const hasEmpColumns = await checkEmployeeMasterSupport();
+    if (!hasEmpColumns) {
+      const basic = await prisma.user.findFirst({
+        where: { username: { equals: clean, mode: 'insensitive' } },
+        select: USER_BASIC_SELECT
+      });
+      return enrichWithDefaultEmployeeFields(basic);
+    }
+    try {
+      return await prisma.user.findFirst({
+        where: { username: { equals: clean, mode: 'insensitive' } },
+        select: USER_SAFE_SELECT
+      });
+    } catch (_) {
+      _hasEmployeeMasterColumns = false;
+      const basic = await prisma.user.findFirst({
+        where: { username: { equals: clean, mode: 'insensitive' } },
         select: USER_BASIC_SELECT
       });
       return enrichWithDefaultEmployeeFields(basic);

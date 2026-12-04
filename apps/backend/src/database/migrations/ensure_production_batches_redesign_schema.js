@@ -343,12 +343,14 @@ async function ensureProductionBatchesRedesignSchema() {
     }
   }
 
-  // Seed / sync Ice Cream Mould specifications
+  // Ensure ice_cream_mould compatibility view points at Prisma-managed production_moulds (zero seed data)
   try {
-    const { seedIceCreamMoulds } = require('./seed_ice_cream_moulds');
-    await seedIceCreamMoulds();
+    await prisma.$executeRawUnsafe(`
+      CREATE OR REPLACE VIEW ice_cream_mould AS
+      SELECT * FROM production_moulds;
+    `);
   } catch (mouldErr) {
-    console.warn('Notice seeding ice cream moulds:', mouldErr.message);
+    console.warn('Notice verifying ice_cream_mould compatibility view:', mouldErr.message);
   }
 
   isEnsured = true;

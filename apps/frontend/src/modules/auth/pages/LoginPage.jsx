@@ -173,19 +173,20 @@ const LoginPage = () => {
 
                 <div className="space-y-4">
                   <div>
-                    <label className="block text-sm font-medium text-slate-300 mb-1.5 ml-1">Work Email</label>
+                    <label className="block text-sm font-medium text-slate-300 mb-1.5 ml-1">Work Email or Username</label>
                     <div className="relative">
                       <div className={`absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none transition-colors duration-300 ${focusedInput === 'email' ? 'text-indigo-400' : 'text-slate-500'}`}>
                         <Mail className="h-5 w-5" />
                       </div>
                       <input
-                        type="email"
+                        type="text"
+                        autoComplete="username"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         onFocus={() => setFocusedInput('email')}
                         onBlur={() => setFocusedInput(null)}
                         required
-                        placeholder="john.doe@company.com"
+                        placeholder="sales_staff or name@kulfierp.com"
                         className="w-full pl-11 pr-4 py-3.5 bg-slate-950/60 border border-white/5 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500/50 transition-all duration-300 shadow-inner hover:bg-slate-950/80"
                       />
                     </div>

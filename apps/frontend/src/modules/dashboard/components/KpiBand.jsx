@@ -116,7 +116,7 @@ export default function KpiBand({ data, isLoading, onRefresh }) {
       extraSub: `Active: ${staff.activeCount ?? 10} • Inactive: ${staff.inactiveCount ?? 0}`,
       pill: { status: `${staff.activeCount ?? 10} Active`, type: 'good' },
       icon: UserCheck,
-      route: '/user-management'
+      route: '/admin/users'
     },
     // 5. Production (Draft/InProgress/Completed)
     {

@@ -1057,115 +1057,652 @@ class DashboardController {
   // ─────────────────────────── INVENTORY DASHBOARD ───────────────────────────
   async getInventoryDashboard(req, res, next) {
     try {
+      res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.set('Pragma', 'no-cache');
+      res.set('Expires', '0');
+
+      const {
+        period = 'all_time',
+        startDate: customStart,
+        endDate: customEnd
+      } = req.query || {};
+
+      const kolkataNow = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+      const kYear = kolkataNow.getFullYear();
+      const kMonth = kolkataNow.getMonth();
+      const kDate = kolkataNow.getDate();
+      const pNorm = String(period || 'all_time').toLowerCase().trim();
+
+      let rangeStart = null;
+      let rangeEnd = null;
+      if (pNorm === 'today') {
+        rangeStart = new Date(kYear, kMonth, kDate, 0, 0, 0, 0);
+        rangeEnd = new Date(kYear, kMonth, kDate, 23, 59, 59, 999);
+      } else if (pNorm === '7d' || pNorm === '7') {
+        rangeStart = new Date(kYear, kMonth, kDate - 6, 0, 0, 0, 0);
+        rangeEnd = new Date(kYear, kMonth, kDate, 23, 59, 59, 999);
+      } else if (pNorm === '30d' || pNorm === '30') {
+        rangeStart = new Date(kYear, kMonth, kDate - 29, 0, 0, 0, 0);
+        rangeEnd = new Date(kYear, kMonth, kDate, 23, 59, 59, 999);
+      } else if (pNorm === 'this_month' || pNorm === 'month') {
+        rangeStart = new Date(kYear, kMonth, 1, 0, 0, 0, 0);
+        rangeEnd = new Date(kYear, kMonth, kDate, 23, 59, 59, 999);
+      } else if (pNorm === 'custom' && (customStart || customEnd)) {
+        if (customStart) {
+          const [sy, sm, sd] = String(customStart).split('-').map(Number);
+          rangeStart = new Date(sy, sm - 1, sd, 0, 0, 0, 0);
+        }
+        if (customEnd) {
+          const [ey, em, ed] = String(customEnd).split('-').map(Number);
+          rangeEnd = new Date(ey, em - 1, ed, 23, 59, 59, 999);
+        }
+      }
+
+      const inSelectedRange = (dtVal) => {
+        if (!rangeStart && !rangeEnd) return true;
+        if (!dtVal) return false;
+        const t = new Date(dtVal).getTime();
+        if (isNaN(t)) return false;
+        if (rangeStart && t < rangeStart.getTime()) return false;
+        if (rangeEnd && t > rangeEnd.getTime()) return false;
+        return true;
+      };
+
       const now = new Date();
-      const last30Days = new Date(); last30Days.setDate(last30Days.getDate() - 30);
+      const todayStart = new Date(now); todayStart.setHours(0, 0, 0, 0);
+      const todayEnd = new Date(now); todayEnd.setHours(23, 59, 59, 999);
+      const last30Days = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+      const plus30 = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+      const plus60 = new Date(now.getTime() + 60 * 24 * 60 * 60 * 1000);
 
-      // Raw material stock summary
-      const rawMaterials = await prisma.rawMaterial.findMany({
-        include: { category: true }
-      });
+      // Parallel fetch across Raw Materials, POs, GRNs, Purchase Returns, Batches, Adjustments & Waste
+      const [
+        rawMaterials,
+        finishedProducts,
+        recentMovements,
+        allPOs,
+        allGRNs,
+        allReturns,
+        allBatches,
+        allAdjustments,
+        allWastes,
+        recentOrderItems
+      ] = await Promise.all([
+        prisma.rawMaterial.findMany({
+          include: { category: true, uoms: true },
+          orderBy: { name: 'asc' }
+        }),
+        prisma.finishedProduct.findMany({
+          where: { deletedAt: null },
+          include: { category: true, unit: true }
+        }),
+        prisma.productStockMovement.findMany({
+          orderBy: { createdAt: 'desc' },
+          take: 10,
+          include: { product: true }
+        }),
+        prisma.rawMaterialPO.findMany({
+          where: { deletedAt: null, status: { not: 'DELETED' } },
+          include: {
+            supplier: true,
+            uom: true,
+            user: { select: { id: true, name: true } },
+            grnReceives: {
+              include: {
+                items: true,
+                receiver: { select: { name: true } },
+                labTest: { select: { overallDecision: true, labNotes: true } }
+              },
+              orderBy: { receivedDate: 'desc' }
+            }
+          },
+          orderBy: { createdAt: 'desc' }
+        }),
+        prisma.gRNReceive.findMany({
+          where: { po: { deletedAt: null, status: { notIn: ['PENDING', 'DELETED'] } } },
+          include: {
+            items: true,
+            po: { include: { supplier: true, uom: true } },
+            receiver: { select: { name: true } },
+            labTest: { select: { id: true, status: true, overallDecision: true, labNotes: true, createdAt: true } }
+          },
+          orderBy: [{ receivedDate: 'desc' }, { createdAt: 'desc' }]
+        }),
+        prisma.purchaseReturn.findMany({
+          include: {
+            po: { include: { supplier: true, uom: true } },
+            grn: { select: { id: true, referenceNo: true } },
+            responsibleUser: { select: { name: true } },
+            creator: { select: { name: true } }
+          },
+          orderBy: { createdAt: 'desc' }
+        }).catch(() => []),
+        prisma.inventoryBatch.findMany({
+          include: {
+            po: { select: { referenceNo: true } },
+            grn: { select: { referenceNo: true } },
+            uom: { select: { abbreviation: true } }
+          },
+          orderBy: { createdAt: 'desc' }
+        }).catch(() => []),
+        prisma.rMStockAdjustment.findMany({
+          include: {
+            rawMaterial: { select: { name: true, code: true } },
+            user: { select: { name: true } }
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 100
+        }).catch(() => []),
+        prisma.rMWaste.findMany({
+          include: {
+            responsibleUser: { select: { name: true } },
+            creatorUser: { select: { name: true } },
+            items: { include: { rawMaterial: { select: { name: true, code: true } }, uom: { select: { abbreviation: true } } } }
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 100
+        }).catch(() => []),
+        prisma.customerOrderItem.findMany({
+          where: { order: { createdAt: { gte: last30Days }, deletedAt: null } },
+          include: { order: { select: { createdAt: true } } }
+        })
+      ]);
 
-      let rmTotalValue = 0, lowStockCount = 0, criticalCount = 0;
+      // 1. Raw Materials Summary
+      let rmTotalValue = 0, totalRmQty = 0, lowStockCount = 0, criticalCount = 0, outOfStockCount = 0, okRmCount = 0;
       const rmStockList = rawMaterials.map(rm => {
         const stock = fmtNum(rm.currentStock);
         const alertLevel = fmtNum(rm.alertLevel);
-        const value = stock * fmtNum(rm.ratePerUnit);
+        const rate = fmtNum(rm.ratePerUnit);
+        const value = stock * rate;
         rmTotalValue += value;
+        totalRmQty += stock;
         const status = stock <= 0 ? 'Out of Stock' : stock <= alertLevel ? 'Critical' : stock <= alertLevel * 2 ? 'Low' : 'OK';
+        if (status === 'OK') okRmCount++;
         if (status === 'Low') lowStockCount++;
-        if (status === 'Critical' || status === 'Out of Stock') criticalCount++;
+        if (status === 'Critical') criticalCount++;
+        if (status === 'Out of Stock') { outOfStockCount++; criticalCount++; }
         return {
-          id: rm.id, name: rm.name, code: rm.code,
+          id: rm.id,
+          name: rm.name,
+          code: rm.code,
           category: rm.category?.name || 'N/A',
-          currentStock: stock, alertLevel,
-          ratePerUnit: fmtNum(rm.ratePerUnit), value, status
+          unit: rm.consumptionUnit || (Array.isArray(rm.uoms) && rm.uoms[0]?.abbreviation) || 'units',
+          currentStock: stock,
+          alertLevel,
+          ratePerUnit: rate,
+          value,
+          status
         };
       });
 
-      // Finished product stock
-      const finishedProducts = await prisma.finishedProduct.findMany({
-        where: { deletedAt: null }, include: { category: true, unit: true }
-      });
+      // 2. Finished Goods Summary (retained for overall dashboard summary compatibility)
       let fpTotalValue = 0;
       const fpStockList = finishedProducts.map(fp => {
         const stock = fmtNum(fp.currentStock) + fmtNum(fp.openingStock);
         const value = stock * fmtNum(fp.salePrice);
         fpTotalValue += value;
         return {
-          id: fp.id, name: fp.name, code: fp.code,
+          id: fp.id,
+          name: fp.name,
+          code: fp.code,
           category: fp.category?.name || 'N/A',
           unit: fp.unit?.abbreviation || 'pcs',
-          currentStock: stock, alertLevel: fmtNum(fp.alertLevel),
-          salePrice: fmtNum(fp.salePrice), value,
+          currentStock: stock,
+          alertLevel: fmtNum(fp.alertLevel),
+          salePrice: fmtNum(fp.salePrice),
+          value,
           status: stock <= 0 ? 'Out of Stock' : stock <= fmtNum(fp.alertLevel) ? 'Low' : 'OK'
         };
       });
 
-      // Recent stock movements
-      const recentMovements = await prisma.productStockMovement.findMany({
-        orderBy: { createdAt: 'desc' }, take: 10, include: { product: true }
+      // 3. Purchase Orders & Upcoming Deliveries Normalization (aligned with /api/grn/upcoming)
+      const allPoMapped = allPOs.map(po => {
+        const grns = Array.isArray(po.grnReceives) ? po.grnReceives : [];
+        const latestGrn = grns[0] || null;
+        const totalOrderedQty = Array.isArray(po.items) && po.items.length > 0
+          ? po.items.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0)
+          : fmtNum(po.quantity);
+        const totalReceivedQty = po.status === 'ORDERED'
+          ? 0
+          : grns.reduce((sum, g) => sum + (g.items || []).reduce((s, it) => s + fmtNum(it.actualReceivedQty), 0), 0);
+        const pendingQty = Math.max(0, totalOrderedQty - totalReceivedQty);
+
+        const isPartialStatus = po.deliveredStatus === 'PARTIALLY_DELIVERED' || po.status === 'PARTIALLY_RECEIVED';
+        const isFullyDelivered = po.status !== 'ORDERED' && !isPartialStatus && (
+          po.deliveredStatus === 'FULLY_DELIVERED' || po.status === 'RECEIVED' || po.status === 'APPROVED'
+        );
+        const isPartiallyReceived = !isFullyDelivered && (
+          po.deliveredStatus === 'PARTIALLY_DELIVERED' || po.status === 'PARTIALLY_RECEIVED' || totalReceivedQty > 0
+        );
+        const effectiveDeliveredStatus = po.status === 'ORDERED'
+          ? (totalReceivedQty > 0 ? 'PARTIALLY_DELIVERED' : 'PENDING')
+          : (isFullyDelivered ? 'FULLY_DELIVERED' : (isPartiallyReceived ? 'PARTIALLY_DELIVERED' : (po.deliveredStatus || 'PENDING')));
+
+        const expectedDt = po.expectedDelivery ? new Date(po.expectedDelivery) : null;
+        const isOverdue = Boolean(!isFullyDelivered && expectedDt && expectedDt < todayStart);
+        const isExpectedToday = Boolean(!isFullyDelivered && expectedDt && expectedDt >= todayStart && expectedDt <= todayEnd);
+
+        const poTotalAmt = fmtNum(po.grandTotal) > 0 ? fmtNum(po.grandTotal) : fmtNum(po.amount);
+        const paidAmt = fmtNum(po.paidAmount);
+
+        return {
+          id: po.id,
+          referenceNo: po.referenceNo || `PO-${po.id.slice(0, 6)}`,
+          rmId: po.rmId,
+          name: po.name,
+          itemCount: Array.isArray(po.items) && po.items.length > 0 ? po.items.length : 1,
+          supplierName: po.supplier?.name || '—',
+          supplierPhone: po.supplier?.phone || null,
+          uom: po.uom?.abbreviation || '',
+          totalOrderedQty,
+          totalReceivedQty,
+          pendingQty,
+          amount: poTotalAmt,
+          paidAmount: paidAmt,
+          paymentStatus: po.paymentStatus || 'UNPAID',
+          status: po.status,
+          deliveredStatus: effectiveDeliveredStatus,
+          isFullyDelivered,
+          isPartiallyReceived,
+          isOverdue,
+          isExpectedToday,
+          expectedDelivery: po.expectedDelivery,
+          createdAt: po.createdAt,
+          updatedAt: po.updatedAt,
+          hasGrn: grns.length > 0,
+          receiptCount: grns.length,
+          grnId: latestGrn?.id || null,
+          grnRef: latestGrn?.referenceNo || null,
+          grnStatus: latestGrn?.status || null,
+          receivedDate: latestGrn?.receivedDate || null,
+          transporterName: po.transporterName || null,
+          vehicleNumber: po.vehicleNumber || null,
+          supplierInvoiceNo: po.supplierInvoiceNo || null,
+          createdByName: po.user?.name || '—'
+        };
       });
 
-      // GRN receives last 30 days (stock in)
-      const recentGRNs = await prisma.gRNReceive.findMany({
-        where: {
-          receivedDate: { gte: last30Days },
-          po: {
-            status: {
-              notIn: ['PENDING', 'DELETED']
+      const scopedPoMapped = allPoMapped.filter(p => inSelectedRange(p.createdAt));
+      const poSummary = {
+        totalCount: scopedPoMapped.length,
+        allTimeCount: allPoMapped.length,
+        pendingCount: scopedPoMapped.filter(p => p.status === 'PENDING').length,
+        orderedCount: scopedPoMapped.filter(p => p.status === 'ORDERED').length,
+        partialCount: scopedPoMapped.filter(p => p.status === 'PARTIALLY_RECEIVED' || p.isPartiallyReceived).length,
+        receivedCount: scopedPoMapped.filter(p => p.status === 'RECEIVED').length,
+        approvedCount: scopedPoMapped.filter(p => p.status === 'APPROVED').length,
+        totalValue: scopedPoMapped.reduce((s, p) => s + p.amount, 0),
+        paidAmount: scopedPoMapped.reduce((s, p) => s + (p.paymentStatus === 'PAID' ? p.amount : p.paidAmount), 0),
+        unpaidAmount: scopedPoMapped.reduce((s, p) => s + Math.max(0, p.amount - (p.paymentStatus === 'PAID' ? p.amount : p.paidAmount)), 0),
+        totalOrderedQty: scopedPoMapped.reduce((s, p) => s + p.totalOrderedQty, 0),
+        totalReceivedQty: scopedPoMapped.reduce((s, p) => s + p.totalReceivedQty, 0),
+        fullyDeliveredCount: scopedPoMapped.filter(p => p.isFullyDelivered).length
+      };
+
+      // Upcoming & Deliveries list mirrors /api/grn/upcoming statuses
+      const upcomingEligible = allPoMapped.filter(p =>
+        ['ORDERED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'APPROVED'].includes(p.status) &&
+        (p.grnStatus !== 'LAB_REJECTED' || p.status === 'PARTIALLY_RECEIVED')
+      );
+      const deliveriesSummary = {
+        totalEligible: upcomingEligible.length,
+        awaitingCount: upcomingEligible.filter(p => !p.hasGrn && !p.isFullyDelivered).length,
+        partialCount: upcomingEligible.filter(p => p.isPartiallyReceived).length,
+        deliveredCount: upcomingEligible.filter(p => p.isFullyDelivered).length,
+        overdueCount: upcomingEligible.filter(p => p.isOverdue).length,
+        expectedTodayCount: upcomingEligible.filter(p => p.isExpectedToday).length,
+        awaitingQty: upcomingEligible.filter(p => !p.isFullyDelivered).reduce((s, p) => s + p.pendingQty, 0),
+        activePendingCount: upcomingEligible.filter(p => !p.isFullyDelivered).length
+      };
+
+      // Sort active deliveries first (overdue/awaiting/partial before completed)
+      const upcomingDeliveries = [...upcomingEligible].sort((a, b) => {
+        const rank = (x) => (x.isOverdue ? 0 : !x.isFullyDelivered ? 1 : 2);
+        const rDiff = rank(a) - rank(b);
+        if (rDiff !== 0) return rDiff;
+        return new Date(b.updatedAt || b.createdAt).getTime() - new Date(a.updatedAt || a.createdAt).getTime();
+      });
+
+      // 4. GRN Records & Gate Receipts
+      const scopedGRNs = allGRNs.filter(g => inSelectedRange(g.receivedDate || g.createdAt));
+      const grnRecords = scopedGRNs.map(g => {
+        const expectedQty = (g.items || []).reduce((s, it) => s + fmtNum(it.expectedQty), 0);
+        const receivedQty = (g.items || []).reduce((s, it) => s + fmtNum(it.actualReceivedQty), 0);
+        const returnQty = (g.items || []).reduce((s, it) => s + fmtNum(it.returnQty), 0);
+        const rejectedQty = (g.items || []).reduce((s, it) => s + fmtNum(it.rejectedQty), 0);
+        const invUploaded = g.status === 'LAB_APPROVED' || g.inventoryStatus === 'UPLOADED';
+        return {
+          id: g.id,
+          referenceNo: g.referenceNo,
+          poId: g.poId,
+          poRef: g.po?.referenceNo || '—',
+          materialName: g.po?.name || g.items?.[0]?.rmName || 'Raw Material Delivery',
+          supplierName: g.po?.supplier?.name || '—',
+          uom: g.po?.uom?.abbreviation || '',
+          receivedDate: g.receivedDate || g.createdAt,
+          createdAt: g.createdAt,
+          status: g.status,
+          inventoryStatus: invUploaded ? 'UPLOADED' : (g.inventoryStatus || 'NOT_UPLOADED'),
+          deliveryType: g.deliveryType || (g.isFinalDelivery ? 'FINAL' : 'PARTIAL'),
+          isFinalDelivery: Boolean(g.isFinalDelivery),
+          isShortDelivery: Boolean(g.isShortDelivery),
+          isExempt: Boolean(g.isExempt),
+          receiverName: g.receiver?.name || '—',
+          vehicleNumber: g.vehicleNumber || g.po?.vehicleNumber || null,
+          transporterName: g.transporterName || g.po?.transporterName || null,
+          driverName: g.driverName || null,
+          invoiceNumber: g.invoiceNumber || g.po?.supplierInvoiceNo || null,
+          challanNumber: g.challanNumber || null,
+          lrNumber: g.lrNumber || null,
+          expectedQty,
+          receivedQty,
+          returnQty,
+          rejectedQty,
+          amountPaid: fmtNum(g.amountPaid),
+          refundAmount: fmtNum(g.refundAmount),
+          labDecision: g.labTest?.overallDecision || null,
+          itemCount: Array.isArray(g.items) ? g.items.length : 0,
+          itemsPreview: (g.items || []).slice(0, 3).map(it => ({
+            rmName: it.rmName,
+            actualReceivedQty: fmtNum(it.actualReceivedQty),
+            batchNumber: it.batchNumber || null
+          }))
+        };
+      });
+
+      const grnSummary = {
+        totalGrns: grnRecords.length,
+        allTimeGrns: allGRNs.length,
+        pendingLabCount: grnRecords.filter(g => g.status === 'PENDING_LAB').length,
+        approvedCount: grnRecords.filter(g => g.status === 'LAB_APPROVED').length,
+        rejectedCount: grnRecords.filter(g => g.status === 'LAB_REJECTED').length,
+        resampleCount: grnRecords.filter(g => g.status === 'LAB_RESAMPLE').length,
+        exemptCount: grnRecords.filter(g => g.isExempt).length,
+        uploadedStockCount: grnRecords.filter(g => g.inventoryStatus === 'UPLOADED').length,
+        shortDeliveryCount: grnRecords.filter(g => g.isShortDelivery).length,
+        totalReceivedQty: grnRecords.reduce((s, g) => s + g.receivedQty, 0),
+        totalAmountPaid: grnRecords.reduce((s, g) => s + g.amountPaid, 0),
+        totalRefundAmount: grnRecords.reduce((s, g) => s + g.refundAmount, 0)
+      };
+
+      // 5. Purchase Returns
+      const scopedReturns = allReturns.filter(pr => inSelectedRange(pr.returnDate || pr.createdAt));
+      const purchaseReturnRecords = scopedReturns.map(pr => ({
+        id: pr.id,
+        referenceNo: pr.referenceNo,
+        poId: pr.poId,
+        poRef: pr.po?.referenceNo || '—',
+        grnId: pr.grnId,
+        grnRef: pr.grn?.referenceNo || '—',
+        materialName: pr.po?.name || 'Raw Material',
+        supplierName: pr.po?.supplier?.name || '—',
+        returnQty: fmtNum(pr.returnQty),
+        uom: pr.uom || pr.po?.uom?.abbreviation || '',
+        returnReason: pr.returnReason,
+        reasonDescription: pr.reasonDescription,
+        status: pr.status,
+        returnDate: pr.returnDate || pr.createdAt,
+        debitNoteNumber: pr.debitNoteNumber || null,
+        transporterName: pr.transporterName || null,
+        responsibleName: pr.responsibleUser?.name || pr.creator?.name || '—'
+      }));
+      const returnsSummary = {
+        totalCount: purchaseReturnRecords.length,
+        pendingCount: purchaseReturnRecords.filter(r => r.status === 'PENDING').length,
+        dispatchedCount: purchaseReturnRecords.filter(r => r.status === 'DISPATCHED').length,
+        closedCount: purchaseReturnRecords.filter(r => r.status === 'CLOSED' || r.status === 'ACKNOWLEDGED').length,
+        totalReturnQty: purchaseReturnRecords.reduce((s, r) => s + r.returnQty, 0)
+      };
+
+      // 6. RM Inventory Batches, Shelf-Life Watchlist, Adjustments & Waste
+      let availableBatches = 0, depletedBatches = 0, expiredBatches = 0, expiring30dBatches = 0, expiring60dBatches = 0, healthyBatches = 0;
+      const expiryWatchlist = [];
+      allBatches.forEach(b => {
+        const net = fmtNum(b.netQty);
+        if (b.status === 'AVAILABLE' && net > 0) availableBatches++;
+        else if (b.status === 'DEPLETED' || net <= 0) depletedBatches++;
+
+        if (b.status === 'AVAILABLE' && net > 0) {
+          if (b.expiryDate) {
+            const exp = new Date(b.expiryDate);
+            const daysLeft = Math.ceil((exp.getTime() - now.getTime()) / (24 * 60 * 60 * 1000));
+            let health = 'SAFE';
+            if (exp <= now) {
+              expiredBatches++;
+              health = 'EXPIRED';
+            } else if (exp <= plus30) {
+              expiring30dBatches++;
+              health = 'EXPIRING_SOON';
+            } else if (exp <= plus60) {
+              expiring60dBatches++;
+              health = 'WARNING_60D';
+            } else {
+              healthyBatches++;
             }
+            if (health !== 'SAFE' || expiryWatchlist.length < 30) {
+              expiryWatchlist.push({
+                id: b.id,
+                batchNumber: b.batchNumber,
+                rawMaterialId: b.rawMaterialId,
+                rawMaterialName: b.rawMaterialName,
+                netQty: net,
+                uom: b.uom?.abbreviation || '',
+                storageLocation: b.storageLocation || null,
+                poRef: b.po?.referenceNo || null,
+                grnRef: b.grn?.referenceNo || null,
+                expiryDate: b.expiryDate,
+                daysLeft,
+                health
+              });
+            }
+          } else {
+            healthyBatches++;
           }
-        },
-        include: { po: { include: { idRegistry: true } }, items: true }
+        }
       });
-      const stockInLast30 = recentGRNs.reduce((sum, g) => {
-        return sum + g.items.reduce((s, item) => s + fmtNum(item.actualReceivedQty), 0);
-      }, 0);
+      expiryWatchlist.sort((a, b) => new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime());
 
-      // Stock out last 30 days (from orders)
-      const recentOrderItems = await prisma.customerOrderItem.findMany({
-        where: { order: { createdAt: { gte: last30Days }, deletedAt: null } }
-      });
+      const adjustmentsList = allAdjustments.filter(a => inSelectedRange(a.createdAt)).map(a => ({
+        id: a.id,
+        rawMaterialId: a.rawMaterialId,
+        materialName: a.rawMaterial?.name || 'Raw Material',
+        materialCode: a.rawMaterial?.code || '—',
+        type: a.type,
+        quantity: fmtNum(a.quantity),
+        notes: a.notes || '',
+        userName: a.user?.name || '—',
+        createdAt: a.createdAt
+      }));
+
+      const wasteList = allWastes.filter(w => inSelectedRange(w.date || w.createdAt)).map(w => ({
+        id: w.id,
+        referenceNo: w.referenceNo,
+        date: w.date || w.createdAt,
+        totalLoss: fmtNum(w.totalLoss),
+        itemCount: Array.isArray(w.items) ? w.items.length : 0,
+        materialSummary: (w.items || []).map(i => i.rawMaterial?.name).filter(Boolean).join(', ') || 'RM Waste',
+        responsibleName: w.responsibleUser?.name || w.creatorUser?.name || '—'
+      }));
+
+      // 7. 30-day & 14-day stock movements
+      const recentGRNs30d = allGRNs.filter(g => new Date(g.receivedDate || g.createdAt) >= last30Days);
+      const stockInLast30 = recentGRNs30d.reduce((sum, g) => sum + (g.items || []).reduce((s, item) => s + fmtNum(item.actualReceivedQty), 0), 0);
       const stockOutLast30 = recentOrderItems.reduce((sum, item) => sum + fmtNum(item.quantity), 0);
 
-      // Reorder alerts (RM below alert level)
       const reorderAlerts = rmStockList.filter(rm => rm.status === 'Critical' || rm.status === 'Low' || rm.status === 'Out of Stock');
-
-      // Dead stock (no movement in last 30 days) - products with no orders
       const activeProductIds = new Set(recentOrderItems.map(i => i.productId));
       const deadStock = fpStockList.filter(fp => fp.currentStock > 0 && !activeProductIds.has(fp.id));
 
-      // Stock movement trend last 14 days
       const movementTrend = [];
       for (let i = 13; i >= 0; i--) {
         const d = new Date(); d.setDate(d.getDate() - i);
         const start = new Date(d); start.setHours(0, 0, 0, 0);
         const end = new Date(d); end.setHours(23, 59, 59, 999);
-        const inCount = await prisma.gRNReceiveItem.count({
-          where: { grn: { receivedDate: { gte: start, lte: end } } }
+        const dayGrns = allGRNs.filter(g => {
+          const dt = new Date(g.receivedDate || g.createdAt);
+          return dt >= start && dt <= end;
         });
-        const outCount = await prisma.customerOrderItem.count({
-          where: { order: { createdAt: { gte: start, lte: end }, deletedAt: null } }
+        const dayPos = allPOs.filter(p => {
+          const dt = new Date(p.createdAt);
+          return dt >= start && dt <= end;
         });
-        movementTrend.push({ date: d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }), in: inCount, out: outCount });
+        const inQty = dayGrns.reduce((s, g) => s + (g.items || []).reduce((si, it) => si + fmtNum(it.actualReceivedQty), 0), 0);
+        const outCount = recentOrderItems.filter(oi => oi.order?.createdAt && new Date(oi.order.createdAt) >= start && new Date(oi.order.createdAt) <= end).length;
+        movementTrend.push({
+          date: d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
+          in: dayGrns.length,
+          pos: dayPos.length,
+          receivedQty: Math.round(inQty * 100) / 100,
+          out: outCount
+        });
       }
 
+      // 8. Monthly Inbound Comparative Volume (Last 6 Months)
+      const monthlyInboundTrend = [];
+      for (let i = 5; i >= 0; i--) {
+        const d = new Date(kYear, kMonth - i, 1);
+        const firstDay = new Date(d.getFullYear(), d.getMonth(), 1, 0, 0, 0, 0);
+        const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59, 999);
+        const monthLabel = d.toLocaleString('en-IN', { month: 'short' });
+
+        const mPos = allPoMapped.filter(p => {
+          const dt = new Date(p.createdAt);
+          return dt >= firstDay && dt <= lastDay;
+        });
+        const mGrns = allGRNs.filter(g => {
+          const dt = new Date(g.receivedDate || g.createdAt);
+          return dt >= firstDay && dt <= lastDay;
+        });
+        const grnQty = mGrns.reduce((s, g) => s + (g.items || []).reduce((si, it) => si + fmtNum(it.actualReceivedQty), 0), 0);
+        const poQty = mPos.reduce((s, p) => s + p.totalOrderedQty, 0);
+
+        monthlyInboundTrend.push({
+          month: monthLabel,
+          'POs Raised': mPos.length,
+          'GRNs Logged': mGrns.length,
+          'Ordered Qty': Math.round(poQty * 100) / 100,
+          'Received Qty': Math.round(grnQty * 100) / 100
+        });
+      }
+
+      // 9. Actionable Needs Attention Strip
+      const attentionItems = [];
+      if (deliveriesSummary.overdueCount > 0) {
+        attentionItems.push({
+          id: 'recv-overdue-deliveries',
+          severity: 'CRITICAL',
+          title: `${deliveriesSummary.overdueCount} Overdue Expected Delivery PO${deliveriesSummary.overdueCount > 1 ? 's' : ''}`,
+          route: '/grn/upcoming'
+        });
+      }
+      if (deliveriesSummary.awaitingCount > 0) {
+        attentionItems.push({
+          id: 'recv-awaiting-deliveries',
+          severity: 'WARNING',
+          title: `${deliveriesSummary.awaitingCount} PO${deliveriesSummary.awaitingCount > 1 ? 's' : ''} Awaiting Gate Delivery`,
+          route: '/grn/upcoming'
+        });
+      }
+      if (deliveriesSummary.partialCount > 0) {
+        attentionItems.push({
+          id: 'recv-partial-deliveries',
+          severity: 'WARNING',
+          title: `${deliveriesSummary.partialCount} Partial Delivery PO${deliveriesSummary.partialCount > 1 ? 's' : ''} Pending Balance`,
+          route: '/grn/upcoming'
+        });
+      }
+      if (grnSummary.pendingLabCount > 0 || grnSummary.resampleCount > 0) {
+        attentionItems.push({
+          id: 'recv-grn-lab-pending',
+          severity: 'WARNING',
+          title: `${grnSummary.pendingLabCount + grnSummary.resampleCount} GRN Delivery Waiting Lab Clearance`,
+          route: '/grn/list'
+        });
+      }
+      if (criticalCount > 0) {
+        attentionItems.push({
+          id: 'recv-critical-rm',
+          severity: 'CRITICAL',
+          title: `${criticalCount} Critical / Out-of-Stock Raw Material${criticalCount > 1 ? 's' : ''}`,
+          route: '/rm/stock/low'
+        });
+      }
+      if (expiredBatches > 0 || expiring30dBatches > 0) {
+        attentionItems.push({
+          id: 'recv-expiry-lots',
+          severity: expiredBatches > 0 ? 'CRITICAL' : 'WARNING',
+          title: `RM Lot Shelf-Life: ${expiredBatches} Expired • ${expiring30dBatches} Expiring <= 30d`,
+          route: '/rm/stock/expiry'
+        });
+      }
+
+      const hasScopedActivity = scopedPoMapped.length > 0 || grnRecords.length > 0 || purchaseReturnRecords.length > 0 || adjustmentsList.length > 0 || wasteList.length > 0;
+      const hasAnyData = allPoMapped.length > 0 || allGRNs.length > 0 || rawMaterials.length > 0 || allBatches.length > 0;
+
       res.json({
+        period: pNorm,
+        lastSyncedAt: new Date().toISOString(),
+        hasScopedActivity,
+        hasAnyData,
         summary: {
-          rmTotalValue, fpTotalValue, totalInventoryValue: rmTotalValue + fpTotalValue,
-          totalRmItems: rawMaterials.length, totalFpItems: finishedProducts.length,
-          lowStockCount, criticalCount,
-          stockInLast30, stockOutLast30
+          rmTotalValue,
+          fpTotalValue,
+          totalInventoryValue: rmTotalValue + fpTotalValue,
+          totalRmItems: rawMaterials.length,
+          totalFpItems: finishedProducts.length,
+          totalRmQty,
+          okRmCount,
+          lowStockCount,
+          criticalCount,
+          outOfStockCount,
+          stockInLast30,
+          stockOutLast30
         },
-        rmStockList: rmStockList,
-        fpStockList: fpStockList,
-        reorderAlerts: reorderAlerts.slice(0, 10),
+        poSummary,
+        deliveriesSummary,
+        grnSummary,
+        returnsSummary,
+        batchSummary: {
+          totalBatches: allBatches.length,
+          availableBatches,
+          depletedBatches,
+          expiredBatches,
+          expiring30dBatches,
+          expiring60dBatches,
+          healthyBatches
+        },
+        adjSummary: {
+          totalCount: adjustmentsList.length,
+          additionCount: adjustmentsList.filter(a => a.type === 'ADDITION').length,
+          subtractionCount: adjustmentsList.filter(a => a.type === 'SUBTRACTION').length
+        },
+        wasteSummary: {
+          totalCount: wasteList.length,
+          totalLoss: wasteList.reduce((s, w) => s + w.totalLoss, 0)
+        },
+        poRecords: scopedPoMapped.slice(0, 200),
+        upcomingDeliveries: upcomingDeliveries.slice(0, 200),
+        grnRecords: grnRecords.slice(0, 200),
+        purchaseReturnRecords: purchaseReturnRecords.slice(0, 100),
+        rmStockList,
+        fpStockList,
+        expiryWatchlist,
+        adjustmentsList,
+        wasteList,
+        reorderAlerts: reorderAlerts.slice(0, 20),
         deadStock: [...deadStock, ...reorderAlerts],
         recentMovements: recentMovements.map(m => ({
-          id: m.id, productName: m.product?.name || 'N/A', type: m.type,
-          quantity: fmtNum(m.quantity), direction: m.direction, createdAt: m.createdAt
+          id: m.id,
+          productName: m.product?.name || 'N/A',
+          type: m.type,
+          quantity: fmtNum(m.quantity),
+          direction: m.direction,
+          createdAt: m.createdAt
         })),
-        movementTrend
+        movementTrend,
+        monthlyInboundTrend,
+        attentionItems
       });
     } catch (error) { next(error); }
   }
