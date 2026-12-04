@@ -1049,7 +1049,7 @@ class DashboardController {
         topProducts,
         baseUtilization,
         mouldUsage,
-        recentBatches: enrichedBatches.slice(0, 25)
+        recentBatches: enrichedBatches
       });
     } catch (error) { next(error); }
   }

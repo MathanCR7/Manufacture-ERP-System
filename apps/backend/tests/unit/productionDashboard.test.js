@@ -293,4 +293,52 @@ describe('Production Dashboard Command Center Controller', () => {
     expect(res.body.allTimeBatchesCount).toBe(2);
     expect(res.body.hasAnyData).toBe(true);
   });
+
+  test('returns all scoped batches without artificial 25-row truncation for full pagination', async () => {
+    const manyBatches = Array.from({ length: 30 }, (_, i) => ({
+      id: `batch-${i + 1}`,
+      reference_no: `PROD20261201-${String(i + 1).padStart(4, '0')}`,
+      batch_no: `011226`,
+      short_batch_code: `011226`,
+      production_type: 'STANDARD',
+      status: 'Completed',
+      is_finalized: true,
+      floor_stage: 'STEP5_COMPLETE',
+      resolved_base_name: 'Kulfi Base',
+      resolved_product_name: 'Malai Kulfi',
+      quantity: 100,
+      good_quantity: 95,
+      actual_output: 95,
+      rejected_quantity: 0,
+      merged_pre_evap_ml: 10000,
+      evaporation_loss_ml: 1000,
+      evaporation_rate_pct: 10,
+      net_post_evap_mix_ml: 9000,
+      remaining_mix_balance_ml: 0,
+      total_cost: 5000,
+      cost_per_unit: 52.63,
+      lab_test_required: false,
+      start_date: '2026-12-01T06:00:00.000Z',
+      created_at: '2026-12-01T06:00:00.000Z'
+    }));
+
+    prisma.$queryRawUnsafe.mockImplementation(async (sql) => {
+      if (sql.includes('FROM production_batches pb')) return manyBatches;
+      if (sql.includes('FROM ice_cream_moulds')) return [{ total: 5, active: 5 }];
+      return [];
+    });
+
+    const req = {
+      user: { role: 'MAIN_MASTER' },
+      query: { period: 'all_time', productionType: 'ALL', status: 'ALL' }
+    };
+    const res = createMockRes();
+    const next = jest.fn();
+
+    await dashboardController.getProductionDashboard(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.body.recentBatches).toHaveLength(30);
+    expect(res.body.batchComparison).toHaveLength(8);
+  });
 });

@@ -42,6 +42,7 @@ import useAuthStore from '@/app/store/authStore';
 import FioriCard from '../components/FioriCard';
 import FioriStatusPill from '../components/FioriStatusPill';
 import AttentionStrip from '../components/AttentionStrip';
+import { Pagination } from '@/components/ui/Pagination';
 import { formatIndian, formatMlWithLtr, formatQtyWithLtr } from '@/modules/production/utils/productionCalculation';
 
 const TT = {
@@ -186,6 +187,7 @@ export default function ProductionDashboardPage() {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [typeFilter, setTypeFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [ledgerPage, setLedgerPage] = useState(1);
   const [compareMode, setCompareMode] = useState('yield'); // 'yield' | 'mix' | 'batches' | 'cost'
 
   const [data, setData] = useState(null);
@@ -270,6 +272,19 @@ export default function ProductionDashboardPage() {
   // Strictly display ONLY 2 batches in Production Cockpit Live Tracking card
   const cockpitPreviewBatches = useMemo(() => filteredBatches.slice(0, 2), [filteredBatches]);
   const extraBatchesCount = Math.max(0, filteredBatches.length - 2);
+
+  // Complete Production Ledger: 5 rows per page with Pagination
+  const LEDGER_PAGE_SIZE = 5;
+  const ledgerTotalPages = Math.max(1, Math.ceil(filteredBatches.length / LEDGER_PAGE_SIZE));
+  const safeLedgerPage = Math.min(ledgerPage, ledgerTotalPages);
+  const paginatedBatches = useMemo(() => {
+    const start = (safeLedgerPage - 1) * LEDGER_PAGE_SIZE;
+    return filteredBatches.slice(start, start + LEDGER_PAGE_SIZE);
+  }, [filteredBatches, safeLedgerPage]);
+
+  useEffect(() => {
+    setLedgerPage(1);
+  }, [searchQuery, period, statusFilter, typeFilter]);
 
   // Build Comparative Chart Data based on selected compareMode
   const comparativeChartConfig = useMemo(() => {
@@ -1252,7 +1267,7 @@ export default function ProductionDashboardPage() {
       >
         {/* Mobile Stacked Cards (< md) for zero horizontal cramping on phones */}
         <div className="md:hidden space-y-2.5">
-          {filteredBatches.slice(0, 10).map((b) => (
+          {paginatedBatches.map((b) => (
             <div key={`mob-batch-${b.id}`} className="p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 space-y-2 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <button
@@ -1312,7 +1327,7 @@ export default function ProductionDashboardPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono text-[11px]">
-              {filteredBatches.slice(0, 10).map((b) => (
+              {paginatedBatches.map((b) => (
                 <tr key={`desk-batch-${b.id}`} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
                   <td className="py-2.5 px-2.5">
                     <button
@@ -1392,6 +1407,18 @@ export default function ProductionDashboardPage() {
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* Ledger Pagination (5 records per page) */}
+        <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <Pagination
+            currentPage={safeLedgerPage}
+            totalPages={ledgerTotalPages}
+            totalRecords={filteredBatches.length}
+            pageSize={LEDGER_PAGE_SIZE}
+            onPageChange={(page) => setLedgerPage(Math.max(1, Math.min(ledgerTotalPages, page)))}
+            className="px-0"
+          />
         </div>
       </FioriCard>
     </div>
