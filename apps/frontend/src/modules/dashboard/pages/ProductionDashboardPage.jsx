@@ -1242,6 +1242,7 @@ export default function ProductionDashboardPage() {
         icon={CheckCircle2}
         redirectRoute="/production/standard"
         updatedAt={lastUpdated}
+        stretch={false}
         action={
           <div className="relative w-40 sm:w-64">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -1315,21 +1316,21 @@ export default function ProductionDashboardPage() {
           <table className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase tracking-wider text-slate-500">
-                <th className="py-2.5 px-2.5">Batch Ref &amp; Date</th>
-                <th className="py-2.5 px-2.5">Base &amp; Products</th>
-                <th className="py-2.5 px-2.5 text-center">Days / Stage</th>
-                <th className="py-2.5 px-2.5 text-right">Pre → Post / Alloc Mix</th>
-                <th className="py-2.5 px-2.5 text-right">Planned / Good</th>
-                <th className="py-2.5 px-2.5 text-right">Yield %</th>
-                {canViewCost && <th className="py-2.5 px-2.5 text-right">Total Cost &amp; /Unit</th>}
-                <th className="py-2.5 px-2.5 text-center">QC &amp; Status</th>
-                <th className="py-2.5 px-2.5 text-right">Actions</th>
+                <th className="py-1.5 px-2.5">Batch Ref &amp; Date</th>
+                <th className="py-1.5 px-2.5">Base &amp; Products</th>
+                <th className="py-1.5 px-2.5 text-center">Days / Stage</th>
+                <th className="py-1.5 px-2.5 text-right">Pre → Post / Alloc Mix</th>
+                <th className="py-1.5 px-2.5 text-right">Planned / Good</th>
+                <th className="py-1.5 px-2.5 text-right">Yield %</th>
+                {canViewCost && <th className="py-1.5 px-2.5 text-right">Total Cost &amp; /Unit</th>}
+                <th className="py-1.5 px-2.5 text-center">QC &amp; Status</th>
+                <th className="py-1.5 px-2.5 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono text-[11px]">
               {paginatedBatches.map((b) => (
                 <tr key={`desk-batch-${b.id}`} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
-                  <td className="py-2.5 px-2.5">
+                  <td className="py-1.5 px-2.5">
                     <button
                       type="button"
                       onClick={() => navigate(`/production/standard?cockpitBatchId=${b.id}`)}
@@ -1341,42 +1342,42 @@ export default function ProductionDashboardPage() {
                       {formatDateDMY(b.startDate)} • {b.shift}
                     </div>
                   </td>
-                  <td className="py-2.5 px-2.5 font-sans max-w-[200px]">
+                  <td className="py-1.5 px-2.5 font-sans max-w-[200px]">
                     <div className="font-bold text-slate-900 dark:text-white truncate">{b.baseName}</div>
                     <div className="text-[10.5px] text-slate-500 truncate" title={b.productName}>{b.productName}</div>
                   </td>
-                  <td className="py-2.5 px-2.5 text-center">
+                  <td className="py-1.5 px-2.5 text-center">
                     <span className="inline-block px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 font-bold text-[10px]">
                       {b.completedDays}/{b.totalDays} Days
                     </span>
                     <div className="text-[9.5px] text-slate-400 mt-0.5">Batch {b.dayBatchCode}</div>
                   </td>
-                  <td className="py-2.5 px-2.5 text-right">
+                  <td className="py-1.5 px-2.5 text-right">
                     <div className="font-bold text-purple-700 dark:text-purple-400">{formatMlWithLtr(b.allocatedMixMl, 0)}</div>
                     <div className="text-[9.5px] text-slate-400">Pre: {formatMlWithLtr(b.preEvapMixMl, 0)}</div>
                   </td>
-                  <td className="py-2.5 px-2.5 text-right">
+                  <td className="py-1.5 px-2.5 text-right">
                     <div className="font-black text-emerald-600 dark:text-emerald-400">{formatIndian(b.partiallyDoneQty, 0)} good</div>
                     <div className="text-[9.5px] text-slate-400">Plan: {formatIndian(b.quantity, 0)}</div>
                   </td>
-                  <td className="py-2.5 px-2.5 text-right font-black">
+                  <td className="py-1.5 px-2.5 text-right font-black">
                     <span className={b.yieldEfficiencyPct >= 95 ? 'text-emerald-600' : b.yieldEfficiencyPct >= 75 ? 'text-amber-600' : 'text-rose-600'}>
                       {b.yieldEfficiencyPct}%
                     </span>
                   </td>
                   {canViewCost && (
-                    <td className="py-2.5 px-2.5 text-right">
+                    <td className="py-1.5 px-2.5 text-right">
                       <div className="font-black text-slate-900 dark:text-white">{formatRs(b.totalCost)}</div>
                       <div className="text-[9.5px] text-emerald-600 dark:text-emerald-400 font-bold">{formatRs(b.costPerUnit)}/u</div>
                     </td>
                   )}
-                  <td className="py-2.5 px-2.5 text-center space-y-1">
+                  <td className="py-1.5 px-2.5 text-center space-y-1">
                     <div>
                       <FioriStatusPill status={b.status} type={getStatusPillType(b.status)} size="xs" />
                     </div>
                     <div className="text-[9.5px] font-sans font-semibold text-slate-500">{b.qcStatus}</div>
                   </td>
-                  <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
+                  <td className="py-1.5 px-2.5 text-right whitespace-nowrap">
                     <div className="inline-flex items-center gap-1">
                       <button
                         type="button"

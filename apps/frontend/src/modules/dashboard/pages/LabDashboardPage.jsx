@@ -1179,6 +1179,7 @@ export default function LabDashboardPage() {
         icon={Activity}
         redirectRoute={ledgerTab === 'grn' ? '/grn/list' : '/lab/results'}
         updatedAt={dataUpdatedAt}
+        stretch={false}
         action={
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex flex-wrap items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
@@ -1308,57 +1309,57 @@ export default function LabDashboardPage() {
               <tr className="border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase tracking-wider text-slate-500">
                 {ledgerTab === 'items' && (
                   <>
-                    <th className="py-2.5 px-2.5">Material Name</th>
-                    <th className="py-2.5 px-2.5">GRN Ref</th>
-                    <th className="py-2.5 px-2.5">Supplier</th>
-                    <th className="py-2.5 px-2.5">Tested By</th>
-                    <th className="py-2.5 px-2.5">Expiry Date</th>
-                    <th className="py-2.5 px-2.5 text-center">Decision</th>
-                    <th className="py-2.5 px-2.5">Tested On</th>
-                    <th className="py-2.5 px-2.5 text-right">Action</th>
+                    <th className="py-1.5 px-2.5">Material Name</th>
+                    <th className="py-1.5 px-2.5">GRN Ref</th>
+                    <th className="py-1.5 px-2.5">Supplier</th>
+                    <th className="py-1.5 px-2.5">Tested By</th>
+                    <th className="py-1.5 px-2.5">Expiry Date</th>
+                    <th className="py-1.5 px-2.5 text-center">Decision</th>
+                    <th className="py-1.5 px-2.5">Tested On</th>
+                    <th className="py-1.5 px-2.5 text-right">Action</th>
                   </>
                 )}
                 {ledgerTab === 'rm' && (
                   <>
-                    <th className="py-2.5 px-2.5">GRN Reference</th>
-                    <th className="py-2.5 px-2.5">Materials Inspected</th>
-                    <th className="py-2.5 px-2.5">Supplier</th>
-                    <th className="py-2.5 px-2.5">Tested By</th>
-                    <th className="py-2.5 px-2.5 text-center">Decision</th>
-                    <th className="py-2.5 px-2.5">Tested Date</th>
-                    <th className="py-2.5 px-2.5 text-right">Action</th>
+                    <th className="py-1.5 px-2.5">GRN Reference</th>
+                    <th className="py-1.5 px-2.5">Materials Inspected</th>
+                    <th className="py-1.5 px-2.5">Supplier</th>
+                    <th className="py-1.5 px-2.5">Tested By</th>
+                    <th className="py-1.5 px-2.5 text-center">Decision</th>
+                    <th className="py-1.5 px-2.5">Tested Date</th>
+                    <th className="py-1.5 px-2.5 text-right">Action</th>
                   </>
                 )}
                 {ledgerTab === 'grn' && (
                   <>
-                    <th className="py-2.5 px-2.5">GRN Ref</th>
-                    <th className="py-2.5 px-2.5">Material / PO Scope</th>
-                    <th className="py-2.5 px-2.5">Supplier</th>
-                    <th className="py-2.5 px-2.5 text-center">Items</th>
-                    <th className="py-2.5 px-2.5 text-center">Lab Mode</th>
-                    <th className="py-2.5 px-2.5 text-center">Status</th>
-                    <th className="py-2.5 px-2.5">Received Date</th>
-                    <th className="py-2.5 px-2.5 text-right">Action</th>
+                    <th className="py-1.5 px-2.5">GRN Ref</th>
+                    <th className="py-1.5 px-2.5">Material / PO Scope</th>
+                    <th className="py-1.5 px-2.5">Supplier</th>
+                    <th className="py-1.5 px-2.5 text-center">Items</th>
+                    <th className="py-1.5 px-2.5 text-center">Lab Mode</th>
+                    <th className="py-1.5 px-2.5 text-center">Status</th>
+                    <th className="py-1.5 px-2.5">Received Date</th>
+                    <th className="py-1.5 px-2.5 text-right">Action</th>
                   </>
                 )}
                 {ledgerTab === 'production' && (
                   <>
-                    <th className="py-2.5 px-2.5">Batch Ref</th>
-                    <th className="py-2.5 px-2.5">Product</th>
-                    <th className="py-2.5 px-2.5">Action Type</th>
-                    <th className="py-2.5 px-2.5">Tested By</th>
-                    <th className="py-2.5 px-2.5 text-center">Result</th>
-                    <th className="py-2.5 px-2.5">Expiry Date</th>
-                    <th className="py-2.5 px-2.5 text-right">Action</th>
+                    <th className="py-1.5 px-2.5">Batch Ref</th>
+                    <th className="py-1.5 px-2.5">Product</th>
+                    <th className="py-1.5 px-2.5">Action Type</th>
+                    <th className="py-1.5 px-2.5">Tested By</th>
+                    <th className="py-1.5 px-2.5 text-center">Result</th>
+                    <th className="py-1.5 px-2.5">Expiry Date</th>
+                    <th className="py-1.5 px-2.5 text-right">Action</th>
                   </>
                 )}
                 {ledgerTab === 'usage' && (
                   <>
-                    <th className="py-2.5 px-2.5">Reagent Used</th>
-                    <th className="py-2.5 px-2.5">Qty Consumed</th>
-                    <th className="py-2.5 px-2.5">Linked Inspection</th>
-                    <th className="py-2.5 px-2.5">Logged By</th>
-                    <th className="py-2.5 px-2.5">Usage Date</th>
+                    <th className="py-1.5 px-2.5">Reagent Used</th>
+                    <th className="py-1.5 px-2.5">Qty Consumed</th>
+                    <th className="py-1.5 px-2.5">Linked Inspection</th>
+                    <th className="py-1.5 px-2.5">Logged By</th>
+                    <th className="py-1.5 px-2.5">Usage Date</th>
                   </>
                 )}
               </tr>
@@ -1366,7 +1367,7 @@ export default function LabDashboardPage() {
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-[11px]">
               {paginatedLedger.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-8 text-center text-slate-400">
+                  <td colSpan={8} className="py-6 text-center text-slate-400">
                     No records match the current view or filter.
                   </td>
                 </tr>
@@ -1375,16 +1376,16 @@ export default function LabDashboardPage() {
                   if (ledgerTab === 'items') {
                     return (
                       <tr key={row.id || idx} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
-                        <td className="py-2.5 px-2.5 font-bold text-slate-900 dark:text-white">{row.rmName}</td>
-                        <td className="py-2.5 px-2.5 font-mono font-bold text-[#0A6ED1] dark:text-blue-400">{row.grnRef}</td>
-                        <td className="py-2.5 px-2.5 text-slate-600 dark:text-slate-300 max-w-[180px] truncate">{row.supplierName}</td>
-                        <td className="py-2.5 px-2.5 text-slate-600 dark:text-slate-300">{row.testerName}</td>
-                        <td className="py-2.5 px-2.5 font-mono text-slate-600 dark:text-slate-300">{safeFormatDate(row.expiryDate)}</td>
-                        <td className="py-2.5 px-2.5 text-center">
+                        <td className="py-1.5 px-2.5 font-bold text-slate-900 dark:text-white">{row.rmName}</td>
+                        <td className="py-1.5 px-2.5 font-mono font-bold text-[#0A6ED1] dark:text-blue-400">{row.grnRef}</td>
+                        <td className="py-1.5 px-2.5 text-slate-600 dark:text-slate-300 max-w-[180px] truncate">{row.supplierName}</td>
+                        <td className="py-1.5 px-2.5 text-slate-600 dark:text-slate-300">{row.testerName}</td>
+                        <td className="py-1.5 px-2.5 font-mono text-slate-600 dark:text-slate-300">{safeFormatDate(row.expiryDate)}</td>
+                        <td className="py-1.5 px-2.5 text-center">
                           <FioriStatusPill status={row.passed ? 'PASSED' : 'FAILED'} type={row.passed ? 'good' : 'critical'} size="xs" />
                         </td>
-                        <td className="py-2.5 px-2.5 font-mono text-slate-500">{safeFormatDate(row.testedAt, 'dd MMM yyyy')}</td>
-                        <td className="py-2.5 px-2.5 text-right">
+                        <td className="py-1.5 px-2.5 font-mono text-slate-500">{safeFormatDate(row.testedAt, 'dd MMM yyyy')}</td>
+                        <td className="py-1.5 px-2.5 text-right">
                           <button
                             type="button"
                             onClick={() => navigate(`/lab/test/${row.grnId}`)}
@@ -1400,21 +1401,21 @@ export default function LabDashboardPage() {
                   if (ledgerTab === 'rm') {
                     return (
                       <tr key={row.id || idx} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
-                        <td className="py-2.5 px-2.5 font-mono font-black text-[#0A6ED1] dark:text-blue-400">{row.grn?.referenceNo || '—'}</td>
-                        <td className="py-2.5 px-2.5 font-bold text-slate-900 dark:text-white max-w-[240px] truncate" title={(row.materials || []).join(', ')}>
+                        <td className="py-1.5 px-2.5 font-mono font-black text-[#0A6ED1] dark:text-blue-400">{row.grn?.referenceNo || '—'}</td>
+                        <td className="py-1.5 px-2.5 font-bold text-slate-900 dark:text-white max-w-[240px] truncate" title={(row.materials || []).join(', ')}>
                           {row.materialSummary}
                         </td>
-                        <td className="py-2.5 px-2.5 text-slate-600 dark:text-slate-300 max-w-[180px] truncate">{row.grn?.po?.supplier?.name || '—'}</td>
-                        <td className="py-2.5 px-2.5 text-slate-600 dark:text-slate-300">{row.tester?.name || '—'}</td>
-                        <td className="py-2.5 px-2.5 text-center">
+                        <td className="py-1.5 px-2.5 text-slate-600 dark:text-slate-300 max-w-[180px] truncate">{row.grn?.po?.supplier?.name || '—'}</td>
+                        <td className="py-1.5 px-2.5 text-slate-600 dark:text-slate-300">{row.tester?.name || '—'}</td>
+                        <td className="py-1.5 px-2.5 text-center">
                           <FioriStatusPill
                             status={row.overallDecision || 'NEED_SAMPLE'}
                             type={row.overallDecision === 'APPROVED' ? 'good' : row.overallDecision === 'REJECTED' ? 'critical' : 'warning'}
                             size="xs"
                           />
                         </td>
-                        <td className="py-2.5 px-2.5 font-mono text-slate-500">{safeFormatDate(row.createdAt, 'dd MMM yyyy, HH:mm')}</td>
-                        <td className="py-2.5 px-2.5 text-right">
+                        <td className="py-1.5 px-2.5 font-mono text-slate-500">{safeFormatDate(row.createdAt, 'dd MMM yyyy, HH:mm')}</td>
+                        <td className="py-1.5 px-2.5 text-right">
                           <button
                             type="button"
                             onClick={() => navigate(`/lab/test/${row.grnId}`)}
@@ -1430,18 +1431,18 @@ export default function LabDashboardPage() {
                   if (ledgerTab === 'grn') {
                     return (
                       <tr key={row.id || idx} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
-                        <td className="py-2.5 px-2.5 font-mono font-black text-[#0A6ED1] dark:text-blue-400">{row.referenceNo}</td>
-                        <td className="py-2.5 px-2.5 font-bold text-slate-900 dark:text-white max-w-[200px] truncate">{row.materialName}</td>
-                        <td className="py-2.5 px-2.5 text-slate-600 dark:text-slate-300 max-w-[180px] truncate">{row.supplierName}</td>
-                        <td className="py-2.5 px-2.5 text-center font-mono font-bold">{row.itemCount}</td>
-                        <td className="py-2.5 px-2.5 text-center">
+                        <td className="py-1.5 px-2.5 font-mono font-black text-[#0A6ED1] dark:text-blue-400">{row.referenceNo}</td>
+                        <td className="py-1.5 px-2.5 font-bold text-slate-900 dark:text-white max-w-[200px] truncate">{row.materialName}</td>
+                        <td className="py-1.5 px-2.5 text-slate-600 dark:text-slate-300 max-w-[180px] truncate">{row.supplierName}</td>
+                        <td className="py-1.5 px-2.5 text-center font-mono font-bold">{row.itemCount}</td>
+                        <td className="py-1.5 px-2.5 text-center">
                           <FioriStatusPill status={row.isExempt ? 'Exempt' : 'Lab Tested'} type={row.isExempt ? 'neutral' : 'in-progress'} size="xs" />
                         </td>
-                        <td className="py-2.5 px-2.5 text-center">
+                        <td className="py-1.5 px-2.5 text-center">
                           <FioriStatusPill status={row.status} type={row.status === 'LAB_APPROVED' ? 'good' : 'warning'} size="xs" />
                         </td>
-                        <td className="py-2.5 px-2.5 font-mono text-slate-500">{safeFormatDate(row.receivedDate)}</td>
-                        <td className="py-2.5 px-2.5 text-right">
+                        <td className="py-1.5 px-2.5 font-mono text-slate-500">{safeFormatDate(row.receivedDate)}</td>
+                        <td className="py-1.5 px-2.5 text-right">
                           <button
                             type="button"
                             onClick={() => navigate(`/grn/view/${row.id}`)}
@@ -1457,15 +1458,15 @@ export default function LabDashboardPage() {
                   if (ledgerTab === 'production') {
                     return (
                       <tr key={row.id || idx} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
-                        <td className="py-2.5 px-2.5 font-mono font-bold text-[#0A6ED1]">{row.batch?.referenceNo || '—'}</td>
-                        <td className="py-2.5 px-2.5 font-bold text-slate-900 dark:text-white">{row.batch?.product?.name || '—'}</td>
-                        <td className="py-2.5 px-2.5 uppercase font-bold text-[10px] text-slate-500">{row.action || '—'}</td>
-                        <td className="py-2.5 px-2.5 text-slate-600 dark:text-slate-300">{row.tester?.name || '—'}</td>
-                        <td className="py-2.5 px-2.5 text-center">
+                        <td className="py-1.5 px-2.5 font-mono font-bold text-[#0A6ED1]">{row.batch?.referenceNo || '—'}</td>
+                        <td className="py-1.5 px-2.5 font-bold text-slate-900 dark:text-white">{row.batch?.product?.name || '—'}</td>
+                        <td className="py-1.5 px-2.5 uppercase font-bold text-[10px] text-slate-500">{row.action || '—'}</td>
+                        <td className="py-1.5 px-2.5 text-slate-600 dark:text-slate-300">{row.tester?.name || '—'}</td>
+                        <td className="py-1.5 px-2.5 text-center">
                           <FioriStatusPill status={row.result} type={String(row.result).toLowerCase() === 'pass' ? 'good' : 'critical'} size="xs" />
                         </td>
-                        <td className="py-2.5 px-2.5 font-mono text-slate-500">{safeFormatDate(row.expiryDate)}</td>
-                        <td className="py-2.5 px-2.5 text-right">
+                        <td className="py-1.5 px-2.5 font-mono text-slate-500">{safeFormatDate(row.expiryDate)}</td>
+                        <td className="py-1.5 px-2.5 text-right">
                           <button
                             type="button"
                             onClick={() => navigate('/production/qc-queue')}
@@ -1479,11 +1480,11 @@ export default function LabDashboardPage() {
                   }
                   return (
                     <tr key={row.id || idx} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
-                      <td className="py-2.5 px-2.5 font-bold text-slate-900 dark:text-white">{row.labItem?.name || '—'}</td>
-                      <td className="py-2.5 px-2.5 font-mono font-bold">
+                      <td className="py-1.5 px-2.5 font-bold text-slate-900 dark:text-white">{row.labItem?.name || '—'}</td>
+                      <td className="py-1.5 px-2.5 font-mono font-bold">
                         {row.quantityUsed} <span className="text-[10px] text-slate-400 font-sans font-normal">{row.labItem?.uom}</span>
                       </td>
-                      <td className="py-2.5 px-2.5 text-[#0A6ED1] font-mono">
+                      <td className="py-1.5 px-2.5 text-[#0A6ED1] font-mono">
                         {row.labTest?.grn?.referenceNo ? (
                           <button
                             type="button"
@@ -1496,8 +1497,8 @@ export default function LabDashboardPage() {
                           'Routine QC / Setup'
                         )}
                       </td>
-                      <td className="py-2.5 px-2.5 text-slate-600 dark:text-slate-300">{row.user?.name || '—'}</td>
-                      <td className="py-2.5 px-2.5 font-mono text-slate-500">{safeFormatDate(row.createdAt, 'dd MMM yyyy, HH:mm')}</td>
+                      <td className="py-1.5 px-2.5 text-slate-600 dark:text-slate-300">{row.user?.name || '—'}</td>
+                      <td className="py-1.5 px-2.5 font-mono text-slate-500">{safeFormatDate(row.createdAt, 'dd MMM yyyy, HH:mm')}</td>
                     </tr>
                   );
                 })
@@ -1507,7 +1508,7 @@ export default function LabDashboardPage() {
         </div>
 
         {/* Ledger Pagination (5 per page) */}
-        <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+        <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-slate-800">
           <Pagination
             currentPage={safeLedgerPage}
             totalPages={ledgerTotalPages}

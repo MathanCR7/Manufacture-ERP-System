@@ -11,7 +11,8 @@ export default function FioriCard({
   updatedAt,
   children,
   className = '',
-  footerContent
+  footerContent,
+  stretch = true
 }) {
   const navigate = useNavigate();
 
@@ -23,7 +24,7 @@ export default function FioriCard({
 
   return (
     <section
-      className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-xs flex flex-col h-full overflow-hidden transition-all duration-200 ${className}`}
+      className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-xs flex flex-col ${stretch ? 'h-full' : 'h-auto'} overflow-hidden transition-all duration-200 ${className}`}
       aria-labelledby={title ? `header-${title.replace(/\s+/g, '-').toLowerCase()}` : undefined}
     >
       {/* SAP Fiori Shaded Header Strip */}
@@ -62,8 +63,8 @@ export default function FioriCard({
         </div>
       </header>
 
-      {/* Content Area - Flex-1 absorbs row height so no card is ever shorter than its pair */}
-      <div className="p-2.5 sm:p-4 flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden">
+      {/* Content Area - Flex-1 absorbs row height only when stretch=true */}
+      <div className={`p-2.5 sm:p-3.5 ${stretch ? 'flex-1 flex flex-col min-h-0' : ''} min-w-0 overflow-hidden`}>
         {children}
       </div>
 
