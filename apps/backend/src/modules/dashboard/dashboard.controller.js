@@ -371,124 +371,627 @@ class DashboardController {
   // ─────────────────────────── PRODUCTION DASHBOARD ───────────────────────────
   async getProductionDashboard(req, res, next) {
     try {
-      const now = new Date();
-      const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+      const userRole = String(req.user?.role || '').toUpperCase();
+      const canViewCost = ['MAIN_MASTER', 'ADMIN', 'SUPERVISOR', 'ACCOUNTANT', 'PURCHASE_ACCOUNTANT'].includes(userRole) && !userRole.includes('PRODUCTION');
 
-      // Work order statuses
-      const batchStatusCounts = await prisma.productionBatchNew.groupBy({
+      const {
+        period = 'all_time',
+        startDate: customStart,
+        endDate: customEnd,
+        productionType = 'ALL',
+        status: statusFilter = 'ALL'
+      } = req.query || {};
+
+      // Parse period bounds cleanly in Asia/Kolkata calendar context
+      const kolkataNow = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+      const kYear = kolkataNow.getFullYear();
+      const kMonth = kolkataNow.getMonth();
+      const kDate = kolkataNow.getDate();
+      const pNorm = String(period || 'all_time').toLowerCase().trim();
+
+      let rangeStart = null;
+      let rangeEnd = null;
+      if (pNorm === 'today') {
+        rangeStart = new Date(kYear, kMonth, kDate, 0, 0, 0, 0);
+        rangeEnd = new Date(kYear, kMonth, kDate, 23, 59, 59, 999);
+      } else if (pNorm === '7d' || pNorm === '7') {
+        rangeStart = new Date(kYear, kMonth, kDate - 6, 0, 0, 0, 0);
+        rangeEnd = new Date(kYear, kMonth, kDate, 23, 59, 59, 999);
+      } else if (pNorm === '30d' || pNorm === '30') {
+        rangeStart = new Date(kYear, kMonth, kDate - 29, 0, 0, 0, 0);
+        rangeEnd = new Date(kYear, kMonth, kDate, 23, 59, 59, 999);
+      } else if (pNorm === 'this_month' || pNorm === 'month') {
+        rangeStart = new Date(kYear, kMonth, 1, 0, 0, 0, 0);
+        rangeEnd = new Date(kYear, kMonth, kDate, 23, 59, 59, 999);
+      } else if (pNorm === 'last_month') {
+        rangeStart = new Date(kYear, kMonth - 1, 1, 0, 0, 0, 0);
+        rangeEnd = new Date(kYear, kMonth, 0, 23, 59, 59, 999);
+      } else if (pNorm === 'custom' && (customStart || customEnd)) {
+        if (customStart) {
+          const [sy, sm, sd] = String(customStart).split('-').map(Number);
+          rangeStart = new Date(sy, sm - 1, sd, 0, 0, 0, 0);
+        }
+        if (customEnd) {
+          const [ey, em, ed] = String(customEnd).split('-').map(Number);
+          rangeEnd = new Date(ey, em - 1, ed, 23, 59, 59, 999);
+        }
+      }
+
+      // Build dynamic SQL conditions for production_batches
+      const whereParts = [`pb.deleted_at IS NULL`];
+      const params = [];
+      if (rangeStart) {
+        params.push(rangeStart);
+        whereParts.push(`COALESCE(pb.start_date, pb.created_at) >= $${params.length}`);
+      }
+      if (rangeEnd) {
+        params.push(rangeEnd);
+        whereParts.push(`COALESCE(pb.start_date, pb.created_at) <= $${params.length}`);
+      }
+      if (productionType && productionType !== 'ALL') {
+        params.push(String(productionType).toUpperCase());
+        whereParts.push(`UPPER(COALESCE(pb.production_type, 'STANDARD')) = $${params.length}`);
+      }
+      if (statusFilter && statusFilter !== 'ALL') {
+        if (statusFilter === 'IN_PROGRESS') {
+          whereParts.push(`pb.status IN ('In Progress', 'IN_PROGRESS', 'Paused', 'PAUSED')`);
+        } else if (statusFilter === 'COMPLETED') {
+          whereParts.push(`pb.status IN ('Completed', 'COMPLETED', 'qc_passed', 'qc_failed')`);
+        } else if (statusFilter === 'PLANNED') {
+          whereParts.push(`pb.status IN ('Planned', 'PLANNED', 'Draft')`);
+        } else if (statusFilter === 'QC') {
+          whereParts.push(`(pb.lab_test_required = TRUE OR pb.qc_status IN ('PENDING', 'HOLD', 'Fail'))`);
+        }
+      }
+
+      const whereSql = whereParts.join(' AND ');
+
+      // All-time global status counts
+      const statusMap = {};
+      const globalCounts = await prisma.productionBatchNew.groupBy({
         by: ['status'], _count: true, where: { deletedAt: null }
       });
-      const statusMap = {};
-      batchStatusCounts.forEach(s => { statusMap[s.status] = s._count; });
+      globalCounts.forEach(s => { statusMap[s.status] = s._count; });
 
-      // Recent batches
-      const recentBatches = await prisma.productionBatchNew.findMany({
-        where: { deletedAt: null }, orderBy: { createdAt: 'desc' }, take: 10,
-        include: { product: true, qcTests: true }
+      // Fetch scoped batches with base & product metadata
+      let scopedBatches = [];
+      try {
+        scopedBatches = await prisma.$queryRawUnsafe(`
+          SELECT
+            pb.*,
+            COALESCE(bm.name, pt.name, 'Standard Formulation Base') AS resolved_base_name,
+            COALESCE(p.name, p2.name, bm.name, pt.name, 'Multi-Product Run') AS resolved_product_name
+          FROM production_batches pb
+          LEFT JOIN base_master bm ON bm.id = pb.base_id
+          LEFT JOIN production_templates pt ON pt.id = pb.template_id
+          LEFT JOIN products p ON p.id = pb.product_id
+          LEFT JOIN "Product" p2 ON p2.id = pb.product_id
+          WHERE ${whereSql}
+          ORDER BY COALESCE(pb.start_date, pb.created_at) DESC, pb.created_at DESC
+          LIMIT 250;
+        `, ...params);
+      } catch (_) {
+        scopedBatches = await prisma.$queryRawUnsafe(`
+          SELECT pb.*, 'Standard Formulation Base' AS resolved_base_name, 'Multi-Product Run' AS resolved_product_name
+          FROM production_batches pb
+          WHERE ${whereSql}
+          ORDER BY pb.created_at DESC
+          LIMIT 250;
+        `, ...params);
+      }
+
+      const batchIds = scopedBatches.map(b => b.id).filter(Boolean);
+
+      // Fetch Multi-Day cockpit ledger & Day Outputs for scoped batches
+      let dayRows = [];
+      let outputRows = [];
+      let rmAllocRows = [];
+      if (batchIds.length > 0) {
+        try {
+          dayRows = await prisma.$queryRawUnsafe(`
+            SELECT d.*
+            FROM production_batch_days d
+            WHERE d.batch_id = ANY($1::text[])
+            ORDER BY d.production_date ASC NULLS LAST, d.day_no ASC;
+          `, batchIds);
+        } catch (_) { dayRows = []; }
+
+        try {
+          outputRows = await prisma.$queryRawUnsafe(`
+            SELECT o.*, m.mould_code, m.mould_name
+            FROM production_batch_day_outputs o
+            LEFT JOIN ice_cream_moulds m ON m.id::text = o.mould_id::text
+            WHERE o.batch_id = ANY($1::text[])
+            ORDER BY o.day_no ASC, o.seq ASC;
+          `, batchIds);
+        } catch (_) {
+          try {
+            outputRows = await prisma.$queryRawUnsafe(`
+              SELECT o.* FROM production_batch_day_outputs o WHERE o.batch_id = ANY($1::text[]);
+            `, batchIds);
+          } catch (__) { outputRows = []; }
+        }
+
+        try {
+          rmAllocRows = await prisma.$queryRawUnsafe(`
+            SELECT batch_id, COUNT(*)::int AS rm_lines, COALESCE(SUM(taken_qty * rate_per_unit), 0)::float AS base_cost
+            FROM production_batch_rm_line
+            WHERE batch_id = ANY($1::text[])
+            GROUP BY batch_id;
+          `, batchIds);
+        } catch (_) { rmAllocRows = []; }
+      }
+
+      // Index days & outputs by batch_id
+      const daysByBatch = new Map();
+      dayRows.forEach(d => {
+        if (!daysByBatch.has(d.batch_id)) daysByBatch.set(d.batch_id, []);
+        daysByBatch.get(d.batch_id).push(d);
+      });
+      const outsByBatch = new Map();
+      outputRows.forEach(o => {
+        if (!outsByBatch.has(o.batch_id)) outsByBatch.set(o.batch_id, []);
+        outsByBatch.get(o.batch_id).push(o);
+      });
+      const baseCostByBatch = new Map();
+      rmAllocRows.forEach(r => baseCostByBatch.set(r.batch_id, r));
+
+      // Aggregate scoped KPIs & clean-sheet totals
+      let standardBatches = 0, orderBasedBatches = 0, stockUpdateBatches = 0;
+      let activeBatchesCount = 0, completedBatchesCount = 0, plannedBatchesCount = 0, qcHoldBatchesCount = 0;
+      let totalPlannedQty = 0, totalActualGoodQty = 0, totalRejectedQty = 0;
+      let preEvapMixMl = 0, evaporationLossMl = 0, netPostEvapMixMl = 0, allocatedMixMl = 0, remainingMixMl = 0;
+      let totalProductionCost = 0, baseRmCost = 0, addedRmCost = 0, labourCost = 0, electricityCost = 0, overheadCost = 0;
+      let ebUnitsKwh = 0, crewShiftsTotal = 0;
+
+      const baseUtilMap = new Map();
+      const attentionItems = [];
+
+      const enrichedBatches = scopedBatches.map(b => {
+        const pType = String(b.production_type || 'STANDARD').toUpperCase();
+        if (pType === 'STANDARD') standardBatches++;
+        else if (pType === 'ORDER_BASED') orderBasedBatches++;
+        else stockUpdateBatches++;
+
+        const st = String(b.status || 'Planned');
+        const stLower = st.toLowerCase();
+        const isComp = ['completed', 'qc_passed', 'qc_failed'].includes(stLower) || Boolean(b.is_finalized);
+        const isInProg = ['in progress', 'paused'].includes(stLower) && !isComp;
+        if (isComp) completedBatchesCount++;
+        else if (isInProg) activeBatchesCount++;
+        else plannedBatchesCount++;
+        if (b.lab_test_required || String(b.qc_status || '').toUpperCase() === 'PENDING') qcHoldBatchesCount++;
+
+        const bDays = daysByBatch.get(b.id) || [];
+        const bOuts = outsByBatch.get(b.id) || [];
+
+        const bPlanned = fmtNum(b.quantity) || bOuts.reduce((s, o) => s + fmtNum(o.theoretical_qty), 0);
+        const bGood = bDays.length > 0
+          ? bDays.reduce((s, d) => s + fmtNum(d.total_output_qty), 0)
+          : (fmtNum(b.good_quantity) || fmtNum(b.actual_output) || fmtNum(b.partially_done_quantity));
+        const bRejected = bDays.length > 0
+          ? bDays.reduce((s, d) => s + fmtNum(d.total_rejected_qty), 0)
+          : (fmtNum(b.rejected_quantity) + fmtNum(b.scrap_quantity));
+
+        const bPreMl = fmtNum(b.merged_pre_evap_ml) || (fmtNum(b.net_post_evap_mix_ml) + fmtNum(b.evaporation_loss_ml));
+        const bEvapMl = fmtNum(b.evaporation_loss_ml);
+        const bEvapPct = fmtNum(b.evaporation_rate_pct);
+        const bPostMl = fmtNum(b.net_post_evap_mix_ml) || (bDays[0] ? fmtNum(bDays[0].opening_mix_ml) : 0);
+        const bAllocMl = bDays.length > 0
+          ? bDays.reduce((s, d) => s + fmtNum(d.allocated_mix_ml), 0)
+          : bOuts.reduce((s, o) => s + fmtNum(o.allocated_base_ml), 0);
+        const bRemMl = isComp ? 0 : Math.max(0, fmtNum(b.remaining_mix_balance_ml) || (bPostMl > bAllocMl ? bPostMl - bAllocMl : 0));
+
+        const bEbCost = bDays.length > 0 ? bDays.reduce((s, d) => s + fmtNum(d.eb_total_cost), 0) : fmtNum(b.eb_total_cost);
+        const bLabourCost = bDays.length > 0 ? bDays.reduce((s, d) => s + fmtNum(d.labour_total_cost), 0) : fmtNum(b.labour_total_cost);
+        const bOhCost = bDays.length > 0 ? bDays.reduce((s, d) => s + fmtNum(d.overhead_amt), 0) : fmtNum(b.overhead_amt);
+        const bEbKwh = bDays.length > 0 ? bDays.reduce((s, d) => s + fmtNum(d.eb_units_kwh), 0) : fmtNum(b.eb_units_kwh);
+
+        const bOutAddedCost = bOuts.reduce((s, o) => s + fmtNum(o.product_rm_cost), 0);
+        const bDayBaseCost = bDays.reduce((s, d) => s + fmtNum(d.base_rm_cost), 0);
+        const bTotalCost = fmtNum(b.total_cost) || fmtNum(b.grand_total) || (bDayBaseCost + bOutAddedCost + bEbCost + bLabourCost + bOhCost);
+        const bBaseRm = bDayBaseCost > 0
+          ? bDayBaseCost
+          : (baseCostByBatch.get(b.id)?.base_cost || Math.max(0, bTotalCost - bOutAddedCost - bEbCost - bLabourCost - bOhCost));
+        const bAddedRm = bOutAddedCost > 0 ? bOutAddedCost : Math.max(0, bTotalCost - bBaseRm - bEbCost - bLabourCost - bOhCost);
+        const bCostPerUnit = bGood > 0 ? (fmtNum(b.cost_per_unit) || Number((bTotalCost / bGood).toFixed(2))) : 0;
+
+        totalPlannedQty += bPlanned;
+        totalActualGoodQty += bGood;
+        totalRejectedQty += bRejected;
+        preEvapMixMl += bPreMl;
+        evaporationLossMl += bEvapMl;
+        netPostEvapMixMl += bPostMl;
+        allocatedMixMl += bAllocMl;
+        remainingMixMl += bRemMl;
+
+        totalProductionCost += bTotalCost;
+        baseRmCost += bBaseRm;
+        addedRmCost += bAddedRm;
+        labourCost += bLabourCost;
+        electricityCost += bEbCost;
+        overheadCost += bOhCost;
+        ebUnitsKwh += bEbKwh;
+
+        const batchCrewShifts = bDays.length > 0
+          ? bDays.reduce((s, d) => s + (Array.isArray(d.assigned_users) && d.assigned_users.length > 0 ? d.assigned_users.length : Number(b.labour_count || 1)), 0)
+          : Number(b.labour_count || 1);
+        crewShiftsTotal += batchCrewShifts;
+
+        // Base utilization rollup
+        const bName = b.resolved_base_name || 'Standard Base';
+        if (!baseUtilMap.has(bName)) {
+          baseUtilMap.set(bName, { baseName: bName, batchCount: 0, preEvapMl: 0, postEvapMl: 0, goodQty: 0, totalCost: 0 });
+        }
+        const bu = baseUtilMap.get(bName);
+        bu.batchCount += 1;
+        bu.preEvapMl += bPreMl;
+        bu.postEvapMl += bPostMl;
+        bu.goodQty += bGood;
+        bu.totalCost += bTotalCost;
+
+        const completedDays = bDays.filter(d => String(d.status).toUpperCase() === 'COMPLETED' || Boolean(d.pushed_to_sales)).length;
+        const activeDay = bDays.find(d => String(d.status).toUpperCase() === 'IN_PROGRESS') || bDays[bDays.length - 1];
+        const totalDays = Math.max(1, bDays.length || Number(b.completed_days_count || 0) || 1);
+        const activeDayNo = Number(activeDay?.day_no || b.active_day_no || totalDays);
+        const yieldPct = bPlanned > 0 ? Number(((bGood / bPlanned) * 100).toFixed(1)) : (bGood > 0 ? 100 : 0);
+
+        // Build actionable attention items for active batches & holds
+        if (isInProg && bRemMl > 0) {
+          const remLabel = bRemMl >= 1000
+            ? `${Math.round(bRemMl).toLocaleString('en-IN')} ml / ${(bRemMl / 1000).toFixed(2)} ltr`
+            : `${Math.round(bRemMl).toLocaleString('en-IN')} ml`;
+          attentionItems.push({
+            id: `tank-${b.id}`,
+            severity: 'WARNING',
+            title: `${b.reference_no}: ${remLabel} Mix Remaining`,
+            subtitle: `Day ${activeDayNo} active on ${bName} — continue allocation in Cockpit`,
+            route: `/production/standard?cockpitBatchId=${b.id}`
+          });
+        } else if (isInProg) {
+          attentionItems.push({
+            id: `prog-${b.id}`,
+            severity: 'WARNING',
+            title: `${b.reference_no}: Day ${activeDayNo} In Execution`,
+            subtitle: `${bName} (${b.shift || 'Morning'}) — open Floor Cockpit`,
+            route: `/production/standard?cockpitBatchId=${b.id}`
+          });
+        }
+        if (b.lab_test_required && String(b.qc_status || '').toUpperCase() !== 'PASSED') {
+          attentionItems.push({
+            id: `qc-${b.id}`,
+            severity: 'CRITICAL',
+            title: `${b.reference_no}: Pending QC Lab Release`,
+            subtitle: `${bGood.toLocaleString('en-IN')} units quarantined awaiting inspection`,
+            route: `/production/qc-queue`
+          });
+        }
+
+        const distinctProdNames = Array.from(new Set(bOuts.map(o => o.product_name).filter(Boolean)));
+        const donePercent = bPlanned > 0 ? Math.min(100, Math.round((bGood / bPlanned) * 100)) : (isComp ? 100 : 0);
+
+        return {
+          id: b.id,
+          referenceNo: b.reference_no,
+          batchNo: b.batch_no,
+          shortBatchCode: b.short_batch_code || activeDay?.day_batch_code || b.batch_no || '—',
+          productionType: pType,
+          status: st,
+          floorStage: b.floor_stage || (isComp ? 'STEP5_COMPLETE' : 'STEP1_RM'),
+          baseName: bName,
+          productName: distinctProdNames.length > 0
+            ? `${distinctProdNames[0]}${distinctProdNames.length > 1 ? ` (+${distinctProdNames.length - 1} more)` : ''}`
+            : (b.resolved_product_name || 'N/A'),
+          productsPreview: distinctProdNames.slice(0, 3),
+          outputsCount: bOuts.length,
+          machineLine: b.machine_line || 'Main Line',
+          shift: b.shift || 'Morning',
+          totalDays,
+          completedDays,
+          activeDayNo,
+          dayBatchCode: activeDay?.day_batch_code || b.short_batch_code || '—',
+          preEvapMixMl: Math.round(bPreMl),
+          evapLossMl: Math.round(bEvapMl),
+          evapPct: bEvapPct,
+          netPostEvapMixMl: Math.round(bPostMl),
+          allocatedMixMl: Math.round(bAllocMl),
+          remainingMixMl: Math.round(bRemMl),
+          quantity: Number(bPlanned.toFixed(2)),
+          partiallyDoneQty: Number(bGood.toFixed(2)),
+          rejectedQty: Number(bRejected.toFixed(2)),
+          yieldEfficiencyPct: yieldPct,
+          donePercent,
+          qcStatus: b.lab_test_required ? (b.qc_status || 'PENDING') : 'Direct Stock',
+          labTestRequired: Boolean(b.lab_test_required),
+          crewCount: batchCrewShifts,
+          startDate: b.start_date || b.created_at,
+          completeDate: b.complete_date || b.completed_at,
+          ...(canViewCost
+            ? {
+                totalCost: Number(bTotalCost.toFixed(2)),
+                costPerUnit: Number(bCostPerUnit.toFixed(2)),
+                baseRmCost: Number(bBaseRm.toFixed(2)),
+                addedRmCost: Number(bAddedRm.toFixed(2)),
+                ebTotalCost: Number(bEbCost.toFixed(2)),
+                labourTotalCost: Number(bLabourCost.toFixed(2)),
+                overheadAmt: Number(bOhCost.toFixed(2))
+              }
+            : {})
+        };
       });
 
-      // Production quantity summary
-      const monthBatches = await prisma.productionBatchNew.findMany({
-        where: { deletedAt: null, createdAt: { gte: startOfMonth } },
-        select: { quantity: true, partiallyDoneQty: true, actualOutput: true, status: true }
-      });
-      let totalPlannedMonth = 0;
-      let totalActualMonth = 0;
-      monthBatches.forEach(b => {
-        const qty = fmtNum(b.quantity);
-        totalPlannedMonth += qty;
-        if (['Completed', 'qc_passed', 'qc_failed'].includes(b.status)) {
-          totalActualMonth += b.actualOutput !== null && b.actualOutput !== undefined ? fmtNum(b.actualOutput) : qty;
+      // Top Finished Products Produced across scoped day outputs
+      const productAggMap = new Map();
+      let mouldOutputCount = 0, bulkOutputCount = 0;
+      const mouldAggMap = new Map();
+
+      outputRows.forEach(o => {
+        const pName = o.product_name || 'Product';
+        const key = `${o.product_id || pName}__${o.uom || 'pcs'}`;
+        if (!productAggMap.has(key)) {
+          productAggMap.set(key, {
+            productId: o.product_id,
+            productName: pName,
+            uom: o.uom || 'pcs',
+            outputLines: 0,
+            plannedQty: 0,
+            actualYield: 0,
+            rejectQty: 0,
+            allocatedBaseMl: 0,
+            totalCost: 0
+          });
+        }
+        const pa = productAggMap.get(key);
+        pa.outputLines += 1;
+        pa.plannedQty += fmtNum(o.theoretical_qty);
+        pa.actualYield += fmtNum(o.actual_yield);
+        pa.rejectQty += fmtNum(o.reject_output);
+        pa.allocatedBaseMl += fmtNum(o.allocated_base_ml);
+        pa.totalCost += fmtNum(o.total_cost);
+
+        if (o.use_mould === false || !o.mould_id) {
+          bulkOutputCount++;
         } else {
-          totalActualMonth += fmtNum(b.partiallyDoneQty);
+          mouldOutputCount++;
+          const mKey = o.mould_code || o.mould_id;
+          if (!mouldAggMap.has(mKey)) {
+            mouldAggMap.set(mKey, {
+              mouldId: o.mould_id,
+              mouldCode: o.mould_code || 'Mould',
+              mouldName: o.mould_name || o.mould_code || 'Standard Mould',
+              runsCount: 0,
+              totalTrays: 0,
+              totalPieces: 0
+            });
+          }
+          const ma = mouldAggMap.get(mKey);
+          ma.runsCount += 1;
+          ma.totalTrays += Number(o.trays || 0);
+          ma.totalPieces += fmtNum(o.actual_yield);
         }
       });
 
-      // QC pass/fail rates
-      const qcPassed = await prisma.labProductionTestNew.count({ where: { result: { in: ['Pass', 'pass'] } } });
-      const qcFailed = await prisma.labProductionTestNew.count({ where: { result: { in: ['Fail', 'fail'] } } });
-      const totalQc = qcPassed + qcFailed;
-      const qcPassRate = totalQc > 0 ? ((qcPassed / totalQc) * 100).toFixed(1) : 0;
+      const topProducts = Array.from(productAggMap.values())
+        .sort((a, b) => b.actualYield - a.actualYield)
+        .slice(0, 10)
+        .map(p => ({
+          productName: p.productName,
+          uom: p.uom,
+          outputLines: p.outputLines,
+          plannedQty: Number(p.plannedQty.toFixed(1)),
+          actualYield: Number(p.actualYield.toFixed(1)),
+          rejectQty: Number(p.rejectQty.toFixed(1)),
+          yieldPct: p.plannedQty > 0 ? Number(((p.actualYield / p.plannedQty) * 100).toFixed(1)) : 100,
+          allocatedBaseMl: Math.round(p.allocatedBaseMl),
+          ...(canViewCost
+            ? {
+                totalCost: Number(p.totalCost.toFixed(2)),
+                avgUnitCost: p.actualYield > 0 ? Number((p.totalCost / p.actualYield).toFixed(2)) : 0
+              }
+            : {})
+        }));
 
-      // OEE calculation: QC pass rate × availability × performance (simplified)
-      const totalBatches = Object.values(statusMap).reduce((a, b) => a + b, 0);
-      const completedBatches = (statusMap['Completed'] || 0) + (statusMap['qc_passed'] || 0);
-      const availability = totalBatches > 0 ? Math.min(100, (completedBatches + (statusMap['In Progress'] || 0)) / totalBatches * 100) : 0;
-      const performance = totalPlannedMonth > 0 ? Math.min(100, (totalActualMonth / totalPlannedMonth) * 100) : 0;
-      const quality = parseFloat(qcPassRate);
-      const oee = totalBatches > 0 ? ((availability / 100) * (performance / 100) * (quality / 100) * 100).toFixed(1) : 0;
+      const mouldUsage = Array.from(mouldAggMap.values()).sort((a, b) => b.runsCount - a.runsCount).slice(0, 8);
 
-      // Production losses this month
-      const losses = await prisma.productionLoss.findMany({
-        where: { date: { gte: startOfMonth } }, include: { lossProducts: true, lossMaterials: true }
+      // Total moulds catalog summary
+      let totalMoulds = 0, activeMoulds = 0;
+      try {
+        const mCounts = await prisma.$queryRawUnsafe(`
+          SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE UPPER(COALESCE(status, 'ACTIVE')) = 'ACTIVE')::int AS active
+          FROM ice_cream_moulds;
+        `);
+        totalMoulds = mCounts[0]?.total || 0;
+        activeMoulds = mCounts[0]?.active || totalMoulds;
+      } catch (_) {}
+
+      // Day-wise Production Trend (real production_batch_days execution history)
+      const dayTrendMap = new Map();
+      dayRows.forEach(d => {
+        const dt = d.production_date ? new Date(d.production_date) : new Date(d.created_at);
+        const iso = !isNaN(dt.getTime()) ? dt.toISOString().split('T')[0] : 'Unknown';
+        if (!dayTrendMap.has(iso)) {
+          dayTrendMap.set(iso, {
+            date: iso,
+            label: !isNaN(dt.getTime()) ? dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : iso,
+            daysCount: 0,
+            goodQty: 0,
+            rejectQty: 0,
+            allocatedMixMl: 0,
+            allocatedMixLtr: 0,
+            costTotal: 0
+          });
+        }
+        const row = dayTrendMap.get(iso);
+        row.daysCount += 1;
+        row.goodQty += fmtNum(d.total_output_qty);
+        row.rejectQty += fmtNum(d.total_rejected_qty);
+        row.allocatedMixMl += fmtNum(d.allocated_mix_ml);
+        row.allocatedMixLtr = Number((row.allocatedMixMl / 1000).toFixed(2));
+        row.costTotal += fmtNum(d.day_grand_total);
       });
-      let totalLossKg = 0, totalLossVal = 0;
-      losses.forEach(l => {
-        totalLossVal += fmtNum(l.totalLoss);
-        const ploss = l.lossProducts.reduce((s, p) => s + fmtNum(p.lossQty), 0);
-        const mloss = l.lossMaterials.reduce((s, m) => s + fmtNum(m.lossQty), 0);
-        totalLossKg += ploss + mloss;
-      });
+      const dailyTrend = Array.from(dayTrendMap.values())
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .slice(-14)
+        .map(d => ({
+          date: d.date,
+          label: d.label,
+          daysCount: d.daysCount,
+          goodQty: Number(d.goodQty.toFixed(1)),
+          rejectQty: Number(d.rejectQty.toFixed(1)),
+          allocatedMixMl: Math.round(d.allocatedMixMl),
+          allocatedMixLtr: d.allocatedMixLtr,
+          ...(canViewCost ? { costTotal: Number(d.costTotal.toFixed(2)) } : {})
+        }));
 
-      // Weekly production trend (last 8 weeks)
+      // Weekly Trend (last 8 weeks)
       const weeklyTrend = [];
       for (let i = 7; i >= 0; i--) {
-        const weekStart = new Date();
-        weekStart.setDate(weekStart.getDate() - i * 7);
-        weekStart.setHours(0, 0, 0, 0);
-        const weekEnd = new Date(weekStart);
-        weekEnd.setDate(weekEnd.getDate() + 7);
+        const wStart = new Date();
+        wStart.setDate(wStart.getDate() - i * 7);
+        wStart.setHours(0, 0, 0, 0);
+        const wEnd = new Date(wStart);
+        wEnd.setDate(wEnd.getDate() + 7);
         const agg = await prisma.productionBatchNew.aggregate({
-          _sum: { quantity: true, partiallyDoneQty: true }, _count: true,
-          where: { deletedAt: null, createdAt: { gte: weekStart, lte: weekEnd } }
+          _sum: { quantity: true, partiallyDoneQty: true, actualOutput: true },
+          _count: true,
+          where: { deletedAt: null, createdAt: { gte: wStart, lte: wEnd } }
         });
         weeklyTrend.push({
-          week: `W${i === 0 ? 'now' : i}`,
+          week: i === 0 ? 'This Wk' : `W-${i}`,
           planned: fmtNum(agg._sum.quantity),
-          actual: fmtNum(agg._sum.partiallyDoneQty),
+          actual: fmtNum(agg._sum.actualOutput) || fmtNum(agg._sum.partiallyDoneQty),
           batches: agg._count
         });
       }
 
-      const formattedBatches = recentBatches.map(b => {
-        const qty = fmtNum(b.quantity);
-        const status = b.status;
-        let doneQty = fmtNum(b.partiallyDoneQty);
-        if (['Completed', 'qc_passed', 'qc_failed'].includes(status)) {
-          doneQty = b.actualOutput !== null && b.actualOutput !== undefined ? fmtNum(b.actualOutput) : qty;
-        }
-        const donePercent = qty > 0 ? Math.min(100, Math.round(doneQty / qty * 100)) : 0;
-        return {
-          id: b.id,
-          referenceNo: b.referenceNo,
-          productName: b.product?.name || 'N/A',
-          status,
-          quantity: qty,
-          partiallyDoneQty: doneQty,
-          startDate: b.startDate,
-          completeDate: b.completeDate,
-          qcStatus: b.qcTests?.length > 0 ? b.qcTests[0].result : 'Pending',
-          donePercent
-        };
+      // QC Pass/Fail Rates (combining LabProductionTest + Exempt Direct Stock clearances)
+      const qcPassed = await prisma.labProductionTestNew.count({ where: { result: { in: ['Pass', 'pass'] } } });
+      const qcFailed = await prisma.labProductionTestNew.count({ where: { result: { in: ['Fail', 'fail'] } } });
+      const directClearedCount = enrichedBatches.filter(b => !b.labTestRequired && b.donePercent > 0).length;
+      const effectivePassed = qcPassed + directClearedCount;
+      const effectiveTotalQc = effectivePassed + qcFailed;
+      const qcPassRate = effectiveTotalQc > 0 ? Number(((effectivePassed / effectiveTotalQc) * 100).toFixed(1)) : 100;
+
+      // Production Losses
+      const lossWhere = rangeStart ? { date: { gte: rangeStart, lte: rangeEnd || new Date() } } : {};
+      let losses = [];
+      try {
+        losses = await prisma.productionLoss.findMany({
+          where: lossWhere,
+          include: { lossProducts: true, lossMaterials: true }
+        });
+      } catch (_) { losses = []; }
+      let totalLossKg = 0, totalLossVal = 0;
+      losses.forEach(l => {
+        totalLossVal += fmtNum(l.totalLoss);
+        totalLossKg += l.lossProducts.reduce((s, p) => s + fmtNum(p.lossQty), 0) + l.lossMaterials.reduce((s, m) => s + fmtNum(m.lossQty), 0);
       });
 
-      // Scrap / rejection rate
-      const totalProductionQty = totalPlannedMonth;
-      const scrapRate = totalProductionQty > 0 ? ((totalLossKg / totalProductionQty) * 100).toFixed(1) : 0;
+      // OEE Calculation anchored to real production metrics
+      const totalBatches = scopedBatches.length;
+      const completedOrActive = completedBatchesCount + activeBatchesCount;
+      const availability = totalBatches > 0 ? Math.min(100, Number(((completedOrActive / totalBatches) * 100).toFixed(1))) : 0;
+      const yieldEffPct = totalPlannedQty > 0 ? Number(((totalActualGoodQty / totalPlannedQty) * 100).toFixed(1)) : (totalActualGoodQty > 0 ? 100 : 0);
+      const performance = Math.min(100, yieldEffPct);
+      const quality = qcPassRate;
+      const oee = totalBatches > 0 ? Number((((availability / 100) * (performance / 100) * (quality / 100)) * 100).toFixed(1)) : 0;
+      const avgEvapPct = preEvapMixMl > 0 ? Number(((evaporationLossMl / preEvapMixMl) * 100).toFixed(1)) : 0;
+      const scrapRate = totalPlannedQty > 0 ? Number((((totalLossKg + totalRejectedQty) / totalPlannedQty) * 100).toFixed(2)) : 0;
+      const avgCostPerUnit = totalActualGoodQty > 0 ? Number((totalProductionCost / totalActualGoodQty).toFixed(2)) : 0;
+
+      const costBreakdown = canViewCost
+        ? [
+            { name: 'Base Mix Formulation', value: Number(baseRmCost.toFixed(2)), color: '#4f46e5' },
+            { name: 'Added RMs & Packing', value: Number(addedRmCost.toFixed(2)), color: '#9333ea' },
+            { name: 'Direct Labour', value: Number(labourCost.toFixed(2)), color: '#f59e0b' },
+            { name: 'Electricity (EB)', value: Number(electricityCost.toFixed(2)), color: '#0ea5e9' },
+            { name: 'Factory Overheads', value: Number(overheadCost.toFixed(2)), color: '#10b981' }
+          ].filter(item => item.value > 0)
+        : [];
+
+      const baseUtilization = Array.from(baseUtilMap.values())
+        .sort((a, b) => b.preEvapMl - a.preEvapMl)
+        .slice(0, 8)
+        .map(u => ({
+          baseName: u.baseName,
+          batchCount: u.batchCount,
+          preEvapMl: Math.round(u.preEvapMl),
+          postEvapMl: Math.round(u.postEvapMl),
+          goodQty: Number(u.goodQty.toFixed(1)),
+          ...(canViewCost ? { totalCost: Number(u.totalCost.toFixed(2)) } : {})
+        }));
 
       res.json({
+        canViewCost,
+        period: pNorm,
         statusCounts: statusMap,
-        totalBatchesMonth: recentBatches.length,
-        plannedQtyMonth: totalPlannedMonth,
-        actualQtyMonth: totalActualMonth,
-        oee: parseFloat(oee),
+        totalBatches,
+        totalBatchesMonth: totalBatches,
+        standardBatches,
+        orderBasedBatches,
+        stockUpdateBatches,
+        activeBatchesCount,
+        completedBatchesCount,
+        plannedBatchesCount,
+        qcHoldBatchesCount,
+        totalDaysExecuted: dayRows.length,
+        completedDaysCount: dayRows.filter(d => String(d.status).toUpperCase() === 'COMPLETED').length,
+        activeDaysCount: dayRows.filter(d => String(d.status).toUpperCase() === 'IN_PROGRESS').length,
+        totalOutputLines: outputRows.length,
+        plannedQtyMonth: Number(totalPlannedQty.toFixed(1)),
+        actualQtyMonth: Number(totalActualGoodQty.toFixed(1)),
+        totalRejectedQty: Number(totalRejectedQty.toFixed(1)),
+        yieldEfficiencyPct: yieldEffPct,
+        mixSummary: {
+          preEvapMixMl: Math.round(preEvapMixMl),
+          evaporationLossMl: Math.round(evaporationLossMl),
+          avgEvapPct,
+          netPostEvapMixMl: Math.round(netPostEvapMixMl),
+          allocatedMixMl: Math.round(allocatedMixMl),
+          remainingMixMl: Math.round(remainingMixMl)
+        },
+        ...(canViewCost
+          ? {
+              financialSummary: {
+                totalProductionCost: Number(totalProductionCost.toFixed(2)),
+                baseRmCost: Number(baseRmCost.toFixed(2)),
+                addedRmCost: Number(addedRmCost.toFixed(2)),
+                labourCost: Number(labourCost.toFixed(2)),
+                electricityCost: Number(electricityCost.toFixed(2)),
+                overheadCost: Number(overheadCost.toFixed(2)),
+                avgCostPerUnit
+              },
+              costBreakdown
+            }
+          : { financialSummary: null, costBreakdown: [] }),
+        mouldSummary: {
+          totalMoulds,
+          activeMoulds,
+          mouldOutputCount,
+          bulkOutputCount
+        },
+        utilitiesSummary: {
+          ebUnitsKwh: Number(ebUnitsKwh.toFixed(1)),
+          crewShiftsTotal
+        },
+        oee,
         availability: availability.toFixed(1),
         performance: performance.toFixed(1),
-        quality: qcPassRate,
-        qcPassed, qcFailed, qcPassRate,
-        totalLossKg, totalLossVal, scrapRate,
+        quality: qcPassRate.toFixed(1),
+        qcPassed: effectivePassed,
+        qcFailed,
+        qcDirectCleared: directClearedCount,
+        qcPassRate,
+        totalLossKg: Number(totalLossKg.toFixed(2)),
+        ...(canViewCost ? { totalLossVal: Number(totalLossVal.toFixed(2)) } : {}),
+        scrapRate,
+        attentionItems,
+        dailyTrend,
         weeklyTrend,
-        recentBatches: formattedBatches
+        topProducts,
+        baseUtilization,
+        mouldUsage,
+        recentBatches: enrichedBatches.slice(0, 25)
       });
     } catch (error) { next(error); }
   }
