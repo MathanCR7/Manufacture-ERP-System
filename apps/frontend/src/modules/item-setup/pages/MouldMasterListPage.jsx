@@ -33,6 +33,7 @@ import SearchSelect from '@/components/ui/SearchSelect';
 const MOULD_CATEGORIES = [
   '2000 Series',
   '3000 Series',
+  '6000 Series',
   '8000 Series',
   'Kulfi Series',
   'Bar Series',

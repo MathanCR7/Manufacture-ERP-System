@@ -12,6 +12,7 @@ const DEFAULT_CATEGORY_TABS = [
   { id: 'ALL', label: 'All Active Moulds' },
   { id: '2000 Series', label: '2000 Series (Egypt)' },
   { id: '3000 Series', label: '3000 Series (Flat Stick)' },
+  { id: '6000 Series', label: '6000 Series' },
   { id: '8000 Series', label: '8000 Series (Kulfi)' },
 ];
 
