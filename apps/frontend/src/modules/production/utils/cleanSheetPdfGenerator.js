@@ -348,9 +348,9 @@ export function exportCleanSheetPdf({
     const headerH = Math.max(6.8, maxHeaderLines * 2.9 + 2.8);
     const totalTableH = headerH + preparedRows.reduce((s, pr) => s + pr.rowH, 0) + footH + 3;
 
-    // PREVENT BREAK: If the entire table fits comfortably on a single clean page and would overflow current page, move it
-    const maxUsablePageH = BOTTOM_SAFE - 15;
-    if (options.preventBreak && totalTableH <= maxUsablePageH) {
+    // PREVENT BREAK: Keep only compact tables unbroken (<= 85mm) so tall multi-row tables never leave big blank gaps
+    const maxCompactBreakH = 85;
+    if (options.preventBreak && totalTableH <= maxCompactBreakH) {
       ensureSpace(totalTableH);
     } else {
       const firstRowH = preparedRows[0]?.rowH || 7;
@@ -1148,7 +1148,8 @@ export function exportCleanSheetPdf({
     mode === 'datewise' || targetDayNo
       ? 'Date-Wise Product Production, Raw Material Lots & Yield Ledger'
       : 'Day-Wise Production Breakdown & Per-Product RM Traceability',
-    `${filteredDays.length} Production Date${filteredDays.length !== 1 ? 's' : ''} Recorded`
+    `${filteredDays.length} Production Date${filteredDays.length !== 1 ? 's' : ''} Recorded`,
+    50
   );
 
   const extractStaffNameOnly = (val) => {
@@ -1183,14 +1184,9 @@ export function exportCleanSheetPdf({
     const outputs = Array.isArray(dayObj.outputs) ? dayObj.outputs : [];
 
     const dayHeaderH = 17.5;
-    const prodTableH = outputs.length > 0 ? (6.4 + outputs.length * 7.8 + 6.4 + 3) : 10;
-    const daySummaryBlockH = dayHeaderH + prodTableH;
-
-    if (daySummaryBlockH <= (BOTTOM_SAFE - 15)) {
-      ensureSpace(daySummaryBlockH);
-    } else {
-      ensureSpace(32);
-    }
+    // Reserve Day Header + Table Header + first row (~36mm) so multi-product Day tables flow without blank page gaps
+    const minDayStartH = dayHeaderH + (outputs.length > 0 ? 18 : 10);
+    ensureSpace(minDayStartH);
 
     // Day Header Strip (Full 194mm width)
     doc.setFillColor(...COLORS.indigoLight);
@@ -1322,7 +1318,7 @@ export function exportCleanSheetPdf({
       drawTable(prodCols, prodRows, prodFooter, {
         fontSize: 6.8,
         headerBg: COLORS.slateDark,
-        preventBreak: true,
+        preventBreak: outputs.length <= 6,
         tableName: `Day ${dayObj.dayNo}: Finished Goods Allocation & Output Summary`
       });
     } else {
@@ -1436,13 +1432,13 @@ export function exportCleanSheetPdf({
             expiry: ''
           };
 
-      const estimatedTableH = 6.4 + (pRmRows.length * 6.2) + 6.4 + 3;
+      const estimatedTableH = 6.8 + (pRmRows.length * 6.2) + 6.4 + 3;
       const totalProductBlockH = 11 + estimatedTableH;
 
-      if (totalProductBlockH <= (BOTTOM_SAFE - 15)) {
+      if (totalProductBlockH <= 85) {
         ensureSpace(totalProductBlockH);
       } else {
-        ensureSpace(28);
+        ensureSpace(26);
       }
 
       // Product Colored Header Banner (Full 194mm width)
@@ -1474,7 +1470,7 @@ export function exportCleanSheetPdf({
         fontSize: 6.6,
         headerBg: theme.headerBg,
         headerText: COLORS.white,
-        preventBreak: true,
+        preventBreak: pRmRows.length <= 7,
         tableName: `#${out.seq || oIdx + 1} ${safeText(out.productName)}: Raw Material Consumption`
       });
     });
@@ -1506,13 +1502,14 @@ export function exportCleanSheetPdf({
   if (yieldRows.length > 0) {
     const yieldTableH = 6.8 + (yieldRows.length * 6.5) + 6.4 + 3;
     const totalYieldBlockH = 14 + yieldTableH;
-    if (totalYieldBlockH <= (BOTTOM_SAFE - 15)) {
+    if (totalYieldBlockH <= 85) {
       ensureSpace(totalYieldBlockH);
     }
     drawSectionHeading(
       canViewCost ? '3B' : '4',
       'Consolidated Output & Yield Variance Report',
-      `${yieldRows.length} Output Summary Lines`
+      `${yieldRows.length} Output Summary Lines`,
+      36
     );
 
     // Section 4 Columns calibrated for exact 194mm width
@@ -1561,7 +1558,7 @@ export function exportCleanSheetPdf({
 
     drawTable(yCols, yPdfRows, yFooter, {
       fontSize: 6.9,
-      preventBreak: true,
+      preventBreak: yieldRows.length <= 7,
       tableName: `${canViewCost ? 'Section 3B' : 'Section 4'}: Consolidated Output & Yield Variance Report`
     });
   }
@@ -1762,13 +1759,13 @@ export function exportCleanSheetPdf({
       };
 
       const estimatedLabourTableH = 6.8 + (labourRows.length * 6.5) + 6.4 + 3;
-      if (estimatedLabourTableH <= (BOTTOM_SAFE - 15)) {
+      if (estimatedLabourTableH <= 85) {
         ensureSpace(estimatedLabourTableH);
       }
 
       drawTable(labourCols, labourRows, labourFooter, {
         fontSize: 6.8,
-        preventBreak: estimatedLabourTableH <= (BOTTOM_SAFE - 15),
+        preventBreak: estimatedLabourTableH <= 85,
         tableName: 'Section 5: Direct Production Crew Labour Audit'
       });
     }
