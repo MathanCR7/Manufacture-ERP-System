@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { FileText, CheckCircle2, Search, X, Check, Sparkles } from 'lucide-react';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 export default function ProductionTemplatePicker({
   templates = [],
@@ -21,12 +22,11 @@ export default function ProductionTemplatePicker({
 
   const filteredTemplates = useMemo(() => {
     if (!searchTerm.trim()) return templates;
-    const q = searchTerm.toLowerCase();
-    return templates.filter(t => 
-      (t.name || '').toLowerCase().includes(q) ||
-      (t.code || '').toLowerCase().includes(q) ||
-      String(t.outputQty || '').includes(q)
-    );
+    return fuzzyFilterAndSort(templates, searchTerm, (t) => [
+      t.name,
+      t.code,
+      t.outputQty != null ? String(t.outputQty) : '',
+    ]);
   }, [templates, searchTerm]);
 
   // If no templates exist under this base, provide an immediate one-click fallback template creator

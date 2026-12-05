@@ -16,6 +16,7 @@ import Swal from 'sweetalert2';
 import * as XLSX from 'xlsx';
 
 import ProductStockAdjustmentForm from '../components/ProductStockAdjustmentForm';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 
 export default function ProductStockAdjustmentListPage() {
   const navigate = useNavigate();
@@ -111,16 +112,15 @@ export default function ProductStockAdjustmentListPage() {
       if (typeFilter !== 'ALL' && adj.type !== typeFilter) return false;
       if (!searchTerm.trim()) return true;
 
-      const q = searchTerm.trim().toLowerCase();
-      return (
-        (adj.productName && adj.productName.toLowerCase().includes(q)) ||
-        (adj.productCode && adj.productCode.toLowerCase().includes(q)) ||
-        (adj.productSku && adj.productSku.toLowerCase().includes(q)) ||
-        (adj.categoryName && adj.categoryName.toLowerCase().includes(q)) ||
-        (adj.notes && adj.notes.toLowerCase().includes(q)) ||
-        (adj.createdBy && adj.createdBy.toLowerCase().includes(q)) ||
-        (adj.type && adj.type.toLowerCase().includes(q))
-      );
+      return fuzzyMatch([
+        adj.productName,
+        adj.productCode,
+        adj.productSku,
+        adj.categoryName,
+        adj.notes,
+        adj.createdBy,
+        adj.type,
+      ], searchTerm);
     });
   }, [adjustments, typeFilter, searchTerm]);
 

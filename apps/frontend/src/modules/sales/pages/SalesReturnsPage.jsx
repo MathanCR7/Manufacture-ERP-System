@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { api } from '@/lib/axios';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 import {
   RotateCcw,
   FileText,
@@ -424,14 +425,15 @@ export default function SalesReturnsPage() {
   // Filtered returns list for table
   const filteredReturns = useMemo(() => {
     return returnsHistory.filter(ret => {
-      const q = searchQuery.toLowerCase().trim();
       const matchQuery =
-        !q ||
-        ret.returnNo?.toLowerCase().includes(q) ||
-        ret.invoiceDocNo?.toLowerCase().includes(q) ||
-        ret.customerName?.toLowerCase().includes(q) ||
-        ret.customerPhone?.toLowerCase().includes(q) ||
-        ret.items?.some(i => i.productName?.toLowerCase().includes(q));
+        !searchQuery.trim() ||
+        fuzzyMatch([
+          ret.returnNo,
+          ret.invoiceDocNo,
+          ret.customerName,
+          ret.customerPhone,
+          ...(Array.isArray(ret.items) ? ret.items.map((i) => i.productName) : []),
+        ], searchQuery);
 
       const matchScheme =
         schemeFilter === 'ALL' ||

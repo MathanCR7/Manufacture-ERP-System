@@ -6,6 +6,7 @@ import { format } from 'date-fns';
 import useAuthStore from '@/app/store/authStore';
 import { Pagination } from '@/components/ui/Pagination';
 import { Button } from '@/components/ui/button';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 
 const BackupListPage = () => {
   const user = useAuthStore((state) => state.user);
@@ -258,8 +259,8 @@ const BackupListPage = () => {
     });
   };
 
-  const filteredBackups = backups.filter(b => 
-    b.filename.toLowerCase().includes(searchTerm.toLowerCase())
+  const filteredBackups = backups.filter(b =>
+    fuzzyMatch([b.filename], searchTerm)
   );
 
   const totalPages = Math.ceil(filteredBackups.length / itemsPerPage);

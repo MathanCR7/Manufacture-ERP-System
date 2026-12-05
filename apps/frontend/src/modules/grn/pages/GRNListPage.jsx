@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import DatePicker from '@/components/ui/DatePicker';
 import { Pagination } from '@/components/ui/Pagination';
 import DashboardBackButton from '@/components/ui/DashboardBackButton';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -188,22 +189,18 @@ const GRNListPage = () => {
       if (fromDate && new Date(g.receivedDate) < fromDate) return false;
       if (toDate && new Date(g.receivedDate) > toDate) return false;
 
-      if (search) {
-        const term = search.toLowerCase().trim();
-        const matches = (
-          (g.referenceNo || '').toLowerCase().includes(term) ||
-          (g.po?.referenceNo || '').toLowerCase().includes(term) ||
-          (g.po?.supplier?.name || '').toLowerCase().includes(term) ||
-          (g.po?.name || '').toLowerCase().includes(term) ||
-          (g.invoiceNumber || '').toLowerCase().includes(term) ||
-          (g.lrNumber || '').toLowerCase().includes(term) ||
-          (g.po?.ewayBillNo || '').toLowerCase().includes(term) ||
-          (g.receiver?.name || '').toLowerCase().includes(term) ||
-          (g.items && Array.isArray(g.items) && g.items.some(it => 
-            (it.rmName || '').toLowerCase().includes(term) ||
-            (it.batchNumber || '').toLowerCase().includes(term)
-          ))
-        );
+      if (search && search.trim()) {
+        const matches = fuzzyMatch([
+          g.referenceNo,
+          g.po?.referenceNo,
+          g.po?.supplier?.name,
+          g.po?.name,
+          g.invoiceNumber,
+          g.lrNumber,
+          g.po?.ewayBillNo,
+          g.receiver?.name,
+          ...(Array.isArray(g.items) ? g.items.flatMap((it) => [it.rmName, it.batchNumber]) : []),
+        ], search);
         if (!matches) return false;
       }
 

@@ -22,6 +22,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import AddCustomerPage from './AddCustomerPage';
 import { Pagination } from '@/components/ui/Pagination';
 import Swal from 'sweetalert2';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 
 export default function CustomerListPage() {
   const queryClient = useQueryClient();
@@ -89,14 +90,13 @@ export default function CustomerListPage() {
   // Filter and Sort Logic matching /setup/raw-material
   const sortedAndFiltered = useMemo(() => {
     let result = (customers || []).filter(c => {
-      const term = searchTerm.toLowerCase().trim();
-      const matchesSearch = !term || (
-        (c.name || '').toLowerCase().includes(term) ||
-        (c.phone || '').toLowerCase().includes(term) ||
-        (c.email || '').toLowerCase().includes(term) ||
-        (c.address || '').toLowerCase().includes(term) ||
-        (c.note || '').toLowerCase().includes(term)
-      );
+      const matchesSearch = !searchTerm.trim() || fuzzyMatch([
+        c.name,
+        c.phone,
+        c.email,
+        c.address,
+        c.note,
+      ], searchTerm);
 
       const matchesBalanceType = balanceTypeFilter === 'ALL' || c.balanceType === balanceTypeFilter;
       const matchesStatus = statusFilter === 'ALL' || (c.status || 'ACTIVE') === statusFilter;

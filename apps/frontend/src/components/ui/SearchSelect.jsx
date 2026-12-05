@@ -2,6 +2,7 @@ import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react
 import { createPortal } from 'react-dom';
 import { ChevronDown, Search, X, Plus, Check, Tag } from 'lucide-react';
 import { twMerge } from 'tailwind-merge';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 export default function SearchSelect({
   options = [],
@@ -69,17 +70,12 @@ export default function SearchSelect({
     };
   });
 
-  // Filter options based on search query
-  const filtered = normalizedOptions.filter(opt => {
-    if (!search.trim()) return true;
-    const term = search.toLowerCase().trim();
-    const matchesLabel = String(opt.label || '').toLowerCase().includes(term);
-    const matchesSubLabel = opt.subLabel ? String(opt.subLabel).toLowerCase().includes(term) : false;
-    const matchesCategory = opt.category ? String(opt.category).toLowerCase().includes(term) : false;
-    const matchesCode = opt.code ? String(opt.code).toLowerCase().includes(term) : false;
-    const matchesValue = String(opt.value || '').toLowerCase().includes(term);
-    return matchesLabel || matchesSubLabel || matchesCategory || matchesCode || matchesValue;
-  });
+  // Filter & rank options based on fuzzy search query (handles typos, spaces, codes like rm78)
+  const filtered = fuzzyFilterAndSort(
+    normalizedOptions,
+    search,
+    (opt) => [opt.label, opt.subLabel, opt.category, opt.code, opt.uom, opt.value]
+  );
 
   // Get currently selected option
   const selectedOption = normalizedOptions.find(opt => opt.value === value);

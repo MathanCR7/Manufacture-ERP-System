@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import Swal from 'sweetalert2';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 export default function BaseMasterPage() {
   const [bases, setBases] = useState([]);
@@ -44,14 +45,9 @@ export default function BaseMasterPage() {
   }, []);
 
   const filteredBases = useMemo(() => {
-    return bases.filter(b => {
-      const matchSearch = 
-        b.name?.toLowerCase().includes(search.toLowerCase()) ||
-        b.code?.toLowerCase().includes(search.toLowerCase()) ||
-        b.description?.toLowerCase().includes(search.toLowerCase());
-      const matchStatus = statusFilter === 'ALL' || b.status === statusFilter;
-      return matchSearch && matchStatus;
-    });
+    const statusMatched = bases.filter(b => statusFilter === 'ALL' || b.status === statusFilter);
+    if (!search.trim()) return statusMatched;
+    return fuzzyFilterAndSort(statusMatched, search, (b) => [b.name, b.code, b.description]);
   }, [bases, search, statusFilter]);
 
   const openCreateModal = () => {

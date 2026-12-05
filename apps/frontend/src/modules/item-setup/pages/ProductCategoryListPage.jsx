@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import Swal from 'sweetalert2';
+import { fuzzyMatch, fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import { 
   Edit, 
   Trash2, 
@@ -111,11 +112,8 @@ function ProductCategoryForm({ editId, onBack }) {
       api.get('/item-setup/product-category')
         .then(res => {
           const list = res.data || [];
-          const searchUpper = debouncedName.trim().toUpperCase();
-          const matches = list.filter(cat =>
-            (cat.name || '').toUpperCase().includes(searchUpper) &&
-            cat.id !== editId
-          );
+          const matches = fuzzyFilterAndSort(list, debouncedName, (cat) => [cat.name])
+            .filter(cat => cat.id !== editId);
           setNameMatches(matches);
         })
         .catch(err => console.error(err));
@@ -654,9 +652,10 @@ export default function ProductCategoryListPage() {
   // Filter and Sort
   const sortedAndFiltered = useMemo(() => {
     let result = categories.filter(item => {
-      const matchesSearch =
-        item.name?.toLowerCase().includes(searchTerm.toLowerCase().trim()) ||
-        item.description?.toLowerCase().includes(searchTerm.toLowerCase().trim());
+      const matchesSearch = !searchTerm.trim() || fuzzyMatch([
+        item.name,
+        item.description,
+      ], searchTerm);
       const matchesStatus =
         statusFilter === 'ALL' ||
         (statusFilter === 'ACTIVE' && item.status !== 'INACTIVE') ||

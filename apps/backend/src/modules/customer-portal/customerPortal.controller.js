@@ -6,6 +6,7 @@ const { ensureCustomerPortalSchema } = require('../../database/migrations/ensure
 const cashfreeService = require('./cashfree.service');
 const documentSeriesService = require('../../services/documentSeries.service');
 const { emitModuleEvent } = require('../../utils/auditAndNotify');
+const { filterAndRankFuzzy } = require('../../utils/smartFuzzyMatch');
 
 // Non-blocking startup schema check
 ensureCustomerPortalSchema().catch((err) => {
@@ -369,16 +370,16 @@ async function getPortalCatalog(req, res, next) {
     });
 
     // Apply optional server-side filters (frontend also filters/sorts interactively without extra latency)
-    const term = String(search || '').trim().toLowerCase();
+    const term = String(search || '').trim();
     if (term) {
-      enriched = enriched.filter((p) =>
-        p.name.toLowerCase().includes(term) ||
-        (p.code || '').toLowerCase().includes(term) ||
-        (p.sku || '').toLowerCase().includes(term) ||
-        (p.categoryName || '').toLowerCase().includes(term) ||
-        (p.subcategoryName || '').toLowerCase().includes(term) ||
-        (p.brand || '').toLowerCase().includes(term)
-      );
+      enriched = filterAndRankFuzzy(enriched, term, (p) => [
+        p.name,
+        p.code,
+        p.sku,
+        p.categoryName,
+        p.subcategoryName,
+        p.brand,
+      ]);
     }
     if (categoryId && categoryId !== 'ALL') {
       enriched = enriched.filter((p) => p.categoryId === categoryId);
@@ -1032,15 +1033,15 @@ async function listPortalOrdersAdmin(req, res, next) {
       orderBy: { createdAt: 'desc' }
     });
 
-    const term = String(search || '').trim().toLowerCase();
+    const term = String(search || '').trim();
     const filtered = term
-      ? orders.filter((o) =>
-          o.orderNumber.toLowerCase().includes(term) ||
-          (o.customer?.name || '').toLowerCase().includes(term) ||
-          (o.customer?.phone || '').toLowerCase().includes(term) ||
-          (o.portalAccount?.username || '').toLowerCase().includes(term) ||
-          (o.paymentReference || '').toLowerCase().includes(term)
-        )
+      ? filterAndRankFuzzy(orders, term, (o) => [
+          o.orderNumber,
+          o.customer?.name,
+          o.customer?.phone,
+          o.portalAccount?.username,
+          o.paymentReference,
+        ])
       : orders;
 
     const summary = filtered.reduce(

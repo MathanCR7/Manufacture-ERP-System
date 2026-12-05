@@ -16,6 +16,7 @@ import DateRangeFilter from '@/components/reports/DateRangeFilter';
 import ReportViewSwitcher from '@/components/reports/ReportViewSwitcher';
 import { exportToCSV, exportToExcel, exportToPDF } from '@/utils/reportExportUtils';
 import useCompanyStore from '@/app/store/companyStore';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 const VENDOR_PALETTE = ['#6366f1', '#10b981', '#f59e0b', '#06b6d4', '#ec4899'];
 
@@ -63,13 +64,12 @@ export default function PurchaseVendorReportPage() {
   const pos = reportData.data || [];
   const topVendors = aggs.topVendors || [];
 
-  const filteredPOs = pos.filter(po => {
-    if (!searchTerm.trim()) return true;
-    const term = searchTerm.toLowerCase();
-    const poNum = (po.poNumber || '').toLowerCase();
-    const supName = (po.supplier?.name || '').toLowerCase();
-    return poNum.includes(term) || supName.includes(term);
-  });
+  const filteredPOs = !searchTerm.trim()
+    ? pos
+    : fuzzyFilterAndSort(pos, searchTerm, (po) => [
+        po.poNumber,
+        po.supplier?.name,
+      ]);
 
   // Horizontal ranking bar chart dataset (reversed so top spend is at top)
   const rankedVendorData = topVendors.slice(0, 6).map((v, idx) => ({

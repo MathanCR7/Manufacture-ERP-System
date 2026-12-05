@@ -20,6 +20,7 @@ import Swal from 'sweetalert2';
 import Pagination from '@/components/ui/Pagination';
 import UniversalUomSelect, { UNIVERSAL_UOM_STRING_LIST } from '@/components/ui/UniversalUomSelect';
 import AssetDraftBanner from './AssetDraftBanner';
+import { fuzzyMatch, fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import { readAssetDraft, useAssetFormDraft, useAssetPageSession } from '../utils/assetDraftStore';
 
 const PR_DATE_FIELDS = ['requiredByDate'];
@@ -225,10 +226,9 @@ function SupplierSelect({ suppliers, value, onChange, onAddNew }) {
   const [search, setSearch] = useState('');
   const containerRef = React.useRef(null);
 
-  const filtered = suppliers.filter(s =>
-    s.name.toLowerCase().includes(search.toLowerCase()) || 
-    (s.phone && s.phone.toLowerCase().includes(search.toLowerCase()))
-  );
+  const filtered = !search.trim()
+    ? suppliers
+    : fuzzyFilterAndSort(suppliers, search, (s) => [s.name, s.phone]);
 
   React.useEffect(() => {
     const handler = (e) => {
@@ -1132,9 +1132,11 @@ export default function PurchaseRequestsView() {
   };
 
   const filtered = prs.filter(pr => {
-    const matchSearch = pr.assetName?.toLowerCase().includes(search.toLowerCase()) ||
-      pr.prNo?.toLowerCase().includes(search.toLowerCase()) ||
-      pr.requesterName?.toLowerCase().includes(search.toLowerCase());
+    const matchSearch = !search.trim() || fuzzyMatch([
+      pr.assetName,
+      pr.prNo,
+      pr.requesterName,
+    ], search);
     const matchStatus = statusFilter === 'ALL' || pr.status === statusFilter;
     return matchSearch && matchStatus;
   });

@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const prisma = require('../../database/prisma');
 const { sendRMQuotationRequestEmail, sendRMQuotationResponseAlert } = require('../../utils/communication');
+const { filterAndRankFuzzy } = require('../../utils/smartFuzzyMatch');
 
 const emailRateLimiter = {
   limits: new Map(),
@@ -110,15 +111,6 @@ const getAllQuotations = async (req, res, next) => {
       };
     }
 
-    if (search) {
-      where.OR = [
-        { quotationNo: { contains: search, mode: 'insensitive' } },
-        { note: { contains: search, mode: 'insensitive' } },
-        { items: { some: { materialName: { contains: search, mode: 'insensitive' } } } },
-        { suppliers: { some: { supplier: { name: { contains: search, mode: 'insensitive' } } } } }
-      ];
-    }
-
     const quotations = await prisma.rMQuotation.findMany({
       where,
       orderBy: { createdAt: 'desc' },
@@ -165,7 +157,16 @@ const getAllQuotations = async (req, res, next) => {
       };
     });
 
-    res.json({ success: true, data: formatted });
+    const resultData = search && String(search).trim()
+      ? filterAndRankFuzzy(formatted, search, (q) => [
+          q.quotationNo,
+          q.note,
+          ...(Array.isArray(q.items) ? q.items.map((it) => it.materialName) : []),
+          ...(Array.isArray(q.suppliers) ? q.suppliers.map((s) => s.supplier?.name) : [])
+        ])
+      : formatted;
+
+    res.json({ success: true, data: resultData });
   } catch (err) {
     next(err);
   }

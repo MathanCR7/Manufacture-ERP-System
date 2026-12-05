@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '@/lib/axios';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 import { 
   Layers, Plus, Search, Filter, RefreshCw, Eye, CheckCircle2, 
   Clock, AlertCircle, Play, Sparkles, Database, FileText, ChevronRight,
@@ -195,18 +196,17 @@ export default function StockUpdateProductionListPage() {
   const sortedAndFiltered = useMemo(() => {
     let result = batches.filter(b => {
       // 1. Text Search across referenceNo, batchNo, product name, reason, reference
-      const term = searchTerm.toLowerCase().trim();
-      if (term) {
-        const matchesTerm = (
-          (b.referenceNo || '').toLowerCase().includes(term) ||
-          (b.batchNo || '').toLowerCase().includes(term) ||
-          (b.product?.name || '').toLowerCase().includes(term) ||
-          (b.baseName || '').toLowerCase().includes(term) ||
-          (b.templateName || '').toLowerCase().includes(term) ||
-          (b.adjustmentReason || '').toLowerCase().includes(term) ||
-          (b.adjustmentReference || '').toLowerCase().includes(term) ||
-          (b.status || '').toLowerCase().includes(term)
-        );
+      if (searchTerm.trim()) {
+        const matchesTerm = fuzzyMatch([
+          b.referenceNo,
+          b.batchNo,
+          b.product?.name,
+          b.baseName,
+          b.templateName,
+          b.adjustmentReason,
+          b.adjustmentReference,
+          b.status,
+        ], searchTerm);
         if (!matchesTerm) return false;
       }
 

@@ -16,6 +16,7 @@ import { Label } from '@/components/ui/label';
 import DatePicker from '@/components/ui/DatePicker';
 import { Badge } from '@/components/ui/badge';
 import QuickAddSupplierModal from '@/components/forms/QuickAddSupplierModal';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 // Multi-Select Supplier Dropdown Component with email sub-text
 function MultiSupplierSelect({ suppliers, selectedIds, onChange, onAddNew }) {
@@ -23,11 +24,9 @@ function MultiSupplierSelect({ suppliers, selectedIds, onChange, onAddNew }) {
   const [search, setSearch] = useState('');
   const containerRef = useRef(null);
 
-  const filtered = suppliers.filter(s =>
-    s.name.toLowerCase().includes(search.toLowerCase()) || 
-    (s.email && s.email.toLowerCase().includes(search.toLowerCase())) ||
-    (s.phone && s.phone.toLowerCase().includes(search.toLowerCase()))
-  );
+  const filtered = !search.trim()
+    ? suppliers
+    : fuzzyFilterAndSort(suppliers, search, (s) => [s.name, s.email, s.phone]);
 
   useEffect(() => {
     const handler = (e) => {
@@ -143,14 +142,10 @@ function QuotationItemSelect({ items, value, onChange }) {
   const [typeTab, setTypeTab] = useState('ALL'); // 'ALL' | 'RAW_MATERIAL' | 'NON_INVENTORY'
   const containerRef = useRef(null);
 
-  const filtered = items.filter(it => {
-    const matchesTab = typeTab === 'ALL' || it.itemType === typeTab;
-    const matchesSearch = 
-      it.name.toLowerCase().includes(search.toLowerCase()) || 
-      (it.code && it.code.toLowerCase().includes(search.toLowerCase())) ||
-      (it.categoryName && it.categoryName.toLowerCase().includes(search.toLowerCase()));
-    return matchesTab && matchesSearch;
-  });
+  const tabFiltered = items.filter(it => typeTab === 'ALL' || it.itemType === typeTab);
+  const filtered = !search.trim()
+    ? tabFiltered
+    : fuzzyFilterAndSort(tabFiltered, search, (it) => [it.name, it.code, it.categoryName]);
 
   const rmCount = items.filter(it => it.itemType === 'RAW_MATERIAL').length;
   const nonInvCount = items.filter(it => it.itemType === 'NON_INVENTORY').length;

@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Pagination } from '@/components/ui/Pagination';
 import DashboardBackButton from '@/components/ui/DashboardBackButton';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 
 function DecisionBadge({ decision }) {
   const map = {
@@ -161,18 +162,14 @@ export default function LabResultsPage() {
 
   const filtered = labTests.filter(lt => {
     const materials = getMaterialsForLabTest(lt);
-    const materialMatch = materials.some(m => 
-      (m.name && m.name.toLowerCase().includes(search.toLowerCase())) || 
-      (m.code && m.code.toLowerCase().includes(search.toLowerCase()))
-    );
-
-    const matchSearch = 
-      lt.grn?.referenceNo?.toLowerCase().includes(search.toLowerCase()) ||
-      lt.grn?.po?.name?.toLowerCase().includes(search.toLowerCase()) ||
-      lt.grn?.po?.referenceNo?.toLowerCase().includes(search.toLowerCase()) ||
-      lt.grn?.po?.supplier?.name?.toLowerCase().includes(search.toLowerCase()) ||
-      lt.tester?.name?.toLowerCase().includes(search.toLowerCase()) ||
-      materialMatch;
+    const matchSearch = !search.trim() || fuzzyMatch([
+      lt.grn?.referenceNo,
+      lt.grn?.po?.name,
+      lt.grn?.po?.referenceNo,
+      lt.grn?.po?.supplier?.name,
+      lt.tester?.name,
+      ...materials.flatMap((m) => [m.name, m.code]),
+    ], search);
 
     const matchFilter = filter === 'ALL' || lt.overallDecision === filter;
     return matchSearch && matchFilter;

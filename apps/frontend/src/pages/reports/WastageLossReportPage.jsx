@@ -16,6 +16,7 @@ import DateRangeFilter from '@/components/reports/DateRangeFilter';
 import ReportViewSwitcher from '@/components/reports/ReportViewSwitcher';
 import { exportToCSV, exportToExcel, exportToPDF } from '@/utils/reportExportUtils';
 import useCompanyStore from '@/app/store/companyStore';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 const LOSS_PALETTE = ['#ef4444', '#f97316', '#f59e0b', '#ec4899', '#8b5cf6', '#6366f1'];
 
@@ -63,13 +64,12 @@ export default function WastageLossReportPage() {
   const items = reportData.data || [];
   const topLossRMs = aggs.topLossRMs || [];
 
-  const filteredItems = items.filter(item => {
-    if (!searchTerm.trim()) return true;
-    const term = searchTerm.toLowerCase();
-    const rmName = (item.rawMaterial?.name || '').toLowerCase();
-    const batchRef = (item.loss?.batch?.referenceNo || '').toLowerCase();
-    return rmName.includes(term) || batchRef.includes(term);
-  });
+  const filteredItems = !searchTerm.trim()
+    ? items
+    : fuzzyFilterAndSort(items, searchTerm, (item) => [
+        item.rawMaterial?.name,
+        item.loss?.batch?.referenceNo,
+      ]);
 
   // Aggregated per-material stats for Grouped Comparison: Produced Qty vs Loss Qty
   const rmStats = {};

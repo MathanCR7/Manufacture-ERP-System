@@ -26,6 +26,7 @@ import {
   Settings,
   ShieldCheck
 } from 'lucide-react';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 import { api } from '@/lib/axios';
 import { useNavigate } from 'react-router-dom';
 import useAuthStore from '@/app/store/authStore';
@@ -216,10 +217,9 @@ const NotificationsListPage = () => {
     if (!isVisibleToRole(notif.type, user?.role)) return false;
 
     // Search filter
-    const matchesSearch = searchTerm ? (
-      notif.message?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      notif.type?.toLowerCase().includes(searchTerm.toLowerCase())
-    ) : true;
+    const matchesSearch = searchTerm.trim()
+      ? fuzzyMatch([notif.message, notif.type], searchTerm)
+      : true;
 
     // Status filter
     let matchesStatus = true;

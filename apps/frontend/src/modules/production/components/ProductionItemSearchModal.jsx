@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { formatCleanUom } from '../utils/productionCalculation';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 
 // ── FAST LEVENSHTEIN DISTANCE FOR SPELLING MISTAKES ──
 function levenshteinDistance(a, b) {
@@ -302,8 +303,7 @@ export default function ProductionItemSearchModal({
 
   const filteredBaseCategories = useMemo(() => {
     if (!baseCategoryFilterQuery.trim()) return baseCategories;
-    const q = baseCategoryFilterQuery.toLowerCase().trim();
-    return baseCategories.filter(b => b === 'All' || b.toLowerCase().includes(q));
+    return baseCategories.filter(b => b === 'All' || fuzzyMatch([b], baseCategoryFilterQuery));
   }, [baseCategories, baseCategoryFilterQuery]);
 
   // Subcategories for Selected Base Category

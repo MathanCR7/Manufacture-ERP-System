@@ -16,6 +16,7 @@ import DateRangeFilter from '@/components/reports/DateRangeFilter';
 import ReportViewSwitcher from '@/components/reports/ReportViewSwitcher';
 import { exportToCSV, exportToExcel, exportToPDF } from '@/utils/reportExportUtils';
 import useCompanyStore from '@/app/store/companyStore';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 export default function SalesSummaryReportPage() {
   const companyName = useCompanyStore(s => s.company?.companyName) || 'Manufacturing ERP';
@@ -61,13 +62,14 @@ export default function SalesSummaryReportPage() {
   const orders = reportData.data || [];
   const trendData = reportData.trend || [];
 
-  const filteredOrders = orders.filter(o => {
-    if (!searchTerm.trim()) return true;
-    const term = searchTerm.toLowerCase();
-    const ordNum = (o.orderNumber || '').toLowerCase();
-    const custName = (o.customer?.name || '').toLowerCase();
-    return ordNum.includes(term) || custName.includes(term);
-  });
+  const filteredOrders = !searchTerm.trim()
+    ? orders
+    : fuzzyFilterAndSort(orders, searchTerm, (o) => [
+        o.orderNumber,
+        o.docNo,
+        o.referenceNo,
+        o.customer?.name,
+      ]);
 
   // Recent orders bar data for quick comparison
   const recentOrdersBar = filteredOrders.slice(0, 7).map(o => ({

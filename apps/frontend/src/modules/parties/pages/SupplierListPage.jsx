@@ -22,6 +22,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import AddSupplierPage from './AddSupplierPage';
 import { Pagination } from '@/components/ui/Pagination';
 import Swal from 'sweetalert2';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 
 export default function SupplierListPage() {
   const queryClient = useQueryClient();
@@ -89,16 +90,15 @@ export default function SupplierListPage() {
   // Filter and Sort Logic
   const sortedAndFiltered = useMemo(() => {
     let result = (suppliers || []).filter(s => {
-      const term = searchTerm.toLowerCase().trim();
-      const matchesSearch = !term || (
-        (s.name || '').toLowerCase().includes(term) ||
-        (s.contactPerson || '').toLowerCase().includes(term) ||
-        (s.phone || '').toLowerCase().includes(term) ||
-        (s.email || '').toLowerCase().includes(term) ||
-        (s.gstin || '').toLowerCase().includes(term) ||
-        (s.pan || '').toLowerCase().includes(term) ||
-        (s.address || '').toLowerCase().includes(term)
-      );
+      const matchesSearch = !searchTerm.trim() || fuzzyMatch([
+        s.name,
+        s.contactPerson,
+        s.phone,
+        s.email,
+        s.gstin,
+        s.pan,
+        s.address,
+      ], searchTerm);
 
       const matchesBalanceType = balanceTypeFilter === 'ALL' || s.balanceType === balanceTypeFilter;
       const matchesStatus = statusFilter === 'ALL' || (s.status || 'ACTIVE') === statusFilter;

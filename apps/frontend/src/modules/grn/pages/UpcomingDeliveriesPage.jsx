@@ -17,6 +17,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { SortSelect } from '@/components/ui/SortSelect';
 import _QRCode from 'react-qr-code';
 import { Pagination } from '@/components/ui/Pagination';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 
 const QRCode = typeof _QRCode === 'function' ? _QRCode : (_QRCode?.default || _QRCode?.QRCode || 'div');
 
@@ -956,13 +957,11 @@ export default function UpcomingDeliveriesPage() {
 
   const activeList = activeTab === 'upcoming' ? upcoming : delivered;
 
-  const searchLower = (search || '').trim().toLowerCase();
-  const filtered = activeList.filter(d =>
-    !searchLower ||
-    d.referenceNo?.toLowerCase().includes(searchLower) ||
-    d.name?.toLowerCase().includes(searchLower) ||
-    d.supplierName?.toLowerCase().includes(searchLower)
-  );
+  const filtered = !search || !search.trim()
+    ? activeList
+    : activeList.filter(d =>
+        fuzzyMatch([d.referenceNo, d.name, d.supplierName], search)
+      );
 
   const getSortDate = (d) => {
     const ts = new Date(d.receivedDate || d.expectedDelivery || d.createdAt || 0).getTime();

@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { z } = require('zod');
 const prisma = require('../../database/prisma');
+const { filterAndRankFuzzy } = require('../../utils/smartFuzzyMatch');
 
 // Ensure upload directory exists for attachments
 const UPLOAD_DIR = path.join(__dirname, '../../../uploads/company-req');
@@ -120,29 +121,14 @@ exports.getCompanyReqList = async (req, res, next) => {
     const limitNum = Math.max(1, Math.min(200, parseInt(limit) || 50));
     const skip = (pageNum - 1) * limitNum;
 
-    // Build Where filter
-    const where = {};
+    const baseWhere = {};
 
     if (type && type !== 'ALL') {
-      where.type = { equals: type, mode: 'insensitive' };
+      baseWhere.type = { equals: type, mode: 'insensitive' };
     }
 
     if (industryType && industryType !== 'ALL') {
-      where.industryType = { equals: industryType, mode: 'insensitive' };
-    }
-
-    if (search && search.trim()) {
-      const term = search.trim();
-      where.OR = [
-        { companyName: { contains: term, mode: 'insensitive' } },
-        { industryType: { contains: term, mode: 'insensitive' } },
-        { address: { contains: term, mode: 'insensitive' } },
-        { website: { contains: term, mode: 'insensitive' } },
-        { type: { contains: term, mode: 'insensitive' } },
-        { contactPerson: { contains: term, mode: 'insensitive' } },
-        { contactNo: { contains: term, mode: 'insensitive' } },
-        { remarks: { contains: term, mode: 'insensitive' } },
-      ];
+      baseWhere.industryType = { equals: industryType, mode: 'insensitive' };
     }
 
     // Determine Sort Order
@@ -181,18 +167,44 @@ exports.getCompanyReqList = async (req, res, next) => {
         break;
     }
 
-    const [total, data, allItems] = await Promise.all([
-      prisma.companyReqForm.count({ where }),
-      prisma.companyReqForm.findMany({
-        where,
-        orderBy,
-        skip,
-        take: limitNum
-      }),
-      prisma.companyReqForm.findMany({
-        select: { type: true, industryType: true }
-      })
-    ]);
+    const searchTerm = search ? search.trim() : '';
+    let total;
+    let data;
+    let allItems;
+
+    if (searchTerm) {
+      const [candidateRows, statsItems] = await Promise.all([
+        prisma.companyReqForm.findMany({ where: baseWhere, orderBy }),
+        prisma.companyReqForm.findMany({ select: { type: true, industryType: true } })
+      ]);
+      const fuzzyRows = filterAndRankFuzzy(candidateRows, searchTerm, (item) => [
+        item.companyName,
+        item.industryType,
+        item.address,
+        item.website,
+        item.type,
+        item.contactPerson,
+        item.contactNo,
+        item.remarks,
+        ...(Array.isArray(item.additionalContacts) ? item.additionalContacts : [])
+      ]);
+      total = fuzzyRows.length;
+      data = fuzzyRows.slice(skip, skip + limitNum);
+      allItems = statsItems;
+    } else {
+      [total, data, allItems] = await Promise.all([
+        prisma.companyReqForm.count({ where: baseWhere }),
+        prisma.companyReqForm.findMany({
+          where: baseWhere,
+          orderBy,
+          skip,
+          take: limitNum
+        }),
+        prisma.companyReqForm.findMany({
+          select: { type: true, industryType: true }
+        })
+      ]);
+    }
 
     // Compute stats
     const stats = {
@@ -326,12 +338,11 @@ exports.getDistinctIndustries = async (req, res, next) => {
     // Filter by search query if provided
     let filtered = result;
     if (search && search.trim()) {
-      const s = search.toLowerCase().trim();
-      filtered = result.filter(item => item.name.toLowerCase().includes(s));
+      filtered = filterAndRankFuzzy(result, search, (item) => [item.name]);
+    } else {
+      // Sort alphabetically A-Z when browsing without search query
+      filtered.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
     }
-
-    // Sort alphabetically A-Z
-    filtered.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
 
     res.json({
       status: 'success',

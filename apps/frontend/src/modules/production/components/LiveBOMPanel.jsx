@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/axios';
 import SearchableItemSelect from '@/modules/purchase/components/SearchableItemSelect';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 // Centralized helper to resolve human-readable UOM text and NEVER display raw UUIDs
 export const getCleanUomLabel = (val, allUoms = []) => {
@@ -249,16 +250,14 @@ export default function LiveBOMPanel({
 
   const filteredLots = useMemo(() => {
     const list = [...availableLots, ...customLots];
-    if (!lotSearchTerm.trim()) return list;
-    const term = lotSearchTerm.toLowerCase();
-    return list.filter(l => 
-      l.internalBatchNo?.toLowerCase().includes(term) ||
-      l.supplierBatchNo?.toLowerCase().includes(term) ||
-      l.grnRef?.toLowerCase().includes(term) ||
-      l.storageLocation?.toLowerCase().includes(term) ||
-      (l.mfgDate && new Date(l.mfgDate).toLocaleDateString('en-GB').toLowerCase().includes(term)) ||
-      (l.expiryDate && new Date(l.expiryDate).toLocaleDateString('en-GB').toLowerCase().includes(term))
-    );
+    return fuzzyFilterAndSort(list, lotSearchTerm, (l) => [
+      l.internalBatchNo,
+      l.supplierBatchNo,
+      l.grnRef,
+      l.storageLocation,
+      l.mfgDate ? new Date(l.mfgDate).toLocaleDateString('en-GB') : '',
+      l.expiryDate ? new Date(l.expiryDate).toLocaleDateString('en-GB') : '',
+    ]);
   }, [availableLots, customLots, lotSearchTerm]);
 
   const reqQtyForModal = Number(activeItemForLot?.requiredQty || 1);

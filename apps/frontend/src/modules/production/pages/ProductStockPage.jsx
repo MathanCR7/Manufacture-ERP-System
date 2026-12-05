@@ -23,6 +23,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Pagination } from '@/components/ui/Pagination';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 import ProductHistoryDrawer from '@/modules/production/components/ProductHistoryDrawer';
 import ProductStockQueryModal from '@/modules/production/components/ProductStockQueryModal';
 
@@ -147,18 +148,17 @@ export default function ProductStockPage() {
   // Comprehensive Filter & Sort
   const sortedAndFiltered = useMemo(() => {
     const result = stock.filter(item => {
-      const term = searchTerm.toLowerCase().trim();
       const itemCat = getCategoryLabel(item);
       const itemSub = getSubcategoryLabel(item);
 
-      if (term) {
-        const matchesTerm = (
-          String(item.name || '').toLowerCase().includes(term) ||
-          String(item.code || '').toLowerCase().includes(term) ||
-          String(itemCat || '').toLowerCase().includes(term) ||
-          String(itemSub || '').toLowerCase().includes(term) ||
-          String(item.unit || '').toLowerCase().includes(term)
-        );
+      if (searchTerm.trim()) {
+        const matchesTerm = fuzzyMatch([
+          item.name,
+          item.code,
+          itemCat,
+          itemSub,
+          item.unit,
+        ], searchTerm);
         if (!matchesTerm) return false;
       }
 

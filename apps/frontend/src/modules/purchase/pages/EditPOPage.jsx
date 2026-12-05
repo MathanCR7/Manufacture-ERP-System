@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/axios';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
 import {
@@ -68,11 +69,9 @@ function SupplierSelect({ suppliers, value, onChange, onAddNew }) {
   const [search, setSearch] = useState('');
   const containerRef = useRef(null);
 
-  const filtered = suppliers.filter(s =>
-    (s.name || '').toLowerCase().includes(search.toLowerCase()) || 
-    (s.phone && s.phone.toLowerCase().includes(search.toLowerCase())) ||
-    (s.gstin && s.gstin.toLowerCase().includes(search.toLowerCase()))
-  );
+  const filtered = !search.trim()
+    ? suppliers
+    : fuzzyFilterAndSort(suppliers, search, (s) => [s.name, s.phone, s.gstin]);
 
   useEffect(() => {
     const handler = (e) => {

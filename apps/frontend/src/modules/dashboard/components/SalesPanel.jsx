@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 import {
   TrendingUp,
   Award,
@@ -211,11 +212,13 @@ export default function SalesPanel({
   const filteredOrderWiseRM = useMemo(() => {
     return allOrderWiseRM.filter(item => {
       const matchesSearch =
-        !modalSearch ||
-        item.poReference?.toLowerCase().includes(modalSearch.toLowerCase()) ||
-        item.rawMaterialName?.toLowerCase().includes(modalSearch.toLowerCase()) ||
-        item.rmId?.toLowerCase().includes(modalSearch.toLowerCase()) ||
-        item.supplierName?.toLowerCase().includes(modalSearch.toLowerCase());
+        !modalSearch.trim() ||
+        fuzzyMatch([
+          item.poReference,
+          item.rawMaterialName,
+          item.rmId,
+          item.supplierName,
+        ], modalSearch);
 
       const matchesStatus =
         modalStatusFilter === 'ALL' ||

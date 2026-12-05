@@ -17,6 +17,7 @@ import {
 import Swal from 'sweetalert2';
 import Pagination from '@/components/ui/Pagination';
 import AssetDraftBanner from './AssetDraftBanner';
+import { fuzzyMatch, fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import { readAssetDraft, useAssetFormDraft, useAssetPageSession } from '../utils/assetDraftStore';
 
 const REGISTER_DATE_FIELDS = ['purchaseDate', 'warrantyExpiry'];
@@ -199,10 +200,9 @@ function APInvoiceSelect({ invoices = [], value, onChange }) {
     return b.apInvoiceNo.localeCompare(a.apInvoiceNo);
   });
 
-  const filtered = sortedInvoices.filter(i =>
-    i.apInvoiceNo?.toLowerCase().includes(search.toLowerCase()) ||
-    i.vendorName?.toLowerCase().includes(search.toLowerCase())
-  );
+  const filtered = !search.trim()
+    ? sortedInvoices
+    : fuzzyFilterAndSort(sortedInvoices, search, (i) => [i.apInvoiceNo, i.vendorName]);
 
   React.useEffect(() => {
     const handler = (e) => {
@@ -594,12 +594,13 @@ export default function AssetRegisterView() {
 
 
   const filtered = assets.filter(a => {
-    const matchSearch =
-      a.assetName?.toLowerCase().includes(search.toLowerCase()) ||
-      a.assetCode?.toLowerCase().includes(search.toLowerCase()) ||
-      a.assetTagNo?.toLowerCase().includes(search.toLowerCase()) ||
-      a.department?.toLowerCase().includes(search.toLowerCase()) ||
-      a.assignedTo?.toLowerCase().includes(search.toLowerCase());
+    const matchSearch = !search.trim() || fuzzyMatch([
+      a.assetName,
+      a.assetCode,
+      a.assetTagNo,
+      a.department,
+      a.assignedTo,
+    ], search);
     const matchCat = categoryFilter === 'ALL' || a.category === categoryFilter;
     const matchStatus = statusFilter === 'ALL' || a.status === statusFilter;
     return matchSearch && matchCat && matchStatus;

@@ -18,6 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import DatePicker from '@/components/ui/DatePicker';
 import { Badge } from '@/components/ui/badge';
 import useAuthStore from '@/app/store/authStore';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 // Safe date formatter
 function formatSafeDate(dateVal, pattern = 'dd-MM-yyyy') {
@@ -85,28 +86,26 @@ function RawMaterialSelect({
       list = list.filter(b => b.healthStatus === statusFilter);
     }
     if (!search.trim()) return list;
-    const q = search.trim().toLowerCase();
-    return list.filter(b => {
+    return fuzzyFilterAndSort(list, search, (b) => {
       const cat = typeof b.category === 'object' && b.category !== null ? (b.category.name || '') : String(b.category || '');
-      return (
-        (b.rawMaterialName && String(b.rawMaterialName).toLowerCase().includes(q)) ||
-        (b.rawMaterialCode && String(b.rawMaterialCode).toLowerCase().includes(q)) ||
-        (b.batchNumber && String(b.batchNumber).toLowerCase().includes(q)) ||
-        (b.mfgBatchNo && String(b.mfgBatchNo).toLowerCase().includes(q)) ||
-        (cat && cat.toLowerCase().includes(q))
-      );
+      return [
+        b.rawMaterialName,
+        b.rawMaterialCode,
+        b.batchNumber,
+        b.mfgBatchNo,
+        cat,
+      ];
     });
   }, [fefoBatches, search, statusFilter]);
 
   // Filter Catalog Raw Materials
   const filteredRMs = useMemo(() => {
     if (!search.trim()) return rawMaterials;
-    const q = search.trim().toLowerCase();
-    return rawMaterials.filter(rm =>
-      (rm.name && rm.name.toLowerCase().includes(q)) ||
-      (rm.code && rm.code.toLowerCase().includes(q)) ||
-      (rm.category?.name && rm.category.name.toLowerCase().includes(q))
-    );
+    return fuzzyFilterAndSort(rawMaterials, search, (rm) => [
+      rm.name,
+      rm.code,
+      rm.category?.name,
+    ]);
   }, [rawMaterials, search]);
 
   const expiredCount = useMemo(() => fefoBatches.filter(b => b.healthStatus === 'EXPIRED').length, [fefoBatches]);

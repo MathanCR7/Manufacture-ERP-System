@@ -16,6 +16,7 @@ import DateRangeFilter from '@/components/reports/DateRangeFilter';
 import ReportViewSwitcher from '@/components/reports/ReportViewSwitcher';
 import { exportToCSV, exportToExcel, exportToPDF } from '@/utils/reportExportUtils';
 import useCompanyStore from '@/app/store/companyStore';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 export default function QCLabReportPage() {
   const companyName = useCompanyStore(s => s.company?.companyName) || 'Manufacturing ERP';
@@ -62,13 +63,12 @@ export default function QCLabReportPage() {
   const aggs = reportData.aggregates || {};
   const tests = reportData.data || [];
 
-  const filteredTests = tests.filter(t => {
-    if (!searchTerm.trim()) return true;
-    const term = searchTerm.toLowerCase();
-    const batchRef = (t.batch?.referenceNo || '').toLowerCase();
-    const prodName = (t.batch?.product?.name || '').toLowerCase();
-    return batchRef.includes(term) || prodName.includes(term);
-  });
+  const filteredTests = !searchTerm.trim()
+    ? tests
+    : fuzzyFilterAndSort(tests, searchTerm, (t) => [
+        t.batch?.referenceNo,
+        t.batch?.product?.name,
+      ]);
 
   // Stacked Bar Data: Product-wise Inspection Outcomes (Passed vs Failed vs Pending)
   const productMap = {};

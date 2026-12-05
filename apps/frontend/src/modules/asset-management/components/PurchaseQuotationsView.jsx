@@ -18,6 +18,7 @@ import {
 import Swal from 'sweetalert2';
 import Pagination from '@/components/ui/Pagination';
 import LineDiscountInput from './LineDiscountInput';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import {
   calcLineItemAmounts,
   getSavedItemBreakdown,
@@ -572,10 +573,9 @@ function SupplierSelect({ suppliers, value, onChange, onAddNew }) {
   const [search, setSearch] = useState('');
   const containerRef = React.useRef(null);
 
-  const filtered = suppliers.filter(s =>
-    s.name.toLowerCase().includes(search.toLowerCase()) || 
-    (s.phone && s.phone.toLowerCase().includes(search.toLowerCase()))
-  );
+  const filtered = !search.trim()
+    ? suppliers
+    : fuzzyFilterAndSort(suppliers, search, (s) => [s.name, s.phone]);
 
   React.useEffect(() => {
     const handler = (e) => {
@@ -657,10 +657,9 @@ function PRSelect({ prs = [], value, onChange }) {
     return b.prNo.localeCompare(a.prNo);
   });
 
-  const filtered = sortedPRs.filter(p =>
-    p.prNo.toLowerCase().includes(search.toLowerCase()) ||
-    (p.assetName && p.assetName.toLowerCase().includes(search.toLowerCase()))
-  );
+  const filtered = !search.trim()
+    ? sortedPRs
+    : fuzzyFilterAndSort(sortedPRs, search, (p) => [p.prNo, p.assetName]);
 
   React.useEffect(() => {
     const handler = (e) => {
@@ -2242,11 +2241,9 @@ export default function PurchaseQuotationsView() {
     navigate('/asset-management/orders', { state: { openCreate: true, prefillPQId: pq.id, prefillFromPQ: pq } });
   };
 
-  const filtered = pqs.filter(pq =>
-    pq.vendorName?.toLowerCase().includes(search.toLowerCase()) ||
-    pq.pqNo?.toLowerCase().includes(search.toLowerCase()) ||
-    pq.prNo?.toLowerCase().includes(search.toLowerCase())
-  );
+  const filtered = !search.trim()
+    ? pqs
+    : fuzzyFilterAndSort(pqs, search, (pq) => [pq.vendorName, pq.pqNo, pq.prNo]);
 
   if (view === 'create') return <CreatePQForm key={editPQId || 'new'} onBack={closeForm} isReadOnly={isReadOnly} editPQId={editPQId} />;
   if (view === 'compare') return <CompareQuotationsView onBack={() => setView('list')} />;

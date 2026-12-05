@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Search, ChevronDown, X, Check } from 'lucide-react';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 export default function ProductionSearchSelect({
   options = [],
@@ -83,16 +84,11 @@ export default function ProductionSearchSelect({
     }
   }, [open]);
 
-  // Filtered options based on search term
+  // Filtered options based on fuzzy search term (typo, space, code tolerant)
   const filteredOptions = useMemo(() => {
-    if (!search.trim()) return options;
-    const q = search.toLowerCase();
-    return options.filter(opt => {
-      const label = String(opt.label || opt.name || '').toLowerCase();
-      const sub = String(opt.subLabel || opt.code || opt.series || '').toLowerCase();
+    return fuzzyFilterAndSort(options, search, (opt) => {
       const catVal = typeof opt.category === 'object' && opt.category !== null ? (opt.category.name || '') : (opt.category || '');
-      const extra = String(opt.extra || catVal || opt.baseName || '').toLowerCase();
-      return label.includes(q) || sub.includes(q) || extra.includes(q);
+      return [opt.label, opt.name, opt.subLabel, opt.code, opt.series, opt.extra, catVal, opt.baseName];
     });
   }, [options, search]);
 

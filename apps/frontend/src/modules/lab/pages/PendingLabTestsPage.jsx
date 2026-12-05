@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Pagination } from '@/components/ui/Pagination';
 import useAuthStore from '@/app/store/authStore';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 export default function PendingLabTestsPage() {
   const user = useAuthStore((state) => state.user);
@@ -48,15 +49,14 @@ export default function PendingLabTestsPage() {
     return true;
   });
 
-  const filtered = validPending.filter(grn => {
-    const term = search.toLowerCase();
-    const matchSearch =
-      grn.referenceNo?.toLowerCase().includes(term) ||
-      grn.po?.name?.toLowerCase().includes(term) ||
-      grn.po?.referenceNo?.toLowerCase().includes(term) ||
-      grn.po?.supplier?.name?.toLowerCase().includes(term);
-    return matchSearch;
-  });
+  const filtered = !search.trim()
+    ? validPending
+    : fuzzyFilterAndSort(validPending, search, (grn) => [
+        grn.referenceNo,
+        grn.po?.name,
+        grn.po?.referenceNo,
+        grn.po?.supplier?.name,
+      ]);
 
   // Calculate urgency: flag GRNs older than 24h
   const now = Date.now();

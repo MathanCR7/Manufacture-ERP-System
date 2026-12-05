@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/axios';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 import { formatIndian } from '../utils/productionCalculation';
 
 const DEFAULT_CATEGORY_TABS = [
@@ -146,8 +147,7 @@ export default function ProductionMouldPickerModal({
 
       // Search term
       if (searchTerm.trim()) {
-        const q = searchTerm.toLowerCase();
-        if (!code.includes(q) && !name.includes(q) && !model.includes(q) && !supplier.includes(q) && !machine.includes(q) && !cat.toLowerCase().includes(q)) {
+        if (!fuzzyMatch([code, name, model, supplier, machine, cat], searchTerm)) {
           return false;
         }
       }

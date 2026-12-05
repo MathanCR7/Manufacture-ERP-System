@@ -14,6 +14,7 @@ import {
 import { format } from 'date-fns';
 import Swal from 'sweetalert2';
 import useAuthStore from '@/app/store/authStore';
+import { fuzzyMatch, fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -89,10 +90,7 @@ function SearchableSelect({
 
   const filteredOptions = useMemo(() => {
     if (!search.trim()) return normalizedOptions;
-    const lower = search.toLowerCase();
-    return normalizedOptions.filter(opt => 
-      (opt.label || opt.value || '').toLowerCase().includes(lower)
-    );
+    return fuzzyFilterAndSort(normalizedOptions, search, (opt) => [opt.label, opt.value]);
   }, [normalizedOptions, search]);
 
   const selectedItem = useMemo(() => {
@@ -1036,16 +1034,15 @@ export default function UserManagementPage() {
 
   const sortedAndFiltered = useMemo(() => {
     let result = (users || []).filter(user => {
-      const term = searchTerm.toLowerCase().trim();
-      const matchesSearch = !term || (
-        (user.name || '').toLowerCase().includes(term) ||
-        (user.username || '').toLowerCase().includes(term) ||
-        (user.email || '').toLowerCase().includes(term) ||
-        (user.empId || '').toLowerCase().includes(term) ||
-        (user.role || '').toLowerCase().includes(term) ||
-        (user.contactNo || '').toLowerCase().includes(term) ||
-        (user.ipAddress || '').toLowerCase().includes(term)
-      );
+      const matchesSearch = !searchTerm.trim() || fuzzyMatch([
+        user.name,
+        user.username,
+        user.email,
+        user.empId,
+        user.role,
+        user.contactNo,
+        user.ipAddress,
+      ], searchTerm);
       
       const matchesRole = selectedRole === 'ALL' || user.role === selectedRole;
       const matchesStatus = 

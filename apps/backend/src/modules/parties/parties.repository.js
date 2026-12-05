@@ -1,4 +1,5 @@
 const prisma = require('../../database/prisma');
+const { filterAndRankFuzzy } = require('../../utils/smartFuzzyMatch');
 class PartiesRepository {
   async createCustomer(data) {
     return prisma.customer.create({ data });
@@ -33,54 +34,67 @@ class PartiesRepository {
 
   async lookupCustomers(query = '') {
     const q = query ? query.trim() : '';
+    const customerSelect = {
+      id: true,
+      name: true,
+      contactPerson: true,
+      phone: true,
+      email: true,
+      gstin: true,
+      customerType: true,
+      creditLimit: true,
+      openingBalance: true,
+      balanceType: true,
+      defaultDiscount: true,
+      address: true
+    };
+
     if (!q) {
       return prisma.customer.findMany({
         take: 25,
         orderBy: { name: 'asc' },
-        select: {
-          id: true,
-          name: true,
-          contactPerson: true,
-          phone: true,
-          email: true,
-          gstin: true,
-          customerType: true,
-          creditLimit: true,
-          openingBalance: true,
-          balanceType: true,
-          defaultDiscount: true,
-          address: true
-        }
+        select: customerSelect
       });
     }
 
-    return prisma.customer.findMany({
-      take: 25,
-      where: {
-        OR: [
-          { name: { contains: q, mode: 'insensitive' } },
-          { contactPerson: { contains: q, mode: 'insensitive' } },
-          { phone: { contains: q, mode: 'insensitive' } },
-          { email: { contains: q, mode: 'insensitive' } },
-          { gstin: { contains: q, mode: 'insensitive' } },
-        ]
-      },
-      orderBy: { name: 'asc' },
-      select: {
-        id: true,
-        name: true,
-        contactPerson: true,
-        phone: true,
-        email: true,
-        gstin: true,
-        customerType: true,
-        creditLimit: true,
-        openingBalance: true,
-        balanceType: true,
-        defaultDiscount: true,
-        address: true
+    const [exactMatches, candidates] = await Promise.all([
+      prisma.customer.findMany({
+        take: 25,
+        where: {
+          OR: [
+            { name: { contains: q, mode: 'insensitive' } },
+            { contactPerson: { contains: q, mode: 'insensitive' } },
+            { phone: { contains: q, mode: 'insensitive' } },
+            { email: { contains: q, mode: 'insensitive' } },
+            { gstin: { contains: q, mode: 'insensitive' } },
+          ]
+        },
+        orderBy: { name: 'asc' },
+        select: customerSelect
+      }),
+      prisma.customer.findMany({
+        take: 300,
+        orderBy: { name: 'asc' },
+        select: customerSelect
+      })
+    ]);
+
+    const seen = new Set();
+    const merged = [];
+    for (const c of [...exactMatches, ...candidates]) {
+      if (c && !seen.has(c.id)) {
+        seen.add(c.id);
+        merged.push(c);
       }
-    });
+    }
+
+    return filterAndRankFuzzy(merged, q, (c) => [
+      c.name,
+      c.contactPerson,
+      c.phone,
+      c.email,
+      c.gstin
+    ]).slice(0, 25);
   }
 
   async createSupplier(data) {
@@ -98,50 +112,65 @@ class PartiesRepository {
 
   async lookupSuppliers(query = '') {
     const q = query ? query.trim() : '';
+    const supplierSelect = {
+      id: true,
+      name: true,
+      contactPerson: true,
+      phone: true,
+      email: true,
+      gstin: true,
+      creditLimit: true,
+      openingBalance: true,
+      balanceType: true,
+      address: true
+    };
+
     if (!q) {
       return prisma.supplier.findMany({
         take: 25,
         orderBy: { name: 'asc' },
-        select: {
-          id: true,
-          name: true,
-          contactPerson: true,
-          phone: true,
-          email: true,
-          gstin: true,
-          creditLimit: true,
-          openingBalance: true,
-          balanceType: true,
-          address: true
-        }
+        select: supplierSelect
       });
     }
 
-    return prisma.supplier.findMany({
-      take: 25,
-      where: {
-        OR: [
-          { name: { contains: q, mode: 'insensitive' } },
-          { contactPerson: { contains: q, mode: 'insensitive' } },
-          { phone: { contains: q, mode: 'insensitive' } },
-          { email: { contains: q, mode: 'insensitive' } },
-          { gstin: { contains: q, mode: 'insensitive' } },
-        ]
-      },
-      orderBy: { name: 'asc' },
-      select: {
-        id: true,
-        name: true,
-        contactPerson: true,
-        phone: true,
-        email: true,
-        gstin: true,
-        creditLimit: true,
-        openingBalance: true,
-        balanceType: true,
-        address: true
+    const [exactMatches, candidates] = await Promise.all([
+      prisma.supplier.findMany({
+        take: 25,
+        where: {
+          OR: [
+            { name: { contains: q, mode: 'insensitive' } },
+            { contactPerson: { contains: q, mode: 'insensitive' } },
+            { phone: { contains: q, mode: 'insensitive' } },
+            { email: { contains: q, mode: 'insensitive' } },
+            { gstin: { contains: q, mode: 'insensitive' } },
+          ]
+        },
+        orderBy: { name: 'asc' },
+        select: supplierSelect
+      }),
+      prisma.supplier.findMany({
+        take: 300,
+        orderBy: { name: 'asc' },
+        select: supplierSelect
+      })
+    ]);
+
+    const seen = new Set();
+    const merged = [];
+    for (const s of [...exactMatches, ...candidates]) {
+      if (s && !seen.has(s.id)) {
+        seen.add(s.id);
+        merged.push(s);
       }
-    });
+    }
+
+    return filterAndRankFuzzy(merged, q, (s) => [
+      s.name,
+      s.contactPerson,
+      s.phone,
+      s.email,
+      s.gstin
+    ]).slice(0, 25);
   }
 
   async getSupplierById(id) {

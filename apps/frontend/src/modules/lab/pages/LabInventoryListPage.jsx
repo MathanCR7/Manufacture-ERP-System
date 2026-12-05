@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import DatePicker from '@/components/ui/DatePicker';
 import { Pagination } from '@/components/ui/Pagination';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 const CATEGORY_COLORS = {
   REAGENT:    'bg-purple-500/10 text-purple-650 dark:text-purple-400 border border-purple-550/20',
@@ -267,13 +268,9 @@ const LabInventoryListPage = () => {
 
   const alerts = items.filter(i => i.computedStatus === 'LOW_STOCK' || i.computedStatus === 'CRITICAL' || i.computedStatus === 'EXPIRED');
 
-  const filtered = items.filter(i => {
-    if (search) {
-      const term = search.toLowerCase();
-      if (!i.name?.toLowerCase().includes(term)) return false;
-    }
-    return true;
-  });
+  const filtered = !search || !search.trim()
+    ? items
+    : fuzzyFilterAndSort(items, search, (i) => [i.name]);
 
   // Pagination Calculations
   const totalPages = Math.ceil(filtered.length / ITEMS_PER_PAGE);

@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Search, ChevronDown, Check, X, Factory, Layers, Package, AlertCircle } from 'lucide-react';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 export default function ProductSelectCombobox({
   products = [],
@@ -28,14 +29,12 @@ export default function ProductSelectCombobox({
   }, [products, effectiveValue]);
 
   const filteredProducts = useMemo(() => {
-    if (!searchTerm.trim()) return products;
-    const term = searchTerm.toLowerCase();
-    return products.filter(p => {
-      const nameMatch = p.name?.toLowerCase().includes(term);
-      const codeMatch = p.code?.toLowerCase().includes(term);
-      const categoryMatch = p.category?.name?.toLowerCase().includes(term);
-      return nameMatch || codeMatch || categoryMatch;
-    });
+    return fuzzyFilterAndSort(products, searchTerm, (p) => [
+      p.name,
+      p.code,
+      p.sku,
+      p.category?.name,
+    ]);
   }, [products, searchTerm]);
 
   // Click outside to close

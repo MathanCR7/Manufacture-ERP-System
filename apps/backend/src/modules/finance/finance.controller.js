@@ -679,21 +679,6 @@ const getExpenses = async (req, res, next) => {
       if (endDate) where.date.lte = new Date(endDate);
     }
 
-    if (search) {
-      where.OR = [
-        { expenseNumber: { contains: search, mode: 'insensitive' } },
-        { title: { contains: search, mode: 'insensitive' } },
-        { notes: { contains: search, mode: 'insensitive' } },
-        { category: { contains: search, mode: 'insensitive' } },
-        { supplierName: { contains: search, mode: 'insensitive' } },
-        { supplierGstin: { contains: search, mode: 'insensitive' } },
-        { invoiceNo: { contains: search, mode: 'insensitive' } },
-        { paymentMode: { contains: search, mode: 'insensitive' } },
-        { paymentRef: { contains: search, mode: 'insensitive' } },
-        { user: { name: { contains: search, mode: 'insensitive' } } }
-      ];
-    }
-
     if (req.query.supplierId) {
       where.supplierId = req.query.supplierId;
     }
@@ -729,7 +714,23 @@ const getExpenses = async (req, res, next) => {
       }
     });
 
-    res.json(expenses.map(formatExpenseResponse));
+    const formattedExpenses = expenses.map(formatExpenseResponse);
+    const result = search && String(search).trim()
+      ? filterAndRankFuzzy(formattedExpenses, search, (e) => [
+          e.expenseNumber,
+          e.title,
+          e.notes,
+          e.category,
+          e.supplierName,
+          e.supplierGstin,
+          e.invoiceNo,
+          e.paymentMode,
+          e.paymentRef,
+          e.user?.name
+        ])
+      : formattedExpenses;
+
+    res.json(result);
   } catch (err) {
     next(err);
   }

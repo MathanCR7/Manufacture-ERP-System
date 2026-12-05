@@ -7,6 +7,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Pagination } from '@/components/ui/Pagination';
 import ForecastingHeader from '../components/ForecastingHeader';
 import useForecastingData from '../hooks/useForecastingData';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 
 export default function StockForecastingPage() {
   const {
@@ -33,8 +34,7 @@ export default function StockForecastingPage() {
   const filteredInventory = useMemo(() => {
     if (!forecastData?.inventoryStockForecast) return [];
     return forecastData.inventoryStockForecast.filter(item => {
-      const matchesSearch = item.skuName?.toLowerCase().includes(inventorySearch.toLowerCase()) ||
-        item.skuCode?.toLowerCase().includes(inventorySearch.toLowerCase());
+      const matchesSearch = !inventorySearch.trim() || fuzzyMatch([item.skuName, item.skuCode], inventorySearch);
       const matchesStatus = inventoryStatusFilter === 'ALL' || item.stockStatus === inventoryStatusFilter;
       return matchesSearch && matchesStatus;
     });

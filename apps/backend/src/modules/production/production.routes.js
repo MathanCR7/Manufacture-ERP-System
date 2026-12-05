@@ -8,6 +8,7 @@ const stockReservationService = require('../../services/stockReservation.service
 const { getNextBatchForRM } = require('../grn/grn.helper');
 const { syncParentBatchAggregate } = require('./services/standardProductionDay.service');
 const { resolveAllocatedLotBaseQty, resolveUsageQtyToBase } = require('../../utils/rmUomNormalize');
+const { filterAndRankFuzzy } = require('../../utils/smartFuzzyMatch');
 
 const router = express.Router();
 
@@ -977,30 +978,71 @@ router.get('/', authenticateToken, async (req, res, next) => {
       }
     }
 
-    if (search) {
-      whereClause.OR = [
-        { referenceNo: { contains: search, mode: 'insensitive' } },
-        { product: { name: { contains: search, mode: 'insensitive' } } }
-      ];
-    }
-
     const pageNum = parseInt(page, 10);
     const limitNum = parseInt(limit, 10);
     const skip = (pageNum - 1) * limitNum;
+    const searchTerm = search && String(search).trim() ? String(search).trim() : '';
 
-    const [batches, total] = await prisma.$transaction([
-      prisma.productionBatchNew.findMany({
-        where: whereClause,
-        include: {
-          product: { include: { unit: true, category: true } },
-          currentStage: true
-        },
-        orderBy: { createdAt: 'desc' },
-        skip,
-        take: limitNum
-      }),
-      prisma.productionBatchNew.count({ where: whereClause })
-    ]);
+    const batchInclude = {
+      product: { include: { unit: true, category: true } },
+      currentStage: true
+    };
+
+    let batches;
+    let total;
+
+    if (searchTerm) {
+      const [exactMatches, recentMatches] = await Promise.all([
+        prisma.productionBatchNew.findMany({
+          where: {
+            ...whereClause,
+            OR: [
+              { referenceNo: { contains: searchTerm, mode: 'insensitive' } },
+              { product: { name: { contains: searchTerm, mode: 'insensitive' } } }
+            ]
+          },
+          include: batchInclude,
+          orderBy: { createdAt: 'desc' },
+          take: 200
+        }),
+        prisma.productionBatchNew.findMany({
+          where: whereClause,
+          include: batchInclude,
+          orderBy: { createdAt: 'desc' },
+          take: 500
+        })
+      ]);
+
+      const seen = new Set();
+      const merged = [];
+      for (const b of [...exactMatches, ...recentMatches]) {
+        if (b && !seen.has(b.id)) {
+          seen.add(b.id);
+          merged.push(b);
+        }
+      }
+
+      const fuzzyBatches = filterAndRankFuzzy(merged, searchTerm, (b) => [
+        b.referenceNo,
+        b.batchNo,
+        b.product?.name,
+        b.product?.code,
+        b.status
+      ]);
+      total = fuzzyBatches.length;
+      batches = fuzzyBatches.slice(skip, skip + limitNum);
+    } else {
+      [batches, total] = await prisma.$transaction([
+        prisma.productionBatchNew.findMany({
+          where: whereClause,
+          include: batchInclude,
+          orderBy: { createdAt: 'desc' },
+          skip,
+          take: limitNum
+        }),
+        prisma.productionBatchNew.count({ where: whereClause })
+      ]);
+    }
 
     res.json({
       batches,

@@ -4,6 +4,7 @@ import {
   Layers, AlertTriangle, CheckCircle2, RotateCcw, Filter, DollarSign, Sparkles
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { fuzzyMatch, scoreFuzzyMatch } from '@/utils/fuzzySearch';
 
 // Product Attribute Extractors (consistent with Sales Order SAP)
 export const getProductSystemCode = (p) => p?.systemCode || p?.code || p?.sku || 'NO-CODE';
@@ -170,6 +171,15 @@ export const matchProductSearch = (index, query) => {
     }
   }
 
+  // Fallback typo-tolerant fuzzy match
+  const fuzzyRes = scoreFuzzyMatch(
+    [index.code, index.name, index.cat, index.baseCat, index.subcat, index.hsn, index.unit],
+    query
+  );
+  if (fuzzyRes.matched) {
+    return { matched: true, score: 200 + fuzzyRes.score };
+  }
+
   return { matched: false, score: 0 };
 };
 
@@ -224,17 +234,10 @@ export default function StockProductSearchSelect({
     return ['All', ...Object.keys(categoryHierarchy).sort()];
   }, [categoryHierarchy]);
 
-  // Filtered Base Categories (with inline category search)
+  // Filtered Base Categories (with inline fuzzy category search)
   const filteredBaseCategories = useMemo(() => {
     if (!categorySearchQuery.trim()) return baseCategories;
-    const q = categorySearchQuery.toLowerCase().trim();
-    const qCompact = q.replace(/[^a-z0-9]/g, '');
-    return baseCategories.filter(c => {
-      if (c === 'All') return true;
-      const cLower = c.toLowerCase();
-      const cCompact = cLower.replace(/[^a-z0-9]/g, '');
-      return cLower.includes(q) || (qCompact && cCompact.includes(qCompact));
-    });
+    return baseCategories.filter(c => c === 'All' || fuzzyMatch([c], categorySearchQuery));
   }, [baseCategories, categorySearchQuery]);
 
   // Subcategories for Selected Base Category
@@ -246,17 +249,10 @@ export default function StockProductSearchSelect({
     return ['All', ...subs];
   }, [categoryHierarchy, selectedBaseCategory]);
 
-  // Screened Subcategories (with inline subcategory search)
+  // Screened Subcategories (with inline fuzzy subcategory search)
   const screenedSubcategories = useMemo(() => {
     if (!subcategorySearchQuery.trim()) return availableSubcategories;
-    const q = subcategorySearchQuery.toLowerCase().trim();
-    const qCompact = q.replace(/[^a-z0-9]/g, '');
-    return availableSubcategories.filter(s => {
-      if (s === 'All') return true;
-      const sLower = s.toLowerCase();
-      const sCompact = sLower.replace(/[^a-z0-9]/g, '');
-      return sLower.includes(q) || (qCompact && sCompact.includes(qCompact));
-    });
+    return availableSubcategories.filter(s => s === 'All' || fuzzyMatch([s], subcategorySearchQuery));
   }, [availableSubcategories, subcategorySearchQuery]);
 
   const handleSelectBaseCategory = (cat) => {

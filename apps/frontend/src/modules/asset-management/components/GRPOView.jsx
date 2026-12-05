@@ -16,6 +16,7 @@ import {
 import Swal from 'sweetalert2';
 import Pagination from '@/components/ui/Pagination';
 import AssetDraftBanner from './AssetDraftBanner';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import { readAssetDraft, useAssetFormDraft, useAssetPageSession } from '../utils/assetDraftStore';
 
 const GRPO_DATE_FIELDS = ['receivedDate'];
@@ -163,10 +164,9 @@ function POSelect({ pos = [], value, onChange, disabled }) {
     return b.poNo.localeCompare(a.poNo);
   });
 
-  const filtered = sortedPOs.filter(p =>
-    p.poNo?.toLowerCase().includes(search.toLowerCase()) ||
-    p.vendorName?.toLowerCase().includes(search.toLowerCase())
-  );
+  const filtered = !search.trim()
+    ? sortedPOs
+    : fuzzyFilterAndSort(sortedPOs, search, (p) => [p.poNo, p.vendorName]);
 
   React.useEffect(() => {
     const handler = (e) => {
@@ -647,11 +647,9 @@ export default function GRPOView() {
 
 
 
-  const filtered = grpos.filter(g =>
-    g.grpoNo?.toLowerCase().includes(search.toLowerCase()) ||
-    g.vendorName?.toLowerCase().includes(search.toLowerCase()) ||
-    g.receivedBy?.toLowerCase().includes(search.toLowerCase())
-  );
+  const filtered = !search.trim()
+    ? grpos
+    : fuzzyFilterAndSort(grpos, search, (g) => [g.grpoNo, g.vendorName, g.receivedBy]);
 
   const sortedAndFiltered = [...filtered].sort((a, b) => {
     if (sortBy === 'recent') {

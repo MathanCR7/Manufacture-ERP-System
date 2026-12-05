@@ -13,6 +13,7 @@ import {
   SlidersHorizontal, Wallet, User
 } from 'lucide-react';
 import { api } from '@/lib/axios';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import DatePicker from '@/components/ui/DatePicker';
 import Swal from 'sweetalert2';
 import { Card, CardContent } from '@/components/ui/card';
@@ -110,14 +111,13 @@ function SupplierSelect({
 
   const filtered = useMemo(() => {
     if (!search.trim()) return suppliers;
-    const q = search.toLowerCase();
-    return suppliers.filter(s =>
-      (s.name || '').toLowerCase().includes(q) || 
-      (s.phone && s.phone.toLowerCase().includes(q)) ||
-      (s.gstin && s.gstin.toLowerCase().includes(q)) ||
-      (s.state && s.state.toLowerCase().includes(q)) ||
-      (s.city && s.city.toLowerCase().includes(q))
-    );
+    return fuzzyFilterAndSort(suppliers, search, (s) => [
+      s.name,
+      s.phone,
+      s.gstin,
+      s.state,
+      s.city,
+    ]);
   }, [suppliers, search]);
 
   const calculateCoords = useCallback(() => {
@@ -636,11 +636,7 @@ function MultiSelectCategoryDropdown({ categories = [], selectedValues = [], onC
 
   const filteredCategories = useMemo(() => {
     if (!searchQuery.trim()) return categories;
-    const q = searchQuery.toLowerCase();
-    return categories.filter(c =>
-      (c.name && c.name.toLowerCase().includes(q)) ||
-      (c.code && c.code.toLowerCase().includes(q))
-    );
+    return fuzzyFilterAndSort(categories, searchQuery, (c) => [c.name, c.code]);
   }, [categories, searchQuery]);
 
   const handleToggleCategory = (catName) => {

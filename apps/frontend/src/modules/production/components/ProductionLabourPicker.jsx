@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import Swal from 'sweetalert2';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 export default function ProductionLabourPicker({
   labourCount = 0,
@@ -62,12 +63,11 @@ export default function ProductionLabourPicker({
   // Filtered by search
   const filteredStaff = useMemo(() => {
     if (!searchTerm.trim()) return productionStaffUsers;
-    const q = searchTerm.toLowerCase();
-    return productionStaffUsers.filter(u => 
-      String(u.name || '').toLowerCase().includes(q) ||
-      String(u.empId || '').toLowerCase().includes(q) ||
-      String(u.email || '').toLowerCase().includes(q)
-    );
+    return fuzzyFilterAndSort(productionStaffUsers, searchTerm, (u) => [
+      u.name,
+      u.empId,
+      u.email,
+    ]);
   }, [productionStaffUsers, searchTerm]);
 
   const targetCount = Number(labourCount || 0);

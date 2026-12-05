@@ -23,6 +23,7 @@ import DocumentFlowModal from '@/modules/sales/components/DocumentFlowModal';
 import { calculateGST, numberToWordsINR, getIndianStates, getStateCodeFromGstin, round2, computeOrderGstSlabs } from '@/utils/gstEngine';
 import { generateA4TaxInvoice, getSalesDocumentPdfFilename } from '@/utils/salesPdfGenerator';
 import useAuthStore from '@/app/store/authStore';
+import { fuzzyFilterAndSort, scoreFuzzyMatch } from '@/utils/fuzzySearch';
 import useCompanyStore from '@/app/store/companyStore';
 import Swal from 'sweetalert2';
 
@@ -278,6 +279,19 @@ const matchProductSearch = (index, query) => {
     if (allTokensMatch) {
       return { matched: true, score: 450 };
     }
+  }
+
+  const fuzzyRes = scoreFuzzyMatch([
+    index.code,
+    index.name,
+    index.cat,
+    index.baseCat,
+    index.subcat,
+    index.hsn,
+    index.unit,
+  ], rawQ);
+  if (fuzzyRes.matched) {
+    return { matched: true, score: 300 + fuzzyRes.score };
   }
 
   return { matched: false, score: 0 };
@@ -4356,12 +4370,11 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
   const gridFilteredRawMaterials = useMemo(() => {
     let pool = rawMaterials;
     if (gridSearchQuery.trim()) {
-      const q = gridSearchQuery.toLowerCase().trim();
-      pool = pool.filter(rm => 
-        (rm.code || '').toLowerCase().includes(q) ||
-        (rm.name || '').toLowerCase().includes(q) ||
-        (rm.category?.name || rm.category || '').toLowerCase().includes(q)
-      );
+      pool = fuzzyFilterAndSort(pool, gridSearchQuery, (rm) => [
+        rm.code,
+        rm.name,
+        rm.category?.name || rm.category,
+      ]);
     }
     return pool.slice(0, 80);
   }, [rawMaterials, gridSearchQuery]);
@@ -4370,12 +4383,11 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
   const filteredCatalogRawMaterials = useMemo(() => {
     let pool = rawMaterials;
     if (searchCatalogQuery.trim()) {
-      const q = searchCatalogQuery.toLowerCase().trim();
-      pool = pool.filter(rm => 
-        (rm.code || '').toLowerCase().includes(q) ||
-        (rm.name || '').toLowerCase().includes(q) ||
-        (rm.category?.name || rm.category || '').toLowerCase().includes(q)
-      );
+      pool = fuzzyFilterAndSort(pool, searchCatalogQuery, (rm) => [
+        rm.code,
+        rm.name,
+        rm.category?.name || rm.category,
+      ]);
     }
     return pool;
   }, [rawMaterials, searchCatalogQuery]);

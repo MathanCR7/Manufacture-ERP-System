@@ -13,6 +13,7 @@ const {
   sendAssetQuotationResponseAlert
 } = require('../../utils/communication');
 const { getTaxSettingsData } = require('../setup/tax.controller');
+const { filterAndRankFuzzy, preFilterFuzzyCandidates } = require('../../utils/smartFuzzyMatch');
 
 const hsnCodesPath = path.join(__dirname, '../../database/hsn_codes.json');
 let hsnList = [];
@@ -318,22 +319,43 @@ class AssetManagementService {
 
   // Master & Autocomplete Services
   async searchAssetMaster(search) {
-    if (!search) {
+    if (!search || !String(search).trim()) {
       return prisma.assetMaster.findMany({
         take: 20,
         orderBy: { assetName: 'asc' }
       });
     }
-    return prisma.assetMaster.findMany({
-      where: {
-        assetName: {
-          contains: search,
-          mode: 'insensitive'
-        }
-      },
-      take: 20,
-      orderBy: { assetName: 'asc' }
-    });
+    const q = String(search).trim();
+    const [exactMatches, candidates] = await Promise.all([
+      prisma.assetMaster.findMany({
+        where: {
+          assetName: {
+            contains: q,
+            mode: 'insensitive'
+          }
+        },
+        take: 20,
+        orderBy: { assetName: 'asc' }
+      }),
+      prisma.assetMaster.findMany({
+        take: 250,
+        orderBy: { assetName: 'asc' }
+      })
+    ]);
+    const seen = new Set();
+    const merged = [];
+    for (const a of [...exactMatches, ...candidates]) {
+      if (a && !seen.has(a.id)) {
+        seen.add(a.id);
+        merged.push(a);
+      }
+    }
+    return filterAndRankFuzzy(merged, q, (a) => [
+      a.assetName,
+      a.hsnCode,
+      a.category,
+      a.specifications
+    ]).slice(0, 20);
   }
 
   async getAiHsnCode(name) {
@@ -383,12 +405,27 @@ class AssetManagementService {
     }
 
     // Filter first to speed up
-    const candidates = hsnList.filter(item => {
+    let candidates = hsnList.filter(item => {
       return queryWords.some(word => 
         item.description.toLowerCase().includes(word) ||
         (item.keywords && item.keywords.some(k => k.toLowerCase().includes(word)))
       );
     });
+
+    if (candidates.length === 0) {
+      const prefiltered = preFilterFuzzyCandidates(
+        hsnList,
+        assetName,
+        (item) => `${item.hsn_code || ''} ${item.description || ''} ${item.chapter_name || ''}`,
+        250
+      );
+      candidates = filterAndRankFuzzy(prefiltered, assetName, (item) => [
+        item.hsn_code,
+        item.description,
+        item.chapter_name,
+        ...(item.keywords || [])
+      ]).slice(0, 25);
+    }
 
     if (candidates.length === 0) {
       return {

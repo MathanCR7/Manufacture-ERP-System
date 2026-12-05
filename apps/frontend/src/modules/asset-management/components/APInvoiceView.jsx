@@ -23,6 +23,7 @@ import QuickAddSupplierModal from '@/components/forms/QuickAddSupplierModal';
 import Pagination from '@/components/ui/Pagination';
 import UniversalUomSelect, { UNIVERSAL_UOM_STRING_LIST } from '@/components/ui/UniversalUomSelect';
 import LineDiscountInput from './LineDiscountInput';
+import { fuzzyMatch, fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import {
   calcLineItemAmounts,
   getSavedItemBreakdown,
@@ -1675,10 +1676,9 @@ function SupplierSelect({ suppliers, value, onChange, onAddNew, disabled }) {
   const [search, setSearch] = useState('');
   const containerRef = React.useRef(null);
 
-  const filtered = suppliers.filter(s =>
-    s.name.toLowerCase().includes(search.toLowerCase()) || 
-    (s.phone && s.phone.toLowerCase().includes(search.toLowerCase()))
-  );
+  const filtered = !search.trim()
+    ? suppliers
+    : fuzzyFilterAndSort(suppliers, search, (s) => [s.name, s.phone]);
 
   React.useEffect(() => {
     const handler = (e) => {
@@ -1773,10 +1773,9 @@ function GRPOSelect({ grpos = [], value, onChange, billedGrpoNos = [] }) {
     return b.grpoNo.localeCompare(a.grpoNo);
   });
 
-  const filtered = sortedGRPOs.filter(g =>
-    g.grpoNo?.toLowerCase().includes(search.toLowerCase()) ||
-    g.vendorName?.toLowerCase().includes(search.toLowerCase())
-  );
+  const filtered = !search.trim()
+    ? sortedGRPOs
+    : fuzzyFilterAndSort(sortedGRPOs, search, (g) => [g.grpoNo, g.vendorName]);
 
   React.useEffect(() => {
     const handler = (e) => {
@@ -3928,9 +3927,11 @@ export default function APInvoiceView() {
 
 
   const filtered = invoices.filter(inv => {
-    const matchSearch = inv.apInvoiceNo?.toLowerCase().includes(search.toLowerCase()) ||
-      inv.vendorName?.toLowerCase().includes(search.toLowerCase()) ||
-      inv.vendorInvoiceNo?.toLowerCase().includes(search.toLowerCase());
+    const matchSearch = !search.trim() || fuzzyMatch([
+      inv.apInvoiceNo,
+      inv.vendorName,
+      inv.vendorInvoiceNo,
+    ], search);
     const matchStatus = statusFilter === 'ALL' || inv.status === statusFilter;
     return matchSearch && matchStatus;
   });

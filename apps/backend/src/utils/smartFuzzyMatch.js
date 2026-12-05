@@ -12,11 +12,29 @@ function compactNormalize(str) {
     .replace(/[^a-z0-9]+/g, '');
 }
 
+function compactCodeNormalize(str) {
+  return compactNormalize(str).replace(/([a-z]+)0+(\d+)/g, '$1$2');
+}
+
 function tokenizeAlphaNum(str) {
   return String(str || '')
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter(Boolean);
+}
+
+function isBoundedSubsequence(query, target) {
+  if (!query || !target || query.length < 3 || target.length < query.length) return false;
+  if (target[0] !== query[0]) return false;
+  let qi = 0;
+  let lastMatch = 0;
+  for (let ti = 0; ti < target.length && qi < query.length; ti += 1) {
+    if (target[ti] === query[qi]) {
+      qi += 1;
+      lastMatch = ti;
+    }
+  }
+  return qi === query.length && lastMatch <= query.length + 3;
 }
 
 /**
@@ -62,14 +80,24 @@ function maxAllowedEdits(len) {
   return 3;
 }
 
-function scoreSingleToken(qt, candidates, tCompact) {
+function scoreSingleToken(qt, candidates, tCompact, tCodeCompact = '') {
   if (!qt) return 100;
+  const qtCode = compactCodeNormalize(qt);
   if (tCompact.includes(qt)) {
     for (const c of candidates) {
       if (c === qt) return 100;
       if (c.startsWith(qt)) return 94;
     }
     return 88;
+  }
+  if (qtCode && tCodeCompact && (tCodeCompact.includes(qtCode) || candidates.some((c) => compactCodeNormalize(c).includes(qtCode)))) {
+    return 87;
+  }
+
+  for (const cand of candidates) {
+    if (isBoundedSubsequence(qt, cand)) {
+      return 82;
+    }
   }
 
   const maxDist = maxAllowedEdits(qt.length);
@@ -105,17 +133,42 @@ function scoreFuzzyMatch(query, fields = []) {
   const rawQ = String(query || '').trim();
   if (!rawQ) return { matched: true, score: 100 };
 
-  const joined = fields
+  const cleanFields = fields
     .filter((f) => f !== null && f !== undefined && f !== '')
-    .map((f) => String(f))
-    .join(' ');
-  if (!joined) return { matched: false, score: 0 };
+    .map((f) => String(f));
+  if (cleanFields.length === 0) return { matched: false, score: 0 };
 
   const qCompact = compactNormalize(rawQ);
+  if (qCompact && cleanFields.some((f) => compactNormalize(f) === qCompact)) {
+    return { matched: true, score: 100 };
+  }
+  if (qCompact) {
+    let minPrefixDiff = Infinity;
+    for (const f of cleanFields) {
+      const fComp = compactNormalize(f);
+      if (fComp.startsWith(qCompact)) {
+        const diff = fComp.length - qCompact.length;
+        if (diff < minPrefixDiff) minPrefixDiff = diff;
+      }
+    }
+    if (minPrefixDiff !== Infinity) {
+      return {
+        matched: true,
+        score: 99 - Math.min(4, Math.floor(minPrefixDiff / 3))
+      };
+    }
+  }
+
+  const joined = cleanFields.join(' ');
   const tCompact = compactNormalize(joined);
+  const qCodeCompact = compactCodeNormalize(rawQ);
+  const tCodeCompact = compactCodeNormalize(joined);
 
   if (qCompact && tCompact.includes(qCompact)) {
-    return { matched: true, score: 100 };
+    return { matched: true, score: 94 };
+  }
+  if (qCodeCompact && tCodeCompact && tCodeCompact.includes(qCodeCompact)) {
+    return { matched: true, score: 92 };
   }
 
   const qTokens = tokenizeAlphaNum(rawQ);
@@ -132,11 +185,11 @@ function scoreFuzzyMatch(query, fields = []) {
 
   let totalScore = 0;
   for (const qt of qTokens) {
-    const s = scoreSingleToken(qt, candidates, tCompact);
+    const s = scoreSingleToken(qt, candidates, tCompact, tCodeCompact);
     if (s <= 0) {
       // Fallback: check merged compact string if multi-word query was typed without spaces AND misspelled
       if (qTokens.length === 1 && qCompact.length >= 5) {
-        const compactScore = scoreSingleToken(qCompact, candidates, tCompact);
+        const compactScore = scoreSingleToken(qCompact, candidates, tCompact, tCodeCompact);
         if (compactScore > 0) return { matched: true, score: compactScore };
       }
       return { matched: false, score: 0 };
@@ -169,9 +222,39 @@ function filterAndRankFuzzy(items = [], query = '', extractFields = (x) => [x]) 
   return scored.map((s) => s.item);
 }
 
+/**
+ * Fast bigram pre-filter for huge catalogs (e.g. 22k+ HSN codes) before running Damerau-Levenshtein ranking.
+ */
+function preFilterFuzzyCandidates(items = [], query = '', extractText, maxCandidates = 250) {
+  const qCompact = compactNormalize(query);
+  if (qCompact.length < 2) return items.slice(0, maxCandidates);
+
+  const bigrams = new Set();
+  for (let i = 0; i < qCompact.length - 1; i += 1) {
+    bigrams.add(qCompact.slice(i, i + 2));
+  }
+
+  const scored = [];
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i];
+    const text = compactNormalize(extractText ? extractText(item) : item);
+    if (!text) continue;
+    let hits = 0;
+    for (const bg of bigrams) {
+      if (text.includes(bg)) hits += 1;
+    }
+    if (hits > 0) {
+      scored.push({ item, hits });
+    }
+  }
+  scored.sort((a, b) => b.hits - a.hits);
+  return scored.slice(0, maxCandidates).map((entry) => entry.item);
+}
+
 module.exports = {
   compactNormalize,
   tokenizeAlphaNum,
   scoreFuzzyMatch,
-  filterAndRankFuzzy
+  filterAndRankFuzzy,
+  preFilterFuzzyCandidates
 };

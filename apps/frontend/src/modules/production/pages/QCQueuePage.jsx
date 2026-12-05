@@ -9,6 +9,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import { Pagination } from '@/components/ui/Pagination';
 import DashboardBackButton from '@/components/ui/DashboardBackButton';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 export default function QCQueuePage() {
   const [batches, setBatches] = useState([]);
@@ -238,10 +239,9 @@ export default function QCQueuePage() {
     setCustomParams(updated);
   };
 
-  const filtered = batches.filter(b => 
-    b.referenceNo.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    b.product?.name.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filtered = !searchTerm.trim()
+    ? batches
+    : fuzzyFilterAndSort(batches, searchTerm, (b) => [b.referenceNo, b.product?.name]);
 
   // Pagination calculations
   const totalPages = Math.ceil(filtered.length / ITEMS_PER_PAGE);

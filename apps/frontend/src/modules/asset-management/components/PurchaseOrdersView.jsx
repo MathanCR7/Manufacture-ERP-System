@@ -22,6 +22,7 @@ import QuickAddSupplierModal from '@/components/forms/QuickAddSupplierModal';
 import Pagination from '@/components/ui/Pagination';
 import UniversalUomSelect, { UNIVERSAL_UOM_STRING_LIST } from '@/components/ui/UniversalUomSelect';
 import LineDiscountInput from './LineDiscountInput';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import {
   calcLineItemAmounts,
   getSavedItemBreakdown,
@@ -785,10 +786,9 @@ function SupplierSelect({ suppliers, value, onChange, onAddNew, disabled }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const containerRef = React.useRef(null);
-  const filtered = suppliers.filter(s =>
-    s.name.toLowerCase().includes(search.toLowerCase()) ||
-    (s.phone && s.phone.toLowerCase().includes(search.toLowerCase()))
-  );
+  const filtered = !search.trim()
+    ? suppliers
+    : fuzzyFilterAndSort(suppliers, search, (s) => [s.name, s.phone]);
   React.useEffect(() => {
     const handler = (e) => { if (containerRef.current && !containerRef.current.contains(e.target)) { setOpen(false); setSearch(''); } };
     document.addEventListener('mousedown', handler);
@@ -840,11 +840,9 @@ function PRSelect({ prs = [], existingPOPrNos = [], value, onChange }) {
   const sorted = [...prs]
     .filter(pr => ['Approved', 'Submitted', 'PO Issued'].includes(pr.status) || pr.status)
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-  const filtered = sorted.filter(p =>
-    p.prNo?.toLowerCase().includes(search.toLowerCase()) ||
-    p.assetName?.toLowerCase().includes(search.toLowerCase()) ||
-    p.requesterName?.toLowerCase().includes(search.toLowerCase())
-  );
+  const filtered = !search.trim()
+    ? sorted
+    : fuzzyFilterAndSort(sorted, search, (p) => [p.prNo, p.assetName, p.requesterName]);
   React.useEffect(() => {
     const handler = (e) => { if (containerRef.current && !containerRef.current.contains(e.target)) { setOpen(false); setSearch(''); } };
     document.addEventListener('mousedown', handler);
@@ -2331,11 +2329,9 @@ export default function PurchaseOrdersView() {
     });
   };
 
-  const filtered = pos.filter(po =>
-    po.poNo?.toLowerCase().includes(search.toLowerCase()) ||
-    po.vendorName?.toLowerCase().includes(search.toLowerCase()) ||
-    po.prNo?.toLowerCase().includes(search.toLowerCase())
-  );
+  const filtered = !search.trim()
+    ? pos
+    : fuzzyFilterAndSort(pos, search, (po) => [po.poNo, po.vendorName, po.prNo]);
 
   const sortedAndFiltered = [...filtered].sort((a, b) => {
     if (sortBy === 'recent') return new Date(b.poDate || b.createdAt) - new Date(a.poDate || a.createdAt);

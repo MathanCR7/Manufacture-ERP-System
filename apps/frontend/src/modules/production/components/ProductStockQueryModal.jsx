@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/axios';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import {
   X,
   Clock,
@@ -188,10 +189,7 @@ export default function ProductStockQueryModal({
   // Filtered Products for quick switch search
   const filteredProducts = useMemo(() => {
     if (!itemSearchTerm.trim()) return allProducts.slice(0, 15);
-    const q = itemSearchTerm.toLowerCase();
-    return allProducts
-      .filter((p) => p.name?.toLowerCase().includes(q) || p.code?.toLowerCase().includes(q))
-      .slice(0, 15);
+    return fuzzyFilterAndSort(allProducts, itemSearchTerm, (p) => [p.name, p.code]).slice(0, 15);
   }, [allProducts, itemSearchTerm]);
 
   // Handle Switch to Another Product

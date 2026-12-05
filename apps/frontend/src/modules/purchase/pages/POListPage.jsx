@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '@/lib/axios';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 import useAuthStore from '@/app/store/authStore';
 import { format } from 'date-fns';
 import Swal from 'sweetalert2';
@@ -536,21 +537,20 @@ export default function POListPage() {
   // Filter Logic
   const filteredPOs = useMemo(() => {
     return augmentedPos.filter(po => {
-      const term = searchTerm.toLowerCase().trim();
-      const matchesSearch = !term || (
-        (po.referenceNo || '').toLowerCase().includes(term) ||
-        (po.rmId || '').toLowerCase().includes(term) ||
-        (po.name || '').toLowerCase().includes(term) ||
-        (po.supplierName || po.supplier?.name || '').toLowerCase().includes(term) ||
-        (po.supplierInvoiceNo || '').toLowerCase().includes(term) ||
-        (po.supplierInvoiceDate ? format(new Date(po.supplierInvoiceDate), 'dd-MM-yyyy') : '').includes(term) ||
-        (po.ewayBillNo || '').toLowerCase().includes(term) ||
-        (po.vehicleNumber || '').toLowerCase().includes(term) ||
-        (po.paymentMode || '').toLowerCase().includes(term) ||
-        (po.paymentRef || '').toLowerCase().includes(term) ||
-        (po.paymentNotes || '').toLowerCase().includes(term) ||
-        (po.items && Array.isArray(po.items) && po.items.some(it => (it.name || it.materialName || '').toLowerCase().includes(term)))
-      );
+      const matchesSearch = !searchTerm.trim() || fuzzyMatch([
+        po.referenceNo,
+        po.rmId,
+        po.name,
+        po.supplierName || po.supplier?.name,
+        po.supplierInvoiceNo,
+        po.supplierInvoiceDate ? format(new Date(po.supplierInvoiceDate), 'dd-MM-yyyy') : '',
+        po.ewayBillNo,
+        po.vehicleNumber,
+        po.paymentMode,
+        po.paymentRef,
+        po.paymentNotes,
+        ...(Array.isArray(po.items) ? po.items.map((it) => it.name || it.materialName) : []),
+      ], searchTerm);
 
       const matchesStatus = statusFilter === 'ALL' || 
         po.status === statusFilter ||

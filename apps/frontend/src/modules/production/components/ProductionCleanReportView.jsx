@@ -11,6 +11,7 @@ import Swal from 'sweetalert2';
 import { round2, formatIndian, toMl, formatCleanUom, formatMlWithLtr, formatQtyWithLtr } from '../utils/productionCalculation';
 import { exportCleanSheetPdf } from '../utils/cleanSheetPdfGenerator';
 import { usePrintScope, triggerScopedPrint } from '@/utils/printTarget';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 
 const formatDateDMY = (dateVal, fallback = '—') => {
   if (!dateVal) return fallback;
@@ -1042,15 +1043,15 @@ export default function ProductionCleanReportView({
         return false;
       }
       if (entireRmSearch.trim()) {
-        const q = entireRmSearch.toLowerCase().trim();
-        const match =
-          (row.rawMaterialName && row.rawMaterialName.toLowerCase().includes(q)) ||
-          (row.rawMaterialCode && row.rawMaterialCode.toLowerCase().includes(q)) ||
-          (row.lotBatchNo && row.lotBatchNo.toLowerCase().includes(q)) ||
-          (row.dayBatchCode && row.dayBatchCode.toLowerCase().includes(q)) ||
-          (row.usedFor && row.usedFor.toLowerCase().includes(q)) ||
-          (row.dayLabel && row.dayLabel.toLowerCase().includes(q)) ||
-          (row.purpose && row.purpose.toLowerCase().includes(q));
+        const match = fuzzyMatch([
+          row.rawMaterialName,
+          row.rawMaterialCode,
+          row.lotBatchNo,
+          row.dayBatchCode,
+          row.usedFor,
+          row.dayLabel,
+          row.purpose,
+        ], entireRmSearch);
         if (!match) return false;
       }
       return true;

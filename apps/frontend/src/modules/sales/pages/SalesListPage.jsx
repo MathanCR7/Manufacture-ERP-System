@@ -22,6 +22,7 @@ import { generateA4TaxInvoice, generateThermalReceipt, getSalesDocumentPdfFilena
 import { numberToWordsINR, getIndianStates, computeOrderGstSlabs, formatChargeGstLabel, getOrderAncillaryTaxCodes, getTaxRateFromCode } from '@/utils/gstEngine';
 import DocumentFlowModal from '@/modules/sales/components/DocumentFlowModal';
 import ProductPriceHistoryModal from '@/modules/item-setup/components/ProductPriceHistoryModal';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 
 // Official WhatsApp SVG Logo Icon
 const WhatsAppIcon = ({ className = "w-3.5 h-3.5" }) => (
@@ -369,24 +370,25 @@ export default function SalesListPage() {
 
       if (paymentStatusFilter !== 'ALL' && (order.paymentStatus || 'PAID') !== paymentStatusFilter) return false;
       if (!searchTerm.trim()) return true;
-      const q = searchTerm.toLowerCase();
-      const refMatch = (order.referenceNo || '').toLowerCase().includes(q) || (order.docNo || '').toLowerCase().includes(q);
-      const nameMatch = (order.customer?.name || order.customerName || '').toLowerCase().includes(q);
-      const phoneMatch = (order.customer?.phone || order.customerPhone || '').toLowerCase().includes(q);
-      const gstinMatch = ((order.customer?.gstin || order.taxRegNo) || '').toLowerCase().includes(q);
-      const counterMatch = (order.counterId || '').toLowerCase().includes(q);
-      const cashierMatch = (order.cashierName || '').toLowerCase().includes(q);
-      const statusMatch = (order.status || '').toLowerCase().includes(q);
-      const paymentMatch = (order.paymentStatus || '').toLowerCase().includes(q) || (order.paymentTerms || '').toLowerCase().includes(q);
-      const typeMatch = (order.type || '').toLowerCase().includes(q);
-      const totalMatch = String(order.grandTotal || order.totalSubtotal || '').includes(q);
-      
-      // Match any document in the connected chain (QT, SO, INV)
-      const chainMatch = order.documentChain && order.documentChain.some(d => 
-        (d.docNo || '').toLowerCase().includes(q) || (d.referenceNo || '').toLowerCase().includes(q)
-      );
-
-      return refMatch || nameMatch || phoneMatch || gstinMatch || counterMatch || cashierMatch || statusMatch || paymentMatch || typeMatch || totalMatch || chainMatch;
+      const chainFields = Array.isArray(order.documentChain)
+        ? order.documentChain.flatMap((d) => [d.docNo, d.referenceNo])
+        : [];
+      return fuzzyMatch([
+        order.referenceNo,
+        order.docNo,
+        order.customer?.name || order.customerName,
+        order.customer?.phone || order.customerPhone,
+        order.customer?.gstin || order.taxRegNo,
+        order.counterId,
+        order.cashierName,
+        order.status,
+        order.paymentStatus,
+        order.paymentTerms,
+        order.type,
+        order.grandTotal != null ? String(order.grandTotal) : '',
+        order.totalSubtotal != null ? String(order.totalSubtotal) : '',
+        ...chainFields,
+      ], searchTerm);
     }).sort((a, b) => {
       if (sortBy === 'date_desc') return new Date(b.createdAt) - new Date(a.createdAt);
       if (sortBy === 'date_asc') return new Date(a.createdAt) - new Date(b.createdAt);

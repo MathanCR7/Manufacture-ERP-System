@@ -9,6 +9,7 @@ const { generateReferenceNo } = require('../../utils/referenceGenerator');
 const { getConversionFactor } = require('../../utils/uomConversion');
 const { resolveAllocatedLotBaseQty, resolveUsageQtyToBase } = require('../../utils/rmUomNormalize');
 const { emitModuleEvent } = require('../../utils/auditAndNotify');
+const { filterAndRankFuzzy } = require('../../utils/smartFuzzyMatch');
 
 const isUuid = (val) => typeof val === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
 
@@ -405,7 +406,7 @@ class ProductionBatchRedesignController {
         else typeFilter = type;
       }
 
-      const where = {
+      const baseWhere = {
         deletedAt: null,
         ...(typeFilter && { productionType: typeFilter }),
         ...(status && status !== 'ALL' && { status }),
@@ -414,35 +415,81 @@ class ProductionBatchRedesignController {
             gte: new Date(fromDate),
             lte: new Date(new Date(toDate).setHours(23, 59, 59, 999))
           }
-        }),
-        ...(search && {
-          OR: [
-            { referenceNo: { contains: search, mode: 'insensitive' } },
-            { batchNo: { contains: search, mode: 'insensitive' } },
-            { product: { name: { contains: search, mode: 'insensitive' } } }
-          ]
         })
       };
 
-      const [batches, total] = await Promise.all([
-        prisma.productionBatchNew.findMany({
-          where,
+      const batchInclude = {
+        product: { include: { unit: true, category: true } },
+        order: { include: { customer: true } },
+        creator: { select: { name: true, email: true } },
+        rmUsages: {
           include: {
-            product: { include: { unit: true, category: true } },
-            order: { include: { customer: true } },
-            creator: { select: { name: true, email: true } },
-            rmUsages: {
-              include: {
-                rawMaterial: true
-              }
+            rawMaterial: true
+          }
+        },
+      };
+
+      const searchTerm = search && String(search).trim() ? String(search).trim() : '';
+      let batches;
+      let total;
+
+      if (searchTerm) {
+        const [exactMatches, recentMatches] = await Promise.all([
+          prisma.productionBatchNew.findMany({
+            where: {
+              ...baseWhere,
+              OR: [
+                { referenceNo: { contains: searchTerm, mode: 'insensitive' } },
+                { batchNo: { contains: searchTerm, mode: 'insensitive' } },
+                { product: { name: { contains: searchTerm, mode: 'insensitive' } } }
+              ]
             },
-          },
-          orderBy: { createdAt: 'desc' },
-          skip: (Number(page) - 1) * Number(limit),
-          take: Number(limit)
-        }),
-        prisma.productionBatchNew.count({ where })
-      ]);
+            include: batchInclude,
+            orderBy: { createdAt: 'desc' },
+            take: 200
+          }),
+          prisma.productionBatchNew.findMany({
+            where: baseWhere,
+            include: batchInclude,
+            orderBy: { createdAt: 'desc' },
+            take: 500
+          })
+        ]);
+
+        const seen = new Set();
+        const merged = [];
+        for (const b of [...exactMatches, ...recentMatches]) {
+          if (b && !seen.has(b.id)) {
+            seen.add(b.id);
+            merged.push(b);
+          }
+        }
+
+        const fuzzyBatches = filterAndRankFuzzy(merged, searchTerm, (b) => [
+          b.referenceNo,
+          b.batchNo,
+          b.product?.name,
+          b.product?.code,
+          b.order?.referenceNo,
+          b.order?.customer?.name,
+          b.status
+        ]);
+        total = fuzzyBatches.length;
+        const pageNum = Number(page);
+        const limitNum = Number(limit);
+        batches = fuzzyBatches.slice((pageNum - 1) * limitNum, pageNum * limitNum);
+      } else {
+        [batches, total] = await Promise.all([
+          prisma.productionBatchNew.findMany({
+            where: baseWhere,
+            include: batchInclude,
+            orderBy: { createdAt: 'desc' },
+            skip: (Number(page) - 1) * Number(limit),
+            take: Number(limit)
+          }),
+          prisma.productionBatchNew.count({ where: baseWhere })
+        ]);
+      }
 
       // Enrich with template, base & multi-day info if available
       const batchIds = batches.map(b => b.id);

@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import Swal from 'sweetalert2';
 import { api } from '@/lib/axios';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -96,12 +97,12 @@ export default function ProductSubcategoryManager() {
   const filteredSubcategories = useMemo(() => {
     return subcategories.filter(sub => {
       const matchesCategory = selectedCategoryId === 'ALL' || sub.categoryId === selectedCategoryId;
-      const q = searchTerm.toLowerCase().trim();
-      const matchesSearch = !q ||
-        sub.name.toLowerCase().includes(q) ||
-        sub.code.toLowerCase().includes(q) ||
-        (sub.skuPrefix && sub.skuPrefix.toLowerCase().includes(q)) ||
-        (sub.category?.name && sub.category.name.toLowerCase().includes(q));
+      const matchesSearch = !searchTerm.trim() || fuzzyMatch([
+        sub.name,
+        sub.code,
+        sub.skuPrefix,
+        sub.category?.name,
+      ], searchTerm);
       return matchesCategory && matchesSearch;
     });
   }, [subcategories, selectedCategoryId, searchTerm]);

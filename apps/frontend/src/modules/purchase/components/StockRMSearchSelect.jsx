@@ -4,6 +4,7 @@ import {
   Layers, AlertTriangle, CheckCircle2, RotateCcw, Filter
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 export const normalizeStr = (str) => (str || '').toLowerCase().replace(/[\s\-_.,/]+/g, '');
 
@@ -38,43 +39,28 @@ export default function StockRMSearchSelect({
     return Array.from(catMap.entries()).sort((a, b) => a[0].localeCompare(b[0]));
   }, [rawMaterials]);
 
-  // Space-tolerant, multi-token fuzzy search & filter
+  // Typo-tolerant, space/code-agnostic fuzzy search & filter
   const filteredMaterials = useMemo(() => {
-    return rawMaterials.filter(rm => {
-      // Category filter
+    const byDropdown = rawMaterials.filter(rm => {
       if (selectedCategory !== 'ALL') {
         const cat = (rm.category || rm.categoryName || rm.category?.name || 'Uncategorised').toLowerCase();
         if (cat !== selectedCategory.toLowerCase()) return false;
       }
-
-      // Stock status filter
       const available = Number(rm.availableQuantity ?? rm.currentStock ?? 0);
       if (stockFilter === 'IN_STOCK' && available <= 0) return false;
       if (stockFilter === 'OUT_OF_STOCK' && available > 0) return false;
-
-      // Text search
-      const q = searchTerm.trim();
-      if (!q) return true;
-
-      const qNorm = normalizeStr(q);
-      const tokens = q.toLowerCase().split(/\s+/).filter(Boolean);
-
-      const nameStr = rm.name || '';
-      const codeStr = rm.code || '';
-      const catStr = rm.category || rm.categoryName || rm.category?.name || '';
-      const unitStr = rm.unit || rm.unitId || '';
-      const composite = `${nameStr} ${codeStr} ${catStr} ${unitStr}`;
-      const compositeNorm = normalizeStr(composite);
-
-      if (normalizeStr(nameStr).includes(qNorm) || normalizeStr(codeStr).includes(qNorm) || compositeNorm.includes(qNorm)) {
-        return true;
-      }
-
-      return tokens.every(token => {
-        const tokenNorm = normalizeStr(token);
-        return composite.toLowerCase().includes(token) || compositeNorm.includes(tokenNorm);
-      });
+      return true;
     });
+
+    return fuzzyFilterAndSort(byDropdown, searchTerm, (rm) => [
+      rm.name,
+      rm.code,
+      rm.category,
+      rm.categoryName,
+      rm.category?.name,
+      rm.unit,
+      rm.unitId,
+    ]);
   }, [rawMaterials, selectedCategory, stockFilter, searchTerm]);
 
   // Auto-focus search input when modal opens

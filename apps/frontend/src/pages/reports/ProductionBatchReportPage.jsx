@@ -16,6 +16,7 @@ import DateRangeFilter from '@/components/reports/DateRangeFilter';
 import ReportViewSwitcher from '@/components/reports/ReportViewSwitcher';
 import { exportToCSV, exportToExcel, exportToPDF } from '@/utils/reportExportUtils';
 import useCompanyStore from '@/app/store/companyStore';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 const STATUS_PALETTE = ['#10b981', '#6366f1', '#f59e0b', '#06b6d4', '#ec4899', '#8b5cf6'];
 
@@ -64,14 +65,13 @@ export default function ProductionBatchReportPage() {
   const aggs = reportData.aggregates || {};
   const items = Array.isArray(reportData?.data) ? reportData.data : [];
 
-  const filteredItems = items.filter(item => {
-    if (!searchTerm.trim()) return true;
-    const term = searchTerm.toLowerCase();
-    const refNo = (item.referenceNo || '').toLowerCase();
-    const batchNo = (item.batchNo || '').toLowerCase();
-    const prodName = (item.product?.name || '').toLowerCase();
-    return refNo.includes(term) || batchNo.includes(term) || prodName.includes(term);
-  });
+  const filteredItems = !searchTerm.trim()
+    ? items
+    : fuzzyFilterAndSort(items, searchTerm, (item) => [
+        item.referenceNo,
+        item.batchNo,
+        item.product?.name,
+      ]);
 
   // 1. Yield vs 100% Target Bullet Chart Dataset
   const yieldBulletData = filteredItems.slice(0, 8).map(b => {

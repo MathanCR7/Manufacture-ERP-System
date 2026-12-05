@@ -15,6 +15,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { api } from '@/lib/axios';
 import Swal from 'sweetalert2';
 import useAuthStore from '@/app/store/authStore';
+import { fuzzyMatch, fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import {
   toMl,
   round2,
@@ -759,14 +760,13 @@ export default function ProductionFloorCockpitModal({
       list = list.filter(l => (l.grnNumber || l.grnRef || 'GRN-OPENING') === selectedGrnFilter);
     }
     if (lotSearchTerm.trim()) {
-      const q = lotSearchTerm.toLowerCase();
-      list = list.filter(l =>
-        (l.internalBatchNo || l.batchNumber || '').toLowerCase().includes(q) ||
-        (l.poNumber || l.poReferenceNo || '').toLowerCase().includes(q) ||
-        (l.grnNumber || l.grnRef || '').toLowerCase().includes(q) ||
-        (l.supplierBatchNo || l.mfgBatchNo || '').toLowerCase().includes(q) ||
-        (l.supplierName || '').toLowerCase().includes(q)
-      );
+      list = fuzzyFilterAndSort(list, lotSearchTerm, (l) => [
+        l.internalBatchNo || l.batchNumber,
+        l.poNumber || l.poReferenceNo,
+        l.grnNumber || l.grnRef,
+        l.supplierBatchNo || l.mfgBatchNo,
+        l.supplierName,
+      ]);
     }
     return list;
   }, [availableLots, selectedGrnFilter, lotSearchTerm]);
@@ -7748,11 +7748,12 @@ export default function ProductionFloorCockpitModal({
                   const activeStep3Index = Math.max(0, Math.min(selectedStep3Index, Math.max(0, allocations.length - 1)));
                   const filteredAllocations = allocations.map((a, i) => ({ ...a, originalIndex: i })).filter(a => {
                     if (!step3SearchFilter.trim()) return true;
-                    const q = step3SearchFilter.toLowerCase();
-                    return (a.productName && a.productName.toLowerCase().includes(q)) ||
-                           (a.productCode && a.productCode.toLowerCase().includes(q)) ||
-                           (a.mouldCode && a.mouldCode.toLowerCase().includes(q)) ||
-                           String(a.originalIndex + 1).includes(q);
+                    return fuzzyMatch([
+                      a.productName,
+                      a.productCode,
+                      a.mouldCode,
+                      String(a.originalIndex + 1),
+                    ], step3SearchFilter);
                   });
 
                   const renderProductCard = (alloc, idx, isSidebarMode = false) => {

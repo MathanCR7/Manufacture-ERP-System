@@ -18,6 +18,7 @@ import { Pagination } from '@/components/ui/Pagination';
 import useAuthStore from '@/app/store/authStore';
 import useCompanyStore from '@/app/store/companyStore';
 import QuickAddCustomerModal from '@/components/forms/QuickAddCustomerModal';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 
 const DEFAULT_GTC = `1. Acceptance of Order: The vendor must confirm acceptance of the Purchase Order (PO) in writing via email or signed acknowledgment within 03 working days from the date of issue. If no written confirmation is received within this window, the Buyer reserves the right to cancel the order without any financial liability.
 2. Price and Taxes: Prices stated in this PO are firm, fixed, and non-escalating. Prices are inclusive of all packing, forwarding, freight, transit insurance, and handling charges up to the delivery site. All taxes, specifically GST, must be clearly itemized on the invoice in strict accordance with CGST, SGST, and IGST rules. Any future tax benefits or Input Tax Credit (ITC) changes must be passed on to the Buyer.
@@ -1221,8 +1222,7 @@ export default function AddOrderPage() {
   };
 
   const filteredProducts = products.filter(p => {
-    const matchSearch = p.name?.toLowerCase().includes(searchQuery.toLowerCase()) || 
-                        p.code?.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchSearch = !searchQuery.trim() || fuzzyMatch([p.name, p.code], searchQuery);
     const matchCategory = selectedCategory === 'All' || p.category?.name === selectedCategory;
     return matchSearch && matchCategory;
   });

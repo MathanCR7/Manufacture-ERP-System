@@ -1,4 +1,5 @@
 const prisma = require('../../database/prisma');
+const { filterAndRankFuzzy } = require('../../utils/smartFuzzyMatch');
 
 // Helper to format date into DDMMYY
 function getDDMMYY(date = new Date()) {
@@ -157,16 +158,6 @@ class MouldMasterController {
         } else if (all !== '1' && all !== 'true') {
           where.status = { not: 'INACTIVE' };
         }
-        if (search && search.trim()) {
-          const q = search.trim();
-          where.OR = [
-            { mouldCode: { contains: q, mode: 'insensitive' } },
-            { mouldName: { contains: q, mode: 'insensitive' } },
-            { modelNumber: { contains: q, mode: 'insensitive' } },
-            { supplierName: { contains: q, mode: 'insensitive' } },
-            { material: { contains: q, mode: 'insensitive' } }
-          ];
-        }
 
         const prismaRows = await prisma.productionMould.findMany({
           where,
@@ -181,7 +172,20 @@ class MouldMasterController {
           return String(a.mouldCode || '').localeCompare(String(b.mouldCode || ''));
         });
         if (sorted.length > 0) {
-          return res.json(sorted.map(serializeMouldRow));
+          const serialized = sorted.map(serializeMouldRow);
+          return res.json(
+            search && search.trim()
+              ? filterAndRankFuzzy(serialized, search, (m) => [
+                  m.mouldCode,
+                  m.mouldName,
+                  m.mouldCategory,
+                  m.modelNumber,
+                  m.supplierName,
+                  m.material,
+                  m.machineType
+                ])
+              : serialized
+          );
         }
       }
 
@@ -202,11 +206,6 @@ class MouldMasterController {
         params.push(status);
       } else if (all !== '1' && all !== 'true') {
         whereClause += ` AND "status" != 'INACTIVE'`;
-      }
-      if (search && search.trim()) {
-        whereClause += ` AND ("mould_code" ILIKE $${paramIdx} OR "mould_name" ILIKE $${paramIdx} OR "model_number" ILIKE $${paramIdx} OR "supplier_name" ILIKE $${paramIdx} OR "material" ILIKE $${paramIdx})`;
-        params.push(`%${search.trim()}%`);
-        paramIdx++;
       }
 
       const sql = `
@@ -251,7 +250,20 @@ class MouldMasterController {
         rows = await prisma.$queryRawUnsafe(viewSql, ...params).catch(() => []);
       }
 
-      return res.json(Array.isArray(rows) ? rows.map(serializeMouldRow) : []);
+      const serializedRows = Array.isArray(rows) ? rows.map(serializeMouldRow) : [];
+      return res.json(
+        search && search.trim()
+          ? filterAndRankFuzzy(serializedRows, search, (m) => [
+              m.mouldCode,
+              m.mouldName,
+              m.mouldCategory,
+              m.modelNumber,
+              m.supplierName,
+              m.material,
+              m.machineType
+            ])
+          : serializedRows
+      );
     } catch (err) {
       console.error('Failed to get moulds:', err);
       return res.json([]);

@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm, useWatch } from 'react-hook-form';
 import Swal from 'sweetalert2';
+import { fuzzyMatch, fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import {
   Plus,
   Search,
@@ -101,10 +102,8 @@ export default function ExpenseMasterListPage() {
   useEffect(() => {
     if (debouncedName && debouncedName.trim().length >= 1) {
       const editId = editingCategory?.id;
-      const matches = (categories || []).filter(c =>
-        c.name && c.name.toLowerCase().includes(debouncedName.toLowerCase().trim()) &&
-        c.id !== editId
-      );
+      const matches = fuzzyFilterAndSort(categories || [], debouncedName, (c) => [c.name])
+        .filter(c => c.id !== editId);
       setNameMatches(matches);
     } else {
       setNameMatches([]);
@@ -320,14 +319,14 @@ export default function ExpenseMasterListPage() {
     }
 
     if (searchTerm.trim()) {
-      const q = searchTerm.toLowerCase();
-      list = list.filter(
-        (c) =>
-          (c.name && c.name.toLowerCase().includes(q)) ||
-          (c.code && c.code.toLowerCase().includes(q)) ||
-          (c.hsnSacCode && c.hsnSacCode.toLowerCase().includes(q)) ||
-          (c.description && c.description.toLowerCase().includes(q)) ||
-          (c.expenseType && c.expenseType.toLowerCase().includes(q))
+      list = list.filter((c) =>
+        fuzzyMatch([
+          c.name,
+          c.code,
+          c.hsnSacCode,
+          c.description,
+          c.expenseType,
+        ], searchTerm)
       );
     }
 

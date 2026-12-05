@@ -17,6 +17,7 @@ import BatchLabelModal from '../components/BatchLabelModal';
 import { analyzeProductionBatchNumber } from '../utils/batchNumberUtil';
 import useAuthStore from '@/app/store/authStore';
 import Swal from 'sweetalert2';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 
 export default function OrderBasedProductionListPage() {
   const navigate = useNavigate();
@@ -195,18 +196,17 @@ export default function OrderBasedProductionListPage() {
   const sortedAndFiltered = useMemo(() => {
     let result = batches.filter(b => {
       // 1. Text Search across referenceNo, batchNo, product name, order ref, customer name
-      const term = searchTerm.toLowerCase().trim();
-      if (term) {
-        const matchesTerm = (
-          (b.referenceNo || '').toLowerCase().includes(term) ||
-          (b.batchNo || '').toLowerCase().includes(term) ||
-          (b.product?.name || '').toLowerCase().includes(term) ||
-          (b.baseName || '').toLowerCase().includes(term) ||
-          (b.templateName || '').toLowerCase().includes(term) ||
-          (b.order?.referenceNo || '').toLowerCase().includes(term) ||
-          (b.order?.customer?.name || '').toLowerCase().includes(term) ||
-          (b.status || '').toLowerCase().includes(term)
-        );
+      if (searchTerm.trim()) {
+        const matchesTerm = fuzzyMatch([
+          b.referenceNo,
+          b.batchNo,
+          b.product?.name,
+          b.baseName,
+          b.templateName,
+          b.order?.referenceNo,
+          b.order?.customer?.name,
+          b.status,
+        ], searchTerm);
         if (!matchesTerm) return false;
       }
 

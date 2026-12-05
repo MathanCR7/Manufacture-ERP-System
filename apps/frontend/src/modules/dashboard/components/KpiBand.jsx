@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import {
   Factory,
   BarChart3,
@@ -300,22 +301,20 @@ export default function KpiBand({ data, isLoading, onRefresh }) {
   const filteredCustomers = useMemo(() => {
     const list = cust.allCustomers || [];
     if (!customerSearch.trim()) return list;
-    const q = customerSearch.toLowerCase().trim();
-    return list.filter(c => 
-      c.customerName?.toLowerCase().includes(q) ||
-      c.orders?.some(o => o.docNo?.toLowerCase().includes(q) || o.type?.toLowerCase().includes(q))
-    );
+    return fuzzyFilterAndSort(list, customerSearch, (c) => [
+      c.customerName,
+      ...(Array.isArray(c.orders) ? c.orders.flatMap((o) => [o.docNo, o.type]) : []),
+    ]);
   }, [cust.allCustomers, customerSearch]);
 
   // Filtered supplier list for modal popup
   const filteredSuppliers = useMemo(() => {
     const list = supp.allSuppliers || [];
     if (!supplierSearch.trim()) return list;
-    const q = supplierSearch.toLowerCase().trim();
-    return list.filter(s => 
-      s.name?.toLowerCase().includes(q) ||
-      s.pos?.some(p => p.poNumber?.toLowerCase().includes(q))
-    );
+    return fuzzyFilterAndSort(list, supplierSearch, (s) => [
+      s.name,
+      ...(Array.isArray(s.pos) ? s.pos.map((p) => p.poNumber) : []),
+    ]);
   }, [supp.allSuppliers, supplierSearch]);
 
   // Reusable Tile Renderer ensuring 100% identical dimensions, spacing and styling

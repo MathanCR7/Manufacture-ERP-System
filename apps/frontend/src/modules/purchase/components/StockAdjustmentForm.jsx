@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import Swal from 'sweetalert2';
 import StockRMSearchSelect from './StockRMSearchSelect';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import BatchDateInput, { validateAndParseDate } from './BatchDateInput';
 import { STOCK_ADJUSTMENT_REASONS, ALL_REASON_OPTIONS } from '../constants/adjustmentReasons';
 
@@ -304,15 +305,14 @@ export default function StockAdjustmentForm({ editData = null, onBack }) {
   const filteredExistingBatches = useMemo(() => {
     const active = existingBatches.filter(b => Number(b.netQty || 0) > 0);
     if (!batchSearchTerm.trim()) return active;
-    const q = batchSearchTerm.toLowerCase().trim();
-    return active.filter(b => 
-      (b.batchNumber && b.batchNumber.toLowerCase().includes(q)) ||
-      (b.poReferenceNo && b.poReferenceNo.toLowerCase().includes(q)) ||
-      (b.grnReferenceNo && b.grnReferenceNo.toLowerCase().includes(q)) ||
-      (b.supplierName && b.supplierName.toLowerCase().includes(q)) ||
-      (b.storageLocation && b.storageLocation.toLowerCase().includes(q)) ||
-      (b.mfgBatchNo && b.mfgBatchNo.toLowerCase().includes(q))
-    );
+    return fuzzyFilterAndSort(active, batchSearchTerm, (b) => [
+      b.batchNumber,
+      b.poReferenceNo,
+      b.grnReferenceNo,
+      b.supplierName,
+      b.storageLocation,
+      b.mfgBatchNo,
+    ]);
   }, [existingBatches, batchSearchTerm]);
 
   // Mutation to create/update adjustment

@@ -18,6 +18,7 @@ import Swal from 'sweetalert2';
 import { motion, AnimatePresence } from 'framer-motion';
 import { isVisibleToRole } from '@/config/notifications.config';
 import sseManager from '@/utils/sseManager';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 
 const playNotificationChime = () => {
   try {
@@ -303,15 +304,14 @@ const GlobalSearch = ({ onClose }) => {
     onClose();
   };
 
-  // Search local navigation items matching user role & query
+  // Search local navigation items matching user role & fuzzy query
   const matchedNavItems = [];
   if (query.trim().length >= 2) {
-    const qLower = query.toLowerCase();
     MENU_GROUPS.forEach(group => {
       if (group.roles.includes(user?.role)) {
         group.items.forEach(item => {
           if (item.roles.includes(user?.role)) {
-            if (item.name.toLowerCase().includes(qLower) || group.title.toLowerCase().includes(qLower)) {
+            if (fuzzyMatch([item.name, group.title, item.path], query)) {
               matchedNavItems.push({
                 id: `nav-${item.path}`,
                 label: item.name,
@@ -1566,18 +1566,18 @@ const AppShell = () => {
   const isLabAssistantOnly = String(user?.role || '').toUpperCase() === 'LAB_ASSISTANT';
   const isMaterialsReceiverOnly = String(user?.role || '').toUpperCase() === 'MATERIALS_RECEIVER';
   const isDeliveryStaffOnly = String(user?.role || '').toUpperCase() === 'DELIVERY_STAFF';
-  const showDashboard = !sidebarSearch.trim() || 'dashboard'.toLowerCase().includes(sidebarSearch.toLowerCase());
+  const showDashboard = !sidebarSearch.trim() || fuzzyMatch(['dashboard'], sidebarSearch);
   const showProductionDashboard =
     isProductionStaffOnly &&
-    (!sidebarSearch.trim() || 'production dashboard'.toLowerCase().includes(sidebarSearch.toLowerCase()));
+    (!sidebarSearch.trim() || fuzzyMatch(['production dashboard'], sidebarSearch));
   const showLabDashboard =
     isLabAssistantOnly &&
-    (!sidebarSearch.trim() || 'lab / quality control'.toLowerCase().includes(sidebarSearch.toLowerCase()));
+    (!sidebarSearch.trim() || fuzzyMatch(['lab quality control'], sidebarSearch));
   const showInventoryDashboard =
     isMaterialsReceiverOnly &&
-    (!sidebarSearch.trim() || 'inventory / stock'.toLowerCase().includes(sidebarSearch.toLowerCase()));
-  const showCalendar = !sidebarSearch.trim() || 'operations calendar'.toLowerCase().includes(sidebarSearch.toLowerCase());
-  const showNotifications = !sidebarSearch.trim() || 'notifications center'.toLowerCase().includes(sidebarSearch.toLowerCase());
+    (!sidebarSearch.trim() || fuzzyMatch(['inventory stock'], sidebarSearch));
+  const showCalendar = !sidebarSearch.trim() || fuzzyMatch(['operations calendar'], sidebarSearch);
+  const showNotifications = !sidebarSearch.trim() || fuzzyMatch(['notifications center'], sidebarSearch);
 
   const filteredMenuGroups = MENU_GROUPS.map((group) => {
     if (!group.roles.includes(user?.role)) return null;
@@ -1604,14 +1604,13 @@ const AppShell = () => {
       return { ...group, filteredItems: visibleItems };
     }
 
-    const searchLower = sidebarSearch.toLowerCase();
-    const groupMatches = group.title.toLowerCase().includes(searchLower);
+    const groupMatches = fuzzyMatch([group.title], sidebarSearch);
     const matchedItems = visibleItems.filter(item => {
       if (item.isNested) {
-        return item.name.toLowerCase().includes(searchLower) ||
-          item.children?.some(child => child.name.toLowerCase().includes(searchLower));
+        return fuzzyMatch([item.name], sidebarSearch) ||
+          item.children?.some(child => fuzzyMatch([child.name], sidebarSearch));
       }
-      return item.name.toLowerCase().includes(searchLower);
+      return fuzzyMatch([item.name], sidebarSearch);
     });
 
     if (groupMatches) {

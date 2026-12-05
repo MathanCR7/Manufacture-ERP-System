@@ -10,6 +10,7 @@ import * as XLSX from 'xlsx';
 import Swal from 'sweetalert2';
 import CreateRMWastePage from './CreateRMWastePage';
 import { Pagination } from '@/components/ui/Pagination';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 export default function RMWasteListPage() {
   const queryClient = useQueryClient();
@@ -97,12 +98,14 @@ export default function RMWasteListPage() {
     setCurrentPage(1);
   }, [searchQuery]);
 
-  const filteredWastes = wastes.filter(waste => 
-    waste.referenceNo?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    waste.note?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    waste.responsibleUser?.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    waste.creatorUser?.name?.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredWastes = !searchQuery.trim()
+    ? wastes
+    : fuzzyFilterAndSort(wastes, searchQuery, (waste) => [
+        waste.referenceNo,
+        waste.note,
+        waste.responsibleUser?.name,
+        waste.creatorUser?.name,
+      ]);
 
   const handleExport = () => {
     if (filteredWastes.length === 0) {

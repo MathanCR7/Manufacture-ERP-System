@@ -8,6 +8,7 @@ const {
   normalizeQtyToBaseUom,
   resolveUsageQtyToBase
 } = require('../../utils/rmUomNormalize');
+const { filterAndRankFuzzy } = require('../../utils/smartFuzzyMatch');
 const workflowNotifications = require('../notifications/workflow.notifications');
 const { receivePOAndProcess, cleanupPOReceiptsAndBatches, autoHealMultiItemGrnBatches } = require('../grn/grn.helper');
 const { savePaymentImageToDisk, saveSupplierInvoiceToDisk, renameInvoiceFileOnDisk, deletePaymentImageFromDisk } = require('../../utils/paymentFileStorage');
@@ -2232,17 +2233,16 @@ exports.getFefoStock = async (req, res, next) => {
     // 5. Apply filters
     let filtered = processedBatches;
     if (search && search.trim()) {
-      const s = search.trim().toLowerCase();
-      filtered = filtered.filter(item => 
-        item.rawMaterialName.toLowerCase().includes(s) ||
-        item.rawMaterialCode.toLowerCase().includes(s) ||
-        item.batchNumber.toLowerCase().includes(s) ||
-        (item.mfgBatchNo && item.mfgBatchNo.toLowerCase().includes(s)) ||
-        item.category.toLowerCase().includes(s) ||
-        item.poReferenceNo.toLowerCase().includes(s) ||
-        item.grnReferenceNo.toLowerCase().includes(s) ||
-        item.supplierName.toLowerCase().includes(s)
-      );
+      filtered = filterAndRankFuzzy(filtered, search, (item) => [
+        item.rawMaterialName,
+        item.rawMaterialCode,
+        item.batchNumber,
+        item.mfgBatchNo,
+        item.category,
+        item.poReferenceNo,
+        item.grnReferenceNo,
+        item.supplierName
+      ]);
     }
 
     if (category && category !== 'ALL') {

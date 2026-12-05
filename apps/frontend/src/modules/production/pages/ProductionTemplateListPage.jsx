@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '@/lib/axios';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 import { 
   FileText, Plus, Search, Filter, RefreshCw, Copy, Edit3, Trash2, 
   CheckCircle2, XCircle, ArrowRight, Layers, Sparkles, Database, ChevronRight 
@@ -55,10 +56,7 @@ export default function ProductionTemplateListPage() {
 
   const filteredTemplates = useMemo(() => {
     return templates.filter(t => {
-      const matchSearch = 
-        t.name?.toLowerCase().includes(search.toLowerCase()) ||
-        t.code?.toLowerCase().includes(search.toLowerCase()) ||
-        t.baseName?.toLowerCase().includes(search.toLowerCase());
+      const matchSearch = !search.trim() || fuzzyMatch([t.name, t.code, t.baseName], search);
       const matchBase = selectedBaseId === 'ALL' || t.baseId === selectedBaseId;
       const matchStatus = statusFilter === 'ALL' || t.status === statusFilter;
       return matchSearch && matchBase && matchStatus;

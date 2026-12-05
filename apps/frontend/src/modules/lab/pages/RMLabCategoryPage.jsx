@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import useAuthStore from '@/app/store/authStore';
 import { Pagination } from '@/components/ui/Pagination';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 const CATEGORY_BADGE_COLORS = [
   'bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20',
@@ -233,11 +234,13 @@ export default function RMLabCategoryPage() {
     onError: () => setError('Failed to seed default categories'),
   });
 
-  const filtered = categories.filter(c =>
-    c.name?.toLowerCase().includes(search.toLowerCase()) ||
-    c.code?.toLowerCase().includes(search.toLowerCase()) ||
-    c.rmExamples?.toLowerCase().includes(search.toLowerCase())
-  );
+  const filtered = !search.trim()
+    ? categories
+    : fuzzyFilterAndSort(categories, search, (c) => [
+        c.name,
+        c.code,
+        c.rmExamples,
+      ]);
 
   // Pagination calculation
   const totalPages = Math.ceil(filtered.length / ITEMS_PER_PAGE);

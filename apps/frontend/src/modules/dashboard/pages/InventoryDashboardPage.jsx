@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/axios';
 import { useNavigate } from 'react-router-dom';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import { format } from 'date-fns';
 import {
   Package,
@@ -346,29 +347,24 @@ export default function InventoryDashboardPage() {
     else if (ledgerTab === 'rm') base = rmStockList;
     else base = adjustmentsList;
 
-    const q = ledgerSearch.toLowerCase().trim();
-    if (!q) return base;
-    return base.filter((row) =>
-      [
-        row.referenceNo,
-        row.poRef,
-        row.grnRef,
-        row.name,
-        row.materialName,
-        row.code,
-        row.materialCode,
-        row.category,
-        row.supplierName,
-        row.receiverName,
-        row.userName,
-        row.status,
-        row.deliveredStatus,
-        row.invoiceNumber,
-        row.returnReason
-      ]
-        .filter(Boolean)
-        .some((val) => String(val).toLowerCase().includes(q))
-    );
+    if (!ledgerSearch.trim()) return base;
+    return fuzzyFilterAndSort(base, ledgerSearch, (row) => [
+      row.referenceNo,
+      row.poRef,
+      row.grnRef,
+      row.name,
+      row.materialName,
+      row.code,
+      row.materialCode,
+      row.category,
+      row.supplierName,
+      row.receiverName,
+      row.userName,
+      row.status,
+      row.deliveredStatus,
+      row.invoiceNumber,
+      row.returnReason,
+    ]);
   }, [ledgerTab, ledgerSearch, grnRecords, upcomingDeliveries, poRecords, purchaseReturns, rmStockList, adjustmentsList]);
 
   const ledgerTotalPages = Math.max(1, Math.ceil(filteredLedger.length / PAGE_SIZE));

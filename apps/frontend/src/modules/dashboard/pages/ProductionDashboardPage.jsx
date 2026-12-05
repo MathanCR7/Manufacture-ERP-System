@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import { api } from '@/lib/axios';
 import { useNavigate } from 'react-router-dom';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import {
   ComposedChart,
   Bar,
@@ -259,14 +260,13 @@ export default function ProductionDashboardPage() {
   const filteredBatches = useMemo(() => {
     const list = Array.isArray(d.recentBatches) ? d.recentBatches : [];
     if (!searchQuery.trim()) return list;
-    const q = searchQuery.toLowerCase().trim();
-    return list.filter((b) =>
-      String(b.referenceNo || '').toLowerCase().includes(q) ||
-      String(b.baseName || '').toLowerCase().includes(q) ||
-      String(b.productName || '').toLowerCase().includes(q) ||
-      String(b.shortBatchCode || '').toLowerCase().includes(q) ||
-      String(b.shift || '').toLowerCase().includes(q)
-    );
+    return fuzzyFilterAndSort(list, searchQuery, (b) => [
+      b.referenceNo,
+      b.baseName,
+      b.productName,
+      b.shortBatchCode,
+      b.shift,
+    ]);
   }, [d.recentBatches, searchQuery]);
 
   // Strictly display ONLY 2 batches in Production Cockpit Live Tracking card

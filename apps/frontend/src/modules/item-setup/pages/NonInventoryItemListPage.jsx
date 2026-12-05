@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import Swal from 'sweetalert2';
+import { fuzzyMatch, fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import { 
   Edit, 
   Trash2, 
@@ -166,10 +167,8 @@ function NonInventoryItemForm({ editId, onBack }) {
       api.get('/item-setup/non-inventory-item')
         .then(res => {
           const list = res.data || [];
-          const matches = list.filter(item => 
-            item.name.toLowerCase().includes(debouncedName.toLowerCase()) && 
-            item.id !== editId
-          );
+          const matches = fuzzyFilterAndSort(list, debouncedName, (item) => [item.name])
+            .filter(item => item.id !== editId);
           setNameMatches(matches);
         })
         .catch(err => console.error(err));
@@ -934,14 +933,13 @@ export default function NonInventoryItemListPage() {
   // Filter and Sort
   const sortedAndFiltered = useMemo(() => {
     let result = nonInventoryItems.filter(item => {
-      const term = searchTerm.toLowerCase().trim();
-      if (!term) return true;
-      return (
-        (item.name || '').toLowerCase().includes(term) ||
-        (item.code || '').toLowerCase().includes(term) ||
-        (item.unitId || '').toLowerCase().includes(term) ||
-        (item.description || '').toLowerCase().includes(term)
-      );
+      if (!searchTerm.trim()) return true;
+      return fuzzyMatch([
+        item.name,
+        item.code,
+        item.unitId,
+        item.description,
+      ], searchTerm);
     });
 
     result.sort((a, b) => {

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import Swal from 'sweetalert2';
+import { fuzzyMatch, fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import { 
   Edit, 
   Trash2, 
@@ -87,10 +88,8 @@ function RMCategoryForm({ editId, onBack }) {
       api.get('/item-setup/rm-category')
         .then(res => {
           const list = res.data || [];
-          const matches = list.filter(cat => 
-            cat.name.toLowerCase().includes(debouncedName.toLowerCase()) && 
-            cat.id !== editId
-          );
+          const matches = fuzzyFilterAndSort(list, debouncedName, (cat) => [cat.name])
+            .filter(cat => cat.id !== editId);
           setNameMatches(matches);
         })
         .catch(err => console.error(err));
@@ -575,12 +574,8 @@ export default function RMCategoryListPage() {
   // Filter and Sort Categories
   const sortedAndFiltered = useMemo(() => {
     let result = categories.filter(item => {
-      const term = searchTerm.toLowerCase().trim();
-      if (!term) return true;
-      return (
-        (item.name || '').toLowerCase().includes(term) ||
-        (item.description || '').toLowerCase().includes(term)
-      );
+      if (!searchTerm.trim()) return true;
+      return fuzzyMatch([item.name, item.description], searchTerm);
     });
 
     result.sort((a, b) => {

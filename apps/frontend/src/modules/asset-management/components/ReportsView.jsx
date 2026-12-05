@@ -10,6 +10,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import Pagination from '@/components/ui/Pagination';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 const CATEGORIES = [
   'IT Equipment', 'Machinery & Plant', 'Furniture & Fixtures',
@@ -91,12 +92,14 @@ export default function ReportsView() {
     return { ...a, pv, bookValue, accDep, annualDep, age };
   });
 
-  const filteredAssets = assetsWithDep.filter(a =>
-    a.assetName?.toLowerCase().includes(depSearch.toLowerCase()) ||
-    a.assetCode?.toLowerCase().includes(depSearch.toLowerCase()) ||
-    a.category?.toLowerCase().includes(depSearch.toLowerCase()) ||
-    a.department?.toLowerCase().includes(depSearch.toLowerCase())
-  );
+  const filteredAssets = !depSearch.trim()
+    ? assetsWithDep
+    : fuzzyFilterAndSort(assetsWithDep, depSearch, (a) => [
+        a.assetName,
+        a.assetCode,
+        a.category,
+        a.department,
+      ]);
 
   const sortedAssets = [...filteredAssets].sort((a, b) => {
     if (depSort === 'recent') {
@@ -121,10 +124,12 @@ export default function ReportsView() {
   const totalPages = Math.ceil(sortedAssets.length / ITEMS_PER_PAGE);
   const paginatedAssets = sortedAssets.slice((depPage - 1) * ITEMS_PER_PAGE, depPage * ITEMS_PER_PAGE);
 
-  const filteredInvoices = invoices.filter(inv =>
-    inv.apInvoiceNo?.toLowerCase().includes(procSearch.toLowerCase()) ||
-    inv.vendorName?.toLowerCase().includes(procSearch.toLowerCase())
-  );
+  const filteredInvoices = !procSearch.trim()
+    ? invoices
+    : fuzzyFilterAndSort(invoices, procSearch, (inv) => [
+        inv.apInvoiceNo,
+        inv.vendorName,
+      ]);
 
   const sortedInvoices = [...filteredInvoices].sort((a, b) => {
     if (procSort === 'recent') {

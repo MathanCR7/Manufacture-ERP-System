@@ -1,4 +1,5 @@
 const prisma = require('../../database/prisma');
+const { filterAndRankFuzzy } = require('../../utils/smartFuzzyMatch');
 
 // Helper to format date into DDMMYY
 function getDDMMYY(date = new Date()) {
@@ -118,16 +119,6 @@ class BulkStorageUnitController {
         } else if (all !== '1' && all !== 'true') {
           where.status = { not: 'INACTIVE' };
         }
-        if (search && search.trim()) {
-          const q = search.trim();
-          where.OR = [
-            { unitCode: { contains: q, mode: 'insensitive' } },
-            { unitName: { contains: q, mode: 'insensitive' } },
-            { unitType: { contains: q, mode: 'insensitive' } },
-            { material: { contains: q, mode: 'insensitive' } },
-            { description: { contains: q, mode: 'insensitive' } }
-          ];
-        }
 
         const prismaRows = await prisma.bulkStorageUnit.findMany({
           where,
@@ -141,7 +132,18 @@ class BulkStorageUnitController {
           if (capDiff !== 0) return capDiff;
           return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
         });
-        return res.json(sorted.map(serializeBulkUnit));
+        const serialized = sorted.map(serializeBulkUnit);
+        return res.json(
+          search && search.trim()
+            ? filterAndRankFuzzy(serialized, search, (u) => [
+                u.unitCode,
+                u.unitName,
+                u.unitType,
+                u.material,
+                u.description
+              ])
+            : serialized
+        );
       }
 
       let whereClause = `WHERE 1=1`;
@@ -157,11 +159,6 @@ class BulkStorageUnitController {
         params.push(status);
       } else if (all !== '1' && all !== 'true') {
         whereClause += ` AND "status" != 'INACTIVE'`;
-      }
-      if (search && search.trim()) {
-        whereClause += ` AND ("unit_code" ILIKE $${paramIdx} OR "unit_name" ILIKE $${paramIdx} OR "unit_type" ILIKE $${paramIdx} OR "material" ILIKE $${paramIdx} OR "description" ILIKE $${paramIdx})`;
-        params.push(`%${search.trim()}%`);
-        paramIdx++;
       }
 
       const sql = `
@@ -189,7 +186,18 @@ class BulkStorageUnitController {
       `;
 
       const rows = await prisma.$queryRawUnsafe(sql, ...params).catch(() => []);
-      return res.json(Array.isArray(rows) ? rows.map(serializeBulkUnit) : []);
+      const serializedRows = Array.isArray(rows) ? rows.map(serializeBulkUnit) : [];
+      return res.json(
+        search && search.trim()
+          ? filterAndRankFuzzy(serializedRows, search, (u) => [
+              u.unitCode,
+              u.unitName,
+              u.unitType,
+              u.material,
+              u.description
+            ])
+          : serializedRows
+      );
     } catch (err) {
       console.error('Failed to get bulk storage units:', err);
       return res.json([]);

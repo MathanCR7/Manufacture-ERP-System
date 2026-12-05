@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import Swal from 'sweetalert2';
+import { fuzzyMatch, fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import { 
   Edit, 
   Trash2, 
@@ -189,10 +190,8 @@ function RawMaterialForm({ editId, onBack }) {
       api.get('/item-setup/raw-material')
         .then(res => {
           const list = res.data || [];
-          const matches = list.filter(rm => 
-            rm.name.toLowerCase().includes(debouncedName.toLowerCase()) && 
-            rm.id !== editId
-          );
+          const matches = fuzzyFilterAndSort(list, debouncedName, (rm) => [rm.name])
+            .filter(rm => rm.id !== editId);
           setNameMatches(matches);
         })
         .catch(err => console.error(err));
@@ -1052,16 +1051,15 @@ export default function RawMaterialListPage() {
   // Filter and Sort
   const sortedAndFiltered = useMemo(() => {
     let result = rawMaterials.filter(item => {
-      const term = searchTerm.toLowerCase().trim();
-      if (!term) return true;
-      return (
-        (item.name || '').toLowerCase().includes(term) ||
-        (item.code || '').toLowerCase().includes(term) ||
-        (item.category?.name || '').toLowerCase().includes(term) ||
-        (item.unitId || '').toLowerCase().includes(term) ||
-        (item.alternateUom || '').toLowerCase().includes(term) ||
-        (item.hsnCode || '').toLowerCase().includes(term)
-      );
+      if (!searchTerm.trim()) return true;
+      return fuzzyMatch([
+        item.name,
+        item.code,
+        item.category?.name,
+        item.unitId,
+        item.alternateUom,
+        item.hsnCode,
+      ], searchTerm);
     });
 
     result.sort((a, b) => {

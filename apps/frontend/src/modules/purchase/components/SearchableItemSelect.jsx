@@ -4,6 +4,7 @@ import {
   CheckSquare, Square, AlertTriangle, Sparkles, CheckCircle2 
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 export const normalizeForSearch = (str) => (str || '').toLowerCase().replace(/[\s\-_.,/]+/g, '');
 
@@ -75,39 +76,21 @@ export default React.forwardRef(function SearchableItemSelect(
   const rmCount = useMemo(() => rawMaterials.filter(it => it.itemType === 'RAW_MATERIAL').length, [rawMaterials]);
   const nonInvCount = useMemo(() => rawMaterials.filter(it => it.itemType === 'NON_INVENTORY').length, [rawMaterials]);
 
-  // Space-tolerant, fuzzy & token-based item filtering
+  // Space-tolerant, typo-tolerant & token-ranked fuzzy item filtering
   const filtered = useMemo(() => {
-    return rawMaterials.filter(item => {
-      if (typeFilter !== 'ALL' && item.itemType !== typeFilter) return false;
-      const q = search.trim();
-      if (!q) return true;
-
-      const qNorm = normalizeForSearch(q);
-      const tokens = q.toLowerCase().split(/\s+/).filter(Boolean);
-
-      const nameStr = item.name || '';
-      const codeStr = item.code || '';
-      const catStr = item.categoryName || item.category?.name || (typeof item.category === 'string' ? item.category : '') || '';
-      const uomStr = item.displayUom || item.unitId || item.consumptionUnit || '';
-      const descStr = item.description || '';
-      const typeStr = item.itemTypeLabel || '';
-
-      const composite = `${nameStr} ${codeStr} ${catStr} ${uomStr} ${descStr} ${typeStr}`;
-      const compositeNorm = normalizeForSearch(composite);
-      const nameNorm = normalizeForSearch(nameStr);
-      const codeNorm = normalizeForSearch(codeStr);
-
-      // Direct or space-removed match
-      if (nameNorm.includes(qNorm) || codeNorm.includes(qNorm) || compositeNorm.includes(qNorm)) {
-        return true;
-      }
-
-      // Token match: every token in search query matches somewhere
-      return tokens.every(token => {
-        const tokenNorm = normalizeForSearch(token);
-        return composite.toLowerCase().includes(token) || compositeNorm.includes(tokenNorm);
-      });
-    });
+    const byType = rawMaterials.filter(item => typeFilter === 'ALL' || item.itemType === typeFilter);
+    return fuzzyFilterAndSort(byType, search, (item) => [
+      item.name,
+      item.code,
+      item.categoryName,
+      item.category?.name,
+      typeof item.category === 'string' ? item.category : '',
+      item.displayUom,
+      item.unitId,
+      item.consumptionUnit,
+      item.description,
+      item.itemTypeLabel,
+    ]);
   }, [rawMaterials, typeFilter, search]);
 
   useEffect(() => {

@@ -11,6 +11,7 @@ import {
   Snowflake, Flame, GripVertical, Scale, FileSpreadsheet
 } from 'lucide-react';
 import { api } from '@/lib/axios';
+import { fuzzyMatch, fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import useAuthStore from '@/app/store/authStore';
 import useCompanyStore from '@/app/store/companyStore';
 
@@ -178,17 +179,19 @@ const RawMaterialSelect = React.forwardRef(function RawMaterialSelect(
   const filtered = useMemo(() => {
     return rawMaterials.filter(item => {
       if (typeFilter !== 'ALL' && item.itemType !== typeFilter) return false;
-      const q = debouncedSearch.toLowerCase().trim();
-      if (!q) return true;
-      const nameMatch = (item.name || '').toLowerCase().includes(q);
-      const codeMatch = (item.code || '').toLowerCase().includes(q);
-      const catName = (item.categoryName || item.category?.name || (typeof item.category === 'string' ? item.category : '') || '').toLowerCase();
-      const catMatch = catName.includes(q);
-      const uomVal = (item.displayUom || item.unitId || item.consumptionUnit || '').toLowerCase();
-      const uomMatch = uomVal.includes(q);
-      const descMatch = (item.description || '').toLowerCase().includes(q);
-      const typeMatch = (item.itemTypeLabel || '').toLowerCase().includes(q);
-      return nameMatch || codeMatch || catMatch || uomMatch || descMatch || typeMatch;
+      if (!debouncedSearch.trim()) return true;
+      return fuzzyMatch([
+        item.name,
+        item.code,
+        item.categoryName,
+        item.category?.name,
+        typeof item.category === 'string' ? item.category : '',
+        item.displayUom,
+        item.unitId,
+        item.consumptionUnit,
+        item.description,
+        item.itemTypeLabel,
+      ], debouncedSearch);
     });
   }, [rawMaterials, typeFilter, debouncedSearch]);
 
@@ -695,11 +698,8 @@ function ProductForm({ editId, onBack }) {
       api.get('/products')
         .then(res => {
           const list = res.data || [];
-          const searchUpper = debouncedName.trim().toUpperCase();
-          const matches = list.filter(p => 
-            (p.name || '').toUpperCase().includes(searchUpper) && 
-            p.id !== editId
-          );
+          const matches = fuzzyFilterAndSort(list, debouncedName, (p) => [p.name])
+            .filter(p => p.id !== editId);
           setNameMatches(matches);
         })
         .catch(err => console.error(err));
@@ -2526,15 +2526,16 @@ export default function ProductListPage() {
   // Filter and Sort
   const sortedAndFiltered = useMemo(() => {
     let result = (products || []).filter(item => {
-      const term = searchTerm.toLowerCase().trim();
-      if (!term) return true;
-      return (
-        (item.name || '').toLowerCase().includes(term) ||
-        (item.code || '').toLowerCase().includes(term) ||
-        (item.category?.name || '').toLowerCase().includes(term) ||
-        (item.hsnCode || '').toLowerCase().includes(term) ||
-        (item.unit?.abbreviation || item.unit?.name || item.unitId || '').toLowerCase().includes(term)
-      );
+      if (!searchTerm.trim()) return true;
+      return fuzzyMatch([
+        item.name,
+        item.code,
+        item.category?.name,
+        item.hsnCode,
+        item.unit?.abbreviation,
+        item.unit?.name,
+        item.unitId,
+      ], searchTerm);
     });
 
     result.sort((a, b) => {

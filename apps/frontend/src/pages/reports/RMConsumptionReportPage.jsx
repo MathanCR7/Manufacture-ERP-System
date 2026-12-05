@@ -16,6 +16,7 @@ import DateRangeFilter from '@/components/reports/DateRangeFilter';
 import ReportViewSwitcher from '@/components/reports/ReportViewSwitcher';
 import { exportToCSV, exportToExcel, exportToPDF } from '@/utils/reportExportUtils';
 import useCompanyStore from '@/app/store/companyStore';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 export default function RMConsumptionReportPage() {
   const companyName = useCompanyStore(s => s.company?.companyName) || 'Manufacturing ERP';
@@ -60,14 +61,13 @@ export default function RMConsumptionReportPage() {
   const aggs = reportData.aggregates || {};
   const items = Array.isArray(reportData?.data) ? reportData.data : [];
 
-  const filteredItems = items.filter(item => {
-    if (!searchTerm.trim()) return true;
-    const term = searchTerm.toLowerCase();
-    const rmName = (item.rawMaterial?.name || '').toLowerCase();
-    const rmCode = (item.rawMaterial?.code || '').toLowerCase();
-    const batchRef = (item.batch?.referenceNo || '').toLowerCase();
-    return rmName.includes(term) || rmCode.includes(term) || batchRef.includes(term);
-  });
+  const filteredItems = !searchTerm.trim()
+    ? items
+    : fuzzyFilterAndSort(items, searchTerm, (item) => [
+        item.rawMaterial?.name,
+        item.rawMaterial?.code,
+        item.batch?.referenceNo,
+      ]);
 
   const materialUsageMap = {};
   filteredItems.forEach(item => {

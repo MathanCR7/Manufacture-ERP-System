@@ -11,6 +11,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { api } from '@/lib/axios';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 
 // ============================================================================
 // 1. MODULE & STATUS CONFIGURATION (4 ERP PILLARS)
@@ -655,17 +656,14 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
 
   // Filtered Events based on active modules and live search
   const filteredEvents = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const hasQuery = searchQuery.trim().length > 0;
     return displayedEvents.filter(ev => {
       if (!activeModules[ev.module]) return false;
-      if (q) {
-        const inTitle = (ev.title || '').toLowerCase().includes(q);
-        const inStatus = (ev.status || '').toLowerCase().includes(q);
-        const inFields = Object.keys(ev).some(k => {
-          if (k === 'id' || k === 'module') return false;
-          return String(ev[k] || '').toLowerCase().includes(q);
-        });
-        if (!inTitle && !inStatus && !inFields) return false;
+      if (hasQuery) {
+        const dynamicFields = Object.keys(ev)
+          .filter(k => k !== 'id' && k !== 'module')
+          .map(k => String(ev[k] || ''));
+        if (!fuzzyMatch([ev.title, ev.status, ...dynamicFields], searchQuery)) return false;
       }
       return true;
     });

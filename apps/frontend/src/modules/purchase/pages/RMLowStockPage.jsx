@@ -9,6 +9,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { SortSelect } from '@/components/ui/SortSelect';
 import { Pagination } from '@/components/ui/Pagination';
 import DashboardBackButton from '@/components/ui/DashboardBackButton';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import RMHistoryDrawer from '@/modules/purchase/components/RMHistoryDrawer';
 
 export default function RMLowStockPage() {
@@ -81,10 +82,9 @@ export default function RMLowStockPage() {
   }, [searchTerm, sortBy]);
 
   const lowStock = stock.filter(item => item.availableQuantity <= item.alertLevel);
-  const filteredStock = lowStock.filter(item => 
-    item.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    item.code.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredStock = !searchTerm.trim()
+    ? lowStock
+    : fuzzyFilterAndSort(lowStock, searchTerm, (item) => [item.name, item.code]);
 
   const sortedStock = [...filteredStock].sort((a, b) => {
     if (sortBy === 'name_asc') {

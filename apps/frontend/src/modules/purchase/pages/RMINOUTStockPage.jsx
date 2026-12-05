@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/axios';
-import { fuzzyMatch } from '@/utils/fuzzySearch';
+import { fuzzyMatch, getMaterialSearchableTargets, getTransactionSearchableTargets } from '@/utils/fuzzySearch';
 import {
   Package,
   Search,
@@ -1308,39 +1308,8 @@ export default function RMINOUTStockPage() {
     return fuzzyMatch(targetStrings, searchRaw);
   }, []);
 
-  const getMaterialSearchableTargets = (item) => [
-    item.code,
-    item.name,
-    item.category,
-    item.poReferenceNo,
-    item.lastIn?.ref,
-    item.lastIn?.party,
-    item.lastOut?.ref,
-    item.lastOut?.party,
-    item.uom,
-    ...(item.inProgressBatches || []).flatMap(b => [
-      b.productionNo,
-      b.referenceNo,
-      b.batchNo,
-      b.productName
-    ]),
-    ...(item.transactions || []).flatMap(t => [
-      t.referenceNo,
-      t.productionNo,
-      t.batchNo,
-      t.poReferenceNo,
-      t.poNumber,
-      t.grnNumber,
-      t.supplierInvoiceNo,
-      t.batchNumber,
-      t.partyName,
-      t.user,
-      t.notes,
-      t.compositeComment
-    ])
-  ];
-
-  // Filtered Materials is computed below using matchesAdvancedSearch and feeds reactive summary KPIs
+  // Filtered Materials is computed below using getMaterialSearchableTargets from @/utils/fuzzySearch
+  // and feeds reactive summary KPIs without matching finished-product names inside production comments.
 
   // Distinct Categories for Searchable Dropdown
   const categoryOptions = useMemo(() => {
@@ -1646,26 +1615,9 @@ export default function RMINOUTStockPage() {
   // Filtered Date-Wise Ledger Transactions
   const filteredTransactions = useMemo(() => {
     let result = unifiedAllTransactions.filter(tx => {
-      // 1. Advanced Keyword search
+      // 1. Advanced Keyword search (RM identity, PO/GRN/Invoice/Batch/Supplier without finished-product comment leakage)
       if (searchTerm.trim()) {
-        const targets = [
-          tx.rawMaterialCode,
-          tx.rawMaterialName,
-          tx.category,
-          tx.referenceNo,
-          tx.productionNo,
-          tx.batchNo,
-          tx.poReferenceNo,
-          tx.poNumber,
-          tx.grnNumber,
-          tx.supplierInvoiceNo,
-          tx.batchNumber,
-          tx.partyName,
-          tx.user,
-          tx.notes,
-          tx.compositeComment,
-          tx.uom
-        ];
+        const targets = getTransactionSearchableTargets(tx);
         if (!matchesAdvancedSearch(targets, searchTerm)) return false;
       }
 

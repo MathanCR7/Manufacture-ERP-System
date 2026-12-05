@@ -16,6 +16,7 @@ import DateRangeFilter from '@/components/reports/DateRangeFilter';
 import ReportViewSwitcher from '@/components/reports/ReportViewSwitcher';
 import { exportToCSV, exportToExcel, exportToPDF } from '@/utils/reportExportUtils';
 import useCompanyStore from '@/app/store/companyStore';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 export default function ProfitabilityReportPage() {
   const companyName = useCompanyStore(s => s.company?.companyName) || 'Manufacturing ERP';
@@ -65,12 +66,11 @@ export default function ProfitabilityReportPage() {
   let items = reportData.data || [];
 
   if (searchTerm.trim()) {
-    const q = searchTerm.toLowerCase();
-    items = items.filter(r => 
-      (r.name && r.name.toLowerCase().includes(q)) ||
-      (r.code && r.code.toLowerCase().includes(q)) ||
-      (r.categoryName && r.categoryName.toLowerCase().includes(q))
-    );
+    items = fuzzyFilterAndSort(items, searchTerm, (r) => [
+      r.name,
+      r.code,
+      r.categoryName,
+    ]);
   }
 
   // 1. Waterfall Chart Dataset: Revenue -> Less: COGS -> = Gross Profit

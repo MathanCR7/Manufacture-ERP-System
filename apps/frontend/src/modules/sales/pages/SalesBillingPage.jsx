@@ -23,6 +23,7 @@ import { calculateGST, numberToWordsINR, getIndianStates, getStateCodeFromGstin 
 import { generateA4TaxInvoice, generateThermalReceipt } from '@/utils/salesPdfGenerator';
 import PosHeader from '@/modules/sales/components/pos/PosHeader';
 import usePosHeaderData from '@/modules/sales/components/pos/usePosHeaderData';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import useAuthStore from '@/app/store/authStore';
 import Swal from 'sweetalert2';
 
@@ -372,15 +373,17 @@ export default function SalesBillingPage() {
   const categories = ['All', ...new Set(products.map(p => p.category?.name || p.category).filter(Boolean))];
 
   // Filtered Products
-  const filteredProducts = products.filter(p => {
+  const categoryMatchedProducts = products.filter(p => {
     const pCat = p.category?.name || p.category || '';
-    const matchCategory = selectedCategory === 'All' || pCat === selectedCategory;
-    const matchSearch = !searchQuery.trim() ||
-      p.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.code?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (p.hsnCode && p.hsnCode.includes(searchQuery));
-    return matchCategory && matchSearch;
+    return selectedCategory === 'All' || pCat === selectedCategory;
   });
+  const filteredProducts = !searchQuery.trim()
+    ? categoryMatchedProducts
+    : fuzzyFilterAndSort(categoryMatchedProducts, searchQuery, (p) => [
+        p.name,
+        p.code,
+        p.hsnCode,
+      ]);
 
   // Fetch Raw Materials for Resale & Packing
   const { data: rawMaterials = [], isLoading: loadingRawMaterials } = useQuery({
@@ -389,16 +392,14 @@ export default function SalesBillingPage() {
   });
 
   // Filtered Raw Materials
-  const filteredRawMaterials = rawMaterials.filter(rm => {
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase().trim();
-    return (
-      (rm.code || '').toLowerCase().includes(q) ||
-      (rm.name || '').toLowerCase().includes(q) ||
-      (rm.printName || '').toLowerCase().includes(q) ||
-      (rm.category?.name || rm.category || '').toLowerCase().includes(q)
-    );
-  });
+  const filteredRawMaterials = !searchQuery.trim()
+    ? rawMaterials
+    : fuzzyFilterAndSort(rawMaterials, searchQuery, (rm) => [
+        rm.code,
+        rm.name,
+        rm.printName,
+        rm.category?.name || rm.category,
+      ]);
 
   // Handle Customer Selection & Auto GSTIN State Resolution
   const handleSelectCustomer = (cId) => {

@@ -6,6 +6,7 @@ const prisma = require('../../database/prisma');
 const authenticateToken = require('../../middlewares/auth.middleware');
 const roleMiddleware = require('../../middlewares/role.middleware');
 const { emitActivityNotification } = require('../../utils/auditAndNotify');
+const { filterAndRankFuzzy } = require('../../utils/smartFuzzyMatch');
 const {
   resolveProductStockSummary,
   resolveLowStockProducts,
@@ -338,32 +339,65 @@ router.get('/search', authenticateToken, async (req, res, next) => {
     const q = (req.query.q || '').trim();
     const limit = Math.min(parseInt(req.query.limit || '300', 10), 1000);
 
-    const whereClause = {
-      deletedAt: null,
-      ...(q ? {
-        OR: [
-          { name: { contains: q, mode: 'insensitive' } },
-          { code: { contains: q, mode: 'insensitive' } },
-          { category: { name: { contains: q, mode: 'insensitive' } } }
-        ]
-      } : {})
+    const productInclude = {
+      category: { select: { id: true, name: true } },
+      subcategory: { select: { id: true, name: true, code: true } },
+      unit: { select: { id: true, name: true, abbreviation: true } },
+      stockLevels: { select: { minLevel: true, maxLevel: true, reorderPoint: true } },
+      stages: {
+        include: { stage: { select: { id: true, name: true, description: true } } },
+        orderBy: { sortOrder: 'asc' }
+      }
     };
 
-    const products = await prisma.finishedProduct.findMany({
-      where: whereClause,
-      take: limit,
-      include: {
-        category: { select: { id: true, name: true } },
-        subcategory: { select: { id: true, name: true, code: true } },
-        unit: { select: { id: true, name: true, abbreviation: true } },
-        stockLevels: { select: { minLevel: true, maxLevel: true, reorderPoint: true } },
-        stages: {
-          include: { stage: { select: { id: true, name: true, description: true } } },
-          orderBy: { sortOrder: 'asc' }
+    let products;
+    if (!q) {
+      products = await prisma.finishedProduct.findMany({
+        where: { deletedAt: null },
+        take: limit,
+        include: productInclude,
+        orderBy: { name: 'asc' }
+      });
+    } else {
+      const [exactMatches, candidates] = await Promise.all([
+        prisma.finishedProduct.findMany({
+          where: {
+            deletedAt: null,
+            OR: [
+              { name: { contains: q, mode: 'insensitive' } },
+              { code: { contains: q, mode: 'insensitive' } },
+              { category: { name: { contains: q, mode: 'insensitive' } } }
+            ]
+          },
+          take: limit,
+          include: productInclude,
+          orderBy: { name: 'asc' }
+        }),
+        prisma.finishedProduct.findMany({
+          where: { deletedAt: null },
+          take: Math.max(limit, 1000),
+          include: productInclude,
+          orderBy: { name: 'asc' }
+        })
+      ]);
+
+      const seen = new Set();
+      const merged = [];
+      for (const p of [...exactMatches, ...candidates]) {
+        if (p && !seen.has(p.id)) {
+          seen.add(p.id);
+          merged.push(p);
         }
-      },
-      orderBy: { name: 'asc' }
-    });
+      }
+
+      products = filterAndRankFuzzy(merged, q, (p) => [
+        p.name,
+        p.code,
+        p.category?.name,
+        p.subcategory?.name,
+        p.hsnCode
+      ]).slice(0, limit);
+    }
 
     const productIds = products.map(p => p.id);
     const [batches, movements] = await Promise.all([

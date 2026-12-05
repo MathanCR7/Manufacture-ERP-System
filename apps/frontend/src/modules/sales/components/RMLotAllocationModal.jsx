@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { api } from '@/lib/axios';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import {
   X,
   Search,
@@ -129,13 +130,12 @@ export default function RMLotAllocationModal({
   // Filter batches by search term
   const filteredBatches = useMemo(() => {
     if (!searchTerm.trim()) return availableBatches;
-    const q = searchTerm.toLowerCase().trim();
-    return availableBatches.filter(b =>
-      (b.batchNo && b.batchNo.toLowerCase().includes(q)) ||
-      (b.grnNumber && b.grnNumber.toLowerCase().includes(q)) ||
-      (b.supplierName && b.supplierName.toLowerCase().includes(q)) ||
-      (b.storageLocation && b.storageLocation.toLowerCase().includes(q))
-    );
+    return fuzzyFilterAndSort(availableBatches, searchTerm, (b) => [
+      b.batchNo,
+      b.grnNumber,
+      b.supplierName,
+      b.storageLocation,
+    ]);
   }, [availableBatches, searchTerm]);
 
   // Auto-allocate FEFO (Earliest expiry first)

@@ -17,6 +17,7 @@ import DateRangeFilter from '@/components/reports/DateRangeFilter';
 import ReportViewSwitcher from '@/components/reports/ReportViewSwitcher';
 import { exportToCSV, exportToExcel, exportToPDF } from '@/utils/reportExportUtils';
 import useCompanyStore from '@/app/store/companyStore';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 const RADAR_COLORS = ['#6366f1', '#10b981', '#f59e0b'];
 
@@ -62,12 +63,11 @@ export default function OperatorProductivityReportPage() {
   let items = Array.isArray(reportData?.data) ? reportData.data : [];
 
   if (searchTerm.trim()) {
-    const q = searchTerm.toLowerCase();
-    items = items.filter(r => 
-      (r.operatorName && r.operatorName.toLowerCase().includes(q)) ||
-      (r.operatorEmail && r.operatorEmail.toLowerCase().includes(q)) ||
-      (r.role && r.role.toLowerCase().includes(q))
-    );
+    items = fuzzyFilterAndSort(items, searchTerm, (r) => [
+      r.operatorName,
+      r.operatorEmail,
+      r.role,
+    ]);
   }
 
   const totalPages = Math.max(1, Math.ceil(items.length / pageSize));

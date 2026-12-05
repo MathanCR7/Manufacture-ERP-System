@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/axios';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import { useNavigate, useLocation } from 'react-router-dom';
 import PurchaseReturnAddPage from './PurchaseReturnAddPage';
 import { format } from 'date-fns';
@@ -219,15 +220,13 @@ const PurchaseReturnListPage = () => {
     { value: 'name_desc', label: 'Material: Z to A' },
   ];
 
-  const filtered = returns.filter(r => {
-    if (!search) return true;
-    const term = search.toLowerCase();
-    return (
-      r.referenceNo?.toLowerCase().includes(term) ||
-      r.po?.supplier?.name?.toLowerCase().includes(term) ||
-      r.po?.name?.toLowerCase().includes(term)
-    );
-  });
+  const filtered = !search || !search.trim()
+    ? returns
+    : fuzzyFilterAndSort(returns, search, (r) => [
+        r.referenceNo,
+        r.po?.supplier?.name,
+        r.po?.name,
+      ]);
 
   const getSortDate = (r) => {
     return new Date(r.returnDate || r.createdAt || 0);

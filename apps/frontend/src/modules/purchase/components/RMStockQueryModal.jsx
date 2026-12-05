@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { api } from '@/lib/axios';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import {
   X,
   Clock,
@@ -246,10 +247,7 @@ export default function RMStockQueryModal({
   // Filtered materials for switch search
   const filteredMaterials = useMemo(() => {
     if (!itemSearchTerm.trim()) return allMaterials.slice(0, 15);
-    const q = itemSearchTerm.toLowerCase();
-    return allMaterials
-      .filter((m) => m.name?.toLowerCase().includes(q) || m.code?.toLowerCase().includes(q))
-      .slice(0, 15);
+    return fuzzyFilterAndSort(allMaterials, itemSearchTerm, (m) => [m.name, m.code]).slice(0, 15);
   }, [allMaterials, itemSearchTerm]);
 
   // Export to Excel handler

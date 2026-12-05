@@ -2,6 +2,7 @@ const prisma = require('../../database/prisma');
 const { resolveDateRange } = require('../../utils/dateRangePresets');
 const { resolveUsageQtyToBase } = require('../../utils/rmUomNormalize');
 const { ensureCustomerOrderSourceColumn } = require('../../database/migrations/ensure_customer_portal_schema');
+const { filterAndRankFuzzy } = require('../../utils/smartFuzzyMatch');
 
 class ReportsController {
   // ============================================================================
@@ -304,15 +305,7 @@ class ReportsController {
         whereClause.categoryId = categoryId;
       }
 
-      if (search && search.trim()) {
-        const query = search.trim();
-        whereClause.OR = [
-          { name: { contains: query, mode: 'insensitive' } },
-          { code: { contains: query, mode: 'insensitive' } }
-        ];
-      }
-
-      const products = await prisma.finishedProduct.findMany({
+      const rawProducts = await prisma.finishedProduct.findMany({
         where: whereClause,
         include: {
           category: true,
@@ -321,6 +314,15 @@ class ReportsController {
         },
         orderBy: { name: 'asc' }
       });
+
+      const products = search && search.trim()
+        ? filterAndRankFuzzy(rawProducts, search, (p) => [
+            p.name,
+            p.code,
+            p.category?.name,
+            p.hsnCode
+          ])
+        : rawProducts;
 
       const enriched = products.map(p => {
         const currentStock = Number(p.currentStock || 0);

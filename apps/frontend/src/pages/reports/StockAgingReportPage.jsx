@@ -15,6 +15,7 @@ import { Pagination } from '@/components/ui/Pagination';
 import ReportViewSwitcher from '@/components/reports/ReportViewSwitcher';
 import { exportToCSV, exportToExcel, exportToPDF } from '@/utils/reportExportUtils';
 import useCompanyStore from '@/app/store/companyStore';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 const BUCKET_COLORS = {
   '0-30': '#10b981',
@@ -91,14 +92,9 @@ export default function StockAgingReportPage() {
     items = items.filter(r => r.agingBucket === selectedBucket);
   }
   if (searchTerm.trim()) {
-    const q = searchTerm.toLowerCase();
-    items = items.filter(r => {
+    items = fuzzyFilterAndSort(items, searchTerm, (r) => {
       const cat = typeof r.category === 'object' && r.category !== null ? (r.category.name || '') : String(r.category || '');
-      return (
-        (r.name && String(r.name).toLowerCase().includes(q)) || 
-        (r.code && String(r.code).toLowerCase().includes(q)) ||
-        (cat && cat.toLowerCase().includes(q))
-      );
+      return [r.name, r.code, cat];
     });
   }
 

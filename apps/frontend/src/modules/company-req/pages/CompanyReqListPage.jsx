@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/table';
 import { Pagination } from '@/components/ui/Pagination';
 import DashboardBackButton from '@/components/ui/DashboardBackButton';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 
 // Type Badge styling
 function TypeBadge({ type }) {
@@ -434,18 +435,17 @@ export default function CompanyReqListPage() {
   // Client-side filtering & sorting (Just like /purchase-orders)
   const filteredRecords = useMemo(() => {
     return records.filter((item) => {
-      const term = searchTerm.toLowerCase().trim();
-      const matchesSearch = !term || (
-        (item.companyName || '').toLowerCase().includes(term) ||
-        (item.industryType || '').toLowerCase().includes(term) ||
-        (item.address || '').toLowerCase().includes(term) ||
-        (item.website || '').toLowerCase().includes(term) ||
-        (item.type || '').toLowerCase().includes(term) ||
-        (item.contactPerson || '').toLowerCase().includes(term) ||
-        (item.contactNo || '').toLowerCase().includes(term) ||
-        (item.remarks || '').toLowerCase().includes(term) ||
-        (Array.isArray(item.additionalContacts) && item.additionalContacts.some(c => (c || '').toLowerCase().includes(term)))
-      );
+      const matchesSearch = !searchTerm.trim() || fuzzyMatch([
+        item.companyName,
+        item.industryType,
+        item.address,
+        item.website,
+        item.type,
+        item.contactPerson,
+        item.contactNo,
+        item.remarks,
+        ...(Array.isArray(item.additionalContacts) ? item.additionalContacts : []),
+      ], searchTerm);
 
       const matchesType = typeFilter === 'ALL' || item.type === typeFilter;
       const matchesIndustry = industryFilter === 'ALL' || item.industryType === industryFilter;

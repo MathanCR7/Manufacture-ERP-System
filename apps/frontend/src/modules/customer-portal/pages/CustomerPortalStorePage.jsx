@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import Swal from 'sweetalert2';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 const fmtINR = (v) => `₹${Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -95,16 +96,15 @@ export default function CustomerPortalStorePage() {
 
   const filteredProducts = useMemo(() => {
     let list = [...products];
-    const term = searchTerm.trim().toLowerCase();
-    if (term) {
-      list = list.filter((p) =>
-        p.name?.toLowerCase().includes(term) ||
-        p.code?.toLowerCase().includes(term) ||
-        p.sku?.toLowerCase().includes(term) ||
-        p.categoryName?.toLowerCase().includes(term) ||
-        p.subcategoryName?.toLowerCase().includes(term) ||
-        p.brand?.toLowerCase().includes(term)
-      );
+    if (searchTerm.trim()) {
+      list = fuzzyFilterAndSort(list, searchTerm, (p) => [
+        p.name,
+        p.code,
+        p.sku,
+        p.categoryName,
+        p.subcategoryName,
+        p.brand,
+      ]);
     }
     if (categoryId !== 'ALL') {
       list = list.filter((p) => p.categoryId === categoryId);

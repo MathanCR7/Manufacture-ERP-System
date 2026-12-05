@@ -1,5 +1,6 @@
 const { z } = require('zod');
 const prisma = require('../../database/prisma');
+const { filterAndRankFuzzy } = require('../../utils/smartFuzzyMatch');
 
 const lineSchema = z.object({
   seqNo: z.number().int().optional(),
@@ -88,13 +89,7 @@ class ProductionTemplateController {
       const where = {
         ...(baseId && { baseId }),
         ...(categoryId && { categoryId }),
-        ...(status && status !== 'ALL' && { status }),
-        ...(search && {
-          OR: [
-            { name: { contains: search, mode: 'insensitive' } },
-            { code: { contains: search, mode: 'insensitive' } }
-          ]
-        })
+        ...(status && status !== 'ALL' && { status })
       };
 
       const templates = await prisma.productionTemplate.findMany({
@@ -130,7 +125,11 @@ class ProductionTemplateController {
         createdAt: t.createdAt
       }));
 
-      res.json(formatted);
+      const result = search && String(search).trim()
+        ? filterAndRankFuzzy(formatted, search, (t) => [t.name, t.code, t.baseName, t.baseCode])
+        : formatted;
+
+      res.json(result);
     } catch (err) {
       next(err);
     }

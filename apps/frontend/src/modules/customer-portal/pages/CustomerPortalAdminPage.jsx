@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/table';
 import DashboardBackButton from '@/components/ui/DashboardBackButton';
 import Swal from 'sweetalert2';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 const STATUS_BADGE = {
   REQUESTED: { label: 'Requested', cls: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800' },
@@ -121,26 +122,24 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
   const accounts = useMemo(() => accountsRes?.accounts || [], [accountsRes]);
 
   const filteredOrders = useMemo(() => {
-    const t = searchTerm.trim().toLowerCase();
-    if (!t) return orders;
-    return orders.filter((o) =>
-      o.orderNumber?.toLowerCase().includes(t) ||
-      o.customer?.name?.toLowerCase().includes(t) ||
-      o.customer?.phone?.toLowerCase().includes(t) ||
-      o.portalAccount?.username?.toLowerCase().includes(t) ||
-      o.paymentReference?.toLowerCase().includes(t)
-    );
+    if (!searchTerm.trim()) return orders;
+    return fuzzyFilterAndSort(orders, searchTerm, (o) => [
+      o.orderNumber,
+      o.customer?.name,
+      o.customer?.phone,
+      o.portalAccount?.username,
+      o.paymentReference,
+    ]);
   }, [orders, searchTerm]);
 
   const filteredAccounts = useMemo(() => {
-    const t = accountSearch.trim().toLowerCase();
-    if (!t) return accounts;
-    return accounts.filter((a) =>
-      a.name?.toLowerCase().includes(t) ||
-      a.phone?.toLowerCase().includes(t) ||
-      a.email?.toLowerCase().includes(t) ||
-      a.portalAccount?.username?.toLowerCase().includes(t)
-    );
+    if (!accountSearch.trim()) return accounts;
+    return fuzzyFilterAndSort(accounts, accountSearch, (a) => [
+      a.name,
+      a.phone,
+      a.email,
+      a.portalAccount?.username,
+    ]);
   }, [accounts, accountSearch]);
 
   // Live Preview Calculation for Quotation Modal

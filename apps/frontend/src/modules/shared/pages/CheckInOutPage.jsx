@@ -3,6 +3,7 @@ import { Clock, LogIn, LogOut, Download, Search, Users, Calendar, Timer, Trendin
 import { api } from '@/lib/axios';
 import useAuthStore from '@/app/store/authStore';
 import DashboardBackButton from '@/components/ui/DashboardBackButton';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 const fmt = (dt) => dt ? new Date(dt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : '—';
 const fmtDate = (dt) => dt ? new Date(dt).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—';
@@ -104,15 +105,13 @@ const CheckInOutPage = () => {
     finally { setActionLoading(false); }
   };
 
-  const filtered = logs.filter(l => {
-    const s = search.toLowerCase();
-    return !s || l.user?.name?.toLowerCase().includes(s) || fmtDate(l.checkIn).includes(s);
-  });
+  const filtered = !search.trim()
+    ? logs
+    : fuzzyFilterAndSort(logs, search, (l) => [l.user?.name, fmtDate(l.checkIn)]);
 
-  const filteredSessions = sessions.filter(l => {
-    const s = search.toLowerCase();
-    return !s || l.user?.name?.toLowerCase().includes(s) || fmtDate(l.loginAt).includes(s) || l.ip?.includes(s);
-  });
+  const filteredSessions = !search.trim()
+    ? sessions
+    : fuzzyFilterAndSort(sessions, search, (l) => [l.user?.name, fmtDate(l.loginAt), l.ip]);
 
   const totalHours = logs.reduce((acc, l) => acc + (l.duration || 0), 0);
 

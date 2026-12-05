@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { filterAndRankFuzzy, preFilterFuzzyCandidates } = require('../../utils/smartFuzzyMatch');
 
 const hsnCodesPath = path.join(__dirname, '../../database/hsn_codes.json');
 let hsnList = [];
@@ -49,13 +50,30 @@ const searchHsn = async (req, res, next) => {
         const queryWords = query.split(/\s+/).filter(w => w.length > 0);
         
         // Filter: Keep items that have at least one query word in description, chapter_name, or keywords
-        results = results.filter(item => {
+        const exactFiltered = results.filter(item => {
           return queryWords.some(word => 
             item.description.toLowerCase().includes(word) ||
             (item.chapter_name && item.chapter_name.toLowerCase().includes(word)) ||
             (item.keywords && item.keywords.some(k => k.toLowerCase().includes(word)))
           );
         });
+        const usedFuzzyFallback = exactFiltered.length === 0;
+        if (usedFuzzyFallback) {
+          const prefiltered = preFilterFuzzyCandidates(
+            results,
+            query,
+            (item) => `${item.hsn_code || ''} ${item.description || ''} ${item.chapter_name || ''}`,
+            250
+          );
+          results = filterAndRankFuzzy(prefiltered, query, (item) => [
+            item.hsn_code,
+            item.description,
+            item.chapter_name,
+            ...(item.keywords || [])
+          ]);
+        } else {
+          results = exactFiltered;
+        }
 
         // Score matches
         const getMatchScore = (item) => {
@@ -127,12 +145,14 @@ const searchHsn = async (req, res, next) => {
           return score;
         };
 
-        // Score, filter positive scores, and sort descending
-        results = results
-          .map(item => ({ item, score: getMatchScore(item) }))
-          .filter(r => r.score > 0)
-          .sort((a, b) => b.score - a.score)
-          .map(r => r.item);
+        // Score, filter positive scores, and sort descending (unless already ranked by fuzzy fallback)
+        if (!usedFuzzyFallback) {
+          results = results
+            .map(item => ({ item, score: getMatchScore(item) }))
+            .filter(r => r.score > 0)
+            .sort((a, b) => b.score - a.score)
+            .map(r => r.item);
+        }
       }
     }
 

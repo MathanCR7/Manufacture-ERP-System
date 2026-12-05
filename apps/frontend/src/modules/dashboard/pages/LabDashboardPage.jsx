@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/axios';
 import { useNavigate } from 'react-router-dom';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import { format } from 'date-fns';
 import {
   FlaskConical,
@@ -307,12 +308,11 @@ export default function LabDashboardPage() {
   // Standards / Reagents Filter & Pagination (4 per page)
   const filteredStandards = useMemo(() => {
     if (!standardsSearch.trim()) return rmLabCategories;
-    const q = standardsSearch.toLowerCase().trim();
-    return rmLabCategories.filter((c) =>
-      String(c.name || '').toLowerCase().includes(q) ||
-      String(c.rmExamples || '').toLowerCase().includes(q) ||
-      (Array.isArray(c.labTests) && c.labTests.some((t) => String(t).toLowerCase().includes(q)))
-    );
+    return fuzzyFilterAndSort(rmLabCategories, standardsSearch, (c) => [
+      c.name,
+      c.rmExamples,
+      ...(Array.isArray(c.labTests) ? c.labTests : []),
+    ]);
   }, [rmLabCategories, standardsSearch]);
 
   const standardsTotalPages = Math.max(1, Math.ceil(filteredStandards.length / 4));
@@ -324,45 +324,45 @@ export default function LabDashboardPage() {
 
   // Complete Ledger Filter & Pagination (5 rows per page)
   const filteredLedgerRows = useMemo(() => {
-    const q = ledgerSearch.toLowerCase().trim();
+    const hasSearch = ledgerSearch.trim().length > 0;
     if (ledgerTab === 'items') {
-      if (!q) return testedItemsLedger;
-      return testedItemsLedger.filter((r) =>
-        String(r.rmName || '').toLowerCase().includes(q) ||
-        String(r.grnRef || '').toLowerCase().includes(q) ||
-        String(r.supplierName || '').toLowerCase().includes(q) ||
-        String(r.testerName || '').toLowerCase().includes(q)
-      );
+      if (!hasSearch) return testedItemsLedger;
+      return fuzzyFilterAndSort(testedItemsLedger, ledgerSearch, (r) => [
+        r.rmName,
+        r.grnRef,
+        r.supplierName,
+        r.testerName,
+      ]);
     }
     if (ledgerTab === 'rm') {
-      if (!q) return recentRmResults;
-      return recentRmResults.filter((r) =>
-        String(r.grn?.referenceNo || '').toLowerCase().includes(q) ||
-        String(r.materialSummary || '').toLowerCase().includes(q) ||
-        String(r.grn?.po?.supplier?.name || '').toLowerCase().includes(q)
-      );
+      if (!hasSearch) return recentRmResults;
+      return fuzzyFilterAndSort(recentRmResults, ledgerSearch, (r) => [
+        r.grn?.referenceNo,
+        r.materialSummary,
+        r.grn?.po?.supplier?.name,
+      ]);
     }
     if (ledgerTab === 'grn') {
-      if (!q) return recentGrnReceipts;
-      return recentGrnReceipts.filter((g) =>
-        String(g.referenceNo || '').toLowerCase().includes(q) ||
-        String(g.materialName || '').toLowerCase().includes(q) ||
-        String(g.supplierName || '').toLowerCase().includes(q)
-      );
+      if (!hasSearch) return recentGrnReceipts;
+      return fuzzyFilterAndSort(recentGrnReceipts, ledgerSearch, (g) => [
+        g.referenceNo,
+        g.materialName,
+        g.supplierName,
+      ]);
     }
     if (ledgerTab === 'production') {
-      if (!q) return recentProdResults;
-      return recentProdResults.filter((t) =>
-        String(t.batch?.referenceNo || '').toLowerCase().includes(q) ||
-        String(t.batch?.product?.name || '').toLowerCase().includes(q)
-      );
+      if (!hasSearch) return recentProdResults;
+      return fuzzyFilterAndSort(recentProdResults, ledgerSearch, (t) => [
+        t.batch?.referenceNo,
+        t.batch?.product?.name,
+      ]);
     }
     // usage
-    if (!q) return recentUsages;
-    return recentUsages.filter((u) =>
-      String(u.labItem?.name || '').toLowerCase().includes(q) ||
-      String(u.user?.name || '').toLowerCase().includes(q)
-    );
+    if (!hasSearch) return recentUsages;
+    return fuzzyFilterAndSort(recentUsages, ledgerSearch, (u) => [
+      u.labItem?.name,
+      u.user?.name,
+    ]);
   }, [ledgerTab, ledgerSearch, testedItemsLedger, recentRmResults, recentGrnReceipts, recentProdResults, recentUsages]);
 
   const ledgerTotalPages = Math.max(1, Math.ceil(filteredLedgerRows.length / 5));

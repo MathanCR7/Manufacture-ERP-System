@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/axios';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import { 
   Clock, 
   AlertTriangle, 
@@ -114,19 +115,18 @@ export default function RMExpiryStockPage() {
   // Client-side text search
   const filteredBatches = useMemo(() => {
     if (!searchTerm.trim()) return batches;
-    const s = searchTerm.trim().toLowerCase();
-    return batches.filter(b => {
+    return fuzzyFilterAndSort(batches, searchTerm, (b) => {
       const cat = typeof b.category === 'object' && b.category !== null ? (b.category.name || '') : String(b.category || '');
-      return (
-        String(b.rawMaterialName || '').toLowerCase().includes(s) ||
-        String(b.rawMaterialCode || '').toLowerCase().includes(s) ||
-        String(b.batchNumber || '').toLowerCase().includes(s) ||
-        String(b.mfgBatchNo || '').toLowerCase().includes(s) ||
-        cat.toLowerCase().includes(s) ||
-        String(b.poReferenceNo || '').toLowerCase().includes(s) ||
-        String(b.grnReferenceNo || '').toLowerCase().includes(s) ||
-        String(b.supplierName || '').toLowerCase().includes(s)
-      );
+      return [
+        b.rawMaterialName,
+        b.rawMaterialCode,
+        b.batchNumber,
+        b.mfgBatchNo,
+        cat,
+        b.poReferenceNo,
+        b.grnReferenceNo,
+        b.supplierName,
+      ];
     });
   }, [batches, searchTerm]);
 

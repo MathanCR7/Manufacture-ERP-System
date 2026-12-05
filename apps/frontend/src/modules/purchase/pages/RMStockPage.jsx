@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/axios';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 import { 
   Package, 
   Search, 
@@ -307,15 +308,14 @@ export default function RMStockPage() {
   const sortedAndFiltered = useMemo(() => {
     let result = stock.filter(item => {
       // 1. Text Search across code, name, category, unit, poReferenceNo
-      const term = searchTerm.toLowerCase().trim();
-      if (term) {
-        const matchesTerm = (
-          (item.name || '').toLowerCase().includes(term) ||
-          (item.code || '').toLowerCase().includes(term) ||
-          (item.category || '').toLowerCase().includes(term) ||
-          (item.unit || '').toLowerCase().includes(term) ||
-          (item.poReferenceNo || '').toLowerCase().includes(term)
-        );
+      if (searchTerm.trim()) {
+        const matchesTerm = fuzzyMatch([
+          item.name,
+          item.code,
+          item.category,
+          item.unit,
+          item.poReferenceNo,
+        ], searchTerm);
         if (!matchesTerm) return false;
       }
 

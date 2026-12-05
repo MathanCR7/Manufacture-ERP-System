@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/axios';
 import Swal from 'sweetalert2';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import {
   Search, X, ChevronDown, Check, Plus, Tag, Building2,
   Sparkles, AlertCircle, Loader2
@@ -78,14 +79,9 @@ export default function IndustryTypeSelect({
     }
   });
 
-  // Filter existing industries by search term
+  // Filter existing industries by fuzzy search term
   const filteredList = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return masterList;
-    return masterList.filter(item => {
-      const name = (item.name || '').toLowerCase();
-      return name.includes(q);
-    });
+    return fuzzyFilterAndSort(masterList, search, (item) => [item.name]);
   }, [masterList, search]);
 
   // Check if search text matches an existing item exactly (case-insensitive)

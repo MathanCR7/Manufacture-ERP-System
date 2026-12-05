@@ -5,6 +5,7 @@ import {
   RotateCcw, CheckCircle2, Plus, Info
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { fuzzyMatch, scoreFuzzyMatch } from '@/utils/fuzzySearch';
 
 // Helper to extract fields safely
 const getProductSystemCode = (p) => p?.code || p?.systemCode || p?.sku || 'N/A';
@@ -133,6 +134,14 @@ export const matchProductSearch = (index, query) => {
     }
   }
 
+  const fuzzyRes = scoreFuzzyMatch(
+    [index.code, index.name, index.cat, index.baseCat, index.subcat, index.unit],
+    query
+  );
+  if (fuzzyRes.matched) {
+    return { matched: true, score: 200 + fuzzyRes.score };
+  }
+
   return { matched: false, score: 0 };
 };
 
@@ -196,11 +205,10 @@ export default function ProductSelectionModal({
     return ['All', ...Array.from(set).sort((a, b) => a.localeCompare(b))];
   }, [products]);
 
-  // Filtered base categories by search
+  // Filtered base categories by fuzzy search
   const filteredBaseCategories = useMemo(() => {
     if (!categorySearchQuery.trim()) return baseCategories;
-    const q = categorySearchQuery.toLowerCase().trim();
-    return baseCategories.filter(c => c === 'All' || c.toLowerCase().includes(q));
+    return baseCategories.filter(c => c === 'All' || fuzzyMatch([c], categorySearchQuery));
   }, [baseCategories, categorySearchQuery]);
 
   // Extract subcategories for the selected base category
@@ -211,15 +219,14 @@ export default function ProductSelectionModal({
       const base = getProductBaseCategory(p) || getProductCategory(p);
       if (base === selectedBaseCategory) {
         const sub = getProductSubcategory(p);
-        if (sub && String(sub).trim() && String(sub).trim() !== '-') {
+        if (sub && String(sub).trim() && sub.trim() !== '-') {
           set.add(String(sub).trim());
         }
       }
     });
     let list = ['All', ...Array.from(set).sort((a, b) => a.localeCompare(b))];
     if (subcategorySearchQuery.trim()) {
-      const q = subcategorySearchQuery.toLowerCase().trim();
-      list = list.filter(s => s === 'All' || s.toLowerCase().includes(q));
+      list = list.filter(s => s === 'All' || fuzzyMatch([s], subcategorySearchQuery));
     }
     return list;
   }, [products, selectedBaseCategory, subcategorySearchQuery]);

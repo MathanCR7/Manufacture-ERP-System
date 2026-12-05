@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { api } from '@/lib/axios';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 import {
   Layers, Package, AlertTriangle, ArrowRight, RefreshCw,
   Search, Clock, CheckCircle2, ChevronRight, ExternalLink,
@@ -167,15 +168,10 @@ export default function ProductionRequirementPage() {
 
       // Search Filter
       if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase().trim();
-        const matchName = item.productName?.toLowerCase().includes(q);
-        const matchCode = item.productCode?.toLowerCase().includes(q);
-        const matchCategory = cat.toLowerCase().includes(q);
-        const matchOrders = item.ordersInvolved?.some(o => 
-          o.docNo?.toLowerCase().includes(q) || 
-          o.customerName?.toLowerCase().includes(q)
-        );
-        if (!matchName && !matchCode && !matchCategory && !matchOrders) return false;
+        const orderFields = (item.ordersInvolved || []).flatMap((o) => [o.docNo, o.customerName]);
+        if (!fuzzyMatch([item.productName, item.productCode, cat, ...orderFields], searchQuery)) {
+          return false;
+        }
       }
 
       return true;
@@ -262,14 +258,17 @@ export default function ProductionRequirementPage() {
       }
       // Search Filter
       if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase().trim();
-        const refMatch = (order.docNo || order.referenceNo || '').toLowerCase().includes(q);
-        const nameMatch = (order.customerName || order.customer?.name || '').toLowerCase().includes(q);
-        const itemMatch = (order.items || []).some(it => 
-          (it.productName || it.product?.name || '').toLowerCase().includes(q) ||
-          (it.productCode || it.product?.code || '').toLowerCase().includes(q)
-        );
-        if (!refMatch && !nameMatch && !itemMatch) return false;
+        const itemFields = (order.items || []).flatMap((it) => [
+          it.productName || it.product?.name,
+          it.productCode || it.product?.code,
+        ]);
+        if (!fuzzyMatch([
+          order.docNo || order.referenceNo,
+          order.customerName || order.customer?.name,
+          ...itemFields,
+        ], searchQuery)) {
+          return false;
+        }
       }
       return true;
     });

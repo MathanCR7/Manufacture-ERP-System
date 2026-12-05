@@ -12,6 +12,7 @@ import { Pagination } from '@/components/ui/Pagination';
 import Swal from 'sweetalert2';
 
 import StockAdjustmentForm from '../components/StockAdjustmentForm';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 const StockAdjustmentListPage = () => {
   const navigate = useNavigate();
@@ -82,21 +83,17 @@ const StockAdjustmentListPage = () => {
     setCurrentPage(1);
   }, [searchTerm]);
 
-  const filteredAdjustments = adjustments.filter(adj => {
-    const q = searchTerm.toLowerCase();
-    const batchMatch = Array.isArray(adj.batches) && adj.batches.some(b => 
-      (b.batchNumber && b.batchNumber.toLowerCase().includes(q)) ||
-      (b.poReferenceNo && b.poReferenceNo.toLowerCase().includes(q)) ||
-      (b.grnReferenceNo && b.grnReferenceNo.toLowerCase().includes(q))
-    );
-    return (
-      adj.rawMaterialName?.toLowerCase().includes(q) ||
-      adj.rawMaterialCode?.toLowerCase().includes(q) ||
-      adj.type?.toLowerCase().includes(q) ||
-      adj.notes?.toLowerCase().includes(q) ||
-      batchMatch
-    );
-  });
+  const filteredAdjustments = !searchTerm.trim()
+    ? adjustments
+    : fuzzyFilterAndSort(adjustments, searchTerm, (adj) => [
+        adj.rawMaterialName,
+        adj.rawMaterialCode,
+        adj.type,
+        adj.notes,
+        ...(Array.isArray(adj.batches)
+          ? adj.batches.flatMap((b) => [b.batchNumber, b.poReferenceNo, b.grnReferenceNo])
+          : []),
+      ]);
 
   // Pagination calculations
   const totalPages = Math.ceil(filteredAdjustments.length / ITEMS_PER_PAGE);
