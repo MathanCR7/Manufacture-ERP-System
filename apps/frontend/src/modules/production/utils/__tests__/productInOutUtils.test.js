@@ -172,3 +172,12 @@ test('buildCategoryFilterOptions and buildSubcategoryFilterOptions support fuzzy
   const fuzzySub = fuzzyFilterAndSort(allSubOptions, 'clsc crm', (opt) => [opt.label, opt.subLabel, opt.value]);
   assert.deepEqual(fuzzySub.map((o) => o.value), ['Classic Cream Gallon']);
 });
+
+test('filterAndSortProductInOutRows filters DEVIATION mismatches cleanly', () => {
+  const rows = [
+    { ...sampleProducts[0], hasStockDeviation: false, hasMovementDeviation: false, stockDeviation: 0 },
+    { ...sampleProducts[1], hasStockDeviation: true, hasMovementDeviation: false, stockDeviation: 102 },
+  ];
+  const mismatches = filterAndSortProductInOutRows(rows, { movementFilter: 'DEVIATION', sortBy: 'deviation_desc' });
+  assert.deepEqual(mismatches.map((r) => r.code), ['K106']);
+});

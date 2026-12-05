@@ -347,4 +347,40 @@ describe('Product Stock Query & Respective-Item Ledger/View Accuracy', () => {
     expect(hist.batches[0].actualOutput).toBe(126);
     expect(hist.costingSummary.avgCostPrice).toBe(13.45);
   });
+
+  test('resolveProductStockSummary does not assign multi-product batch remainingQty to header placeholder productId', async () => {
+    const mockPrisma = {
+      productSubcategory: { findMany: jest.fn(async () => []) },
+      $queryRaw: jest.fn(async () => [
+        {
+          id: 'k107-id',
+          code: 'K107',
+          name: 'Chocoalte Chip',
+          openingStock: 0,
+          currentStock: 0,
+          salePrice: 26,
+          alertLevel: 10,
+          unitId: 'pcs',
+          specifications: {},
+          createdAt: new Date(),
+          netMovement: 0
+        }
+      ]),
+      $queryRawUnsafe: jest.fn(async (sql) => {
+        if (sql.includes('FROM finished_product_stock_lots l')) {
+          return [{ product_id: 'other-sku', batch_id: 'batch-multi', remaining_qty: 925 }];
+        }
+        return [];
+      }),
+      productionBatchNew: {
+        findMany: jest.fn(async () => [
+          { id: 'batch-multi', productId: 'k107-id', remainingQty: 925 }
+        ])
+      }
+    };
+
+    const summary = await resolveProductStockSummary(mockPrisma);
+    expect(summary[0].currentStock).toBe(0);
+    expect(summary[0].hasStockDeviation).toBe(false);
+  });
 });

@@ -93,6 +93,14 @@ export function filterAndSortProductInOutRows(products = [], opts = {}) {
     }
     if (movementFilter === 'LOW_CRITICAL' && p.status !== 'Low' && p.status !== 'Critical') return false;
     if (movementFilter === 'SHORTFALL' && !(Number(p.shortfallQty || 0) > 0)) return false;
+    if (
+      movementFilter === 'DEVIATION' &&
+      !p.hasStockDeviation &&
+      !p.hasMovementDeviation &&
+      !(Math.abs(Number(p.stockDeviation || 0)) > 0.001)
+    ) {
+      return false;
+    }
 
     if (searchTerm && searchTerm.trim()) {
       return fuzzyMatch(getProductInOutSearchTargets(p), searchTerm);
@@ -139,6 +147,8 @@ export function filterAndSortProductInOutRows(products = [], opts = {}) {
         return Number(b.salePrice || 0) - Number(a.salePrice || 0);
       case 'rate_asc':
         return Number(a.salePrice || 0) - Number(b.salePrice || 0);
+      case 'deviation_desc':
+        return Math.abs(Number(b.stockDeviation || 0)) - Math.abs(Number(a.stockDeviation || 0));
       default:
         return 0;
     }

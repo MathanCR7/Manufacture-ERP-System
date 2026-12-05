@@ -149,6 +149,7 @@ function resolvePeriodBounds(queryParams = {}) {
 async function getSellableLotStockMaps(prisma, productIds = null) {
   const lotStockMap = {};
   const lotCoveredBatchProduct = new Set();
+  const lotCoveredBatchIds = new Set();
 
   try {
     const lotRows = productIds && productIds.length > 0
@@ -174,13 +175,16 @@ async function getSellableLotStockMaps(prisma, productIds = null) {
 
     for (const lr of lotRows || []) {
       lotStockMap[lr.product_id] = (lotStockMap[lr.product_id] || 0) + Number(lr.remaining_qty || 0);
-      if (lr.batch_id) lotCoveredBatchProduct.add(`${lr.batch_id}::${lr.product_id}`);
+      if (lr.batch_id) {
+        lotCoveredBatchProduct.add(`${lr.batch_id}::${lr.product_id}`);
+        lotCoveredBatchIds.add(lr.batch_id);
+      }
     }
   } catch (_) {
     // Graceful fallback if finished_product_stock_lots is absent in minimal test DBs
   }
 
-  return { lotStockMap, lotCoveredBatchProduct };
+  return { lotStockMap, lotCoveredBatchProduct, lotCoveredBatchIds };
 }
 
 /**
@@ -227,7 +231,7 @@ async function resolveProductStockSummary(prisma) {
     ORDER BY p.code ASC
   `;
 
-  const { lotStockMap, lotCoveredBatchProduct } = await getSellableLotStockMaps(prisma);
+  const { lotStockMap, lotCoveredBatchProduct, lotCoveredBatchIds } = await getSellableLotStockMaps(prisma);
 
   const legacyBatchStockMap = {};
   try {
@@ -239,8 +243,27 @@ async function resolveProductStockSummary(prisma) {
       },
       select: { id: true, productId: true, remainingQty: true }
     });
+    if (legacyBatches && legacyBatches.length > 0) {
+      // Multi-day or lot-managed batches track per-product stock in finished_product_stock_lots,
+      // not on the parent production_batches header product_id.
+      const legacyIds = legacyBatches.map(b => b.id);
+      try {
+        const coveredRows = await prisma.$queryRawUnsafe(`
+          SELECT DISTINCT batch_id FROM (
+            SELECT batch_id FROM finished_product_stock_lots WHERE batch_id = ANY($1::text[])
+            UNION
+            SELECT batch_id FROM production_batch_days WHERE batch_id = ANY($1::text[])
+            UNION
+            SELECT batch_id FROM production_batch_day_outputs WHERE batch_id = ANY($1::text[])
+          ) sub WHERE batch_id IS NOT NULL;
+        `, legacyIds);
+        for (const cr of coveredRows || []) {
+          if (cr.batch_id) lotCoveredBatchIds.add(cr.batch_id);
+        }
+      } catch (_) {}
+    }
     for (const b of legacyBatches || []) {
-      if (lotCoveredBatchProduct.has(`${b.id}::${b.productId}`)) continue;
+      if (lotCoveredBatchProduct.has(`${b.id}::${b.productId}`) || lotCoveredBatchIds.has(b.id)) continue;
       legacyBatchStockMap[b.productId] = (legacyBatchStockMap[b.productId] || 0) + Number(b.remainingQty || 0);
     }
   } catch (_) {}
@@ -275,7 +298,11 @@ async function resolveProductStockSummary(prisma) {
     const subcategoryName = subcategoryMap[row.subcategoryId] || row.specifications?.category || row.specifications?.series || '-';
     const unitName = row.unitAbbr || row.unitName || row.unitId || 'pcs';
     const salePrice = Number(row.salePrice || 0);
-    const hasStockDeviation = rawCurrentStock !== null && !isNaN(rawCurrentStock) && Math.abs(rawCurrentStock - currentStock) > 0.001;
+    const stockDeviation = rawCurrentStock !== null && !isNaN(rawCurrentStock)
+      ? round4(rawCurrentStock - currentStock)
+      : 0;
+    const stockDeviationValue = round2(stockDeviation * salePrice);
+    const hasStockDeviation = Math.abs(stockDeviation) > 0.001;
 
     result.push({
       id: row.id,
@@ -293,6 +320,8 @@ async function resolveProductStockSummary(prisma) {
       batchStock,
       ledgerStock: ledgerMovementStock,
       directStock: rawCurrentStock,
+      stockDeviation,
+      stockDeviationValue,
       hasStockDeviation,
       minLevel,
       maxLevel,
@@ -1331,10 +1360,11 @@ async function resolveProductInOutStock(prisma, queryParams = {}) {
       : Promise.resolve([]),
     prisma.$queryRawUnsafe(`
       SELECT o.id, o.batch_id, o.day_id, o.day_no, o.product_id, o.product_batch_no, o.product_serial_no,
-             o.actual_yield, o.theoretical_qty, o.unit_cost, o.total_cost, o.pushed_to_sales,
-             o.uom, o.day_status, o.created_at, o.updated_at,
+             o.actual_yield::float AS actual_yield, o.theoretical_qty::float AS theoretical_qty,
+             o.unit_cost::float AS unit_cost, o.total_cost::float AS total_cost, o.pushed_to_sales,
+             o.uom, d.status AS day_status, o.created_at, o.updated_at,
              d.production_date, d.status AS batch_day_status,
-             pb.reference_no AS parent_reference_no, pb.status AS batch_status, pb.deleted_at AS batch_deleted_at
+             pb.reference_no AS parent_reference_no, pb.production_type, pb.status AS batch_status, pb.deleted_at AS batch_deleted_at
       FROM production_batch_day_outputs o
       LEFT JOIN production_batch_days d ON d.id = o.day_id
       LEFT JOIN production_batches pb ON pb.id = o.batch_id
@@ -1448,7 +1478,17 @@ async function resolveProductInOutStock(prisma, queryParams = {}) {
       lastIn: null,
       lastOut: null,
       lastWaiting: null,
-      latestBatchCost: 0
+      latestBatchCost: 0,
+      endProductionQty: 0,
+      lifetimeEndProductionQty: 0,
+      endProductionCostValue: 0,
+      endProductionSaleValue: 0,
+      rawMovementInQty: 0,
+      lifetimeRawMovementInQty: 0,
+      orphanInQty: 0,
+      lotRemainingQty: 0,
+      lotCostValue: 0,
+      lotInitialQty: 0
     });
   }
 
@@ -1465,8 +1505,9 @@ async function resolveProductInOutStock(prisma, queryParams = {}) {
   }
 
   const allTransactions = [];
-  const recordedBatchKey = new Set();
-  const recordedBatchProductQty = new Map();
+  const emittedBatchLotQty = new Map();
+  const emittedBatchProdQty = new Map();
+  const emittedUnlabeledProdQty = new Map();
   const invoicedOrderProductSet = new Set();
   const invoiceDocsSet = new Set();
   const waitingDocsSet = new Set();
@@ -1608,7 +1649,61 @@ async function resolveProductInOutStock(prisma, queryParams = {}) {
     }
   }
 
-  // 2. Physical Stock Movements (Production IN, Stock Adjustments, Returns, Wastage — ignoring un-invoiced order_allocation)
+  // Index authoritative End-Production day outputs & sellable stock lot costs BEFORE movement reconciliation
+  const dayOutByLotKey = new Map();
+  const dayOutByBatchProd = new Map();
+
+  for (const o of dayOutputRows || []) {
+    const prod = productMap.get(o.product_id);
+    if (!prod || o.batch_deleted_at) continue;
+    const bucket = txBuckets.get(prod.id);
+    const yieldQty = Number(o.actual_yield || 0);
+    const unitCostVal = Number(o.unit_cost || 0);
+    const totalCostVal = o.total_cost !== null && o.total_cost !== undefined
+      ? Number(o.total_cost)
+      : round2(yieldQty * unitCostVal);
+
+    if (unitCostVal > 0 && bucket && !bucket.latestBatchCost) {
+      bucket.latestBatchCost = unitCostVal;
+    }
+
+    const isReleasedOutcome = Boolean(o.pushed_to_sales) ||
+      ['COMPLETED', 'Completed'].includes(String(o.day_status || o.batch_day_status || '').trim());
+    if (!isReleasedOutcome) continue;
+
+    if (bucket) {
+      bucket.lifetimeEndProductionQty += yieldQty;
+      const outDate = o.production_date || o.created_at;
+      if (inRange(outDate)) {
+        bucket.endProductionQty += yieldQty;
+        bucket.endProductionCostValue += totalCostVal;
+        bucket.endProductionSaleValue += yieldQty * Number(prod.salePrice || 0);
+      }
+    }
+
+    const bpKey = `${prod.id}::${o.batch_id}`;
+    dayOutByBatchProd.set(bpKey, (dayOutByBatchProd.get(bpKey) || 0) + yieldQty);
+    if (o.product_batch_no) {
+      const lotKey = `${bpKey}::${o.product_batch_no}`;
+      dayOutByLotKey.set(lotKey, (dayOutByLotKey.get(lotKey) || 0) + yieldQty);
+    }
+  }
+
+  for (const lot of stockLots || []) {
+    const prod = productMap.get(lot.product_id);
+    if (!prod || lot.batch_deleted_at) continue;
+    const bucket = txBuckets.get(prod.id);
+    if (!bucket) continue;
+    const rem = Number(lot.remaining_qty || 0);
+    const init = Number(lot.initial_qty || 0);
+    const cost = Number(lot.unit_cost || 0);
+    bucket.lotRemainingQty += rem;
+    bucket.lotInitialQty += init;
+    bucket.lotCostValue += rem * cost;
+    if (cost > 0 && !bucket.latestBatchCost) bucket.latestBatchCost = cost;
+  }
+
+  // 2. Physical Stock Movements (Production IN synced to End-Production, Adjustments, Returns — ignoring un-invoiced order_allocation)
   for (const m of rawMovements || []) {
     const prod = productMap.get(m.productId);
     if (!prod) continue;
@@ -1619,14 +1714,7 @@ async function resolveProductInOutStock(prisma, queryParams = {}) {
     if (qty <= 0) continue;
     const dir = Number(m.direction || 1);
     const batchRef = ex?.product_batch_no || m.batch?.batchNo || m.batch?.referenceNo || null;
-
-    if (dir === 1 && m.batchId) {
-      const bpKey = `${prod.id}::${m.batchId}`;
-      recordedBatchProductQty.set(bpKey, (recordedBatchProductQty.get(bpKey) || 0) + qty);
-      if (ex?.product_batch_no) {
-        recordedBatchKey.add(`${prod.id}::${m.batchId}::${ex.product_batch_no}`);
-      }
-    }
+    const bucket = txBuckets.get(prod.id);
 
     if (dir === -1) {
       if (m.type === 'order_allocation') {
@@ -1664,6 +1752,41 @@ async function resolveProductInOutStock(prisma, queryParams = {}) {
     } else {
       const isProd = m.type === 'production_in';
       const isReturn = m.type === 'order_return';
+      if (isProd && bucket) {
+        bucket.lifetimeRawMovementInQty += qty;
+        if (inRange(m.createdAt)) bucket.rawMovementInQty += qty;
+        if (!m.batchId && inRange(m.createdAt)) bucket.orphanInQty += qty;
+      }
+
+      let effectiveQty = qty;
+      let syncNoteSuffix = '';
+      if (isProd && m.batchId) {
+        const bpKey = `${prod.id}::${m.batchId}`;
+        const lotKey = ex?.product_batch_no ? `${bpKey}::${ex.product_batch_no}` : null;
+        const authoritativeLimit = lotKey && dayOutByLotKey.has(lotKey)
+          ? dayOutByLotKey.get(lotKey)
+          : (dayOutByBatchProd.has(bpKey) ? dayOutByBatchProd.get(bpKey) : undefined);
+
+        if (authoritativeLimit !== undefined) {
+          const alreadyEmitted = lotKey
+            ? (emittedBatchLotQty.get(lotKey) || 0)
+            : (emittedBatchProdQty.get(bpKey) || 0);
+          const remainingCap = Math.max(0, round4(authoritativeLimit - alreadyEmitted));
+          if (remainingCap <= 0.0001) continue;
+          effectiveQty = round4(Math.min(qty, remainingCap));
+          if (effectiveQty < qty - 0.0001) {
+            syncNoteSuffix = ` [Synced from mov ${qty} -> End-Prod ${effectiveQty}]`;
+          }
+        }
+
+        emittedBatchProdQty.set(bpKey, (emittedBatchProdQty.get(bpKey) || 0) + effectiveQty);
+        if (lotKey) {
+          emittedBatchLotQty.set(lotKey, (emittedBatchLotQty.get(lotKey) || 0) + effectiveQty);
+        } else {
+          emittedUnlabeledProdQty.set(bpKey, (emittedUnlabeledProdQty.get(bpKey) || 0) + effectiveQty);
+        }
+      }
+
       const refNo = batchRef || m.order?.docNo || m.order?.referenceNo || 'ADJ-IN';
       pushTx(prod.id, {
         id: `mov-${m.id}`,
@@ -1678,9 +1801,10 @@ async function resolveProductInOutStock(prisma, queryParams = {}) {
         type: isProd ? 'PRODUCTION_IN' : isReturn ? 'SALES_RETURN_IN' : 'STOCK_ADJUSTMENT_IN',
         typeLabel: isProd ? 'Production Release (IN)' : isReturn ? 'Sales Return Restock' : 'Stock Adjustment (+)',
         stageBadge: isProd ? 'PROD' : isReturn ? 'RET' : 'ADJ',
-        quantity: round4(qty),
+        quantity: round4(effectiveQty),
+        originalMovementQty: round4(qty),
         rate: round2(prod.costPrice || prod.salePrice),
-        amount: round2(qty * Number(prod.salePrice || 0)),
+        amount: round2(effectiveQty * Number(prod.salePrice || 0)),
         referenceNo: refNo,
         docNo: refNo,
         batchId: m.batchId || null,
@@ -1688,39 +1812,38 @@ async function resolveProductInOutStock(prisma, queryParams = {}) {
         serialNo: ex?.product_serial_no || null,
         partyName: isProd ? `Batch ${m.batch?.referenceNo || refNo}` : (m.order?.customer?.name || 'Warehouse Addition'),
         user: m.creator?.name || 'Production Floor',
-        notes: m.note || 'Inward stock entry'
+        notes: `${m.note || 'Inward stock entry'}${syncNoteSuffix}`
       });
     }
   }
 
-  // 3. Synthesize missing Production IN from day outputs pushed to sales & sellable stock lots
+  // 3. Synthesize missing or upward-edited End-Production IN from day outputs & uncovered sellable lots
   const coveredBatchLots = new Set();
   for (const o of dayOutputRows || []) {
     const prod = productMap.get(o.product_id);
     if (!prod || o.batch_deleted_at) continue;
-    const bucket = txBuckets.get(prod.id);
-    if (Number(o.unit_cost || 0) > 0 && bucket && !bucket.latestBatchCost) {
-      bucket.latestBatchCost = Number(o.unit_cost);
-    }
+    const isReleasedOutcome = Boolean(o.pushed_to_sales) ||
+      ['COMPLETED', 'Completed'].includes(String(o.day_status || o.batch_day_status || '').trim());
+    if (!isReleasedOutcome || Number(o.actual_yield || 0) <= 0) continue;
 
-    if (!o.pushed_to_sales || Number(o.actual_yield || 0) <= 0) continue;
+    if (o.id) coveredBatchLots.add(o.id);
     const bpKey = `${prod.id}::${o.batch_id}`;
     const lotKey = o.product_batch_no ? `${bpKey}::${o.product_batch_no}` : null;
-    if (o.id) coveredBatchLots.add(o.id);
+    const useBatchLevelFallback = !lotKey || (emittedUnlabeledProdQty.get(bpKey) || 0) > 0;
+    const targetYield = useBatchLevelFallback
+      ? (dayOutByBatchProd.get(bpKey) || Number(o.actual_yield || 0))
+      : (dayOutByLotKey.get(lotKey) || Number(o.actual_yield || 0));
+    const alreadyEmitted = useBatchLevelFallback
+      ? (emittedBatchProdQty.get(bpKey) || 0)
+      : (emittedBatchLotQty.get(lotKey) || 0);
+    const delta = round4(targetYield - alreadyEmitted);
+    if (delta <= 0.001) continue;
 
-    const alreadyRecorded = (lotKey && recordedBatchKey.has(lotKey)) || (!lotKey && recordedBatchProductQty.has(bpKey));
-    if (alreadyRecorded) continue;
-
-    // Also avoid duplicating if lotKey wasn't stored on movement but whole batch qty already matches
-    if (!recordedBatchKey.has(bpKey) && recordedBatchProductQty.has(bpKey)) {
-      const movSum = recordedBatchProductQty.get(bpKey) || 0;
-      const yieldSumForBatch = (dayOutputRows || [])
-        .filter(x => x.product_id === o.product_id && x.batch_id === o.batch_id && x.pushed_to_sales)
-        .reduce((s, x) => s + Number(x.actual_yield || 0), 0);
-      if (movSum >= yieldSumForBatch - 0.001) continue;
+    if (lotKey) {
+      emittedBatchLotQty.set(lotKey, (emittedBatchLotQty.get(lotKey) || 0) + delta);
     }
+    emittedBatchProdQty.set(bpKey, (emittedBatchProdQty.get(bpKey) || 0) + delta);
 
-    const yieldQty = Number(o.actual_yield || 0);
     const refNo = o.product_batch_no || o.parent_reference_no || 'PROD';
     pushTx(prod.id, {
       id: `dayout-${o.id}`,
@@ -1733,11 +1856,13 @@ async function resolveProductInOutStock(prisma, queryParams = {}) {
       date: o.production_date || o.created_at || new Date(),
       flow: 'IN',
       type: 'PRODUCTION_IN',
-      typeLabel: `Production Release Day ${o.day_no || 1}`,
+      typeLabel: alreadyEmitted > 0
+        ? `End-Production Sync Day ${o.day_no || 1} (+${delta})`
+        : `Production Release Day ${o.day_no || 1}`,
       stageBadge: 'PROD',
-      quantity: round4(yieldQty),
+      quantity: delta,
       rate: round2(Number(o.unit_cost || prod.salePrice || 0)),
-      amount: round2(yieldQty * Number(prod.salePrice || 0)),
+      amount: round2(delta * Number(prod.salePrice || 0)),
       referenceNo: refNo,
       docNo: refNo,
       batchId: o.batch_id,
@@ -1745,7 +1870,9 @@ async function resolveProductInOutStock(prisma, queryParams = {}) {
       serialNo: o.product_serial_no || null,
       partyName: `Batch ${o.parent_reference_no || refNo}`,
       user: 'Production Floor',
-      notes: `Day ${o.day_no || 1} output pushed to finished goods stock`
+      notes: alreadyEmitted > 0
+        ? `Day ${o.day_no || 1} End-Production yield sync (+${delta} over recorded movement ${alreadyEmitted})`
+        : `Day ${o.day_no || 1} output pushed to finished goods stock`
     });
   }
 
@@ -1755,7 +1882,7 @@ async function resolveProductInOutStock(prisma, queryParams = {}) {
     if (lot.day_output_id && coveredBatchLots.has(lot.day_output_id)) continue;
     const bpKey = `${prod.id}::${lot.batch_id}`;
     const lotKey = lot.product_batch_no ? `${bpKey}::${lot.product_batch_no}` : null;
-    if ((lotKey && recordedBatchKey.has(lotKey)) || recordedBatchProductQty.has(bpKey)) continue;
+    if ((lotKey && (emittedBatchLotQty.get(lotKey) || 0) > 0) || (emittedBatchProdQty.get(bpKey) || 0) > 0) continue;
 
     const initQty = Number(lot.initial_qty || 0);
     if (initQty <= 0) continue;
@@ -1858,6 +1985,10 @@ async function resolveProductInOutStock(prisma, queryParams = {}) {
   allTransactions.sort((a, b) => new Date(b.date) - new Date(a.date));
 
   let totalCurrentStock = 0;
+  let totalDirectDbStock = 0;
+  let totalStockDeviationQty = 0;
+  let totalStockDeviationValue = 0;
+  let deviationProductsCount = 0;
   let totalWaitingQty = 0;
   let totalQuotationWaitingQty = 0;
   let totalSalesOrderWaitingQty = 0;
@@ -1866,9 +1997,17 @@ async function resolveProductInOutStock(prisma, queryParams = {}) {
   let totalPeriodIn = 0;
   let totalPeriodOut = 0;
   let totalValuation = 0;
+  let totalDirectDbValue = 0;
   let totalCostValuation = 0;
   let totalInvoiceSalesValue = 0;
   let totalWaitingValue = 0;
+  let totalEndProductionQty = 0;
+  let totalEndProductionCostValue = 0;
+  let totalEndProductionSaleValue = 0;
+  let totalRawMovementInQty = 0;
+  let totalOrphanInQty = 0;
+  let totalMovementDeviationQty = 0;
+  let movementDeviationProductsCount = 0;
   let lowStockCount = 0;
   let criticalStockCount = 0;
   let activeMovementCount = 0;
@@ -1880,25 +2019,53 @@ async function resolveProductInOutStock(prisma, queryParams = {}) {
     bucket.transactions.sort((a, b) => new Date(b.date) - new Date(a.date));
 
     const curStock = round4(prod.currentStock || 0);
+    const directDbStock = prod.directStock !== null && prod.directStock !== undefined ? round4(prod.directStock) : curStock;
+    const stockDeviation = round4(directDbStock - curStock);
+    const hasStockDeviation = Math.abs(stockDeviation) > 0.001;
     const waitingQty = round4(isPeriodFiltered ? bucket.periodWaiting : bucket.lifetimeWaiting);
     const availableStock = round4(Math.max(0, curStock - waitingQty));
     const shortfallQty = round4(Math.max(0, waitingQty - curStock));
     const periodInQty = round4(bucket.periodIn);
     const periodOutQty = round4(bucket.periodOut);
     const unitPrice = round2(prod.salePrice || 0);
-    const unitCost = round2(bucket.latestBatchCost || prod.costPrice || 0);
+    const hasLotCost = bucket.lotRemainingQty > 0 && bucket.lotCostValue > 0;
+    const unitCost = hasLotCost
+      ? round2(bucket.lotCostValue / bucket.lotRemainingQty)
+      : round2(bucket.latestBatchCost || prod.costPrice || 0);
     const valuation = round2(curStock * unitPrice);
-    const costValuation = round2(curStock * unitCost);
-    const hasMovementInPeriod = periodInQty > 0 || periodOutQty > 0 || bucket.periodWaiting > 0;
+    const directDbValue = round2(directDbStock * unitPrice);
+    const stockDeviationValue = round2(stockDeviation * unitPrice);
+    const costValuation = hasLotCost
+      ? round2(bucket.lotCostValue)
+      : round2(curStock * unitCost);
+
+    const endProductionQty = round4(bucket.endProductionQty);
+    const endProductionCostValue = round2(bucket.endProductionCostValue);
+    const endProductionSaleValue = round2(bucket.endProductionSaleValue);
+    const rawMovementInQty = round4(bucket.rawMovementInQty);
+    const orphanInQty = round4(bucket.orphanInQty);
+    const movementDeviation = round4(bucket.lifetimeRawMovementInQty - bucket.lifetimeEndProductionQty);
+    const hasMovementDeviation = Math.abs(movementDeviation) > 0.001 || orphanInQty > 0.001;
+
+    const hasMovementInPeriod =
+      periodInQty > 0 ||
+      periodOutQty > 0 ||
+      bucket.periodWaiting > 0 ||
+      endProductionQty > 0;
 
     if (!isPeriodFiltered || hasMovementInPeriod) {
       totalCurrentStock += curStock;
+      totalDirectDbStock += directDbStock;
+      totalStockDeviationQty += stockDeviation;
+      totalStockDeviationValue += stockDeviationValue;
+      if (hasStockDeviation) deviationProductsCount++;
       totalWaitingQty += waitingQty;
       totalQuotationWaitingQty += bucket.quotationWaitingQty;
       totalSalesOrderWaitingQty += bucket.salesOrderWaitingQty;
       totalAvailableStock += availableStock;
       totalShortfallQty += shortfallQty;
       totalValuation += valuation;
+      totalDirectDbValue += directDbValue;
       totalCostValuation += costValuation;
       if (prod.status === 'Critical') criticalStockCount++;
       else if (prod.status === 'Low') lowStockCount++;
@@ -1908,6 +2075,13 @@ async function resolveProductInOutStock(prisma, queryParams = {}) {
     totalPeriodOut += periodOutQty;
     totalInvoiceSalesValue += bucket.invoiceOutValue;
     totalWaitingValue += bucket.waitingValue;
+    totalEndProductionQty += endProductionQty;
+    totalEndProductionCostValue += endProductionCostValue;
+    totalEndProductionSaleValue += endProductionSaleValue;
+    totalRawMovementInQty += rawMovementInQty;
+    totalOrphanInQty += orphanInQty;
+    totalMovementDeviationQty += movementDeviation;
+    if (hasMovementDeviation) movementDeviationProductsCount++;
     if (hasMovementInPeriod) activeMovementCount++;
 
     return {
@@ -1935,15 +2109,26 @@ async function resolveProductInOutStock(prisma, queryParams = {}) {
       valuation,
       totalValue: valuation,
       costValuation,
+      directDbValue,
+      endProductionQty,
+      lifetimeEndProductionQty: round4(bucket.lifetimeEndProductionQty),
+      endProductionCostValue,
+      endProductionSaleValue,
+      rawMovementInQty,
+      orphanInQty,
+      movementDeviation,
+      hasMovementDeviation,
+      stockDeviation,
+      stockDeviationValue,
       invoiceOutValue: round2(bucket.invoiceOutValue),
       waitingValue: round2(bucket.waitingValue),
       minLevel: prod.minLevel,
       maxLevel: prod.maxLevel,
       reorderPoint: prod.reorderPoint,
       status: prod.status,
-      hasStockDeviation: prod.hasStockDeviation,
+      hasStockDeviation,
       batchStock: prod.batchStock,
-      directStock: prod.directStock,
+      directStock: directDbStock,
       waitingOrders: bucket.waitingOrders,
       transactionCount: bucket.transactions.length,
       transactions: bucket.transactions,
@@ -1954,7 +2139,7 @@ async function resolveProductInOutStock(prisma, queryParams = {}) {
   });
 
   const returnedProducts = isPeriodFiltered
-    ? products.filter(p => p.periodInQty > 0 || p.periodOutQty > 0 || p.periodWaitingQty > 0)
+    ? products.filter(p => p.periodInQty > 0 || p.periodOutQty > 0 || p.periodWaitingQty > 0 || p.endProductionQty > 0)
     : products;
 
   return {
@@ -1965,6 +2150,10 @@ async function resolveProductInOutStock(prisma, queryParams = {}) {
     summary: {
       totalProducts: returnedProducts.length,
       totalCurrentStock: round2(totalCurrentStock),
+      totalDirectDbStock: round2(totalDirectDbStock),
+      totalStockDeviationQty: round2(totalStockDeviationQty),
+      totalStockDeviationValue: round2(totalStockDeviationValue),
+      deviationProductsCount,
       totalWaitingQty: round2(totalWaitingQty),
       totalQuotationWaitingQty: round2(totalQuotationWaitingQty),
       totalSalesOrderWaitingQty: round2(totalSalesOrderWaitingQty),
@@ -1974,9 +2163,17 @@ async function resolveProductInOutStock(prisma, queryParams = {}) {
       totalPeriodOut: round2(totalPeriodOut),
       netMovement: round2(totalPeriodIn - totalPeriodOut),
       totalValuation: round2(totalValuation),
+      totalDirectDbValue: round2(totalDirectDbValue),
       totalCostValuation: round2(totalCostValuation),
       totalInvoiceSalesValue: round2(totalInvoiceSalesValue),
       totalWaitingValue: round2(totalWaitingValue),
+      totalEndProductionQty: round2(totalEndProductionQty),
+      totalEndProductionCostValue: round2(totalEndProductionCostValue),
+      totalEndProductionSaleValue: round2(totalEndProductionSaleValue),
+      totalRawMovementInQty: round2(totalRawMovementInQty),
+      totalOrphanInQty: round2(totalOrphanInQty),
+      totalMovementDeviationQty: round2(totalMovementDeviationQty),
+      movementDeviationProductsCount,
       lowStockCount,
       criticalStockCount,
       activeMovementCount,

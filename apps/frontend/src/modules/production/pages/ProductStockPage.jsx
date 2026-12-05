@@ -517,6 +517,7 @@ export default function ProductStockPage() {
         <div
           onClick={() => updateMovementFilter('ALL')}
           className="border border-cyan-300/90 dark:border-cyan-800/80 bg-gradient-to-br from-cyan-500/10 via-cyan-500/5 to-transparent dark:from-cyan-500/20 dark:via-slate-900 dark:to-slate-900 rounded-xl px-2.5 py-2 cursor-pointer transition-all hover:border-cyan-400 shadow-2xs min-w-0"
+          title={`Sellable Lot Value (Sale): ₹${Number(summary.totalValuation || 0).toLocaleString('en-IN')} | Mfg Cost Value: ₹${Number(summary.totalCostValuation || 0).toLocaleString('en-IN')} | DB Value: ₹${Number(summary.totalDirectDbValue || 0).toLocaleString('en-IN')}`}
         >
           <div className="flex items-center justify-between text-cyan-800 dark:text-cyan-300 text-[10px]">
             <span className="font-bold uppercase tracking-wider truncate">Stock Value</span>
@@ -526,7 +527,9 @@ export default function ProductStockPage() {
             ₹{Number(summary.totalValuation || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
           </div>
           <div className="text-[9px] text-cyan-700/90 dark:text-cyan-400/90 flex items-center justify-between gap-1">
-            <span className="truncate">{summary.totalProducts || 0} SKUs</span>
+            <span className="truncate font-mono">
+              Cost: ₹{Number(summary.totalCostValuation || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+            </span>
             <span className="px-1 py-0.2 rounded bg-cyan-100 dark:bg-cyan-900/60 font-bold text-[8px] shrink-0">
               {periodInfo.badge}
             </span>
@@ -583,12 +586,15 @@ export default function ProductStockPage() {
 
         {/* 4. TOT STK (Physical Stock) */}
         <div
-          onClick={() => updateMovementFilter('ALL')}
+          onClick={() => updateMovementFilter(Number(summary.deviationProductsCount || 0) > 0 && movementFilter !== 'DEVIATION' ? 'DEVIATION' : 'ALL')}
           className={`border rounded-xl px-2.5 py-2 cursor-pointer transition-all min-w-0 ${
-            movementFilter === 'ALL'
+            movementFilter === 'DEVIATION'
+              ? 'border-amber-500 ring-1.5 ring-amber-500/25 bg-amber-50/70 dark:bg-amber-950/35 shadow-2xs'
+              : movementFilter === 'ALL'
               ? 'border-blue-500 ring-1.5 ring-blue-500/20 bg-blue-50/40 dark:bg-blue-950/30 shadow-2xs'
               : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-blue-300'
           }`}
+          title={`Live Sellable Lots: ${formatQty(summary.totalCurrentStock)} | Direct DB Current Stock: ${formatQty(summary.totalDirectDbStock ?? summary.totalCurrentStock)} | Click to inspect deviations`}
         >
           <div className="flex items-center justify-between text-slate-600 dark:text-slate-300 text-[10px]">
             <span className="font-bold uppercase tracking-wider truncate">TOT STK</span>
@@ -598,10 +604,16 @@ export default function ProductStockPage() {
             {formatQty(summary.totalCurrentStock)}
           </div>
           <div className="text-[9px] text-slate-500 flex items-center justify-between gap-1">
-            <span className="truncate">Physical Warehouse</span>
-            <span className="px-1 py-0.2 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-semibold text-[8px] shrink-0">
-              All
-            </span>
+            <span className="truncate">Sellable Lots</span>
+            {Number(summary.deviationProductsCount || 0) > 0 ? (
+              <span className="px-1 py-0.2 rounded bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 font-bold text-[8px] shrink-0">
+                ±{formatQty(Math.abs(Number(summary.totalStockDeviationQty || 0)), 1)} Diff
+              </span>
+            ) : (
+              <span className="px-1 py-0.2 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-semibold text-[8px] shrink-0">
+                All
+              </span>
+            )}
           </div>
         </div>
 
@@ -663,7 +675,7 @@ export default function ProductStockPage() {
           </div>
         </div>
 
-        {/* 7. IN STK (Green) */}
+        {/* 7. IN STK (Green — End-Production & Returns) */}
         <div
           onClick={() => updateMovementFilter(movementFilter === 'IN_ONLY' ? 'ALL' : 'IN_ONLY')}
           className={`border rounded-xl px-2.5 py-2 cursor-pointer transition-all min-w-0 ${
@@ -671,6 +683,7 @@ export default function ProductStockPage() {
               ? 'border-emerald-500 ring-1.5 ring-emerald-500/25 bg-emerald-50 dark:bg-emerald-950/40'
               : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-emerald-300'
           }`}
+          title={`End-Production Outcomes: +${formatQty(summary.totalEndProductionQty || 0)} (Cost: ₹${Number(summary.totalEndProductionCostValue || 0).toLocaleString('en-IN')}, Sale: ₹${Number(summary.totalEndProductionSaleValue || 0).toLocaleString('en-IN')})`}
         >
           <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-400 text-[10px]">
             <span className="font-bold uppercase tracking-wider truncate">IN STK</span>
@@ -680,7 +693,9 @@ export default function ProductStockPage() {
             +{formatQty(summary.totalPeriodIn)}
           </div>
           <div className="text-[9px] text-slate-500 flex items-center justify-between gap-1">
-            <span className="truncate">Production &amp; Returns</span>
+            <span className="truncate font-mono">
+              End-Prod: {formatQty(summary.totalEndProductionQty ?? summary.totalPeriodIn)}
+            </span>
             {movementFilter === 'IN_ONLY' && (
               <span className="px-1 py-0.2 rounded bg-emerald-100 text-emerald-700 font-bold text-[8px] shrink-0">
                 Active
@@ -801,6 +816,62 @@ export default function ProductStockPage() {
         </div>
       </div>
 
+      {/* ── END-PRODUCTION OUTCOME & DEVIATION RECONCILIATION STRIP ── */}
+      {(Number(summary.totalEndProductionQty || 0) > 0 ||
+        Number(summary.deviationProductsCount || 0) > 0 ||
+        Number(summary.movementDeviationProductsCount || 0) > 0) && (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 shadow-2xs flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-700 dark:text-slate-300">
+            <span className="inline-flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <span className="font-bold">End-Production Outcomes:</span>
+              <span className="font-mono font-black text-emerald-700 dark:text-emerald-400">
+                {formatQty(summary.totalEndProductionQty)} units
+              </span>
+              <span className="text-slate-500 font-mono">
+                (Mfg Cost: ₹{Number(summary.totalEndProductionCostValue || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })} • Sale Val: ₹{Number(summary.totalEndProductionSaleValue || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })})
+              </span>
+            </span>
+
+            {Number(summary.totalOrphanInQty || 0) > 0 && (
+              <span className="text-amber-700 dark:text-amber-400 font-mono">
+                • Non-Batch Test/Manual IN: +{formatQty(summary.totalOrphanInQty)}
+              </span>
+            )}
+          </div>
+
+          {(Number(summary.deviationProductsCount || 0) > 0 || Number(summary.movementDeviationProductsCount || 0) > 0) && (
+            <button
+              type="button"
+              onClick={() => updateMovementFilter(movementFilter === 'DEVIATION' ? 'ALL' : 'DEVIATION')}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-semibold cursor-pointer transition-colors ${
+                movementFilter === 'DEVIATION'
+                  ? 'bg-amber-600 text-white border-amber-600'
+                  : 'bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-700 hover:bg-amber-100'
+              }`}
+              title="Click to filter products with DB current_stock or movement vs End-Production mismatches"
+            >
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                Deviation Audit: DB vs Lots{' '}
+                <strong className="font-mono">
+                  {Number(summary.totalStockDeviationQty || 0) >= 0 ? '+' : ''}
+                  {formatQty(summary.totalStockDeviationQty)}
+                </strong>{' '}
+                (₹{Number(summary.totalStockDeviationValue || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })} / {summary.deviationProductsCount || 0} SKUs)
+                {' • '}
+                Mov vs End-Prod{' '}
+                <strong className="font-mono">
+                  {Number(summary.totalMovementDeviationQty || 0) >= 0 ? '+' : ''}
+                  {formatQty(summary.totalMovementDeviationQty)}
+                </strong>{' '}
+                ({summary.movementDeviationProductsCount || 0} SKUs)
+              </span>
+            </button>
+          )}
+        </div>
+      )}
+
       {/* ── SEARCH & MULTI-FILTER TOOLBAR ── */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2 sm:p-2.5 shadow-2xs space-y-2">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2">
@@ -911,6 +982,7 @@ export default function ProductStockPage() {
               <option value="WITH_MOVEMENT">✨ Active Movement Only</option>
               <option value="AVAILABLE">📦 Net Available (&gt; 0)</option>
               <option value="SHORTFALL">🔻 Waiting Shortfall</option>
+              <option value="DEVIATION">⚠️ Stock / Prod Mismatch</option>
               <option value="LOW_CRITICAL">⚠️ Low / Critical Stock</option>
             </select>
           </div>
@@ -952,6 +1024,7 @@ export default function ProductStockPage() {
                   <option value="stock_desc">TOT STK (Highest)</option>
                   <option value="available_desc">AVL STK (Highest)</option>
                   <option value="valuation_desc">Valuation (Highest)</option>
+                  <option value="deviation_desc">Deviation (Highest)</option>
                 </>
               )}
             </select>
@@ -1251,7 +1324,15 @@ export default function ProductStockPage() {
                         </TableCell>
 
                         <TableCell className="text-right font-mono font-bold text-slate-900 dark:text-white px-1.5 py-1.5">
-                          {formatQty(cur)}
+                          <div>{formatQty(cur)}</div>
+                          {prod.hasStockDeviation && (
+                            <div
+                              className="text-[8.5px] font-bold text-amber-700 dark:text-amber-300 leading-tight"
+                              title={`DB current_stock (${formatQty(prod.directStock)}) differs from sellable lots (${formatQty(cur)}) by ${Number(prod.stockDeviation || 0) >= 0 ? '+' : ''}${formatQty(prod.stockDeviation)}`}
+                            >
+                              DB:{formatQty(prod.directStock)}
+                            </div>
+                          )}
                         </TableCell>
 
                         <TableCell className="text-right font-mono font-bold text-emerald-700 dark:text-emerald-400 px-1.5 py-1.5">
@@ -1661,7 +1742,14 @@ export default function ProductStockPage() {
                       </span>
                     </td>
                     <td className="px-3 py-2.5 text-right font-mono font-bold">
-                      {formatQty(prod.currentStock)} <span className="text-[10px] text-slate-400 font-normal">{prod.uom}</span>
+                      <div>
+                        {formatQty(prod.currentStock)} <span className="text-[10px] text-slate-400 font-normal">{prod.uom}</span>
+                      </div>
+                      {prod.hasStockDeviation && (
+                        <div className="text-[9.5px] font-bold text-amber-700 dark:text-amber-300">
+                          DB: {formatQty(prod.directStock)} ({Number(prod.stockDeviation || 0) >= 0 ? '+' : ''}{formatQty(prod.stockDeviation)})
+                        </div>
+                      )}
                     </td>
                     <td className="px-3 py-2.5 text-right font-mono font-bold">
                       {Number(prod.waitingQty || 0) > 0 ? (
@@ -1676,7 +1764,15 @@ export default function ProductStockPage() {
                       {formatQty(prod.availableStock)}
                     </td>
                     <td className="px-3 py-2.5 text-right font-mono font-bold text-emerald-600">
-                      +{formatQty(prod.periodInQty)}
+                      <div>+{formatQty(prod.periodInQty)}</div>
+                      {prod.hasMovementDeviation && (
+                        <div
+                          className="text-[9.5px] font-semibold text-amber-700 dark:text-amber-300"
+                          title={`Raw movements (${formatQty(prod.rawMovementInQty)}) vs End-Production (${formatQty(prod.endProductionQty)})`}
+                        >
+                          Mov:{formatQty(prod.rawMovementInQty)} | EP:{formatQty(prod.endProductionQty)}
+                        </div>
+                      )}
                     </td>
                     <td className="px-3 py-2.5 text-right font-mono font-bold text-rose-600">
                       -{formatQty(prod.periodOutQty)}

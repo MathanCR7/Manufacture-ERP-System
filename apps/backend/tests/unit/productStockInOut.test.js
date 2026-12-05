@@ -255,4 +255,110 @@ describe('Product Stock IN-OUT Ledger & Yellow Waiting List Lifecycle Rules', ()
     expect(hist.metrics.waitingOrdersCount).toBe(1);
     expect(hist.metrics.totalWaitingQty).toBe(20);
   });
+
+  test('resolveProductInOutStock reconciles upward/downward End-Production edits, cost valuation, and excludes multi-day header remainingQty', async () => {
+    const prodDate = new Date('2026-08-23T10:00:00.000Z');
+    const mockPrisma = {
+      productSubcategory: { findMany: jest.fn(async () => []) },
+      $queryRaw: jest.fn(async () => [
+        {
+          id: 'p-up',
+          code: 'K101',
+          name: 'DESI MALAI',
+          openingStock: 0,
+          currentStock: 126,
+          salePrice: 20,
+          netMovement: 92,
+          createdAt: prodDate,
+          specifications: {}
+        },
+        {
+          id: 'p-down',
+          code: 'BG105',
+          name: 'Mango',
+          openingStock: 0,
+          currentStock: 5,
+          salePrice: 575,
+          netMovement: 12.5,
+          createdAt: prodDate,
+          specifications: {}
+        },
+        {
+          id: 'k107',
+          code: 'K107',
+          name: 'Chocoalte Chip',
+          openingStock: 0,
+          currentStock: 0,
+          salePrice: 26,
+          netMovement: 0,
+          createdAt: prodDate,
+          specifications: {}
+        }
+      ]),
+      $queryRawUnsafe: jest.fn(async (sql) => {
+        if (sql.includes('FROM finished_product_stock_lots l') && sql.includes('SUM(l.remaining_qty)')) {
+          return [
+            { product_id: 'p-up', batch_id: 'b-md', remaining_qty: 126 },
+            { product_id: 'p-down', batch_id: 'b-md', remaining_qty: 5 }
+          ];
+        }
+        if (sql.includes('FROM finished_product_stock_lots l') && sql.includes('l.initial_qty')) {
+          return [
+            { id: 'lot-up', product_id: 'p-up', batch_id: 'b-md', day_output_id: 'do-up', product_batch_no: 'LOT-UP', initial_qty: 126, remaining_qty: 126, unit_cost: 11.58, created_at: prodDate, batch_ref: 'B-MD' },
+            { id: 'lot-down', product_id: 'p-down', batch_id: 'b-md', day_output_id: 'do-down', product_batch_no: 'LOT-DOWN', initial_qty: 5, remaining_qty: 5, unit_cost: 491.9, created_at: prodDate, batch_ref: 'B-MD' }
+          ];
+        }
+        if (sql.includes('FROM production_batch_day_outputs o')) {
+          return [
+            { id: 'do-up', batch_id: 'b-md', day_no: 2, product_id: 'p-up', product_batch_no: 'LOT-UP', actual_yield: 126, unit_cost: 11.58, total_cost: 1459.2, pushed_to_sales: true, day_status: 'COMPLETED', production_date: prodDate, parent_reference_no: 'B-MD', created_at: prodDate },
+            { id: 'do-down', batch_id: 'b-md', day_no: 2, product_id: 'p-down', product_batch_no: 'LOT-DOWN', actual_yield: 5, unit_cost: 491.9, total_cost: 2459.5, pushed_to_sales: true, day_status: 'COMPLETED', production_date: prodDate, parent_reference_no: 'B-MD', created_at: prodDate }
+          ];
+        }
+        if (sql.includes('FROM finished_product_stock_lots WHERE batch_id = ANY')) {
+          return [{ batch_id: 'b-md' }];
+        }
+        if (sql.includes('SELECT id, product_batch_no')) {
+          return [
+            { id: 'm-up', product_batch_no: 'LOT-UP', product_serial_no: null, day_id: 'd2' },
+            { id: 'm-down', product_batch_no: 'LOT-DOWN', product_serial_no: null, day_id: 'd2' }
+          ];
+        }
+        return [];
+      }),
+      productionBatchNew: {
+        findMany: jest.fn(async () => [
+          { id: 'b-md', productId: 'k107', remainingQty: 925 }
+        ])
+      },
+      finishedProduct: { findMany: jest.fn(async () => []) },
+      productStockMovement: {
+        findMany: jest.fn(async () => [
+          { id: 'm-up', productId: 'p-up', batchId: 'b-md', type: 'production_in', direction: 1, quantity: 92, createdAt: prodDate, batch: { id: 'b-md', referenceNo: 'B-MD', deletedAt: null } },
+          { id: 'm-down', productId: 'p-down', batchId: 'b-md', type: 'production_in', direction: 1, quantity: 12.5, createdAt: prodDate, batch: { id: 'b-md', referenceNo: 'B-MD', deletedAt: null } }
+        ])
+      },
+      customerOrderItem: { findMany: jest.fn(async () => []) },
+      productWastage: { findMany: jest.fn(async () => []) },
+      salesReturnItem: { findMany: jest.fn(async () => []) }
+    };
+
+    const res = await resolveProductInOutStock(mockPrisma, { period: 'all' });
+    const k101 = res.products.find(p => p.code === 'K101');
+    const bg105 = res.products.find(p => p.code === 'BG105');
+    const k107 = res.products.find(p => p.code === 'K107');
+
+    // Placeholder header batch remainingQty (925) must NOT leak onto K107!
+    expect(k107.currentStock).toBe(0);
+    // K101 upward sync (92 -> 126) & BG105 downward sync (12.5 -> 5)
+    expect(k101.periodInQty).toBe(126);
+    expect(k101.endProductionQty).toBe(126);
+    expect(k101.movementDeviation).toBe(-34);
+    expect(bg105.periodInQty).toBe(5);
+    expect(bg105.endProductionQty).toBe(5);
+    expect(bg105.movementDeviation).toBe(7.5);
+    expect(res.summary.totalCurrentStock).toBe(131);
+    expect(res.summary.totalEndProductionQty).toBe(131);
+    expect(res.summary.totalCostValuation).toBe(3918.58);
+    expect(res.summary.totalEndProductionCostValue).toBe(3918.7);
+  });
 });
