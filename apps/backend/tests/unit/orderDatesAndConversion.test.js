@@ -541,4 +541,66 @@ describe('Order Dates Editing, Stock Recalculation & Quotation Tracking Conversi
     expect(mockTx.customerOrder.update).toHaveBeenCalledTimes(1);
     expect(mockTx.customerOrder.update.mock.calls[0][0].where).toEqual({ id: soId });
   });
+
+  test('GET /api/orders/:id/document-flow returns chronological Quotation -> Sales Order -> Invoice history with timestamps', async () => {
+    const qt = {
+      id: 'qt-flow-1',
+      docNo: 'QT0001262710',
+      referenceNo: 'QT0001262710',
+      type: 'Quotation',
+      status: 'Converted',
+      sourceOrderId: null,
+      grandTotal: 4000,
+      paymentStatus: 'PENDING',
+      createdAt: new Date('2026-12-05T07:00:00.000Z'),
+      updatedAt: new Date('2026-12-05T08:00:00.000Z'),
+      customer: { id: 'cust-1', name: 'BOOPATHI', phone: '8754773449' },
+      items: [{ productName: 'Choco Kulfi', quantity: 10, unitPrice: 400, subtotal: 4000 }]
+    };
+    const so = {
+      id: 'so-flow-1',
+      docNo: 'SO0001262712',
+      referenceNo: 'SO0001262712',
+      type: 'Sales Order',
+      status: 'Delivered',
+      sourceOrderId: 'qt-flow-1',
+      grandTotal: 4410,
+      paymentStatus: 'PENDING',
+      createdAt: new Date('2026-12-05T08:00:00.000Z'),
+      updatedAt: new Date('2026-12-05T09:15:00.000Z'),
+      customer: { id: 'cust-1', name: 'BOOPATHI', phone: '8754773449' },
+      items: [{ productName: 'Choco Kulfi', quantity: 10, unitPrice: 420, subtotal: 4200 }]
+    };
+    const inv = {
+      id: 'inv-flow-1',
+      docNo: 'INV0001262712',
+      referenceNo: 'INV0001262712',
+      type: 'Invoice',
+      status: 'Delivered',
+      sourceOrderId: 'so-flow-1',
+      grandTotal: 4410,
+      paymentStatus: 'PAID',
+      createdAt: new Date('2026-12-05T09:15:00.000Z'),
+      updatedAt: new Date('2026-12-05T09:15:00.000Z'),
+      customer: { id: 'cust-1', name: 'BOOPATHI', phone: '8754773449' },
+      items: [{ productName: 'Choco Kulfi', quantity: 10, unitPrice: 420, subtotal: 4200 }]
+    };
+
+    mockTx.customerOrder.findFirst.mockResolvedValueOnce(inv);
+    mockTx.customerOrder.findMany.mockResolvedValueOnce([inv, qt, so]);
+
+    const res = await request(app)
+      .get('/api/orders/inv-flow-1/document-flow')
+      .set('Authorization', `Bearer ${makeToken()}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.chainSummary).toBe('QT0001262710 → SO0001262712 → INV0001262712');
+    expect(res.body.documents.map((d) => d.type)).toEqual(['Quotation', 'Sales Order', 'Invoice']);
+    expect(res.body.documents[1].convertedFromDocNo).toBe('QT0001262710');
+    expect(res.body.documents[2].convertedFromDocNo).toBe('SO0001262712');
+    expect(res.body.documents[0].convertedAt).toBe(so.createdAt.toISOString());
+    expect(res.body.timeline).toHaveLength(3);
+    expect(res.body.timeline[1].action).toContain('Converted from Quotation #QT0001262710 into Sales Order');
+    expect(res.body.timeline[2].action).toContain('Converted from Sales Order #SO0001262712 into Tax Invoice');
+  });
 });

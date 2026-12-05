@@ -7,7 +7,7 @@ import {
   MessageSquare, Mail, Play, Building2, Send, Share2,
   ArrowUp, ArrowDown, ArrowUpDown, Filter, Save, Camera, ImageIcon, Paperclip,
   Package, Truck, Check, ExternalLink, Maximize2, Trash2, Calendar, Phone,
-  FileCheck, ShieldCheck, MapPin, Edit3, GitFork, CheckCheck, Network, Lock, TrendingUp, Factory
+  FileCheck, ShieldCheck, MapPin, Edit3, GitFork, History, CheckCheck, Network, Lock, TrendingUp, Factory
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,6 +23,12 @@ import { numberToWordsINR, getIndianStates, computeOrderGstSlabs, formatChargeGs
 import DocumentFlowModal from '@/modules/sales/components/DocumentFlowModal';
 import ProductPriceHistoryModal from '@/modules/item-setup/components/ProductPriceHistoryModal';
 import { fuzzyMatch } from '@/utils/fuzzySearch';
+import {
+  getActiveSalesListOrders,
+  computeSalesTabCounts,
+  isSalesOrderConvertedToInvoice,
+  hasConversionHistory
+} from '@/modules/sales/utils/salesListFlowUtils';
 
 // Official WhatsApp SVG Logo Icon
 const WhatsAppIcon = ({ className = "w-3.5 h-3.5" }) => (
@@ -340,20 +346,16 @@ export default function SalesListPage() {
     setCurrentPage(1);
   }, [searchTerm, typeFilter, paymentStatusFilter, sortBy]);
 
+  // Only show the latest active stage in each lifecycle chain so converted Quotations
+  // live under their Sales Order History, and invoiced Sales Orders live under Tax Invoice History.
+  const activeOrders = useMemo(() => getActiveSalesListOrders(orders), [orders]);
+
   // Tab counts for clean commercial transaction models
-  const tabCounts = useMemo(() => {
-    const all = orders.length;
-    const pos = orders.filter(o => o.type === 'POS').length;
-    const invoices = orders.filter(o => o.type === 'Invoice').length;
-    const salesOrders = orders.filter(o => o.type === 'Sales Order').length;
-    const needProduction = orders.filter(o => o.status === 'Waiting for Production' || o.orderMode === 'NEED_PLANNING' || (o.type === 'Sales Order' && !o.isInvoicedOrder)).length;
-    const quotations = orders.filter(o => o.type === 'Quotation').length;
-    return { all, pos, invoices, salesOrders, needProduction, quotations };
-  }, [orders]);
+  const tabCounts = useMemo(() => computeSalesTabCounts(activeOrders), [activeOrders]);
 
   // Filtered orders list based on selected commercial tab
   const filteredOrders = useMemo(() => {
-    return orders.filter(order => {
+    return activeOrders.filter(order => {
       if (typeFilter === 'POS') {
         if (order.type !== 'POS') return false;
       } else if (typeFilter === 'Invoice') {
@@ -401,7 +403,7 @@ export default function SalesListPage() {
       if (sortBy === 'payment_asc') return (a.paymentStatus || '').localeCompare(b.paymentStatus || '');
       return 0;
     });
-  }, [orders, typeFilter, paymentStatusFilter, searchTerm, sortBy]);
+  }, [activeOrders, typeFilter, paymentStatusFilter, searchTerm, sortBy]);
 
   // Grouped chains by shared rootOrderId
   const groupedChains = useMemo(() => {
@@ -1574,8 +1576,8 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
               onClick={() => openDocumentFlowModal(selectedOrder)}
               className="px-3.5 py-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-indigo-700 dark:text-indigo-300 text-xs font-bold rounded-xl border border-indigo-300 dark:border-indigo-700 shadow-xs flex items-center gap-1.5 cursor-pointer shrink-0"
             >
-              <GitFork className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-              <span>View Flow & History Map</span>
+              <History className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+              <span>Conversion History</span>
             </button>
           </div>
         )}
@@ -3657,11 +3659,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
     const isSO = order.type === 'Sales Order';
     const isConvertedQuote = isQuote && (order.status === 'Converted' || order.isConvertedQuote || (order.childOrders && order.childOrders.length > 0));
     const convertedTarget = order.convertedToOrder || (order.childOrders && order.childOrders[0]) || order.documentChain?.find(d => d.type === 'Sales Order');
-    const isInvoicedOrder = isSO && (
-      order.status === 'Delivered' ||
-      order.isInvoicedOrder ||
-      (order.childOrders && order.childOrders.some(c => c.type === 'Invoice' || c.orderType === 'Invoice'))
-    );
+    const isInvoicedOrder = isSalesOrderConvertedToInvoice(order);
     const invoicedTarget = order.invoicedToOrder || (order.childOrders && order.childOrders.find(c => c.type === 'Invoice' || c.orderType === 'Invoice')) || order.documentChain?.find(d => d.type === 'Invoice');
     const isDocLocked = isConvertedQuote || isInvoicedOrder;
     const grandTotalVal = Number(order.grandTotal || order.totalSubtotal || 0);
@@ -3728,38 +3726,39 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
   };
 
   const renderChainBreadcrumbs = (order) => {
-    if (!order.documentChain || order.documentChain.length <= 1) return null;
+    if (!hasConversionHistory(order)) return null;
+    const chain = Array.isArray(order.documentChain) && order.documentChain.length > 1
+      ? order.documentChain
+      : [order.parentDoc || order.sourceOrder, order].filter(Boolean);
+    const parentStageDocs = chain.filter(d => d.id !== order.id);
     return (
-      <div className="mt-1 flex items-center gap-1 flex-wrap">
+      <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
         <button
           type="button"
           onClick={(e) => {
             e.stopPropagation();
             openDocumentFlowModal(order);
           }}
-          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-indigo-50 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100 dark:hover:bg-indigo-900 cursor-pointer transition-colors"
-          title="Click to view full Document Flow & History Map"
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs cursor-pointer transition-colors"
+          title="Click to view conversion history with date, time & View buttons"
         >
-          <GitFork className="w-2.5 h-2.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
-          <span>Flow ({order.documentChain.length})</span>
+          <History className="w-3 h-3 shrink-0" />
+          <span>History</span>
         </button>
-        {order.documentChain.map((chainDoc, cIdx) => (
-          <span key={chainDoc.id} className="inline-flex items-center text-[9px] font-mono break-all">
+        {parentStageDocs.map((chainDoc, cIdx) => (
+          <span key={chainDoc.id || cIdx} className="inline-flex items-center text-[9.5px] font-mono text-slate-500 dark:text-slate-400">
             {cIdx > 0 && <span className="text-slate-300 dark:text-slate-600 px-0.5 font-bold">→</span>}
-            <span
+            <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                setSearchParams({ id: chainDoc.id });
+                openDocumentFlowModal(order);
               }}
-              className={`px-1 py-0.2 rounded cursor-pointer transition-colors ${
-                chainDoc.id === order.id
-                  ? 'font-black bg-indigo-100 dark:bg-indigo-900/60 text-indigo-900 dark:text-indigo-200 underline'
-                  : 'text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400'
-              }`}
-              title={`Open ${chainDoc.docNo || chainDoc.referenceNo} (${chainDoc.type})`}
+              className="px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 hover:text-indigo-700 dark:hover:text-indigo-300 border border-slate-200 dark:border-slate-700 cursor-pointer transition-colors"
+              title={`Converted from ${chainDoc.type}: ${chainDoc.docNo || chainDoc.referenceNo} — click to open History`}
             >
-              {chainDoc.docNo || chainDoc.referenceNo}
-            </span>
+              {chainDoc.type === 'Quotation' ? 'QT' : chainDoc.type === 'Sales Order' ? 'SO' : chainDoc.type}: {chainDoc.docNo || chainDoc.referenceNo}
+            </button>
           </span>
         ))}
       </div>
@@ -3886,10 +3885,11 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
         <button
           type="button"
           onClick={() => openDocumentFlowModal(order)}
-          className={`${iconBtnSize} rounded-md flex items-center justify-center bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/80 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shadow-xs transition-transform active:scale-95 cursor-pointer`}
-          title="View Document Flow (Quotation → Order → Invoice)"
+          className={`${hasConversionHistory(order) ? 'h-6 px-1.5 gap-1 font-bold text-[9.5px]' : iconBtnSize} rounded-md flex items-center justify-center bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/80 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shadow-xs transition-transform active:scale-95 cursor-pointer`}
+          title="View Conversion History (Quotation / Sales Order / Tax Invoice)"
         >
-          <GitFork className={iconCls} />
+          <History className={iconCls} />
+          {hasConversionHistory(order) && <span>History</span>}
         </button>
 
         {isDocLocked ? (
@@ -4383,8 +4383,8 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                           onClick={() => openDocumentFlowModal(grp.orders[0])}
                           className="px-2 py-1 text-[10px] font-bold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1 shadow-xs cursor-pointer transition-colors shrink-0 whitespace-nowrap"
                         >
-                          <GitFork className="w-2.5 h-2.5" />
-                          <span>View Lifecycle History</span>
+                          <History className="w-2.5 h-2.5" />
+                          <span>History</span>
                         </button>
                       </div>
                     </div>
@@ -4497,8 +4497,8 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                                 onClick={() => openDocumentFlowModal(grp.orders[0])}
                                 className="px-2 py-1 text-[10px] font-bold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1 shadow-xs cursor-pointer transition-colors shrink-0 whitespace-nowrap"
                               >
-                                <GitFork className="w-2.5 h-2.5 shrink-0" />
-                                <span>View Lifecycle History</span>
+                                <History className="w-2.5 h-2.5 shrink-0" />
+                                <span>History</span>
                               </button>
                             </div>
                           </td>

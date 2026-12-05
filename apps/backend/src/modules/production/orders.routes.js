@@ -511,9 +511,11 @@ function buildDocumentChainsHelper(orders) {
         type: curr.type,
         orderMode: curr.orderMode,
         status: curr.status,
+        sourceOrderId: curr.sourceOrderId || null,
         grandTotal: Number(curr.grandTotal || curr.totalSubtotal || 0),
         paymentStatus: curr.paymentStatus,
         createdAt: curr.createdAt,
+        updatedAt: curr.updatedAt,
         deliveryDate: curr.deliveryDate,
         isCurrent: curr.id === order.id
       });
@@ -521,8 +523,13 @@ function buildDocumentChainsHelper(orders) {
       queue.push(...children);
     }
 
-    // Sort chain chronologically: Quotation -> Sales Order -> Invoice
-    chainDocs.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+    // Sort chain strictly in lifecycle stage order: Quotation -> Sales Order -> Invoice -> POS, then timestamp
+    const stageOrder = { Quotation: 1, 'Sales Order': 2, Invoice: 3, POS: 4 };
+    chainDocs.sort((a, b) => {
+      const rankDiff = (stageOrder[a.type] || 99) - (stageOrder[b.type] || 99);
+      if (rankDiff !== 0) return rankDiff;
+      return new Date(a.createdAt) - new Date(b.createdAt);
+    });
 
     // Resolve immediate parent
     const parentDoc = order.sourceOrderId && byId.has(order.sourceOrderId) ? {
@@ -919,16 +926,28 @@ router.get('/:id/document-flow', authenticateToken, async (req, res, next) => {
     const enriched = buildDocumentChainsHelper(allOrders);
     const matched = enriched.find(o => o.id === targetOrder.id);
 
+    const chainList = matched?.documentChain || [];
+    const byChainId = new Map(chainList.map(d => [d.id, d]));
+
     const timeline = [];
-    if (matched?.documentChain && matched.documentChain.length > 0) {
-      matched.documentChain.forEach((doc, idx) => {
+    if (chainList.length > 0) {
+      chainList.forEach((doc, idx) => {
+        const prevDoc = doc.sourceOrderId ? byChainId.get(doc.sourceOrderId) : (idx > 0 ? chainList[idx - 1] : null);
+        const childDoc = chainList.find(d => d.sourceOrderId === doc.id) || (idx < chainList.length - 1 ? chainList[idx + 1] : null);
+
         let action = 'Document Created';
         if (doc.type === 'Quotation') {
-          action = doc.status === 'Converted' ? 'Quotation Accepted & Converted' : 'Quotation Issued to Client';
+          action = (doc.status === 'Converted' || childDoc)
+            ? `Quotation Created & Converted to ${childDoc?.docNo || 'Sales Order'}`
+            : 'Quotation Created';
         } else if (doc.type === 'Sales Order') {
-          action = idx > 0 ? `Converted to Standard Sales Order from ${matched.documentChain[idx - 1]?.docNo}` : 'Direct Standard Sales Order Created';
+          action = prevDoc
+            ? `Converted from ${prevDoc.type} #${prevDoc.docNo} into Sales Order`
+            : 'Sales Order Created';
         } else if (doc.type === 'Invoice') {
-          action = `Tax Invoice Posted & Stock Deducted from ${matched.documentChain[idx - 1]?.docNo || 'Order'}`;
+          action = prevDoc
+            ? `Converted from ${prevDoc.type} #${prevDoc.docNo} into Tax Invoice`
+            : 'Tax Invoice Created';
         }
 
         timeline.push({
@@ -939,6 +958,11 @@ router.get('/:id/document-flow', authenticateToken, async (req, res, next) => {
           type: doc.type,
           status: doc.status,
           date: doc.createdAt,
+          createdAt: doc.createdAt,
+          convertedAt: childDoc?.createdAt || null,
+          convertedToDocNo: childDoc?.docNo || null,
+          convertedFromDocNo: prevDoc?.docNo || null,
+          convertedFromType: prevDoc?.type || null,
           grandTotal: doc.grandTotal,
           paymentStatus: doc.paymentStatus,
           action,
@@ -947,10 +971,20 @@ router.get('/:id/document-flow', authenticateToken, async (req, res, next) => {
       });
     }
 
-    const documentsWithDetails = (matched?.documentChain || []).map(c => {
+    const documentsWithDetails = chainList.map((c, idx) => {
       const fullDoc = allOrders.find(o => o.id === c.id);
+      const prevDoc = c.sourceOrderId ? byChainId.get(c.sourceOrderId) : (idx > 0 ? chainList[idx - 1] : null);
+      const childDoc = chainList.find(d => d.sourceOrderId === c.id) || (idx < chainList.length - 1 ? chainList[idx + 1] : null);
+      const dates = fullDoc ? extractDocumentDates(fullDoc) : { postingDate: null, documentDate: null };
       return {
         ...c,
+        postingDate: dates.postingDate,
+        documentDate: dates.documentDate,
+        convertedAt: childDoc?.createdAt || null,
+        convertedToDocNo: childDoc?.docNo || null,
+        convertedToType: childDoc?.type || null,
+        convertedFromDocNo: prevDoc?.docNo || null,
+        convertedFromType: prevDoc?.type || null,
         customerName: fullDoc?.customer?.name || fullDoc?.customerName,
         customerPhone: fullDoc?.customer?.phone || fullDoc?.customerPhone,
         itemsCount: fullDoc?.items?.length || 0,

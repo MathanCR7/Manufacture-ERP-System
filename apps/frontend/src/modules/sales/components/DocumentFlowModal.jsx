@@ -1,11 +1,31 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { 
-  X, GitFork, ArrowRight, CheckCircle2, Clock, Sparkles, FileText, 
-  ExternalLink, Building2, Calendar, DollarSign, AlertCircle, ShoppingBag,
-  CheckCheck, ShieldCheck, ChevronRight
+import {
+  X, History, ArrowRight, CheckCircle2, Clock, Sparkles, FileText,
+  Eye, ShoppingBag, AlertCircle, ShieldCheck
 } from 'lucide-react';
 import { api } from '@/lib/axios';
+
+function formatFlowDate(dateVal) {
+  if (!dateVal) return '—';
+  const d = new Date(dateVal);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('en-GB');
+}
+
+function formatFlowTime(dateVal) {
+  if (!dateVal) return '';
+  const d = new Date(dateVal);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+}
+
+function formatFlowDateTime(dateVal) {
+  if (!dateVal) return '—';
+  const datePart = formatFlowDate(dateVal);
+  const timePart = formatFlowTime(dateVal);
+  return timePart ? `${datePart} • ${timePart}` : datePart;
+}
 
 export default function DocumentFlowModal({ isOpen, onClose, orderId, initialDocNo, initialOrder, onNavigateOrder }) {
   const navigate = useNavigate();
@@ -16,29 +36,38 @@ export default function DocumentFlowModal({ isOpen, onClose, orderId, initialDoc
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    if (!isOpen) return;
-    if (!effectiveOrderId) {
-      setLoading(false);
-      setError('No document identifier provided to trace flow.');
-      return;
-    }
+    if (!isOpen || !effectiveOrderId) return undefined;
 
-    setLoading(true);
-    setError(null);
-    api.get(`/orders/${effectiveOrderId}/document-flow`)
-      .then(res => {
-        setFlowData(res.data);
-      })
-      .catch(err => {
+    let active = true;
+    const loadFlow = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await api.get(`/orders/${effectiveOrderId}/document-flow`);
+        if (active) setFlowData(res.data);
+      } catch (err) {
         console.error('Failed to load document flow:', err);
-        setError(err?.response?.data?.error || err.message || 'Could not load document flow history.');
-      })
-      .finally(() => {
-        setLoading(false);
-      });
+        if (active) {
+          setError(err?.response?.data?.error || err.message || 'Could not load document conversion history.');
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    loadFlow();
+
+    return () => {
+      active = false;
+    };
   }, [isOpen, effectiveOrderId]);
 
   if (!isOpen) return null;
+
+  const missingIdError = !effectiveOrderId ? 'No document identifier provided to trace flow.' : null;
+  const displayError = error || missingIdError;
+  const isLoadingView = Boolean(effectiveOrderId) && loading;
+
+  const getDocTypeLabel = (type) => (type === 'Invoice' ? 'Tax Invoice' : type);
 
   const getDocTypeIcon = (type) => {
     switch (type) {
@@ -59,48 +88,46 @@ export default function DocumentFlowModal({ isOpen, onClose, orderId, initialDoc
     if (isCurrent) {
       return {
         card: 'border-indigo-500 bg-indigo-50/60 dark:bg-indigo-950/40 shadow-md ring-2 ring-indigo-500/20',
-        badge: 'bg-indigo-600 text-white',
-        tag: 'Current Document'
+        badge: 'bg-indigo-600 text-white'
       };
     }
     switch (type) {
       case 'Quotation':
         return {
           card: 'border-purple-200 dark:border-purple-850 bg-purple-50/30 dark:bg-purple-950/20 hover:border-purple-400',
-          badge: 'bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-300 border border-purple-300 dark:border-purple-700',
-          tag: 'Proforma Offer'
+          badge: 'bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-300 border border-purple-300 dark:border-purple-700'
         };
       case 'Sales Order':
         return {
           card: 'border-blue-200 dark:border-blue-850 bg-blue-50/30 dark:bg-blue-950/20 hover:border-blue-400',
-          badge: 'bg-blue-100 dark:bg-blue-900/60 text-blue-800 dark:text-blue-300 border border-blue-300 dark:border-blue-700',
-          tag: 'Commitment & Allocation'
+          badge: 'bg-blue-100 dark:bg-blue-900/60 text-blue-800 dark:text-blue-300 border border-blue-300 dark:border-blue-700'
         };
       case 'Invoice':
         return {
           card: 'border-indigo-200 dark:border-indigo-850 bg-indigo-50/30 dark:bg-indigo-950/20 hover:border-indigo-400',
-          badge: 'bg-indigo-100 dark:bg-indigo-900/60 text-indigo-800 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-700',
-          tag: 'Tax Invoice & Deduction'
+          badge: 'bg-indigo-100 dark:bg-indigo-900/60 text-indigo-800 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-700'
         };
       default:
         return {
           card: 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900',
-          badge: 'bg-slate-100 text-slate-700',
-          tag: 'Standard Record'
+          badge: 'bg-slate-100 text-slate-700'
         };
     }
   };
 
-  const handleOpenDoc = (doc) => {
+  const handleOpenDoc = (docOrId, docType) => {
+    const id = typeof docOrId === 'object' ? docOrId.id : docOrId;
+    const type = typeof docOrId === 'object' ? docOrId.type : docType;
+    if (!id) return;
     onClose();
     if (onNavigateOrder) {
-      onNavigateOrder(doc.id, doc);
+      onNavigateOrder(id, typeof docOrId === 'object' ? docOrId : { id, type });
       return;
     }
-    if (doc.type === 'POS') {
-      navigate(`/sales/billing?edit=${doc.id}`);
+    if (type === 'POS') {
+      navigate(`/sales/billing?edit=${id}`);
     } else {
-      navigate(`/sales/order?id=${doc.id}`);
+      navigate(`/sales/order?id=${id}`);
     }
   };
 
@@ -109,26 +136,30 @@ export default function DocumentFlowModal({ isOpen, onClose, orderId, initialDoc
     navigate(`/sales/order?convertFrom=${doc.id}&mode=INVOICE`);
   };
 
+  const docs = Array.isArray(flowData?.documents) ? flowData.documents : [];
+  const timeline = Array.isArray(flowData?.timeline) ? flowData.timeline : [];
+  const gridColsClass = docs.length <= 1 ? 'grid-cols-1' : docs.length === 2 ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1 md:grid-cols-3';
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-200">
       <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden">
-        
+
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-gradient-to-r from-slate-50 via-white to-indigo-50/30 dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/30">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-600/20">
-              <GitFork className="w-5 h-5" />
+        <div className="px-5 sm:px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-gradient-to-r from-slate-50 via-white to-indigo-50/30 dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/30">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-600/20 shrink-0">
+              <History className="w-5 h-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="font-black text-slate-900 dark:text-white text-base">
-                  SAP Document Flow & Transaction History
+                  Document Conversion History
                 </h3>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-                  Lifecycle Map
+                  {docs.length || 1} Linked Stage{(docs.length || 1) > 1 ? 's' : ''}
                 </span>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
                 {flowData?.chainSummary ? `Linked Flow: ${flowData.chainSummary}` : `Document Reference: ${effectiveDocNo || effectiveOrderId || 'Document'}`}
               </p>
             </div>
@@ -136,63 +167,64 @@ export default function DocumentFlowModal({ isOpen, onClose, orderId, initialDoc
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Content Body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
-          {loading ? (
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
+          {isLoadingView ? (
             <div className="py-20 text-center space-y-3">
               <div className="w-10 h-10 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto" />
-              <p className="text-xs font-bold text-slate-500">Tracing document linkage and transaction history...</p>
+              <p className="text-xs font-bold text-slate-500">Loading conversion history & timestamps...</p>
             </div>
-          ) : error ? (
+          ) : displayError ? (
             <div className="p-6 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-2xl text-center space-y-2">
               <AlertCircle className="w-8 h-8 text-rose-600 mx-auto" />
-              <h4 className="font-bold text-rose-900 dark:text-rose-200 text-sm">Failed to Trace Flow</h4>
-              <p className="text-xs text-rose-700 dark:text-rose-300">{error}</p>
+              <h4 className="font-bold text-rose-900 dark:text-rose-200 text-sm">Failed to Load History</h4>
+              <p className="text-xs text-rose-700 dark:text-rose-300">{displayError}</p>
             </div>
-          ) : !flowData?.chain || flowData.chain.length === 0 ? (
+          ) : docs.length === 0 ? (
             <div className="py-16 text-center text-slate-400">
               <FileText className="w-10 h-10 mx-auto text-slate-300 mb-2" />
-              <p className="text-xs">No linked document history found for this record.</p>
+              <p className="text-xs">No linked conversion history found for this document.</p>
             </div>
           ) : (
             <>
-              {/* FLOW DIAGRAM / STEP MAP */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
+              {/* STAGE CARDS */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between flex-wrap gap-2">
                   <h4 className="text-xs font-black uppercase tracking-wider text-slate-400">
-                    Connected Transaction Graph ({flowData.chain.length} Documents)
+                    Document Lifecycle Stages ({docs.length})
                   </h4>
                   <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                    <ShieldCheck className="w-3.5 h-3.5" /> End-to-End Audit Verified
+                    <ShieldCheck className="w-3.5 h-3.5" /> Verified Conversion Chain
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 relative">
-                  {flowData.documents.map((doc, idx) => {
+                <div className={`grid ${gridColsClass} gap-3 relative`}>
+                  {docs.map((doc, idx) => {
                     const theme = getDocTypeTheme(doc.type, doc.isCurrent);
+                    const typeLabel = getDocTypeLabel(doc.type);
                     return (
                       <div key={doc.id} className="relative flex flex-col">
                         <div className={`p-4 rounded-2xl border transition-all flex flex-col justify-between h-full ${theme.card}`}>
                           <div>
-                            {/* Card Top: Type & Current Pill */}
+                            {/* Card Top: Type & Step / Active Pill */}
                             <div className="flex items-center justify-between gap-1 mb-2">
                               <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${theme.badge}`}>
                                 {getDocTypeIcon(doc.type)}
-                                {doc.type}
+                                {typeLabel}
                               </span>
                               {doc.isCurrent ? (
                                 <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-indigo-600 text-white tracking-wider uppercase">
-                                  Current
+                                  Active Row
                                 </span>
                               ) : (
                                 <span className="text-[10px] font-semibold text-slate-400">
-                                  Step {idx + 1}
+                                  Stage {idx + 1}
                                 </span>
                               )}
                             </div>
@@ -205,14 +237,33 @@ export default function DocumentFlowModal({ isOpen, onClose, orderId, initialDoc
                               {doc.customerName || 'Registered Client'}
                             </div>
 
-                            {/* Metadata */}
+                            {doc.convertedFromDocNo && (
+                              <div className="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-semibold">
+                                <ArrowRight className="w-2.5 h-2.5 shrink-0" />
+                                <span>Converted from #{doc.convertedFromDocNo}</span>
+                              </div>
+                            )}
+
+                            {/* Metadata with Date & Time */}
                             <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800/80 space-y-1.5 text-xs">
-                              <div className="flex items-center justify-between text-[11px]">
-                                <span className="text-slate-400">Date:</span>
-                                <span className="font-semibold text-slate-700 dark:text-slate-300">
-                                  {new Date(doc.createdAt).toLocaleDateString('en-GB')}
+                              <div className="flex items-center justify-between text-[11px] gap-2">
+                                <span className="text-slate-400 shrink-0">
+                                  {doc.convertedFromDocNo ? 'Converted At:' : 'Created At:'}
+                                </span>
+                                <span className="font-mono font-semibold text-slate-700 dark:text-slate-300 text-right">
+                                  {formatFlowDateTime(doc.createdAt)}
                                 </span>
                               </div>
+                              {doc.convertedAt && doc.convertedToDocNo && (
+                                <div className="flex items-center justify-between text-[11px] gap-2">
+                                  <span className="text-slate-400 shrink-0">
+                                    Converted to #{doc.convertedToDocNo}:
+                                  </span>
+                                  <span className="font-mono font-semibold text-purple-700 dark:text-purple-300 text-right">
+                                    {formatFlowDateTime(doc.convertedAt)}
+                                  </span>
+                                </div>
+                              )}
                               <div className="flex items-center justify-between text-[11px]">
                                 <span className="text-slate-400">Total Value:</span>
                                 <span className="font-mono font-black text-slate-900 dark:text-white">
@@ -224,7 +275,7 @@ export default function DocumentFlowModal({ isOpen, onClose, orderId, initialDoc
                                 <span className={`px-1.5 py-0.2 rounded text-[10px] font-bold ${
                                   doc.status === 'Converted'
                                     ? 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300'
-                                    : doc.status === 'Delivered'
+                                    : doc.status === 'Delivered' || doc.status === 'Invoiced'
                                     ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
                                     : 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
                                 }`}>
@@ -239,15 +290,15 @@ export default function DocumentFlowModal({ isOpen, onClose, orderId, initialDoc
                             </div>
                           </div>
 
-                          {/* Action Button */}
+                          {/* View Document Button */}
                           <div className="mt-4 pt-2">
                             <button
                               type="button"
                               onClick={() => handleOpenDoc(doc)}
-                              className="w-full py-1.5 px-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer"
+                              className="w-full py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer"
                             >
-                              <span>View {doc.type}</span>
-                              <ExternalLink className="w-3.5 h-3.5 text-indigo-500" />
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>View {typeLabel}</span>
                             </button>
                           </div>
                         </div>
@@ -257,38 +308,49 @@ export default function DocumentFlowModal({ isOpen, onClose, orderId, initialDoc
                 </div>
               </div>
 
-              {/* TIMELINE AUDIT TRAIL */}
+              {/* TIMELINE AUDIT TRAIL WITH DATE, TIME & VIEW BUTTON */}
               <div className="space-y-3 pt-2">
                 <h4 className="text-xs font-black uppercase tracking-wider text-slate-400">
-                  Lifecycle Milestones & Conversion Audit Trail
+                  Conversion Timeline (Date & Time Log)
                 </h4>
 
                 <div className="bg-slate-50/60 dark:bg-slate-950/40 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 space-y-3">
-                  {flowData.timeline.map((event, eIdx) => (
-                    <div key={event.docId + eIdx} className="flex items-start gap-3 relative last:mb-0">
-                      <div className="w-7 h-7 rounded-full bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-700 flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">
-                        {event.step}
-                      </div>
-                      <div className="flex-1 text-xs">
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                            <span>{event.action}</span>
-                            <span className="font-mono text-indigo-600 dark:text-indigo-400 font-black">
-                              #{event.docNo}
+                  {timeline.map((event, eIdx) => (
+                    <div key={`${event.docId}-${eIdx}`} className="flex items-start justify-between gap-3 pb-3 last:pb-0 border-b border-slate-200/70 dark:border-slate-800/70 last:border-none">
+                      <div className="flex items-start gap-3 min-w-0 flex-1">
+                        <div className="w-7 h-7 rounded-full bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-700 flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">
+                          {event.step}
+                        </div>
+                        <div className="min-w-0 flex-1 text-xs">
+                          <div className="flex items-center justify-between flex-wrap gap-2">
+                            <span className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5 flex-wrap">
+                              <span>{event.action}</span>
+                              <span className="font-mono text-indigo-600 dark:text-indigo-400 font-black">
+                                #{event.docNo}
+                              </span>
                             </span>
-                          </span>
-                          <span className="text-[10px] text-slate-400 font-mono">
-                            {new Date(event.date).toLocaleDateString('en-GB')} {new Date(event.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                          </span>
-                        </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-2">
-                          <span>Amount: ₹{Number(event.grandTotal).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                          <span>•</span>
-                          <span>Fulfillment: {event.status}</span>
-                          <span>•</span>
-                          <span>Payment: {event.paymentStatus || 'PENDING'}</span>
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10.5px] text-slate-600 dark:text-slate-300 font-mono font-semibold shrink-0">
+                              <Clock className="w-3 h-3 text-indigo-500" />
+                              {formatFlowDateTime(event.date || event.createdAt)}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex items-center flex-wrap gap-2">
+                            <span>Amount: ₹{Number(event.grandTotal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                            <span>•</span>
+                            <span>Status: {event.status}</span>
+                            <span>•</span>
+                            <span>Payment: {event.paymentStatus || 'PENDING'}</span>
+                          </div>
                         </div>
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenDoc(event.docId, event.type)}
+                        className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-indigo-50 dark:hover:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-bold text-[11px] flex items-center gap-1 shrink-0 cursor-pointer shadow-xs transition-colors"
+                      >
+                        <Eye className="w-3 h-3" />
+                        <span>View</span>
+                      </button>
                     </div>
                   ))}
                 </div>
@@ -298,17 +360,16 @@ export default function DocumentFlowModal({ isOpen, onClose, orderId, initialDoc
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950 flex items-center justify-between">
+        <div className="px-5 sm:px-6 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950 flex items-center justify-between flex-wrap gap-2">
           <div className="text-xs text-slate-400">
-            Chain Root: <span className="font-mono font-bold text-slate-600 dark:text-slate-300">{flowData?.chain?.[0]?.docNo || '-'}</span>
+            Origin Document: <span className="font-mono font-bold text-slate-600 dark:text-slate-300">{flowData?.chain?.[0]?.docNo || '-'}</span>
           </div>
           <div className="flex items-center gap-2">
-            {/* If any Sales Order in chain isn't yet converted to Invoice, offer to convert */}
-            {flowData?.documents?.some(d => d.type === 'Sales Order' && !flowData.documents.some(c => c.type === 'Invoice')) && (
+            {docs.some(d => d.type === 'Sales Order') && !docs.some(d => d.type === 'Invoice') && (
               <button
                 type="button"
                 onClick={() => {
-                  const soDoc = flowData.documents.find(d => d.type === 'Sales Order');
+                  const soDoc = docs.find(d => d.type === 'Sales Order');
                   if (soDoc) handleConvertToInvoice(soDoc);
                 }}
                 className="px-3.5 py-2 text-xs font-bold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs cursor-pointer flex items-center gap-1.5 transition-all"
