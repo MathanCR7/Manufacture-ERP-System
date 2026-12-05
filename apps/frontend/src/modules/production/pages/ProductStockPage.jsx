@@ -22,6 +22,7 @@ import {
   CheckCircle2,
   Clock,
   Layers,
+  Tag,
   TableProperties,
   BarChart3,
   Maximize2,
@@ -39,6 +40,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
 import { Pagination } from '@/components/ui/Pagination';
+import SearchSelect from '@/components/ui/SearchSelect';
 import ProductHistoryDrawer from '@/modules/production/components/ProductHistoryDrawer';
 import ProductStockQueryModal from '@/modules/production/components/ProductStockQueryModal';
 import { ProductDateCellModal, ProductExportModal } from '@/modules/production/components/ProductInOutModals';
@@ -46,7 +48,9 @@ import {
   formatQty,
   filterAndSortProductInOutRows,
   filterAndSortProductTransactions,
-  buildProductInOutMatrix
+  buildProductInOutMatrix,
+  buildCategoryFilterOptions,
+  buildSubcategoryFilterOptions
 } from '@/modules/production/utils/productInOutUtils';
 import {
   exportProductMatrixToExcel,
@@ -143,26 +147,22 @@ export default function ProductStockPage() {
   const summary = useMemo(() => ledgerResponse?.summary || {}, [ledgerResponse]);
   const periodInfo = PERIOD_LABELS[period] || PERIOD_LABELS.all;
 
-  // Category & Subcategory dropdown options
-  const categoryOptions = useMemo(() => {
-    const set = new Set();
-    products.forEach((p) => {
-      if (p.category && p.category !== 'N/A') set.add(p.category);
-    });
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [products]);
+  // Category & Subcategory fuzzy-searchable dropdown options
+  const categoryOptions = useMemo(
+    () => buildCategoryFilterOptions(products),
+    [products]
+  );
 
-  const subcategoryOptions = useMemo(() => {
-    const set = new Set();
-    products.forEach((p) => {
-      if (categoryFilter !== 'ALL' && (p.category || 'Uncategorised') !== categoryFilter) return;
-      if (p.subcategory && p.subcategory !== '-' && p.subcategory !== 'N/A') set.add(p.subcategory);
-    });
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [products, categoryFilter]);
+  const subcategoryOptions = useMemo(
+    () => buildSubcategoryFilterOptions(products, categoryFilter),
+    [products, categoryFilter]
+  );
 
   const activeSubcategory = useMemo(
-    () => (subcategoryFilter !== 'ALL' && !subcategoryOptions.includes(subcategoryFilter) ? 'ALL' : subcategoryFilter),
+    () =>
+      subcategoryFilter !== 'ALL' && !subcategoryOptions.some((opt) => opt.value === subcategoryFilter)
+        ? 'ALL'
+        : subcategoryFilter,
     [subcategoryFilter, subcategoryOptions]
   );
 
@@ -853,41 +853,48 @@ export default function ProductStockPage() {
             </select>
           </div>
 
-          {/* 3. Category Filter */}
+          {/* 3. Category Searchable Filter (Fuzzy Logic) */}
           <div className="relative flex items-center">
-            <Layers className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
-            <select
+            <Layers className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 z-10 pointer-events-none" />
+            <SearchSelect
               value={categoryFilter}
-              onChange={(e) => {
-                setCategoryFilter(e.target.value);
+              onChange={(val) => {
+                setCategoryFilter(val || 'ALL');
                 setSubcategoryFilter('ALL');
                 setCurrentPage(1);
                 setStreamPage(1);
               }}
-              className="w-full h-9 pl-8 pr-2 text-xs font-semibold rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-            >
-              <option value="ALL">All Categories ({products.length})</option>
-              {categoryOptions.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
+              options={categoryOptions}
+              placeholder={`All Categories (${products.length})`}
+              searchPlaceholder="Fuzzy search category..."
+              showSearch={true}
+              required={categoryFilter === 'ALL'}
+              size="sm"
+              triggerClassName="h-9 pl-8 pr-2.5 text-xs font-semibold rounded-lg bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:ring-1 focus:ring-emerald-500 shadow-none"
+              menuClassName="min-w-[230px]"
+            />
           </div>
 
-          {/* 4. Subcategory Filter */}
-          <select
-            value={activeSubcategory}
-            onChange={(e) => {
-              setSubcategoryFilter(e.target.value);
-              setCurrentPage(1);
-              setStreamPage(1);
-            }}
-            className="w-full h-9 px-2.5 text-xs font-semibold rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-          >
-            <option value="ALL">All Subcategories ({subcategoryOptions.length})</option>
-            {subcategoryOptions.map((s) => (
-              <option key={s} value={s}>{s}</option>
-            ))}
-          </select>
+          {/* 4. Subcategory Searchable Filter (Fuzzy Logic) */}
+          <div className="relative flex items-center">
+            <Tag className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 z-10 pointer-events-none" />
+            <SearchSelect
+              value={activeSubcategory}
+              onChange={(val) => {
+                setSubcategoryFilter(val || 'ALL');
+                setCurrentPage(1);
+                setStreamPage(1);
+              }}
+              options={subcategoryOptions}
+              placeholder={`All Subcategories (${Math.max(0, subcategoryOptions.length - 1)})`}
+              searchPlaceholder="Fuzzy search subcategory..."
+              showSearch={true}
+              required={activeSubcategory === 'ALL'}
+              size="sm"
+              triggerClassName="h-9 pl-8 pr-2.5 text-xs font-semibold rounded-lg bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:ring-1 focus:ring-emerald-500 shadow-none"
+              menuClassName="min-w-[230px]"
+            />
+          </div>
 
           {/* 5. Movement / Stage Filter */}
           <div className="relative flex items-center">

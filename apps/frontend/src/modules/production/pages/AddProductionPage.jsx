@@ -10,6 +10,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import DatePicker from '@/components/ui/DatePicker';
+import SearchSelect from '@/components/ui/SearchSelect';
 import { useLocation, useNavigate } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import useAuthStore from '@/app/store/authStore';
@@ -126,6 +127,16 @@ export default function AddProductionPage() {
     if (!selectedCategoryId) return subcategories;
     return subcategories.filter(s => s.categoryId === selectedCategoryId);
   }, [subcategories, selectedCategoryId]);
+
+  const categorySearchOptions = useMemo(() => [
+    { value: 'ALL', label: `All Categories (${categories.length})` },
+    ...categories.map((c) => ({ value: c.id, label: c.name })),
+  ], [categories]);
+
+  const subcategorySearchOptions = useMemo(() => [
+    { value: 'ALL', label: `All Subcategories (${filteredSubcategories.length})` },
+    ...filteredSubcategories.map((s) => ({ value: s.id, label: s.name })),
+  ], [filteredSubcategories]);
 
   // Cascading Filtered Products
   const filteredProducts = useMemo(() => {
@@ -786,47 +797,46 @@ export default function AddProductionPage() {
 
         {/* 3 Cascading Selectors Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          {/* Main Category */}
+          {/* Main Category (Fuzzy SearchSelect) */}
           <div className="space-y-1">
             <label className="text-[10px] font-extrabold text-slate-600 dark:text-slate-300 uppercase tracking-wider block">
               Main Group / Category
             </label>
-            <select
-              value={selectedCategoryId}
-              onChange={(e) => {
-                const catId = e.target.value;
+            <SearchSelect
+              value={selectedCategoryId || 'ALL'}
+              onChange={(val) => {
+                const catId = !val || val === 'ALL' ? '' : val;
                 setSelectedCategoryId(catId);
                 setSelectedSubcategoryId('');
               }}
-              className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-850 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 h-11 cursor-pointer"
-            >
-              <option value="">All Categories ({categories.length})</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+              options={categorySearchOptions}
+              placeholder={`All Categories (${categories.length})`}
+              searchPlaceholder="Fuzzy search category..."
+              showSearch={true}
+              required={!selectedCategoryId}
+              triggerClassName="h-11 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700"
+            />
           </div>
 
-          {/* Subcategory */}
+          {/* Subcategory (Fuzzy SearchSelect) */}
           <div className="space-y-1">
             <label className="text-[10px] font-extrabold text-slate-600 dark:text-slate-300 uppercase tracking-wider block">
               Subcategory
             </label>
-            <select
-              value={selectedSubcategoryId}
-              onChange={(e) => setSelectedSubcategoryId(e.target.value)}
+            <SearchSelect
+              value={selectedSubcategoryId || 'ALL'}
+              onChange={(val) => {
+                const subId = !val || val === 'ALL' ? '' : val;
+                setSelectedSubcategoryId(subId);
+              }}
               disabled={!selectedCategoryId && filteredSubcategories.length === 0}
-              className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-850 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 h-11 cursor-pointer disabled:opacity-50"
-            >
-              <option value="">All Subcategories ({filteredSubcategories.length})</option>
-              {filteredSubcategories.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
+              options={subcategorySearchOptions}
+              placeholder={`All Subcategories (${filteredSubcategories.length})`}
+              searchPlaceholder="Fuzzy search subcategory..."
+              showSearch={true}
+              required={!selectedSubcategoryId}
+              triggerClassName="h-11 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700"
+            />
           </div>
 
           {/* Finished Product Combobox */}

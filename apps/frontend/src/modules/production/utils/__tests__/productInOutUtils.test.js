@@ -2,9 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildProductInOutMatrix,
+  buildCategoryFilterOptions,
+  buildSubcategoryFilterOptions,
   filterAndSortProductInOutRows,
   filterAndSortProductTransactions,
 } from '../productInOutUtils.js';
+import { fuzzyFilterAndSort } from '../../../../utils/fuzzySearch.js';
 
 const sampleProducts = [
   {
@@ -141,4 +144,31 @@ test('filterAndSortProductTransactions filters stream strictly by flow status', 
   assert.equal(filterAndSortProductTransactions(sampleTx, { movementFilter: 'OUT_ONLY' }).length, 1);
   assert.equal(filterAndSortProductTransactions(sampleTx, { movementFilter: 'WAITING_LIST' }).length, 1);
   assert.equal(filterAndSortProductTransactions(sampleTx, { movementFilter: 'IN_ONLY' }).length, 1);
+});
+
+test('buildCategoryFilterOptions and buildSubcategoryFilterOptions support fuzzy dropdown search', () => {
+  const catOptions = buildCategoryFilterOptions(sampleProducts);
+  assert.equal(catOptions[0].value, 'ALL');
+  assert.equal(catOptions[0].label, 'All Categories (2)');
+  assert.deepEqual(
+    catOptions.slice(1).map((o) => o.value),
+    ['Gallon', 'Kulfi']
+  );
+
+  // Fuzzy match on category option (with typo / partial string) just like SearchSelect does
+  const fuzzyCat = fuzzyFilterAndSort(catOptions, 'glon', (opt) => [opt.label, opt.subLabel, opt.value]);
+  assert.deepEqual(fuzzyCat.map((o) => o.value), ['Gallon']);
+
+  const allSubOptions = buildSubcategoryFilterOptions(sampleProducts, 'ALL');
+  assert.equal(allSubOptions[0].value, 'ALL');
+  assert.equal(allSubOptions[0].label, 'All Subcategories (2)');
+
+  const gallonSubOptions = buildSubcategoryFilterOptions(sampleProducts, 'Gallon');
+  assert.deepEqual(
+    gallonSubOptions.map((o) => o.value),
+    ['ALL', 'Classic Cream Gallon']
+  );
+
+  const fuzzySub = fuzzyFilterAndSort(allSubOptions, 'clsc crm', (opt) => [opt.label, opt.subLabel, opt.value]);
+  assert.deepEqual(fuzzySub.map((o) => o.value), ['Classic Cream Gallon']);
 });

@@ -514,6 +514,17 @@ function ProductForm({ editId, onBack }) {
     }));
   }, [masters.categories]);
 
+  const subcategoryOptions = useMemo(() => {
+    return (masters.subcategories || [])
+      .filter(s => !categoryId || s.categoryId === categoryId)
+      .map(s => ({
+        value: s.id,
+        label: (s.name || '').toUpperCase(),
+        code: s.code ? s.code.toUpperCase() : '',
+        subLabel: s.specTemplate ? 'SPEC TEMPLATE' : undefined
+      }));
+  }, [masters.subcategories, categoryId]);
+
   const handleFetchNextSystemCode = async () => {
     try {
       const res = await api.get('/products/next-code');
@@ -1728,30 +1739,28 @@ function ProductForm({ editId, onBack }) {
                     )}
                   </div>
 
-                  {/* Subcategory Selector */}
+                  {/* Subcategory Selector with Fuzzy SearchSelect */}
                   <div className="space-y-1">
                     <div className="flex items-center justify-between">
                       <label className="text-2xs font-bold text-slate-500 dark:text-slate-400 uppercase block">Subcategory</label>
-                      {activeSubTemplate && (
+                      {activeSubTemplate ? (
                         <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 uppercase">
                           <Sparkles className="w-2.5 h-2.5" /> Template Active
                         </span>
+                      ) : (
+                        <span className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">Searchable</span>
                       )}
                     </div>
-                    <select
+                    <SearchSelect
                       value={subcategoryId}
-                      onChange={(e) => setSubcategoryId(e.target.value)}
-                      className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 rounded-xl focus:ring-indigo-500 focus:border-indigo-500 h-10 px-3 py-2 text-xs focus:outline-none uppercase font-semibold"
-                    >
-                      <option value="">SELECT SUBCATEGORY (OPTIONAL)...</option>
-                      {(masters.subcategories || [])
-                        .filter(s => !categoryId || s.categoryId === categoryId)
-                        .map(s => (
-                          <option key={s.id} value={s.id}>
-                            {s.name?.toUpperCase()} ({s.code?.toUpperCase()}) {s.specTemplate ? '— ⚙️ SPEC TEMPLATE' : ''}
-                          </option>
-                        ))}
-                    </select>
+                      onChange={(val) => setSubcategoryId(val || '')}
+                      options={subcategoryOptions}
+                      placeholder="SELECT SUBCATEGORY (OPTIONAL)..."
+                      searchPlaceholder="Fuzzy search subcategory..."
+                      showSearch={true}
+                      required={false}
+                      triggerClassName="h-10 text-xs rounded-xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+                    />
                   </div>
 
                   {/* Smart SKU & Barcode Inputs */}

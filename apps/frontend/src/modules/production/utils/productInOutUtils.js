@@ -292,3 +292,68 @@ export function buildProductInOutMatrix(transactions = [], visibleProductIds = n
   const matrixDates = Array.from(dateSet).sort((a, b) => parseDateKeyToTime(a) - parseDateKeyToTime(b));
   return { matrixDates, matrixData };
 }
+
+/**
+ * Shared option builder returning an `'ALL'` header option followed by sorted
+ * count-annotated options for `SearchSelect` fuzzy filtering.
+ */
+function buildCountedFilterOptions(items, getValue, allOption) {
+  const counts = new Map();
+  for (const item of items) {
+    const key = getValue(item);
+    if (!key) continue;
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  const sortedKeys = Array.from(counts.keys()).sort((a, b) => a.localeCompare(b));
+  return [
+    typeof allOption === 'function' ? allOption(sortedKeys, counts) : allOption,
+    ...sortedKeys.map((key) => {
+      const count = counts.get(key) || 0;
+      return {
+        value: key,
+        label: key,
+        subLabel: `${count} product${count === 1 ? '' : 's'}`,
+      };
+    }),
+  ];
+}
+
+/**
+ * Builds Category options for the `/products/stock` fuzzy `SearchSelect` filter.
+ */
+export function buildCategoryFilterOptions(products = []) {
+  const list = Array.isArray(products) ? products : [];
+  return buildCountedFilterOptions(
+    list,
+    (p) => (p?.category && p.category !== 'N/A' ? String(p.category).trim() : ''),
+    (sortedKeys) => ({
+      value: 'ALL',
+      label: `All Categories (${list.length})`,
+      subLabel: `${sortedKeys.length} categor${sortedKeys.length === 1 ? 'y' : 'ies'}`,
+    })
+  );
+}
+
+/**
+ * Builds Subcategory options scoped by active `categoryFilter` for fuzzy `SearchSelect`.
+ */
+export function buildSubcategoryFilterOptions(products = [], categoryFilter = 'ALL') {
+  const list = Array.isArray(products) ? products : [];
+  const scoped =
+    categoryFilter === 'ALL'
+      ? list
+      : list.filter((p) => (p?.category || 'Uncategorised') === categoryFilter);
+
+  return buildCountedFilterOptions(
+    scoped,
+    (p) =>
+      p?.subcategory && p.subcategory !== '-' && p.subcategory !== 'N/A'
+        ? String(p.subcategory).trim()
+        : '',
+    (sortedKeys) => ({
+      value: 'ALL',
+      label: `All Subcategories (${sortedKeys.length})`,
+      subLabel: categoryFilter === 'ALL' ? `${scoped.length} products` : `In ${categoryFilter}`,
+    })
+  );
+}
