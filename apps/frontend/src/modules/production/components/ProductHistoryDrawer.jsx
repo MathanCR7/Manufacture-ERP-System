@@ -55,6 +55,7 @@ export default function ProductHistoryDrawer({ productId, isOpen, onClose }) {
   const ledger = data?.ledger || [];
   const batches = data?.batches || [];
   const orders = data?.orders || [];
+  const waitingOrders = data?.waitingOrders || [];
   const bom = data?.bom || [];
   const wastages = data?.wastages || [];
   const returns = data?.returns || [];
@@ -339,14 +340,15 @@ export default function ProductHistoryDrawer({ productId, isOpen, onClose }) {
 
               <div className="p-3 rounded-2xl bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-800 shadow-xs">
                 <div className="flex items-center justify-between text-slate-400 text-[10px] uppercase font-bold tracking-wider">
-                  <span>Total Allocated Out</span>
+                  <span>Invoice Dispatched Out</span>
                   <ShoppingCart className="w-3.5 h-3.5 text-rose-500" />
                 </div>
                 <div className="text-base sm:text-lg font-black text-rose-600 dark:text-rose-400 mt-1">
                   -{metrics.totalAllocatedOut?.toLocaleString()} <span className="text-xs font-normal text-slate-400">{product.unit}</span>
                 </div>
                 <div className="text-[10px] text-slate-400 mt-0.5">
-                  Across {orders.length} customer orders
+                  Across {orders.length} invoice{orders.length === 1 ? '' : 's'}
+                  {waitingOrders.length > 0 ? ` • 🟡 ${metrics.totalWaitingQty || 0} waiting` : ''}
                 </div>
               </div>
 
@@ -371,7 +373,7 @@ export default function ProductHistoryDrawer({ productId, isOpen, onClose }) {
             {[
               { id: 'ledger', label: 'Stock Ledger', icon: Activity, count: ledger.length },
               { id: 'batches', label: 'Production Batches', icon: Factory, count: batches.length },
-              { id: 'orders', label: 'Customer Orders', icon: ShoppingCart, count: orders.length },
+              { id: 'orders', label: 'Invoices & Waiting', icon: ShoppingCart, count: orders.length + waitingOrders.length },
               { id: 'timeline', label: 'Unified Timeline', icon: Clock, count: timeline.length },
               { id: 'bom', label: 'BoM Ingredients', icon: Layers, count: bom.length },
               { id: 'waste', label: 'Wastage & Returns', icon: AlertTriangle, count: wastages.length + returns.length },
@@ -643,34 +645,34 @@ export default function ProductHistoryDrawer({ productId, isOpen, onClose }) {
                 </div>
               )}
 
-              {/* 3. CUSTOMER SALES ORDERS TAB */}
+              {/* 3. CONVERTED SALES INVOICES & YELLOW WAITING LIST TAB */}
               {activeTab === 'orders' && (
-                <div className="space-y-3">
+                <div className="space-y-4">
                   <div className="flex items-center justify-between">
                     <div>
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                        Customer Sales Orders ({orders.length})
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">
+                        Sales Invoices Dispatched (OUT — Converted to Invoice Only) ({orders.length})
                       </h3>
                       <p className="text-[11px] text-slate-400 mt-0.5">
-                        Customer orders allocating, reserving, or dispatching this finished product.
+                        Only finalized Tax Invoices &amp; POS bills deduct stock as Outward (OUT).
                       </p>
                     </div>
                   </div>
 
                   {orders.length === 0 ? (
-                    <div className="py-12 text-center text-xs text-slate-400 border border-dashed rounded-2xl">
-                      No customer orders have requested this product yet.
+                    <div className="py-8 text-center text-xs text-slate-400 border border-dashed rounded-2xl">
+                      No converted sales invoices recorded for this product yet.
                     </div>
                   ) : (
                     <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs">
                       <table className="w-full text-xs text-left">
                         <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 font-bold border-b border-slate-200 dark:border-slate-800 uppercase tracking-wider text-[10px]">
                           <tr>
-                            <th className="p-3">Order Ref</th>
+                            <th className="p-3">Invoice Ref</th>
                             <th className="p-3">Customer</th>
-                            <th className="p-3">Order Date</th>
+                            <th className="p-3">Invoice Date</th>
                             <th className="p-3">Delivery Date</th>
-                            <th className="p-3 text-right">Ordered Qty</th>
+                            <th className="p-3 text-right">Billed Qty (OUT)</th>
                             <th className="p-3 text-right">Unit Rate</th>
                             <th className="p-3 text-right">Item Total</th>
                             <th className="p-3 text-center">Status</th>
@@ -682,9 +684,9 @@ export default function ProductHistoryDrawer({ productId, isOpen, onClose }) {
                               <td className="p-3 font-mono font-bold">
                                 <button
                                   type="button"
-                                  onClick={() => window.open(`/sales/orders?search=${encodeURIComponent(ord.referenceNo)}`, '_blank')}
-                                  className="text-indigo-600 dark:text-indigo-400 hover:underline inline-flex items-center gap-1 cursor-pointer font-bold"
-                                  title="Open Customer Order in new tab"
+                                  onClick={() => window.open(`/sales/list?search=${encodeURIComponent(ord.referenceNo)}`, '_blank')}
+                                  className="text-rose-600 dark:text-rose-400 hover:underline inline-flex items-center gap-1 cursor-pointer font-bold"
+                                  title="Open Invoice in Sales List"
                                 >
                                   <span>{ord.referenceNo}</span>
                                   <ArrowUpRight className="w-3 h-3 opacity-70" />
@@ -712,7 +714,7 @@ export default function ProductHistoryDrawer({ productId, isOpen, onClose }) {
                                 {formatCurrency(ord.subtotal)}
                               </td>
                               <td className="p-3 text-center">
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-900">
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900">
                                   {ord.status}
                                 </span>
                               </td>
@@ -722,6 +724,71 @@ export default function ProductHistoryDrawer({ productId, isOpen, onClose }) {
                       </table>
                     </div>
                   )}
+
+                  {/* Yellow Waiting List Section (Open Quotations & Un-invoiced Sales Orders) */}
+                  <div className="pt-2 space-y-2">
+                    <div>
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-yellow-800 dark:text-yellow-300">
+                        🟡 Waiting List — Quotations &amp; Sales Orders ({waitingOrders.length})
+                      </h3>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        Held in yellow waiting list until converted into a Tax Invoice.
+                      </p>
+                    </div>
+                    {waitingOrders.length === 0 ? (
+                      <div className="py-6 text-center text-xs text-slate-400 border border-dashed rounded-2xl">
+                        No open Quotations or Sales Orders waiting for invoice.
+                      </div>
+                    ) : (
+                      <div className="overflow-x-auto rounded-2xl border border-yellow-300 dark:border-yellow-800 bg-yellow-50/40 dark:bg-yellow-950/20 shadow-xs">
+                        <table className="w-full text-xs text-left">
+                          <thead className="bg-yellow-100/80 dark:bg-yellow-950/60 text-yellow-950 dark:text-yellow-200 font-bold border-b border-yellow-200 dark:border-yellow-800 uppercase tracking-wider text-[10px]">
+                            <tr>
+                              <th className="p-3">Doc Ref</th>
+                              <th className="p-3">Stage</th>
+                              <th className="p-3">Customer</th>
+                              <th className="p-3">Delivery</th>
+                              <th className="p-3 text-right">Waiting Qty</th>
+                              <th className="p-3 text-right">Amount</th>
+                              <th className="p-3 text-center">Status</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-yellow-200/60 dark:divide-yellow-900/40 font-medium">
+                            {waitingOrders.map((w) => (
+                              <tr key={w.id} className="hover:bg-yellow-100/60 dark:hover:bg-yellow-950/40 transition-colors">
+                                <td className="p-3 font-mono font-bold">
+                                  <button
+                                    type="button"
+                                    onClick={() => window.open(`/sales/list?search=${encodeURIComponent(w.referenceNo)}`, '_blank')}
+                                    className="text-yellow-900 dark:text-yellow-200 hover:underline inline-flex items-center gap-1 cursor-pointer font-bold"
+                                  >
+                                    <span>{w.referenceNo}</span>
+                                    <ArrowUpRight className="w-3 h-3 opacity-70" />
+                                  </button>
+                                </td>
+                                <td className="p-3">
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-yellow-200 dark:bg-yellow-800 text-yellow-950 dark:text-yellow-100 border border-yellow-400">
+                                    🟡 {w.orderType}
+                                  </span>
+                                </td>
+                                <td className="p-3 font-bold text-slate-900 dark:text-white">{w.customerName}</td>
+                                <td className="p-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">{formatShortDate(w.deliveryDate)}</td>
+                                <td className="p-3 text-right font-black text-yellow-900 dark:text-yellow-200 whitespace-nowrap">
+                                  {w.orderedQty} {w.unit}
+                                </td>
+                                <td className="p-3 text-right font-bold text-slate-900 dark:text-white whitespace-nowrap">{formatCurrency(w.subtotal)}</td>
+                                <td className="p-3 text-center">
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-yellow-100 dark:bg-yellow-900/60 text-yellow-900 dark:text-yellow-200 border border-yellow-300 dark:border-yellow-700">
+                                    {w.status}
+                                  </span>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
 

@@ -477,6 +477,7 @@ const AppRouter = () => {
             {/* Products */}
             <Route element={<RoleGuard allowedRoles={['MAIN_MASTER', 'SUPERVISOR', 'LAB_ASSISTANT', 'MATERIALS_RECEIVER', 'PURCHASE_ACCOUNTANT', 'PRODUCTION_STAFF', 'SALES_TEAM']} />}>
               <Route path="/products/stock" element={<ProductStockPage />} />
+              <Route path="/products/stock/in-out" element={<ProductStockPage />} />
               <Route path="/products/low-stock" element={<LowStockAlertsPage />} />
               <Route path="/products/stock-adjustment" element={<ProductStockAdjustmentListPage />} />
               <Route path="/products/stock-adjustment/list" element={<ProductStockAdjustmentListPage />} />

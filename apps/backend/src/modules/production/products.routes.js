@@ -11,7 +11,8 @@ const {
   resolveProductStockSummary,
   resolveLowStockProducts,
   resolveProductStockMovements,
-  resolveProductStockHistory
+  resolveProductStockHistory,
+  resolveProductInOutStock
 } = require('./services/productStockQuery.service');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
@@ -809,6 +810,23 @@ router.get('/stock', authenticateToken, async (req, res, next) => {
   try {
     const result = await resolveProductStockSummary(prisma);
     res.json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/products/stock/in-out - Full Date-Wise IN / Invoice-OUT / Yellow Waiting-List Ledger
+router.get('/stock/in-out', authenticateToken, async (req, res, next) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+
+    const result = await resolveProductInOutStock(prisma, req.query || {});
+    res.json({
+      success: true,
+      ...result
+    });
   } catch (error) {
     next(error);
   }

@@ -131,6 +131,7 @@ export default function ProductStockQueryModal({
   const costing = data?.costingSummary;
   const batches = data?.batches || [];
   const orders = data?.orders || [];
+  const waitingOrders = data?.waitingOrders || [];
   const bom = data?.bom || [];
   const actualRawMaterials = data?.actualRawMaterials || [];
   const batchWiseRM = data?.batchWiseRM || [];
@@ -282,9 +283,9 @@ export default function ProductStockQueryModal({
     const wsInflow = XLSX.utils.aoa_to_sheet(inflowRows);
     XLSX.utils.book_append_sheet(wb, wsInflow, 'Production Inflow');
 
-    // 3. Sales & Issues Outflow
+    // 3. Sales & Issues Outflow (Invoices Only)
     const salesRows = [
-      ['Date', 'Customer Name', 'Order / Ref No', 'HSN', 'Tax Rate', 'Quantity', 'Rate (INR)', 'Subtotal (INR)', 'Stock Source', 'Status'],
+      ['Date', 'Customer Name', 'Invoice / Ref No', 'HSN', 'Tax Rate', 'Quantity', 'Rate (INR)', 'Subtotal (INR)', 'Stock Source', 'Status'],
       ...orders.map(o => [
         formatDate(o.orderDate),
         o.customerName,
@@ -299,7 +300,25 @@ export default function ProductStockQueryModal({
       ])
     ];
     const wsSales = XLSX.utils.aoa_to_sheet(salesRows);
-    XLSX.utils.book_append_sheet(wb, wsSales, 'Sales & Outflow');
+    XLSX.utils.book_append_sheet(wb, wsSales, 'Invoices Outflow');
+
+    // 3b. Waiting List (Open Quotations & Un-Invoiced Sales Orders)
+    const waitingRows = [
+      ['Date', 'Customer Name', 'Doc No', 'Type', 'Qty', 'Rate (INR)', 'Amount (INR)', 'Delivery Date', 'Status'],
+      ...waitingOrders.map(w => [
+        formatDate(w.orderDate),
+        w.customerName,
+        w.docNo || w.referenceNo,
+        w.orderType,
+        w.orderedQty,
+        w.unitPrice,
+        w.subtotal,
+        formatDate(w.deliveryDate),
+        w.status
+      ])
+    ];
+    const wsWaiting = XLSX.utils.aoa_to_sheet(waitingRows);
+    XLSX.utils.book_append_sheet(wb, wsWaiting, 'Waiting List (QT-SO)');
 
     // 4. Raw Material Used
     const bomRows = [
@@ -346,6 +365,8 @@ export default function ProductStockQueryModal({
 
   const totalOutflowQty = orders.reduce((sum, o) => sum + Number(o.orderedQty || 0), 0);
   const totalOutflowAmt = orders.reduce((sum, o) => sum + Number(o.subtotal || 0), 0);
+  const totalWaitingQty = waitingOrders.reduce((sum, o) => sum + Number(o.orderedQty || 0), 0);
+  const totalWaitingAmt = waitingOrders.reduce((sum, o) => sum + Number(o.subtotal || 0), 0);
 
   return (
     <div
@@ -734,16 +755,28 @@ export default function ProductStockQueryModal({
                 </div>
               </div>
 
-              {/* ----------------- RIGHT: SALES & ISSUES OUTFLOW ----------------- */}
+              {/* ----------------- RIGHT: SALES & INVOICE OUTFLOW (ONLY INVOICES) ----------------- */}
               <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-xl shadow-xs overflow-hidden flex flex-col min-h-0">
-                <div className="bg-slate-100 dark:bg-slate-950 px-3 py-2 border-b border-slate-200 dark:border-slate-800 shrink-0 flex items-center justify-between">
+                <div className="bg-slate-100 dark:bg-slate-950 px-3 py-2 border-b border-slate-200 dark:border-slate-800 shrink-0 flex items-center justify-between gap-2 flex-wrap">
                   <span className="font-bold text-[11px] text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
-                    <ShoppingCart className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                    Sales & Issues Outflow
+                    <ShoppingCart className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                    Sales Invoices Outflow (Converted to Invoice Only)
                   </span>
-                  <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400 font-bold">
-                    {orders.length} Dispatches
-                  </span>
+                  <div className="flex items-center gap-2">
+                    {waitingOrders.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setBottomTab('waiting')}
+                        className="px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-yellow-100 dark:bg-yellow-950/70 text-yellow-900 dark:text-yellow-200 border border-yellow-400 hover:bg-yellow-200 cursor-pointer transition-colors"
+                        title="Quotations & un-invoiced Sales Orders are held in Waiting List until converted into Invoice"
+                      >
+                        🟡 {totalWaitingQty} {baseUom} Waiting ({waitingOrders.length})
+                      </button>
+                    )}
+                    <span className="text-[10px] font-mono text-rose-600 dark:text-rose-400 font-bold">
+                      {orders.length} Invoice{orders.length === 1 ? '' : 's'}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="flex-1 min-h-0 overflow-y-auto">
@@ -763,7 +796,7 @@ export default function ProductStockQueryModal({
                       {outwardList.length === 0 ? (
                         <tr>
                           <td colSpan={7} className="py-8 text-center text-slate-400 italic text-[11px]">
-                            No sales or order issues recorded yet
+                            No converted sales invoices recorded yet{waitingOrders.length > 0 ? ` (${waitingOrders.length} pending QT/SO in Yellow Waiting List)` : ''}
                           </td>
                         </tr>
                       ) : (
@@ -818,11 +851,18 @@ export default function ProductStockQueryModal({
                   </table>
                 </div>
 
-                <div className="bg-slate-50 dark:bg-slate-950 px-3 py-1.5 border-t border-slate-200 dark:border-slate-800 flex justify-between items-center text-[10px] font-mono shrink-0">
-                  <span className="text-slate-500 dark:text-slate-400 font-bold uppercase">Total Outflow:</span>
-                  <span className="font-bold text-slate-900 dark:text-white">
-                    {totalOutflowQty} {baseUom} • {formatINR(totalOutflowAmt)}
-                  </span>
+                <div className="bg-slate-50 dark:bg-slate-950 px-3 py-1.5 border-t border-slate-200 dark:border-slate-800 flex justify-between items-center text-[10px] font-mono shrink-0 flex-wrap gap-2">
+                  <span className="text-slate-500 dark:text-slate-400 font-bold uppercase">Total Invoice Outflow:</span>
+                  <div className="flex items-center gap-3">
+                    {totalWaitingQty > 0 && (
+                      <span className="text-yellow-800 dark:text-yellow-300 font-bold">
+                        🟡 Waiting (QT/SO): {totalWaitingQty} {baseUom} • {formatINR(totalWaitingAmt)}
+                      </span>
+                    )}
+                    <span className="font-bold text-rose-600 dark:text-rose-400">
+                      -{totalOutflowQty} {baseUom} • {formatINR(totalOutflowAmt)}
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -833,7 +873,18 @@ export default function ProductStockQueryModal({
               <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-xl shadow-xs overflow-hidden flex flex-col min-h-0">
                 {/* Tab Selector */}
                 <div className="bg-slate-100 dark:bg-slate-950 px-2.5 py-1.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => setBottomTab('waiting')}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                        bottomTab === 'waiting'
+                          ? 'bg-yellow-400 text-yellow-950 font-black shadow-xs'
+                          : 'bg-yellow-50 dark:bg-yellow-950/40 text-yellow-800 dark:text-yellow-300 border border-yellow-300 dark:border-yellow-700 hover:bg-yellow-100'
+                      }`}
+                    >
+                      🟡 Waiting List QT/SO ({waitingOrders.length})
+                    </button>
                     <button
                       type="button"
                       onClick={() => setBottomTab('bom')}
@@ -895,6 +946,69 @@ export default function ProductStockQueryModal({
 
                 {/* Tab Content */}
                 <div className="flex-1 min-h-0 overflow-y-auto">
+                  {bottomTab === 'waiting' && (
+                    <table className="w-full text-[11px] border-collapse">
+                      <thead className="bg-yellow-50 dark:bg-yellow-950/60 text-yellow-900 dark:text-yellow-200 border-b border-yellow-200 dark:border-yellow-800 text-[10px] font-bold uppercase sticky top-0 backdrop-blur-xs">
+                        <tr>
+                          <th className="py-1 px-2.5 text-left">Doc Ref</th>
+                          <th className="py-1 px-2 text-left">Stage</th>
+                          <th className="py-1 px-2 text-left">Customer</th>
+                          <th className="py-1 px-2 text-right">Waiting Qty</th>
+                          <th className="py-1 px-2 text-right">Amount</th>
+                          <th className="py-1 px-2 text-center">Delivery & Status</th>
+                          <th className="py-1 px-2 text-center">Open</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-yellow-100 dark:divide-yellow-900/40 font-mono">
+                        {waitingOrders.length === 0 ? (
+                          <tr>
+                            <td colSpan={7} className="py-6 text-center text-slate-400 italic text-[11px] font-sans">
+                              No pending Quotations or un-invoiced Sales Orders for this product
+                            </td>
+                          </tr>
+                        ) : (
+                          waitingOrders.map((w, idx) => (
+                            <tr key={w.id || idx} className="bg-yellow-50/40 dark:bg-yellow-950/20 hover:bg-yellow-100/70 dark:hover:bg-yellow-950/40 transition-colors">
+                              <td className="py-1.5 px-2.5 font-bold text-yellow-950 dark:text-yellow-200 whitespace-nowrap">
+                                {w.docNo || w.referenceNo}
+                              </td>
+                              <td className="py-1.5 px-2 whitespace-nowrap font-sans">
+                                <span className="px-1.5 py-0.5 rounded bg-yellow-200 dark:bg-yellow-800/80 text-yellow-950 dark:text-yellow-100 text-[9px] font-bold border border-yellow-400">
+                                  🟡 {w.orderType}
+                                </span>
+                              </td>
+                              <td className="py-1.5 px-2 text-slate-900 dark:text-white font-sans font-semibold truncate max-w-[130px]">
+                                {w.customerName}
+                              </td>
+                              <td className="py-1.5 px-2 text-right font-black text-yellow-900 dark:text-yellow-200 whitespace-nowrap">
+                                {w.orderedQty} {w.unit}
+                              </td>
+                              <td className="py-1.5 px-2 text-right font-bold text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                                {formatINR(w.subtotal)}
+                              </td>
+                              <td className="py-1.5 px-2 text-center font-sans text-[9.5px] whitespace-nowrap">
+                                <span className="text-slate-500 mr-1">{formatDate(w.deliveryDate)}</span>
+                                <span className="px-1.5 py-0.2 rounded bg-yellow-100 dark:bg-yellow-900/60 text-yellow-900 dark:text-yellow-200 font-bold">
+                                  {w.status}
+                                </span>
+                              </td>
+                              <td className="py-1.5 px-2 text-center whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenOrder(w)}
+                                  className="p-1 text-yellow-800 dark:text-yellow-300 hover:bg-yellow-200 dark:hover:bg-yellow-900 rounded cursor-pointer"
+                                  title={`Open ${w.orderType} in Sales List`}
+                                >
+                                  <ArrowUpRight className="w-3.5 h-3.5" />
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  )}
+
                   {bottomTab === 'bom' && (
                     bomViewMode === 'summary' ? (
                       <table className="w-full text-[11px] border-collapse">

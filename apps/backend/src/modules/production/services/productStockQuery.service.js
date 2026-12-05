@@ -2,6 +2,147 @@ const round2 = (v) => Math.round((Number(v || 0) + Number.EPSILON) * 100) / 100;
 const round4 = (v) => Math.round((Number(v || 0) + Number.EPSILON) * 10000) / 10000;
 
 /**
+ * Checks whether a CustomerOrder represents a finalized/billed Invoice or POS sale.
+ * Only Invoices and POS bills count as completed OUT deductions on finished goods stock.
+ */
+function isInvoiceOrPosOrder(order) {
+  if (!order || order.deletedAt) return false;
+  const type = String(order.type || '').trim().toUpperCase();
+  const status = String(order.status || '').trim().toUpperCase();
+  if (status === 'CANCELLED' || status === 'DRAFT') return false;
+  return ['INVOICE', 'TAX INVOICE', 'TAX_INVOICE', 'POS'].includes(type);
+}
+
+/**
+ * Classifies an un-invoiced CustomerOrder as Yellow Waiting List ('QUOTATION' | 'SALES_ORDER')
+ * or null if cancelled, converted, or already invoiced.
+ */
+function classifyWaitingOrder(order, childrenBySourceId = null) {
+  if (!order || order.deletedAt) return null;
+  const type = String(order.type || '').trim();
+  const status = String(order.status || '').trim().toUpperCase();
+  if (['CANCELLED', 'DRAFT', 'CONVERTED', 'INVOICED'].includes(status)) return null;
+
+  const children = [
+    ...(Array.isArray(order.childOrders) ? order.childOrders : []),
+    ...(childrenBySourceId && childrenBySourceId.has(order.id) ? childrenBySourceId.get(order.id) : [])
+  ].filter(c => c && !c.deletedAt);
+
+  if (type === 'Quotation') {
+    const hasDownstreamOrder = children.some(c =>
+      ['Sales Order', 'Invoice', 'Tax Invoice', 'POS'].includes(String(c.type || '').trim())
+    );
+    return hasDownstreamOrder ? null : 'QUOTATION';
+  }
+
+  if (type === 'Sales Order') {
+    const hasInvoiceChild = children.some(c =>
+      ['Invoice', 'Tax Invoice', 'POS'].includes(String(c.type || '').trim())
+    );
+    return hasInvoiceChild ? null : 'SALES_ORDER';
+  }
+
+  return null;
+}
+
+/**
+ * Computes period bounds matching RM-IN-OUT timeframe options.
+ */
+function resolvePeriodBounds(queryParams = {}) {
+  const { period = 'all', startDate, endDate } = queryParams;
+  const now = new Date();
+  let rangeStart = null;
+  let rangeEnd = null;
+  let periodLabel = 'All Time';
+  let periodDateRange = 'All Time';
+
+  const fmtDate = (d) => {
+    if (!d) return '';
+    return new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  };
+
+  if (period === 'today') {
+    rangeStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+    rangeEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+    periodLabel = 'Today';
+    periodDateRange = `${fmtDate(rangeStart)} (00:00 - 23:59)`;
+  } else if (period === 'yesterday') {
+    const y = new Date(now);
+    y.setDate(y.getDate() - 1);
+    rangeStart = new Date(y.getFullYear(), y.getMonth(), y.getDate(), 0, 0, 0, 0);
+    rangeEnd = new Date(y.getFullYear(), y.getMonth(), y.getDate(), 23, 59, 59, 999);
+    periodLabel = 'Yesterday';
+    periodDateRange = `${fmtDate(rangeStart)} (00:00 - 23:59)`;
+  } else if (period === 'this_week') {
+    const dayOfWeek = (now.getDay() + 6) % 7;
+    const monday = new Date(now);
+    monday.setDate(monday.getDate() - dayOfWeek);
+    monday.setHours(0, 0, 0, 0);
+    rangeStart = monday;
+    rangeEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+    periodLabel = 'This Week';
+    periodDateRange = `${fmtDate(rangeStart)} to ${fmtDate(rangeEnd)}`;
+  } else if (period === 'last_week') {
+    const dayOfWeek = (now.getDay() + 6) % 7;
+    const lastMonday = new Date(now);
+    lastMonday.setDate(lastMonday.getDate() - dayOfWeek - 7);
+    lastMonday.setHours(0, 0, 0, 0);
+    const lastSunday = new Date(lastMonday);
+    lastSunday.setDate(lastSunday.getDate() + 6);
+    lastSunday.setHours(23, 59, 59, 999);
+    rangeStart = lastMonday;
+    rangeEnd = lastSunday;
+    periodLabel = 'Last Week';
+    periodDateRange = `${fmtDate(rangeStart)} to ${fmtDate(rangeEnd)}`;
+  } else if (period === 'this_month') {
+    rangeStart = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+    rangeEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+    periodLabel = 'This Month';
+    periodDateRange = `${fmtDate(rangeStart)} to ${fmtDate(rangeEnd)}`;
+  } else if (period === 'last_month') {
+    rangeStart = new Date(now.getFullYear(), now.getMonth() - 1, 1, 0, 0, 0, 0);
+    rangeEnd = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
+    periodLabel = 'Last Month';
+    periodDateRange = `${fmtDate(rangeStart)} to ${fmtDate(rangeEnd)}`;
+  } else if (period === 'this_year') {
+    rangeStart = new Date(now.getFullYear(), 0, 1, 0, 0, 0, 0);
+    rangeEnd = new Date(now.getFullYear(), 11, 31, 23, 59, 59, 999);
+    periodLabel = 'This Year';
+    periodDateRange = `${fmtDate(rangeStart)} to ${fmtDate(rangeEnd)}`;
+  } else if (period === 'custom' || startDate || endDate) {
+    if (startDate) {
+      const parts = String(startDate).split('-');
+      rangeStart = parts.length === 3
+        ? new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]), 0, 0, 0, 0)
+        : new Date(startDate);
+    }
+    if (endDate) {
+      const parts = String(endDate).split('-');
+      rangeEnd = parts.length === 3
+        ? new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]), 23, 59, 59, 999)
+        : new Date(endDate);
+    }
+    periodLabel = 'Custom Range';
+    periodDateRange = `${fmtDate(rangeStart) || 'Start'} to ${fmtDate(rangeEnd) || 'End'}`;
+  } else {
+    periodLabel = 'All Time';
+    periodDateRange = `Lifetime stock up to ${fmtDate(now)}`;
+  }
+
+  const inRange = (d) => {
+    if (!rangeStart && !rangeEnd) return true;
+    if (!d) return false;
+    const t = new Date(d).getTime();
+    if (Number.isNaN(t)) return false;
+    if (rangeStart && t < rangeStart.getTime()) return false;
+    if (rangeEnd && t > rangeEnd.getTime()) return false;
+    return true;
+  };
+
+  return { period, periodLabel, periodDateRange, rangeStart, rangeEnd, inRange, now };
+}
+
+/**
  * Resolves live sellable lot stock map and batch-product coverage set
  * from `finished_product_stock_lots` (excluding soft-deleted batches).
  */
@@ -538,7 +679,15 @@ async function resolveProductStockHistory(prisma, productId) {
   const recordedQtyByLotKey = new Map();
   const recordedQtyByBatchId = new Map();
 
-  const combinedRawMovements = rawMovements.map(m => {
+  const combinedRawMovements = rawMovements
+    .filter(m => {
+      // Only treat order allocations tied to actual Invoices / POS (or manual orphan allocations) as OUT stock movements
+      if (m.direction === -1 && m.type === 'order_allocation' && m.order && !isInvoiceOrPosOrder(m.order)) {
+        return false;
+      }
+      return true;
+    })
+    .map(m => {
     const ex = movExtraMap.get(m.id);
     const qty = Number(m.quantity || 0);
     const dir = m.direction || 1;
@@ -554,12 +703,12 @@ async function resolveProductStockHistory(prisma, productId) {
       type: m.type,
       direction: dir,
       quantity: qty,
-      referenceNo: ex?.product_batch_no || m.batch?.referenceNo || m.batch?.batchNo || m.order?.referenceNo || 'MANUAL',
+      referenceNo: ex?.product_batch_no || m.batch?.referenceNo || m.batch?.batchNo || m.order?.docNo || m.order?.referenceNo || 'MANUAL',
       batchId: m.batchId,
       orderId: m.orderId,
       batchNo: ex?.product_batch_no || m.batch?.batchNo || m.batch?.referenceNo || null,
       serialNo: ex?.product_serial_no || null,
-      orderNo: m.order?.referenceNo || null,
+      orderNo: m.order?.docNo || m.order?.referenceNo || null,
       note: m.note || '',
       actorName: m.creator?.name || 'System User',
       actorRole: m.creator?.role || 'OPERATOR',
@@ -782,9 +931,12 @@ async function resolveProductStockHistory(prisma, productId) {
     });
   }
 
-  // 4. Customer Orders (explicit order select avoids missing-column errors across DB versions)
+  // 4. Customer Orders (split strictly: Invoices = Red OUT Dispatches, Quotations/Sales Orders = Yellow Waiting List)
   const orderItems = await prisma.customerOrderItem.findMany({
-    where: { productId: product.id },
+    where: {
+      productId: product.id,
+      order: { deletedAt: null }
+    },
     include: {
       order: {
         select: {
@@ -796,34 +948,80 @@ async function resolveProductStockHistory(prisma, productId) {
           deliveryDate: true,
           status: true,
           type: true,
-          customer: { select: { id: true, name: true, phone: true, email: true } }
+          deletedAt: true,
+          sourceOrderId: true,
+          customer: { select: { id: true, name: true, phone: true, email: true } },
+          childOrders: {
+            where: { deletedAt: null },
+            select: { id: true, docNo: true, type: true, status: true, deletedAt: true }
+          }
         }
       }
     },
     orderBy: { order: { deliveryDate: 'desc' } }
   });
 
-  const formattedOrders = orderItems.map(item => ({
-    id: item.id,
-    orderId: item.order?.id,
-    referenceNo: item.order?.docNo || item.order?.referenceNo || 'N/A',
-    docNo: item.order?.docNo || item.order?.referenceNo || 'N/A',
-    customerName: item.order?.customer?.name || item.order?.customerName || 'Walk-in Customer',
-    customerContact: item.order?.customer?.phone || item.order?.customer?.email || 'N/A',
-    orderDate: item.order?.createdAt,
-    deliveryDate: item.deliveryDate || item.order?.deliveryDate,
-    orderedQty: Number(item.quantity || 0),
-    unitPrice: Number(item.unitPrice || 0),
-    hsnCode: item.hsnCode || product.hsnCode || product.specifications?.hsnCode || '21050000',
-    gstRate: Number(item.gstRate !== undefined ? item.gstRate : (product.specifications?.gstPercent || 5)),
-    discountPercent: Number(item.discountPercent || 0),
-    subtotal: Number(item.subtotal || (Number(item.quantity || 0) * Number(item.unitPrice || 0))),
-    profit: Number(item.profit || 0),
-    unit: product.unit?.abbreviation || 'pcs',
-    status: item.order?.status || 'Completed',
-    orderType: item.order?.type || 'Sales Order',
-    sourceStock: '✓ Direct Warehouse Stock'
-  }));
+  const formattedOrders = [];
+  const formattedWaitingOrders = [];
+
+  for (const item of orderItems || []) {
+    const ord = item.order;
+    if (!ord || ord.deletedAt) continue;
+
+    const unitAbbr = product.unit?.abbreviation || 'pcs';
+    const qty = Number(item.quantity || 0);
+    const invoicedQty = Number(item.invoicedQty || 0);
+    const rate = Number(item.unitPrice || 0);
+    const gstRate = Number(item.gstRate !== undefined ? item.gstRate : (product.specifications?.gstPercent || 5));
+
+    const baseRow = {
+      id: item.id,
+      orderId: ord.id,
+      referenceNo: ord.docNo || ord.referenceNo || 'N/A',
+      docNo: ord.docNo || ord.referenceNo || 'N/A',
+      customerName: ord.customer?.name || ord.customerName || 'Walk-in Customer',
+      customerContact: ord.customer?.phone || ord.customer?.email || 'N/A',
+      orderDate: ord.createdAt,
+      deliveryDate: item.deliveryDate || ord.deliveryDate,
+      orderedQty: qty,
+      invoicedQty,
+      reservedQty: Number(item.reservedQty || 0),
+      shortfallQty: Number(item.shortfallQty || 0),
+      unitPrice: rate,
+      hsnCode: item.hsnCode || product.hsnCode || product.specifications?.hsnCode || '21050000',
+      gstRate,
+      discountPercent: Number(item.discountPercent || 0),
+      subtotal: Number(item.subtotal || (qty * rate)),
+      profit: Number(item.profit || 0),
+      unit: unitAbbr,
+      status: ord.status || 'Completed',
+      orderType: ord.type || 'Sales Order',
+      sourceStock: '✓ Direct Warehouse Stock'
+    };
+
+    if (isInvoiceOrPosOrder(ord)) {
+      formattedOrders.push({
+        ...baseRow,
+        flow: 'OUT',
+        stageLabel: ord.type === 'POS' ? 'POS Invoice' : 'Tax Invoice'
+      });
+    } else {
+      const waitStage = classifyWaitingOrder(ord);
+      if (waitStage) {
+        const waitingQty = waitStage === 'SALES_ORDER' ? Math.max(0, qty - invoicedQty) : qty;
+        if (waitingQty > 0) {
+          formattedWaitingOrders.push({
+            ...baseRow,
+            orderedQty: waitingQty,
+            subtotal: round2(waitingQty * rate),
+            flow: 'WAITING_LIST',
+            stageBadge: waitStage === 'QUOTATION' ? 'QT' : 'SO',
+            stageLabel: waitStage === 'QUOTATION' ? 'Quotation (Waiting)' : 'Sales Order (Waiting)'
+          });
+        }
+      }
+    }
+  }
 
   // 5. Wastage
   const wastages = await prisma.productWastage.findMany({
@@ -1057,7 +1255,9 @@ async function resolveProductStockHistory(prisma, productId) {
       totalWastedLoss,
       completedBatchesCount: formattedBatches.filter(b => String(b.status).toUpperCase() === 'COMPLETED').length,
       pendingBatchesCount: formattedBatches.filter(b => String(b.status).toUpperCase() !== 'COMPLETED').length,
-      totalOrdersCount: formattedOrders.length
+      totalOrdersCount: formattedOrders.length,
+      totalWaitingQty: round4(formattedWaitingOrders.reduce((s, o) => s + Number(o.orderedQty || 0), 0)),
+      waitingOrdersCount: formattedWaitingOrders.length
     },
     costingSummary: {
       avgCostPrice,
@@ -1071,6 +1271,7 @@ async function resolveProductStockHistory(prisma, productId) {
     ledger: ledgerMovements,
     batches: formattedBatches,
     orders: formattedOrders,
+    waitingOrders: formattedWaitingOrders,
     bom: effectiveBOM,
     actualRawMaterials: aggregatedActualRM,
     batchWiseRM: batchWiseRMUsages,
@@ -1080,11 +1281,726 @@ async function resolveProductStockHistory(prisma, productId) {
   };
 }
 
+/**
+ * Resolves full Finished Product IN-OUT + Yellow Waiting List Ledger mirroring /rm/stock/in-out:
+ * - IN (Green): Production outputs pushed to sales, positive adjustments, sales returns
+ * - OUT (Red): ONLY billed Invoices / POS (never Quotations or un-invoiced Sales Orders) + wastage/outward adjustments
+ * - WAITING LIST (Yellow): Open non-converted Quotations & un-invoiced Sales Orders
+ */
+async function resolveProductInOutStock(prisma, queryParams = {}) {
+  const { period = 'all', periodLabel, periodDateRange, inRange } = resolvePeriodBounds(queryParams);
+  const isPeriodFiltered = Boolean(period && period !== 'all');
+
+  const [
+    baseProducts,
+    extraProductMeta,
+    rawMovements,
+    dayOutputRows,
+    orderItems,
+    wastages,
+    returnItems,
+    stockLots
+  ] = await Promise.all([
+    resolveProductStockSummary(prisma),
+    prisma.finishedProduct?.findMany
+      ? prisma.finishedProduct.findMany({
+          where: { deletedAt: null },
+          select: { id: true, totalCost: true, hsnCode: true, specifications: true }
+        }).catch(() => [])
+      : Promise.resolve([]),
+    prisma.productStockMovement?.findMany
+      ? prisma.productStockMovement.findMany({
+          include: {
+            batch: { select: { id: true, referenceNo: true, batchNo: true, deletedAt: true } },
+            order: {
+              select: {
+                id: true,
+                docNo: true,
+                referenceNo: true,
+                type: true,
+                status: true,
+                deletedAt: true,
+                customerName: true,
+                customer: { select: { id: true, name: true } }
+              }
+            },
+            creator: { select: { id: true, name: true, role: true } }
+          },
+          orderBy: { createdAt: 'desc' }
+        }).catch(() => [])
+      : Promise.resolve([]),
+    prisma.$queryRawUnsafe(`
+      SELECT o.id, o.batch_id, o.day_id, o.day_no, o.product_id, o.product_batch_no, o.product_serial_no,
+             o.actual_yield, o.theoretical_qty, o.unit_cost, o.total_cost, o.pushed_to_sales,
+             o.uom, o.day_status, o.created_at, o.updated_at,
+             d.production_date, d.status AS batch_day_status,
+             pb.reference_no AS parent_reference_no, pb.status AS batch_status, pb.deleted_at AS batch_deleted_at
+      FROM production_batch_day_outputs o
+      LEFT JOIN production_batch_days d ON d.id = o.day_id
+      LEFT JOIN production_batches pb ON pb.id = o.batch_id
+      WHERE pb.id IS NULL OR pb.deleted_at IS NULL
+      ORDER BY o.created_at DESC;
+    `).catch(() => []),
+    prisma.customerOrderItem?.findMany
+      ? prisma.customerOrderItem.findMany({
+          where: {
+            productId: { not: null },
+            order: { deletedAt: null }
+          },
+          include: {
+            order: {
+              select: {
+                id: true,
+                docNo: true,
+                referenceNo: true,
+                type: true,
+                status: true,
+                sourceOrderId: true,
+                deletedAt: true,
+                createdAt: true,
+                deliveryDate: true,
+                grandTotal: true,
+                paymentStatus: true,
+                customerName: true,
+                customerPhone: true,
+                customer: { select: { id: true, name: true, phone: true } },
+                childOrders: {
+                  where: { deletedAt: null },
+                  select: { id: true, docNo: true, type: true, status: true, deletedAt: true }
+                }
+              }
+            }
+          },
+          orderBy: { order: { createdAt: 'desc' } }
+        }).catch(() => [])
+      : Promise.resolve([]),
+    prisma.productWastage?.findMany
+      ? prisma.productWastage.findMany({
+          include: { creator: { select: { id: true, name: true } } },
+          orderBy: { date: 'desc' }
+        }).catch(() => [])
+      : Promise.resolve([]),
+    prisma.salesReturnItem?.findMany
+      ? prisma.salesReturnItem.findMany({
+          include: {
+            return: {
+              include: {
+                order: {
+                  select: {
+                    id: true,
+                    docNo: true,
+                    referenceNo: true,
+                    customerName: true,
+                    customer: { select: { id: true, name: true } }
+                  }
+                }
+              }
+            }
+          },
+          orderBy: { return: { createdAt: 'desc' } }
+        }).catch(() => [])
+      : Promise.resolve([]),
+    prisma.$queryRawUnsafe(`
+      SELECT l.id, l.product_id, l.batch_id, l.day_output_id, l.product_batch_no, l.product_serial_no,
+             l.initial_qty::float AS initial_qty, l.remaining_qty::float AS remaining_qty,
+             l.unit_cost::float AS unit_cost, l.created_at,
+             pb.reference_no AS batch_ref, pb.deleted_at AS batch_deleted_at
+      FROM finished_product_stock_lots l
+      LEFT JOIN production_batches pb ON pb.id = l.batch_id
+      WHERE l.is_sellable = TRUE AND (pb.id IS NULL OR pb.deleted_at IS NULL)
+      ORDER BY l.created_at DESC;
+    `).catch(() => [])
+  ]);
+
+  // Extra movement columns (product_batch_no / product_serial_no)
+  const movExtraMap = new Map();
+  try {
+    const extraMovRows = await prisma.$queryRawUnsafe(`
+      SELECT id, product_batch_no, product_serial_no, day_id
+      FROM product_stock_movements;
+    `);
+    for (const r of extraMovRows || []) movExtraMap.set(r.id, r);
+  } catch (_) {}
+
+  const metaMap = new Map((extraProductMeta || []).map(p => [p.id, p]));
+  const productMap = new Map();
+  const txBuckets = new Map();
+
+  for (const prod of baseProducts || []) {
+    const meta = metaMap.get(prod.id);
+    const enrichedProd = {
+      ...prod,
+      costPrice: Number(meta?.totalCost || 0),
+      hsnCode: meta?.hsnCode || meta?.specifications?.hsnCode || '21050000'
+    };
+    productMap.set(prod.id, enrichedProd);
+    txBuckets.set(prod.id, {
+      periodIn: 0,
+      periodOut: 0,
+      periodWaiting: 0,
+      lifetimeWaiting: 0,
+      quotationWaitingQty: 0,
+      salesOrderWaitingQty: 0,
+      invoiceOutValue: 0,
+      waitingValue: 0,
+      waitingOrders: [],
+      transactions: [],
+      lastIn: null,
+      lastOut: null,
+      lastWaiting: null,
+      latestBatchCost: 0
+    });
+  }
+
+  // Build parent -> children map across all seen orders to avoid duplicating QT -> SO chains
+  const childrenBySourceId = new Map();
+  for (const item of orderItems || []) {
+    const ord = item.order;
+    if (!ord || ord.deletedAt || !ord.sourceOrderId) continue;
+    if (!childrenBySourceId.has(ord.sourceOrderId)) childrenBySourceId.set(ord.sourceOrderId, []);
+    const arr = childrenBySourceId.get(ord.sourceOrderId);
+    if (!arr.some(c => c.id === ord.id)) {
+      arr.push({ id: ord.id, docNo: ord.docNo, type: ord.type, status: ord.status, deletedAt: ord.deletedAt });
+    }
+  }
+
+  const allTransactions = [];
+  const recordedBatchKey = new Set();
+  const recordedBatchProductQty = new Map();
+  const invoicedOrderProductSet = new Set();
+  const invoiceDocsSet = new Set();
+  const waitingDocsSet = new Set();
+
+  const pushTx = (prodId, tx) => {
+    const bucket = txBuckets.get(prodId);
+    if (!bucket) return;
+
+    const isPeriod = inRange(tx.date);
+    if (tx.flow === 'IN') {
+      if (!bucket.lastIn || new Date(tx.date) > new Date(bucket.lastIn.date)) {
+        bucket.lastIn = { date: tx.date, ref: tx.docNo || tx.referenceNo, qty: tx.quantity };
+      }
+      if (isPeriod) {
+        bucket.periodIn += Number(tx.quantity || 0);
+        bucket.transactions.push(tx);
+        allTransactions.push(tx);
+      }
+    } else if (tx.flow === 'OUT') {
+      if (!bucket.lastOut || new Date(tx.date) > new Date(bucket.lastOut.date)) {
+        bucket.lastOut = { date: tx.date, ref: tx.docNo || tx.referenceNo, qty: tx.quantity, party: tx.partyName };
+      }
+      if (isPeriod) {
+        bucket.periodOut += Number(tx.quantity || 0);
+        if (tx.type === 'SALES_INVOICE' || tx.type === 'POS_INVOICE') {
+          bucket.invoiceOutValue += Number(tx.amount || 0);
+          if (tx.orderId) invoiceDocsSet.add(tx.orderId);
+        }
+        bucket.transactions.push(tx);
+        allTransactions.push(tx);
+      }
+    } else if (tx.flow === 'WAITING_LIST') {
+      bucket.lifetimeWaiting += Number(tx.quantity || 0);
+      if (tx.stageBadge === 'QT') bucket.quotationWaitingQty += Number(tx.quantity || 0);
+      else bucket.salesOrderWaitingQty += Number(tx.quantity || 0);
+      bucket.waitingOrders.push({
+        orderId: tx.orderId,
+        docNo: tx.docNo || tx.referenceNo,
+        orderType: tx.orderType,
+        stageBadge: tx.stageBadge,
+        qty: tx.quantity,
+        partyName: tx.partyName,
+        date: tx.date,
+        deliveryDate: tx.deliveryDate,
+        orderStatus: tx.orderStatus,
+        amount: tx.amount
+      });
+      if (!bucket.lastWaiting || new Date(tx.date) > new Date(bucket.lastWaiting.date)) {
+        bucket.lastWaiting = { date: tx.date, ref: tx.docNo || tx.referenceNo, qty: tx.quantity, stageBadge: tx.stageBadge };
+      }
+      if (isPeriod) {
+        bucket.periodWaiting += Number(tx.quantity || 0);
+        bucket.waitingValue += Number(tx.amount || 0);
+        if (tx.orderId) waitingDocsSet.add(tx.orderId);
+        bucket.transactions.push(tx);
+        allTransactions.push(tx);
+      }
+    }
+  };
+
+  // 1. Completed Invoices & POS (RED OUT) + Un-invoiced Quotations & Sales Orders (YELLOW WAITING LIST)
+  for (const item of orderItems || []) {
+    const ord = item.order;
+    const prod = productMap.get(item.productId);
+    if (!ord || ord.deletedAt || !prod) continue;
+
+    const docNo = ord.docNo || ord.referenceNo || 'ORDER';
+    const qty = Number(item.quantity || 0);
+    const invoicedQty = Number(item.invoicedQty || 0);
+    const rate = Number(item.unitPrice || prod.salePrice || 0);
+    const partyName = ord.customer?.name || ord.customerName || 'Walk-in Client';
+    const batchNo = item.batchNo || item.batchAllocationsData?.[0]?.batchNo || '—';
+
+    if (isInvoiceOrPosOrder(ord)) {
+      if (qty <= 0) continue;
+      invoicedOrderProductSet.add(`${ord.id}::${prod.id}`);
+      const isPos = String(ord.type || '').trim().toUpperCase() === 'POS';
+      pushTx(prod.id, {
+        id: `inv-${item.id}`,
+        productId: prod.id,
+        productCode: prod.code,
+        productName: prod.name,
+        category: prod.category,
+        subcategory: prod.subcategory,
+        uom: prod.unit,
+        date: ord.createdAt,
+        flow: 'OUT',
+        type: isPos ? 'POS_INVOICE' : 'SALES_INVOICE',
+        typeLabel: isPos ? 'POS Invoice Outward' : 'Tax Invoice Outward',
+        stageBadge: isPos ? 'POS' : 'INV',
+        quantity: round4(qty),
+        rate: round2(rate),
+        amount: round2(item.subtotal || (qty * rate)),
+        referenceNo: docNo,
+        docNo,
+        orderId: ord.id,
+        orderType: ord.type,
+        orderStatus: ord.status,
+        batchNo,
+        partyName,
+        user: 'Sales Billing',
+        notes: `${isPos ? 'POS Bill' : 'Tax Invoice'} #${docNo} • ${partyName}`
+      });
+    } else {
+      const waitStage = classifyWaitingOrder(ord, childrenBySourceId);
+      if (!waitStage) continue;
+      const waitingQty = waitStage === 'SALES_ORDER' ? Math.max(0, qty - invoicedQty) : qty;
+      if (waitingQty <= 0) continue;
+
+      pushTx(prod.id, {
+        id: `wait-${item.id}`,
+        productId: prod.id,
+        productCode: prod.code,
+        productName: prod.name,
+        category: prod.category,
+        subcategory: prod.subcategory,
+        uom: prod.unit,
+        date: ord.createdAt,
+        deliveryDate: item.deliveryDate || ord.deliveryDate,
+        flow: 'WAITING_LIST',
+        type: waitStage === 'QUOTATION' ? 'WAITING_QUOTATION' : 'WAITING_SALES_ORDER',
+        typeLabel: waitStage === 'QUOTATION' ? 'Waiting List (Quotation)' : 'Waiting List (Sales Order)',
+        stageBadge: waitStage === 'QUOTATION' ? 'QT' : 'SO',
+        quantity: round4(waitingQty),
+        rate: round2(rate),
+        amount: round2(waitingQty * rate),
+        referenceNo: docNo,
+        docNo,
+        orderId: ord.id,
+        orderType: ord.type,
+        orderStatus: ord.status,
+        reservedQty: Number(item.reservedQty || 0),
+        shortfallQty: Number(item.shortfallQty || 0),
+        batchNo: 'Pending Invoice',
+        partyName,
+        user: 'Sales Desk',
+        notes: `${ord.type} #${docNo} (${ord.status}) waiting to convert to Invoice • ${partyName}`
+      });
+    }
+  }
+
+  // 2. Physical Stock Movements (Production IN, Stock Adjustments, Returns, Wastage — ignoring un-invoiced order_allocation)
+  for (const m of rawMovements || []) {
+    const prod = productMap.get(m.productId);
+    if (!prod) continue;
+    if (m.batch?.deletedAt) continue; // Ignore orphaned movements from deleted batches
+
+    const ex = movExtraMap.get(m.id);
+    const qty = Number(m.quantity || 0);
+    if (qty <= 0) continue;
+    const dir = Number(m.direction || 1);
+    const batchRef = ex?.product_batch_no || m.batch?.batchNo || m.batch?.referenceNo || null;
+
+    if (dir === 1 && m.batchId) {
+      const bpKey = `${prod.id}::${m.batchId}`;
+      recordedBatchProductQty.set(bpKey, (recordedBatchProductQty.get(bpKey) || 0) + qty);
+      if (ex?.product_batch_no) {
+        recordedBatchKey.add(`${prod.id}::${m.batchId}::${ex.product_batch_no}`);
+      }
+    }
+
+    if (dir === -1) {
+      if (m.type === 'order_allocation') {
+        if (m.orderId && invoicedOrderProductSet.has(`${m.orderId}::${prod.id}`)) continue; // Already emitted via Invoice line
+        if (m.order && !isInvoiceOrPosOrder(m.order)) continue; // Exclude Quotation / Sales Order allocations from Red OUT
+        if (m.order?.deletedAt) continue;
+      }
+
+      const refNo = m.order?.docNo || m.order?.referenceNo || batchRef || 'ADJ-OUT';
+      const isAdj = m.type === 'adjustment';
+      pushTx(prod.id, {
+        id: `mov-${m.id}`,
+        productId: prod.id,
+        productCode: prod.code,
+        productName: prod.name,
+        category: prod.category,
+        subcategory: prod.subcategory,
+        uom: prod.unit,
+        date: m.createdAt,
+        flow: 'OUT',
+        type: isAdj ? 'STOCK_ADJUSTMENT_OUT' : 'STOCK_OUT',
+        typeLabel: isAdj ? 'Stock Adjustment (-)' : 'Direct Warehouse Outward',
+        stageBadge: isAdj ? 'ADJ' : 'OUT',
+        quantity: round4(qty),
+        rate: round2(prod.salePrice),
+        amount: round2(qty * Number(prod.salePrice || 0)),
+        referenceNo: refNo,
+        docNo: refNo,
+        orderId: m.orderId || null,
+        batchNo: batchRef || '—',
+        partyName: m.order?.customer?.name || m.order?.customerName || 'Warehouse Deduction',
+        user: m.creator?.name || 'Supervisor',
+        notes: m.note || 'Stock deduction'
+      });
+    } else {
+      const isProd = m.type === 'production_in';
+      const isReturn = m.type === 'order_return';
+      const refNo = batchRef || m.order?.docNo || m.order?.referenceNo || 'ADJ-IN';
+      pushTx(prod.id, {
+        id: `mov-${m.id}`,
+        productId: prod.id,
+        productCode: prod.code,
+        productName: prod.name,
+        category: prod.category,
+        subcategory: prod.subcategory,
+        uom: prod.unit,
+        date: m.createdAt,
+        flow: 'IN',
+        type: isProd ? 'PRODUCTION_IN' : isReturn ? 'SALES_RETURN_IN' : 'STOCK_ADJUSTMENT_IN',
+        typeLabel: isProd ? 'Production Release (IN)' : isReturn ? 'Sales Return Restock' : 'Stock Adjustment (+)',
+        stageBadge: isProd ? 'PROD' : isReturn ? 'RET' : 'ADJ',
+        quantity: round4(qty),
+        rate: round2(prod.costPrice || prod.salePrice),
+        amount: round2(qty * Number(prod.salePrice || 0)),
+        referenceNo: refNo,
+        docNo: refNo,
+        batchId: m.batchId || null,
+        batchNo: batchRef || '—',
+        serialNo: ex?.product_serial_no || null,
+        partyName: isProd ? `Batch ${m.batch?.referenceNo || refNo}` : (m.order?.customer?.name || 'Warehouse Addition'),
+        user: m.creator?.name || 'Production Floor',
+        notes: m.note || 'Inward stock entry'
+      });
+    }
+  }
+
+  // 3. Synthesize missing Production IN from day outputs pushed to sales & sellable stock lots
+  const coveredBatchLots = new Set();
+  for (const o of dayOutputRows || []) {
+    const prod = productMap.get(o.product_id);
+    if (!prod || o.batch_deleted_at) continue;
+    const bucket = txBuckets.get(prod.id);
+    if (Number(o.unit_cost || 0) > 0 && bucket && !bucket.latestBatchCost) {
+      bucket.latestBatchCost = Number(o.unit_cost);
+    }
+
+    if (!o.pushed_to_sales || Number(o.actual_yield || 0) <= 0) continue;
+    const bpKey = `${prod.id}::${o.batch_id}`;
+    const lotKey = o.product_batch_no ? `${bpKey}::${o.product_batch_no}` : null;
+    if (o.id) coveredBatchLots.add(o.id);
+
+    const alreadyRecorded = (lotKey && recordedBatchKey.has(lotKey)) || (!lotKey && recordedBatchProductQty.has(bpKey));
+    if (alreadyRecorded) continue;
+
+    // Also avoid duplicating if lotKey wasn't stored on movement but whole batch qty already matches
+    if (!recordedBatchKey.has(bpKey) && recordedBatchProductQty.has(bpKey)) {
+      const movSum = recordedBatchProductQty.get(bpKey) || 0;
+      const yieldSumForBatch = (dayOutputRows || [])
+        .filter(x => x.product_id === o.product_id && x.batch_id === o.batch_id && x.pushed_to_sales)
+        .reduce((s, x) => s + Number(x.actual_yield || 0), 0);
+      if (movSum >= yieldSumForBatch - 0.001) continue;
+    }
+
+    const yieldQty = Number(o.actual_yield || 0);
+    const refNo = o.product_batch_no || o.parent_reference_no || 'PROD';
+    pushTx(prod.id, {
+      id: `dayout-${o.id}`,
+      productId: prod.id,
+      productCode: prod.code,
+      productName: prod.name,
+      category: prod.category,
+      subcategory: prod.subcategory,
+      uom: o.uom || prod.unit,
+      date: o.production_date || o.created_at || new Date(),
+      flow: 'IN',
+      type: 'PRODUCTION_IN',
+      typeLabel: `Production Release Day ${o.day_no || 1}`,
+      stageBadge: 'PROD',
+      quantity: round4(yieldQty),
+      rate: round2(Number(o.unit_cost || prod.salePrice || 0)),
+      amount: round2(yieldQty * Number(prod.salePrice || 0)),
+      referenceNo: refNo,
+      docNo: refNo,
+      batchId: o.batch_id,
+      batchNo: o.product_batch_no || o.parent_reference_no || '—',
+      serialNo: o.product_serial_no || null,
+      partyName: `Batch ${o.parent_reference_no || refNo}`,
+      user: 'Production Floor',
+      notes: `Day ${o.day_no || 1} output pushed to finished goods stock`
+    });
+  }
+
+  for (const lot of stockLots || []) {
+    const prod = productMap.get(lot.product_id);
+    if (!prod || lot.batch_deleted_at) continue;
+    if (lot.day_output_id && coveredBatchLots.has(lot.day_output_id)) continue;
+    const bpKey = `${prod.id}::${lot.batch_id}`;
+    const lotKey = lot.product_batch_no ? `${bpKey}::${lot.product_batch_no}` : null;
+    if ((lotKey && recordedBatchKey.has(lotKey)) || recordedBatchProductQty.has(bpKey)) continue;
+
+    const initQty = Number(lot.initial_qty || 0);
+    if (initQty <= 0) continue;
+    const refNo = lot.product_batch_no || lot.batch_ref || 'LOT';
+    pushTx(prod.id, {
+      id: `lot-${lot.id}`,
+      productId: prod.id,
+      productCode: prod.code,
+      productName: prod.name,
+      category: prod.category,
+      subcategory: prod.subcategory,
+      uom: prod.unit,
+      date: lot.created_at || new Date(),
+      flow: 'IN',
+      type: 'PRODUCTION_IN',
+      typeLabel: 'Production Lot Inward',
+      stageBadge: 'PROD',
+      quantity: round4(initQty),
+      rate: round2(Number(lot.unit_cost || prod.salePrice || 0)),
+      amount: round2(initQty * Number(prod.salePrice || 0)),
+      referenceNo: refNo,
+      docNo: refNo,
+      batchId: lot.batch_id,
+      batchNo: lot.product_batch_no || lot.batch_ref || '—',
+      serialNo: lot.product_serial_no || null,
+      partyName: `Batch ${lot.batch_ref || refNo}`,
+      user: 'Production Floor',
+      notes: `Sellable Finished Product Lot #${refNo}`
+    });
+  }
+
+  // 4. Physical Product Wastages (Red OUT)
+  for (const w of wastages || []) {
+    const prod = productMap.get(w.productId);
+    if (!prod) continue;
+    const qty = Number(w.quantity || 0);
+    if (qty <= 0) continue;
+    const refNo = w.referenceNo || 'WASTE';
+    pushTx(prod.id, {
+      id: `waste-${w.id}`,
+      productId: prod.id,
+      productCode: prod.code,
+      productName: prod.name,
+      category: prod.category,
+      subcategory: prod.subcategory,
+      uom: prod.unit,
+      date: w.date || w.createdAt,
+      flow: 'OUT',
+      type: 'PRODUCT_WASTAGE',
+      typeLabel: 'Finished Product Wastage',
+      stageBadge: 'WASTE',
+      quantity: round4(qty),
+      rate: round2(prod.salePrice),
+      amount: round2(qty * Number(prod.salePrice || 0)),
+      referenceNo: refNo,
+      docNo: refNo,
+      batchNo: 'Wastage',
+      partyName: 'Wastage Discarded',
+      user: w.creator?.name || 'Supervisor',
+      notes: w.note || 'Product wastage recorded'
+    });
+  }
+
+  // 5. Sales Returns Restock (Green IN) if not already captured by order_return movement
+  const existingReturnOrderIds = new Set(
+    (rawMovements || []).filter(m => m.type === 'order_return' && m.orderId).map(m => `${m.orderId}::${m.productId}`)
+  );
+  for (const ri of returnItems || []) {
+    const prod = productMap.get(ri.productId);
+    if (!prod) continue;
+    if (ri.return?.orderId && existingReturnOrderIds.has(`${ri.return.orderId}::${prod.id}`)) continue;
+    const qty = Number(ri.quantity || 0);
+    if (qty <= 0) continue;
+    const refNo = ri.return?.returnNo || 'RETURN';
+    pushTx(prod.id, {
+      id: `ret-${ri.id}`,
+      productId: prod.id,
+      productCode: prod.code,
+      productName: prod.name,
+      category: prod.category,
+      subcategory: prod.subcategory,
+      uom: prod.unit,
+      date: ri.return?.createdAt || new Date(),
+      flow: 'IN',
+      type: 'SALES_RETURN',
+      typeLabel: 'Sales Return Restock',
+      stageBadge: 'RET',
+      quantity: round4(qty),
+      rate: round2(Number(ri.unitPrice || prod.salePrice || 0)),
+      amount: round2(qty * Number(ri.unitPrice || prod.salePrice || 0)),
+      referenceNo: refNo,
+      docNo: refNo,
+      batchNo: ri.condition || 'Restocked',
+      partyName: ri.return?.order?.customer?.name || ri.return?.order?.customerName || 'Customer Return',
+      user: 'Sales Desk',
+      notes: ri.return?.reason || 'Sales return restocked'
+    });
+  }
+
+  allTransactions.sort((a, b) => new Date(b.date) - new Date(a.date));
+
+  let totalCurrentStock = 0;
+  let totalWaitingQty = 0;
+  let totalQuotationWaitingQty = 0;
+  let totalSalesOrderWaitingQty = 0;
+  let totalAvailableStock = 0;
+  let totalShortfallQty = 0;
+  let totalPeriodIn = 0;
+  let totalPeriodOut = 0;
+  let totalValuation = 0;
+  let totalCostValuation = 0;
+  let totalInvoiceSalesValue = 0;
+  let totalWaitingValue = 0;
+  let lowStockCount = 0;
+  let criticalStockCount = 0;
+  let activeMovementCount = 0;
+  let waitingProductsCount = 0;
+
+  const products = (baseProducts || []).map(bp => {
+    const prod = productMap.get(bp.id);
+    const bucket = txBuckets.get(bp.id);
+    bucket.transactions.sort((a, b) => new Date(b.date) - new Date(a.date));
+
+    const curStock = round4(prod.currentStock || 0);
+    const waitingQty = round4(isPeriodFiltered ? bucket.periodWaiting : bucket.lifetimeWaiting);
+    const availableStock = round4(Math.max(0, curStock - waitingQty));
+    const shortfallQty = round4(Math.max(0, waitingQty - curStock));
+    const periodInQty = round4(bucket.periodIn);
+    const periodOutQty = round4(bucket.periodOut);
+    const unitPrice = round2(prod.salePrice || 0);
+    const unitCost = round2(bucket.latestBatchCost || prod.costPrice || 0);
+    const valuation = round2(curStock * unitPrice);
+    const costValuation = round2(curStock * unitCost);
+    const hasMovementInPeriod = periodInQty > 0 || periodOutQty > 0 || bucket.periodWaiting > 0;
+
+    if (!isPeriodFiltered || hasMovementInPeriod) {
+      totalCurrentStock += curStock;
+      totalWaitingQty += waitingQty;
+      totalQuotationWaitingQty += bucket.quotationWaitingQty;
+      totalSalesOrderWaitingQty += bucket.salesOrderWaitingQty;
+      totalAvailableStock += availableStock;
+      totalShortfallQty += shortfallQty;
+      totalValuation += valuation;
+      totalCostValuation += costValuation;
+      if (prod.status === 'Critical') criticalStockCount++;
+      else if (prod.status === 'Low') lowStockCount++;
+      if (waitingQty > 0) waitingProductsCount++;
+    }
+    totalPeriodIn += periodInQty;
+    totalPeriodOut += periodOutQty;
+    totalInvoiceSalesValue += bucket.invoiceOutValue;
+    totalWaitingValue += bucket.waitingValue;
+    if (hasMovementInPeriod) activeMovementCount++;
+
+    return {
+      id: prod.id,
+      code: prod.code,
+      name: prod.name,
+      category: prod.category,
+      subcategory: prod.subcategory,
+      uom: prod.unit,
+      hsnCode: prod.hsnCode,
+      createdAt: prod.createdAt,
+      currentStock: curStock,
+      waitingQty,
+      quotationWaitingQty: round4(bucket.quotationWaitingQty),
+      salesOrderWaitingQty: round4(bucket.salesOrderWaitingQty),
+      availableStock,
+      shortfallQty,
+      periodInQty,
+      periodOutQty,
+      periodWaitingQty: round4(bucket.periodWaiting),
+      netMovement: round4(periodInQty - periodOutQty),
+      salePrice: unitPrice,
+      unitValue: unitPrice,
+      unitCost,
+      valuation,
+      totalValue: valuation,
+      costValuation,
+      invoiceOutValue: round2(bucket.invoiceOutValue),
+      waitingValue: round2(bucket.waitingValue),
+      minLevel: prod.minLevel,
+      maxLevel: prod.maxLevel,
+      reorderPoint: prod.reorderPoint,
+      status: prod.status,
+      hasStockDeviation: prod.hasStockDeviation,
+      batchStock: prod.batchStock,
+      directStock: prod.directStock,
+      waitingOrders: bucket.waitingOrders,
+      transactionCount: bucket.transactions.length,
+      transactions: bucket.transactions,
+      lastIn: bucket.lastIn,
+      lastOut: bucket.lastOut,
+      lastWaiting: bucket.lastWaiting
+    };
+  });
+
+  const returnedProducts = isPeriodFiltered
+    ? products.filter(p => p.periodInQty > 0 || p.periodOutQty > 0 || p.periodWaitingQty > 0)
+    : products;
+
+  return {
+    period,
+    periodLabel,
+    periodDateRange,
+    isPeriodFiltered,
+    summary: {
+      totalProducts: returnedProducts.length,
+      totalCurrentStock: round2(totalCurrentStock),
+      totalWaitingQty: round2(totalWaitingQty),
+      totalQuotationWaitingQty: round2(totalQuotationWaitingQty),
+      totalSalesOrderWaitingQty: round2(totalSalesOrderWaitingQty),
+      totalAvailableStock: round2(totalAvailableStock),
+      totalShortfallQty: round2(totalShortfallQty),
+      totalPeriodIn: round2(totalPeriodIn),
+      totalPeriodOut: round2(totalPeriodOut),
+      netMovement: round2(totalPeriodIn - totalPeriodOut),
+      totalValuation: round2(totalValuation),
+      totalCostValuation: round2(totalCostValuation),
+      totalInvoiceSalesValue: round2(totalInvoiceSalesValue),
+      totalWaitingValue: round2(totalWaitingValue),
+      lowStockCount,
+      criticalStockCount,
+      activeMovementCount,
+      waitingProductsCount,
+      invoicedDocsCount: invoiceDocsSet.size,
+      waitingDocsCount: waitingDocsSet.size,
+      periodLabel,
+      periodDateRange,
+      isPeriodFiltered
+    },
+    products: returnedProducts,
+    allTransactions
+  };
+}
+
 module.exports = {
   getSellableLotStockMaps,
   resolveProductStockSummary,
   resolveLowStockProducts,
   resolveProductStockMovements,
   resolveProductStockHistory,
-  buildRespectiveProductRMs
+  resolveProductInOutStock,
+  buildRespectiveProductRMs,
+  isInvoiceOrPosOrder,
+  classifyWaitingOrder,
+  resolvePeriodBounds
 };

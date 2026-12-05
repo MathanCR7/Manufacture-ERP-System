@@ -1,0 +1,294 @@
+import { fuzzyMatch } from '../../../utils/fuzzySearch.js';
+
+/**
+ * Formats a Date or ISO timestamp into DD-MM-YYYY for Date-Wise Matrix column keys.
+ */
+export function formatDateKey(dateVal) {
+  if (!dateVal) return '';
+  const d = new Date(dateVal);
+  if (Number.isNaN(d.getTime())) return '';
+  const day = String(d.getDate()).padStart(2, '0');
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const year = d.getFullYear();
+  return `${day}-${month}-${year}`;
+}
+
+/**
+ * Converts a DD-MM-YYYY key into a numeric timestamp for chronological sorting.
+ */
+export function parseDateKeyToTime(dateKey) {
+  if (!dateKey || typeof dateKey !== 'string') return 0;
+  const parts = dateKey.split('-');
+  if (parts.length !== 3) return 0;
+  const [dd, mm, yyyy] = parts.map(Number);
+  if (!dd || !mm || !yyyy) return 0;
+  return new Date(yyyy, mm - 1, dd).getTime();
+}
+
+/**
+ * Formats numbers cleanly matching RM IN-OUT precision.
+ */
+export function formatQty(val, decimals = 2) {
+  const num = Number(val || 0);
+  if (!Number.isFinite(num)) return '0';
+  return num.toLocaleString('en-IN', { maximumFractionDigits: decimals });
+}
+
+/**
+ * Builds searchable targets for one finished product row on /products/stock.
+ */
+export function getProductInOutSearchTargets(prod) {
+  if (!prod) return [];
+  const waitingRefs = Array.isArray(prod.waitingOrders)
+    ? prod.waitingOrders.flatMap((w) => [w.docNo, w.partyName, w.orderType, w.orderStatus])
+    : [];
+  const txRefs = Array.isArray(prod.transactions)
+    ? prod.transactions.flatMap((t) => [t.docNo, t.referenceNo, t.batchNo, t.partyName])
+    : [];
+  return [
+    prod.code,
+    prod.name,
+    prod.category,
+    prod.subcategory,
+    prod.uom,
+    prod.hsnCode,
+    prod.lastIn?.ref,
+    prod.lastOut?.ref,
+    prod.lastOut?.party,
+    ...waitingRefs,
+    ...txRefs,
+  ].filter(Boolean);
+}
+
+/**
+ * Filters & sorts finished product rows for both Date-Wise Matrix and Product Summary views.
+ */
+export function filterAndSortProductInOutRows(products = [], opts = {}) {
+  const {
+    searchTerm = '',
+    categoryFilter = 'ALL',
+    subcategoryFilter = 'ALL',
+    productCodeFilter = 'ALL',
+    movementFilter = 'ALL',
+    sortBy = 'code_asc',
+  } = opts;
+
+  const list = (Array.isArray(products) ? products : []).filter((p) => {
+    const cat = p.category || 'Uncategorised';
+    const sub = p.subcategory || '-';
+
+    if (categoryFilter !== 'ALL' && cat !== categoryFilter) return false;
+    if (subcategoryFilter !== 'ALL' && sub !== subcategoryFilter) return false;
+    if (productCodeFilter !== 'ALL' && p.code !== productCodeFilter) return false;
+
+    if (movementFilter === 'IN_ONLY' && !(Number(p.periodInQty || 0) > 0)) return false;
+    if (movementFilter === 'OUT_ONLY' && !(Number(p.periodOutQty || 0) > 0)) return false;
+    if (movementFilter === 'WAITING_LIST' && !(Number(p.waitingQty || 0) > 0)) return false;
+    if (movementFilter === 'AVAILABLE' && !(Number(p.availableStock || 0) > 0)) return false;
+    if (
+      movementFilter === 'WITH_MOVEMENT' &&
+      !(Number(p.periodInQty || 0) > 0 || Number(p.periodOutQty || 0) > 0 || Number(p.waitingQty || 0) > 0)
+    ) {
+      return false;
+    }
+    if (movementFilter === 'LOW_CRITICAL' && p.status !== 'Low' && p.status !== 'Critical') return false;
+    if (movementFilter === 'SHORTFALL' && !(Number(p.shortfallQty || 0) > 0)) return false;
+
+    if (searchTerm && searchTerm.trim()) {
+      return fuzzyMatch(getProductInOutSearchTargets(p), searchTerm);
+    }
+    return true;
+  });
+
+  const sorted = [...list];
+  sorted.sort((a, b) => {
+    switch (sortBy) {
+      case 'code_asc':
+        return (a.code || '').localeCompare(b.code || '', undefined, { numeric: true, sensitivity: 'base' });
+      case 'code_desc':
+        return (b.code || '').localeCompare(a.code || '', undefined, { numeric: true, sensitivity: 'base' });
+      case 'name_asc':
+        return (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
+      case 'name_desc':
+        return (b.name || '').localeCompare(a.name || '', undefined, { sensitivity: 'base' });
+      case 'category_asc':
+        return (a.category || '').localeCompare(b.category || '', undefined, { sensitivity: 'base' });
+      case 'category_desc':
+        return (b.category || '').localeCompare(a.category || '', undefined, { sensitivity: 'base' });
+      case 'stock_desc':
+        return Number(b.currentStock || 0) - Number(a.currentStock || 0);
+      case 'stock_asc':
+        return Number(a.currentStock || 0) - Number(b.currentStock || 0);
+      case 'available_desc':
+        return Number(b.availableStock || 0) - Number(a.availableStock || 0);
+      case 'available_asc':
+        return Number(a.availableStock || 0) - Number(b.availableStock || 0);
+      case 'waiting_desc':
+        return Number(b.waitingQty || 0) - Number(a.waitingQty || 0);
+      case 'waiting_asc':
+        return Number(a.waitingQty || 0) - Number(b.waitingQty || 0);
+      case 'in_desc':
+        return Number(b.periodInQty || 0) - Number(a.periodInQty || 0);
+      case 'out_desc':
+        return Number(b.periodOutQty || 0) - Number(a.periodOutQty || 0);
+      case 'valuation_desc':
+        return Number(b.valuation || 0) - Number(a.valuation || 0);
+      case 'valuation_asc':
+        return Number(a.valuation || 0) - Number(b.valuation || 0);
+      case 'rate_desc':
+        return Number(b.salePrice || 0) - Number(a.salePrice || 0);
+      case 'rate_asc':
+        return Number(a.salePrice || 0) - Number(b.salePrice || 0);
+      default:
+        return 0;
+    }
+  });
+
+  return sorted;
+}
+
+/**
+ * Filters & sorts individual transactions for Detailed Transaction Stream view.
+ */
+export function filterAndSortProductTransactions(transactions = [], opts = {}) {
+  const {
+    searchTerm = '',
+    categoryFilter = 'ALL',
+    subcategoryFilter = 'ALL',
+    productCodeFilter = 'ALL',
+    movementFilter = 'ALL',
+    sortBy = 'date_desc',
+  } = opts;
+
+  const list = (Array.isArray(transactions) ? transactions : []).filter((tx) => {
+    const cat = tx.category || 'Uncategorised';
+    const sub = tx.subcategory || '-';
+
+    if (categoryFilter !== 'ALL' && cat !== categoryFilter) return false;
+    if (subcategoryFilter !== 'ALL' && sub !== subcategoryFilter) return false;
+    if (productCodeFilter !== 'ALL' && tx.productCode !== productCodeFilter) return false;
+
+    if (movementFilter === 'IN_ONLY' && tx.flow !== 'IN') return false;
+    if (movementFilter === 'OUT_ONLY' && tx.flow !== 'OUT') return false;
+    if (movementFilter === 'WAITING_LIST' && tx.flow !== 'WAITING_LIST') return false;
+
+    if (searchTerm && searchTerm.trim()) {
+      return fuzzyMatch(
+        [
+          tx.productCode,
+          tx.productName,
+          tx.category,
+          tx.subcategory,
+          tx.docNo,
+          tx.referenceNo,
+          tx.batchNo,
+          tx.partyName,
+          tx.typeLabel,
+          tx.orderType,
+          tx.orderStatus,
+          tx.notes,
+        ],
+        searchTerm
+      );
+    }
+    return true;
+  });
+
+  const sorted = [...list];
+  sorted.sort((a, b) => {
+    switch (sortBy) {
+      case 'date_asc':
+        return new Date(a.date) - new Date(b.date);
+      case 'date_desc':
+        return new Date(b.date) - new Date(a.date);
+      case 'qty_desc':
+        return Number(b.quantity || 0) - Number(a.quantity || 0);
+      case 'qty_asc':
+        return Number(a.quantity || 0) - Number(b.quantity || 0);
+      case 'amount_desc':
+        return Number(b.amount || 0) - Number(a.amount || 0);
+      case 'code_asc':
+        return (a.productCode || '').localeCompare(b.productCode || '', undefined, { numeric: true });
+      case 'name_asc':
+        return (a.productName || '').localeCompare(b.productName || '');
+      case 'flow_asc':
+        return (a.flow || '').localeCompare(b.flow || '');
+      default:
+        return new Date(b.date) - new Date(a.date);
+    }
+  });
+
+  return sorted;
+}
+
+/**
+ * Builds the Date-Wise Movement Matrix (matrixDates[] + matrixData[productId][dateStr])
+ * separating completed Green IN, Red Invoice OUT, and Yellow Waiting List (Quotation/SO).
+ */
+export function buildProductInOutMatrix(transactions = [], visibleProductIds = null, movementFilter = 'ALL') {
+  const visibleSet = visibleProductIds ? new Set(visibleProductIds) : null;
+  const dateSet = new Set();
+  const matrixData = {};
+
+  for (const tx of Array.isArray(transactions) ? transactions : []) {
+    if (visibleSet && !visibleSet.has(tx.productId)) continue;
+    if (movementFilter === 'IN_ONLY' && tx.flow !== 'IN') continue;
+    if (movementFilter === 'OUT_ONLY' && tx.flow !== 'OUT') continue;
+    if (movementFilter === 'WAITING_LIST' && tx.flow !== 'WAITING_LIST') continue;
+
+    const dateStr = formatDateKey(tx.date);
+    if (!dateStr) continue;
+    dateSet.add(dateStr);
+
+    if (!matrixData[tx.productId]) matrixData[tx.productId] = {};
+    if (!matrixData[tx.productId][dateStr]) {
+      matrixData[tx.productId][dateStr] = {
+        inQty: 0,
+        outQty: 0,
+        waitingQty: 0,
+        inDocs: [],
+        invoiceDocs: [],
+        waitingDocs: [],
+        transactions: [],
+      };
+    }
+
+    const cell = matrixData[tx.productId][dateStr];
+    const qty = Number(tx.quantity || 0);
+    cell.transactions.push(tx);
+
+    if (tx.flow === 'IN') {
+      cell.inQty += qty;
+      cell.inDocs.push({
+        docNo: tx.docNo || tx.referenceNo,
+        stageBadge: tx.stageBadge || 'PROD',
+        qty,
+        partyName: tx.partyName,
+      });
+    } else if (tx.flow === 'OUT') {
+      cell.outQty += qty;
+      cell.invoiceDocs.push({
+        docNo: tx.docNo || tx.referenceNo,
+        orderId: tx.orderId || null,
+        stageBadge: tx.stageBadge || 'INV',
+        qty,
+        partyName: tx.partyName,
+      });
+    } else if (tx.flow === 'WAITING_LIST') {
+      cell.waitingQty += qty;
+      cell.waitingDocs.push({
+        docNo: tx.docNo || tx.referenceNo,
+        orderId: tx.orderId || null,
+        stageBadge: tx.stageBadge || (tx.orderType === 'Quotation' ? 'QT' : 'SO'),
+        orderType: tx.orderType,
+        orderStatus: tx.orderStatus,
+        qty,
+        partyName: tx.partyName,
+        deliveryDate: tx.deliveryDate,
+      });
+    }
+  }
+
+  const matrixDates = Array.from(dateSet).sort((a, b) => parseDateKeyToTime(a) - parseDateKeyToTime(b));
+  return { matrixDates, matrixData };
+}
