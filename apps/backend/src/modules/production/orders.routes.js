@@ -98,6 +98,75 @@ function isMissingOrderSourceError(err) {
 
 const ALLOCATED_STATUSES = ['Confirmed', 'Ready for Shipment', 'Delivered'];
 
+// Normalize 'YYYY-MM-DD', 'DD-MM-YYYY', 'DD/MM/YYYY', or Date/ISO into 'YYYY-MM-DD'
+function normalizeDateToYMD(val) {
+  if (!val) return '';
+  if (val instanceof Date) {
+    if (isNaN(val.getTime())) return '';
+    const y = val.getFullYear();
+    const m = String(val.getMonth() + 1).padStart(2, '0');
+    const d = String(val.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  const s = String(val).trim();
+  if (!s) return '';
+  const ymdMatch = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (ymdMatch) return `${ymdMatch[1]}-${ymdMatch[2]}-${ymdMatch[3]}`;
+  const dmyMatch = s.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
+  if (dmyMatch) return `${dmyMatch[3]}-${dmyMatch[2]}-${dmyMatch[1]}`;
+  const parsed = new Date(s);
+  if (isNaN(parsed.getTime())) return '';
+  const y = parsed.getFullYear();
+  const m = String(parsed.getMonth() + 1).padStart(2, '0');
+  const d = String(parsed.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+// Parse date-only input at UTC noon (T12:00:00.000Z) so calendar date never shifts across IST/UTC timezones
+function parseCalendarDateSafe(val, fallback = undefined) {
+  if (!val) return fallback;
+  if (val instanceof Date) return isNaN(val.getTime()) ? fallback : val;
+  const s = String(val).trim();
+  if (!s) return fallback;
+  const ymdOnly = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (ymdOnly) return new Date(`${ymdOnly[1]}-${ymdOnly[2]}-${ymdOnly[3]}T12:00:00.000Z`);
+  const dmyOnly = s.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
+  if (dmyOnly) return new Date(`${dmyOnly[3]}-${dmyOnly[2]}-${dmyOnly[1]}T12:00:00.000Z`);
+  const parsed = new Date(s);
+  return isNaN(parsed.getTime()) ? fallback : parsed;
+}
+
+// Extract postingDate and documentDate stored inside [[DOCUMENT_DATES:...]] or fall back to createdAt
+function extractDocumentDates(order) {
+  const fallbackYmd = normalizeDateToYMD(order?.createdAt);
+  let postingDate = fallbackYmd;
+  let documentDate = fallbackYmd;
+  if (order?.internalNote && order.internalNote.includes('[[DOCUMENT_DATES:')) {
+    try {
+      const m = order.internalNote.match(/\[\[DOCUMENT_DATES:(.*?)\]\]/s);
+      if (m && m[1]) {
+        const parsed = JSON.parse(m[1]);
+        if (parsed?.postingDate) postingDate = normalizeDateToYMD(parsed.postingDate) || postingDate;
+        if (parsed?.documentDate) documentDate = normalizeDateToYMD(parsed.documentDate) || documentDate;
+      }
+    } catch (e) {}
+  }
+  return { postingDate, documentDate };
+}
+
+function embedDocumentDatesNote(noteStr, { postingDate, documentDate } = {}) {
+  let note = String(noteStr || '').replace(/\[\[DOCUMENT_DATES:.*?\]\]/gs, '').trim();
+  const cleanPosting = normalizeDateToYMD(postingDate);
+  const cleanDocument = normalizeDateToYMD(documentDate);
+  if (cleanPosting || cleanDocument) {
+    note = [
+      note,
+      `[[DOCUMENT_DATES:${JSON.stringify({ postingDate: cleanPosting || cleanDocument, documentDate: cleanDocument || cleanPosting })}]]`
+    ].filter(Boolean).join('\n');
+  }
+  return note.trim();
+}
+
 // Helper to generate unique order reference (CO-XXXXXX)
 const generateOrderReference = async (tx) => {
   const result = await tx.$queryRaw`
@@ -552,7 +621,14 @@ router.get('/', authenticateToken, async (req, res, next) => {
         orders = rawRows.map(r => ({ ...r, orderSource: 'INTERNAL' }));
       }
     }
-    const enriched = buildDocumentChainsHelper(orders);
+    const enriched = buildDocumentChainsHelper(orders).map(o => {
+      const dates = extractDocumentDates(o);
+      return {
+        ...o,
+        postingDate: dates.postingDate,
+        documentDate: dates.documentDate
+      };
+    });
     res.json(enriched);
   } catch (error) {
     next(error);
@@ -652,8 +728,12 @@ router.get('/:id/details', authenticateToken, async (req, res, next) => {
       });
     }
 
+    const detailsDates = extractDocumentDates(order);
+
     res.json({
       ...order,
+      postingDate: detailsDates.postingDate,
+      documentDate: detailsDates.documentDate,
       sourceOrder,
       company: company || {
         companyName: 'Manufacturing ERP',
@@ -776,8 +856,12 @@ router.get('/:id', authenticateToken, async (req, res, next) => {
     const packingTaxCode = ancillaryTaxCodes?.packingTaxCode || (order.packingGst ? defaultTaxCode : 'EXEMPT');
     const otherTaxCode = ancillaryTaxCodes?.otherTaxCode || (order.otherGst ? defaultTaxCode : 'EXEMPT');
 
+    const orderDates = extractDocumentDates(order);
+
     res.json({
       ...order,
+      postingDate: orderDates.postingDate,
+      documentDate: orderDates.documentDate,
       paymentDetails,
       termsAndConditions,
       freightTaxCode,
@@ -1339,8 +1423,8 @@ router.post('/', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR',
 /**
  * Shared Billing Engine for POS, Invoices, Quotations, and Sales Orders
  */
-async function processBillingOrder({ req, type, data, defaultStatus }) {
-  return await prisma.$transaction(async (tx) => {
+async function processBillingOrder({ req, type, data, defaultStatus, externalTx = null, skipNotification = false }) {
+  const executeTx = async (tx) => {
     // 0. Resolve canonical document mode & type
     let docType = type;
     if (data.orderMode === 'QUOTATION' || type === 'Quotation') {
@@ -1591,7 +1675,7 @@ async function processBillingOrder({ req, type, data, defaultStatus }) {
         subtotal,
         cost,
         profit,
-        deliveryDate: item.deliveryDate ? new Date(item.deliveryDate) : new Date(),
+        deliveryDate: parseCalendarDateSafe(item.deliveryDate || data.deliveryDate, new Date()),
         batchId,
         batchNo,
         mfgDate,
@@ -1698,6 +1782,12 @@ async function processBillingOrder({ req, type, data, defaultStatus }) {
 
     finalInternalNote = finalInternalNote.replace(/\[\[ANCILLARY_TAX_CODES:.*?\]\]/gs, '').trim();
     finalInternalNote += `\n[[ANCILLARY_TAX_CODES:${JSON.stringify(ancCodes)}]]`;
+    const postingYmd = normalizeDateToYMD(data.postingDate || data.createdAt || new Date());
+    const documentYmd = normalizeDateToYMD(data.documentDate) || postingYmd;
+    finalInternalNote = embedDocumentDatesNote(finalInternalNote, {
+      postingDate: postingYmd,
+      documentDate: documentYmd
+    });
     if (data.attachmentUrl && !finalInternalNote.includes(data.attachmentUrl)) {
       finalInternalNote += `\n[Attachment]: ${data.attachmentUrl}`;
     }
@@ -1729,8 +1819,8 @@ async function processBillingOrder({ req, type, data, defaultStatus }) {
         customerId: customer.id,
         type: docType,
         status: orderStatus,
-        deliveryDate: data.deliveryDate ? new Date(data.deliveryDate) : new Date(),
-        createdAt: data.createdAt ? new Date(data.createdAt) : undefined,
+        deliveryDate: parseCalendarDateSafe(data.deliveryDate, new Date()),
+        createdAt: (data.postingDate || data.createdAt) ? parseCalendarDateSafe(data.postingDate || data.createdAt) : undefined,
         deliveryAddress: data.shipToAddress || data.deliveryAddress || (docType === 'POS' ? 'Over the Counter POS' : customer.address || 'Standard Delivery'),
         quotationNote: data.termsAndConditions || data.quotationNote || null,
         internalNote: finalInternalNote.trim() || null,
@@ -1894,7 +1984,13 @@ async function processBillingOrder({ req, type, data, defaultStatus }) {
     });
 
     return createdOrder;
-  }, { maxWait: 15000, timeout: 60000 }).then(async (createdOrder) => {
+  };
+
+  const createdOrder = externalTx
+    ? await executeTx(externalTx)
+    : await prisma.$transaction(executeTx, { maxWait: 15000, timeout: 60000 });
+
+  if (!skipNotification) {
     const typeMap = {
       Invoice: 'SALES_INVOICE_CREATED',
       POS: 'SALES_INVOICE_CREATED',
@@ -1916,8 +2012,14 @@ async function processBillingOrder({ req, type, data, defaultStatus }) {
         paymentStatus: createdOrder.paymentStatus,
       },
     });
-    return createdOrder;
-  });
+  }
+
+  const createdDates = extractDocumentDates(createdOrder);
+  return {
+    ...createdOrder,
+    postingDate: createdDates.postingDate,
+    documentDate: createdDates.documentDate
+  };
 }
 
 // POST /api/orders/pos - Fast counter retail billing
@@ -2226,76 +2328,129 @@ router.post('/:id/resend', authenticateToken, async (req, res, next) => {
 // POST /api/orders/:id/convert-to-order - Convert Quotation to Standard Sales Order
 router.post('/:id/convert-to-order', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SALES_TEAM', 'SUPERVISOR']), async (req, res, next) => {
   try {
-    const quotation = await prisma.customerOrder.findUnique({
-      where: { id: req.params.id },
-      include: { customer: true, items: { include: { product: true, rawMaterial: true } } }
-    });
-    if (!quotation) return res.status(404).json({ error: 'Quotation not found' });
-    if (quotation.status === 'Converted') {
-      const existingChild = await prisma.customerOrder.findFirst({
-        where: { sourceOrderId: quotation.id, deletedAt: null }
+    const result = await prisma.$transaction(async (tx) => {
+      const quotation = await tx.customerOrder.findUnique({
+        where: { id: req.params.id },
+        include: {
+          customer: true,
+          items: { include: { product: true, rawMaterial: true } },
+          childOrders: {
+            where: { deletedAt: null },
+            select: { id: true, docNo: true, referenceNo: true, type: true, status: true }
+          }
+        }
       });
-      return res.status(400).json({
-        error: 'Quotation has already been converted to an order',
-        message: `Quotation ${quotation.docNo || quotation.referenceNo} has already been converted to Sales Order #${existingChild?.docNo || existingChild?.referenceNo || 'SO'}`,
-        alreadyConverted: true,
-        convertedOrderId: existingChild?.id,
-        convertedDocNo: existingChild?.docNo || existingChild?.referenceNo
+      if (!quotation || quotation.deletedAt) {
+        return { errorStatus: 404, body: { error: 'Quotation not found' } };
+      }
+      if (quotation.type !== 'Quotation') {
+        return { errorStatus: 400, body: { error: 'Only Quotations can be converted to a Sales Order' } };
+      }
+
+      const existingChild = quotation.childOrders?.[0] || null;
+      if (quotation.status === 'Converted' || existingChild) {
+        return {
+          errorStatus: 400,
+          body: {
+            error: 'Quotation has already been converted to an order',
+            message: `Quotation ${quotation.docNo || quotation.referenceNo} has already been converted to Sales Order #${existingChild?.docNo || existingChild?.referenceNo || 'SO'}`,
+            alreadyConverted: true,
+            convertedOrderId: existingChild?.id,
+            convertedDocNo: existingChild?.docNo || existingChild?.referenceNo
+          }
+        };
+      }
+
+      // Atomically lock this quotation so concurrent clicks cannot create duplicate Sales Orders
+      const claimed = await tx.customerOrder.updateMany({
+        where: { id: quotation.id, status: { not: 'Converted' }, deletedAt: null },
+        data: { status: 'Converted' }
       });
+      if (!claimed || claimed.count === 0) {
+        const latestChild = await tx.customerOrder.findFirst({
+          where: { sourceOrderId: quotation.id, deletedAt: null }
+        });
+        return {
+          errorStatus: 400,
+          body: {
+            error: 'Quotation has already been converted to an order',
+            message: `Quotation ${quotation.docNo || quotation.referenceNo} has already been converted to Sales Order #${latestChild?.docNo || latestChild?.referenceNo || 'SO'}`,
+            alreadyConverted: true,
+            convertedOrderId: latestChild?.id,
+            convertedDocNo: latestChild?.docNo || latestChild?.referenceNo
+          }
+        };
+      }
+
+      const todayYmd = normalizeDateToYMD(new Date());
+
+      // Build payload for new Standard Order linked to this quotation (leaving Quotation data untouched for tracking)
+      const orderPayload = {
+        customerId: quotation.customerId,
+        sourceOrderId: quotation.id,
+        deliveryDate: quotation.deliveryDate || new Date(),
+        postingDate: todayYmd,
+        documentDate: todayYmd,
+        deliveryAddress: quotation.deliveryAddress,
+        billToAddress: quotation.billToAddress,
+        shippingMethod: quotation.shippingMethod,
+        placeOfSupply: quotation.placeOfSupply,
+        sellerStateCode: quotation.sellerStateCode,
+        buyerStateCode: quotation.buyerStateCode,
+        taxType: quotation.taxType,
+        paymentTerms: quotation.paymentTerms || 'Net 30',
+        paymentMode: quotation.paymentMode,
+        quotationNote: quotation.quotationNote,
+        amountPaid: 0,
+        freight: quotation.freight,
+        freightGst: quotation.freightGst,
+        loadingCharges: quotation.loadingCharges,
+        loadingGst: quotation.loadingGst,
+        packingCharges: quotation.packingCharges,
+        packingGst: quotation.packingGst,
+        insurance: quotation.insurance,
+        insuranceGst: quotation.insuranceGst,
+        otherCharges: quotation.otherCharges,
+        otherGst: quotation.otherGst,
+        discountValue: quotation.discountValue,
+        tdsDeduction: quotation.tdsDeduction,
+        orderMode: 'STANDARD',
+        customerRefNo: quotation.customerRefNo,
+        salesEmployee: quotation.salesEmployee,
+        items: quotation.items.map(it => ({
+          productId: it.productId,
+          rawMaterialId: it.rawMaterialId,
+          itemType: it.itemType || (it.rawMaterialId ? 'RAW_MATERIAL' : 'PRODUCT'),
+          isPackingCharge: Boolean(it.isPackingCharge),
+          batchAllocationsData: it.batchAllocationsData,
+          quantity: it.quantity,
+          unitPrice: it.unitPrice,
+          discount: it.discount,
+          discountPercent: it.discountPercent,
+          gstRate: it.gstRate,
+          hsnCode: it.hsnCode,
+          uomName: it.uomName,
+          deliveryDate: it.deliveryDate || quotation.deliveryDate
+        }))
+      };
+
+      const newOrder = await processBillingOrder({
+        req,
+        type: 'Sales Order',
+        data: orderPayload,
+        defaultStatus: 'Confirmed',
+        externalTx: tx,
+        skipNotification: true
+      });
+
+      return { quotation, newOrder };
+    }, { maxWait: 15000, timeout: 60000 });
+
+    if (result.errorStatus) {
+      return res.status(result.errorStatus).json(result.body);
     }
 
-    // Build payload for new Standard Order linked to this quotation
-    const orderPayload = {
-      customerId: quotation.customerId,
-      sourceOrderId: quotation.id,
-      deliveryAddress: quotation.deliveryAddress,
-      billToAddress: quotation.billToAddress,
-      paymentTerms: quotation.paymentTerms || 'Net 30',
-      paymentMode: quotation.paymentMode,
-      amountPaid: 0,
-      freight: quotation.freight,
-      freightGst: quotation.freightGst,
-      loadingCharges: quotation.loadingCharges,
-      loadingGst: quotation.loadingGst,
-      packingCharges: quotation.packingCharges,
-      packingGst: quotation.packingGst,
-      insurance: quotation.insurance,
-      insuranceGst: quotation.insuranceGst,
-      otherCharges: quotation.otherCharges,
-      otherGst: quotation.otherGst,
-      discountValue: quotation.discountValue,
-      tdsDeduction: quotation.tdsDeduction,
-      orderMode: 'STANDARD',
-      customerRefNo: quotation.customerRefNo,
-      salesEmployee: quotation.salesEmployee,
-      items: quotation.items.map(it => ({
-        productId: it.productId,
-        rawMaterialId: it.rawMaterialId,
-        itemType: it.itemType || (it.rawMaterialId ? 'RAW_MATERIAL' : 'PRODUCT'),
-        isPackingCharge: Boolean(it.isPackingCharge),
-        batchAllocationsData: it.batchAllocationsData,
-        quantity: it.quantity,
-        unitPrice: it.unitPrice,
-        discount: it.discount,
-        discountPercent: it.discountPercent,
-        gstRate: it.gstRate,
-        hsnCode: it.hsnCode,
-        uomName: it.uomName
-      }))
-    };
-
-    const newOrder = await processBillingOrder({
-      req,
-      type: 'Sales Order',
-      data: orderPayload,
-      defaultStatus: 'Confirmed'
-    });
-
-    // Mark Quotation as Converted
-    await prisma.customerOrder.update({
-      where: { id: quotation.id },
-      data: { status: 'Converted' }
-    });
+    const { quotation, newOrder } = result;
 
     await emitModuleEvent({
       req,
@@ -2652,6 +2807,12 @@ router.patch('/:id/update-details', authenticateToken, roleMiddleware(['MAIN_MAS
     }
 
     let note = internalNote !== undefined ? (internalNote || '') : (existingOrder?.internalNote || '');
+    if (existingOrder?.internalNote && existingOrder.internalNote.includes('[[DOCUMENT_DATES:') && !note.includes('[[DOCUMENT_DATES:')) {
+      const existingDateTag = existingOrder.internalNote.match(/\[\[DOCUMENT_DATES:.*?\]\]/s);
+      if (existingDateTag && existingDateTag[0]) {
+        note = [note.trim(), existingDateTag[0]].filter(Boolean).join('\n');
+      }
+    }
     if (req.body.paymentDetails !== undefined) {
       note = note.replace(/\[\[PAYMENT_DETAILS:.*?\]\]/gs, '').trim();
       if (req.body.paymentDetails) {
@@ -2701,6 +2862,7 @@ router.patch('/:id/update-details', authenticateToken, roleMiddleware(['MAIN_MAS
         if (m && m[1]) parsedTerms = m[1];
       } catch (e) {}
     }
+    const updatedDates = extractDocumentDates(updated);
 
     await emitModuleEvent({
       req,
@@ -2724,6 +2886,8 @@ router.patch('/:id/update-details', authenticateToken, roleMiddleware(['MAIN_MAS
 
     res.json({
       ...updated,
+      postingDate: updatedDates.postingDate,
+      documentDate: updatedDates.documentDate,
       paymentDetails: parsedPaymentDetails,
       termsAndConditions: parsedTerms
     });
@@ -2743,9 +2907,13 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
 
     const schema = z.object({
       customerId: z.string().optional().nullable(),
-      type: z.enum(['Quotation', 'Sales Order', 'Invoice', 'POS']),
-      deliveryDate: z.string().optional(),
-      createdAt: z.string().optional(),
+      type: z.enum(['Quotation', 'Sales Order', 'Invoice', 'POS']).optional(),
+      docNo: z.string().optional().nullable(),
+      documentSeries: z.string().optional().nullable(),
+      deliveryDate: z.string().optional().nullable(),
+      createdAt: z.string().optional().nullable(),
+      postingDate: z.string().optional().nullable(),
+      documentDate: z.string().optional().nullable(),
       deliveryAddress: z.string().optional(),
       quotationNote: z.string().optional(),
       internalNote: z.string().optional(),
@@ -2842,6 +3010,25 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
         where: { id }
       });
       if (!existing) throw new Error('Order not found');
+      if (data.type && data.type !== existing.type) {
+        const typeErr = new Error(`Cannot change document type from "${existing.type}" to "${data.type}". Use Convert to Order / Convert to Invoice to preserve tracking.`);
+        typeErr.statusCode = 400;
+        throw typeErr;
+      }
+
+      const existingDates = extractDocumentDates(existing);
+      const nextDeliveryDate = data.deliveryDate
+        ? parseCalendarDateSafe(data.deliveryDate, existing.deliveryDate)
+        : existing.deliveryDate;
+      const nextPostingYmd = normalizeDateToYMD(data.postingDate || data.createdAt) || existingDates.postingDate;
+      const nextDocumentYmd = normalizeDateToYMD(data.documentDate) || existingDates.documentDate || nextPostingYmd;
+
+      let nextCreatedAt = undefined;
+      if (data.createdAt && String(data.createdAt).includes('T')) {
+        nextCreatedAt = parseCalendarDateSafe(data.createdAt);
+      } else if ((data.postingDate || data.createdAt) && nextPostingYmd && nextPostingYmd !== normalizeDateToYMD(existing.createdAt)) {
+        nextCreatedAt = parseCalendarDateSafe(nextPostingYmd);
+      }
 
       // 2. Fetch products details to calculate cost & profit
       let totalSubtotal = 0;
@@ -2859,6 +3046,8 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
         let hsn = item.hsnCode || '';
         let gst = item.gstRate !== undefined ? Number(item.gstRate) : 18;
         let uom = item.uomName || 'pcs';
+        let isStockItem = true;
+        let rmStockAvailable = 0;
 
         if (isRawMaterial) {
           rm = await tx.rawMaterial.findUnique({ where: { id: rawMatId } });
@@ -2868,6 +3057,7 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
           hsn = hsn || rm.hsnCode || '21069099';
           gst = item.gstRate !== undefined ? Number(item.gstRate) : (rm.gstRate !== undefined ? Number(rm.gstRate) : 18);
           uom = uom || rm.unitId || 'kg';
+          rmStockAvailable = Number(rm.currentStock || 0);
         } else {
           prod = await tx.finishedProduct.findUnique({
             where: { id: item.productId },
@@ -2879,9 +3069,10 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
           hsn = hsn || prod.hsnCode || '21050000';
           gst = item.gstRate !== undefined ? Number(item.gstRate) : (prod.gstRate !== undefined ? Number(prod.gstRate) : 5);
           uom = uom || prod.unit?.abbreviation || prod.unit?.name || 'pcs';
+          isStockItem = prod.isStockItem !== false;
         }
 
-        const itemSubtotal = (Number(item.unitPrice) - Number(item.discount)) * item.quantity;
+        const itemSubtotal = Math.max(0, (Number(item.unitPrice) - Number(item.discount)) * item.quantity);
         const itemCost = costPerUnit * item.quantity;
         const itemProfit = itemSubtotal - itemCost;
 
@@ -2903,13 +3094,15 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
           rawMaterialId: isRawMaterial ? rawMatId : null,
           itemType: isRawMaterial ? 'RAW_MATERIAL' : 'PRODUCT',
           isPackingCharge: Boolean(item.isPackingCharge),
+          isStockItem,
+          rmStockAvailable,
           batchAllocationsData: batchAlloc,
           batchId: primaryBatchId,
           batchNo: primaryBatchNo,
           mfgDate: primaryMfgDate,
           expiryDate: primaryExpDate,
           productName: name,
-          quantity: item.quantity,
+          quantity: Number(item.quantity),
           unitPrice: item.unitPrice,
           discount: item.discount,
           discountPercent: item.discountPercent || 0,
@@ -2919,18 +3112,61 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
           subtotal: itemSubtotal,
           cost: itemCost,
           profit: itemProfit,
-          deliveryDate: item.deliveryDate ? new Date(item.deliveryDate) : (data.deliveryDate ? new Date(data.deliveryDate) : new Date())
+          reservedQty: 0,
+          shortfallQty: 0,
+          deliveryDate: parseCalendarDateSafe(item.deliveryDate || data.deliveryDate, nextDeliveryDate || new Date())
         });
       }
 
-      // 3. Update customer order record
+      // 3. Delete old items BEFORE recomputing free stock reservation so this order's previous reservation is freed cleanly
+      await tx.customerOrderItem.deleteMany({ where: { orderId: id } });
+
+      if (existing.type === 'Sales Order' && data.status !== 'Cancelled') {
+        const usedProductFree = new Map();
+        const usedRmStock = new Map();
+        for (const it of orderItemsData) {
+          if (it.itemType === 'RAW_MATERIAL') {
+            const used = usedRmStock.get(it.rawMaterialId) || 0;
+            const avail = Math.max(0, it.rmStockAvailable - used);
+            it.reservedQty = Math.min(it.quantity, avail);
+            it.shortfallQty = 0;
+            usedRmStock.set(it.rawMaterialId, used + it.reservedQty);
+          } else if (it.isStockItem && it.productId) {
+            const summary = await stockReservationService.getProductStockSummary(it.productId, tx);
+            const used = usedProductFree.get(it.productId) || 0;
+            const availFree = Math.max(0, Number(summary.freeStock || 0) - used);
+            it.reservedQty = Math.min(it.quantity, availFree);
+            it.shortfallQty = Math.max(0, it.quantity - it.reservedQty);
+            usedProductFree.set(it.productId, used + it.reservedQty);
+          }
+        }
+      }
+
+      let nextOrderStatus = data.status || existing.status;
+      if (existing.type === 'Quotation') {
+        nextOrderStatus = existing.status === 'Converted' ? 'Converted' : 'Quotation';
+      } else if (existing.type === 'Sales Order' && data.status !== 'Cancelled') {
+        const anyShortage = orderItemsData.some(it => Number(it.shortfallQty || 0) > 0);
+        if (anyShortage && ['In Production', 'Waiting for Production'].includes(existing.status)) {
+          nextOrderStatus = existing.status;
+        } else if (!anyShortage && existing.status === 'Ready for Shipment') {
+          nextOrderStatus = 'Ready for Shipment';
+        } else {
+          nextOrderStatus = anyShortage ? 'Shortage (Production Required)' : 'Ready to Invoice';
+        }
+      } else if (existing.type === 'Invoice' || existing.type === 'POS') {
+        nextOrderStatus = data.status || existing.status || 'Delivered';
+      }
+
+      // 4. Update customer order record
       await tx.customerOrder.update({
         where: { id },
         data: {
           customerId: data.customerId || existing.customerId,
-          type: data.type || existing.type,
-          deliveryDate: data.deliveryDate ? new Date(data.deliveryDate) : existing.deliveryDate,
-          createdAt: data.createdAt ? new Date(data.createdAt) : undefined,
+          type: existing.type,
+          documentSeries: data.documentSeries || existing.documentSeries,
+          deliveryDate: nextDeliveryDate,
+          createdAt: nextCreatedAt,
           deliveryAddress: data.shipToAddress || data.deliveryAddress || existing.deliveryAddress,
           billToAddress: data.billToAddress || existing.billToAddress,
           shippingMethod: data.shippingMethod || existing.shippingMethod || 'Road Transport',
@@ -2941,7 +3177,7 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
           customerPhone: data.customerPhone !== undefined ? data.customerPhone : existing.customerPhone,
           salesEmployee: data.salesEmployee || existing.salesEmployee || '-No Sales Employee-',
           paymentMode: data.paymentMode || existing.paymentMode,
-          orderMode: data.orderMode || (data.type === 'Invoice' || existing.type === 'Invoice' || existing.orderMode === 'INVOICE' ? 'INVOICE' : (data.status === 'Waiting for Production' ? 'NEED_PLANNING' : (existing.orderMode || 'STANDARD'))),
+          orderMode: data.orderMode || (existing.type === 'Invoice' || existing.orderMode === 'INVOICE' ? 'INVOICE' : (existing.type === 'Quotation' ? 'QUOTATION' : (existing.orderMode || 'STANDARD'))),
           attachmentUrl: data.attachmentUrl !== undefined ? data.attachmentUrl : existing.attachmentUrl,
           placeOfSupply: data.placeOfSupply || existing.placeOfSupply,
           paymentStatus: (String(data.paymentTerms).toUpperCase() === 'PAID' || String(data.paymentStatus).toUpperCase() === 'PAID') ? 'PAID' : (data.paymentStatus || existing.paymentStatus),
@@ -2950,7 +3186,7 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
           vehicleNo: data.vehicleNo !== undefined ? data.vehicleNo : existing.vehicleNo,
           lrNo: data.lrNo !== undefined ? data.lrNo : existing.lrNo,
           ewayBillNo: data.ewayBillNo !== undefined ? data.ewayBillNo : existing.ewayBillNo,
-          ewayBillDate: data.ewayBillDate ? new Date(data.ewayBillDate) : existing.ewayBillDate,
+          ewayBillDate: data.ewayBillDate ? parseCalendarDateSafe(data.ewayBillDate, existing.ewayBillDate) : existing.ewayBillDate,
           quotationNote: data.termsAndConditions || data.quotationNote || existing.quotationNote,
           internalNote: (() => {
             let note = data.internalNote !== undefined ? (data.internalNote || '') : (existing.internalNote || '');
@@ -2983,9 +3219,13 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
               note = note.replace(/\[\[CHARGE_PERCENTAGES:.*?\]\]/gs, '').trim();
               note += `\n[[CHARGE_PERCENTAGES:${JSON.stringify(chargePcts)}]]`;
             }
+            note = embedDocumentDatesNote(note, {
+              postingDate: nextPostingYmd,
+              documentDate: nextDocumentYmd
+            });
             return note.trim() || null;
           })(),
-          status: data.status,
+          status: nextOrderStatus,
           paymentTerms: data.paymentTerms || existing.paymentTerms,
           totalSubtotal: data.totalSubtotal !== undefined ? data.totalSubtotal : Math.max(0, totalSubtotal - (data.discountValue || 0)),
           totalCost,
@@ -3024,8 +3264,7 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
         }
       }
 
-      // 4. Recreate order items
-      await tx.customerOrderItem.deleteMany({ where: { orderId: id } });
+      // 5. Recreate order items (with updated stock reservation & shortfall tracking)
       await tx.customerOrderItem.createMany({
         data: orderItemsData.map(it => ({
           orderId: id,
@@ -3033,6 +3272,9 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
           rawMaterialId: it.rawMaterialId,
           itemType: it.itemType,
           isPackingCharge: it.isPackingCharge,
+          isStockItem: it.isStockItem,
+          reservedQty: it.reservedQty,
+          shortfallQty: it.shortfallQty,
           batchAllocationsData: it.batchAllocationsData,
           batchId: it.batchId,
           batchNo: it.batchNo,
@@ -3053,13 +3295,13 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
         }))
       });
 
-      // 5. Recreate deliveries if present
+      // 6. Recreate deliveries if present
       await tx.customerOrderDelivery.deleteMany({ where: { orderId: id } });
       if (data.deliveries && data.deliveries.length > 0) {
         await tx.customerOrderDelivery.createMany({
           data: data.deliveries.map(d => ({
             orderId: id,
-            deliveryDate: new Date(d.deliveryDate),
+            deliveryDate: parseCalendarDateSafe(d.deliveryDate, nextDeliveryDate || new Date()),
             quantity: d.quantity,
             status: d.status,
             note: d.note || null
@@ -3067,10 +3309,10 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
         });
       }
 
-      // 6. Manage stock adjustments
-      const isAllocated = (ALLOCATED_STATUSES.includes(data.status) || 
-                          data.type === 'Invoice' || 
-                          data.type === 'POS') && 
+      // 7. Manage stock adjustments
+      const isAllocated = (ALLOCATED_STATUSES.includes(nextOrderStatus) || 
+                          existing.type === 'Invoice' || 
+                          existing.type === 'POS') && 
                           data.orderMode !== 'INVOICE' && 
                           existing.orderMode !== 'INVOICE' &&
                           !data.skipStockDeduction;
@@ -3104,10 +3346,30 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
         }
       }
 
-      return existing;
+      const refreshed = await tx.customerOrder.findUnique({
+        where: { id },
+        include: {
+          customer: true,
+          items: {
+            include: {
+              product: { include: { unit: true, category: true, subcategory: true } },
+              rawMaterial: { include: { category: true } },
+              batchAllocations: true
+            }
+          },
+          deliveries: true,
+          creator: { select: { id: true, name: true, email: true, role: true } }
+        }
+      });
+      const refreshedDates = extractDocumentDates(refreshed);
+      return {
+        ...refreshed,
+        postingDate: refreshedDates.postingDate,
+        documentDate: refreshedDates.documentDate
+      };
     }, { maxWait: 15000, timeout: 60000 });
 
-    if (updated && data.type === 'Invoice') {
+    if (updated && updated.type === 'Invoice') {
       prisma.customerOrder.findUnique({
         where: { id: id },
         include: { customer: true, items: { include: { product: true, rawMaterial: true, batchAllocations: true } } }
@@ -3126,21 +3388,21 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
       newValue: {
         docNo: updated.docNo,
         referenceNo: updated.referenceNo,
-        type: data.type,
+        type: updated.type || data.type,
         grandTotal: updated.grandTotal,
         status: updated.status,
       },
       notificationType: 'SALES_ORDER_UPDATED',
       referenceType: 'SALES_ORDER',
       referenceId: id,
-      message: `${data.type || 'Order'} ${updated.docNo || updated.referenceNo || id} updated.`,
-      metadata: { orderId: id, docNo: updated.docNo, type: data.type },
+      message: `${updated.type || data.type || 'Order'} ${updated.docNo || updated.referenceNo || id} updated.`,
+      metadata: { orderId: id, docNo: updated.docNo, type: updated.type || data.type },
     });
 
     res.json(updated);
   } catch (error) {
     if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
-    res.status(500).json({ error: error.message });
+    res.status(error.statusCode || 500).json({ error: error.message });
   }
 });
 

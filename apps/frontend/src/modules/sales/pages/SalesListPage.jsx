@@ -55,6 +55,7 @@ export default function SalesListPage() {
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [convertingOrderId, setConvertingOrderId] = useState(null);
   
   // Document Flow & Grouping State
   const [flowModalState, setFlowModalState] = useState({ isOpen: false, orderId: null, docNo: '', order: null });
@@ -846,6 +847,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
 
   // Convert Quotation to Confirmed Sales Order
   const handleConvertToOrder = async (order) => {
+    if (!order || convertingOrderId) return;
     // If quotation is already converted, don't attempt to re-convert; prompt to view the converted order!
     if (order.status === 'Converted' || order.isConvertedQuote || (order.childOrders && order.childOrders.length > 0)) {
       const child = order.childOrders?.[0] || order.convertedToOrder || order.documentChain?.find(d => d.type === 'Sales Order');
@@ -885,6 +887,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
 
     if (!confirm.isConfirmed) return;
 
+    setConvertingOrderId(order.id);
     try {
       const res = await api.post(`/orders/${order.id}/convert-to-order`);
       Swal.fire({
@@ -926,6 +929,8 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
           confirmButtonColor: '#4f46e5'
         });
       }
+    } finally {
+      setConvertingOrderId(null);
     }
   };
 
@@ -1468,11 +1473,12 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
             ) : isQuote ? (
               <Button
                 type="button"
+                disabled={convertingOrderId === selectedOrder.id}
                 onClick={() => handleConvertToOrder(selectedOrder)}
-                className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer h-9 px-3 flex items-center gap-1.5"
+                className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer h-9 px-3 flex items-center gap-1.5 disabled:opacity-50"
                 title="Convert Quotation to Confirmed Order"
               >
-                <CheckCircle2 className="w-3.5 h-3.5" /> Convert to Order
+                <CheckCircle2 className="w-3.5 h-3.5" /> {convertingOrderId === selectedOrder.id ? 'Converting...' : 'Convert to Order'}
               </Button>
             ) : null}
 
@@ -1675,7 +1681,9 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
               <div className="flex items-center justify-between sm:justify-start gap-2">
                 <label className="sm:w-28 text-slate-500 font-medium shrink-0">Posting Date</label>
                 <div className="font-mono font-semibold text-slate-700 dark:text-slate-300">
-                  {new Date(selectedOrder.createdAt).toLocaleDateString('en-GB')}
+                  {selectedOrder.postingDate
+                    ? selectedOrder.postingDate.split('-').reverse().join('/')
+                    : new Date(selectedOrder.createdAt).toLocaleDateString('en-GB')}
                 </div>
               </div>
 
@@ -1691,7 +1699,9 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
               <div className="flex items-center justify-between sm:justify-start gap-2">
                 <label className="sm:w-28 text-slate-500 font-medium shrink-0">Document Date</label>
                 <div className="font-mono font-semibold text-slate-700 dark:text-slate-300">
-                  {new Date(selectedOrder.createdAt).toLocaleDateString('en-GB')}
+                  {selectedOrder.documentDate
+                    ? selectedOrder.documentDate.split('-').reverse().join('/')
+                    : new Date(selectedOrder.createdAt).toLocaleDateString('en-GB')}
                 </div>
               </div>
             </div>
@@ -3968,8 +3978,9 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
         ) : isQuote ? (
           <button
             type="button"
+            disabled={convertingOrderId === order.id}
             onClick={() => handleConvertToOrder(order)}
-            className={`${iconBtnSize} rounded-md flex items-center justify-center bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/60 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-700 transition-transform active:scale-95 cursor-pointer`}
+            className={`${iconBtnSize} rounded-md flex items-center justify-center bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/60 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-700 transition-transform active:scale-95 cursor-pointer disabled:opacity-50`}
             title="Convert Quotation to Confirmed Order"
           >
             <CheckCircle2 className={iconCls} />
@@ -4345,35 +4356,37 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
             ) : (
               groupedChains.map((grp) => (
                 <div key={grp.rootOrderId} className="divide-y divide-slate-100 dark:divide-slate-800">
-                  <div className="bg-gradient-to-r from-indigo-50/90 via-purple-50/70 to-slate-100/90 dark:from-indigo-950/60 dark:via-purple-950/40 dark:to-slate-900 px-2.5 sm:px-3.5 py-2 border-t border-b border-indigo-200 dark:border-indigo-800 space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9.5px] font-black bg-indigo-600 text-white shadow-xs shrink-0">
-                          <GitFork className="w-2.5 h-2.5" />
-                          Linked Flow
-                        </span>
-                        <span className="font-mono font-bold text-[10.5px] text-indigo-950 dark:text-indigo-200 break-all">
-                          {grp.chainSummary}
+                  {grp.orders.length > 1 && (
+                    <div className="bg-gradient-to-r from-indigo-50/90 via-purple-50/70 to-slate-100/90 dark:from-indigo-950/60 dark:via-purple-950/40 dark:to-slate-900 px-2.5 sm:px-3.5 py-2 border-t border-b border-indigo-200 dark:border-indigo-800 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9.5px] font-black bg-indigo-600 text-white shadow-xs shrink-0">
+                            <GitFork className="w-2.5 h-2.5" />
+                            Linked Flow
+                          </span>
+                          <span className="font-mono font-bold text-[10.5px] text-indigo-950 dark:text-indigo-200 break-all">
+                            {grp.chainSummary}
+                          </span>
+                        </div>
+                        <span className="font-mono font-black text-[11px] text-slate-900 dark:text-white shrink-0">
+                          Total: ₹{grp.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </span>
                       </div>
-                      <span className="font-mono font-black text-[11px] text-slate-900 dark:text-white shrink-0">
-                        Total: ₹{grp.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                      </span>
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="text-[10px] text-slate-600 dark:text-slate-400 font-semibold break-words">
+                          {grp.customerName} • {grp.orders.length} Documents in Chain
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => openDocumentFlowModal(grp.orders[0])}
+                          className="px-2 py-1 text-[10px] font-bold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1 shadow-xs cursor-pointer transition-colors shrink-0 whitespace-nowrap"
+                        >
+                          <GitFork className="w-2.5 h-2.5" />
+                          <span>View Lifecycle History</span>
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <span className="text-[10px] text-slate-600 dark:text-slate-400 font-semibold break-words">
-                        {grp.customerName} • {grp.orders.length} Document{grp.orders.length > 1 ? 's' : ''} in Chain
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => openDocumentFlowModal(grp.orders[0])}
-                        className="px-2 py-1 text-[10px] font-bold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1 shadow-xs cursor-pointer transition-colors shrink-0 whitespace-nowrap"
-                      >
-                        <GitFork className="w-2.5 h-2.5" />
-                        <span>View Lifecycle History</span>
-                      </button>
-                    </div>
-                  </div>
+                  )}
                   {grp.orders.map(order => renderMobileOrderCard(order, false))}
                 </div>
               ))
@@ -4454,39 +4467,41 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                 ) : (
                   groupedChains.map((grp) => (
                     <React.Fragment key={grp.rootOrderId}>
-                      {/* Flow Group Banner Header */}
-                      <tr className="bg-gradient-to-r from-indigo-50/90 via-purple-50/70 to-slate-100/90 dark:from-indigo-950/60 dark:via-purple-950/40 dark:to-slate-900 border-t-2 border-b border-indigo-200 dark:border-indigo-800">
-                        <td colSpan={7} className="px-2.5 py-1.5">
-                          <div className="flex items-center justify-between gap-2 flex-wrap">
-                            <div className="flex items-center gap-1.5 flex-wrap min-w-0 flex-1">
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9.5px] font-black bg-indigo-600 text-white shadow-xs shrink-0">
-                                <GitFork className="w-2.5 h-2.5" />
-                                Linked Flow
-                              </span>
-                              <span className="font-mono font-bold text-[10.5px] text-indigo-950 dark:text-indigo-200 break-all">
-                                {grp.chainSummary}
-                              </span>
-                              <span className="text-[10px] text-slate-600 dark:text-slate-400 font-semibold break-words">
-                                • {grp.customerName}
-                              </span>
-                              <span className="px-1.5 py-0.2 rounded-full text-[9.5px] font-bold bg-white dark:bg-slate-850 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 shrink-0">
-                                {grp.orders.length} Document{grp.orders.length > 1 ? 's' : ''} in Chain
-                              </span>
-                              <span className="font-mono font-black text-[10.5px] text-slate-900 dark:text-white shrink-0">
-                                Total: ₹{grp.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                              </span>
+                      {/* Flow Group Banner Header (only for multi-document chains so standalone orders never appear twice) */}
+                      {grp.orders.length > 1 && (
+                        <tr className="bg-gradient-to-r from-indigo-50/90 via-purple-50/70 to-slate-100/90 dark:from-indigo-950/60 dark:via-purple-950/40 dark:to-slate-900 border-t-2 border-b border-indigo-200 dark:border-indigo-800">
+                          <td colSpan={7} className="px-2.5 py-1.5">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <div className="flex items-center gap-1.5 flex-wrap min-w-0 flex-1">
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9.5px] font-black bg-indigo-600 text-white shadow-xs shrink-0">
+                                  <GitFork className="w-2.5 h-2.5" />
+                                  Linked Flow
+                                </span>
+                                <span className="font-mono font-bold text-[10.5px] text-indigo-950 dark:text-indigo-200 break-all">
+                                  {grp.chainSummary}
+                                </span>
+                                <span className="text-[10px] text-slate-600 dark:text-slate-400 font-semibold break-words">
+                                  • {grp.customerName}
+                                </span>
+                                <span className="px-1.5 py-0.2 rounded-full text-[9.5px] font-bold bg-white dark:bg-slate-850 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 shrink-0">
+                                  {grp.orders.length} Documents in Chain
+                                </span>
+                                <span className="font-mono font-black text-[10.5px] text-slate-900 dark:text-white shrink-0">
+                                  Total: ₹{grp.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => openDocumentFlowModal(grp.orders[0])}
+                                className="px-2 py-1 text-[10px] font-bold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1 shadow-xs cursor-pointer transition-colors shrink-0 whitespace-nowrap"
+                              >
+                                <GitFork className="w-2.5 h-2.5 shrink-0" />
+                                <span>View Lifecycle History</span>
+                              </button>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => openDocumentFlowModal(grp.orders[0])}
-                              className="px-2 py-1 text-[10px] font-bold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1 shadow-xs cursor-pointer transition-colors shrink-0 whitespace-nowrap"
-                            >
-                              <GitFork className="w-2.5 h-2.5 shrink-0" />
-                              <span>View Lifecycle History</span>
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
+                          </td>
+                        </tr>
+                      )}
                       {/* Group's Document Rows */}
                       {grp.orders.map(order => renderDesktopOrderRow(order, false))}
                     </React.Fragment>

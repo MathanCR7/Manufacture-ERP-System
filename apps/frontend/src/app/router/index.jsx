@@ -456,6 +456,7 @@ const AppRouter = () => {
             <Route element={<RoleGuard allowedRoles={['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM']} />}> 
               <Route path="/sales/billing" element={<SalesBillingPage />} />
               <Route path="/sales/pos" element={<Navigate to="/sales/order" replace />} />
+              <Route path="/order" element={<SalesOrderSAPPage />} />
               <Route path="/sales/order" element={<SalesOrderSAPPage />} />
               <Route path="/sales/sap-order" element={<SalesOrderSAPPage />} />
               <Route path="/sales/add" element={<SalesBillingPage />} />

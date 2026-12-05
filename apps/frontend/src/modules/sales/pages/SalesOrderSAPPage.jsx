@@ -86,15 +86,33 @@ const formatDateDMY = (d) => {
   return `${day}/${month}/${year}`;
 };
 
-// Helper: Parse DD/MM/YYYY to YYYY-MM-DD
+// Helper: Normalize 'YYYY-MM-DD', 'DD-MM-YYYY', 'DD/MM/YYYY', or Date/ISO string to local 'YYYY-MM-DD'
 const parseDMYtoYMD = (str) => {
   if (!str) return '';
-  if (str.includes('-')) return str;
-  const parts = str.split('/');
-  if (parts.length === 3) {
-    return `${parts[2]}-${parts[1]}-${parts[0]}`;
+  if (str instanceof Date) {
+    if (isNaN(str.getTime())) return '';
+    return `${str.getFullYear()}-${String(str.getMonth() + 1).padStart(2, '0')}-${String(str.getDate()).padStart(2, '0')}`;
   }
-  return str;
+  const s = String(str).trim();
+  if (!s) return '';
+  const ymdOnly = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (ymdOnly) return `${ymdOnly[1]}-${ymdOnly[2]}-${ymdOnly[3]}`;
+  const dmyMatch = s.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
+  if (dmyMatch) return `${dmyMatch[3]}-${dmyMatch[2]}-${dmyMatch[1]}`;
+  const parsed = new Date(s);
+  if (isNaN(parsed.getTime())) return s;
+  return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
+};
+
+const extractDocDatesFromNote = (noteStr) => {
+  if (!noteStr || !String(noteStr).includes('[[DOCUMENT_DATES:')) return {};
+  try {
+    const m = String(noteStr).match(/\[\[DOCUMENT_DATES:(.*?)\]\]/s);
+    if (m && m[1]) return JSON.parse(m[1]) || {};
+  } catch {
+    return {};
+  }
+  return {};
 };
 
 // Product Attribute Extractors
@@ -574,13 +592,14 @@ export default function SalesOrderPage() {
   const [docSeries, setDocSeries] = useState('Primary');
   const [docNo, setDocNo] = useState('');
   const [docStatus, setDocStatus] = useState('Open');
-  const [postingDate, setPostingDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [isConvertingOrder, setIsConvertingOrder] = useState(false);
+  const [postingDate, setPostingDate] = useState(() => parseDMYtoYMD(new Date()));
   const [deliveryDate, setDeliveryDate] = useState(() => {
     const tm = new Date();
     tm.setDate(tm.getDate() + 1);
-    return tm.toISOString().split('T')[0];
+    return parseDMYtoYMD(tm);
   });
-  const [documentDate, setDocumentDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [documentDate, setDocumentDate] = useState(() => parseDMYtoYMD(new Date()));
 
   // Item/Service Type
   const [itemServiceType, setItemServiceType] = useState('Item');
@@ -2599,17 +2618,19 @@ export default function SalesOrderPage() {
         .replace(/\[\[TERMS_AND_CONDITIONS:.*?\]\]/gs, '')
         .replace(/\[\[ANCILLARY_TAX_CODES:.*?\]\]/gs, '')
         .replace(/\[\[CHARGE_PERCENTAGES:.*?\]\]/gs, '')
+        .replace(/\[\[DOCUMENT_DATES:.*?\]\]/gs, '')
         .replace(/\[Fulfillment Mode:.*?\]/g, '')
         .trim();
       setRemarks(cleanNote);
 
-      if (ord.createdAt) {
-        setPostingDate(ord.createdAt.split('T')[0]);
-        setDocumentDate(ord.createdAt.split('T')[0]);
-      }
-      if (ord.deliveryDate) {
-        setDeliveryDate(ord.deliveryDate.split('T')[0]);
-      }
+      const embeddedDocDates = extractDocDatesFromNote(ord.internalNote);
+      const loadedPostingDate = parseDMYtoYMD(ord.postingDate || embeddedDocDates.postingDate || ord.createdAt) || parseDMYtoYMD(new Date());
+      const loadedDocumentDate = parseDMYtoYMD(ord.documentDate || embeddedDocDates.documentDate || loadedPostingDate) || loadedPostingDate;
+      const loadedDeliveryDate = parseDMYtoYMD(ord.deliveryDate) || loadedPostingDate;
+
+      setPostingDate(loadedPostingDate);
+      setDocumentDate(loadedDocumentDate);
+      setDeliveryDate(loadedDeliveryDate);
 
       // Calculate Header Discount % if stored as discountValue or discountPercent
       const grossItemsSubtotal = (ord.items || []).reduce((sum, it) => {
@@ -2729,9 +2750,11 @@ export default function SalesOrderPage() {
         };
       }).sort((a, b) => ((a.productId || a.rawMaterialId || '')).localeCompare(b.productId || b.rawMaterialId || ''));
 
-      const calcDiscPct = Number(ord.discountPercent !== undefined && ord.discountPercent !== null && Number(ord.discountPercent) > 0
-        ? Number(ord.discountPercent)
-        : (discVal > 0 && grossItemsSubtotal > 0 ? Number(((discVal / grossItemsSubtotal) * 100).toFixed(2)) : 0));
+      const calcDiscPct = (savedChargePercentages.discountPercent !== undefined && savedChargePercentages.discountPercent !== null)
+        ? Number(savedChargePercentages.discountPercent)
+        : Number(ord.discountPercent !== undefined && ord.discountPercent !== null && Number(ord.discountPercent) > 0
+          ? Number(ord.discountPercent)
+          : (discVal > 0 && grossItemsSubtotal > 0 ? Number(((discVal / grossItemsSubtotal) * 100).toFixed(2)) : 0));
 
       const snap = JSON.stringify({
         customerId: ord.customerId || '',
@@ -2742,9 +2765,9 @@ export default function SalesOrderPage() {
         docSeries: ord.documentSeries || 'Primary',
         orderMode: (ord.orderMode === 'NEED_PLANNING' ? 'STANDARD' : (ord.orderMode || (ord.type === 'Invoice' ? 'INVOICE' : (ord.type === 'Quotation' ? 'QUOTATION' : 'STANDARD')))),
         docStatus: ord.status || 'Open',
-        postingDate: ord.createdAt ? ord.createdAt.split('T')[0] : '',
-        deliveryDate: ord.deliveryDate ? ord.deliveryDate.split('T')[0] : '',
-        documentDate: ord.createdAt ? ord.createdAt.split('T')[0] : '',
+        postingDate: loadedPostingDate,
+        deliveryDate: loadedDeliveryDate,
+        documentDate: loadedDocumentDate,
         salesEmployee: ord.salesEmployee || '-No Sales Employee-',
         remarks: cleanNote,
         orderTerms: (loadedOrderTerms || '').trim(),
@@ -2916,14 +2939,19 @@ export default function SalesOrderPage() {
 
       const cleanNote = (ord.internalNote || ord.quotationNote || '')
         .replace(/\[\[ATTACHMENT:.*?\]\]/gs, '')
+        .replace(/\[\[PAYMENT_DETAILS:.*?\]\]/gs, '')
+        .replace(/\[\[TERMS_AND_CONDITIONS:.*?\]\]/gs, '')
+        .replace(/\[\[ANCILLARY_TAX_CODES:.*?\]\]/gs, '')
+        .replace(/\[\[CHARGE_PERCENTAGES:.*?\]\]/gs, '')
+        .replace(/\[\[DOCUMENT_DATES:.*?\]\]/gs, '')
         .replace(/\[Fulfillment Mode:.*?\]/g, '')
         .trim();
       setRemarks(`Converted from Order #${ord.docNo || ord.referenceNo}${cleanNote ? ' • ' + cleanNote : ''}`);
 
-      setPostingDate(new Date().toISOString().split('T')[0]);
-      setDocumentDate(new Date().toISOString().split('T')[0]);
+      setPostingDate(parseDMYtoYMD(new Date()));
+      setDocumentDate(parseDMYtoYMD(new Date()));
       if (ord.deliveryDate) {
-        setDeliveryDate(ord.deliveryDate.split('T')[0]);
+        setDeliveryDate(parseDMYtoYMD(ord.deliveryDate));
       }
 
       if (Array.isArray(ord.items) && ord.items.length > 0) {
@@ -3471,6 +3499,12 @@ export default function SalesOrderPage() {
 
     const isInvoice = orderMode === 'INVOICE';
     const isQuotation = orderMode === 'QUOTATION';
+    const effectiveType = editOrderId && loadedOrderData?.type
+      ? loadedOrderData.type
+      : (isInvoice ? 'Invoice' : (isQuotation ? 'Quotation' : 'Sales Order'));
+    const normalizedPostingYmd = parseDMYtoYMD(postingDate);
+    const normalizedDeliveryYmd = parseDMYtoYMD(deliveryDate);
+    const normalizedDocumentYmd = parseDMYtoYMD(documentDate) || normalizedPostingYmd;
 
     const cleanDocNo = (docNo && docNo !== 'NaN' && !String(docNo).includes('NaN') && docNo !== 'Assigned on posting') ? docNo : undefined;
 
@@ -3478,7 +3512,7 @@ export default function SalesOrderPage() {
       docNo: cleanDocNo,
       documentSeries: docSeries,
       sourceOrderId: sourceOrderId || convertFromId || undefined,
-      type: isInvoice ? 'Invoice' : (isQuotation ? 'Quotation' : 'Sales Order'),
+      type: effectiveType,
       orderMode: orderMode,
       orderSource: portalOrderId ? 'CUSTOMER_PORTAL' : undefined,
       status: isInvoice ? 'Delivered' : (isQuotation ? 'Quotation' : (stockDeficitSummary.hasShortages ? 'Shortage (Production Required)' : 'Ready to Invoice')),
@@ -3486,9 +3520,10 @@ export default function SalesOrderPage() {
       customerId: customerId,
       customerName: selectedCustomer?.name,
       customerPhone: selectedCustomer?.phone,
-      postingDate: parseDMYtoYMD(postingDate),
-      deliveryDate: parseDMYtoYMD(deliveryDate),
-      documentDate: parseDMYtoYMD(documentDate),
+      createdAt: normalizedPostingYmd || undefined,
+      postingDate: normalizedPostingYmd,
+      deliveryDate: normalizedDeliveryYmd,
+      documentDate: normalizedDocumentYmd,
       customerRefNo: customerRefNo,
       salesEmployee: salesEmployee,
       owner: owner,
@@ -3500,6 +3535,7 @@ export default function SalesOrderPage() {
           .replace(/\[\[TERMS_AND_CONDITIONS:.*?\]\]/g, '')
           .replace(/\[\[ANCILLARY_TAX_CODES:.*?\]\]/g, '')
           .replace(/\[\[CHARGE_PERCENTAGES:.*?\]\]/g, '')
+          .replace(/\[\[DOCUMENT_DATES:.*?\]\]/g, '')
           .trim();
         const activePaymentDetails = paymentMethod.includes('Bank')
           ? bankTransferDetails
@@ -3520,7 +3556,11 @@ export default function SalesOrderPage() {
           otherPercent: Number(otherPercent) || 0,
           discountPercent: Number(discountPercent) || 0
         })}]]`;
-        return [cleanRemarks, payJson, termsJson, attJson, ancillaryTaxCodesJson, chargePercentagesJson].filter(Boolean).join(' ');
+        const docDatesJson = `[[DOCUMENT_DATES:${JSON.stringify({
+          postingDate: normalizedPostingYmd,
+          documentDate: normalizedDocumentYmd
+        })}]]`;
+        return [cleanRemarks, payJson, termsJson, attJson, ancillaryTaxCodesJson, chargePercentagesJson, docDatesJson].filter(Boolean).join(' ');
       })(),
       attachmentUrl: attachments.length > 0 ? attachments.map(a => a.url).join(', ') : null,
       deliveryAddress: shipToAddress,
@@ -3613,7 +3653,7 @@ export default function SalesOrderPage() {
 
   // Workflow Conversion: Quotation -> Standard Order
   const handleConvertToOrderFromStudio = async () => {
-    if (!editOrderId) return;
+    if (!editOrderId || isConvertingOrder) return;
     if (isConvertedQuote) {
       Swal.fire({
         icon: 'info',
@@ -3643,6 +3683,7 @@ export default function SalesOrderPage() {
       confirmButtonColor: '#2563eb'
     });
     if (!confirm.isConfirmed) return;
+    setIsConvertingOrder(true);
     try {
       const res = await api.post(`/orders/${editOrderId}/convert-to-order`);
       Swal.fire({
@@ -3674,6 +3715,8 @@ export default function SalesOrderPage() {
           text: err?.response?.data?.error || err.message
         });
       }
+    } finally {
+      setIsConvertingOrder(false);
     }
   };
 
@@ -3779,6 +3822,12 @@ export default function SalesOrderPage() {
     setPackingCharges(0);
     setOtherCharges(0);
     setAdvancePaid(0);
+    const todayYmd = parseDMYtoYMD(new Date());
+    const tm = new Date();
+    tm.setDate(tm.getDate() + 1);
+    setPostingDate(todayYmd);
+    setDocumentDate(todayYmd);
+    setDeliveryDate(parseDMYtoYMD(tm));
     fetchNextDocNo(orderMode);
     setStatusMessage({
       type: 'ready',
@@ -3798,8 +3847,10 @@ export default function SalesOrderPage() {
       docNo: docNo,
       referenceNo: (docNo && (docNo.startsWith('SO-') || docNo.startsWith('INV-') || docNo.startsWith('QT-'))) ? docNo : `SO-${docNo}`,
       type: orderMode === 'INVOICE' ? 'Invoice' : (orderMode === 'QUOTATION' ? 'Quotation' : 'Sales Order'),
-      createdAt: postingDate,
-      deliveryDate: deliveryDate,
+      createdAt: parseDMYtoYMD(postingDate),
+      postingDate: parseDMYtoYMD(postingDate),
+      documentDate: parseDMYtoYMD(documentDate),
+      deliveryDate: parseDMYtoYMD(deliveryDate),
       customer: selectedCustomer || {
         name: 'Valued Customer',
         address: shipToAddress || billToAddress,
@@ -3912,8 +3963,10 @@ export default function SalesOrderPage() {
       docNo: docNo,
       referenceNo: (docNo && (docNo.startsWith('SO-') || docNo.startsWith('INV-') || docNo.startsWith('QT-'))) ? docNo : `SO-${docNo}`,
       type: orderMode === 'INVOICE' ? 'Invoice' : (orderMode === 'QUOTATION' ? 'Quotation' : 'Sales Order'),
-      createdAt: postingDate,
-      deliveryDate: deliveryDate,
+      createdAt: parseDMYtoYMD(postingDate),
+      postingDate: parseDMYtoYMD(postingDate),
+      documentDate: parseDMYtoYMD(documentDate),
+      deliveryDate: parseDMYtoYMD(deliveryDate),
       customer: selectedCustomer || {
         name: 'Valued Customer',
         address: shipToAddress || billToAddress,
@@ -4446,7 +4499,9 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
           {/* Mode 1: Quotation (Price Quote) */}
           <button
             type="button"
+            disabled={Boolean(editOrderId || isDocumentLocked)}
             onClick={() => {
+              if (editOrderId || isDocumentLocked) return;
               setOrderMode('QUOTATION');
               fetchNextDocNo('QUOTATION');
               setStatusMessage({
@@ -4454,12 +4509,14 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                 text: '🟣 Quotation Mode: Commercial price quotation without inventory reservation or stock deduction.'
               });
             }}
-            className={`px-2.5 py-1 rounded-md text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shrink-0 ${
+            className={`px-2.5 py-1 rounded-md text-xs font-bold flex items-center gap-1.5 transition-all shrink-0 ${
+              editOrderId || isDocumentLocked ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'
+            } ${
               orderMode === 'QUOTATION'
                 ? 'bg-purple-500 text-white shadow-md ring-2 ring-purple-300'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700'
             }`}
-            title="Quotation: Commercial price offer for customer approval. Zero stock effect."
+            title={editOrderId ? 'Document type is locked in edit mode — use Convert to Standard Order to preserve tracking' : 'Quotation: Commercial price offer for customer approval. Zero stock effect.'}
           >
             <Sparkles className={`w-3.5 h-3.5 ${orderMode === 'QUOTATION' ? 'text-white font-black' : 'text-purple-400'}`} />
             <span>Quotation</span>
@@ -4475,7 +4532,9 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
           {/* Mode 2: Standard Order (Reserves Stock, Shortage Allowed) */}
           <button
             type="button"
+            disabled={Boolean(editOrderId || isDocumentLocked)}
             onClick={() => {
+              if (editOrderId || isDocumentLocked) return;
               setOrderMode('STANDARD');
               fetchNextDocNo('STANDARD');
               setStatusMessage({
@@ -4483,12 +4542,14 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                 text: '🟢 Standard Order Mode: Customer commitment accepted. Reserves available free stock; shortages route to Production.'
               });
             }}
-            className={`px-2.5 py-1 rounded-md text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shrink-0 ${
+            className={`px-2.5 py-1 rounded-md text-xs font-bold flex items-center gap-1.5 transition-all shrink-0 ${
+              editOrderId || isDocumentLocked ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'
+            } ${
               orderMode === 'STANDARD'
                 ? 'bg-emerald-500 text-slate-950 shadow-md ring-2 ring-emerald-300'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700'
             }`}
-            title="Standard Order: Accept customer order. Free stock is reserved, deficits shown in red and sent to production."
+            title={editOrderId ? 'Document type is locked in edit mode — use Convert to Standard Order / Convert to Tax Invoice to preserve tracking' : 'Standard Order: Accept customer order. Free stock is reserved, deficits shown in red and sent to production.'}
           >
             <CheckCircle2 className={`w-3.5 h-3.5 ${orderMode === 'STANDARD' ? 'text-slate-950 font-black' : 'text-emerald-400'}`} />
             <span>Standard Order</span>
@@ -4504,7 +4565,9 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
           {/* Mode 3: Invoice (Deducts Stock, Must Be In Stock) */}
           <button
             type="button"
+            disabled={Boolean(editOrderId || isDocumentLocked)}
             onClick={() => {
+              if (editOrderId || isDocumentLocked) return;
               setOrderMode('INVOICE');
               fetchNextDocNo('INVOICE');
               setStatusMessage({
@@ -4512,12 +4575,14 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                 text: '🔵 Tax Invoice Mode: Physical billing & dispatch. Deducts warehouse stock. Blocked if items are short.'
               });
             }}
-            className={`px-2.5 py-1 rounded-md text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shrink-0 ${
+            className={`px-2.5 py-1 rounded-md text-xs font-bold flex items-center gap-1.5 transition-all shrink-0 ${
+              editOrderId || isDocumentLocked ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'
+            } ${
               orderMode === 'INVOICE'
                 ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-300'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700'
             }`}
-            title="Invoice: Legal Tax Invoice. Reduces warehouse stock upon posting. Blocked if any stock item is short."
+            title={editOrderId ? 'Document type is locked in edit mode — use Convert to Tax Invoice to preserve tracking' : 'Invoice: Legal Tax Invoice. Reduces warehouse stock upon posting. Blocked if any stock item is short.'}
           >
             <FileText className={`w-3.5 h-3.5 ${orderMode === 'INVOICE' ? 'text-white font-black' : 'text-blue-400'}`} />
             <span>Invoice</span>
@@ -4865,8 +4930,9 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
             <div className="flex items-center gap-1.5 flex-1 max-w-[340px] w-full">
               <select
                 value={docSeries}
+                disabled={isDocumentLocked}
                 onChange={(e) => setDocSeries(e.target.value)}
-                className="h-[23px] px-2 text-[11px] font-semibold border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] text-[var(--sap-text)] outline-none shrink-0"
+                className={`h-[23px] px-2 text-[11px] font-semibold border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] text-[var(--sap-text)] outline-none shrink-0 ${isDocumentLocked ? 'opacity-70 cursor-not-allowed' : ''}`}
               >
                 <option value="Primary">Primary</option>
                 <option value="SO-2026">SO-2026</option>
@@ -4875,8 +4941,9 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
               <input
                 type="text"
                 value={docNo}
+                readOnly={isDocumentLocked}
                 onChange={(e) => setDocNo(e.target.value)}
-                className="min-w-0 flex-1 sm:min-w-[170px] sm:w-44 h-[23px] px-2 text-[11.5px] font-mono font-bold border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] text-[var(--sap-text)] text-right outline-none"
+                className={`min-w-0 flex-1 sm:min-w-[170px] sm:w-44 h-[23px] px-2 text-[11.5px] font-mono font-bold border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] text-[var(--sap-text)] text-right outline-none ${isDocumentLocked ? 'opacity-70 cursor-not-allowed' : ''}`}
               />
               <span className="text-[var(--sap-text-muted)] text-xs font-mono shrink-0">- | 0</span>
             </div>
@@ -4890,8 +4957,9 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
             <div className="flex items-center gap-2 flex-wrap">
               <select
                 value={docStatus}
+                disabled={isDocumentLocked}
                 onChange={(e) => setDocStatus(e.target.value)}
-                className="w-32 h-[23px] px-2 text-[11px] font-bold border border-[var(--sap-border-inner)] bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 outline-none"
+                className={`w-32 h-[23px] px-2 text-[11px] font-bold border border-[var(--sap-border-inner)] bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 outline-none ${isDocumentLocked ? 'opacity-70 cursor-not-allowed' : ''}`}
               >
                 <option value="Open">Open</option>
                 <option value="Draft">Draft</option>
@@ -4917,8 +4985,10 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
             <input
               type="date"
               value={postingDate}
+              readOnly={isDocumentLocked}
+              disabled={isDocumentLocked}
               onChange={(e) => setPostingDate(e.target.value)}
-              className="w-full sm:w-40 h-[23px] px-2 text-[11px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] text-[var(--sap-text)] outline-none"
+              className={`w-full sm:w-40 h-[23px] px-2 text-[11px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] text-[var(--sap-text)] outline-none ${isDocumentLocked ? 'opacity-70 cursor-not-allowed' : ''}`}
             />
           </div>
 
@@ -4930,8 +5000,10 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
             <input
               type="date"
               value={deliveryDate}
+              readOnly={isDocumentLocked}
+              disabled={isDocumentLocked}
               onChange={(e) => setDeliveryDate(e.target.value)}
-              className="w-full sm:w-40 h-[23px] px-2 text-[11px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] text-[var(--sap-text)] outline-none"
+              className={`w-full sm:w-40 h-[23px] px-2 text-[11px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] text-[var(--sap-text)] outline-none ${isDocumentLocked ? 'opacity-70 cursor-not-allowed' : ''}`}
             />
           </div>
 
@@ -4943,8 +5015,10 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
             <input
               type="date"
               value={documentDate}
+              readOnly={isDocumentLocked}
+              disabled={isDocumentLocked}
               onChange={(e) => setDocumentDate(e.target.value)}
-              className="w-full sm:w-40 h-[23px] px-2 text-[11px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] text-[var(--sap-text)] outline-none"
+              className={`w-full sm:w-40 h-[23px] px-2 text-[11px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] text-[var(--sap-text)] outline-none ${isDocumentLocked ? 'opacity-70 cursor-not-allowed' : ''}`}
             />
           </div>
         </div>
@@ -8588,12 +8662,13 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
             ) : (
               <button
                 type="button"
+                disabled={isConvertingOrder}
                 onClick={handleConvertToOrderFromStudio}
-                className="px-4 h-[28px] bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs border border-blue-700 rounded-xs transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
+                className="px-4 h-[28px] bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs border border-blue-700 rounded-xs transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
                 title="Convert this quotation into a Standard Sales Order"
               >
-                <RefreshCw className="w-3.5 h-3.5 text-blue-200" />
-                <span>Convert to Standard Order</span>
+                <RefreshCw className={`w-3.5 h-3.5 text-blue-200 ${isConvertingOrder ? 'animate-spin' : ''}`} />
+                <span>{isConvertingOrder ? 'Converting...' : 'Convert to Standard Order'}</span>
               </button>
             )
           )}
