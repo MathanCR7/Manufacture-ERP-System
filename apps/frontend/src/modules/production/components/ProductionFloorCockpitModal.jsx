@@ -2178,27 +2178,21 @@ export default function ProductionFloorCockpitModal({
     return rmRows.reduce((sum, r) => sum + (Number(r.takenQty || 0) * Number(r.unitRate || 0)), 0);
   }, [rmRows]);
 
-  // Option 1: Direct Pre-Evaporation Mix Costing (Pure pre-mix formula rate)
+  // Post-Evaporation Tank Costing Rate:
+  // Full pre-evaporation RM spend is concentrated across the surviving post-evap tank pool
+  // so 100% of spent base RM cost (e.g. Rs. 6,043.25) reconciles cleanly across finished products.
   const baseCostPerMl = useMemo(() => {
-    const fromBatch = Number(batch?.merged_pre_evap_ml || batch?.mergedPreEvapMl || 0);
-    const fromLive = Number(liveEvaporationResult?.totalBeforeEvapMl || 0);
-    const fromLoss = (Number(liveEvaporationResult?.mixAfterEvapMl || 0) > 0 && Number(liveEvaporationResult?.evaporatedMl || 0) > 0)
-      ? Number(liveEvaporationResult.mixAfterEvapMl) + Number(liveEvaporationResult.evaporatedMl)
-      : 0;
-    const fromLiquid = Number(
-      rmRows.reduce((s, r) => {
-        const taken = Number(r.takenQty ?? r.requiredQty ?? 0);
-        const uom = String(r.uom || 'kg').toLowerCase();
-        const density = Number(r.density || 1);
-        if (uom.includes('liter') || uom.includes('ltr') || uom === 'l') return s + (taken * 1000);
-        if (uom === 'ml') return s + taken;
-        if (density > 0) return s + ((taken / density) * 1000);
-        return s + (taken * 1000);
-      }, 0)
+    const postEvapMl = Number(
+      netBatchPostEvapMl ||
+      liveEvaporationResult?.mixAfterEvapMl ||
+      availableMixMl ||
+      batch?.merged_pre_evap_ml ||
+      batch?.mergedPreEvapMl ||
+      liveEvaporationResult?.totalBeforeEvapMl ||
+      1
     );
-    const preMl = fromBatch || fromLive || fromLoss || fromLiquid || (netBatchPostEvapMl > 0 ? netBatchPostEvapMl : 1);
-    return preMl > 0 ? (totalBaseMixCost / preMl) : 0;
-  }, [totalBaseMixCost, netBatchPostEvapMl, liveEvaporationResult.totalBeforeEvapMl, liveEvaporationResult.mixAfterEvapMl, liveEvaporationResult.evaporatedMl, batch?.merged_pre_evap_ml, batch?.mergedPreEvapMl, rmRows]);
+    return postEvapMl > 0 ? (totalBaseMixCost / postEvapMl) : 0;
+  }, [totalBaseMixCost, netBatchPostEvapMl, availableMixMl, liveEvaporationResult.mixAfterEvapMl, liveEvaporationResult.totalBeforeEvapMl, batch?.merged_pre_evap_ml, batch?.mergedPreEvapMl]);
 
   const totalAllocatedBaseMl = useMemo(() => {
     return allocations.reduce((sum, a) => sum + Number(a.allocatedBaseMl || a.mixUsedMl || 0), 0);

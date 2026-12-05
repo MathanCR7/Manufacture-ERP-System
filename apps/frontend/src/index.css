@@ -130,3 +130,70 @@
 .scrollbar-thin::-webkit-scrollbar { width: 4px; height: 4px; }
 .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
 .scrollbar-thin::-webkit-scrollbar-thumb { background: rgba(100,116,139,0.3); border-radius: 9999px; }
+
+/* ── Global Scoped Print Engine (isolates modals, drawers, labels & reports) ── */
+@media print {
+  body[data-print-active="true"],
+  html:has(body[data-print-active="true"]) {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  /* Hide every sibling/branch outside the active print root & its ancestor chain */
+  body[data-print-active="true"] *:not([data-print-root="true"]):not([data-print-root="true"] *):not(:has([data-print-root="true"])) {
+    display: none !important;
+  }
+
+  /* Unwrap modal backdrops, fixed overlays & scroll containers along the ancestor chain */
+  body[data-print-active="true"] *:has([data-print-root="true"]) {
+    position: static !important;
+    inset: auto !important;
+    overflow: visible !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    transform: none !important;
+    backdrop-filter: none !important;
+    display: block !important;
+  }
+
+  body[data-print-active="true"] [data-print-root="true"] {
+    position: static !important;
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
+    width: 100% !important;
+    margin: 0 auto !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body[data-print-active="true"] [data-print-root="true"] .no-print {
+    display: none !important;
+  }
+
+  /* Label print centering & crisp thermal/A4 framing */
+  body[data-print-mode="batch-label"] #printable-batch-label {
+    max-width: 115mm !important;
+    width: 100% !important;
+    margin: 6mm auto !important;
+    padding: 5mm !important;
+    border: 2px solid #0f172a !important;
+    border-radius: 8px !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+}

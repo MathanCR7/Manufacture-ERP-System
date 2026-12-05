@@ -491,8 +491,16 @@ function calculateDayProductCosting({
   ebTotalCost = 0,
   labourTotalCost = 0
 }) {
-  // Option 1: Direct Pre-Evaporation Mix Costing (Pure pre-mix pool)
-  const totalBasePoolMl = Math.max(0, Number(preEvapMixMl || netPostEvapMixMl || 0));
+  // Post-evaporation pool costing: total pre-evaporation RM spend is concentrated into the surviving netPostEvapMixMl
+  // so 100% of spent base material cost reconciles across finished outputs instead of losing the evaporated fraction.
+  const totalBasePoolMl = Math.max(0, Number(netPostEvapMixMl || preEvapMixMl || 0));
+  const preEvapPoolMl = Math.max(0, Number(preEvapMixMl || totalBasePoolMl || 0));
+  const totalBaseSpent = Number(totalBaseRmCost || 0);
+  const evapLossMl = Math.max(0, round2(preEvapPoolMl - totalBasePoolMl));
+  const preEvapCostPerMl = preEvapPoolMl > 0 ? (totalBaseSpent / preEvapPoolMl) : 0;
+  const postEvapCostPerMl = totalBasePoolMl > 0 ? (totalBaseSpent / totalBasePoolMl) : preEvapCostPerMl;
+  const evapLossValue = preEvapPoolMl > 0 ? round2(totalBaseSpent * (evapLossMl / preEvapPoolMl)) : 0;
+
   const totalDayBaseMl = outputs.reduce((s, o) => s + Number(o.allocatedBaseMl || o.mixUsedMl || 0), 0);
   const totalProductRmCost = outputs.reduce((s, o) => s + Number(o.productRmCost || 0), 0);
   const totalDayMixWithRms = outputs.reduce((s, o) => s + Number(o.productTotalMixMl || o.allocatedBaseMl || 0), 0);
@@ -511,7 +519,9 @@ function calculateDayProductCosting({
   let dayEbAllocated = 0;
   let dayLabourAllocated = 0;
 
-  const breakdown = outputs.map((o) => {
+  const isFullPoolAllocated = totalBasePoolMl > 0 && Math.abs(totalDayBaseMl - totalBasePoolMl) <= 1.0;
+
+  const breakdown = outputs.map((o, idx) => {
     const allocBaseMl = Number(o.allocatedBaseMl || o.mixUsedMl || 0);
     const totalMixMlForProd = Number(o.productTotalMixMl || allocBaseMl);
     const shareOfPostEvap = totalBasePoolMl > 0 ? (allocBaseMl / totalBasePoolMl) : (outputs.length > 0 ? 1 / outputs.length : 0);
@@ -519,7 +529,11 @@ function calculateDayProductCosting({
       ? (totalMixMlForProd / totalDayMixWithRms)
       : (totalDayBaseMl > 0 ? (allocBaseMl / totalDayBaseMl) : (outputs.length > 0 ? 1 / outputs.length : 0));
 
-    const baseRmCost = round2(Number(o.baseRmCost !== undefined ? o.baseRmCost : (Number(totalBaseRmCost || 0) * shareOfPostEvap)));
+    let baseRmCost = round2(Number(o.baseRmCost !== undefined ? o.baseRmCost : (totalBaseSpent * shareOfPostEvap)));
+    // Absorb sub-paisa rounding delta onto final output when 100% of post-evap tank is allocated in a single day
+    if (o.baseRmCost === undefined && isFullPoolAllocated && idx === outputs.length - 1 && outputs.length > 0) {
+      baseRmCost = Math.max(0, round2(totalBaseSpent - dayBaseRmCost));
+    }
     const prodRmCost = round2(Number(o.productRmCost || 0));
     const ebShare = round2(Number(ebTotalCost || 0) * shareOfDayMix);
 
@@ -559,6 +573,9 @@ function calculateDayProductCosting({
     dayLabourTotalCost: round2(Number(labourTotalCost || 0)),
     dayGrandTotal,
     dayTotalYield: round2(totalDayYield),
+    baseCostPerMl: Number(postEvapCostPerMl.toFixed(6)),
+    preEvapCostPerMl: Number(preEvapCostPerMl.toFixed(6)),
+    evapLossValue,
     outputs: breakdown
   };
 }

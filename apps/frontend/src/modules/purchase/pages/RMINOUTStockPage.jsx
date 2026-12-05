@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/axios';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 import {
   Package,
   Search,
@@ -93,12 +94,7 @@ function SearchableFilterDropdown({
 
   const filteredOptions = useMemo(() => {
     if (!search.trim()) return options;
-    const term = search.toLowerCase();
-    return options.filter(opt =>
-      (opt.label || '').toLowerCase().includes(term) ||
-      (opt.subLabel || '').toLowerCase().includes(term) ||
-      (opt.value || '').toLowerCase().includes(term)
-    );
+    return options.filter(opt => fuzzyMatch([opt.label, opt.subLabel, opt.value], search));
   }, [options, search]);
 
   const selectedOption = options.find(opt => opt.value === value) || options[0];
@@ -1307,82 +1303,9 @@ export default function RMINOUTStockPage() {
     return flat;
   }, [dedicatedData, materialHistoryCache, isDateInPeriod]);
 
-  // Advanced Search Matcher:
-  // 1. Direct raw substring match
-  // 2. Normalized space & punctuation insensitivity (e.g. "milkraw" matches "MILK RAW" and "milk-raw")
-  // 3. Multi-word search in any order (e.g. "raw milk" matches "MILK RAW")
-  // 4. Minor typo / spelling tolerance (Levenshtein distance <= 1 for 4+ char words)
-  const normalizeSearchStr = (str) => {
-    if (!str) return '';
-    return String(str).toLowerCase().replace(/[^a-z0-9]/g, '');
-  };
-
-  const levenshteinDistance = (a, b) => {
-    if (a === b) return 0;
-    if (!a.length) return b.length;
-    if (!b.length) return a.length;
-    const matrix = [];
-    for (let i = 0; i <= b.length; i++) matrix[i] = [i];
-    for (let j = 0; j <= a.length; j++) matrix[0][j] = j;
-    for (let i = 1; i <= b.length; i++) {
-      for (let j = 1; j <= a.length; j++) {
-        if (b.charAt(i - 1) === a.charAt(j - 1)) {
-          matrix[i][j] = matrix[i - 1][j - 1];
-        } else {
-          matrix[i][j] = Math.min(
-            matrix[i - 1][j - 1] + 1,
-            matrix[i][j - 1] + 1,
-            matrix[i - 1][j] + 1
-          );
-        }
-      }
-    }
-    return matrix[b.length][a.length];
-  };
-
+  // Advanced Fuzzy Search Matcher (exact, separator-stripped, compact codes, unordered tokens, prefix typos)
   const matchesAdvancedSearch = useCallback((targetStrings, searchRaw) => {
-    if (!searchRaw || !searchRaw.trim()) return true;
-    const rawTerm = searchRaw.toLowerCase().trim();
-    const normalizedSearch = normalizeSearchStr(rawTerm);
-    if (!normalizedSearch) return true;
-
-    const rawJoined = (targetStrings || []).filter(Boolean).map(s => String(s).toLowerCase()).join(' ');
-    const normalizedJoined = normalizeSearchStr(rawJoined);
-
-    // 1. Direct raw substring match
-    if (rawJoined.includes(rawTerm)) return true;
-
-    // 2. Space & punctuation-insensitive normalized match (e.g. "milkraw" in "milk raw")
-    if (normalizedJoined.includes(normalizedSearch)) return true;
-
-    // 3. Multi-word search (all words must match)
-    const searchTokens = rawTerm.split(/\s+/).filter(Boolean);
-    if (searchTokens.length > 1) {
-      const allTokensMatch = searchTokens.every(tok => {
-        const normTok = normalizeSearchStr(tok);
-        return rawJoined.includes(tok) || (normTok && normalizedJoined.includes(normTok));
-      });
-      if (allTokensMatch) return true;
-    }
-
-    // 4. Minor typo / spelling tolerance
-    const targetWords = rawJoined.split(/[\s\-_/,\.]+/).filter(w => w.length >= 3);
-    const wordsMatchWithFuzzy = searchTokens.every(sTok => {
-      const sNorm = normalizeSearchStr(sTok);
-      if (!sNorm) return true;
-      if (normalizedJoined.includes(sNorm)) return true;
-
-      const maxDist = sNorm.length >= 6 ? 2 : (sNorm.length >= 4 ? 1 : 0);
-      if (maxDist === 0) return false;
-
-      return targetWords.some(tWord => {
-        const tNorm = normalizeSearchStr(tWord);
-        if (Math.abs(tNorm.length - sNorm.length) > maxDist) return false;
-        return levenshteinDistance(sNorm, tNorm) <= maxDist;
-      });
-    });
-
-    return wordsMatchWithFuzzy;
+    return fuzzyMatch(targetStrings, searchRaw);
   }, []);
 
   const getMaterialSearchableTargets = (item) => [
@@ -1406,6 +1329,9 @@ export default function RMINOUTStockPage() {
       t.productionNo,
       t.batchNo,
       t.poReferenceNo,
+      t.poNumber,
+      t.grnNumber,
+      t.supplierInvoiceNo,
       t.batchNumber,
       t.partyName,
       t.user,
@@ -1414,102 +1340,7 @@ export default function RMINOUTStockPage() {
     ])
   ];
 
-  // Category & Search Filtered Materials (used to dynamically recalculate summary when user selects filters)
-  const categoryAndSearchFilteredMaterials = useMemo(() => {
-    return unifiedMaterials.filter(item => {
-      if (searchTerm.trim()) {
-        const targets = getMaterialSearchableTargets(item);
-        if (!matchesAdvancedSearch(targets, searchTerm)) return false;
-      }
-      if (categoryFilter !== 'ALL' && (item.category || 'Uncategorised') !== categoryFilter) {
-        return false;
-      }
-      if (codeFilter !== 'ALL' && item.code !== codeFilter) {
-        return false;
-      }
-      return true;
-    });
-  }, [unifiedMaterials, searchTerm, categoryFilter, codeFilter, matchesAdvancedSearch]);
-
-  // Overall Summary Metrics (Responsive to Time Period, Categories, and Searches)
-  const summary = useMemo(() => {
-    const hasLocalFilter = (categoryFilter !== 'ALL') || (codeFilter !== 'ALL') || (searchTerm.trim() !== '') || (movementFilter !== 'ALL');
-
-    if (!hasLocalFilter && dedicatedData?.summary) {
-      const s = dedicatedData.summary;
-      return {
-        ...s,
-        totalValuationWithTax: Number(s.totalValuationWithTax || s.totalValuation || 0),
-        totalValuationWithoutTax: Number(s.totalValuationWithoutTax || 0),
-        totalTaxAmount: Number(s.totalTaxAmount || 0),
-        periodLabel: s.periodLabel || periodDisplayText.label,
-        periodDateRange: s.periodDateRange || periodDisplayText.rangeText,
-        isHistorical: s.isHistorical ?? periodDisplayText.isHistorical
-      };
-    }
-
-    const sourceList = hasLocalFilter ? categoryAndSearchFilteredMaterials : unifiedMaterials;
-
-    let totStock = 0;
-    let totVal = 0;
-    let totValWithTax = 0;
-    let totValWithoutTax = 0;
-    let totTax = 0;
-    let totIn = 0;
-    let totOut = 0;
-    let totWip = 0;
-    let totAvail = 0;
-    let totRejected = 0;
-    let rejectedCount = 0;
-    let activeCount = 0;
-
-    sourceList.forEach(m => {
-      const cur = Number(m.currentStock || 0);
-      const wip = Number(m.inProgressStock || 0);
-      const avail = m.availableStock !== undefined ? Number(m.availableStock) : Math.max(0, cur - wip);
-
-      totStock += cur;
-      const vWithTax = Number(m.valueWithTax || m.valuation || 0);
-      const vWithoutTax = Number(m.valueWithoutTax || 0);
-      const tVal = Number(m.taxValue || (vWithTax - vWithoutTax));
-
-      totVal += vWithTax;
-      totValWithTax += vWithTax;
-      totValWithoutTax += vWithoutTax;
-      totTax += tVal;
-
-      totIn += Number(m.periodInQty || 0);
-      totOut += Number(m.periodOutQty || 0);
-      totWip += wip;
-      totAvail += avail;
-      totRejected += Number(m.labRejectedQty || 0);
-      if (m.hasLabRejection) rejectedCount++;
-
-      if (Number(m.periodInQty || 0) > 0 || Number(m.periodOutQty || 0) > 0) {
-        activeCount++;
-      }
-    });
-
-    return {
-      totalMaterials: sourceList.length,
-      totalCurrentStock: Math.round(totStock * 100) / 100,
-      totalInProgressStock: Math.round(totWip * 100) / 100,
-      totalAvailableStock: Math.round(totAvail * 100) / 100,
-      totalPeriodIn: Math.round(totIn * 100) / 100,
-      totalPeriodOut: Math.round(totOut * 100) / 100,
-      totalLabRejectedQty: Math.round(totRejected * 100) / 100,
-      totalLabRejectedCount: rejectedCount,
-      netMovement: Math.round((totIn - totOut) * 100) / 100,
-      totalValuation: Math.round((totValWithTax || totVal) * 100) / 100,
-      totalValuationWithTax: Math.round((totValWithTax || totVal) * 100) / 100,
-      totalValuationWithoutTax: Math.round(totValWithoutTax * 100) / 100,
-      totalTaxAmount: Math.round(totTax * 100) / 100,
-      activeMovementCount: activeCount,
-      periodLabel: dedicatedData?.summary?.periodLabel || periodDisplayText.label,
-      periodDateRange: dedicatedData?.summary?.periodDateRange || periodDisplayText.rangeText,
-      isHistorical: dedicatedData?.summary?.isHistorical ?? periodDisplayText.isHistorical
-    };
-  }, [dedicatedData, categoryFilter, codeFilter, searchTerm, categoryAndSearchFilteredMaterials, unifiedMaterials, periodDisplayText]);
+  // Filtered Materials is computed below using matchesAdvancedSearch and feeds reactive summary KPIs
 
   // Distinct Categories for Searchable Dropdown
   const categoryOptions = useMemo(() => {
@@ -1730,7 +1561,87 @@ export default function RMINOUTStockPage() {
     });
 
     return result;
-  }, [unifiedMaterials, searchTerm, categoryFilter, codeFilter, movementFilter, sortBy, matchesAdvancedSearch]);
+  }, [unifiedMaterials, searchTerm, categoryFilter, codeFilter, movementFilter, sortBy, period, matchesAdvancedSearch]);
+
+  // Overall Summary Metrics (Reactive to Time Period, Categories, Searches & Movement Status)
+  const summary = useMemo(() => {
+    const hasLocalFilter = (categoryFilter !== 'ALL') || (codeFilter !== 'ALL') || (searchTerm.trim() !== '') || (movementFilter !== 'ALL');
+
+    if (!hasLocalFilter && dedicatedData?.summary) {
+      const s = dedicatedData.summary;
+      return {
+        ...s,
+        totalValuationWithTax: Number(s.totalValuationWithTax || s.totalValuation || 0),
+        totalValuationWithoutTax: Number(s.totalValuationWithoutTax || 0),
+        totalTaxAmount: Number(s.totalTaxAmount || 0),
+        periodLabel: s.periodLabel || periodDisplayText.label,
+        periodDateRange: s.periodDateRange || periodDisplayText.rangeText,
+        isHistorical: s.isHistorical ?? periodDisplayText.isHistorical
+      };
+    }
+
+    const sourceList = hasLocalFilter ? filteredMaterials : unifiedMaterials;
+
+    let totStock = 0;
+    let totVal = 0;
+    let totValWithTax = 0;
+    let totValWithoutTax = 0;
+    let totTax = 0;
+    let totIn = 0;
+    let totOut = 0;
+    let totWip = 0;
+    let totAvail = 0;
+    let totRejected = 0;
+    let rejectedCount = 0;
+    let activeCount = 0;
+
+    sourceList.forEach(m => {
+      const cur = Number(m.currentStock || 0);
+      const wip = Number(m.inProgressStock || 0);
+      const avail = m.availableStock !== undefined ? Number(m.availableStock) : Math.max(0, cur - wip);
+
+      totStock += cur;
+      const vWithTax = Number(m.valueWithTax || m.valuation || 0);
+      const vWithoutTax = Number(m.valueWithoutTax || 0);
+      const tVal = Number(m.taxValue || (vWithTax - vWithoutTax));
+
+      totVal += vWithTax;
+      totValWithTax += vWithTax;
+      totValWithoutTax += vWithoutTax;
+      totTax += tVal;
+
+      totIn += Number(m.periodInQty || 0);
+      totOut += Number(m.periodOutQty || 0);
+      totWip += wip;
+      totAvail += avail;
+      totRejected += Number(m.labRejectedQty || 0);
+      if (m.hasLabRejection) rejectedCount++;
+
+      if (Number(m.periodInQty || 0) > 0 || Number(m.periodOutQty || 0) > 0) {
+        activeCount++;
+      }
+    });
+
+    return {
+      totalMaterials: sourceList.length,
+      totalCurrentStock: Math.round(totStock * 100) / 100,
+      totalInProgressStock: Math.round(totWip * 100) / 100,
+      totalAvailableStock: Math.round(totAvail * 100) / 100,
+      totalPeriodIn: Math.round(totIn * 100) / 100,
+      totalPeriodOut: Math.round(totOut * 100) / 100,
+      totalLabRejectedQty: Math.round(totRejected * 100) / 100,
+      totalLabRejectedCount: rejectedCount,
+      netMovement: Math.round((totIn - totOut) * 100) / 100,
+      totalValuation: Math.round((totValWithTax || totVal) * 100) / 100,
+      totalValuationWithTax: Math.round((totValWithTax || totVal) * 100) / 100,
+      totalValuationWithoutTax: Math.round(totValWithoutTax * 100) / 100,
+      totalTaxAmount: Math.round(totTax * 100) / 100,
+      activeMovementCount: activeCount,
+      periodLabel: dedicatedData?.summary?.periodLabel || periodDisplayText.label,
+      periodDateRange: dedicatedData?.summary?.periodDateRange || periodDisplayText.rangeText,
+      isHistorical: dedicatedData?.summary?.isHistorical ?? periodDisplayText.isHistorical
+    };
+  }, [dedicatedData, categoryFilter, codeFilter, searchTerm, movementFilter, filteredMaterials, unifiedMaterials, periodDisplayText]);
 
   // Filtered Date-Wise Ledger Transactions
   const filteredTransactions = useMemo(() => {
@@ -1745,6 +1656,9 @@ export default function RMINOUTStockPage() {
           tx.productionNo,
           tx.batchNo,
           tx.poReferenceNo,
+          tx.poNumber,
+          tx.grnNumber,
+          tx.supplierInvoiceNo,
           tx.batchNumber,
           tx.partyName,
           tx.user,
@@ -2670,23 +2584,23 @@ export default function RMINOUTStockPage() {
         </div>
       </div>
 
-      {/* ── KPI EXECUTIVE STAT CARDS (Ultra-Compact SAP Tool Style Strip) ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 xl:grid-cols-9 gap-1 sm:gap-1.5">
+      {/* ── KPI EXECUTIVE STAT CARDS (Responsive Grid across Mobile, Tablet, Laptop & Desktop) ── */}
+      <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 2xl:grid-cols-9 gap-1.5">
         {/* Card 1: TOTAL - PO (WITHOUT TAX) */}
         <div
-          className="border border-cyan-300/90 dark:border-cyan-800/80 bg-gradient-to-br from-cyan-500/10 via-cyan-500/5 to-transparent dark:from-cyan-500/20 dark:via-slate-900 dark:to-slate-900 rounded-lg px-2 sm:px-2.5 py-1.5 transition-all select-none hover:border-cyan-400 shadow-2xs"
+          className="border border-cyan-300/90 dark:border-cyan-800/80 bg-gradient-to-br from-cyan-500/10 via-cyan-500/5 to-transparent dark:from-cyan-500/20 dark:via-slate-900 dark:to-slate-900 rounded-lg px-2.5 py-1.5 transition-all select-none hover:border-cyan-400 shadow-2xs"
           title="Total stock valuation derived strictly from Purchase Orders excluding GST tax"
         >
           <div className="flex items-center justify-between text-cyan-800 dark:text-cyan-300 text-[10px]">
-            <span className="font-bold truncate uppercase tracking-wider">Total - PO (Without Tax)</span>
+            <span className="font-bold truncate uppercase tracking-wider">PO Value (Excl. Tax)</span>
             <IndianRupee className="w-3 h-3 text-cyan-600 dark:text-cyan-400 shrink-0" />
           </div>
-          <div className="text-[13px] sm:text-sm font-black text-cyan-800 dark:text-cyan-300 font-mono leading-tight tracking-tight my-0.5">
+          <div className="text-[13px] sm:text-sm font-black text-cyan-800 dark:text-cyan-300 font-mono leading-tight tracking-tight my-0.5 tabular-nums">
             ₹{Number(summary.totalValuationWithoutTax || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
           </div>
           <div className="text-[9px] text-cyan-700/80 dark:text-cyan-400/80 truncate flex items-center justify-between gap-1 leading-none">
-            <span className="truncate" title={`Available Net (Excl. Tax): ₹${Number(summary.totalValuationWithoutTax && summary.totalCurrentStock ? (summary.totalValuationWithoutTax * (summary.totalAvailableStock / summary.totalCurrentStock)) : 408812.11).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}>
-              Avl Net: ₹{Number(summary.totalValuationWithoutTax && summary.totalCurrentStock ? (summary.totalValuationWithoutTax * (summary.totalAvailableStock / summary.totalCurrentStock)) : 408812.11).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+            <span className="truncate" title={`Available Net (Excl. Tax): ₹${Number(summary.totalValuationWithoutTax && summary.totalCurrentStock ? (summary.totalValuationWithoutTax * (summary.totalAvailableStock / summary.totalCurrentStock)) : 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}>
+              Avl Net: ₹{Number(summary.totalValuationWithoutTax && summary.totalCurrentStock ? (summary.totalValuationWithoutTax * (summary.totalAvailableStock / summary.totalCurrentStock)) : 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
             </span>
             <span className="text-[8px] sm:text-[8.5px] px-1 py-0.5 rounded bg-cyan-100 dark:bg-cyan-900/60 text-cyan-900 dark:text-cyan-200 border border-cyan-300 dark:border-cyan-700 font-bold shrink-0 leading-none">
               Excl. GST
@@ -2696,19 +2610,19 @@ export default function RMINOUTStockPage() {
 
         {/* Card 2: TAX - TAX AMOUNT */}
         <div
-          className="border border-indigo-200/80 dark:border-indigo-900/40 bg-indigo-50/30 dark:bg-indigo-950/20 rounded-lg px-2 sm:px-2.5 py-1.5 transition-all select-none hover:border-indigo-300"
+          className="border border-indigo-200/80 dark:border-indigo-900/40 bg-indigo-50/30 dark:bg-indigo-950/20 rounded-lg px-2.5 py-1.5 transition-all select-none hover:border-indigo-300"
           title="Total PO-derived GST tax amount for current stock"
         >
           <div className="flex items-center justify-between text-indigo-700 dark:text-indigo-400 text-[10px]">
-            <span className="font-semibold truncate uppercase tracking-wider">Tax - Tax Amount</span>
+            <span className="font-semibold truncate uppercase tracking-wider">GST Tax Amount</span>
             <IndianRupee className="w-3 h-3 text-indigo-600 dark:text-indigo-400 shrink-0" />
           </div>
-          <div className="text-[13px] sm:text-sm font-bold text-indigo-700 dark:text-indigo-300 font-mono leading-tight tracking-tight my-0.5">
+          <div className="text-[13px] sm:text-sm font-bold text-indigo-700 dark:text-indigo-300 font-mono leading-tight tracking-tight my-0.5 tabular-nums">
             ₹{Number(summary.totalTaxAmount || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
           </div>
           <div className="text-[9px] text-indigo-600/80 dark:text-indigo-400/80 truncate flex items-center justify-between gap-1 leading-none">
-            <span className="truncate" title={`Available Tax (GST): ₹${Number(summary.totalTaxAmount && summary.totalCurrentStock ? (summary.totalTaxAmount * (summary.totalAvailableStock / summary.totalCurrentStock)) : 39803.17).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}>
-              Avl Tax: ₹{Number(summary.totalTaxAmount && summary.totalCurrentStock ? (summary.totalTaxAmount * (summary.totalAvailableStock / summary.totalCurrentStock)) : 39803.17).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+            <span className="truncate" title={`Available Tax (GST): ₹${Number(summary.totalTaxAmount && summary.totalCurrentStock ? (summary.totalTaxAmount * (summary.totalAvailableStock / summary.totalCurrentStock)) : 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}>
+              Avl Tax: ₹{Number(summary.totalTaxAmount && summary.totalCurrentStock ? (summary.totalTaxAmount * (summary.totalAvailableStock / summary.totalCurrentStock)) : 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
             </span>
             <span className="text-[8px] sm:text-[8.5px] px-1 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/50 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/50 font-medium shrink-0 leading-none">
               {periodDisplayText.shortBadge}
@@ -2718,19 +2632,19 @@ export default function RMINOUTStockPage() {
 
         {/* Card 3: TOTAL + TAX (TOTAL PO + TAX) */}
         <div
-          className="border border-emerald-300/90 dark:border-emerald-800/80 bg-gradient-to-br from-emerald-500/10 via-emerald-500/5 to-transparent dark:from-emerald-500/20 dark:via-slate-900 dark:to-slate-900 rounded-lg px-2 sm:px-2.5 py-1.5 transition-all select-none hover:border-emerald-400 shadow-2xs"
+          className="border border-emerald-300/90 dark:border-emerald-800/80 bg-gradient-to-br from-emerald-500/10 via-emerald-500/5 to-transparent dark:from-emerald-500/20 dark:via-slate-900 dark:to-slate-900 rounded-lg px-2.5 py-1.5 transition-all select-none hover:border-emerald-400 shadow-2xs"
           title="Total stock valuation derived strictly from Purchase Orders including GST"
         >
           <div className="flex items-center justify-between text-emerald-800 dark:text-emerald-300 text-[10px]">
             <span className="font-bold truncate uppercase tracking-wider">Total + Tax</span>
             <IndianRupee className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
           </div>
-          <div className="text-[13px] sm:text-sm font-black text-emerald-700 dark:text-emerald-300 font-mono leading-tight tracking-tight my-0.5">
+          <div className="text-[13px] sm:text-sm font-black text-emerald-700 dark:text-emerald-300 font-mono leading-tight tracking-tight my-0.5 tabular-nums">
             ₹{Number(summary.totalValuationWithTax || summary.totalValuation || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
           </div>
           <div className="text-[9px] text-emerald-700/80 dark:text-emerald-400/80 truncate flex items-center justify-between gap-1 leading-none">
-            <span className="truncate" title={`Total Stock Gross: ₹${Number(summary.totalValuationWithTax || 0).toLocaleString('en-IN')} | Available Stock Gross: ₹${Number(summary.totalValuationWithTax && summary.totalCurrentStock ? (summary.totalValuationWithTax * (summary.totalAvailableStock / summary.totalCurrentStock)) : 448615.28).toLocaleString('en-IN')}`}>
-              Avl Gross: ₹{Number(summary.totalValuationWithTax && summary.totalCurrentStock ? (summary.totalValuationWithTax * (summary.totalAvailableStock / summary.totalCurrentStock)) : 448615.28).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+            <span className="truncate" title={`Total Stock Gross: ₹${Number(summary.totalValuationWithTax || 0).toLocaleString('en-IN')} | Available Stock Gross: ₹${Number(summary.totalValuationWithTax && summary.totalCurrentStock ? (summary.totalValuationWithTax * (summary.totalAvailableStock / summary.totalCurrentStock)) : 0).toLocaleString('en-IN')}`}>
+              Avl Gross: ₹{Number(summary.totalValuationWithTax && summary.totalCurrentStock ? (summary.totalValuationWithTax * (summary.totalAvailableStock / summary.totalCurrentStock)) : 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
             </span>
             <span className="text-[8px] sm:text-[8.5px] px-1 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700 font-bold shrink-0 leading-none">
               PO Realtime
@@ -2925,26 +2839,32 @@ export default function RMINOUTStockPage() {
 
         <div className="w-full h-1.5 sm:h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex cursor-pointer shadow-inner">
           {/* Segment 1: Inward (Green) */}
-          <div
-            onClick={() => setMovementFilter('IN_ONLY')}
-            style={{ width: `${Math.max(5, ((summary.totalPeriodIn || 0) / totalVolumeCalculated) * 100)}%` }}
-            className={`h-full bg-emerald-500 hover:bg-emerald-600 transition-all ${movementFilter === 'IN_ONLY' ? 'ring-2 ring-white z-10' : ''}`}
-            title={`Period Inward: +${summary.totalPeriodIn} (Click to filter)`}
-          />
+          {(summary.totalPeriodIn || 0) > 0 && (
+            <div
+              onClick={() => setMovementFilter('IN_ONLY')}
+              style={{ width: `${Math.max(4, ((summary.totalPeriodIn || 0) / totalVolumeCalculated) * 100)}%` }}
+              className={`h-full bg-emerald-500 hover:bg-emerald-600 transition-all ${movementFilter === 'IN_ONLY' ? 'ring-2 ring-white z-10' : ''}`}
+              title={`Period Inward: +${summary.totalPeriodIn} (Click to filter)`}
+            />
+          )}
           {/* Segment 2: Outward (Red) */}
-          <div
-            onClick={() => setMovementFilter('OUT_ONLY')}
-            style={{ width: `${Math.max(3, ((summary.totalPeriodOut || 0) / totalVolumeCalculated) * 100)}%` }}
-            className={`h-full bg-rose-500 hover:bg-rose-600 transition-all ${movementFilter === 'OUT_ONLY' ? 'ring-2 ring-white z-10' : ''}`}
-            title={`Period Outward: -${summary.totalPeriodOut} (Click to filter)`}
-          />
+          {(summary.totalPeriodOut || 0) > 0 && (
+            <div
+              onClick={() => setMovementFilter('OUT_ONLY')}
+              style={{ width: `${Math.max(3, ((summary.totalPeriodOut || 0) / totalVolumeCalculated) * 100)}%` }}
+              className={`h-full bg-rose-500 hover:bg-rose-600 transition-all ${movementFilter === 'OUT_ONLY' ? 'ring-2 ring-white z-10' : ''}`}
+              title={`Period Outward: -${summary.totalPeriodOut} (Click to filter)`}
+            />
+          )}
           {/* Segment 3: Floor WIP (Yellow) */}
-          <div
-            onClick={() => setMovementFilter('IN_PROGRESS')}
-            style={{ width: `${Math.max(3, ((summary.totalInProgressStock || 0) / totalVolumeCalculated) * 100)}%` }}
-            className={`h-full bg-yellow-400 hover:bg-yellow-500 transition-all ${movementFilter === 'IN_PROGRESS' ? 'ring-2 ring-white z-10' : ''}`}
-            title={`Floor WIP: ${summary.totalInProgressStock} (Click to filter)`}
-          />
+          {(summary.totalInProgressStock || 0) > 0 && (
+            <div
+              onClick={() => setMovementFilter('IN_PROGRESS')}
+              style={{ width: `${Math.max(3, ((summary.totalInProgressStock || 0) / totalVolumeCalculated) * 100)}%` }}
+              className={`h-full bg-yellow-400 hover:bg-yellow-500 transition-all ${movementFilter === 'IN_PROGRESS' ? 'ring-2 ring-white z-10' : ''}`}
+              title={`Floor WIP: ${summary.totalInProgressStock} (Click to filter)`}
+            />
+          )}
         </div>
 
         <div className="flex items-center justify-between text-[9.5px] text-slate-500 flex-wrap gap-2 pt-0.5">
@@ -2969,8 +2889,8 @@ export default function RMINOUTStockPage() {
       </div>
 
       {/* ── TOOLBAR: SEARCH, TIME PERIOD, SEARCHABLE CATEGORY, SEARCHABLE CODE, MOVEMENT & SORT ── */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2 sm:px-2.5 py-1.5 shadow-2xs space-y-1">
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-1.5">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2 sm:px-2.5 py-1.5 shadow-2xs space-y-1.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-1.5">
           {/* 1. Global Text Search Input */}
           <div className="relative">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
@@ -3103,7 +3023,9 @@ export default function RMINOUTStockPage() {
           <div className="flex items-center gap-2 flex-wrap">
             <span>Showing:</span>
             <span className="font-semibold text-slate-900 dark:text-white">
-              {viewMode === 'transaction' ? filteredTransactions.length : filteredMaterials.length} records
+              {(viewMode === 'ledger' && ledgerSubMode === 'stream')
+                ? `${filteredTransactions.length} transactions`
+                : `${filteredMaterials.length} records`}
             </span>
             <span>• Active Timeframe:</span>
             <span className="font-semibold text-emerald-600 dark:text-emerald-400 capitalize">

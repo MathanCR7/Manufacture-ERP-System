@@ -3,6 +3,7 @@ import { X, Printer, QrCode, AlertOctagon, ShieldAlert } from 'lucide-react';
 import QRCodeLib from 'qrcode';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/axios';
+import { usePrintScope, triggerScopedPrint } from '@/utils/printTarget';
 
 export default function BatchLabelModal({
   isOpen = false,
@@ -107,11 +108,13 @@ export default function BatchLabelModal({
     }
   }, [dynamicQrPayload]);
 
+  usePrintScope('batch-label', Boolean(isOpen && labelData && !isCancelled));
+
   if (!isOpen) return null;
 
   const handlePrint = () => {
     if (isCancelled) return;
-    window.print();
+    triggerScopedPrint('batch-label');
   };
 
   return (
@@ -191,7 +194,8 @@ export default function BatchLabelModal({
           ) : labelData ? (
             <div 
               id="printable-batch-label" 
-              className={`relative w-full bg-white text-slate-900 border-2 rounded-2xl p-5 shadow-md font-sans text-xs space-y-3 print:border-none print:shadow-none print:p-0 ${
+              data-print-root="true"
+              className={`relative w-full bg-white text-slate-900 border-2 rounded-2xl p-4 sm:p-5 shadow-md font-sans text-xs space-y-3 ${
                 isCancelled ? 'border-rose-300 bg-rose-50/20' : 'border-slate-900'
               }`}
             >

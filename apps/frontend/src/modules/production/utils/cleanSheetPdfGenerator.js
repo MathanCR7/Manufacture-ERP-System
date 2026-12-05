@@ -588,6 +588,22 @@ export function exportCleanSheetPdf({
   const evapLossValMl = Number(summary.evaporationLossMl ?? 0);
   const evapPctVal = Number(summary.evaporationPct ?? 0);
   const postMixValMl = Number(summary.netPostEvapMixMl ?? 0);
+  const preMixCostTotal = Number(summary.totalBasePreparedCost ?? summary.totalBaseConsumedCost ?? 0);
+  const resolvedPreCostPerMl = Number(summary.preEvapCostPerMl || 0) > 0
+    ? Number(summary.preEvapCostPerMl)
+    : (preMixValMl > 0 ? preMixCostTotal / preMixValMl : 0);
+  const resolvedPostCostPerMl = Number(summary.baseCostPerMl || 0) > 0
+    ? Number(summary.baseCostPerMl)
+    : ((postMixValMl || preMixValMl) > 0 ? preMixCostTotal / (postMixValMl || preMixValMl) : 0);
+  const resolvedEvapLossValInr = Number(summary.evapLossValue || 0) > 0
+    ? Number(summary.evapLossValue)
+    : (preMixValMl > 0 && evapLossValMl > 0 ? round2(preMixCostTotal * (evapLossValMl / preMixValMl)) : 0);
+  const taxSum = summary.baseTaxSummary || {};
+  const taxCard3Line = taxSum.excludedLinesCount > 0
+    ? ['GST Status:', `Partial (${taxSum.excludedLinesCount} Excl.)`]
+    : Number(taxSum.baseTaxAmount || 0) > 0
+      ? ['GST Included (Base):', INR_FMT(taxSum.baseTaxAmount)]
+      : ['Tax Coverage:', 'PO / Master Tax-Incl.'];
 
   // Distinct Raw Material counts: Base, Added RM (Flavour/Mix), Packing Materials
   const baseRmSet = new Set();
@@ -632,7 +648,7 @@ export function exportCleanSheetPdf({
           ['Base Mix Formulation:', INR_FMT(summary.totalBaseConsumedCost)],
           ['Added RMs & Packing:', INR_FMT(summary.totalAddedRmsCost)],
           [`Labour: ${INR_FMT(summary.directLabourCost)}`, `OH: ${INR_FMT(summary.overheadCost)}`],
-          ['Electricity & Freezer (EB):', INR_FMT(summary.electricityCost)]
+          ['Electricity & Freezer (EB):', `${INR_FMT(summary.electricityCost)} | ${taxCard3Line[1]}`]
         ]
       }
     : {
@@ -697,12 +713,19 @@ export function exportCleanSheetPdf({
       bg: COLORS.amberLight,
       titleColor: COLORS.amber,
       headline: `Evap Loss: ${evapPctVal}%`,
-      lines: [
-        ['Pre-Mix:', fmtMlLtr(preMixValMl)],
-        [`Evap (${evapPctVal}%):`, `-${fmtMlLtr(evapLossValMl)}`],
-        ['Post-Mix:', fmtMlLtr(postMixValMl)],
-        ['Merge Stage:', safeText(summary.mergeStageName, 'After heating')]
-      ]
+      lines: canViewCost
+        ? [
+            ['Pre-Mix (Before):', `${fmtMlLtr(preMixValMl)} (${INR_FMT(preMixCostTotal)})`],
+            [`Evap (${evapPctVal}% Loss):`, `-${fmtMlLtr(evapLossValMl)} (${INR_FMT(resolvedEvapLossValInr)} abs)`],
+            ['Post-Mix (After):', `${fmtMlLtr(postMixValMl)} (${INR_FMT(preMixCostTotal)})`],
+            ['Rate Shift (Pre -> Post):', `${INR_FMT(resolvedPreCostPerMl, 4)} -> ${INR_FMT(resolvedPostCostPerMl, 4)}/ml`]
+          ]
+        : [
+            ['Pre-Mix:', fmtMlLtr(preMixValMl)],
+            [`Evap (${evapPctVal}%):`, `-${fmtMlLtr(evapLossValMl)}`],
+            ['Post-Mix:', fmtMlLtr(postMixValMl)],
+            ['Merge Stage:', safeText(summary.mergeStageName, 'After heating')]
+          ]
     },
     card3Data,
     card4Data,
@@ -920,13 +943,14 @@ export function exportCleanSheetPdf({
     netMixMl ||
     0
   );
+  const effectivePdfPoolMl = netMixMl > 0 ? netMixMl : preMixMl;
   const baseRatePerMl = Number(summary.baseCostPerMl || 0) > 0
     ? Number(summary.baseCostPerMl)
-    : (preMixMl > 0 ? totalBasePrepared / preMixMl : 0);
+    : (effectivePdfPoolMl > 0 ? totalBasePrepared / effectivePdfPoolMl : 0);
   const allocMixMl = Number(summary.totalAllocatedMixMl || 0);
   const allocBaseCost = Number(summary.totalBaseConsumedCost || 0) > 0
     ? Number(summary.totalBaseConsumedCost)
-    : round2(allocMixMl * baseRatePerMl);
+    : (effectivePdfPoolMl > 0 && Math.abs(allocMixMl - effectivePdfPoolMl) <= 1.0 ? totalBasePrepared : round2(allocMixMl * baseRatePerMl));
   const unallocMixMl = Math.max(0, round2(netMixMl - allocMixMl));
   const unallocCost = Math.max(0, round2(totalBasePrepared - allocBaseCost));
 
@@ -969,9 +993,9 @@ export function exportCleanSheetPdf({
 
     if (canViewCost && baseRatePerMl > 0) {
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(6.2);
+      doc.setFontSize(6.0);
       doc.setTextColor(...COLORS.slateDark);
-      doc.text(`Formula Valuation Rate: ${INR_FMT(baseRatePerMl, 4)} / ml`, MARGIN + CONTENT_W - 2.5, y + 3.2, { align: 'right' });
+      doc.text(`Post-Evap Rate: ${INR_FMT(baseRatePerMl, 4)}/ml (Pre: ${INR_FMT(resolvedPreCostPerMl, 4)}/ml)`, MARGIN + CONTENT_W - 2.5, y + 3.2, { align: 'right' });
     }
 
     doc.setDrawColor(224, 231, 255);
@@ -1579,7 +1603,7 @@ export function exportCleanSheetPdf({
       { key: 'amount', label: 'Amount (INR)', width: 40, align: 'right', color: COLORS.navy, bold: true }
     ];
     const costRows = [
-      { head: '1. Base Raw Materials Consumed (Allocated Mix)', notes: `Allocated share: ${formatMlWithLtr(summary.totalAllocatedMixMl, 0)} @ base mix rate (${INR_FMT(baseRatePerMl, 4)}/ml)`, amount: INR_FMT(summary.totalBaseConsumedCost) },
+      { head: '1. Base Raw Materials Consumed (Allocated Mix)', notes: `Allocated: ${formatMlWithLtr(summary.totalAllocatedMixMl, 0)} @ post-evap (${INR_FMT(baseRatePerMl, 4)}/ml) | ${taxCard3Line[1]}`, amount: INR_FMT(summary.totalBaseConsumedCost) },
       { head: '2. Product-Specific Added RMs & Packaging', notes: 'Flavours, essences, sticks & poly covers', amount: INR_FMT(summary.totalAddedRmsCost) },
       { head: '3. Direct Production Labour', notes: `Total crew cost across ${filteredDays.length || 1} day(s)`, amount: INR_FMT(summary.directLabourCost) },
       { head: '4. Electricity & Freezer Utilities (EB)', notes: 'Metered chiller / tank / tunnel consumption', amount: INR_FMT(summary.electricityCost) },

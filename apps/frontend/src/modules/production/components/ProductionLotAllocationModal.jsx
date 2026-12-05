@@ -19,6 +19,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/axios';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 import Swal from 'sweetalert2';
 
 // Helper: Format date to DD-MM-YYYY
@@ -625,21 +626,18 @@ export default function ProductionLotAllocationModal({
         if (grn !== selectedGrnFilter) return false;
       }
       if (lotSearchTerm.trim()) {
-        const q = lotSearchTerm.trim().toLowerCase();
-        const ourBatch = String(lot.internalBatchNo || '').toLowerCase();
-        const suppBatch = String(lot.supplierBatchNo || lot.mfgBatchNo || '').toLowerCase();
-        const grn = String(lot.grnNumber || lot.grnRef || '').toLowerCase();
-        const po = String(lot.poNumber || lot.poReferenceNo || '').toLowerCase();
-        const supplier = String(lot.supplierName || '').toLowerCase();
-        const weight = String(lot.weight || '').toLowerCase();
-        if (
-          !ourBatch.includes(q) &&
-          !suppBatch.includes(q) &&
-          !grn.includes(q) &&
-          !po.includes(q) &&
-          !supplier.includes(q) &&
-          !weight.includes(q)
-        ) {
+        const targets = [
+          lot.internalBatchNo,
+          lot.supplierBatchNo,
+          lot.mfgBatchNo,
+          lot.grnNumber,
+          lot.grnRef,
+          lot.poNumber,
+          lot.poReferenceNo,
+          lot.supplierName,
+          lot.weight
+        ];
+        if (!fuzzyMatch(targets, lotSearchTerm)) {
           return false;
         }
       }
@@ -690,8 +688,11 @@ export default function ProductionLotAllocationModal({
       totalAllocBase += baseAllocQty;
       totalAllocAlt += altAllocQty;
 
-      // Fetch or resolve live PO rate
+      // Fetch or resolve live PO rate (Tax-Inclusive GST rate + tax breakdown)
       let unitRate = Number(lot.unitCost || lot.rate || lot.unitRate || row.baseRate || row.unitRate || 0);
+      let rateWithoutTax = Number(lot.rateWithoutTax ?? unitRate);
+      let gstPercentage = Number(lot.gstPercentage || 0);
+      let gstApplicable = Boolean(lot.gstApplicable);
       let poOrigQty = Number(lot.netQty || lot.availableQty || baseAllocQty);
       let poTotAmt = Number(lot.totalAmount || (poOrigQty * unitRate));
 
@@ -699,6 +700,9 @@ export default function ProductionLotAllocationModal({
         const rateRes = await api.get(`/purchase/live-rate?batchId=${lot.id}&allocatedQty=${baseAllocQty}`).catch(() => null);
         if (rateRes?.data?.rate > 0) {
           unitRate = Number(rateRes.data.rate);
+          rateWithoutTax = Number(rateRes.data.rateWithoutTax ?? unitRate);
+          gstPercentage = Number(rateRes.data.gstPercentage || 0);
+          gstApplicable = Boolean(rateRes.data.gstApplicable);
           poOrigQty = Number(rateRes.data.poOriginalQty || poOrigQty);
           poTotAmt = Number(rateRes.data.poTotalAmount || poTotAmt);
         }
@@ -706,6 +710,9 @@ export default function ProductionLotAllocationModal({
 
       const propFactor = poOrigQty > 0 ? (baseAllocQty / poOrigQty) : 1;
       const allocatedAmount = Number((poTotAmt * propFactor).toFixed(2));
+      const taxAmount = gstPercentage > 0
+        ? Number(Math.max(0, allocatedAmount - (allocatedAmount / (1 + gstPercentage / 100))).toFixed(2))
+        : 0;
       weightedAmountSum += allocatedAmount;
 
       const effectiveSupplierBatch = manualSupplierBatches[lot.id] || lot.supplierBatchNo || lot.mfgBatchNo || 'BATCH-01';
@@ -730,6 +737,12 @@ export default function ProductionLotAllocationModal({
         poTotalAmount: poTotAmt,
         allocatedAmount,
         unitRate,
+        rateWithoutTax,
+        rateWithTax: unitRate,
+        gstPercentage,
+        gstApplicable,
+        taxAmount,
+        taxIncluded: true,
         uom: baseUom,
         altUom: altUom,
         isManualOverride: Boolean(lot.isManualOverride || lot.source === 'MANUAL_OVERRIDE' || (lot.id && String(lot.id).startsWith('manual-'))),

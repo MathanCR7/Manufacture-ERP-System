@@ -1431,6 +1431,7 @@ const getBatchesForRawMaterial = async (rmId) => {
           contributingPOs.forEach((cpo, idx) => {
             const alloc = Number(cpo.allocatedQty || stock);
             if (alloc > 0.0001) {
+              const fallbackLotRate = Number(cpo.unitPriceWithGst || cpo.unitPrice || masterRate);
               formatted.push({
                 id: cpo.poId || `wh-${rm?.id || rmId}-${idx}`,
                 internalBatchNo: cpo.poRef || `BATCH-${rawClean}-${String(idx + 1).padStart(3, '0')}`,
@@ -1448,9 +1449,13 @@ const getBatchesForRawMaterial = async (rmId) => {
                 poNumber: cpo.poRef || 'PO-LOT',
                 poReferenceNo: cpo.poRef || 'PO-LOT',
                 supplierName: cpo.supplierName || 'SUP-LOT-DIRECT',
-                unitCost: Number(cpo.unitPrice || masterRate),
-                unitRate: Number(cpo.unitPrice || masterRate),
-                rate: Number(cpo.unitPrice || masterRate),
+                unitCost: fallbackLotRate,
+                unitRate: fallbackLotRate,
+                rate: fallbackLotRate,
+                rateWithoutTax: Number(cpo.unitPrice || fallbackLotRate),
+                rateWithTax: fallbackLotRate,
+                gstPercentage: Number(cpo.gstPercentage || 0),
+                gstApplicable: Boolean(cpo.gstApplicable),
                 source: 'PURCHASE_GRN'
               });
             }

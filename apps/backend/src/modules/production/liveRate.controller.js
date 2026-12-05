@@ -1,5 +1,59 @@
 const prisma = require('../../database/prisma');
 
+const round2 = (n) => Math.round((Number(n || 0) + Number.EPSILON) * 100) / 100;
+
+/**
+ * Resolves tax-exclusive and tax-inclusive rates/amounts uniformly for both
+ * multi-item PO line objects (where unitPrice/subtotal are Excl. GST) and
+ * single-item PO headers (where grandTotal is Incl. GST).
+ */
+function resolvePoItemTaxPricing(matchedItem, sourcePo, fallbackQty = 1) {
+  const qty = Number(matchedItem?.quantity || sourcePo?.quantity || fallbackQty || 1);
+  const rawBaseRate = Number(
+    matchedItem?.unitPrice ?? matchedItem?.rate ?? (qty > 0 ? Number(matchedItem?.subtotal || matchedItem?.amount || 0) / qty : 0)
+  );
+  const lineSubTotal = Number(matchedItem?.subtotal || matchedItem?.amount || round2(qty * rawBaseRate));
+  const gstApplicable = matchedItem ? (matchedItem.gstApplicable !== false) : (sourcePo?.gstApplicable !== false);
+  const gstPct = gstApplicable ? Number(matchedItem?.gstPercentage ?? sourcePo?.gstPercentage ?? 0) : 0;
+
+  let lineWithTax = Number(
+    matchedItem?.totalWithGst ?? matchedItem?.totalWithTax ?? matchedItem?.grandTotal ?? 0
+  );
+  if (!(lineWithTax > lineSubTotal)) {
+    if (gstApplicable && gstPct > 0 && lineSubTotal > 0) {
+      lineWithTax = round2(lineSubTotal * (1 + gstPct / 100));
+    } else if (
+      sourcePo &&
+      Number(sourcePo.grandTotal || 0) > Number(sourcePo.subtotal || sourcePo.amount || 0) &&
+      Number(sourcePo.subtotal || sourcePo.amount || 0) > 0 &&
+      lineSubTotal > 0
+    ) {
+      const poBase = Number(sourcePo.subtotal || sourcePo.amount);
+      lineWithTax = round2(Number(sourcePo.grandTotal) * (lineSubTotal / poBase));
+    } else {
+      lineWithTax = lineSubTotal;
+    }
+  }
+
+  const taxAmount = Math.max(0, round2(lineWithTax - lineSubTotal));
+  const rateWithoutTax = qty > 0 ? Number((lineSubTotal / qty).toFixed(4)) : rawBaseRate;
+  const rateWithTax = qty > 0 ? Number((lineWithTax / qty).toFixed(4)) : rawBaseRate;
+  const effectiveGstPct = gstPct > 0
+    ? gstPct
+    : (lineSubTotal > 0 && taxAmount > 0 ? round2((taxAmount / lineSubTotal) * 100) : 0);
+
+  return {
+    qty,
+    rateWithoutTax,
+    rateWithTax,
+    subtotalWithoutTax: round2(lineSubTotal),
+    totalWithTax: round2(lineWithTax),
+    taxAmount,
+    gstPercentage: effectiveGstPct,
+    gstApplicable: Boolean(gstApplicable && (effectiveGstPct > 0 || taxAmount > 0))
+  };
+}
+
 class LiveRateController {
   async getLiveRate(req, res, next) {
     try {
@@ -37,40 +91,54 @@ class LiveRateController {
           let poLineAmount = null;
           let poLineQty = poBatchQty;
           let poLineUom = batch.uom?.abbreviation || batch.uom?.name || 'units';
+          let poTaxMeta = {
+            rateWithoutTax: null,
+            rateWithTax: null,
+            gstPercentage: 0,
+            gstApplicable: false,
+            taxAmount: 0
+          };
 
           if (sourcePo) {
-            // Find specific item inside sourcePo.items array if available
+            let matchedItem = null;
             if (Array.isArray(sourcePo.items) && sourcePo.items.length > 0) {
-              const matchedItem = sourcePo.items.find(it => 
-                it.id === batch.rawMaterialId || 
+              matchedItem = sourcePo.items.find(it =>
+                it.id === batch.rawMaterialId ||
                 it.rmId === batch.rawMaterialId ||
                 it.name?.toLowerCase() === batch.rawMaterialName?.toLowerCase()
               );
-
-              if (matchedItem) {
-                poLineQty = Number(matchedItem.quantity || poBatchQty);
-                poLineRate = Number(matchedItem.unitPrice || matchedItem.rate || 0);
-                poLineAmount = Number(matchedItem.subtotal || matchedItem.amount || (poLineQty * poLineRate));
-                poLineUom = matchedItem.uomLabel || matchedItem.uom || poLineUom;
-              }
             }
 
-            // Fallback to sourcePo root amounts if not found in items array
-            if (poLineRate === null || poLineRate === 0) {
-              poLineQty = Number(sourcePo.quantity || poBatchQty);
-              poLineAmount = Number(sourcePo.grandTotal || sourcePo.amount || sourcePo.subtotal || 0);
-              poLineRate = poLineQty > 0 ? (poLineAmount / poLineQty) : 0;
-              poLineUom = sourcePo.uom?.abbreviation || sourcePo.uom?.name || poLineUom;
+            const pricing = resolvePoItemTaxPricing(matchedItem, sourcePo, poBatchQty);
+            if (pricing.rateWithTax > 0) {
+              poLineQty = pricing.qty;
+              poLineRate = pricing.rateWithTax;
+              poLineAmount = pricing.totalWithTax;
+              poLineUom = matchedItem?.uomLabel || matchedItem?.uom || sourcePo.uom?.abbreviation || sourcePo.uom?.name || poLineUom;
+              poTaxMeta = {
+                rateWithoutTax: pricing.rateWithoutTax,
+                rateWithTax: pricing.rateWithTax,
+                gstPercentage: pricing.gstPercentage,
+                gstApplicable: pricing.gstApplicable,
+                taxAmount: pricing.taxAmount
+              };
             }
           }
 
-          // If still no PO rate, check RawMaterial catalog
+          // If still no PO rate, check RawMaterial catalog (already saved Tax-Inclusive on PO creation)
           if (!poLineRate || poLineRate === 0) {
             const rm = await prisma.rawMaterial.findFirst({
               where: { OR: [{ id: batch.rawMaterialId }, { code: batch.rawMaterialId }] }
             });
             poLineRate = Number(rm?.ratePerUnit || 0);
             poLineAmount = poLineRate * poLineQty;
+            poTaxMeta = {
+              rateWithoutTax: poLineRate,
+              rateWithTax: poLineRate,
+              gstPercentage: 0,
+              gstApplicable: false,
+              taxAmount: 0
+            };
           }
 
           // Proportional calculation for requested quantity:
@@ -83,6 +151,12 @@ class LiveRateController {
           return res.json({
             rate: effectiveRate,
             baseRate: poLineRate,
+            rateWithoutTax: poTaxMeta.rateWithoutTax ?? poLineRate,
+            rateWithTax: poTaxMeta.rateWithTax ?? effectiveRate,
+            gstPercentage: poTaxMeta.gstPercentage,
+            gstApplicable: poTaxMeta.gstApplicable,
+            taxAmount: Number((poTaxMeta.taxAmount * proportionalFactor).toFixed(2)),
+            taxIncluded: true,
             allocatedQty: reqQty,
             allocatedAmount: proportionalAmount,
             poOriginalQty: poLineQty,
@@ -93,9 +167,9 @@ class LiveRateController {
             uom: poLineUom,
             batchNumber: batch.batchNumber,
             source: sourcePo ? 'SELECTED_PO_BATCH' : 'WAREHOUSE_LOT',
-            note: poLineQty > 0 && reqQty !== poLineQty 
-              ? `Proportionally calculated: ${reqQty} out of ${poLineQty} ${poLineUom} (${(proportionalFactor * 100).toFixed(1)}% of ₹${poLineAmount.toFixed(2)})`
-              : 'Full batch rate applied'
+            note: poLineQty > 0 && reqQty !== poLineQty
+              ? `Proportionally calculated (Incl. GST${poTaxMeta.gstPercentage > 0 ? ` ${poTaxMeta.gstPercentage}%` : ''}): ${reqQty} out of ${poLineQty} ${poLineUom} (${(proportionalFactor * 100).toFixed(1)}% of ₹${poLineAmount.toFixed(2)})`
+              : `Full batch rate applied (Incl. GST${poTaxMeta.gstPercentage > 0 ? ` ${poTaxMeta.gstPercentage}%` : ''})`
           });
         }
       }
@@ -144,8 +218,11 @@ class LiveRateController {
           matchedPo = po;
           matchedItem = {
             quantity: Number(po.quantity),
-            rate: po.quantity > 0 ? Number(po.amount) / Number(po.quantity) : 0,
-            amount: Number(po.amount),
+            unitPrice: po.quantity > 0 ? Number(po.amount || po.subtotal || 0) / Number(po.quantity) : 0,
+            subtotal: Number(po.amount || po.subtotal || 0),
+            totalWithGst: Number(po.grandTotal || po.amount || 0),
+            gstApplicable: po.gstApplicable,
+            gstPercentage: po.gstPercentage,
             uom: po.uom?.abbreviation || po.uom?.name
           };
           break;
@@ -153,9 +230,10 @@ class LiveRateController {
       }
 
       if (matchedPo && matchedItem) {
-        const poQty = Number(matchedItem.quantity || 1);
-        let poRate = Number(matchedItem.unitPrice || matchedItem.rate || (poQty > 0 ? Number(matchedItem.subtotal || matchedItem.amount || 0) / poQty : 0));
-        let poTotalAmt = Number(matchedItem.subtotal || matchedItem.amount || (poQty * poRate));
+        const pricing = resolvePoItemTaxPricing(matchedItem, matchedPo, 1);
+        const poQty = pricing.qty;
+        const poRate = pricing.rateWithTax;
+        const poTotalAmt = pricing.totalWithTax;
         const poUomStr = (matchedItem.uomLabel || matchedItem.uom || matchedPo.uom?.abbreviation || 'KG').toUpperCase();
         const reqUomStr = (targetUom || poUomStr).toUpperCase();
 
@@ -172,12 +250,20 @@ class LiveRateController {
         }
 
         const effectiveUnitRate = Number((poRate * conversionRatio).toFixed(4));
+        const effectiveRateWithoutTax = Number((pricing.rateWithoutTax * conversionRatio).toFixed(4));
         const reqQty = allocatedQty !== undefined ? Number(allocatedQty) : poQty;
         const proportionalAmount = Number((reqQty * effectiveUnitRate).toFixed(2));
+        const proportionalTax = poQty > 0 ? Number((pricing.taxAmount * (reqQty / poQty)).toFixed(2)) : 0;
 
         return res.json({
           rate: effectiveUnitRate,
           baseRate: poRate,
+          rateWithoutTax: effectiveRateWithoutTax,
+          rateWithTax: effectiveUnitRate,
+          gstPercentage: pricing.gstPercentage,
+          gstApplicable: pricing.gstApplicable,
+          taxAmount: proportionalTax,
+          taxIncluded: true,
           allocatedQty: reqQty,
           allocatedAmount: proportionalAmount,
           poOriginalQty: poQty,
@@ -187,7 +273,7 @@ class LiveRateController {
           supplier: matchedPo.supplier?.name || 'Verified Supplier',
           uom: reqUomStr,
           source: 'LATEST_PO',
-          note: `Live rate from PO #${matchedPo.referenceNo || matchedPo.id.slice(0, 8)} (${matchedPo.supplier?.name || 'Supplier'})`
+          note: `Live rate from PO #${matchedPo.referenceNo || matchedPo.id.slice(0, 8)} (${matchedPo.supplier?.name || 'Supplier'}) — Incl. GST${pricing.gstPercentage > 0 ? ` ${pricing.gstPercentage}%` : ''}`
         });
       }
 

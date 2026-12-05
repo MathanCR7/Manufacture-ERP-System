@@ -2388,12 +2388,70 @@ class StandardProductionController {
         };
       });
 
-      // Calculate Costing
+      // Calculate Costing (strictly read-only tax & evaporation breakdown — never mutates stored batch data)
       let costingSummary = null;
       if (userCanViewCost) {
         let totalMaterialCost = 0;
         let totalWastageCost = 0;
         const totalMixUsedMl = enrichedAllocs.reduce((sum, a) => sum + Number(a.allocatedBaseMl || a.mix_used_ml || 0), 0);
+
+        // Build read-only PO GST reference map for tax transparency on Clean Sheet
+        const poTaxByPoRef = new Map();
+        const poTaxByRmKey = new Map();
+        try {
+          if (prisma?.rawMaterialPO?.findMany) {
+            const recentPos = await prisma.rawMaterialPO.findMany({
+              where: { status: { not: 'DELETED' } },
+              orderBy: { createdAt: 'desc' },
+              take: 60,
+              select: {
+                id: true,
+                referenceNo: true,
+                rmId: true,
+                items: true,
+                gstApplicable: true,
+                gstPercentage: true,
+                quantity: true,
+                subtotal: true,
+                amount: true,
+                grandTotal: true
+              }
+            });
+            for (const po of recentPos || []) {
+              const poRef = po.referenceNo || po.id;
+              if (Array.isArray(po.items) && po.items.length > 0) {
+                for (const it of po.items) {
+                  const qty = Number(it.quantity || 1);
+                  const excl = Number(it.unitPrice || it.rate || (qty > 0 ? Number(it.subtotal || it.amount || 0) / qty : 0));
+                  const gstApp = it.gstApplicable !== false && po.gstApplicable !== false;
+                  const gstPct = gstApp ? Number(it.gstPercentage ?? po.gstPercentage ?? 0) : 0;
+                  const incl = gstApp && gstPct > 0 ? round2(excl * (1 + gstPct / 100)) : excl;
+                  const entry = { gstPercentage: gstPct, gstApplicable: gstApp && gstPct > 0, rateWithoutTax: excl, rateWithTax: incl };
+                  const keys = [it.id, it.rmId, it.name?.toLowerCase()].filter(Boolean);
+                  for (const k of keys) {
+                    if (poRef && !poTaxByPoRef.has(`${poRef}::${k}`)) poTaxByPoRef.set(`${poRef}::${k}`, entry);
+                    if (!poTaxByRmKey.has(String(k))) poTaxByRmKey.set(String(k), entry);
+                  }
+                }
+              } else if (po.rmId && Number(po.quantity || 0) > 0) {
+                const qty = Number(po.quantity);
+                const sub = Number(po.subtotal || po.amount || 0);
+                const tot = Number(po.grandTotal || po.amount || sub);
+                const excl = qty > 0 ? sub / qty : 0;
+                const incl = qty > 0 ? tot / qty : excl;
+                const gstPct = Number(po.gstPercentage || (sub > 0 && tot > sub ? round2(((tot - sub) / sub) * 100) : 0));
+                const entry = { gstPercentage: gstPct, gstApplicable: gstPct > 0, rateWithoutTax: round2(excl), rateWithTax: round2(incl) };
+                if (poRef && !poTaxByPoRef.has(`${poRef}::${po.rmId}`)) poTaxByPoRef.set(`${poRef}::${po.rmId}`, entry);
+                if (!poTaxByRmKey.has(String(po.rmId))) poTaxByRmKey.set(String(po.rmId), entry);
+              }
+            }
+          }
+        } catch (_) {}
+
+        let totalBaseExclTax = 0;
+        let totalBaseTaxAmount = 0;
+        let coveredLinesCount = 0;
+        let excludedLinesCount = 0;
 
         const rmCostBreakdown = rmLines.map(line => {
           const taken = Number(line.taken_qty || 0);
@@ -2438,6 +2496,51 @@ class StandardProductionController {
 
           const resolvedExpiry = line.lot_expiry_date || lotBatches.find(lb => lb.expiryDate)?.expiryDate || null;
 
+          // Match tax metadata read-only from PO reference or RM ID
+          const refPo = lotBatches.find(lb => lb.poNumber && !String(lb.poNumber).startsWith('PO-MANUAL'))?.poNumber;
+          const rmKeys = [line.raw_material_id, line.raw_material_code, line.raw_material_name?.toLowerCase()].filter(Boolean);
+          let taxRef = null;
+          if (refPo) {
+            for (const k of rmKeys) {
+              if (poTaxByPoRef.has(`${refPo}::${k}`)) { taxRef = poTaxByPoRef.get(`${refPo}::${k}`); break; }
+            }
+          }
+          if (!taxRef) {
+            for (const k of rmKeys) {
+              if (poTaxByRmKey.has(String(k))) { taxRef = poTaxByRmKey.get(String(k)); break; }
+            }
+          }
+
+          let gstPercentage = Number(taxRef?.gstPercentage || 0);
+          let taxIncluded = true;
+          let rateWithoutTax = rate;
+          let rateWithTax = rate;
+          let lineTaxAmount = 0;
+
+          if (gstPercentage > 0 && taxRef) {
+            // Detect whether saved batch rate matches pre-tax unitPrice or tax-inclusive rateWithGst
+            const matchesExcl = Math.abs(rate - taxRef.rateWithoutTax) <= Math.max(0.25, taxRef.rateWithoutTax * 0.01)
+              && Math.abs(taxRef.rateWithTax - taxRef.rateWithoutTax) > 0.1;
+            if (matchesExcl) {
+              taxIncluded = false;
+              excludedLinesCount += 1;
+              rateWithoutTax = rate;
+              rateWithTax = round2(rate * (1 + gstPercentage / 100));
+              lineTaxAmount = round2((lineCost * gstPercentage) / 100);
+              totalBaseExclTax += round2(lineCost);
+            } else {
+              taxIncluded = true;
+              coveredLinesCount += 1;
+              rateWithoutTax = round2(rate / (1 + gstPercentage / 100));
+              rateWithTax = rate;
+              lineTaxAmount = Math.max(0, round2(lineCost - (lineCost / (1 + gstPercentage / 100))));
+              totalBaseExclTax += round2(lineCost - lineTaxAmount);
+              totalBaseTaxAmount += lineTaxAmount;
+            }
+          } else {
+            totalBaseExclTax += round2(lineCost);
+          }
+
           return {
             rawMaterialId: line.raw_material_id,
             rawMaterialName: line.raw_material_name,
@@ -2446,6 +2549,11 @@ class StandardProductionController {
             uom,
             unitRate: rate,
             totalCost: round2(lineCost),
+            gstPercentage,
+            taxIncluded,
+            rateWithoutTax,
+            rateWithTax,
+            taxAmount: lineTaxAmount,
             lotBatchNo: lotBatches.length > 0 ? lotBatches.map(b => b.lotNumber).filter(Boolean).join(', ') : (line.lot_batch_no || 'BATCH-DIRECT'),
             expiryDate: resolvedExpiry,
             allocatedBatches: lotBatches,
@@ -2561,13 +2669,31 @@ class StandardProductionController {
           };
         });
 
+        const preEvapMixMlVal = Number(mergeData?.total_before_evap_ml || batch.merged_pre_evap_ml || totalBaseMixMl || 0);
+        const evapLossMlVal = Math.max(0, round2(preEvapMixMlVal - totalBaseMixMl));
+        const preEvapCostPerMl = preEvapMixMlVal > 0 ? (totalMaterialCost / preEvapMixMlVal) : baseCostPerMl;
+        const evapLossValue = preEvapMixMlVal > 0 ? round2(totalMaterialCost * (evapLossMlVal / preEvapMixMlVal)) : 0;
+
         costingSummary = {
           totalMaterialCost: round2(totalMaterialCost),
           totalProductRmsCost: round2(totalProductRmsCostPre || productCostAttribution.reduce((s, p) => s + Number(p.productRmsCost || 0), 0)),
           totalWastageCost: round2(totalWastageCost),
           unallocatedMixMl: round2(unallocatedMixMl),
           carryForwardMixMl: round2(isBatchClosed ? 0 : carryForwardOrUnallocatedMl),
-          baseCostPerMl: Number(baseCostPerMl.toFixed(4)),
+          baseCostPerMl: Number(baseCostPerMl.toFixed(6)),
+          preEvapCostPerMl: Number(preEvapCostPerMl.toFixed(6)),
+          preEvapMixMl: preEvapMixMlVal,
+          netPostEvapMixMl: totalBaseMixMl,
+          evaporationLossMl: evapLossMlVal,
+          evapLossValue,
+          taxSummary: {
+            baseExclTax: round2(totalBaseExclTax),
+            baseTaxAmount: round2(totalBaseTaxAmount),
+            baseInclTax: round2(totalMaterialCost),
+            coveredLinesCount,
+            excludedLinesCount,
+            status: excludedLinesCount > 0 ? (coveredLinesCount > 0 ? 'PARTIAL_EXCL' : 'EXCL_GST') : 'INCL_GST'
+          },
           labourCost: round2(labourCost),
           utilityCost: round2(utilityCost),
           overheadCost: round2(overheadCost),
@@ -2943,6 +3069,10 @@ class StandardProductionController {
           density_g_per_ml: Number(m.density_g_per_ml || 1.0),
           evaporates_by_default: Boolean(m.evaporates_by_default),
           ratePerUnit: Number(sm?.ratePerUnit || sm?.rateWithTax || m.ratePerUnit || 0),
+          rateWithoutTax: Number(sm?.rateWithoutTax || m.ratePerUnit || 0),
+          rateWithTax: Number(sm?.rateWithTax || sm?.ratePerUnit || m.ratePerUnit || 0),
+          gstPercentage: Number(sm?.gstPercentage || 0),
+          gstApplicable: Boolean(sm?.gstApplicable),
           hsnCode: m.hsnCode || '',
           description: m.description || '',
           availableBatches: activeBatches

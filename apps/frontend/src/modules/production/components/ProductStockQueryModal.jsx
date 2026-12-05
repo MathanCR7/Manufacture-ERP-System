@@ -36,6 +36,7 @@ import {
   Maximize2
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
+import { usePrintScope, triggerScopedPrint } from '@/utils/printTarget';
 
 export default function ProductStockQueryModal({
   productId,
@@ -51,6 +52,9 @@ export default function ProductStockQueryModal({
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [bottomTab, setBottomTab] = useState('bom'); // 'bom' | 'returns' | 'batches'
   const [bomViewMode, setBomViewMode] = useState('summary'); // 'summary' | 'batchwise'
+
+  // Isolate print target while Stock Query is open (supports both button click & Ctrl+P)
+  usePrintScope('stock-query', Boolean(isOpen));
 
   // Sync selectedId when modal opens or productId changes
   useEffect(() => {
@@ -79,7 +83,7 @@ export default function ProductStockQueryModal({
         }
       } else if ((e.key === 'p' || e.key === 'P') && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
-        window.print();
+        triggerScopedPrint('stock-query');
       }
     };
 
@@ -346,11 +350,14 @@ export default function ProductStockQueryModal({
   const totalOutflowAmt = orders.reduce((sum, o) => sum + Number(o.subtotal || 0), 0);
 
   return (
-    <div className="fixed inset-0 z-[999] w-screen h-screen bg-slate-950 flex flex-col overflow-hidden text-slate-800 dark:text-slate-200 text-xs animate__animated animate__fadeIn animate__faster select-none">
+    <div
+      data-print-root="true"
+      className="fixed inset-0 z-[999] w-screen h-screen bg-slate-950 flex flex-col overflow-hidden text-slate-800 dark:text-slate-200 text-xs animate__animated animate__fadeIn animate__faster select-none"
+    >
       {/* =========================================================
           TOP COMMAND BAR: Title, Search [F4], History [H], Export, Print, Close
       ========================================================= */}
-      <header className="bg-slate-900 text-white px-3 py-2 border-b border-slate-800 flex items-center justify-between shrink-0 shadow-md">
+      <header className="no-print bg-slate-900 text-white px-3 py-2 border-b border-slate-800 flex items-center justify-between shrink-0 shadow-md flex-wrap gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <div className="p-1.5 bg-amber-500/20 text-amber-400 rounded-lg border border-amber-500/30">
             <Boxes className="w-4 h-4" />
@@ -452,7 +459,7 @@ export default function ProductStockQueryModal({
           {/* Print */}
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => triggerScopedPrint('stock-query')}
             className="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer shadow-sm"
             title="Print Stock Query (Ctrl+P)"
           >

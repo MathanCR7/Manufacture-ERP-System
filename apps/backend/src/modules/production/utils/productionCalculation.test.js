@@ -4,6 +4,7 @@ const {
   round2,
   calculateEvaporation,
   calculateAllocations,
+  calculateDayProductCosting,
   computeMaxTrays
 } = require('./productionCalculation');
 
@@ -223,6 +224,23 @@ it('calculates fill all remaining whole trays correctly', () => {
   assert.strictEqual(computeMaxTrays(1665, 60, 30), 0);
   // 23,265 ml remaining, mould is 60ml x 30 = 1,800 ml/tray -> floor(23265 / 1800) = 12 trays
   assert.strictEqual(computeMaxTrays(23265, 60, 30), 12);
+});
+
+it('absorbs 100% of pre-evaporation RM spend (Rs. 6043.25) across post-evaporation outputs instead of losing evap cost', () => {
+  const res = calculateDayProductCosting({
+    outputs: [
+      { productId: 'P1', allocatedBaseMl: 30000, actualYield: 600, productRmCost: 100 },
+      { productId: 'P2', allocatedBaseMl: 19984, actualYield: 400, productRmCost: 50 }
+    ],
+    totalBaseRmCost: 6043.25,
+    netPostEvapMixMl: 49984,
+    preEvapMixMl: 64000,
+    ebTotalCost: 200,
+    labourTotalCost: 500
+  });
+  assert.strictEqual(res.dayBaseRmCost, 6043.25);
+  assert.strictEqual(round2(res.evapLossValue), 1323.47);
+  assert.ok(res.baseCostPerMl > res.preEvapCostPerMl);
 });
 
 console.log(`\n🎉 ALL ${passedCount}/${totalCount} UNIT TESTS PASSED SUCCESSFULLY!`);

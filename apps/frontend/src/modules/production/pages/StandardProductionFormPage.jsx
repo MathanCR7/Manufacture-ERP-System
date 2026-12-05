@@ -1015,6 +1015,10 @@ export default function StandardProductionFormPage() {
                 baseRate: newBaseRate,
                 altRate: newAltRate,
                 unitRate: currentRate,
+                rateWithoutTax: Number(res.data.rateWithoutTax ?? newBaseRate),
+                rateWithTax: Number(res.data.rateWithTax ?? newBaseRate),
+                gstPercentage: Number(res.data.gstPercentage || 0),
+                gstApplicable: Boolean(res.data.gstApplicable),
                 rateSource: res.data.source || 'PO_LATEST',
                 totalCost: Number((currentQty * currentRate).toFixed(2))
               };

@@ -10,6 +10,7 @@ import { api } from '@/lib/axios';
 import Swal from 'sweetalert2';
 import { round2, formatIndian, toMl, formatCleanUom, formatMlWithLtr, formatQtyWithLtr } from '../utils/productionCalculation';
 import { exportCleanSheetPdf } from '../utils/cleanSheetPdfGenerator';
+import { usePrintScope, triggerScopedPrint } from '@/utils/printTarget';
 
 const formatDateDMY = (dateVal, fallback = '—') => {
   if (!dateVal) return fallback;
@@ -315,7 +316,12 @@ export default function ProductionCleanReportView({
             totalCost: round2(Number(ab.allocatedQty || 0) * Number(ab.unitRate ?? rate)),
             expiryDate: exp,
             poNumber: ab.poNumber || 'PO-DIRECT',
-            grnNumber: ab.grnNumber || 'GRN-DIRECT'
+            grnNumber: ab.grnNumber || 'GRN-DIRECT',
+            gstPercentage: Number(ab.gstPercentage ?? r.gstPercentage ?? bk.gstPercentage ?? 0),
+            taxIncluded: ab.taxIncluded !== undefined ? Boolean(ab.taxIncluded) : true,
+            rateWithoutTax: Number(ab.rateWithoutTax ?? r.rateWithoutTax ?? rate),
+            rateWithTax: Number(ab.rateWithTax ?? r.rateWithTax ?? rate),
+            taxAmount: Number(ab.taxAmount ?? 0)
           };
         });
 
@@ -330,6 +336,17 @@ export default function ProductionCleanReportView({
           }
         }
 
+        const resolvedGstPct = Number(r.gstPercentage ?? bk.gstPercentage ?? lots.find(l => Number(l.gstPercentage || 0) > 0)?.gstPercentage ?? 0);
+        const resolvedTaxIncl = r.taxIncluded !== undefined
+          ? Boolean(r.taxIncluded)
+          : (bk.taxIncluded !== undefined ? Boolean(bk.taxIncluded) : true);
+        const lineTot = round2(taken * rate);
+        const resolvedTaxAmt = Number(r.taxAmount ?? bk.taxAmount ?? (
+          resolvedGstPct > 0
+            ? (resolvedTaxIncl ? Math.max(0, round2(lineTot - lineTot / (1 + resolvedGstPct / 100))) : round2((lineTot * resolvedGstPct) / 100))
+            : 0
+        ));
+
         return {
           rawMaterialId: rmId,
           rawMaterialName: r.rawMaterialName || r.name || bk.rawMaterialName || 'Raw Material',
@@ -337,10 +354,15 @@ export default function ProductionCleanReportView({
           takenQty: taken,
           uom,
           unitRate: rate,
-          totalCost: round2(taken * rate),
+          totalCost: lineTot,
           lotBatchNo,
           expiryDate,
           lots,
+          gstPercentage: resolvedGstPct,
+          taxIncluded: resolvedTaxIncl,
+          rateWithoutTax: Number(r.rateWithoutTax ?? bk.rateWithoutTax ?? rate),
+          rateWithTax: Number(r.rateWithTax ?? bk.rateWithTax ?? rate),
+          taxAmount: resolvedTaxAmt,
           evaporates: Boolean(r.evaporates ?? bk.evaporates),
           liquidVolumeMl: liquidMl,
           hasAlternateUom: r.hasAlternateUom,
@@ -461,10 +483,25 @@ export default function ProductionCleanReportView({
     0
   );
 
-  // Base raw material costing (Option 1: Pre-Evaporation Pure Pre-Mix Formula Rate):
-  // Formula Rate = Total Base RM Cost / Pre-Evaporation Mix Volume = ₹20,742.92 / 221,200 ml = ₹0.0938/ml
-  const baseCostPerMl = (totalBaseConsumedCost > 0 && preEvapMixVolumeMl > 0)
+  // Post-Evaporation Tank Costing:
+  // Full pre-evaporation RM spend (totalBaseConsumedCost) is absorbed into the surviving netPostEvapMixMl
+  // so 100% of incurred RM spend reconciles with Card 3 & Section 4 without dropping the evaporated water's share.
+  const effectiveBasePoolMl = netPostEvapMixMl > 0 ? netPostEvapMixMl : preEvapMixVolumeMl;
+
+  // Before-Evaporation rate & notional evaporation loss value (for Card 2 Before/After display)
+  const preEvapCostPerMl = (totalBaseConsumedCost > 0 && preEvapMixVolumeMl > 0)
     ? (totalBaseConsumedCost / preEvapMixVolumeMl)
+    : 0;
+  const resolvedEvapLossMl = evaporationLossMl > 0
+    ? evaporationLossMl
+    : Math.max(0, round2(preEvapMixVolumeMl - netPostEvapMixMl));
+  const evapLossValue = (totalBaseConsumedCost > 0 && preEvapMixVolumeMl > 0 && resolvedEvapLossMl > 0)
+    ? round2(totalBaseConsumedCost * (resolvedEvapLossMl / preEvapMixVolumeMl))
+    : 0;
+
+  // Effective Post-Evaporation Base Allocation Rate (INR / ml)
+  const baseCostPerMl = (totalBaseConsumedCost > 0 && effectiveBasePoolMl > 0)
+    ? (totalBaseConsumedCost / effectiveBasePoolMl)
     : 0;
 
   // ── NORMALIZE DAY-WISE EXECUTION ENTRIES (COMPLETED DAYS ONLY) ──
@@ -487,8 +524,10 @@ export default function ProductionCleanReportView({
           ? staffLabourSum
           : Number(d.labourTotalCost ?? d.labour_total_cost ?? d.labourCost ?? 0);
 
+        const dayOverheadTotal = Number(d.overheadAmt ?? d.overhead_amt ?? 0);
         const dayTotalMix = outs.reduce((s, o) => s + Number(o.allocatedBaseMl || 0), 0);
         let remLabour = resolvedLabourCost;
+        let remOverhead = dayOverheadTotal;
 
         const enrichedOuts = outs.map((o, oIdx) => {
           const exp = Number(o.theoreticalQty || o.actualYield || 0);
@@ -497,6 +536,7 @@ export default function ProductionCleanReportView({
           const yPct = exp > 0 ? round2((act / exp) * 100) : (act > 0 ? 100 : 0);
 
           const outMix = Number(o.allocatedBaseMl || 0);
+          const mixShare = dayTotalMix > 0 ? (outMix / dayTotalMix) : (1 / Math.max(1, outs.length));
           let allocLabour;
           if (o.labourCostOverride !== undefined && Number(o.labourCostOverride) > 0) {
             allocLabour = Number(o.labourCostOverride);
@@ -504,19 +544,28 @@ export default function ProductionCleanReportView({
             if (oIdx === outs.length - 1) {
               allocLabour = Math.max(0, round2(remLabour));
             } else {
-              const share = dayTotalMix > 0 ? (outMix / dayTotalMix) : (1 / outs.length);
-              allocLabour = round2(resolvedLabourCost * share);
+              allocLabour = round2(resolvedLabourCost * mixShare);
               remLabour -= allocLabour;
             }
           } else {
             allocLabour = Number(o.allocatedLabourCost ?? o.labourAllocatedAmt ?? 0);
           }
 
+          let allocOverhead = 0;
+          if (dayOverheadTotal > 0) {
+            if (oIdx === outs.length - 1) {
+              allocOverhead = Math.max(0, round2(remOverhead));
+            } else {
+              allocOverhead = round2(dayOverheadTotal * mixShare);
+              remOverhead -= allocOverhead;
+            }
+          }
+
           const outBaseCost = round2(outMix * baseCostPerMl);
           const prms = Array.isArray(o.productRms) ? o.productRms : [];
           const outAddedCost = round2(prms.reduce((s, r) => s + (Number(r.totalCost) > 0 ? Number(r.totalCost) : Number(r.takenQty || 0) * Number(r.unitRate || 0)), 0));
           const outEb = Number(o.allocatedEbCost ?? o.ebAllocatedAmt ?? 0);
-          const outTotalCost = round2(outBaseCost + outAddedCost + allocLabour + outEb);
+          const outTotalCost = round2(outBaseCost + outAddedCost + allocLabour + outEb + allocOverhead);
           const uCost = act > 0 ? round2(outTotalCost / act) : 0;
 
           return {
@@ -530,6 +579,7 @@ export default function ProductionCleanReportView({
             ebAllocatedAmt: outEb,
             allocatedLabourCost: allocLabour,
             labourAllocatedAmt: allocLabour,
+            allocatedOverheadCost: allocOverhead,
             productRms: prms
           };
         });
@@ -714,10 +764,33 @@ export default function ProductionCleanReportView({
 
   const totalAddedRmsCost = round2(productSpecificRmGroups.reduce((s, g) => s + g.totalCost, 0));
 
-  // Scoped base RM cost: strictly the allocated mixing cost of completed days (Option 1: Pre-Evaporation Rate)
-  const scopedBaseRmCost = (totalAllocatedMixMl > 0 && preEvapMixVolumeMl > 0)
-    ? round2(totalAllocatedMixMl * baseCostPerMl)
-    : totalBaseConsumedCost;
+  // Scoped base RM cost: full allocated share of consumed pre-evap RM spend at post-evaporation concentration rate.
+  // Clamps sub-ml rounding residual cleanly to totalBaseConsumedCost when 100% of post-evap tank is allocated.
+  const scopedBaseRmCost = useMemo(() => {
+    if (!(totalAllocatedMixMl > 0 && effectiveBasePoolMl > 0)) {
+      return totalBaseConsumedCost;
+    }
+    if (Math.abs(totalAllocatedMixMl - effectiveBasePoolMl) <= 1.0) {
+      return totalBaseConsumedCost;
+    }
+    return round2(totalAllocatedMixMl * baseCostPerMl);
+  }, [totalAllocatedMixMl, effectiveBasePoolMl, totalBaseConsumedCost, baseCostPerMl]);
+
+  // Tax coverage summary (from backend taxSummary or base RM lines, read-only)
+  const baseTaxSummary = useMemo(() => {
+    if (costingData?.taxSummary) return costingData.taxSummary;
+    const taxAmt = round2(baseRmLines.reduce((s, l) => s + (l.taxIncluded !== false ? Number(l.taxAmount || 0) : 0), 0));
+    const covered = baseRmLines.filter(l => l.taxIncluded !== false && Number(l.gstPercentage || 0) > 0).length;
+    const excluded = baseRmLines.filter(l => l.taxIncluded === false && Number(l.gstPercentage || 0) > 0).length;
+    return {
+      baseExclTax: round2(totalBaseConsumedCost - taxAmt),
+      baseTaxAmount: taxAmt,
+      baseInclTax: totalBaseConsumedCost,
+      coveredLinesCount: covered,
+      excludedLinesCount: excluded,
+      status: excluded > 0 ? (covered > 0 ? 'PARTIAL_EXCL' : 'EXCL_GST') : 'INCL_GST'
+    };
+  }, [costingData, baseRmLines, totalBaseConsumedCost]);
 
   const grandTotalMaterialCost = round2(scopedBaseRmCost + totalAddedRmsCost);
 
@@ -1134,6 +1207,9 @@ export default function ProductionCleanReportView({
         totalBasePreparedCost: totalBaseConsumedCost,
         totalBaseConsumedCost: scopedBaseRmCost,
         baseCostPerMl,
+        preEvapCostPerMl,
+        evapLossValue,
+        baseTaxSummary,
         totalBaseLiquidVolumeMl,
         totalAddedRmsCost,
         totalMaterialCost: grandTotalMaterialCost,
@@ -1159,55 +1235,42 @@ export default function ProductionCleanReportView({
     });
   };
 
+  usePrintScope('clean-sheet', true);
+
   const handlePrint = () => {
-    window.print();
+    triggerScopedPrint('clean-sheet');
   };
 
   return (
-    <div className="space-y-5 print-clean-report font-['Plus_Jakarta_Sans',sans-serif]">
-      {/* ── MODAL-SAFE A4 PRINT STYLES ── */}
+    <div
+      data-print-root="true"
+      className="space-y-4 sm:space-y-5 print-clean-report font-['Plus_Jakarta_Sans',sans-serif]"
+    >
+      {/* ── CLEAN SHEET PAGE & COLOR-PRESERVING PRINT RULES ── */}
       <style dangerouslySetInnerHTML={{ __html: `
         @page {
           size: A4 portrait;
-          margin: 10mm;
+          margin: 9mm;
         }
         @media print {
-          html, body {
-            height: auto !important;
-            overflow: visible !important;
-            background: white !important;
-          }
-          body * {
-            visibility: hidden !important;
-          }
-          .fixed.inset-0, .overflow-y-auto, .overflow-hidden {
-            position: static !important;
-            overflow: visible !important;
-            height: auto !important;
-            max-height: none !important;
-            width: 100% !important;
-          }
           .print-clean-report, .print-clean-report * {
-            visibility: visible !important;
             color-adjust: exact !important;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
           }
-          .print-clean-report {
-            position: relative !important;
-            width: 100% !important;
-            margin: 0 !important;
-            padding: 0 !important;
-            background: white !important;
+          .print-light-force {
+            background: #ffffff !important;
             color: #0f172a !important;
+            border-color: #cbd5e1 !important;
           }
-          .no-print {
-            display: none !important;
+          .print-light-force * {
+            color: #0f172a !important;
           }
           .print-card {
             border: 1px solid #cbd5e1 !important;
             box-shadow: none !important;
             background: white !important;
+            color: #0f172a !important;
           }
           .print-break-avoid {
             break-inside: avoid !important;
@@ -1394,7 +1457,7 @@ export default function ProductionCleanReportView({
         </div>
 
         {/* Batch Metadata Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-6 gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/80 text-xs print-break-avoid">
+        <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/80 text-xs print-break-avoid">
           <div>
             <span className="block text-[9.5px] uppercase font-bold text-slate-400">Production No</span>
             <span className="font-mono font-black text-slate-900 dark:text-white">{batch?.referenceNo || batch?.batchNo || '—'}</span>
@@ -1467,146 +1530,203 @@ export default function ProductionCleanReportView({
           </div>
         )}
 
-        {/* ── 2. EXECUTIVE PERFORMANCE, OUTPUT & COSTING KPI CARDS (3x2 RICH GRID) ── */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 print-break-avoid">
+        {/* ── 2. EXECUTIVE PERFORMANCE, OUTPUT & COSTING KPI CARDS (3x2 RESPONSIVE GRID) ── */}
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-3.5 print-break-avoid">
           {/* Card 1: No. of Days Production */}
-          <div className="p-3.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 space-y-1.5">
-            <div className="flex items-center justify-between">
+          <div className="p-3.5 sm:p-4 rounded-xl bg-gradient-to-br from-indigo-50/90 via-indigo-50/40 to-white dark:from-indigo-950/40 dark:via-slate-900 dark:to-slate-900 border border-indigo-200/90 dark:border-indigo-800/60 shadow-2xs space-y-2">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] font-black uppercase text-indigo-700 dark:text-indigo-400 tracking-wider">1. No. of Days Production</span>
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300">
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 shrink-0">
                 {totalProcessDurationText}
               </span>
             </div>
-            <div className="text-xl font-mono font-black text-indigo-900 dark:text-white">
+            <div className="text-xl font-mono font-black text-indigo-900 dark:text-white tabular-nums">
               {scopedDays.length} Day{scopedDays.length !== 1 ? 's' : ''}
             </div>
-            <div className="text-[11px] font-mono text-slate-600 dark:text-slate-300 space-y-0.5 pt-1 border-t border-indigo-200/70 dark:border-indigo-800/40">
-              <div className="flex justify-between"><span>Date Span:</span><strong>{dateRangeText}</strong></div>
-              <div className="flex justify-between"><span>Batch Codes:</span><strong className="truncate max-w-[140px]">{allBatchCodes}</strong></div>
+            <div className="text-[11px] font-mono text-slate-600 dark:text-slate-300 space-y-1 pt-1.5 border-t border-indigo-200/70 dark:border-indigo-800/40">
+              <div className="flex justify-between gap-2"><span className="font-sans text-slate-500 dark:text-slate-400">Date Span:</span><strong className="text-right">{dateRangeText}</strong></div>
+              <div className="flex justify-between gap-2"><span className="font-sans text-slate-500 dark:text-slate-400">Batch Codes:</span><strong className="truncate max-w-[160px] text-right">{allBatchCodes}</strong></div>
             </div>
           </div>
 
-          {/* Card 2: Pre-Mix, Evaporation (% + ml + L) & Post-Mix (ml + L) */}
-          <div className="p-3.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 space-y-1.5">
-            <div className="flex items-center justify-between">
+          {/* Card 2: Pre-Mix, Evaporation Loss (Qty + ₹ Before & After) & Post-Mix Concentrate */}
+          <div className="p-3.5 sm:p-4 rounded-xl bg-gradient-to-br from-amber-50/90 via-amber-50/40 to-white dark:from-amber-950/35 dark:via-slate-900 dark:to-slate-900 border border-amber-200/90 dark:border-amber-800/60 shadow-2xs space-y-2">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] font-black uppercase text-amber-800 dark:text-amber-300 tracking-wider">2. Pre-Mix, Evap &amp; Post-Mix</span>
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300">
-                {evaporationPct}% Evap
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 border border-amber-300/60 dark:border-amber-700/60 shrink-0">
+                {evaporationPct}% Evap Loss
               </span>
             </div>
-            <div className="text-xs font-mono space-y-1 pt-0.5 text-slate-800 dark:text-slate-200">
-              <div className="flex justify-between items-baseline">
-                <span className="font-sans text-[11px] text-slate-500">Pre-Mix:</span>
-                <strong>{formatMlWithLtr(totalBeforeEvapMl, 2, true)}</strong>
+            <div className="text-[11.5px] font-mono space-y-1.5 pt-0.5 text-slate-800 dark:text-slate-200">
+              <div className="flex items-baseline justify-between gap-2 flex-wrap">
+                <span className="font-sans text-[11px] text-slate-600 dark:text-slate-400">Before Evap (Pre-Mix):</span>
+                <div className="text-right tabular-nums">
+                  <strong>{formatMlWithLtr(totalBeforeEvapMl, 2, true)}</strong>
+                  {canViewCost && (
+                    <span className="ml-1.5 text-[10.5px] font-black text-indigo-700 dark:text-indigo-300">
+                      • ₹{formatIndian(totalBaseConsumedCost)}
+                    </span>
+                  )}
+                </div>
               </div>
-              <div className="flex justify-between items-baseline text-amber-700 dark:text-amber-400">
-                <span className="font-sans text-[11px]">Evaporation ({evaporationPct}%):</span>
-                <strong>-{formatMlWithLtr(evaporationLossMl, 2, true)}</strong>
+              <div className="flex items-baseline justify-between gap-2 flex-wrap text-amber-700 dark:text-amber-400">
+                <span className="font-sans text-[11px]">Evap Loss ({evaporationPct}%):</span>
+                <div className="text-right tabular-nums">
+                  <strong>-{formatMlWithLtr(resolvedEvapLossMl, 2, true)}</strong>
+                  {canViewCost && (
+                    <span
+                      className="ml-1.5 text-[10.5px] font-bold text-amber-700 dark:text-amber-300"
+                      title="Pre-evap equivalent water-shrinkage value, fully absorbed into concentrated post-mix base rate"
+                    >
+                      • ₹{formatIndian(evapLossValue)} <span className="font-sans text-[9px] font-normal opacity-80">(absorbed)</span>
+                    </span>
+                  )}
+                </div>
               </div>
-              <div className="flex justify-between items-baseline text-emerald-700 dark:text-emerald-400">
-                <span className="font-sans text-[11px]">Post-Mix:</span>
-                <strong>{formatMlWithLtr(netPostEvapMixMl, 2, true)}</strong>
+              <div className="flex items-baseline justify-between gap-2 flex-wrap pt-1 border-t border-amber-200/70 dark:border-amber-800/50 text-emerald-700 dark:text-emerald-400">
+                <span className="font-sans text-[11px] font-semibold">After Evap (Post-Mix):</span>
+                <div className="text-right tabular-nums">
+                  <strong>{formatMlWithLtr(netPostEvapMixMl, 2, true)}</strong>
+                  {canViewCost && (
+                    <span className="ml-1.5 text-[10.5px] font-black text-emerald-700 dark:text-emerald-300">
+                      • ₹{formatIndian(totalBaseConsumedCost)}
+                    </span>
+                  )}
+                </div>
               </div>
+              {canViewCost && totalBeforeEvapMl > 0 && (
+                <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500 dark:text-slate-400 pt-0.5">
+                  <span>Rate Shift (Before → After):</span>
+                  <span className="font-bold text-slate-700 dark:text-slate-300 tabular-nums">
+                    ₹{preEvapCostPerMl.toFixed(4)} → ₹{baseCostPerMl.toFixed(4)}/ml
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
           {/* Card 3: Total Production Cost Breakdown (Admin) OR Target & Mix Status (PRODUCTION_STAFF) */}
           {canViewCost ? (
-            <div className="p-3.5 rounded-xl bg-slate-900 text-white border border-slate-800 space-y-1.5">
-              <div className="flex items-center justify-between">
+            <div className="p-3.5 sm:p-4 rounded-xl bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 text-white border border-slate-800 shadow-sm space-y-2 print-light-force">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="text-[10px] font-black uppercase text-emerald-400 tracking-wider">3. Total Production Cost</span>
-                <span className="text-sm font-mono font-black text-emerald-300">₹{formatIndian(totalCost)}</span>
+                <div className="flex items-center gap-1.5">
+                  <span className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border ${
+                    baseTaxSummary.excludedLinesCount > 0
+                      ? 'bg-amber-950/70 text-amber-300 border-amber-700'
+                      : 'bg-emerald-950/80 text-emerald-300 border-emerald-700'
+                  }`}>
+                    {baseTaxSummary.excludedLinesCount > 0
+                      ? `Tax Partial (${baseTaxSummary.excludedLinesCount} Excl.)`
+                      : baseTaxSummary.baseTaxAmount > 0
+                        ? `Incl. GST ₹${formatIndian(baseTaxSummary.baseTaxAmount)}`
+                        : 'Tax Covered'}
+                  </span>
+                  <span className="text-sm font-mono font-black text-emerald-300 tabular-nums">₹{formatIndian(totalCost)}</span>
+                </div>
               </div>
-              <div className="text-[11px] font-mono space-y-0.5 pt-1 border-t border-slate-700/80 text-slate-300">
-                <div className="flex justify-between"><span className="font-sans text-slate-400">Base Mix Formulation:</span><strong>₹{formatIndian(scopedBaseRmCost)}</strong></div>
-                <div className="flex justify-between"><span className="font-sans text-slate-400">Added RMs &amp; Packaging:</span><strong>₹{formatIndian(totalAddedRmsCost)}</strong></div>
-                <div className="flex justify-between"><span className="font-sans text-slate-400">Labour | Factory OH:</span><strong>₹{formatIndian(directLabourCost)} | ₹{formatIndian(overheadCost)}</strong></div>
-                <div className="flex justify-between"><span className="font-sans text-slate-400">Electricity &amp; Freezer (EB):</span><strong className="text-blue-300">₹{formatIndian(electricityCost)}</strong></div>
+              <div className="text-[11px] font-mono space-y-1 pt-1.5 border-t border-slate-700/80 text-slate-300">
+                <div className="flex justify-between gap-2">
+                  <span className="font-sans text-slate-400">Base Mix Formulation:</span>
+                  <strong className="tabular-nums text-white">₹{formatIndian(scopedBaseRmCost)}</strong>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="font-sans text-slate-400">Added RMs &amp; Packaging:</span>
+                  <strong className="tabular-nums">₹{formatIndian(totalAddedRmsCost)}</strong>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="font-sans text-slate-400">Labour | Factory OH:</span>
+                  <strong className="tabular-nums">₹{formatIndian(directLabourCost)} | ₹{formatIndian(overheadCost)}</strong>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="font-sans text-slate-400">Electricity &amp; Freezer (EB):</span>
+                  <strong className="text-blue-300 tabular-nums">₹{formatIndian(electricityCost)}</strong>
+                </div>
               </div>
             </div>
           ) : (
-            <div className="p-3.5 rounded-xl bg-blue-50/80 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/60 space-y-1.5">
-              <div className="flex items-center justify-between">
+            <div className="p-3.5 sm:p-4 rounded-xl bg-blue-50/80 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/60 space-y-2">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-[10px] font-black uppercase text-blue-700 dark:text-blue-400 tracking-wider">3. Target &amp; Mix Flow</span>
-                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-blue-100 text-blue-800">{yieldEfficiency}%</span>
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">{yieldEfficiency}%</span>
               </div>
-              <div className="text-xl font-mono font-black text-blue-900 dark:text-white">
+              <div className="text-xl font-mono font-black text-blue-900 dark:text-white tabular-nums">
                 {formatIndian(selectedReportDayNo === 'ALL' ? plannedOutput : totalExpectedOutput, 0)} {productUom}
               </div>
-              <div className="text-[11px] font-mono space-y-0.5 pt-1 border-t border-blue-200/70 text-slate-700 dark:text-slate-300">
-                <div className="flex justify-between"><span>Allocated Mix:</span><strong>{formatMlWithLtr(totalAllocatedMixMl, 2, true)}</strong></div>
-                <div className="flex justify-between"><span>Rejected Qty:</span><strong className="text-rose-600">{formatIndian(totalRejected, 0)} {productUom}</strong></div>
+              <div className="text-[11px] font-mono space-y-1 pt-1.5 border-t border-blue-200/70 text-slate-700 dark:text-slate-300">
+                <div className="flex justify-between gap-2"><span>Allocated Mix:</span><strong>{formatMlWithLtr(totalAllocatedMixMl, 2, true)}</strong></div>
+                <div className="flex justify-between gap-2"><span>Rejected Qty:</span><strong className="text-rose-600">{formatIndian(totalRejected, 0)} {productUom}</strong></div>
               </div>
             </div>
           )}
 
           {/* Card 4: Unit Cost & Efficiency (Admin) OR Quality & Process Status (PRODUCTION_STAFF) */}
           {canViewCost ? (
-            <div className="p-3.5 rounded-xl bg-emerald-950/90 text-white border border-emerald-700 space-y-1.5">
-              <div className="flex items-center justify-between">
+            <div className="p-3.5 sm:p-4 rounded-xl bg-gradient-to-br from-emerald-950 via-emerald-950/95 to-slate-900 text-white border border-emerald-700 shadow-sm space-y-2 print-light-force">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-[10px] font-black uppercase text-emerald-300 tracking-wider">4. Cost / Unit &amp; Efficiency</span>
-                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-800 text-emerald-200">{yieldEfficiency}% Eff.</span>
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-800 text-emerald-200 shrink-0">{yieldEfficiency}% Eff.</span>
               </div>
-              <div className="text-xl font-mono font-black text-emerald-200">
+              <div className="text-xl font-mono font-black text-emerald-200 tabular-nums">
                 ₹{formatIndian(costPerUnit)} <span className="text-xs font-normal text-emerald-400">/ {productUom}</span>
               </div>
-              <div className="text-[11px] font-mono space-y-0.5 pt-1 border-t border-emerald-800 text-emerald-200/90">
-                <div className="flex justify-between"><span>Target Planned:</span><strong>{formatIndian(selectedReportDayNo === 'ALL' ? plannedOutput : totalExpectedOutput, 0)} {productUom}</strong></div>
-                <div className="flex justify-between"><span>Allocated Pool:</span><strong>{formatIndian(totalAllocatedMixMl / 1000, 2)} L</strong></div>
+              <div className="text-[11px] font-mono space-y-1 pt-1.5 border-t border-emerald-800 text-emerald-200/90">
+                <div className="flex justify-between gap-2"><span className="font-sans">Target Planned:</span><strong>{formatIndian(selectedReportDayNo === 'ALL' ? plannedOutput : totalExpectedOutput, 0)} {productUom}</strong></div>
+                <div className="flex justify-between gap-2"><span className="font-sans">Allocated Pool:</span><strong>{formatIndian(totalAllocatedMixMl / 1000, 2)} L</strong></div>
               </div>
             </div>
           ) : (
-            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 space-y-1.5">
-              <div className="flex items-center justify-between">
+            <div className="p-3.5 sm:p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 space-y-2">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-[10px] font-black uppercase text-slate-600 dark:text-slate-300 tracking-wider">4. Process &amp; QC Status</span>
-                <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded ${labTestRequired ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
+                <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${labTestRequired ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
                   {labTestRequired ? 'QC HOLD' : 'CLEARED'}
                 </span>
               </div>
               <div className="text-xl font-mono font-black text-slate-900 dark:text-white">
                 {isCompleted ? 'COMPLETED' : (batch?.status?.toUpperCase() || 'ACTIVE')}
               </div>
-              <div className="text-[11px] font-mono space-y-0.5 pt-1 border-t border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
-                <div className="flex justify-between"><span>Line / Shift:</span><strong>{batch?.machineLine || 'Main Line'} ({batch?.shift || 'Morning'})</strong></div>
-                <div className="flex justify-between"><span>Crew Size:</span><strong>{batch?.labourCount || batch?.labour_count || 1} Staff</strong></div>
+              <div className="text-[11px] font-mono space-y-1 pt-1.5 border-t border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+                <div className="flex justify-between gap-2"><span>Line / Shift:</span><strong>{batch?.machineLine || 'Main Line'} ({batch?.shift || 'Morning'})</strong></div>
+                <div className="flex justify-between gap-2"><span>Crew Size:</span><strong>{batch?.labourCount || batch?.labour_count || 1} Staff</strong></div>
               </div>
             </div>
           )}
 
           {/* Card 5: No. of Raw Materials Used (Base, Added RM, Packing) */}
-          <div className="p-3.5 rounded-xl bg-purple-50/80 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800/60 space-y-1.5">
-            <div className="flex items-center justify-between">
+          <div className="p-3.5 sm:p-4 rounded-xl bg-gradient-to-br from-purple-50/90 via-purple-50/40 to-white dark:from-purple-950/35 dark:via-slate-900 dark:to-slate-900 border border-purple-200/90 dark:border-purple-800/60 shadow-2xs space-y-2">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] font-black uppercase text-purple-700 dark:text-purple-400 tracking-wider">5. No. of Raw Materials Used</span>
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-200">
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-200 shrink-0">
                 {rmCategoryStats.totalUniqueRmCount} Unique
               </span>
             </div>
-            <div className="text-xl font-mono font-black text-purple-900 dark:text-white">
+            <div className="text-xl font-mono font-black text-purple-900 dark:text-white tabular-nums">
               {rmCategoryStats.totalUniqueRmCount} Materials
             </div>
-            <div className="text-[11px] font-mono space-y-0.5 pt-1 border-t border-purple-200/70 dark:border-purple-800/40 text-slate-700 dark:text-slate-300">
-              <div className="flex justify-between"><span className="font-sans">Base Raw Materials:</span><strong>{rmCategoryStats.baseRmCount}</strong></div>
-              <div className="flex justify-between"><span className="font-sans">Raw Material Added:</span><strong>{rmCategoryStats.addedRmCount}</strong></div>
-              <div className="flex justify-between"><span className="font-sans">Packing Materials:</span><strong>{rmCategoryStats.packingRmCount}</strong></div>
+            <div className="text-[11px] font-mono space-y-1 pt-1.5 border-t border-purple-200/70 dark:border-purple-800/40 text-slate-700 dark:text-slate-300">
+              <div className="flex justify-between gap-2"><span className="font-sans">Base Raw Materials:</span><strong>{rmCategoryStats.baseRmCount}</strong></div>
+              <div className="flex justify-between gap-2"><span className="font-sans">Raw Material Added:</span><strong>{rmCategoryStats.addedRmCount}</strong></div>
+              <div className="flex justify-between gap-2"><span className="font-sans">Packing Materials:</span><strong>{rmCategoryStats.packingRmCount}</strong></div>
             </div>
           </div>
 
           {/* Card 6: No. of End Production Yield (Total + Day-Wise Breakdown) */}
-          <div className="p-3.5 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 space-y-1.5">
-            <div className="flex items-center justify-between">
+          <div className="p-3.5 sm:p-4 rounded-xl bg-gradient-to-br from-emerald-50/90 via-emerald-50/40 to-white dark:from-emerald-950/35 dark:via-slate-900 dark:to-slate-900 border border-emerald-200/90 dark:border-emerald-800/60 shadow-2xs space-y-2">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] font-black uppercase text-emerald-700 dark:text-emerald-400 tracking-wider">6. End Production Yield</span>
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-300">
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-300 shrink-0">
                 Rej: {formatIndian(totalRejected, 0)}
               </span>
             </div>
-            <div className="text-xl font-mono font-black text-emerald-700 dark:text-emerald-300">
+            <div className="text-xl font-mono font-black text-emerald-700 dark:text-emerald-300 tabular-nums">
               {formatIndian(actualGood, 0)} {productUom}
             </div>
-            <div className="text-[11px] font-mono space-y-0.5 pt-1 border-t border-emerald-200/70 dark:border-emerald-800/40 text-slate-700 dark:text-slate-300">
+            <div className="text-[11px] font-mono space-y-1 pt-1.5 border-t border-emerald-200/70 dark:border-emerald-800/40 text-slate-700 dark:text-slate-300">
               {scopedDays.map(d => (
-                <div key={`kpi-yield-d-${d.dayNo}`} className="flex justify-between">
+                <div key={`kpi-yield-d-${d.dayNo}`} className="flex justify-between gap-2">
                   <span className="font-sans">Day {d.dayNo} Yield:</span>
-                  <strong className="text-emerald-700 dark:text-emerald-300">{formatIndian(d.totalOutputQty, 0)} {productUom}</strong>
+                  <strong className="text-emerald-700 dark:text-emerald-300 tabular-nums">{formatIndian(d.totalOutputQty, 0)} {productUom}</strong>
                 </div>
               ))}
             </div>
@@ -1614,7 +1734,7 @@ export default function ProductionCleanReportView({
         </div>
 
         {/* ── 2B. THERMAL EVAPORATION & MULTI-DAY MIX POOL BALANCE ── */}
-        <div className="p-4 rounded-xl bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent border border-amber-300/80 dark:border-amber-700/60 space-y-2 print-break-avoid">
+        <div className="p-3.5 sm:p-4 rounded-xl bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent border border-amber-300/80 dark:border-amber-700/60 space-y-2.5 print-break-avoid">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center gap-2">
               <Flame className="w-4 h-4 text-amber-600 dark:text-amber-400" />
@@ -1622,43 +1742,60 @@ export default function ProductionCleanReportView({
                 Thermal Evaporation &amp; Multi-Day Tank Balance
               </h3>
             </div>
-            <span className="text-[10px] font-bold bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 px-2.5 py-0.5 rounded border border-amber-300 dark:border-amber-700">
+            <span className="text-[10px] font-bold bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 px-2.5 py-0.5 rounded-full border border-amber-300 dark:border-amber-700">
               Merge Stage: {mergeStageName}
             </span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs font-mono pt-1">
-            <div className="bg-white/80 dark:bg-slate-900/80 p-2.5 rounded-lg border border-amber-200 dark:border-amber-900/40">
-              <span className="block text-[9.5px] uppercase font-bold text-slate-500 font-sans">Pre-Evap Mix</span>
-              <span className="text-sm font-black text-slate-800 dark:text-slate-100">{formatMlWithLtr(totalBeforeEvapMl, 0)}</span>
-              <span className="block text-[9px] text-slate-400 font-sans">Pre-heating volume</span>
+          <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 text-xs font-mono pt-1">
+            <div className="bg-white/90 dark:bg-slate-900/80 p-2.5 rounded-lg border border-amber-200 dark:border-amber-900/40">
+              <span className="block text-[9.5px] uppercase font-bold text-slate-500 font-sans">Pre-Evap Mix (Before)</span>
+              <span className="text-sm font-black text-slate-800 dark:text-slate-100 block">{formatMlWithLtr(totalBeforeEvapMl, 0)}</span>
+              {canViewCost && (
+                <span className="block text-[10px] font-bold text-indigo-600 dark:text-indigo-400 mt-0.5">
+                  ₹{formatIndian(totalBaseConsumedCost)} (₹{preEvapCostPerMl.toFixed(4)}/ml)
+                </span>
+              )}
             </div>
 
-            <div className="bg-white/80 dark:bg-slate-900/80 p-2.5 rounded-lg border border-amber-200 dark:border-amber-900/40">
+            <div className="bg-white/90 dark:bg-slate-900/80 p-2.5 rounded-lg border border-amber-200 dark:border-amber-900/40">
               <span className="block text-[9.5px] uppercase font-bold text-amber-600 dark:text-amber-400 font-sans">Evap Thermal Loss</span>
-              <span className="text-sm font-black text-amber-600 dark:text-amber-400">-{formatMlWithLtr(evaporationLossMl, 0)}</span>
-              <span className="block text-[9px] text-amber-600 font-sans">{evaporationPct}% shrinkage</span>
+              <span className="text-sm font-black text-amber-600 dark:text-amber-400 block">-{formatMlWithLtr(resolvedEvapLossMl, 0)}</span>
+              {canViewCost ? (
+                <span className="block text-[10px] font-bold text-amber-600 dark:text-amber-300 mt-0.5">
+                  {evaporationPct}% • ₹{formatIndian(evapLossValue)} absorbed
+                </span>
+              ) : (
+                <span className="block text-[9px] text-amber-600 font-sans">{evaporationPct}% shrinkage</span>
+              )}
             </div>
 
-            <div className="bg-white/80 dark:bg-slate-900/80 p-2.5 rounded-lg border border-emerald-200 dark:border-emerald-900/40">
-              <span className="block text-[9.5px] uppercase font-bold text-emerald-600 dark:text-emerald-400 font-sans">Net Post-Evap Mix</span>
-              <span className="text-sm font-black text-emerald-700 dark:text-emerald-300">{formatMlWithLtr(netPostEvapMixMl, 0)}</span>
-              <span className="block text-[9px] text-emerald-600 font-sans">Available tank mix</span>
+            <div className="bg-white/90 dark:bg-slate-900/80 p-2.5 rounded-lg border border-emerald-200 dark:border-emerald-900/40">
+              <span className="block text-[9.5px] uppercase font-bold text-emerald-600 dark:text-emerald-400 font-sans">Net Post-Evap (After)</span>
+              <span className="text-sm font-black text-emerald-700 dark:text-emerald-300 block">{formatMlWithLtr(netPostEvapMixMl, 0)}</span>
+              {canViewCost ? (
+                <span className="block text-[10px] font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                  ₹{formatIndian(totalBaseConsumedCost)} (₹{baseCostPerMl.toFixed(4)}/ml)
+                </span>
+              ) : (
+                <span className="block text-[9px] text-emerald-600 font-sans">Available tank mix</span>
+              )}
             </div>
 
-            <div className="bg-white/80 dark:bg-slate-900/80 p-2.5 rounded-lg border border-purple-200 dark:border-purple-900/40">
+            <div className="bg-white/90 dark:bg-slate-900/80 p-2.5 rounded-lg border border-purple-200 dark:border-purple-900/40">
               <span className="block text-[9.5px] uppercase font-bold text-purple-600 dark:text-purple-400 font-sans">Allocated ({scopedDays.length} Day{scopedDays.length > 1 ? 's' : ''})</span>
-              <span className="text-sm font-black text-purple-700 dark:text-purple-300">{formatMlWithLtr(totalAllocatedMixMl, 0)}</span>
-              <span className="block text-[9px] text-purple-600 font-sans">
-                {netPostEvapMixMl > 0 ? `${round2((totalAllocatedMixMl / netPostEvapMixMl) * 100)}% of batch pool` : '—'}
+              <span className="text-sm font-black text-purple-700 dark:text-purple-300 block">{formatMlWithLtr(totalAllocatedMixMl, 0)}</span>
+              <span className="block text-[10px] text-purple-600 font-sans mt-0.5">
+                {canViewCost ? `₹${formatIndian(scopedBaseRmCost)} • ` : ''}
+                {effectiveBasePoolMl > 0 ? `${round2((totalAllocatedMixMl / effectiveBasePoolMl) * 100)}% of tank` : '—'}
               </span>
             </div>
 
-            <div className="bg-white/80 dark:bg-slate-900/80 p-2.5 rounded-lg border border-indigo-200 dark:border-indigo-900/40">
+            <div className="bg-white/90 dark:bg-slate-900/80 p-2.5 rounded-lg border border-indigo-200 dark:border-indigo-900/40">
               <span className="block text-[9.5px] uppercase font-bold text-indigo-600 dark:text-indigo-400 font-sans">Unallocated Tank Bal.</span>
-              <span className="text-sm font-black text-indigo-700 dark:text-indigo-300">{formatMlWithLtr(isCompleted ? 0 : remainingTankMixMl, 0)}</span>
-              <span className="block text-[9px] text-slate-400 font-sans">
-                {isCompleted ? 'Batch finalized' : (remainingTankMixMl > 0 ? 'Available for next day' : '100% allocated')}
+              <span className="text-sm font-black text-indigo-700 dark:text-indigo-300 block">{formatMlWithLtr(isCompleted ? 0 : remainingTankMixMl, 0)}</span>
+              <span className="block text-[9px] text-slate-500 font-sans mt-0.5">
+                {isCompleted ? 'Batch finalized' : (canViewCost && remainingTankMixMl > 0 ? `₹${formatIndian(round2(remainingTankMixMl * baseCostPerMl))} carry-fwd` : (remainingTankMixMl > 0 ? 'Available for next day' : '100% allocated'))}
               </span>
             </div>
           </div>
@@ -1722,7 +1859,16 @@ export default function ProductionCleanReportView({
                               {formatQtyWithLtr(lot.allocatedQty, formatCleanUom(lot.uom || uomClean, 'kg', line), 2)}
                             </td>
                             <td className={`py-2 px-3 text-center ${expInfo.cls}`}>{expInfo.label}</td>
-                            {canViewCost && <td className="py-2 px-3 text-right">₹{formatIndian(lot.unitRate ?? line.unitRate)} / {uomClean}</td>}
+                            {canViewCost && (
+                              <td className="py-2 px-3 text-right">
+                                <div>₹{formatIndian(lot.unitRate ?? line.unitRate)} / {uomClean}</div>
+                                {Number(lot.gstPercentage || line.gstPercentage || 0) > 0 && (
+                                  <div className="text-[9px] text-slate-400 font-sans">
+                                    {line.taxIncluded !== false ? `Incl. ${lot.gstPercentage || line.gstPercentage}% GST` : `Excl. ${lot.gstPercentage || line.gstPercentage}% GST`}
+                                  </div>
+                                )}
+                              </td>
+                            )}
                             {canViewCost && <td className="py-2 px-3 text-right font-bold text-emerald-600 dark:text-emerald-400">₹{formatIndian(lot.totalCost)}</td>}
                             <td className="py-2 px-3 text-right text-blue-600 dark:text-blue-400">{lIdx === 0 ? formatMlWithLtr(liquidMl, 0) : '—'}</td>
                           </tr>
@@ -1739,7 +1885,16 @@ export default function ProductionCleanReportView({
                         <td className="py-2.5 px-3 font-black text-indigo-600 dark:text-indigo-400">{singleLot?.lotNumber || line.lotBatchNo || 'BATCH-DIRECT'}</td>
                         <td className="py-2.5 px-3 text-right font-bold text-slate-900 dark:text-white">{formatQtyWithLtr(line.takenQty, uomClean, 2)}</td>
                         <td className={`py-2.5 px-3 text-center ${expInfo.cls}`}>{expInfo.label}</td>
-                        {canViewCost && <td className="py-2.5 px-3 text-right text-slate-700 dark:text-slate-300">₹{formatIndian(line.unitRate)} / {uomClean}</td>}
+                        {canViewCost && (
+                          <td className="py-2.5 px-3 text-right text-slate-700 dark:text-slate-300">
+                            <div>₹{formatIndian(line.unitRate)} / {uomClean}</div>
+                            {Number(line.gstPercentage || 0) > 0 && (
+                              <div className="text-[9px] text-slate-400 font-sans">
+                                {line.taxIncluded !== false ? `Incl. ${line.gstPercentage}% GST` : `Excl. ${line.gstPercentage}% GST`}
+                              </div>
+                            )}
+                          </td>
+                        )}
                         {canViewCost && <td className="py-2.5 px-3 text-right font-bold text-emerald-600 dark:text-emerald-400">₹{formatIndian(line.totalCost)}</td>}
                         <td className="py-2.5 px-3 text-right text-blue-600 dark:text-blue-400 font-bold">
                           {formatMlWithLtr(liquidMl, 0)} {evaporates ? '(Evap)' : ''}
@@ -1758,7 +1913,16 @@ export default function ProductionCleanReportView({
                     <div>{baseUomEntries.length === 1 ? formatQtyWithLtr(totalBaseTakenQty, baseUomEntries[0][0], 2) : formatIndian(totalBaseTakenQty)}</div>
                   </td>
                   <td className="py-2.5 px-3 text-center text-slate-400">—</td>
-                  {canViewCost && <td className="py-2.5 px-3 text-right">Total Base:</td>}
+                  {canViewCost && (
+                    <td className="py-2.5 px-3 text-right">
+                      <div>Total Base:</div>
+                      {baseTaxSummary.baseTaxAmount > 0 && (
+                        <div className="text-[9px] font-sans font-semibold text-emerald-600 dark:text-emerald-400">
+                          Incl. ₹{formatIndian(baseTaxSummary.baseTaxAmount)} GST
+                        </div>
+                      )}
+                    </td>
+                  )}
                   {canViewCost && <td className="py-2.5 px-3 text-right text-emerald-600 dark:text-emerald-400 font-black">₹{formatIndian(totalBaseConsumedCost)}</td>}
                   <td className="py-2.5 px-3 text-right text-blue-600 dark:text-blue-400 font-black">{formatMlWithLtr(totalBaseLiquidVolumeMl, 0)}</td>
                 </tr>
@@ -1774,31 +1938,44 @@ export default function ProductionCleanReportView({
                 Base Mix Allocation Audit &amp; Multi-Day Economics
               </span>
               {canViewCost && (
-                <span className="text-[10px] text-indigo-700 dark:text-indigo-300 font-bold bg-white dark:bg-slate-900 px-2 py-0.5 rounded border border-indigo-200 dark:border-indigo-800">
-                  Formula Rate: ₹{baseCostPerMl.toFixed(4)} / ml
-                </span>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[10px] text-indigo-700 dark:text-indigo-300 font-bold bg-white dark:bg-slate-900 px-2 py-0.5 rounded border border-indigo-200 dark:border-indigo-800">
+                    Post-Evap Rate: ₹{baseCostPerMl.toFixed(4)} / ml (Pre: ₹{preEvapCostPerMl.toFixed(4)}/ml)
+                  </span>
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                    baseTaxSummary.excludedLinesCount > 0
+                      ? 'bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-700'
+                      : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-700'
+                  }`}>
+                    {baseTaxSummary.baseTaxAmount > 0
+                      ? `GST Covered: ₹${formatIndian(baseTaxSummary.baseTaxAmount)} (Excl: ₹${formatIndian(baseTaxSummary.baseExclTax)})`
+                      : (baseTaxSummary.excludedLinesCount > 0 ? 'Mixed Tax Lines' : 'PO/Master Tax-Incl. Rates')}
+                  </span>
+                </div>
               )}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-indigo-200/70 dark:border-indigo-900/40">
-                <span className="block text-[9.5px] uppercase font-bold text-slate-500 font-sans">1. Base Mix Prepared (Tank)</span>
+                <span className="block text-[9.5px] uppercase font-bold text-slate-500 font-sans">1. Base Mix Prepared (Post-Evap Tank)</span>
                 <span className="text-sm font-black text-slate-900 dark:text-white">{formatMlWithLtr(netPostEvapMixMl, 0)}</span>
                 {canViewCost && (
-                  <span className="block text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">₹{formatIndian(totalBaseConsumedCost)} total value</span>
+                  <span className="block text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">
+                    ₹{formatIndian(totalBaseConsumedCost)} full pre-evap RM spend
+                  </span>
                 )}
               </div>
               <div className="bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-indigo-200/70 dark:border-indigo-900/40">
                 <span className="block text-[9.5px] uppercase font-bold text-purple-600 dark:text-purple-400 font-sans">2. Allocated Mix Consumed ({durationDaysLabel})</span>
                 <span className="text-sm font-black text-purple-700 dark:text-purple-300">{formatMlWithLtr(totalAllocatedMixMl, 0)}</span>
                 <span className="block text-[10px] text-purple-600 dark:text-purple-400 font-bold">
-                  {canViewCost ? `₹${formatIndian(scopedBaseRmCost)} (${round2(preEvapMixVolumeMl > 0 ? (totalAllocatedMixMl / preEvapMixVolumeMl) * 100 : 0)}% of pool)` : `${round2(preEvapMixVolumeMl > 0 ? (totalAllocatedMixMl / preEvapMixVolumeMl) * 100 : 0)}% of tank pool`}
+                  {canViewCost ? `₹${formatIndian(scopedBaseRmCost)} (${round2(effectiveBasePoolMl > 0 ? Math.min(100, (totalAllocatedMixMl / effectiveBasePoolMl) * 100) : 0)}% of tank)` : `${round2(effectiveBasePoolMl > 0 ? Math.min(100, (totalAllocatedMixMl / effectiveBasePoolMl) * 100) : 0)}% of tank pool`}
                 </span>
               </div>
               <div className="bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-indigo-200/70 dark:border-indigo-900/40">
                 <span className="block text-[9.5px] uppercase font-bold text-amber-600 dark:text-amber-400 font-sans">3. Unallocated Tank Balance</span>
                 <span className="text-sm font-black text-amber-700 dark:text-amber-300">{formatMlWithLtr(isCompleted ? 0 : remainingTankMixMl, 0)}</span>
                 <span className="block text-[10px] text-slate-500 font-sans">
-                  {isCompleted ? 'Batch finalized' : (canViewCost ? `₹${formatIndian(round2(remainingTankMixMl * baseCostPerMl))} available for next day` : 'Available for next day')}
+                  {isCompleted ? 'Batch finalized' : (canViewCost ? `₹${formatIndian(Math.max(0, round2(totalBaseConsumedCost - scopedBaseRmCost)))} available for next day` : 'Available for next day')}
                 </span>
               </div>
             </div>
@@ -2046,7 +2223,9 @@ export default function ProductionCleanReportView({
 
           <div className="space-y-5">
             {scopedDays.map(d => {
-              const dayBaseCost = round2(Number(d.allocatedMixMl || 0) * baseCostPerMl);
+              const dayBaseCost = (effectiveBasePoolMl > 0 && Math.abs(Number(d.allocatedMixMl || 0) - effectiveBasePoolMl) <= 1.0 && scopedDays.length === 1)
+                ? totalBaseConsumedCost
+                : round2(Number(d.allocatedMixMl || 0) * baseCostPerMl);
               return (
                 <div
                   key={`report-day-${d.id || d.dayNo}`}
@@ -2526,7 +2705,12 @@ export default function ProductionCleanReportView({
                       1. Base Raw Materials Consumed (Allocated Mix)
                     </td>
                     <td className="py-2.5 px-3 font-sans text-slate-600 dark:text-slate-400">
-                      Allocated share: {formatMlWithLtr(totalAllocatedMixMl, 0)} @ base mix rate (₹{baseCostPerMl.toFixed(4)}/ml)
+                      Allocated: {formatMlWithLtr(totalAllocatedMixMl, 0)} @ post-evap rate (₹{baseCostPerMl.toFixed(4)}/ml)
+                      {baseTaxSummary.baseTaxAmount > 0 && (
+                        <span className="block text-[10px] text-emerald-700 dark:text-emerald-400 font-semibold">
+                          Incl. GST: ₹{formatIndian(baseTaxSummary.baseTaxAmount)} (Excl. Tax: ₹{formatIndian(baseTaxSummary.baseExclTax)})
+                        </span>
+                      )}
                     </td>
                     <td className="py-2.5 px-3 text-right font-black text-slate-900 dark:text-white">
                       ₹{formatIndian(scopedBaseRmCost)}
@@ -2620,7 +2804,9 @@ export default function ProductionCleanReportView({
                   );
                   const outLabour = Number(out.allocatedLabourCost ?? out.labourAllocatedAmt ?? 0);
                   const outEb = Number(out.allocatedEbCost ?? out.ebAllocatedAmt ?? 0);
-                  const outOh = round2(Number(out.totalCost || 0) - (outBaseCost + addedCost + outLabour + outEb));
+                  const outOh = out.allocatedOverheadCost !== undefined
+                    ? Number(out.allocatedOverheadCost)
+                    : round2(Number(out.totalCost || 0) - (outBaseCost + addedCost + outLabour + outEb));
                   const safeOh = outOh > 0 ? outOh : 0;
                   const finalTotalCost = Number(out.totalCost || 0) > 0 ? Number(out.totalCost) : round2(outBaseCost + addedCost + outLabour + outEb + safeOh);
                   const finalUnitCost = Number(out.unitCost || 0) > 0 ? Number(out.unitCost) : (out.actualYield > 0 ? round2(finalTotalCost / out.actualYield) : 0);

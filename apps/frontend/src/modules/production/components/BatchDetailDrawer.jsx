@@ -6,6 +6,7 @@ import {
   AlertTriangle, ExternalLink
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { usePrintScope, triggerScopedPrint } from '@/utils/printTarget';
 
 export default function BatchDetailDrawer({
   isOpen,
@@ -18,6 +19,8 @@ export default function BatchDetailDrawer({
   onOpenCancelModal
 }) {
   const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'bom' | 'sop' | 'qc' | 'logs'
+
+  usePrintScope('batch-drawer', Boolean(isOpen && !loading && batch));
 
   if (!isOpen) return null;
 
@@ -87,12 +90,13 @@ export default function BatchDetailDrawer({
 
   // Print Batch Sheet
   const handlePrint = () => {
-    window.print();
+    triggerScopedPrint('batch-drawer');
   };
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/60 backdrop-blur-xs animate__animated animate__fadeIn animate__faster">
       <div 
+        data-print-root="true"
         className="w-full max-w-2xl bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 h-full flex flex-col shadow-2xl animate__animated animate__slideInRight animate__faster overflow-hidden"
         role="dialog"
       >
@@ -121,7 +125,7 @@ export default function BatchDetailDrawer({
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="no-print flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={handlePrint}
@@ -471,7 +475,7 @@ export default function BatchDetailDrawer({
         </div>
 
         {/* Drawer Footer Actions */}
-        <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/80 flex items-center justify-between gap-2.5">
+        <div className="no-print p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/80 flex items-center justify-between gap-2.5">
           <Button
             type="button"
             variant="outline"
