@@ -16,10 +16,11 @@ export default function GstLedgersAndJournalsPanel({
   electronicLedgers,
   journalBook,
   canReview,
+  defaultSubView = 'LEDGERS',
   onCreateChallan,
   onDeleteChallan,
 }) {
-  const [subView, setSubView] = useState('LEDGERS'); // 'LEDGERS' | 'JOURNALS'
+  const [subView, setSubView] = useState(defaultSubView === 'JOURNALS' ? 'JOURNALS' : 'LEDGERS'); // 'LEDGERS' | 'JOURNALS'
   const [jvSearch, setJvSearch] = useState('');
   const [showAddChallan, setShowAddChallan] = useState(false);
   const [challanForm, setChallanForm] = useState({

@@ -887,6 +887,7 @@ async function loadComplianceRawInputs(db = prisma, companyId = 'default', compa
 
   return {
     allVouchers: [...enrichedErpVouchers, ...enrichedBankVouchers],
+    bankGstRows,
     gstr2bRows,
     manualReconLinks,
     periodStates,
@@ -2465,6 +2466,392 @@ function buildInstallmentPaymentTracker(periodVouchers = []) {
   };
 }
 
+// ============================================================================
+// 8.5 STATUTORY STEP-BY-STEP FILING GUIDE, DUE DATES & HEALTH VALIDATIONS
+// ============================================================================
+
+function computePeriodDueDatesAndPenalties({
+  finYearInfo,
+  monthName,
+  gstr1Status = 'DRAFT',
+  gstr3bStatus = 'DRAFT',
+  isNilReturn = false,
+  cashPayable = 0,
+  referenceDateStr = '',
+}) {
+  const refDate = referenceDateStr ? new Date(`${referenceDateStr}T00:00:00Z`) : new Date();
+  const singlePeriod = Boolean(!finYearInfo?.isAll && monthName && monthName !== 'ALL' && finYearInfo?.startYear);
+
+  if (!singlePeriod) {
+    return {
+      isSingleMonth: false,
+      gstr1DueDate: '11th of following month',
+      gstr2bGenDate: '14th of following month',
+      gstr3bDueDate: '20th of following month',
+      daysPastGstr1Due: 0,
+      daysPastGstr3bDue: 0,
+      isNilReturn,
+      estimatedLateFee: 0,
+      estimatedInterest: 0,
+      estimatedTotalPenalty: 0,
+    };
+  }
+
+  const mNum = CALENDAR_MONTH_INDEX[monthName.toLowerCase()] || 4;
+  const calYear = mNum >= 4 ? finYearInfo.startYear : finYearInfo.startYear + 1;
+  const nextMonth = mNum === 12 ? 1 : mNum + 1;
+  const nextYear = mNum === 12 ? calYear + 1 : calYear;
+  const ym = `${nextYear}-${String(nextMonth).padStart(2, '0')}`;
+
+  const gstr1DueDate = `${ym}-11`;
+  const gstr2bGenDate = `${ym}-14`;
+  const gstr3bDueDate = `${ym}-20`;
+
+  const dayDiff = (dueIso) => {
+    const dMs = new Date(`${dueIso}T00:00:00Z`).getTime();
+    if (!Number.isFinite(dMs)) return 0;
+    return Math.max(0, Math.floor((refDate.getTime() - dMs) / 86400000));
+  };
+
+  const daysPastGstr1Due = gstr1Status === 'FILED' ? 0 : dayDiff(gstr1DueDate);
+  const daysPastGstr3bDue = gstr3bStatus === 'FILED' ? 0 : dayDiff(gstr3bDueDate);
+
+  // Sec 47 CGST Act: ₹50/day regular (₹25 CGST + ₹25 SGST), ₹20/day Nil return
+  const maxDaysLate = Math.max(daysPastGstr1Due, daysPastGstr3bDue);
+  const dailyLateFee = isNilReturn ? 20 : 50;
+  const capLateFee = isNilReturn ? 500 : 10000;
+  const estimatedLateFee = maxDaysLate > 0 ? Math.min(capLateFee, maxDaysLate * dailyLateFee) : 0;
+
+  // Sec 50 CGST Act: 18% p.a. simple interest on net cash tax component
+  const estimatedInterest = daysPastGstr3bDue > 0 && cashPayable > 0
+    ? Number((((cashPayable * 0.18) / 365) * daysPastGstr3bDue).toFixed(2))
+    : 0;
+
+  return {
+    isSingleMonth: true,
+    gstr1DueDate,
+    gstr2bGenDate,
+    gstr3bDueDate,
+    daysPastGstr1Due,
+    daysPastGstr3bDue,
+    isNilReturn,
+    estimatedLateFee,
+    estimatedInterest,
+    estimatedTotalPenalty: Number((estimatedLateFee + estimatedInterest).toFixed(2)),
+  };
+}
+
+function buildStatutoryFilingGuide({
+  companyInfo = {},
+  periodState = {},
+  finYearInfo = {},
+  monthName = 'ALL',
+  gstr1 = {},
+  gstr2bRecon = {},
+  gstr3b = {},
+  installmentTracker = {},
+  electronicLedgers = {},
+  journalBook = {},
+  bankGstStats = {},
+  referenceDateStr = '',
+}) {
+  const companyGstinCheck = validateGstinChecksum(companyInfo.companyGstin || '');
+  const g1Sum = gstr1.summary || {};
+  const reconSum = gstr2bRecon.summary || {};
+  const instSum = installmentTracker.summary || {};
+  const t31 = gstr3b.table31 || [];
+  const t4 = gstr3b.table4 || {};
+  const t61 = gstr3b.table61?.totals || {};
+  const cashLed = electronicLedgers.cashLedger || {};
+  const credLed = electronicLedgers.creditLedger?.summary || {};
+
+  const outward3bTax = Number(
+    ((t31[0]?.igst || 0) + (t31[0]?.cgst || 0) + (t31[0]?.sgst || 0) + (t31[1]?.igst || 0)).toFixed(2)
+  );
+  const gstr1Vs3bDiff = Number(((g1Sum.netTotalTax || 0) - outward3bTax).toFixed(2));
+  const gstr1Vs3bAligned = Math.abs(gstr1Vs3bDiff) <= 2;
+
+  const b2bWarningRows = [...(gstr1.sections?.b2b?.rows || []), ...(gstr1.sections?.cdnr?.rows || [])]
+    .filter((r) => Boolean(r.gstinWarning));
+  const missingHsnAlert = (g1Sum.totalOutwardCount || 0) > 0 && (gstr1.hsnSummary || []).length === 0;
+
+  const isNilReturn = (g1Sum.totalOutwardCount || 0) === 0 && (t61.outputTax || 0) === 0;
+  const dueDates = computePeriodDueDatesAndPenalties({
+    finYearInfo,
+    monthName,
+    gstr1Status: periodState.gstr1Status || 'DRAFT',
+    gstr3bStatus: periodState.gstr3bStatus || 'DRAFT',
+    isNilReturn,
+    cashPayable: t61.totalCashPayable || 0,
+    referenceDateStr,
+  });
+
+  const bankUnreviewed = Number(bankGstStats.unreviewedCount || 0);
+  const bankDocsPending = Number(bankGstStats.docsPendingCount || 0);
+
+  const healthChecks = [
+    {
+      code: 'COMPANY_GSTIN',
+      label: 'Registered Company GSTIN Validated',
+      status: companyGstinCheck.valid ? 'PASS' : 'FAIL',
+      detail: companyGstinCheck.valid
+        ? `${companyGstinCheck.cleaned} (State ${companyInfo.stateCode || '33'}) verified`
+        : (companyInfo.companyGstin ? `Check GSTIN (${companyGstinCheck.error})` : 'Company GSTIN missing in Settings'),
+      fixTab: 'WORKFLOW',
+      count: companyGstinCheck.valid ? 0 : 1,
+    },
+    {
+      code: 'BANK_REVIEW',
+      label: 'Bank Statement GST Treatments Reviewed',
+      status: bankUnreviewed === 0 && bankDocsPending === 0 ? 'PASS' : 'WARN',
+      detail: bankUnreviewed === 0 && bankDocsPending === 0
+        ? `${bankGstStats.totalEntries || 0} bank entries classified & documented`
+        : `${bankUnreviewed} unreviewed bank txns • ${bankDocsPending} ITC invoices pending`,
+      fixTab: 'REVIEW',
+      count: bankUnreviewed + bankDocsPending,
+    },
+    {
+      code: 'OUTWARD_GSTIN',
+      label: 'GSTR-1 Customer B2B GSTINs & HSN Summary',
+      status: b2bWarningRows.length === 0 && !missingHsnAlert ? 'PASS' : 'WARN',
+      detail: b2bWarningRows.length === 0 && !missingHsnAlert
+        ? `${g1Sum.totalOutwardCount || 0} outward docs • ${(gstr1.hsnSummary || []).length} HSN rows ready`
+        : `${b2bWarningRows.length} GSTIN warning(s)${missingHsnAlert ? ' • HSN summary empty' : ''}`,
+      fixTab: 'GSTR1',
+      count: b2bWarningRows.length + (missingHsnAlert ? 1 : 0),
+    },
+    {
+      code: 'OPEN_SALES_ORDERS',
+      label: 'Approved Sales Orders Converted to Tax Invoices',
+      status: (g1Sum.openSalesOrdersCount || 0) === 0 ? 'PASS' : 'WARN',
+      detail: (g1Sum.openSalesOrdersCount || 0) === 0
+        ? 'All dispatched sales orders converted to GST Tax Invoices'
+        : `${g1Sum.openSalesOrdersCount} un-invoiced Sales Orders worth ₹${Number(g1Sum.openSalesOrdersValue || 0).toLocaleString('en-IN')}`,
+      fixTab: 'GSTR1',
+      count: g1Sum.openSalesOrdersCount || 0,
+    },
+    {
+      code: 'GSTR2B_IMPORT_MATCH',
+      label: 'GSTR-2B Imported & Purchase ITC Reconciled',
+      status: (reconSum.gstr2bCount || 0) > 0 && (reconSum.missingIn2bCount || 0) === 0 && (reconSum.mismatchCount || 0) === 0
+        ? 'PASS'
+        : ((reconSum.gstr2bCount || 0) === 0 && (reconSum.booksCount || 0) > 0 ? 'FAIL' : 'WARN'),
+      detail: (reconSum.gstr2bCount || 0) === 0 && (reconSum.booksCount || 0) > 0
+        ? `No GSTR-2B rows imported yet for ${reconSum.booksCount} purchase bills (₹${Number(reconSum.booksTotalGst || 0).toLocaleString('en-IN')} ITC at hold)`
+        : `${reconSum.matchedCount || 0} matched • ${reconSum.mismatchCount || 0} mismatch • ${reconSum.missingIn2bCount || 0} missing in 2B`,
+      fixTab: 'GSTR2B_RECON',
+      count: (reconSum.missingIn2bCount || 0) + (reconSum.mismatchCount || 0),
+    },
+    {
+      code: 'RULE37_180D',
+      label: 'Section 16(2) Rule 37 (180-Day Supplier Payment Aging)',
+      status: (instSum.rule37OverdueCount || 0) > 0 ? 'FAIL' : ((instSum.rule37WarningCount || 0) > 0 ? 'WARN' : 'PASS'),
+      detail: (instSum.rule37OverdueCount || 0) > 0
+        ? `${instSum.rule37OverdueCount} purchase bill(s) >180d overdue — ITC at risk ₹${Number(instSum.rule37ItcAtRisk || 0).toLocaleString('en-IN')}`
+        : ((instSum.rule37WarningCount || 0) > 0
+          ? `${instSum.rule37WarningCount} purchase bill(s) approaching 180d limit (150-180d)`
+          : 'No vendor bills exceeding 180-day payment limit'),
+      fixTab: 'INSTALLMENTS',
+      count: (instSum.rule37OverdueCount || 0) + (instSum.rule37WarningCount || 0),
+    },
+    {
+      code: 'GSTR1_VS_3B',
+      label: 'GSTR-1 Output Liability == GSTR-3B Table 3.1 Liability',
+      status: gstr1Vs3bAligned ? 'PASS' : 'FAIL',
+      detail: gstr1Vs3bAligned
+        ? `Zero Liability Drift (₹${Number(g1Sum.netTotalTax || 0).toLocaleString('en-IN')} aligned)`
+        : `Drift detected: ₹${gstr1Vs3bDiff.toLocaleString('en-IN')} between GSTR-1 and 3B`,
+      fixTab: 'GSTR3B',
+      count: gstr1Vs3bAligned ? 0 : 1,
+    },
+    {
+      code: 'CASH_CHALLAN_PAID',
+      label: 'PMT-06 Cash Challan Covers Net Cash Tax Payable',
+      status: (cashLed.netCashChallanShortfall || 0) <= 1 ? 'PASS' : 'WARN',
+      detail: (cashLed.netCashChallanShortfall || 0) <= 1
+        ? `Fully funded (Deposited ₹${Number(cashLed.totalDeposited || 0).toLocaleString('en-IN')})`
+        : `Cash Shortfall ₹${Number(cashLed.netCashChallanShortfall || 0).toLocaleString('en-IN')} due via PMT-06`,
+      fixTab: 'LEDGERS',
+      count: (cashLed.netCashChallanShortfall || 0) > 1 ? 1 : 0,
+    },
+  ];
+
+  const passCount = healthChecks.filter((h) => h.status === 'PASS').length;
+  const readinessScorePct = Math.round((passCount / healthChecks.length) * 100);
+
+  const guidedSteps = [
+    {
+      step: 1,
+      phase: 'Data Hygiene & Opening Setup',
+      department: 'Admin & Accounts',
+      title: 'Verify GSTIN, Opening ITC & Pending Bank Classifications',
+      subtitle: 'Ensure taxpayer GSTIN, accounting policy, and bank GST entries are clean before computing returns.',
+      lawSection: 'Sec 22 / Sec 49 PMT-02',
+      dueDateLabel: 'Before 5th of Month',
+      status: companyGstinCheck.valid && bankUnreviewed === 0 ? 'COMPLETE' : 'ATTENTION',
+      summaryMetric: `GSTIN ${companyGstinCheck.valid ? 'OK' : 'Check'} • ${bankUnreviewed} Bank Unreviewed`,
+      whyItMatters: 'Errors in company GSTIN, unreviewed bank transactions, or unconverted Sales Orders distort your outward tax and leave eligible vendor expenses out of ITC.',
+      whatToDo: [
+        'Confirm 15-digit Company GSTIN and Home State Code so CGST/SGST vs IGST auto-splits accurately.',
+        'Keep GSTR-3B Mode set to Strict GSTR-2B (claims only supplier-uploaded ITC) and Perpetual Inventory to avoid double-debiting purchases.',
+        'Classify any remaining Bank Statement GST entries and verify opening PMT-02 Credit Ledger balance.',
+      ],
+      primaryTab: 'REVIEW',
+      primaryActionLabel: 'Review Bank GST Entries',
+    },
+    {
+      step: 2,
+      phase: 'Outward Supplies Return',
+      department: 'Sales & Billing',
+      title: 'Verify Sales Invoices, HSN & Export GSTR-1 Return',
+      subtitle: 'Categorize B2B, B2C Large (>₹2.5L Inter-State), B2CS Retail/POS, Credit Notes (9B), and HSN Table 12.',
+      lawSection: 'Sec 37 / Rule 59 (Form GSTR-1)',
+      dueDateLabel: `Due: ${dueDates.gstr1DueDate}`,
+      status: periodState.gstr1Status === 'FILED' ? 'FILED' : ((g1Sum.totalOutwardCount || 0) > 0 && b2bWarningRows.length === 0 ? 'READY' : 'ATTENTION'),
+      summaryMetric: `${g1Sum.totalOutwardCount || 0} Docs • Output GST ₹${Number(g1Sum.netTotalTax || 0).toLocaleString('en-IN')}`,
+      whyItMatters: 'Your GSTR-1 upload creates GSTR-2B for your B2B customers. Under Sec 75(12), Output Tax declared in GSTR-1 automatically becomes recoverable unless matched in GSTR-3B.',
+      whatToDo: [
+        'Review B2B Customer GSTIN checksum warnings so customers do not lose ITC due to typo GSTINs.',
+        'Verify Credit/Debit Notes (9B) and HSN Summary Table 12 quantities and rates match your Sales Register.',
+        'Download official GSTN GSTR-1 JSON, upload to GST Portal by 11th, and record the GSTR-1 ARN.',
+      ],
+      primaryTab: 'GSTR1',
+      primaryActionLabel: 'Open GSTR-1 Return',
+    },
+    {
+      step: 3,
+      phase: 'Inward Purchase & Accounting',
+      department: 'Purchase & Stores',
+      title: 'Audit Purchase Register, Expenses, Assets & Double-Entry JVs',
+      subtitle: 'Verify Raw Material POs, GST Expenses, Fixed Assets, Reverse Charge (RCM 3.1(d)), and Inventory JVs.',
+      lawSection: 'Sec 16(1) / Tally Double-Entry',
+      dueDateLabel: 'Continuous / Before 14th',
+      status: (reconSum.booksCount || 0) > 0 ? 'COMPLETE' : 'INFO',
+      summaryMetric: `${reconSum.booksCount || 0} Docs • Books GST ₹${Number(reconSum.booksTotalGst || 0).toLocaleString('en-IN')}`,
+      whyItMatters: 'ERP perpetual inventory debits Raw Material Inventory A/c + Input CGST/SGST/IGST and credits Supplier A/c without double-booking Purchase A/c.',
+      whatToDo: [
+        'Verify every GST purchase bill and expense carries a valid Supplier GSTIN and tax breakup.',
+        'Check Reverse Charge (RCM) inward supplies — RCM must be paid in Cash in Table 3.1(d) before claiming ITC in 4(A)(3).',
+        'Inspect auto-generated Debit/Credit Double-Entry Journals before closing the period books.',
+      ],
+      primaryTab: 'LEDGERS',
+      primaryActionLabel: 'Inspect Double-Entry Journals',
+    },
+    {
+      step: 4,
+      phase: 'GSTR-2B Reconciliation',
+      department: 'Finance & Tax Team',
+      title: 'Import GSTR-2B (14th Cut-Off) & Auto/Manual Cross-Match',
+      subtitle: 'Reconcile ERP Purchase Register against Portal GSTR-2B; manually pair mismatches or defer missing ITC to 4(D)(2).',
+      lawSection: 'Sec 16(2)(aa) / Rule 36(4)',
+      dueDateLabel: `2B Cut-off: ${dueDates.gstr2bGenDate}`,
+      status: (reconSum.gstr2bCount || 0) > 0 && (reconSum.missingIn2bCount || 0) === 0 && (reconSum.mismatchCount || 0) === 0
+        ? 'COMPLETE'
+        : ((reconSum.gstr2bCount || 0) === 0 && (reconSum.booksCount || 0) > 0 ? 'ACTION_NEEDED' : 'ATTENTION'),
+      summaryMetric: `Matched ₹${Number(reconSum.matchedEligibleGst || 0).toLocaleString('en-IN')} • Hold 4(D): ₹${Number(reconSum.missingIn2bGst || 0).toLocaleString('en-IN')}`,
+      whyItMatters: 'You can ONLY claim ITC appearing in your Form GSTR-2B. Missing invoices must wait in Table 4(D)(2) until the vendor files GSTR-1—never claim blindly.',
+      whatToDo: [
+        'Import GSTR-2B Excel/CSV/JSON downloaded from GST Portal after 14th (or add single entries manually).',
+        'Run Auto Cross-Match, then click "Manual Match" on any differing invoice format or tax rounding to link or Defer to Next Period.',
+        'Follow up with suppliers on Missing-in-2B invoices using the 5-point GSTIN/Invoice verification checklist.',
+      ],
+      primaryTab: 'GSTR2B_RECON',
+      primaryActionLabel: 'Open 2B Recon & Manual Match',
+    },
+    {
+      step: 5,
+      phase: 'Installment & Creditor Aging',
+      department: 'Payables & Treasury',
+      title: 'Check Partial Installments & Rule 37 (180-Day Payment Limit)',
+      subtitle: 'Track multi-installment invoice settlements without double GST and prevent Sec 16(2) ITC reversal.',
+      lawSection: '2nd Proviso Sec 16(2) & Rule 37',
+      dueDateLabel: '180 Days from Invoice Date',
+      status: (instSum.rule37OverdueCount || 0) > 0 ? 'ACTION_NEEDED' : ((instSum.rule37WarningCount || 0) > 0 ? 'ATTENTION' : 'COMPLETE'),
+      summaryMetric: `${instSum.partialCount || 0} Partial • ${instSum.rule37OverdueCount || 0} Rule 37 >180d`,
+      whyItMatters: 'Partial payments never duplicate GST in GSTR-1/3B, but if a supplier invoice with Input ITC stays unpaid beyond 180 days, Rule 37 mandates reversing that unpaid ITC with interest.',
+      whatToDo: [
+        'Review Purchase invoices marked Overdue (>180d) or Warning (150-180d) and release vendor payment before filing.',
+        'Verify partial payments made via multiple bank transactions or PO installments reflect accurate Balance Due.',
+      ],
+      primaryTab: 'INSTALLMENTS',
+      primaryActionLabel: 'Open Installments & Rule 37',
+    },
+    {
+      step: 6,
+      phase: 'GSTR-3B Return & Rule 88A Set-Off',
+      department: 'Accounts / Tax Accountant',
+      title: 'Compute Table 3.1, Table 4(A)-(D) & Rule 88A Tax Offset',
+      subtitle: 'Exhaust IGST ITC first across IGST/CGST/SGST, then CGST ITC & SGST ITC strictly per Section 49 / Rule 88A.',
+      lawSection: 'Sec 39 / Sec 49 / Rule 88A',
+      dueDateLabel: `Due: ${dueDates.gstr3bDueDate}`,
+      status: gstr1Vs3bAligned ? (periodState.gstr3bStatus === 'FILED' ? 'FILED' : 'READY') : 'ATTENTION',
+      summaryMetric: `Net ITC ₹${Number(t4.C?.total || 0).toLocaleString('en-IN')} • Cash Due ₹${Number(t61.totalCashPayable || 0).toLocaleString('en-IN')}`,
+      whyItMatters: 'Rule 88A prohibits using CGST credit for SGST liability (and vice-versa) and mandates exhausting IGST ITC completely first. Table 3.1 must match GSTR-1 to avoid scrutiny notices.',
+      whatToDo: [
+        'Confirm GSTR-1 Output Tax aligns 100% with GSTR-3B Table 3.1(a)-(c).',
+        'Verify Table 4(C) Net ITC equals 4(A) Eligible minus 4(B) Reversed, and Blocked/Missing stay in 4(D).',
+        'Inspect Table 6.1 Cash Payable (Output shortfall after Rule 88A + 100% Cash RCM 3.1(d)).',
+      ],
+      primaryTab: 'GSTR3B',
+      primaryActionLabel: 'Inspect GSTR-3B & Offset Matrix',
+    },
+    {
+      step: 7,
+      phase: 'Challan PMT-06 & Portal Ledgers',
+      department: 'Finance / Treasury',
+      title: 'Deposit PMT-06 Cash Challan & Balance PMT-01 / 02 / 05 Ledgers',
+      subtitle: 'Settle net cash GST shortfall (+ any Sec 47 late fee / Sec 50 interest) and tally electronic ledgers.',
+      lawSection: 'Sec 47, Sec 49, Sec 50 (PMT-01/02/05/06)',
+      dueDateLabel: `Before ${dueDates.gstr3bDueDate}`,
+      status: (cashLed.netCashChallanShortfall || 0) <= 1 && dueDates.estimatedTotalPenalty === 0 ? 'COMPLETE' : 'ACTION_NEEDED',
+      summaryMetric: `Shortfall ₹${Number(cashLed.netCashChallanShortfall || 0).toLocaleString('en-IN')} • C/F ₹${Number(credLed.closingBalance?.total || 0).toLocaleString('en-IN')}`,
+      whyItMatters: 'GSTR-3B cannot be submitted on the GST Portal unless Electronic Cash Ledger (PMT-05) covers Net Cash Tax Payable, RCM tax, and any applicable interest/late fee.',
+      whatToDo: [
+        'Generate CPIN / PMT-06 challan on GST Portal for Net Cash Shortfall and pay via NEFT/RTGS/NetBanking.',
+        'Record the paid PMT-06 Challan No. & CPIN in Ledgers & Journals so Cash Ledger shortfall becomes ₹0.',
+        'Verify Closing Credit Ledger (PMT-02) carry-forward matches next month Opening ITC.',
+      ],
+      primaryTab: 'LEDGERS',
+      primaryActionLabel: 'Open Ledgers & PMT-06 Challans',
+    },
+    {
+      step: 8,
+      phase: 'Final Sign-Off, ARN & Audit Pack',
+      department: 'Finance Manager / CA',
+      title: 'Run Final Pre-Filing Gate, Lock Return ARNs & Archive Reports',
+      subtitle: 'Verify zero blockers, download GSTR-1/3B JSON + 6-Sheet Excel + PDF Working Paper, and save Portal ARNs.',
+      lawSection: 'Sec 39(1) Final Return Filing',
+      dueDateLabel: `Deadline: ${dueDates.gstr3bDueDate}`,
+      status: periodState.gstr1Status === 'FILED' && periodState.gstr3bStatus === 'FILED' ? 'FILED' : (passCount >= 6 ? 'READY' : 'ATTENTION'),
+      summaryMetric: `${passCount}/${healthChecks.length} Gates Passed (${readinessScorePct}%)`,
+      whyItMatters: 'Recording the filed GSTR-1 and GSTR-3B ARNs and exporting the 6-sheet audit workbook creates a permanent statutory trail for GST audits, GSTR-9 annual returns, and departmental scrutiny.',
+      whatToDo: [
+        'Check all 8 Pre-Filing Health Gates below; resolve or document any amber warnings before portal submission.',
+        'Upload GSTR-1 JSON (by 11th) & GSTR-3B JSON (by 20th) on gst.gov.in and complete EVC/DSC filing.',
+        'Enter GSTR-1 & GSTR-3B ARN numbers, mark returns as FILED, and archive the 6-Sheet Excel & PDF package.',
+      ],
+      primaryTab: 'WORKFLOW',
+      primaryActionLabel: 'Complete Final Filing Sign-Off',
+    },
+  ];
+
+  return {
+    dueDates,
+    gstr1Vs3bDiff,
+    gstr1Vs3bAligned,
+    b2bWarningCount: b2bWarningRows.length,
+    b2bWarningRows: b2bWarningRows.slice(0, 20),
+    missingHsnAlert,
+    bankGstStats,
+    healthChecks,
+    passCount,
+    totalChecks: healthChecks.length,
+    readinessScorePct,
+    guidedSteps,
+    voucherCount: journalBook?.voucherJournals?.length || 0,
+  };
+}
+
 async function getCompleteGstComplianceOverview(companyId = 'default', query = {}, db = prisma) {
   let companyInfo = {
     companyName: 'MANUFACTURING ERP',
@@ -2493,6 +2880,7 @@ async function getCompleteGstComplianceOverview(companyId = 'default', query = {
 
   const {
     allVouchers,
+    bankGstRows,
     gstr2bRows,
     manualReconLinks,
     periodStates,
@@ -2580,6 +2968,45 @@ async function getCompleteGstComplianceOverview(companyId = 'default', query = {
   const openingCashP = toPaise(activeState?.opening_cash_balance || 0);
   const electronicLedgers = buildElectronicLedgers(gstr3b, periodChallans, periodBankTax, openingCashP);
   const journalBook = buildAccountingJournalBook(periodVouchers, gstr3b, inventoryMode);
+
+  const periodBankGstRows = (bankGstRows || []).filter((r) => matchesDateWindow(r.txn_date, dateWindow));
+  const bankGstStats = {
+    totalEntries: periodBankGstRows.length,
+    unreviewedCount: periodBankGstRows.filter((r) => !r.is_reviewed && r.treatment !== 'Not GST').length,
+    docsPendingCount: periodBankGstRows.filter((r) => r.treatment === 'ITC Eligible' && !String(r.invoice_no || '').trim()).length,
+  };
+
+  const resolvedPeriodState = {
+    finYear: finYearInfo.shortFy,
+    month: monthName,
+    inventoryAccountingMode: inventoryMode,
+    itcClaimMode,
+    openingIgstItc: fromPaise(openingItcP.igst),
+    openingCgstItc: fromPaise(openingItcP.cgst),
+    openingSgstItc: fromPaise(openingItcP.sgst),
+    openingCashBalance: fromPaise(openingCashP),
+    gstr1Status: activeState?.gstr1_status || 'DRAFT',
+    gstr1Arn: activeState?.gstr1_arn || '',
+    gstr1FiledDate: activeState?.gstr1_filed_date ? String(activeState.gstr1_filed_date).slice(0, 10) : '',
+    gstr3bStatus: activeState?.gstr3b_status || 'DRAFT',
+    gstr3bArn: activeState?.gstr3b_arn || '',
+    gstr3bFiledDate: activeState?.gstr3b_filed_date ? String(activeState.gstr3b_filed_date).slice(0, 10) : '',
+    notes: activeState?.notes || '',
+  };
+
+  const filingGuide = buildStatutoryFilingGuide({
+    companyInfo,
+    periodState: resolvedPeriodState,
+    finYearInfo,
+    monthName,
+    gstr1,
+    gstr2bRecon,
+    gstr3b,
+    installmentTracker,
+    electronicLedgers,
+    journalBook,
+    bankGstStats,
+  });
 
   // 8-Step Complete GST Workflow Pipeline
   const workflowSteps = [
@@ -2673,25 +3100,10 @@ async function getCompleteGstComplianceOverview(companyId = 'default', query = {
     periodMeta,
     availableFinYears,
     availableMonths: FY_MONTHS,
-    periodState: {
-      finYear: finYearInfo.shortFy,
-      month: monthName,
-      inventoryAccountingMode: inventoryMode,
-      itcClaimMode,
-      openingIgstItc: fromPaise(openingItcP.igst),
-      openingCgstItc: fromPaise(openingItcP.cgst),
-      openingSgstItc: fromPaise(openingItcP.sgst),
-      openingCashBalance: fromPaise(openingCashP),
-      gstr1Status: activeState?.gstr1_status || 'DRAFT',
-      gstr1Arn: activeState?.gstr1_arn || '',
-      gstr1FiledDate: activeState?.gstr1_filed_date ? String(activeState.gstr1_filed_date).slice(0, 10) : '',
-      gstr3bStatus: activeState?.gstr3b_status || 'DRAFT',
-      gstr3bArn: activeState?.gstr3b_arn || '',
-      gstr3bFiledDate: activeState?.gstr3b_filed_date ? String(activeState.gstr3b_filed_date).slice(0, 10) : '',
-      notes: activeState?.notes || '',
-    },
+    periodState: resolvedPeriodState,
     workflowSteps,
     coverageMatrix,
+    filingGuide,
     gstr1,
     gstr2bRecon,
     gstr3b,
@@ -2827,6 +3239,8 @@ module.exports = {
   buildElectronicLedgers,
   buildAccountingJournalBook,
   buildInstallmentPaymentTracker,
+  buildStatutoryFilingGuide,
+  computePeriodDueDatesAndPenalties,
   getCompleteGstComplianceOverview,
   buildComplianceExcelWorkbook,
 };

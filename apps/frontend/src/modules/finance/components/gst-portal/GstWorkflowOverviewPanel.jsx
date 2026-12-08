@@ -5,9 +5,11 @@ import {
   FileJson, Download, Save, Loader2, ExternalLink, Layers, BookOpen
 } from 'lucide-react';
 import { formatINRBank } from '../bank-statement/bankStatementHelpers';
+import GstStepByStepGuide from './GstStepByStepGuide';
 
 /**
- * Displays the complete 8-step Manufacturing GST Accountant Workflow,
+ * Displays the interactive Step-by-Step Guided GST Filing Process,
+ * complete 8-step Manufacturing GST Accountant Workflow,
  * the 11-concept Official GST Method Coverage Matrix (showing what is covered / pending),
  * and interactive Period Policy & Filing Status Controls (Perpetual vs Periodic, Strict GSTR-2B vs Provisional, Opening Credit).
  */
@@ -16,11 +18,17 @@ export default function GstWorkflowOverviewPanel({
   loading,
   canReview,
   savingState,
+  reconciling2B,
   onSavePeriodState,
   onSwitchSection,
+  onTriggerImport2b,
+  onOpenAddGstr2b,
+  onReconcileAll,
+  onOpenManualMatch,
   onDownloadGstr1Json,
   onDownloadGstr3bJson,
   onDownloadComplianceExcel,
+  onExportPdf,
 }) {
   const navigate = useNavigate();
 
@@ -189,6 +197,22 @@ export default function GstWorkflowOverviewPanel({
         </div>
       )}
 
+      {/* Interactive Guided Step-by-Step GST Filing Process (Steps 1 -> 8 with Live Data) */}
+      <GstStepByStepGuide
+        complianceData={complianceData}
+        canReview={canReview}
+        reconciling2B={reconciling2B}
+        onSwitchSection={onSwitchSection}
+        onTriggerImport2b={onTriggerImport2b}
+        onOpenAddGstr2b={onOpenAddGstr2b}
+        onReconcileAll={onReconcileAll}
+        onOpenManualMatch={onOpenManualMatch}
+        onDownloadGstr1Json={onDownloadGstr1Json}
+        onDownloadGstr3bJson={onDownloadGstr3bJson}
+        onDownloadComplianceExcel={onDownloadComplianceExcel}
+        onExportPdf={onExportPdf}
+      />
+
       {/* 8-Step End-to-End GST Department Workflow */}
       <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 overflow-hidden shadow-xs">
         <div className="px-3.5 py-2.5 border-b border-[#CBD5E1] dark:border-slate-700 bg-[#EEF2F8] dark:bg-slate-800/95 flex flex-wrap items-center justify-between gap-2">
@@ -314,6 +338,7 @@ export default function GstWorkflowOverviewPanel({
 
         {/* Accounting Policy, Opening ITC & Return Filing Status Form (5 cols on XL) */}
         <form
+          id="gst-filing-tracker-form"
           onSubmit={handleSaveConfig}
           className="xl:col-span-5 bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 overflow-hidden shadow-xs flex flex-col justify-between"
         >

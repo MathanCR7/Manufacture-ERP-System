@@ -51,6 +51,7 @@ export default function BankStatementGstTab({
   const [treatmentFilter, setTreatmentFilter] = useState('ALL');
   const [gstSearch, setGstSearch] = useState('');
   const [gstViewSection, setGstViewSection] = useState(initialTxnId ? 'REVIEW' : 'WORKFLOW');
+  const [ledgerDefaultSubView, setLedgerDefaultSubView] = useState('LEDGERS');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
 
@@ -1204,7 +1205,7 @@ export default function BankStatementGstTab({
         <div className="p-1.5 overflow-x-auto">
           <div className="flex flex-wrap items-center gap-1 min-w-0">
             {[
-              { id: 'WORKFLOW', label: 'Workflow & Audit' },
+              { id: 'WORKFLOW', label: 'Step-by-Step Filing & Audit' },
               { id: 'GSTR1', label: `GSTR-1 (${complianceData?.gstr1?.summary?.totalOutwardCount ?? 0})` },
               { id: 'GSTR2B_RECON', label: `2B Recon & Manual Match (${complianceData?.gstr2bRecon?.summary?.booksCount ?? 0})` },
               { id: 'INSTALLMENTS', label: `Installments & Rule 37 (${complianceData?.installmentTracker?.summary?.partialCount ?? 0} Part / ${complianceData?.installmentTracker?.summary?.unpaidCount ?? 0} Due)` },
@@ -1244,14 +1245,29 @@ export default function BankStatementGstTab({
           loading={loadingCompliance}
           canReview={canReview}
           savingState={savingPeriodState}
+          reconciling2B={reconciling2B}
           onSavePeriodState={handleSavePeriodState}
           onSwitchSection={(nextSec) => {
-            setGstViewSection(nextSec);
+            if (nextSec === 'JOURNALS') {
+              setLedgerDefaultSubView('JOURNALS');
+              setGstViewSection('LEDGERS');
+            } else {
+              if (nextSec === 'LEDGERS') setLedgerDefaultSubView('LEDGERS');
+              setGstViewSection(nextSec);
+            }
             setPage(1);
+          }}
+          onTriggerImport2b={() => gstr2bInputRef.current?.click()}
+          onOpenAddGstr2b={openAddGstr2bSidebar}
+          onReconcileAll={handleReconcileGstr2b}
+          onOpenManualMatch={(row) => {
+            setManualMatchError('');
+            setManualMatchTarget(row);
           }}
           onDownloadGstr1Json={handleDownloadGstr1Json}
           onDownloadGstr3bJson={handleDownloadGstr3bJson}
           onDownloadComplianceExcel={handleDownloadComplianceExcel}
+          onExportPdf={handleExportGstPdf}
         />
       )}
 
@@ -1302,6 +1318,8 @@ export default function BankStatementGstTab({
 
       {gstViewSection === 'LEDGERS' && (
         <GstLedgersAndJournalsPanel
+          key={ledgerDefaultSubView}
+          defaultSubView={ledgerDefaultSubView}
           electronicLedgers={complianceData?.electronicLedgers}
           journalBook={complianceData?.journalBook}
           canReview={canReview}

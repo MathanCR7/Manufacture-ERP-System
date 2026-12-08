@@ -13,6 +13,8 @@ const {
   buildElectronicLedgers,
   buildAccountingJournalBook,
   buildInstallmentPaymentTracker,
+  buildStatutoryFilingGuide,
+  computePeriodDueDatesAndPenalties,
   getCompleteGstComplianceOverview,
 } = require('../../src/modules/finance/gstCompliance.service');
 
@@ -333,5 +335,52 @@ describe('Complete Official GST Compliance, GSTR-1/2B/3B, Rule 88A, Electronic L
     expect(tracker.summary.rule37OverdueCount).toBe(1);
     expect(tracker.summary.rule37ItcAtRisk).toBe(2380.95);
     expect(tracker.rows[0].installments).toHaveLength(2);
+  });
+
+  test('Statutory Filing Guide computes due dates, Sec 47/50 late fees & interest, GSTR-1 vs 3B alignment, and all 8 guided steps', () => {
+    const due = computePeriodDueDatesAndPenalties({
+      finYearInfo: { isAll: false, shortFy: '26-27', longFy: '2026-27', startYear: 2026 },
+      monthName: 'November',
+      gstr1Status: 'DRAFT',
+      gstr3bStatus: 'DRAFT',
+      isNilReturn: false,
+      cashPayable: 31000,
+      referenceDateStr: '2026-12-30', // 10 days after Dec 20 due date, 19 days after Dec 11
+    });
+
+    expect(due.isSingleMonth).toBe(true);
+    expect(due.gstr1DueDate).toBe('2026-12-11');
+    expect(due.gstr2bGenDate).toBe('2026-12-14');
+    expect(due.gstr3bDueDate).toBe('2026-12-20');
+    expect(due.daysPastGstr1Due).toBe(19);
+    expect(due.daysPastGstr3bDue).toBe(10);
+    expect(due.estimatedLateFee).toBe(19 * 50); // ₹950
+    expect(due.estimatedInterest).toBe(Number((((31000 * 0.18) / 365) * 10).toFixed(2)));
+
+    const guide = buildStatutoryFilingGuide({
+      companyInfo: { companyName: 'Leonex Dairy', companyGstin: '33AAACD1234E1Z5', stateCode: '33' },
+      periodState: { gstr1Status: 'DRAFT', gstr3bStatus: 'DRAFT' },
+      finYearInfo: { isAll: false, shortFy: '26-27', longFy: '2026-27', startYear: 2026 },
+      monthName: 'November',
+      gstr1: { summary: { totalOutwardCount: 2, netTotalTax: 36000, openSalesOrdersCount: 1, openSalesOrdersValue: 12000 }, hsnSummary: [{ hsnCode: '2105' }], sections: { b2b: { rows: [] }, cdnr: { rows: [] } } },
+      gstr2bRecon: { summary: { booksCount: 1, gstr2bCount: 1, booksTotalGst: 5000, gstr2bTotalGst: 5000, matchedCount: 1, matchedEligibleGst: 5000, missingIn2bCount: 0, missingIn2bGst: 0, mismatchCount: 0 } },
+      gstr3b: {
+        table31: [{ igst: 0, cgst: 18000, sgst: 18000 }, { igst: 0, cgst: 0, sgst: 0 }],
+        table4: { C: { total: 5000 } },
+        table61: { totals: { outputTax: 36000, totalCashPayable: 31000 } },
+      },
+      installmentTracker: { summary: { partialCount: 0, rule37OverdueCount: 0, rule37WarningCount: 0, rule37ItcAtRisk: 0 } },
+      electronicLedgers: { cashLedger: { totalDeposited: 0, netCashChallanShortfall: 31000 }, creditLedger: { summary: { closingBalance: { total: 0 } } } },
+      journalBook: { voucherJournals: [{}, {}] },
+      bankGstStats: { totalEntries: 5, unreviewedCount: 1, docsPendingCount: 0 },
+      referenceDateStr: '2026-12-30',
+    });
+
+    expect(guide.guidedSteps).toHaveLength(8);
+    expect(guide.gstr1Vs3bAligned).toBe(true);
+    expect(guide.healthChecks.length).toBe(8);
+    expect(guide.healthChecks.find((c) => c.code === 'BANK_REVIEW').status).toBe('WARN');
+    expect(guide.healthChecks.find((c) => c.code === 'OPEN_SALES_ORDERS').status).toBe('WARN');
+    expect(guide.healthChecks.find((c) => c.code === 'GSTR1_VS_3B').status).toBe('PASS');
   });
 });
