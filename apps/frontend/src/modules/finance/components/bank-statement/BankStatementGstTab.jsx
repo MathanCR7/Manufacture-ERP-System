@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   AlertTriangle, CheckCircle2, Clock, Download, Upload, Search, Plus, Trash2,
-  X, Loader2, FileCheck2, Link2, FileText, Eye
+  X, Loader2, FileCheck2, Link2, FileText, Eye, PanelRightClose
 } from 'lucide-react';
 import { api } from '@/lib/axios';
 import useCompanyStore from '@/app/store/companyStore';
@@ -19,6 +19,7 @@ import {
 import { exportGstFilingPdf } from '../../utils/gstFilingPdfGenerator';
 import BankStatementPagination from './BankStatementPagination';
 import ResponsiveSearchDropdown from './ResponsiveSearchDropdown';
+import { Gstr2bTableContent, Gstr2bRightSidebar, Gstr2bDeleteModal } from './Gstr2bPanel';
 import { filterAndRankFuzzy } from '@/utils/smartFuzzyMatch';
 
 const FY_MONTHS_ORDER = [...MONTHS_LIST.slice(3), ...MONTHS_LIST.slice(0, 3)];
@@ -41,9 +42,24 @@ export default function BankStatementGstTab({
   const [pendingOnly, setPendingOnly] = useState(Boolean(initialPendingOnly));
   const [treatmentFilter, setTreatmentFilter] = useState('ALL');
   const [gstSearch, setGstSearch] = useState('');
-  const [gstViewSection, setGstViewSection] = useState('REVIEW'); // 'REVIEW' | 'ITC_REGISTER'
+  const [gstViewSection, setGstViewSection] = useState('REVIEW'); // 'REVIEW' | 'ITC_REGISTER' | 'GSTR2B'
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
+
+  // GSTR-2B Register + Right Sidebar Drawer State
+  const [gstr2bEntries, setGstr2bEntries] = useState([]);
+  const [gstr2bSummary, setGstr2bSummary] = useState({
+    count: 0, matchedCount: 0, unmatchedCount: 0, taxable: 0, cgst: 0, sgst: 0, igst: 0, invoiceValue: 0
+  });
+  const [gstr2bMatchFilter, setGstr2bMatchFilter] = useState('ALL');
+  const [loading2B, setLoading2B] = useState(false);
+  const [reconciling2B, setReconciling2B] = useState(false);
+  const [gstrSidebarMode, setGstrSidebarMode] = useState(null); // null | 'add' | 'edit'
+  const [editingGstr2b, setEditingGstr2b] = useState(null);
+  const [gstrSaving, setGstrSaving] = useState(false);
+  const [gstrError, setGstrError] = useState('');
+  const [deletingGstr2b, setDeletingGstr2b] = useState(null);
+  const [gstrDeleting, setGstrDeleting] = useState(false);
 
   const [kpis, setKpis] = useState({
     entries: 0,
@@ -125,13 +141,36 @@ export default function BankStatementGstTab({
     }
   }, [finYear, month, accountId, pendingOnly]);
 
+  const fetchGstr2bData = useCallback(async () => {
+    try {
+      setLoading2B(true);
+      const params = new URLSearchParams({
+        finYear,
+        matchStatus: gstr2bMatchFilter,
+        search: '',
+      });
+      const res = await api.get(`/finance/bank-statement/gstr2b?${params.toString()}`);
+      if (res.data?.success && res.data.data) {
+        setGstr2bEntries(res.data.data.entries || []);
+        setGstr2bSummary(res.data.data.summary || {
+          count: 0, matchedCount: 0, unmatchedCount: 0, taxable: 0, cgst: 0, sgst: 0, igst: 0, invoiceValue: 0
+        });
+      }
+    } catch (err) {
+      console.error('[fetchGstr2bData]', err);
+    } finally {
+      setLoading2B(false);
+    }
+  }, [finYear, gstr2bMatchFilter]);
+
   useEffect(() => {
     const t = setTimeout(() => {
       fetchGstData();
+      fetchGstr2bData();
       if (!company?.companyName) fetchCompany?.();
     }, 0);
     return () => clearTimeout(t);
-  }, [fetchGstData, fetchCompany, company?.companyName, refreshTrigger]);
+  }, [fetchGstData, fetchGstr2bData, fetchCompany, company?.companyName, refreshTrigger]);
 
   const handleExportGstExcel = async () => {
     try {
@@ -224,13 +263,155 @@ export default function BankStatementGstTab({
       });
       if (res.data?.success) {
         setSuccessMsg(`Imported ${res.data.importedCount} GSTR-2B record(s) for cross-matching.`);
+        setGstViewSection('GSTR2B');
+        setPage(1);
         fetchGstData();
+        fetchGstr2bData();
       }
     } catch (err) {
       setErrorMsg(err.response?.data?.error || 'Failed to import GSTR-2B file.');
     } finally {
       setImporting2B(false);
       if (gstr2bInputRef.current) gstr2bInputRef.current.value = '';
+    }
+  };
+
+  const buildEmptyGstr2bRow = useCallback(() => ({
+    supplierGstin: '',
+    supplierName: '',
+    invoiceNo: '',
+    invoiceDate: '',
+    taxableAmount: '',
+    cgstAmount: '0',
+    sgstAmount: '0',
+    igstAmount: '0',
+    invoiceValue: '',
+    returnPeriod: month && month !== 'ALL' ? month : '',
+    finYear: finYear && finYear !== 'ALL' ? finYear : '',
+    itcAvailability: 'Yes',
+    imsStatus: 'Pending',
+  }), [finYear, month]);
+
+  const openAddGstr2bSidebar = () => {
+    setGstrError('');
+    setGstrSidebarMode('add');
+    setEditingGstr2b(buildEmptyGstr2bRow());
+  };
+
+  const openEditGstr2bSidebar = (row) => {
+    setGstrError('');
+    setGstrSidebarMode('edit');
+    setEditingGstr2b({
+      id: row.id,
+      supplierGstin: row.supplier_gstin || '',
+      supplierName: row.supplier_name || '',
+      invoiceNo: row.invoice_no || '',
+      invoiceDate: row.invoice_date || '',
+      taxableAmount: String(row.taxable_amount ?? ''),
+      cgstAmount: String(row.cgst_amount ?? '0'),
+      sgstAmount: String(row.sgst_amount ?? '0'),
+      igstAmount: String(row.igst_amount ?? '0'),
+      invoiceValue: String(row.invoice_value ?? ''),
+      returnPeriod: row.return_period || '',
+      finYear: row.fin_year || '',
+      itcAvailability: row.itc_availability || 'Yes',
+      imsStatus: row.ims_status || 'Pending',
+    });
+  };
+
+  const closeGstr2bSidebar = () => {
+    setGstrSidebarMode(null);
+    setEditingGstr2b(null);
+    setGstrError('');
+  };
+
+  const handleSaveGstr2b = async (e, keepOpenForNext = false) => {
+    if (e && e.preventDefault) e.preventDefault();
+    if (!editingGstr2b || gstrSaving) return;
+
+    const cleanGstin = String(editingGstr2b.supplierGstin || '').trim().toUpperCase();
+    if (!cleanGstin) {
+      setGstrError('Supplier GSTIN is required.');
+      return;
+    }
+    if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(cleanGstin)) {
+      setGstrError('Invalid Supplier GSTIN format (expected 15 alphanumeric characters like 33AAJCK2896G1ZA).');
+      return;
+    }
+    if (!String(editingGstr2b.invoiceNo || '').trim()) {
+      setGstrError('Invoice No is required.');
+      return;
+    }
+
+    try {
+      setGstrSaving(true);
+      setGstrError('');
+      if (gstrSidebarMode === 'add') {
+        await api.post('/finance/bank-statement/gstr2b', editingGstr2b);
+        setSuccessMsg(`Added GSTR-2B invoice ${editingGstr2b.invoiceNo}.`);
+        if (keepOpenForNext) {
+          setEditingGstr2b(buildEmptyGstr2bRow());
+        } else {
+          closeGstr2bSidebar();
+          setGstViewSection('GSTR2B');
+        }
+      } else {
+        await api.put(`/finance/bank-statement/gstr2b/${editingGstr2b.id}`, editingGstr2b);
+        setSuccessMsg(`Updated GSTR-2B invoice ${editingGstr2b.invoiceNo}.`);
+        closeGstr2bSidebar();
+      }
+      fetchGstr2bData();
+      fetchGstData();
+      if (onDataMutated) onDataMutated();
+    } catch (err) {
+      setGstrError(err.response?.data?.error || 'Failed to save GSTR-2B entry.');
+    } finally {
+      setGstrSaving(false);
+    }
+  };
+
+  const handleConfirmDeleteGstr2b = async () => {
+    if (!deletingGstr2b || gstrDeleting) return;
+    try {
+      setGstrDeleting(true);
+      await api.delete(`/finance/bank-statement/gstr2b/${deletingGstr2b.id}`);
+      setSuccessMsg(`Deleted GSTR-2B invoice ${deletingGstr2b.invoice_no}.`);
+      setDeletingGstr2b(null);
+      fetchGstr2bData();
+      fetchGstData();
+      if (onDataMutated) onDataMutated();
+    } catch (err) {
+      setErrorMsg(err.response?.data?.error || 'Failed to delete GSTR-2B entry.');
+    } finally {
+      setGstrDeleting(false);
+    }
+  };
+
+  const handleReconcileGstr2b = async () => {
+    try {
+      setReconciling2B(true);
+      setErrorMsg('');
+      const res = await api.post('/finance/bank-statement/gstr2b/reconcile');
+      if (res.data?.success) {
+        const d = res.data.data || {};
+        setSuccessMsg(
+          `Cross-match complete: ${d.matchedCount || 0} matched, ${d.mismatchCount || 0} mismatch(es) across ${d.checkedReviews || 0} bank entries.`
+        );
+        fetchGstData();
+        fetchGstr2bData();
+      }
+    } catch (err) {
+      setErrorMsg(err.response?.data?.error || 'Failed to cross-match GSTR-2B entries.');
+    } finally {
+      setReconciling2B(false);
+    }
+  };
+
+  const handleDownloadGstr2bTemplate = async () => {
+    try {
+      await downloadAuthenticatedExcel('/finance/bank-statement/gstr2b/template', 'gstr2b-import-template.xlsx');
+    } catch (err) {
+      setErrorMsg(err.response?.data?.error || 'Failed to download GSTR-2B template.');
     }
   };
 
@@ -488,7 +669,24 @@ export default function BankStatementGstTab({
     ]);
   }, [itcRegister, gstSearch]);
 
-  const activeRows = gstViewSection === 'REVIEW' ? filteredReviewEntries : filteredItcRegister;
+  const filteredGstr2bRows = useMemo(() => {
+    if (!gstSearch.trim()) return gstr2bEntries;
+    return filterAndRankFuzzy(gstr2bEntries, gstSearch, (r) => [
+      r.invoice_no,
+      r.supplier_gstin,
+      r.supplier_name,
+      r.return_period,
+      r.fin_year,
+      r.match_status,
+      r.invoice_value
+    ]);
+  }, [gstr2bEntries, gstSearch]);
+
+  const activeRows = gstViewSection === 'REVIEW'
+    ? filteredReviewEntries
+    : gstViewSection === 'ITC_REGISTER'
+      ? filteredItcRegister
+      : filteredGstr2bRows;
   const totalItems = activeRows.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -714,10 +912,23 @@ export default function BankStatementGstTab({
         <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto sm:ml-auto shrink-0">
           {canReview && (
             <>
+              <button
+                type="button"
+                onClick={gstrSidebarMode === 'add' ? closeGstr2bSidebar : openAddGstr2bSidebar}
+                className={`h-8 px-2 sm:px-2.5 rounded-lg text-[11px] sm:text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  gstrSidebarMode === 'add'
+                    ? 'bg-emerald-700 text-white'
+                    : 'bg-[#087A55] hover:bg-emerald-800 text-white'
+                }`}
+                title={gstrSidebarMode === 'add' ? 'Close GSTR-2B right sidebar' : 'Add single GSTR-2B record in right sidebar'}
+              >
+                {gstrSidebarMode === 'add' ? <PanelRightClose className="w-3.5 h-3.5 shrink-0" /> : <Plus className="w-3.5 h-3.5 shrink-0" />}
+                <span>{gstrSidebarMode === 'add' ? 'Close Sidebar' : '+ Add GSTR-2B'}</span>
+              </button>
               <input
                 ref={gstr2bInputRef}
                 type="file"
-                accept=".xlsx,.xls,.csv"
+                accept=".xlsx,.xls,.csv,.json"
                 onChange={(e) => handleGstr2bUpload(e.target.files?.[0])}
                 className="hidden"
               />
@@ -726,6 +937,7 @@ export default function BankStatementGstTab({
                 disabled={importing2B}
                 onClick={() => gstr2bInputRef.current?.click()}
                 className="h-8 px-2 sm:px-2.5 rounded-lg border border-[#E3E8F0] dark:border-slate-700 hover:bg-[#F4F6FA] dark:hover:bg-slate-800 text-[11px] sm:text-xs font-bold text-[#14213D] dark:text-slate-100 inline-flex items-center gap-1.5 cursor-pointer"
+                title="Import GSTR-2B Excel, CSV, or GST Portal JSON"
               >
                 {importing2B ? <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> : <Upload className="w-3.5 h-3.5 text-[#3646C9] dark:text-indigo-400 shrink-0" />}
                 <span>Import GSTR-2B</span>
@@ -964,7 +1176,7 @@ export default function BankStatementGstTab({
           {/* Interactive Entry Review vs Verified ITC Invoice Register Table */}
           <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 overflow-hidden shadow-xs">
             <div className="px-3 sm:px-3.5 py-2 border-b border-[#CBD5E1] dark:border-slate-700 bg-[#EEF2F8] dark:bg-slate-800/95 flex flex-wrap items-center justify-between gap-2">
-              <div className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto rounded-xl border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 p-0.5">
+              <div className="grid grid-cols-3 sm:inline-flex w-full sm:w-auto rounded-xl border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 p-0.5">
                 <button
                   type="button"
                   onClick={() => { setGstViewSection('REVIEW'); setPage(1); }}
@@ -987,14 +1199,47 @@ export default function BankStatementGstTab({
                 >
                   ITC Invoice Register ({filteredItcRegister.length})
                 </button>
+                <button
+                  type="button"
+                  onClick={() => { setGstViewSection('GSTR2B'); setPage(1); }}
+                  className={`px-2 sm:px-3 py-1 rounded-lg text-[10.5px] sm:text-[11px] font-black transition-colors cursor-pointer text-center ${
+                    gstViewSection === 'GSTR2B'
+                      ? 'bg-[#3646C9] text-white shadow-2xs'
+                      : 'text-[#14213D] dark:text-slate-200 hover:bg-[#F3F6FB] dark:hover:bg-slate-800'
+                  }`}
+                >
+                  GSTR-2B Register ({filteredGstr2bRows.length})
+                </button>
               </div>
               <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                 {gstViewSection === 'REVIEW'
                   ? `Showing ${filteredReviewEntries.length} of ${entries.length} total entries`
-                  : `Showing ${filteredItcRegister.length} of ${itcRegister.length} unique invoice(s)`}
+                  : gstViewSection === 'ITC_REGISTER'
+                    ? `Showing ${filteredItcRegister.length} of ${itcRegister.length} unique invoice(s)`
+                    : `Showing ${filteredGstr2bRows.length} of ${gstr2bSummary.count} GSTR-2B portal invoice(s)`}
               </span>
             </div>
 
+            {gstViewSection === 'GSTR2B' ? (
+              <Gstr2bTableContent
+                loading={loading2B}
+                rows={paginatedRows}
+                summary={gstr2bSummary}
+                matchFilter={gstr2bMatchFilter}
+                onMatchFilterChange={(nextFilter) => {
+                  setGstr2bMatchFilter(nextFilter);
+                  setPage(1);
+                }}
+                canReview={canReview}
+                reconciling={reconciling2B}
+                onOpenAdd={openAddGstr2bSidebar}
+                onOpenEdit={openEditGstr2bSidebar}
+                onOpenDelete={(row) => setDeletingGstr2b(row)}
+                onReconcileAll={handleReconcileGstr2b}
+                onDownloadTemplate={handleDownloadGstr2bTemplate}
+              />
+            ) : (
+            <>
             {/* MOBILE & TABLET GST ENTRY / ITC CARDS (< lg) */}
             <div className="lg:hidden divide-y divide-[#E3E8F0] dark:divide-slate-800 max-h-[60vh] overflow-y-auto">
               {loading ? (
@@ -1350,6 +1595,8 @@ export default function BankStatementGstTab({
                 </table>
               )}
             </div>
+            </>
+            )}
 
             <BankStatementPagination
               page={safePage}
@@ -1361,7 +1608,7 @@ export default function BankStatementGstTab({
                 setPageSize(nextSize);
                 setPage(1);
               }}
-              itemLabel={gstViewSection === 'REVIEW' ? 'entries' : 'invoices'}
+              itemLabel={gstViewSection === 'REVIEW' ? 'entries' : gstViewSection === 'ITC_REGISTER' ? 'invoices' : 'GSTR-2B rows'}
             />
           </div>
 
@@ -1805,6 +2052,25 @@ export default function BankStatementGstTab({
           </form>
         </div>
       )}
+
+      {/* Right Sidebar Drawer — Add Single GSTR-2B OR Edit GSTR-2B Row */}
+      <Gstr2bRightSidebar
+        sidebarMode={gstrSidebarMode}
+        editingRow={editingGstr2b}
+        setEditingRow={setEditingGstr2b}
+        saving={gstrSaving}
+        error={gstrError}
+        onClose={closeGstr2bSidebar}
+        onSave={handleSaveGstr2b}
+      />
+
+      {/* Delete Confirmation Modal for GSTR-2B Row */}
+      <Gstr2bDeleteModal
+        deletingRow={deletingGstr2b}
+        deleting={gstrDeleting}
+        onCancel={() => setDeletingGstr2b(null)}
+        onConfirm={handleConfirmDeleteGstr2b}
+      />
 
       {/* Invoice Document Preview Modal (Image / PDF) */}
       {previewInvoiceData && (

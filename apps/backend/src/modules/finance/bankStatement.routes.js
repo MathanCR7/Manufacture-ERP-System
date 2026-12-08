@@ -25,6 +25,27 @@ const handleUploadSingle = (req, res, next) => {
   });
 };
 
+const gstr2bUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB max
+  fileFilter: (req, file, cb) => {
+    const ext = String(file.originalname || '').toLowerCase().split('.').pop();
+    if (!['xlsx', 'xls', 'csv', 'json'].includes(ext)) {
+      return cb(new Error('Only .xlsx, .xls, .csv, and .json GSTR-2B files up to 10 MB are allowed.'));
+    }
+    return cb(null, true);
+  }
+});
+
+const handleUploadGstr2b = (req, res, next) => {
+  gstr2bUpload.single('file')(req, res, (err) => {
+    if (err) {
+      return res.status(400).json({ success: false, error: err.message });
+    }
+    return next();
+  });
+};
+
 // Permissions & Bank Master Accounts
 router.get('/permissions', ctrl.requirePermission('view'), ctrl.getPermissions);
 router.get('/accounts', ctrl.requirePermission('view'), ctrl.getAccounts);
@@ -55,7 +76,13 @@ router.get('/audit-logs', ctrl.requirePermission('view'), ctrl.getAuditLogs);
 router.get('/gst-review', ctrl.requirePermission('view'), ctrl.getGstReview);
 router.put('/gst-review/:txnId', ctrl.requirePermission('gstReview'), ctrl.updateGstReview);
 router.get('/erp-invoices', ctrl.requirePermission('view'), ctrl.searchErpInvoices);
-router.post('/gstr2b/import', ctrl.requirePermission('gstReview'), handleUploadSingle, ctrl.importGstr2b);
+router.get('/gstr2b', ctrl.requirePermission('view'), ctrl.listGstr2bEntries);
+router.get('/gstr2b/template', ctrl.requirePermission('view'), ctrl.downloadGstr2bTemplate);
+router.post('/gstr2b', ctrl.requirePermission('gstReview'), ctrl.createGstr2bEntry);
+router.put('/gstr2b/:id', ctrl.requirePermission('gstReview'), ctrl.updateGstr2bEntry);
+router.delete('/gstr2b/:id', ctrl.requirePermission('gstReview'), ctrl.deleteGstr2bEntry);
+router.post('/gstr2b/import', ctrl.requirePermission('gstReview'), handleUploadGstr2b, ctrl.importGstr2b);
+router.post('/gstr2b/reconcile', ctrl.requirePermission('gstReview'), ctrl.reconcileGstr2b);
 
 // Step 7: Excel Exports
 router.get('/export/transactions', ctrl.requirePermission('view'), ctrl.exportTransactionsExcel);

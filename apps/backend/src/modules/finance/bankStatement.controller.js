@@ -3058,7 +3058,7 @@ async function fetchUnifiedErpInvoices(companyId, { search = '', source = 'ALL',
         g2.invoice_no,
         g2.invoice_no as running_ref,
         g2.invoice_date,
-        g2.supplier_name as party_name,
+        COALESCE(NULLIF(TRIM(g2.supplier_name), ''), g2.supplier_gstin) as party_name,
         ''::text as party_phone,
         g2.supplier_gstin as party_gstin,
         ''::text as hsn_sac,
@@ -3100,8 +3100,8 @@ async function fetchUnifiedErpInvoices(companyId, { search = '', source = 'ALL',
       EXISTS (
         SELECT 1 FROM bank_gstr2b_entries gb
         WHERE gb.company_id = $1
-          AND UPPER(gb.invoice_no) = UPPER(erp_inv.invoice_no)
-          AND (erp_inv.party_gstin = '' OR UPPER(gb.supplier_gstin) = UPPER(erp_inv.party_gstin))
+          AND UPPER(TRIM(gb.invoice_no)) = UPPER(TRIM(erp_inv.invoice_no))
+          AND (TRIM(COALESCE(erp_inv.party_gstin, '')) = '' OR UPPER(TRIM(gb.supplier_gstin)) = UPPER(TRIM(erp_inv.party_gstin)))
       ) as in_gstr2b
     FROM erp_inv
     WHERE ($2::date IS NULL OR invoice_date >= $2::date)
@@ -3223,6 +3223,697 @@ async function searchErpInvoices(req, res) {
   }
 }
 
+const VALID_ITC_AVAILABILITY = ['Yes', 'No'];
+const VALID_IMS_STATUS = ['Pending', 'Accepted', 'Rejected', 'Not Applicable'];
+const GSTIN_FORMAT_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+
+/**
+ * Validates and normalizes one GSTR-2B entry payload for both single Add/Edit and Excel/CSV/JSON import.
+ */
+function normalizeGstr2bPayload(raw = {}) {
+  const supplierGstin = String(raw.supplierGstin ?? raw.supplier_gstin ?? '').trim().toUpperCase();
+  const invoiceNo = String(raw.invoiceNo ?? raw.invoice_no ?? '').trim();
+  const rawName = String(raw.supplierName ?? raw.supplier_name ?? '').trim();
+  // Guard against mistakenly passing the GSTIN itself into supplier_name
+  const supplierName = rawName && rawName.toUpperCase() !== supplierGstin ? rawName : '';
+
+  if (!supplierGstin) {
+    return { error: 'Supplier GSTIN is required.' };
+  }
+  if (!GSTIN_FORMAT_REGEX.test(supplierGstin)) {
+    return { error: `Invalid Supplier GSTIN "${supplierGstin}": expected 15 alphanumeric characters (e.g. 33AABCU9603R1ZM).` };
+  }
+  if (!invoiceNo) {
+    return { error: 'Invoice No is required.' };
+  }
+
+  let invoiceDateIso = null;
+  let derivedFy = '';
+  let derivedMonth = '';
+  const rawDate = raw.invoiceDate ?? raw.invoice_date;
+  if (rawDate !== null && rawDate !== undefined && String(rawDate).trim() !== '') {
+    const dtRes = parseStatementDate(rawDate);
+    if (!dtRes.ok) {
+      return { error: `Invalid Invoice Date "${rawDate}": ${dtRes.error}` };
+    }
+    invoiceDateIso = dtRes.iso;
+    const fyInfo = getMonthAndFY(invoiceDateIso);
+    derivedFy = fyInfo.finYear || '';
+    derivedMonth = fyInfo.month || '';
+  }
+
+  const taxableP = parseAmountToPaise(raw.taxableAmount ?? raw.taxable_amount ?? 0);
+  const cgstP = parseAmountToPaise(raw.cgstAmount ?? raw.cgst_amount ?? 0);
+  const sgstP = parseAmountToPaise(raw.sgstAmount ?? raw.sgst_amount ?? 0);
+  const igstP = parseAmountToPaise(raw.igstAmount ?? raw.igst_amount ?? 0);
+
+  if (igstP.paise > 0 && (cgstP.paise > 0 || sgstP.paise > 0)) {
+    return { error: 'Use either IGST OR CGST + SGST for a single GSTR-2B invoice, not both.' };
+  }
+  if (Math.abs(cgstP.paise - sgstP.paise) > 5) {
+    return { error: 'CGST and SGST amounts must match within rounding tolerance.' };
+  }
+
+  const rawInvVal = raw.invoiceValue ?? raw.invoice_value;
+  let valP = parseAmountToPaise(rawInvVal !== undefined && rawInvVal !== null && String(rawInvVal).trim() !== '' ? rawInvVal : 0);
+  const computedTotalPaise = taxableP.paise + cgstP.paise + sgstP.paise + igstP.paise;
+  if (valP.paise === 0 && computedTotalPaise > 0) {
+    valP = { ok: true, paise: computedTotalPaise, decimalStr: paiseToDecimalString(computedTotalPaise) };
+  }
+
+  const rawItc = String(raw.itcAvailability ?? raw.itc_availability ?? 'Yes').trim().toUpperCase();
+  const itcAvailability = (rawItc === 'N' || rawItc === 'NO' || rawItc === 'FALSE') ? 'No' : (
+    VALID_ITC_AVAILABILITY.includes(String(raw.itcAvailability ?? raw.itc_availability ?? '').trim())
+      ? String(raw.itcAvailability ?? raw.itc_availability).trim()
+      : 'Yes'
+  );
+
+  const rawIms = String(raw.imsStatus ?? raw.ims_status ?? 'Pending').trim();
+  const imsStatus = VALID_IMS_STATUS.find((s) => s.toLowerCase() === rawIms.toLowerCase()) || 'Pending';
+
+  const finYear = String(raw.finYear ?? raw.fin_year ?? '').trim() || derivedFy;
+  const returnPeriod = String(raw.returnPeriod ?? raw.return_period ?? '').trim() || derivedMonth;
+
+  return {
+    data: {
+      finYear,
+      returnPeriod,
+      supplierGstin,
+      supplierName,
+      invoiceNo,
+      invoiceDateIso,
+      taxableAmount: taxableP.decimalStr,
+      cgstAmount: cgstP.decimalStr,
+      sgstAmount: sgstP.decimalStr,
+      igstAmount: igstP.decimalStr,
+      invoiceValue: valP.decimalStr,
+      itcAvailability,
+      imsStatus,
+    }
+  };
+}
+
+/**
+ * Parses uploaded GST Portal JSON (.json) or tabular Excel/CSV (.xlsx/.xls/.csv) GSTR-2B exports.
+ * Fixes multi-row portal headers and prevents matching "Supplier GSTIN" as supplier_name.
+ */
+function parseGstr2bUploadedFile(file) {
+  const origName = String(file.originalname || '').toLowerCase();
+  const rawText = file.buffer ? file.buffer.toString('utf8').trim() : '';
+
+  // 1. Official GST Portal JSON format or JSON array
+  if (origName.endsWith('.json') || rawText.startsWith('{') || rawText.startsWith('[')) {
+    let parsedJson;
+    try {
+      parsedJson = JSON.parse(rawText);
+    } catch (_) {
+      throw new Error('Invalid JSON file for GSTR-2B import.');
+    }
+
+    const out = [];
+    if (Array.isArray(parsedJson)) {
+      for (const row of parsedJson) {
+        const norm = normalizeGstr2bPayload(row);
+        if (norm.data) out.push(norm.data);
+      }
+      return out;
+    }
+
+    const rtnPeriod = String(parsedJson?.data?.rtnprd || parsedJson?.rtnprd || '').trim();
+    const docData = parsedJson?.data?.docdata || parsedJson?.docdata || {};
+    const collectSupplierSections = (suppliers = [], invKey = 'inv', numField = 'inum', dtField = 'dt', valField = 'val') => {
+      for (const sup of suppliers || []) {
+        const ctin = String(sup.ctin || sup.gstin || '').trim().toUpperCase();
+        const trdnm = String(sup.trdnm || sup.supplierName || '').trim();
+        for (const doc of sup[invKey] || []) {
+          const itemTax = (doc.items || []).reduce(
+            (acc, it) => ({
+              tx: acc.tx + Number(it.txval || 0),
+              c: acc.c + Number(it.cgst || 0),
+              s: acc.s + Number(it.sgst || 0),
+              i: acc.i + Number(it.igst || 0),
+            }),
+            { tx: 0, c: 0, s: 0, i: 0 }
+          );
+          const candidate = {
+            supplierGstin: ctin,
+            supplierName: trdnm,
+            invoiceNo: doc[numField] || doc.inum || doc.ntnum,
+            invoiceDate: doc[dtField] || doc.dt,
+            taxableAmount: doc.txval ?? itemTax.tx,
+            cgstAmount: doc.cgst ?? itemTax.c,
+            sgstAmount: doc.sgst ?? itemTax.s,
+            igstAmount: doc.igst ?? itemTax.i,
+            invoiceValue: doc[valField] ?? doc.val,
+            itcAvailability: doc.itcavl || 'Yes',
+            returnPeriod: doc.supprd || rtnPeriod,
+          };
+          const norm = normalizeGstr2bPayload(candidate);
+          if (norm.data) out.push(norm.data);
+        }
+      }
+    };
+
+    collectSupplierSections(docData.b2b, 'inv', 'inum', 'dt', 'val');
+    collectSupplierSections(docData.b2ba, 'inv', 'inum', 'dt', 'val');
+    collectSupplierSections(docData.cdnr, 'nt', 'ntnum', 'dt', 'val');
+    collectSupplierSections(docData.cdnra, 'nt', 'ntnum', 'dt', 'val');
+    return out;
+  }
+
+  // 2. Excel (.xlsx/.xls) or CSV (.csv) — scan up to first 12 rows to locate the real header row
+  const grid = parseFileBufferToGrid(file.buffer, file.originalname || 'gstr2b.xlsx');
+  if (!Array.isArray(grid) || grid.length < 2) return [];
+
+  const normCol = (cell) => String(cell || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  let headerRowIdx = -1;
+  let idxGstin = -1;
+  let idxInv = -1;
+
+  for (let r = 0; r < Math.min(12, grid.length - 1); r++) {
+    const cols = (grid[r] || []).map(normCol);
+    const gIdx = cols.findIndex((h) => h.includes('gstin') || h.includes('gstno') || h === 'ctin');
+    const iIdx = cols.findIndex((h) =>
+      h.includes('invoiceno') || h === 'invno' || h.includes('invoicenumber')
+      || h.includes('docno') || h.includes('documentno') || h.includes('documentnumber')
+      || h.includes('noteno') || h.includes('notenumber')
+    );
+    if (gIdx >= 0 && iIdx >= 0) {
+      headerRowIdx = r;
+      idxGstin = gIdx;
+      idxInv = iIdx;
+      break;
+    }
+  }
+
+  if (headerRowIdx < 0) return [];
+
+  const header = grid[headerRowIdx].map(normCol);
+  // IMPORTANT: Exclude GSTIN/PAN/Code/ID columns before matching supplier/trade/party name!
+  const idxName = header.findIndex((h) =>
+    !h.includes('gstin') && !h.includes('gstno') && !h.includes('pan') && !h.includes('code') && !h.includes('state')
+    && (
+      h.includes('suppliername') || h.includes('tradename') || h.includes('legalname')
+      || h.includes('partyname') || h.includes('vendorname') || h.includes('supplier') || h.includes('trade') || h === 'name'
+    )
+  );
+  const idxDate = header.findIndex((h) =>
+    h.includes('invoicedate') || h.includes('invdate') || h.includes('docdate')
+    || h.includes('documentdate') || h.includes('notedate') || h.includes('date')
+  );
+  const idxTaxable = header.findIndex((h) => h.includes('taxable'));
+  const idxCgst = header.findIndex((h) => h.includes('cgst') || h.includes('centraltax'));
+  const idxSgst = header.findIndex((h) => h.includes('sgst') || h.includes('statetax') || h.includes('uttax'));
+  const idxIgst = header.findIndex((h) => h.includes('igst') || h.includes('integratedtax'));
+  const idxVal = header.findIndex((h) =>
+    h.includes('invoicevalue') || h.includes('invoicetotal') || h.includes('notevalue')
+    || h.includes('totalvalue') || h === 'value' || h === 'val' || h === 'total'
+  );
+  const idxPeriod = header.findIndex((h) => h.includes('returnperiod') || h.includes('rtnprd') || h === 'period');
+  const idxItc = header.findIndex((h) => h.includes('itcavail') || h.includes('itcavl') || h.includes('itc'));
+  const idxIms = header.findIndex((h) => h.includes('imsstatus') || h.includes('ims'));
+
+  const out = [];
+  for (let i = headerRowIdx + 1; i < grid.length; i++) {
+    const row = grid[i] || [];
+    const gstinRaw = String(row[idxGstin] || '').trim().toUpperCase();
+    const invRaw = String(row[idxInv] || '').trim();
+    if (!gstinRaw || !invRaw || gstinRaw === 'TOTAL' || invRaw.toUpperCase() === 'TOTAL') continue;
+
+    const norm = normalizeGstr2bPayload({
+      supplierGstin: gstinRaw,
+      supplierName: idxName >= 0 ? String(row[idxName] || '').trim() : '',
+      invoiceNo: invRaw,
+      invoiceDate: idxDate >= 0 ? row[idxDate] : null,
+      taxableAmount: idxTaxable >= 0 ? row[idxTaxable] : 0,
+      cgstAmount: idxCgst >= 0 ? row[idxCgst] : 0,
+      sgstAmount: idxSgst >= 0 ? row[idxSgst] : 0,
+      igstAmount: idxIgst >= 0 ? row[idxIgst] : 0,
+      invoiceValue: idxVal >= 0 ? row[idxVal] : 0,
+      returnPeriod: idxPeriod >= 0 ? String(row[idxPeriod] || '').trim() : '',
+      itcAvailability: idxItc >= 0 ? String(row[idxItc] || 'Yes').trim() : 'Yes',
+      imsStatus: idxIms >= 0 ? String(row[idxIms] || 'Pending').trim() : 'Pending',
+    });
+    if (norm.data) out.push(norm.data);
+  }
+  return out;
+}
+
+/**
+ * GET /gstr2b
+ * Lists imported and manual GSTR-2B records with live ERP & Bank cross-match status.
+ */
+async function listGstr2bEntries(req, res) {
+  try {
+    const companyId = await resolveCompanyId(req);
+    const { finYear = 'ALL', search = '', matchStatus = 'ALL' } = req.query;
+
+    const rows = await prisma.$queryRawUnsafe(`
+      SELECT
+        g.id::text as id,
+        g.company_id,
+        g.fin_year,
+        g.return_period,
+        g.supplier_gstin,
+        g.supplier_name,
+        g.invoice_no,
+        g.invoice_date::text as invoice_date,
+        g.taxable_amount::text as taxable_amount,
+        g.cgst_amount::text as cgst_amount,
+        g.sgst_amount::text as sgst_amount,
+        g.igst_amount::text as igst_amount,
+        g.invoice_value::text as invoice_value,
+        g.itc_availability,
+        g.ims_status,
+        g.uploaded_by,
+        g.uploaded_at::text as uploaded_at,
+        EXISTS (
+          SELECT 1 FROM "RawMaterialPO" po
+          WHERE po."deletedAt" IS NULL
+            AND (
+              UPPER(TRIM(COALESCE(po.supplier_invoice_no, ''))) = UPPER(TRIM(g.invoice_no))
+              OR UPPER(TRIM(po."referenceNo")) = UPPER(TRIM(g.invoice_no))
+            )
+        ) AS matched_rm_po,
+        EXISTS (
+          SELECT 1 FROM "Expense" e
+          WHERE UPPER(TRIM(COALESCE(e."invoiceNo", ''))) = UPPER(TRIM(g.invoice_no))
+             OR UPPER(TRIM(COALESCE(e."expenseNumber", ''))) = UPPER(TRIM(g.invoice_no))
+        ) AS matched_expense,
+        EXISTS (
+          SELECT 1 FROM asset_ap_invoices ai
+          WHERE UPPER(TRIM(COALESCE(ai.vendor_invoice_no, ''))) = UPPER(TRIM(g.invoice_no))
+             OR UPPER(TRIM(ai.invoice_no)) = UPPER(TRIM(g.invoice_no))
+        ) AS matched_asset_inv,
+        EXISTS (
+          SELECT 1 FROM bank_txn_gst btg
+          WHERE btg.company_id = $1
+            AND UPPER(TRIM(btg.invoice_no)) = UPPER(TRIM(g.invoice_no))
+            AND (TRIM(btg.gstin) = '' OR UPPER(TRIM(btg.gstin)) = UPPER(TRIM(g.supplier_gstin)))
+        ) OR EXISTS (
+          SELECT 1 FROM bank_txn_invoice_allocations btia
+          WHERE btia.company_id = $1 AND btia.is_deleted = false
+            AND UPPER(TRIM(btia.invoice_no)) = UPPER(TRIM(g.invoice_no))
+        ) AS matched_bank_review
+      FROM bank_gstr2b_entries g
+      WHERE g.company_id = $1
+        AND ($2 = 'ALL' OR COALESCE(NULLIF(TRIM(g.fin_year), ''), '') = $2)
+      ORDER BY g.invoice_date DESC NULLS LAST, g.uploaded_at DESC, g.invoice_no ASC;
+    `, companyId, String(finYear || 'ALL'));
+
+    const normalized = rows.map((r) => {
+      const matchedInErp = Boolean(r.matched_rm_po || r.matched_expense || r.matched_asset_inv);
+      const matchedInBank = Boolean(r.matched_bank_review);
+      const matchBadge = matchedInErp && matchedInBank
+        ? 'Matched (Bank + ERP)'
+        : matchedInErp
+          ? 'Matched in ERP'
+          : matchedInBank
+            ? 'Matched in Bank Review'
+            : 'Missing in ERP Books';
+
+      return {
+        id: r.id,
+        fin_year: r.fin_year || '',
+        return_period: r.return_period || '',
+        supplier_gstin: r.supplier_gstin,
+        supplier_name: r.supplier_name || '',
+        invoice_no: r.invoice_no,
+        invoice_date: r.invoice_date ? String(r.invoice_date).slice(0, 10) : '',
+        invoice_date_display: r.invoice_date ? formatDisplayDate(r.invoice_date) : '—',
+        taxable_amount: Number(r.taxable_amount || 0),
+        cgst_amount: Number(r.cgst_amount || 0),
+        sgst_amount: Number(r.sgst_amount || 0),
+        igst_amount: Number(r.igst_amount || 0),
+        total_tax: Number((Number(r.cgst_amount || 0) + Number(r.sgst_amount || 0) + Number(r.igst_amount || 0)).toFixed(2)),
+        invoice_value: Number(r.invoice_value || 0),
+        itc_availability: r.itc_availability || 'Yes',
+        ims_status: r.ims_status || 'Pending',
+        matched_in_erp: matchedInErp,
+        matched_in_bank: matchedInBank,
+        match_status: matchBadge,
+        uploaded_at: r.uploaded_at,
+      };
+    });
+
+    const filteredByStatus = normalized.filter((r) => {
+      if (matchStatus === 'MATCHED') return r.matched_in_erp || r.matched_in_bank;
+      if (matchStatus === 'UNMATCHED') return !r.matched_in_erp && !r.matched_in_bank;
+      return true;
+    });
+
+    const finalRows = search && String(search).trim()
+      ? filterAndRankFuzzy(filteredByStatus, search, (r) => [
+          r.supplier_gstin,
+          r.supplier_name,
+          r.invoice_no,
+          r.return_period,
+          r.fin_year,
+          r.match_status,
+          r.invoice_value,
+        ])
+      : filteredByStatus;
+
+    const totals = normalized.reduce(
+      (acc, r) => ({
+        count: acc.count + 1,
+        matchedCount: acc.matchedCount + (r.matched_in_erp || r.matched_in_bank ? 1 : 0),
+        unmatchedCount: acc.unmatchedCount + (!r.matched_in_erp && !r.matched_in_bank ? 1 : 0),
+        taxable: Number((acc.taxable + r.taxable_amount).toFixed(2)),
+        cgst: Number((acc.cgst + r.cgst_amount).toFixed(2)),
+        sgst: Number((acc.sgst + r.sgst_amount).toFixed(2)),
+        igst: Number((acc.igst + r.igst_amount).toFixed(2)),
+        invoiceValue: Number((acc.invoiceValue + r.invoice_value).toFixed(2)),
+      }),
+      { count: 0, matchedCount: 0, unmatchedCount: 0, taxable: 0, cgst: 0, sgst: 0, igst: 0, invoiceValue: 0 }
+    );
+
+    return res.json({ success: true, data: { entries: finalRows, summary: totals } });
+  } catch (err) {
+    console.error('[bankStatement.listGstr2bEntries]', err.message);
+    return res.status(500).json({ success: false, error: 'Failed to load imported GSTR-2B register.' });
+  }
+}
+
+/**
+ * GET /gstr2b/template
+ * Downloads a clean sample .xlsx template with exact column headers for GSTR-2B import.
+ */
+async function downloadGstr2bTemplate(req, res) {
+  try {
+    const wb = new ExcelJS.Workbook();
+    const sheet = wb.addWorksheet('GSTR-2B Import Template');
+    const headers = [
+      'Supplier GSTIN', 'Supplier Name', 'Invoice No', 'Invoice Date (DD-MMM-YYYY)',
+      'Taxable Value', 'CGST', 'SGST', 'IGST', 'Invoice Value',
+      'Return Period', 'ITC Availability', 'IMS Status',
+    ];
+    const hRow = sheet.addRow(headers);
+    hRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    hRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF111A36' } };
+
+    sheet.addRow([
+      '33AAACC1206D1ZB', 'ACME INGREDIENTS PVT LTD', 'INV-2026-001', '05-Nov-2026',
+      10000, 900, 900, 0, 11800, 'Nov-2026', 'Yes', 'Pending',
+    ]);
+    sheet.addRow([
+      '29AABCB5512K1Z4', 'BENGALURU PACKAGINGS', 'BL/26-27/104', '12-Nov-2026',
+      10000, 0, 0, 1800, 11800, 'Nov-2026', 'Yes', 'Accepted',
+    ]);
+    sheet.columns.forEach((c) => { c.width = 22; });
+
+    const buffer = await wb.xlsx.writeBuffer();
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="gstr2b-import-template.xlsx"');
+    return res.send(Buffer.from(buffer));
+  } catch (err) {
+    return res.status(500).json({ success: false, error: 'Failed to generate GSTR-2B template.' });
+  }
+}
+
+/**
+ * POST /gstr2b
+ * Adds one single GSTR-2B invoice entry manually (from Right Sidebar Drawer).
+ */
+async function createGstr2bEntry(req, res) {
+  try {
+    const companyId = await resolveCompanyId(req);
+    const norm = normalizeGstr2bPayload(req.body || {});
+    if (norm.error) {
+      return res.status(400).json({ success: false, error: norm.error });
+    }
+    const d = norm.data;
+    const userId = String(req.user?.id || 'SYSTEM');
+    const userName = String(req.user?.name || req.user?.email || 'User');
+
+    const created = await prisma.$transaction(async (tx) => {
+      const inserted = await tx.$queryRawUnsafe(`
+        INSERT INTO bank_gstr2b_entries (
+          company_id, fin_year, return_period, supplier_gstin, supplier_name, invoice_no, invoice_date,
+          taxable_amount, cgst_amount, sgst_amount, igst_amount, invoice_value, itc_availability, ims_status, uploaded_by
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7::date, $8::decimal, $9::decimal, $10::decimal, $11::decimal, $12::decimal, $13, $14, $15)
+        RETURNING id::text as id, fin_year, return_period, supplier_gstin, supplier_name, invoice_no, invoice_date::text as invoice_date,
+                  taxable_amount::text as taxable_amount, cgst_amount::text as cgst_amount, sgst_amount::text as sgst_amount,
+                  igst_amount::text as igst_amount, invoice_value::text as invoice_value, itc_availability, ims_status, uploaded_at::text as uploaded_at;
+      `,
+      companyId, d.finYear, d.returnPeriod, d.supplierGstin, d.supplierName, d.invoiceNo, d.invoiceDateIso,
+      d.taxableAmount, d.cgstAmount, d.sgstAmount, d.igstAmount, d.invoiceValue, d.itcAvailability, d.imsStatus, userId);
+
+      await tx.$executeRawUnsafe(`
+        INSERT INTO bank_audit_log (
+          company_id, action, entity_type, entity_id, after_data, changed_by, changed_by_name
+        ) VALUES ($1, 'GSTR2B_CREATE', 'bank_gstr2b_entries', $2, $3::jsonb, $4, $5);
+      `, companyId, inserted[0].id, JSON.stringify(inserted[0]), userId, userName);
+
+      return inserted[0];
+    });
+
+    return res.status(201).json({ success: true, data: created });
+  } catch (err) {
+    if (err.code === '23505' || String(err.message).includes('uq_gstr2b_inv')) {
+      return res.status(409).json({
+        success: false,
+        error: 'A GSTR-2B entry with this Supplier GSTIN and Invoice No already exists.',
+      });
+    }
+    return res.status(400).json({ success: false, error: err.message || 'Failed to add GSTR-2B record.' });
+  }
+}
+
+/**
+ * PUT /gstr2b/:id
+ * Edits/updates one single GSTR-2B record from the Right Sidebar Drawer.
+ */
+async function updateGstr2bEntry(req, res) {
+  try {
+    const companyId = await resolveCompanyId(req);
+    const { id } = req.params;
+    const norm = normalizeGstr2bPayload(req.body || {});
+    if (norm.error) {
+      return res.status(400).json({ success: false, error: norm.error });
+    }
+    const d = norm.data;
+    const userId = String(req.user?.id || 'SYSTEM');
+    const userName = String(req.user?.name || req.user?.email || 'User');
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const existingRows = await tx.$queryRawUnsafe(`
+        SELECT id::text as id, fin_year, return_period, supplier_gstin, supplier_name, invoice_no, invoice_date::text as invoice_date,
+               taxable_amount::text as taxable_amount, cgst_amount::text as cgst_amount, sgst_amount::text as sgst_amount,
+               igst_amount::text as igst_amount, invoice_value::text as invoice_value, itc_availability, ims_status
+        FROM bank_gstr2b_entries
+        WHERE id::text = $1 AND company_id = $2
+        LIMIT 1;
+      `, id, companyId);
+
+      if (!existingRows || existingRows.length === 0) return null;
+      const before = existingRows[0];
+
+      const rows = await tx.$queryRawUnsafe(`
+        UPDATE bank_gstr2b_entries
+        SET fin_year = $1,
+            return_period = $2,
+            supplier_gstin = $3,
+            supplier_name = $4,
+            invoice_no = $5,
+            invoice_date = $6::date,
+            taxable_amount = $7::decimal,
+            cgst_amount = $8::decimal,
+            sgst_amount = $9::decimal,
+            igst_amount = $10::decimal,
+            invoice_value = $11::decimal,
+            itc_availability = $12,
+            ims_status = $13,
+            uploaded_at = now()
+        WHERE id::text = $14 AND company_id = $15
+        RETURNING id::text as id, fin_year, return_period, supplier_gstin, supplier_name, invoice_no, invoice_date::text as invoice_date,
+                  taxable_amount::text as taxable_amount, cgst_amount::text as cgst_amount, sgst_amount::text as sgst_amount,
+                  igst_amount::text as igst_amount, invoice_value::text as invoice_value, itc_availability, ims_status, uploaded_at::text as uploaded_at;
+      `,
+      d.finYear, d.returnPeriod, d.supplierGstin, d.supplierName, d.invoiceNo, d.invoiceDateIso,
+      d.taxableAmount, d.cgstAmount, d.sgstAmount, d.igstAmount, d.invoiceValue, d.itcAvailability, d.imsStatus, id, companyId);
+
+      await tx.$executeRawUnsafe(`
+        INSERT INTO bank_audit_log (
+          company_id, action, entity_type, entity_id, before_data, after_data, changed_by, changed_by_name
+        ) VALUES ($1, 'GSTR2B_UPDATE', 'bank_gstr2b_entries', $2, $3::jsonb, $4::jsonb, $5, $6);
+      `, companyId, id, JSON.stringify(before), JSON.stringify(rows[0]), userId, userName);
+
+      return rows[0];
+    });
+
+    if (!updated) {
+      return res.status(404).json({ success: false, error: 'GSTR-2B record not found.' });
+    }
+    return res.json({ success: true, data: updated });
+  } catch (err) {
+    if (err.code === '23505' || String(err.message).includes('uq_gstr2b_inv')) {
+      return res.status(409).json({
+        success: false,
+        error: 'Another GSTR-2B entry already has that Supplier GSTIN and Invoice No.',
+      });
+    }
+    return res.status(400).json({ success: false, error: err.message || 'Failed to update GSTR-2B record.' });
+  }
+}
+
+/**
+ * DELETE /gstr2b/:id
+ * Removes an imported or manual GSTR-2B record cleanly and logs audit history.
+ */
+async function deleteGstr2bEntry(req, res) {
+  try {
+    const companyId = await resolveCompanyId(req);
+    const { id } = req.params;
+    const userId = String(req.user?.id || 'SYSTEM');
+    const userName = String(req.user?.name || req.user?.email || 'User');
+
+    const deleted = await prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRawUnsafe(`
+        DELETE FROM bank_gstr2b_entries
+        WHERE id::text = $1 AND company_id = $2
+        RETURNING id::text as id, supplier_gstin, supplier_name, invoice_no, invoice_value::text as invoice_value;
+      `, id, companyId);
+      if (!rows || rows.length === 0) return null;
+
+      await tx.$executeRawUnsafe(`
+        INSERT INTO bank_audit_log (
+          company_id, action, entity_type, entity_id, before_data, changed_by, changed_by_name
+        ) VALUES ($1, 'GSTR2B_DELETE', 'bank_gstr2b_entries', $2, $3::jsonb, $4, $5);
+      `, companyId, id, JSON.stringify(rows[0]), userId, userName);
+
+      return rows[0];
+    });
+
+    if (!deleted) {
+      return res.status(404).json({ success: false, error: 'GSTR-2B record not found.' });
+    }
+    return res.json({ success: true, data: deleted });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: 'Failed to delete GSTR-2B record.' });
+  }
+}
+
+/**
+ * POST /gstr2b/reconcile
+ * Automatically cross-matches imported GSTR-2B records against reviewed bank GST entries & allocations.
+ */
+async function reconcileGstr2b(req, res) {
+  try {
+    const companyId = await resolveCompanyId(req);
+    const userId = String(req.user?.id || 'SYSTEM');
+    const userName = String(req.user?.name || req.user?.email || 'User');
+
+    const result = await prisma.$transaction(async (tx) => {
+      const gstrRows = await tx.$queryRawUnsafe(`
+        SELECT id::text as id, supplier_gstin, supplier_name, invoice_no, invoice_date::text as invoice_date,
+               taxable_amount::text as taxable_amount, cgst_amount::text as cgst_amount,
+               sgst_amount::text as sgst_amount, igst_amount::text as igst_amount,
+               invoice_value::text as invoice_value, itc_availability
+        FROM bank_gstr2b_entries
+        WHERE company_id = $1;
+      `, companyId);
+
+      const gByKey = new Map();
+      const gByInv = new Map();
+      for (const g of gstrRows) {
+        const invKey = String(g.invoice_no || '').trim().toUpperCase();
+        const gstinKey = String(g.supplier_gstin || '').trim().toUpperCase();
+        if (!invKey) continue;
+        gByKey.set(`${gstinKey}|${invKey}`, g);
+        if (!gByInv.has(invKey)) gByInv.set(invKey, []);
+        gByInv.get(invKey).push(g);
+      }
+
+      const reviews = await tx.$queryRawUnsafe(`
+        SELECT g.txn_id::text as txn_id, g.invoice_no, g.gstin,
+               g.taxable_amount::text as taxable_amount, g.cgst_amount::text as cgst_amount,
+               g.sgst_amount::text as sgst_amount, g.igst_amount::text as igst_amount,
+               g.found_in_gstr2b
+        FROM bank_txn_gst g
+        JOIN bank_txn t ON t.id = g.txn_id
+        WHERE g.company_id = $1 AND t.is_deleted = false;
+      `, companyId);
+
+      const allocRows = await tx.$queryRawUnsafe(`
+        SELECT txn_id::text as txn_id, invoice_no, party_gstin,
+               invoice_taxable::text as invoice_taxable, invoice_cgst::text as invoice_cgst,
+               invoice_sgst::text as invoice_sgst, invoice_igst::text as invoice_igst
+        FROM bank_txn_invoice_allocations
+        WHERE company_id = $1 AND is_deleted = false;
+      `, companyId);
+
+      const allocsByTxn = new Map();
+      for (const a of allocRows) {
+        if (!allocsByTxn.has(a.txn_id)) allocsByTxn.set(a.txn_id, []);
+        allocsByTxn.get(a.txn_id).push(a);
+      }
+
+      let matchedCount = 0;
+      let mismatchCount = 0;
+
+      for (const rv of reviews) {
+        const candidates = [
+          { invNo: rv.invoice_no, gstin: rv.gstin, taxable: rv.taxable_amount, cgst: rv.cgst_amount, sgst: rv.sgst_amount, igst: rv.igst_amount },
+          ...(allocsByTxn.get(rv.txn_id) || []).map((a) => ({
+            invNo: a.invoice_no, gstin: a.party_gstin, taxable: a.invoice_taxable, cgst: a.invoice_cgst, sgst: a.invoice_sgst, igst: a.invoice_igst,
+          })),
+        ];
+
+        let targetStatus = null;
+        for (const c of candidates) {
+          const invNorm = String(c.invNo || '').trim().toUpperCase();
+          if (!invNorm) continue;
+          const gstinNorm = String(c.gstin || '').trim().toUpperCase();
+          const matchedG = (gstinNorm ? gByKey.get(`${gstinNorm}|${invNorm}`) : null) || gByInv.get(invNorm)?.[0];
+          if (!matchedG) continue;
+
+          const gTaxPaise = parseAmountToPaise(matchedG.cgst_amount).paise
+            + parseAmountToPaise(matchedG.sgst_amount).paise
+            + parseAmountToPaise(matchedG.igst_amount).paise;
+          const rvTaxPaise = parseAmountToPaise(c.cgst).paise
+            + parseAmountToPaise(c.sgst).paise
+            + parseAmountToPaise(c.igst).paise;
+          const gstinDiffers = Boolean(gstinNorm && gstinNorm !== String(matchedG.supplier_gstin || '').trim().toUpperCase());
+          const taxDiffers = gTaxPaise > 0 && rvTaxPaise > 0 && Math.abs(gTaxPaise - rvTaxPaise) > 100;
+
+          if (gstinDiffers || taxDiffers) {
+            targetStatus = 'Mismatch (Amt / GSTIN)';
+          } else if (String(matchedG.itc_availability || '').toLowerCase() === 'no') {
+            targetStatus = 'No';
+          } else {
+            targetStatus = 'Yes';
+            break;
+          }
+        }
+
+        if (targetStatus && targetStatus !== rv.found_in_gstr2b) {
+          await tx.$executeRawUnsafe(`
+            UPDATE bank_txn_gst
+            SET found_in_gstr2b = $1, updated_at = now()
+            WHERE txn_id = $2::uuid AND company_id = $3;
+          `, targetStatus, rv.txn_id, companyId);
+        }
+        if (targetStatus === 'Yes') matchedCount += 1;
+        else if (targetStatus === 'Mismatch (Amt / GSTIN)') mismatchCount += 1;
+      }
+
+      await tx.$executeRawUnsafe(`
+        INSERT INTO bank_audit_log (
+          company_id, action, entity_type, after_data, changed_by, changed_by_name
+        ) VALUES ($1, 'GSTR2B_RECONCILE', 'bank_gstr2b_entries', $2::jsonb, $3, $4);
+      `, companyId, JSON.stringify({ gstrCount: gstrRows.length, checkedReviews: reviews.length, matchedCount, mismatchCount }), userId, userName);
+
+      return { gstrCount: gstrRows.length, checkedReviews: reviews.length, matchedCount, mismatchCount };
+    });
+
+    return res.json({ success: true, data: result });
+  } catch (err) {
+    console.error('[bankStatement.reconcileGstr2b]', err.message);
+    return res.status(500).json({ success: false, error: 'Failed to cross-match GSTR-2B entries.' });
+  }
+}
+
 /**
  * POST /gstr2b/import
  */
@@ -3230,46 +3921,22 @@ async function importGstr2b(req, res) {
   try {
     const companyId = await resolveCompanyId(req);
     const { entries = [] } = req.body || {};
-    let parsedEntries = Array.isArray(entries) ? entries : [];
+    let parsedEntries = [];
 
     if (req.file) {
-      const grid = parseFileBufferToGrid(req.file.buffer, req.file.originalname || 'gstr2b.xlsx');
-      if (grid.length > 1) {
-        const header = grid[0].map((h) => String(h || '').toLowerCase().replace(/[^a-z0-9]/g, ''));
-        const idxGstin = header.findIndex((h) => h.includes('gstin'));
-        const idxName = header.findIndex((h) => h.includes('supplier') || h.includes('name') || h.includes('trade'));
-        const idxInv = header.findIndex((h) => h.includes('invoiceno') || h === 'invno' || h.includes('invoicenumber'));
-        const idxDate = header.findIndex((h) => h.includes('date'));
-        const idxTaxable = header.findIndex((h) => h.includes('taxable'));
-        const idxCgst = header.findIndex((h) => h.includes('cgst'));
-        const idxSgst = header.findIndex((h) => h.includes('sgst'));
-        const idxIgst = header.findIndex((h) => h.includes('igst'));
-        const idxVal = header.findIndex((h) => h.includes('value') || h.includes('total'));
-
-        parsedEntries = [];
-        for (let i = 1; i < grid.length; i++) {
-          const row = grid[i];
-          const gstin = idxGstin >= 0 ? String(row[idxGstin] || '').trim().toUpperCase() : '';
-          const invNo = idxInv >= 0 ? String(row[idxInv] || '').trim() : '';
-          if (!gstin || !invNo) continue;
-          const dtRes = idxDate >= 0 ? parseStatementDate(row[idxDate]) : { ok: false, iso: null };
-          parsedEntries.push({
-            supplierGstin: gstin,
-            supplierName: idxName >= 0 ? String(row[idxName] || '').trim() : '',
-            invoiceNo: invNo,
-            invoiceDate: dtRes.ok ? dtRes.iso : null,
-            taxableAmount: idxTaxable >= 0 ? parseAmountToPaise(row[idxTaxable]).decimalStr : '0.00',
-            cgstAmount: idxCgst >= 0 ? parseAmountToPaise(row[idxCgst]).decimalStr : '0.00',
-            sgstAmount: idxSgst >= 0 ? parseAmountToPaise(row[idxSgst]).decimalStr : '0.00',
-            igstAmount: idxIgst >= 0 ? parseAmountToPaise(row[idxIgst]).decimalStr : '0.00',
-            invoiceValue: idxVal >= 0 ? parseAmountToPaise(row[idxVal]).decimalStr : '0.00'
-          });
-        }
+      parsedEntries = parseGstr2bUploadedFile(req.file);
+    } else if (Array.isArray(entries)) {
+      for (const raw of entries) {
+        const norm = normalizeGstr2bPayload(raw);
+        if (norm.data) parsedEntries.push(norm.data);
       }
     }
 
     if (parsedEntries.length === 0) {
-      return res.status(400).json({ success: false, error: 'No valid GSTR-2B rows found to import.' });
+      return res.status(400).json({
+        success: false,
+        error: 'No valid GSTR-2B rows found to import. Check GSTIN and Invoice No columns (download the GSTR-2B Template if unsure).',
+      });
     }
 
     const userId = String(req.user?.id || 'SYSTEM');
@@ -3277,15 +3944,16 @@ async function importGstr2b(req, res) {
 
     await prisma.$transaction(async (tx) => {
       for (const e of parsedEntries) {
-        const dtRes = e.invoiceDate ? parseStatementDate(e.invoiceDate) : { ok: false, iso: null };
-        const fy = dtRes.ok ? getMonthAndFY(dtRes.iso).finYear : (e.finYear || '');
-
         await tx.$executeRawUnsafe(`
           INSERT INTO bank_gstr2b_entries (
             company_id, fin_year, return_period, supplier_gstin, supplier_name, invoice_no, invoice_date,
             taxable_amount, cgst_amount, sgst_amount, igst_amount, invoice_value, itc_availability, ims_status, uploaded_by
           ) VALUES ($1, $2, $3, $4, $5, $6, $7::date, $8::decimal, $9::decimal, $10::decimal, $11::decimal, $12::decimal, $13, $14, $15)
           ON CONFLICT (company_id, supplier_gstin, invoice_no) DO UPDATE SET
+            fin_year = COALESCE(NULLIF(EXCLUDED.fin_year, ''), bank_gstr2b_entries.fin_year),
+            return_period = COALESCE(NULLIF(EXCLUDED.return_period, ''), bank_gstr2b_entries.return_period),
+            supplier_name = CASE WHEN TRIM(EXCLUDED.supplier_name) <> '' THEN EXCLUDED.supplier_name ELSE bank_gstr2b_entries.supplier_name END,
+            invoice_date = COALESCE(EXCLUDED.invoice_date, bank_gstr2b_entries.invoice_date),
             taxable_amount = EXCLUDED.taxable_amount,
             cgst_amount = EXCLUDED.cgst_amount,
             sgst_amount = EXCLUDED.sgst_amount,
@@ -3296,19 +3964,19 @@ async function importGstr2b(req, res) {
             uploaded_at = now();
         `,
         companyId,
-        fy,
-        String(e.returnPeriod || ''),
-        String(e.supplierGstin || '').trim().toUpperCase(),
-        String(e.supplierName || '').trim(),
-        String(e.invoiceNo || '').trim(),
-        dtRes.ok ? dtRes.iso : null,
-        parseAmountToPaise(e.taxableAmount).decimalStr,
-        parseAmountToPaise(e.cgstAmount).decimalStr,
-        parseAmountToPaise(e.sgstAmount).decimalStr,
-        parseAmountToPaise(e.igstAmount).decimalStr,
-        parseAmountToPaise(e.invoiceValue).decimalStr,
-        String(e.itcAvailability || 'Yes'),
-        String(e.imsStatus || 'Pending'),
+        e.finYear,
+        e.returnPeriod,
+        e.supplierGstin,
+        e.supplierName,
+        e.invoiceNo,
+        e.invoiceDateIso,
+        e.taxableAmount,
+        e.cgstAmount,
+        e.sgstAmount,
+        e.igstAmount,
+        e.invoiceValue,
+        e.itcAvailability,
+        e.imsStatus,
         userId
         );
       }
@@ -3675,6 +4343,12 @@ module.exports = {
   getGstReview,
   updateGstReview,
   searchErpInvoices,
+  listGstr2bEntries,
+  downloadGstr2bTemplate,
+  createGstr2bEntry,
+  updateGstr2bEntry,
+  deleteGstr2bEntry,
+  reconcileGstr2b,
   importGstr2b,
   exportTransactionsExcel,
   exportGstExcel
