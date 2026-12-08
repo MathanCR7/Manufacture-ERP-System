@@ -103,21 +103,30 @@ const resolveCategoryData = async (catInput, catIdInput) => {
 // Helper to get the next running sequential expense number (e.g. EXP-000001, EXP-000002)
 const generateNextExpenseNumber = async (txOrPrisma = prisma) => {
   try {
-    const query = `SELECT "expenseNumber" FROM "Expense" WHERE "expenseNumber" LIKE 'EXP-%' ORDER BY "expenseNumber" DESC LIMIT 1`;
+    const query = `
+      SELECT COALESCE(MAX(CAST(SUBSTRING("expenseNumber" FROM '^EXP-([0-9]+)$') AS INTEGER)), 0)::int AS max_num
+      FROM "Expense"
+      WHERE "expenseNumber" ~ '^EXP-[0-9]+$'
+    `;
     const result = await txOrPrisma.$queryRawUnsafe(query);
-    const lastRecord = Array.isArray(result) && result.length > 0 ? result[0] : null;
+    const row = Array.isArray(result) && result.length > 0 ? result[0] : null;
 
-    if (!lastRecord || !lastRecord.expenseNumber) {
-      return 'EXP-000001';
+    if (row && row.max_num !== undefined && row.max_num !== null) {
+      const nextNumber = Number(row.max_num) + 1;
+      if (Number.isFinite(nextNumber) && nextNumber >= 1) {
+        return `EXP-${String(nextNumber).padStart(6, '0')}`;
+      }
     }
 
-    const parts = lastRecord.expenseNumber.split('-');
-    const lastNumber = parseInt(parts[1], 10);
-    if (isNaN(lastNumber)) {
-      return 'EXP-000001';
+    if (row && row.expenseNumber) {
+      const parts = String(row.expenseNumber).split('-');
+      const lastNumber = parseInt(parts[1], 10);
+      if (!isNaN(lastNumber)) {
+        return `EXP-${String(lastNumber + 1).padStart(6, '0')}`;
+      }
     }
-    const nextNumber = lastNumber + 1;
-    return `EXP-${String(nextNumber).padStart(6, '0')}`;
+
+    return 'EXP-000001';
   } catch (err) {
     console.error('Error generating next expense number:', err);
     return `EXP-${Date.now().toString().slice(-6)}`;
@@ -824,12 +833,12 @@ const updateExpense = async (req, res, next) => {
 
     const resolvedTotal = numTotal || numericAmount;
     const finalTitle = title.trim().toUpperCase();
-    const resolvedExpenseNo = expenseNumber !== undefined
-      ? (expenseNumber ? String(expenseNumber).trim() : existing.expenseNumber)
-      : existing.expenseNumber;
+    const incomingExpenseNo = expenseNumber !== undefined && expenseNumber !== null ? String(expenseNumber).trim() : '';
+    const existingExpenseNo = existing.expenseNumber ? String(existing.expenseNumber).trim() : '';
+    const resolvedExpenseNo = incomingExpenseNo || existingExpenseNo || await generateNextExpenseNumber(prisma);
     const chargesAndPayment = buildExpenseChargesAndPayment(req.body, {
       existing,
-      expenseNumber: resolvedExpenseNo || existing.id,
+      expenseNumber: resolvedExpenseNo,
       totalAmount: resolvedTotal,
       uniqueKey: Date.now().toString()
     });
@@ -837,7 +846,7 @@ const updateExpense = async (req, res, next) => {
     const expense = await prisma.expense.update({
       where: { id },
       data: {
-        expenseNumber: expenseNumber !== undefined ? (expenseNumber ? String(expenseNumber).trim() : null) : existing.expenseNumber,
+        expenseNumber: resolvedExpenseNo,
         title: finalTitle,
         amount: resolvedTotal,
         category: resolvedCatName,

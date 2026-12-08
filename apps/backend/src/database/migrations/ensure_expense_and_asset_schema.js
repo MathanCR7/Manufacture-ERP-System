@@ -79,17 +79,58 @@ async function ensureExpenseAndAssetSchema(prisma = defaultPrisma, force = false
     }
   }
 
+  // 4. Backfill any legacy Expense rows missing a running EXP-XXXXXX number cleanly in creation order
+  const backfilledExpenses = await backfillMissingExpenseNumbers(prisma);
+
   if (errors.length === 0) {
     isEnsured = true;
   }
 
-  return { applied, errors };
+  return { applied, backfilledExpenses, errors };
+}
+
+/**
+ * Idempotently assigns sequential EXP-XXXXXX running numbers ONLY to Expense rows where
+ * "expenseNumber" is NULL or blank. Existing running numbers are never modified.
+ */
+async function backfillMissingExpenseNumbers(prisma = defaultPrisma) {
+  try {
+    const missing = await prisma.$queryRawUnsafe(`
+      SELECT id FROM "Expense"
+      WHERE "expenseNumber" IS NULL OR TRIM("expenseNumber") = ''
+      ORDER BY "createdAt" ASC, id ASC;
+    `);
+    if (!Array.isArray(missing) || missing.length === 0) return 0;
+
+    const maxRes = await prisma.$queryRawUnsafe(`
+      SELECT COALESCE(MAX(CAST(SUBSTRING("expenseNumber" FROM '^EXP-([0-9]+)$') AS INTEGER)), 0)::int AS max_num
+      FROM "Expense"
+      WHERE "expenseNumber" ~ '^EXP-[0-9]+$';
+    `);
+    let nextSeq = Number(maxRes?.[0]?.max_num || 0) + 1;
+
+    let updated = 0;
+    for (const row of missing) {
+      const nextCode = `EXP-${String(nextSeq).padStart(6, '0')}`;
+      nextSeq += 1;
+      await prisma.$executeRawUnsafe(
+        `UPDATE "Expense" SET "expenseNumber" = $1 WHERE id = $2 AND ("expenseNumber" IS NULL OR TRIM("expenseNumber") = '');`,
+        nextCode,
+        row.id
+      );
+      updated += 1;
+    }
+    return updated;
+  } catch (err) {
+    console.warn('[ensureExpenseAndAssetSchema] Expense number backfill warning:', err.message);
+    return 0;
+  }
 }
 
 if (require.main === module) {
   ensureExpenseAndAssetSchema(defaultPrisma, true)
     .then(async (res) => {
-      console.log(`Expense & Asset schema check completed (${res.applied} statements executed, ${res.errors.length} warnings).`);
+      console.log(`Expense & Asset schema check completed (${res.applied} statements executed, ${res.backfilledExpenses || 0} expense numbers backfilled, ${res.errors.length} warnings).`);
       await defaultPrisma.$disconnect();
       if (res.errors.length > 0) process.exit(1);
     })
@@ -100,5 +141,5 @@ if (require.main === module) {
     });
 }
 
-module.exports = { ensureExpenseAndAssetSchema };
+module.exports = { ensureExpenseAndAssetSchema, backfillMissingExpenseNumbers };
 
