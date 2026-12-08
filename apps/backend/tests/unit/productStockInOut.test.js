@@ -334,7 +334,9 @@ describe('Product Stock IN-OUT Ledger & Yellow Waiting List Lifecycle Rules', ()
       productStockMovement: {
         findMany: jest.fn(async () => [
           { id: 'm-up', productId: 'p-up', batchId: 'b-md', type: 'production_in', direction: 1, quantity: 92, createdAt: prodDate, batch: { id: 'b-md', referenceNo: 'B-MD', deletedAt: null } },
-          { id: 'm-down', productId: 'p-down', batchId: 'b-md', type: 'production_in', direction: 1, quantity: 12.5, createdAt: prodDate, batch: { id: 'b-md', referenceNo: 'B-MD', deletedAt: null } }
+          { id: 'm-down', productId: 'p-down', batchId: 'b-md', type: 'production_in', direction: 1, quantity: 12.5, createdAt: prodDate, batch: { id: 'b-md', referenceNo: 'B-MD', deletedAt: null } },
+          // Orphan test movement without batchId must be excluded from IN STK so only actual_yield counts
+          { id: 'm-orphan', productId: 'k107', batchId: null, type: 'production_in', direction: 1, quantity: 80, createdAt: prodDate, note: 'Test movement', batch: null }
         ])
       },
       customerOrderItem: { findMany: jest.fn(async () => []) },
@@ -347,8 +349,10 @@ describe('Product Stock IN-OUT Ledger & Yellow Waiting List Lifecycle Rules', ()
     const bg105 = res.products.find(p => p.code === 'BG105');
     const k107 = res.products.find(p => p.code === 'K107');
 
-    // Placeholder header batch remainingQty (925) must NOT leak onto K107!
+    // Placeholder header batch remainingQty (925) and orphan movement (80) must NOT leak onto K107!
     expect(k107.currentStock).toBe(0);
+    expect(k107.periodInQty).toBe(0);
+    expect(res.summary.totalPeriodIn).toBe(131);
     // K101 upward sync (92 -> 126) & BG105 downward sync (12.5 -> 5)
     expect(k101.periodInQty).toBe(126);
     expect(k101.endProductionQty).toBe(126);

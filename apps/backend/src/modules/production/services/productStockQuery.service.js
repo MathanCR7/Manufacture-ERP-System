@@ -710,6 +710,10 @@ async function resolveProductStockHistory(prisma, productId) {
 
   const combinedRawMovements = rawMovements
     .filter(m => {
+      // Only real production batches contribute production_in; ignore unlinked test/orphan rows
+      if (m.type === 'production_in' && !m.batchId) {
+        return false;
+      }
       // Only treat order allocations tied to actual Invoices / POS (or manual orphan allocations) as OUT stock movements
       if (m.direction === -1 && m.type === 'order_allocation' && m.order && !isInvoiceOrPosOrder(m.order)) {
         return false;
@@ -1757,6 +1761,8 @@ async function resolveProductInOutStock(prisma, queryParams = {}) {
         if (inRange(m.createdAt)) bucket.rawMovementInQty += qty;
         if (!m.batchId && inRange(m.createdAt)) bucket.orphanInQty += qty;
       }
+      // Strictly count actual_yield from valid production batches in IN STK; exclude orphan production_in without batchId
+      if (isProd && !m.batchId) continue;
 
       let effectiveQty = qty;
       let syncNoteSuffix = '';
