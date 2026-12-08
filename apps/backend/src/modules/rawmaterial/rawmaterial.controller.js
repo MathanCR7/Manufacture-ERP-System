@@ -1949,346 +1949,422 @@ exports.getRMBatches = async (req, res, next) => {
  * - Expiry categorization: EXPIRED (Red), EXPIRING_SOON (Yellow), SAFE (Green)
  * - Summary KPI statistics and Loss value at risk
  */
-exports.getFefoStock = async (req, res, next) => {
-  try {
-    const { search = '', category = 'ALL', status = 'ALL', daysWindow = 'ALL' } = req.query;
+const DEPLETED_BATCH_STATUSES = new Set(['DEPLETED', 'EXHAUSTED', 'CONSUMED', 'WASTED']);
 
-    // 1. Fetch all RawMaterials
-    const rawMaterials = await prisma.rawMaterial.findMany({
-      include: {
-        category: true,
-        uoms: true,
-      }
-    });
+/**
+ * Computes FEFO (First Expired, First Out) active remaining stock & expiry report.
+ * Excludes fully used / depleted / zero-quantity batches (netQty <= 0) by default so
+ * already-consumed batches like "0 liter / Valued ₹0.00" do not pollute expiry alerts.
+ */
+async function computeFefoStockReport(query = {}, db = prisma) {
+  const {
+    search = '',
+    category = 'ALL',
+    status = 'ALL',
+    daysWindow = 'ALL',
+    includeDepleted = 'false',
+  } = query;
 
-    const rmById = new Map();
-    const rmByCode = new Map();
-    const rmByName = new Map();
-    for (const rm of rawMaterials) {
-      rmById.set(rm.id, rm);
-      if (rm.code) rmByCode.set(rm.code.toUpperCase(), rm);
-      if (rm.name) rmByName.set(rm.name.trim().toLowerCase(), rm);
+  const showDepleted = String(includeDepleted).toLowerCase() === 'true';
+
+  // 1. Fetch all RawMaterials
+  const rawMaterials = await db.rawMaterial.findMany({
+    include: {
+      category: true,
+      uoms: true,
+    }
+  });
+
+  const rmById = new Map();
+  const rmByCode = new Map();
+  const rmByName = new Map();
+  for (const rm of rawMaterials) {
+    rmById.set(rm.id, rm);
+    if (rm.code) rmByCode.set(rm.code.toUpperCase(), rm);
+    if (rm.name) rmByName.set(rm.name.trim().toLowerCase(), rm);
+  }
+
+  // 2. Fetch InventoryBatches (active remaining stock only unless includeDepleted=true)
+  const batchQueryOptions = {
+    where: showDepleted ? undefined : {
+      netQty: { gt: 0.0001 },
+      status: { notIn: ['DEPLETED', 'EXHAUSTED', 'CONSUMED', 'WASTED'] },
+    },
+    include: {
+      po: {
+        include: {
+          supplier: true,
+          uom: true
+        }
+      },
+      grn: {
+        include: {
+          items: true,
+          labTest: {
+            include: {
+              testResults: true,
+              tester: { select: { id: true, name: true } }
+            }
+          },
+          receiver: { select: { id: true, name: true } }
+        }
+      },
+      uom: true,
+      adder: { select: { id: true, name: true } }
+    },
+    orderBy: { createdAt: 'desc' }
+  };
+
+  const inventoryBatches = await db.inventoryBatch.findMany(batchQueryOptions);
+
+  let dbExcludedDepletedCount = 0;
+  if (!showDepleted && typeof db.inventoryBatch.count === 'function') {
+    try {
+      dbExcludedDepletedCount = await db.inventoryBatch.count({
+        where: {
+          OR: [
+            { netQty: { lte: 0.0001 } },
+            { status: { in: ['DEPLETED', 'EXHAUSTED', 'CONSUMED', 'WASTED'] } },
+          ]
+        }
+      });
+    } catch (_) {
+      dbExcludedDepletedCount = 0;
+    }
+  }
+
+  let loopExcludedDepletedCount = 0;
+  const now = new Date();
+  const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+  const processedBatches = [];
+
+  for (const b of inventoryBatches) {
+    const netQty = Number(b.netQty || 0);
+    const upperBatchStatus = String(b.status || '').toUpperCase();
+    if (!showDepleted && (netQty <= 0.0001 || DEPLETED_BATCH_STATUSES.has(upperBatchStatus))) {
+      loopExcludedDepletedCount += 1;
+      continue;
     }
 
-    // 2. Fetch all InventoryBatches
-    const inventoryBatches = await prisma.inventoryBatch.findMany({
-      include: {
-        po: {
-          include: {
-            supplier: true,
-            uom: true
-          }
-        },
-        grn: {
-          include: {
-            items: true,
-            labTest: {
-              include: {
-                testResults: true,
-                tester: { select: { id: true, name: true } }
-              }
-            },
-            receiver: { select: { id: true, name: true } }
-          }
-        },
-        uom: true,
-        adder: { select: { id: true, name: true } }
-      },
-      orderBy: { createdAt: 'desc' }
-    });
+    let rm = rmById.get(b.rawMaterialId) ||
+             (b.rawMaterialId ? rmByCode.get(String(b.rawMaterialId).toUpperCase()) : null) ||
+             (b.rawMaterialName ? rmByName.get(String(b.rawMaterialName).trim().toLowerCase()) : null);
 
-    const now = new Date();
-    const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-
-    const processedBatches = [];
-
-    for (const b of inventoryBatches) {
-      let rm = rmById.get(b.rawMaterialId) ||
-               (b.rawMaterialId ? rmByCode.get(b.rawMaterialId.toUpperCase()) : null) ||
-               (b.rawMaterialName ? rmByName.get(b.rawMaterialName.trim().toLowerCase()) : null);
-
-      if (!rm && b.rawMaterialId) {
-        rm = await prisma.rawMaterial.findFirst({
-          where: { OR: [{ id: b.rawMaterialId }, { code: b.rawMaterialId }] },
-          include: { category: true, uoms: true }
-        });
-      }
-
-      const grn = b.grn;
-      const lab = grn?.labTest;
-      const grnItems = grn?.items || [];
-      const po = b.po;
-
-      // Find matching GRN item
-      const matchingGrnItem = grnItems.find(gi => 
-        (gi.batchNumber && gi.batchNumber.trim().toUpperCase() === b.batchNumber.trim().toUpperCase()) ||
-        (rm && (gi.rmId === rm.id || gi.rmId === rm.code)) ||
-        (b.rawMaterialName && gi.rmName && gi.rmName.trim().toLowerCase() === b.rawMaterialName.trim().toLowerCase())
-      );
-
-      // Find matching Lab Test result
-      let matchingLabResult = null;
-      if (lab && Array.isArray(lab.testResults)) {
-        if (matchingGrnItem) {
-          matchingLabResult = lab.testResults.find(tr => tr.grnItemId === matchingGrnItem.id);
-        }
-        if (!matchingLabResult && rm) {
-          matchingLabResult = lab.testResults.find(tr => tr.rmId === rm.id || tr.rmId === rm.code);
-        }
-      }
-
-      // Check PO items JSON for batch split metadata
-      let matchingPoItem = null;
-      let matchingPoBatch = null;
-      if (po && Array.isArray(po.items)) {
-        for (const it of po.items) {
-          if (Array.isArray(it.batches)) {
-            const foundB = it.batches.find(ib => ib.batchNumber && ib.batchNumber.trim().toUpperCase() === b.batchNumber.trim().toUpperCase());
-            if (foundB) {
-              matchingPoItem = it;
-              matchingPoBatch = foundB;
-              break;
-            }
-          }
-          if (rm && (it.id === rm.id || it.rmId === rm.code || it.code === rm.code)) {
-            matchingPoItem = it;
-          }
-        }
-      }
-
-      // Determine Lab Status & Expiry Date:
-      let effectiveExpiry = null;
-      let expirySource = 'BATCH';
-      let isLabRequired = false;
-      let isLabExempt = false;
-
-      if (matchingGrnItem) {
-        isLabRequired = matchingGrnItem.labTestRequired !== false;
-        isLabExempt = matchingGrnItem.labTestRequired === false;
-      } else if (matchingPoItem) {
-        isLabRequired = matchingPoItem.labTestRequired !== false;
-        isLabExempt = matchingPoItem.labTestRequired === false;
-      } else if (grn?.isExempt) {
-        isLabExempt = true;
-      }
-
-      // Expiry priority: Lab result > Batch date > GRN item date > PO batch date > PO item date
-      if (matchingLabResult && matchingLabResult.expiryDate) {
-        effectiveExpiry = new Date(matchingLabResult.expiryDate);
-        expirySource = 'LAB_TEST';
-      } else if (b.expiryDate) {
-        effectiveExpiry = new Date(b.expiryDate);
-        expirySource = 'BATCH';
-      } else if (matchingGrnItem?.expiryDate) {
-        effectiveExpiry = new Date(matchingGrnItem.expiryDate);
-        expirySource = 'GRN';
-      } else if (matchingPoBatch?.expDate) {
-        effectiveExpiry = parseDateSafe(matchingPoBatch.expDate);
-        expirySource = 'PO_BATCH';
-      } else if (matchingPoItem?.expiryDate || matchingPoItem?.expDate) {
-        effectiveExpiry = parseDateSafe(matchingPoItem.expiryDate || matchingPoItem.expDate);
-        expirySource = 'PO_ITEM';
-      }
-
-      // Resolve MFG Date
-      let effectiveMfgDate = b.mfgDate ? new Date(b.mfgDate) : null;
-      if (!effectiveMfgDate && matchingGrnItem?.mfgDate) {
-        effectiveMfgDate = new Date(matchingGrnItem.mfgDate);
-      } else if (!effectiveMfgDate && matchingPoBatch?.mfgDate) {
-        effectiveMfgDate = parseDateSafe(matchingPoBatch.mfgDate);
-      } else if (!effectiveMfgDate && matchingPoItem?.mfgDate) {
-        effectiveMfgDate = parseDateSafe(matchingPoItem.mfgDate);
-      }
-
-      // Resolve Weight
-      const effectiveWeight = b.weight || matchingGrnItem?.weight || matchingPoBatch?.weight || matchingPoItem?.weight || null;
-
-      // Resolve MFG Batch No
-      const effectiveMfgBatch = b.mfgBatchNo || matchingGrnItem?.mfgBatchNo || matchingPoBatch?.mfgBatchNo || matchingPoItem?.mfgBatchNo || po?.mfgBatchNo || null;
-
-      // Calculate Days to Expiry and Status
-      let daysRemaining = null;
-      let healthStatus = 'NO_EXPIRY';
-      let statusColor = 'slate';
-
-      if (effectiveExpiry && !isNaN(effectiveExpiry.getTime())) {
-        const expMidnight = new Date(effectiveExpiry.getFullYear(), effectiveExpiry.getMonth(), effectiveExpiry.getDate());
-        daysRemaining = Math.round((expMidnight - todayMidnight) / (1000 * 60 * 60 * 24));
-
-        if (daysRemaining <= 0) {
-          healthStatus = 'EXPIRED';
-          statusColor = 'red';
-        } else if (daysRemaining <= 30) {
-          healthStatus = 'EXPIRING_SOON';
-          statusColor = 'yellow';
-        } else {
-          healthStatus = 'SAFE';
-          statusColor = 'green';
-        }
-      }
-
-      // Valuation & Loss Risk
-      const netQty = Number(b.netQty || 0);
-      const rate = Number(rm?.ratePerUnit || (matchingPoItem?.unitPrice ? matchingPoItem.unitPrice : 0));
-      const batchValue = Math.round((netQty * rate) * 100) / 100;
-
-      // Collect all sibling split batches from PO items for the "View" popup
-      const allItemBatches = [];
-      if (matchingPoItem && Array.isArray(matchingPoItem.batches)) {
-        matchingPoItem.batches.forEach((sb, sIdx) => {
-          allItemBatches.push({
-            splitIndex: sIdx + 1,
-            batchNumber: sb.batchNumber || `${b.batchNumber}-${String.fromCharCode(65 + sIdx)}`,
-            quantity: Number(sb.quantity ?? sb.batchQuantity ?? 0),
-            weight: sb.weight || effectiveWeight || '—',
-            mfgBatchNo: sb.mfgBatchNo || effectiveMfgBatch || '—',
-            mfgDate: sb.mfgDate ? (typeof sb.mfgDate === 'string' ? sb.mfgDate : sb.mfgDate) : (effectiveMfgDate ? effectiveMfgDate.toISOString().slice(0, 10) : null),
-            expDate: sb.expDate ? (typeof sb.expDate === 'string' ? sb.expDate : sb.expDate) : (effectiveExpiry ? effectiveExpiry.toISOString().slice(0, 10) : null),
-          });
-        });
-      }
-
-      // Also extract split batches from GRN items if PO didn't have splits
-      if (allItemBatches.length === 0 && grnItems.length > 1) {
-        const matchingGrnSplits = grnItems.filter(gi => 
-          (rm && (gi.rmId === rm.id || gi.rmId === rm.code)) ||
-          (gi.rmName && gi.rmName.trim().toLowerCase() === (rm?.name || b.rawMaterialName || '').trim().toLowerCase())
-        );
-        if (matchingGrnSplits.length > 1) {
-          matchingGrnSplits.forEach((gi, giIdx) => {
-            allItemBatches.push({
-              splitIndex: giIdx + 1,
-              batchNumber: gi.batchNumber || `${b.batchNumber}-${String.fromCharCode(65 + giIdx)}`,
-              quantity: Number(gi.actualReceivedQty || 0),
-              weight: gi.weight || effectiveWeight || '—',
-              mfgBatchNo: gi.mfgBatchNo || effectiveMfgBatch || '—',
-              mfgDate: gi.mfgDate ? new Date(gi.mfgDate).toISOString().slice(0, 10) : null,
-              expDate: gi.expiryDate ? new Date(gi.expiryDate).toISOString().slice(0, 10) : null,
-            });
-          });
-        }
-      }
-
-      processedBatches.push({
-        id: b.id,
-        batchNumber: b.batchNumber,
-        rawMaterialId: rm?.id || b.rawMaterialId,
-        rawMaterialName: rm?.name || b.rawMaterialName,
-        rawMaterialCode: rm?.code || 'RM-N/A',
-        category: rm?.category?.name || b.rmCategory || 'General',
-        uom: b.uom?.abbreviation || b.uom?.name || rm?.unitId || 'Units',
-        totalRmStock: Number(rm?.currentStock || 0),
-        receivedQty: Number(b.receivedQty || 0),
-        netQty,
-        wastedQty: Number(b.wastedQty || 0),
-        ratePerUnit: rate,
-        batchValue,
-        weight: effectiveWeight,
-        mfgBatchNo: effectiveMfgBatch,
-        mfgDate: effectiveMfgDate,
-        expiryDate: effectiveExpiry,
-        expirySource,
-        isLabRequired,
-        isLabExempt,
-        labDecision: lab?.overallDecision || (isLabExempt ? 'EXEMPT' : (lab ? 'PENDING' : 'N/A')),
-        daysRemaining,
-        healthStatus,
-        statusColor,
-        storageLocation: b.storageLocation || 'Main RM Store',
-        poId: po?.id,
-        poReferenceNo: po?.referenceNo || 'N/A',
-        grnId: grn?.id,
-        grnReferenceNo: grn?.referenceNo || 'N/A',
-        supplierName: po?.supplier?.name || 'N/A',
-        receivedDate: grn?.receivedDate || b.createdAt,
-        allSplitBatches: allItemBatches.length > 0 ? allItemBatches : [{
-          splitIndex: 1,
-          batchNumber: b.batchNumber,
-          quantity: netQty,
-          weight: effectiveWeight || '—',
-          mfgBatchNo: effectiveMfgBatch || '—',
-          mfgDate: effectiveMfgDate ? effectiveMfgDate.toISOString().slice(0, 10) : '—',
-          expDate: effectiveExpiry ? effectiveExpiry.toISOString().slice(0, 10) : '—',
-        }],
-        status: b.status,
+    if (!rm && b.rawMaterialId && typeof db.rawMaterial.findFirst === 'function') {
+      rm = await db.rawMaterial.findFirst({
+        where: { OR: [{ id: b.rawMaterialId }, { code: b.rawMaterialId }] },
+        include: { category: true, uoms: true }
       });
     }
 
-    // 4. Sort in Strict FEFO order:
-    // (a) EXPIRED first (most overdue first: expiryDate ascending)
-    // (b) EXPIRING_SOON (nearest expiry first: expiryDate ascending)
-    // (c) SAFE (expiryDate ascending)
-    // (d) NO_EXPIRY at the end
-    processedBatches.sort((a, b) => {
-      const orderMap = { EXPIRED: 1, EXPIRING_SOON: 2, SAFE: 3, NO_EXPIRY: 4 };
-      const orderDiff = orderMap[a.healthStatus] - orderMap[b.healthStatus];
-      if (orderDiff !== 0) return orderDiff;
+    const grn = b.grn;
+    const lab = grn?.labTest;
+    const grnItems = grn?.items || [];
+    const po = b.po;
 
-      if (a.expiryDate && b.expiryDate) {
-        return new Date(a.expiryDate) - new Date(b.expiryDate);
+    // Find matching GRN item
+    const matchingGrnItem = grnItems.find(gi =>
+      (gi.batchNumber && b.batchNumber && gi.batchNumber.trim().toUpperCase() === b.batchNumber.trim().toUpperCase()) ||
+      (rm && (gi.rmId === rm.id || gi.rmId === rm.code)) ||
+      (b.rawMaterialName && gi.rmName && gi.rmName.trim().toLowerCase() === b.rawMaterialName.trim().toLowerCase())
+    );
+
+    // Find matching Lab Test result
+    let matchingLabResult = null;
+    if (lab && Array.isArray(lab.testResults)) {
+      if (matchingGrnItem) {
+        matchingLabResult = lab.testResults.find(tr => tr.grnItemId === matchingGrnItem.id);
       }
-      return 0;
+      if (!matchingLabResult && rm) {
+        matchingLabResult = lab.testResults.find(tr => tr.rmId === rm.id || tr.rmId === rm.code);
+      }
+    }
+
+    // Check PO items JSON for batch split metadata
+    let matchingPoItem = null;
+    let matchingPoBatch = null;
+    if (po && Array.isArray(po.items)) {
+      for (const it of po.items) {
+        if (Array.isArray(it.batches)) {
+          const foundB = it.batches.find(ib => ib.batchNumber && b.batchNumber && ib.batchNumber.trim().toUpperCase() === b.batchNumber.trim().toUpperCase());
+          if (foundB) {
+            matchingPoItem = it;
+            matchingPoBatch = foundB;
+            break;
+          }
+        }
+        if (rm && (it.id === rm.id || it.rmId === rm.code || it.code === rm.code)) {
+          matchingPoItem = it;
+        }
+      }
+    }
+
+    // Determine Lab Status & Expiry Date
+    let effectiveExpiry = null;
+    let expirySource = 'BATCH';
+    let isLabRequired = false;
+    let isLabExempt = false;
+
+    if (matchingGrnItem) {
+      isLabRequired = matchingGrnItem.labTestRequired !== false;
+      isLabExempt = matchingGrnItem.labTestRequired === false;
+    } else if (matchingPoItem) {
+      isLabRequired = matchingPoItem.labTestRequired !== false;
+      isLabExempt = matchingPoItem.labTestRequired === false;
+    } else if (grn?.isExempt) {
+      isLabExempt = true;
+    }
+
+    // Expiry priority: Lab result > Batch date > GRN item date > PO batch date > PO item date
+    if (matchingLabResult && matchingLabResult.expiryDate) {
+      effectiveExpiry = new Date(matchingLabResult.expiryDate);
+      expirySource = 'LAB_TEST';
+    } else if (b.expiryDate) {
+      effectiveExpiry = new Date(b.expiryDate);
+      expirySource = 'BATCH';
+    } else if (matchingGrnItem?.expiryDate) {
+      effectiveExpiry = new Date(matchingGrnItem.expiryDate);
+      expirySource = 'GRN';
+    } else if (matchingPoBatch?.expDate) {
+      effectiveExpiry = parseDateSafe(matchingPoBatch.expDate);
+      expirySource = 'PO_BATCH';
+    } else if (matchingPoItem?.expiryDate || matchingPoItem?.expDate) {
+      effectiveExpiry = parseDateSafe(matchingPoItem.expiryDate || matchingPoItem.expDate);
+      expirySource = 'PO_ITEM';
+    }
+
+    // Resolve MFG Date
+    let effectiveMfgDate = b.mfgDate ? new Date(b.mfgDate) : null;
+    if (!effectiveMfgDate && matchingGrnItem?.mfgDate) {
+      effectiveMfgDate = new Date(matchingGrnItem.mfgDate);
+    } else if (!effectiveMfgDate && matchingPoBatch?.mfgDate) {
+      effectiveMfgDate = parseDateSafe(matchingPoBatch.mfgDate);
+    } else if (!effectiveMfgDate && matchingPoItem?.mfgDate) {
+      effectiveMfgDate = parseDateSafe(matchingPoItem.mfgDate);
+    }
+
+    const effectiveWeight = b.weight || matchingGrnItem?.weight || matchingPoBatch?.weight || matchingPoItem?.weight || null;
+    const effectiveMfgBatch = b.mfgBatchNo || matchingGrnItem?.mfgBatchNo || matchingPoBatch?.mfgBatchNo || matchingPoItem?.mfgBatchNo || po?.mfgBatchNo || null;
+
+    // Calculate Days to Expiry and Status (daysRemaining === 0 counts as EXPIRING_SOON "Expires Today", strictly < 0 is EXPIRED)
+    let daysRemaining = null;
+    let healthStatus = 'NO_EXPIRY';
+    let statusColor = 'slate';
+
+    if (effectiveExpiry && !isNaN(effectiveExpiry.getTime())) {
+      const expMidnight = new Date(effectiveExpiry.getFullYear(), effectiveExpiry.getMonth(), effectiveExpiry.getDate());
+      daysRemaining = Math.round((expMidnight - todayMidnight) / (1000 * 60 * 60 * 24));
+
+      if (daysRemaining < 0) {
+        healthStatus = 'EXPIRED';
+        statusColor = 'red';
+      } else if (daysRemaining <= 30) {
+        healthStatus = 'EXPIRING_SOON';
+        statusColor = 'yellow';
+      } else {
+        healthStatus = 'SAFE';
+        statusColor = 'green';
+      }
+    }
+
+    // Quantities & Consumption Traceability
+    const receivedQty = Number(b.receivedQty || 0);
+    const sampleQty = Number(b.sampleQty || 0);
+    const wastedQty = Number(b.wastedQty || 0);
+    const usedQty = Math.max(0, Math.round((receivedQty - sampleQty - netQty - wastedQty) * 1000) / 1000);
+
+    // Valuation & Loss Risk (RM master rate fallback -> PO line unitPrice -> PO average rate)
+    const poAvgRate = po?.subtotal && po?.quantity && Number(po.quantity) > 0
+      ? Number(po.subtotal) / Number(po.quantity)
+      : 0;
+    const rate = Number(rm?.ratePerUnit || matchingPoItem?.unitPrice || matchingPoItem?.rate || poAvgRate || 0);
+    const batchValue = Math.round((netQty * rate) * 100) / 100;
+
+    // Collect all sibling split batches from PO items for the "View" popup
+    const allItemBatches = [];
+    if (matchingPoItem && Array.isArray(matchingPoItem.batches)) {
+      matchingPoItem.batches.forEach((sb, sIdx) => {
+        allItemBatches.push({
+          splitIndex: sIdx + 1,
+          batchNumber: sb.batchNumber || `${b.batchNumber}-${String.fromCharCode(65 + sIdx)}`,
+          quantity: Number(sb.quantity ?? sb.batchQuantity ?? 0),
+          weight: sb.weight || effectiveWeight || '—',
+          mfgBatchNo: sb.mfgBatchNo || effectiveMfgBatch || '—',
+          mfgDate: sb.mfgDate || (effectiveMfgDate ? effectiveMfgDate.toISOString().slice(0, 10) : null),
+          expDate: sb.expDate || (effectiveExpiry ? effectiveExpiry.toISOString().slice(0, 10) : null),
+        });
+      });
+    }
+
+    if (allItemBatches.length === 0 && grnItems.length > 1) {
+      const matchingGrnSplits = grnItems.filter(gi =>
+        (rm && (gi.rmId === rm.id || gi.rmId === rm.code)) ||
+        (gi.rmName && gi.rmName.trim().toLowerCase() === (rm?.name || b.rawMaterialName || '').trim().toLowerCase())
+      );
+      if (matchingGrnSplits.length > 1) {
+        matchingGrnSplits.forEach((gi, giIdx) => {
+          allItemBatches.push({
+            splitIndex: giIdx + 1,
+            batchNumber: gi.batchNumber || `${b.batchNumber}-${String.fromCharCode(65 + giIdx)}`,
+            quantity: Number(gi.actualReceivedQty || 0),
+            weight: gi.weight || effectiveWeight || '—',
+            mfgBatchNo: gi.mfgBatchNo || effectiveMfgBatch || '—',
+            mfgDate: gi.mfgDate ? new Date(gi.mfgDate).toISOString().slice(0, 10) : null,
+            expDate: gi.expiryDate ? new Date(gi.expiryDate).toISOString().slice(0, 10) : null,
+          });
+        });
+      }
+    }
+
+    processedBatches.push({
+      id: b.id,
+      batchNumber: b.batchNumber,
+      rawMaterialId: rm?.id || b.rawMaterialId,
+      rawMaterialName: rm?.name || b.rawMaterialName,
+      rawMaterialCode: rm?.code || 'RM-N/A',
+      category: rm?.category?.name || b.rmCategory || 'General',
+      uom: b.uom?.abbreviation || b.uom?.name || 'Units',
+      totalRmStock: Number(rm?.currentStock || 0),
+      receivedQty,
+      sampleQty,
+      usedQty,
+      netQty,
+      wastedQty,
+      ratePerUnit: Math.round(rate * 100) / 100,
+      batchValue,
+      weight: effectiveWeight,
+      mfgBatchNo: effectiveMfgBatch,
+      mfgDate: effectiveMfgDate,
+      expiryDate: effectiveExpiry,
+      expirySource,
+      isLabRequired,
+      isLabExempt,
+      labDecision: lab?.overallDecision || (isLabExempt ? 'EXEMPT' : (lab ? 'PENDING' : 'N/A')),
+      daysRemaining,
+      healthStatus,
+      statusColor,
+      storageLocation: b.storageLocation || 'Main RM Store',
+      poId: po?.id || null,
+      poReferenceNo: po?.referenceNo || 'N/A',
+      poDate: po?.createdAt || null,
+      grnId: grn?.id || null,
+      grnReferenceNo: grn?.referenceNo || 'N/A',
+      supplierName: po?.supplier?.name || 'N/A',
+      receivedDate: grn?.receivedDate || b.createdAt,
+      allSplitBatches: allItemBatches.length > 0 ? allItemBatches : [{
+        splitIndex: 1,
+        batchNumber: b.batchNumber,
+        quantity: netQty,
+        weight: effectiveWeight || '—',
+        mfgBatchNo: effectiveMfgBatch || '—',
+        mfgDate: effectiveMfgDate ? effectiveMfgDate.toISOString().slice(0, 10) : '—',
+        expDate: effectiveExpiry ? effectiveExpiry.toISOString().slice(0, 10) : '—',
+      }],
+      status: b.status,
     });
+  }
 
-    // 5. Apply filters
-    let filtered = processedBatches;
-    if (search && search.trim()) {
-      filtered = filterAndRankFuzzy(filtered, search, (item) => [
-        item.rawMaterialName,
-        item.rawMaterialCode,
-        item.batchNumber,
-        item.mfgBatchNo,
-        item.category,
-        item.poReferenceNo,
-        item.grnReferenceNo,
-        item.supplierName
-      ]);
+  // 4. Sort in Strict FEFO order: EXPIRED -> EXPIRING_SOON -> SAFE -> NO_EXPIRY
+  processedBatches.sort((a, b) => {
+    const orderMap = { EXPIRED: 1, EXPIRING_SOON: 2, SAFE: 3, NO_EXPIRY: 4 };
+    const orderDiff = (orderMap[a.healthStatus] || 9) - (orderMap[b.healthStatus] || 9);
+    if (orderDiff !== 0) return orderDiff;
+
+    if (a.expiryDate && b.expiryDate) {
+      return new Date(a.expiryDate) - new Date(b.expiryDate);
     }
+    return 0;
+  });
 
-    if (category && category !== 'ALL') {
-      filtered = filtered.filter(item => item.category.toLowerCase() === category.toLowerCase());
-    }
+  // 5. Apply filters
+  let filtered = processedBatches;
+  if (search && search.trim()) {
+    filtered = filterAndRankFuzzy(filtered, search, (item) => [
+      item.rawMaterialName,
+      item.rawMaterialCode,
+      item.batchNumber,
+      item.mfgBatchNo,
+      item.category,
+      item.poReferenceNo,
+      item.grnReferenceNo,
+      item.supplierName,
+      item.storageLocation,
+    ]);
+  }
 
-    if (status && status !== 'ALL') {
+  if (category && category !== 'ALL') {
+    filtered = filtered.filter(item => item.category.toLowerCase() === category.toLowerCase());
+  }
+
+  if (status && status !== 'ALL') {
+    if (status === 'UPCOMING') {
+      filtered = filtered.filter(item => item.healthStatus === 'EXPIRING_SOON' || item.healthStatus === 'SAFE');
+    } else {
       filtered = filtered.filter(item => item.healthStatus === status);
     }
+  }
 
-    if (daysWindow && daysWindow !== 'ALL') {
-      const days = parseInt(daysWindow, 10);
-      if (!isNaN(days)) {
-        filtered = filtered.filter(item => item.daysRemaining !== null && item.daysRemaining <= days);
-      }
+  if (daysWindow && daysWindow !== 'ALL') {
+    const days = parseInt(daysWindow, 10);
+    if (!isNaN(days)) {
+      filtered = filtered.filter(item => item.daysRemaining !== null && item.daysRemaining <= days);
     }
+  }
 
-    // 6. Compute KPI aggregates
-    const totalExpiredBatches = processedBatches.filter(b => b.healthStatus === 'EXPIRED').length;
-    const totalExpiredQty = processedBatches.filter(b => b.healthStatus === 'EXPIRED').reduce((s, b) => s + b.netQty, 0);
-    const totalExpiredValue = processedBatches.filter(b => b.healthStatus === 'EXPIRED').reduce((s, b) => s + b.batchValue, 0);
+  // 6. Compute KPI aggregates strictly from active remaining batches (netQty > 0)
+  const expiredList = processedBatches.filter(b => b.healthStatus === 'EXPIRED');
+  const soonList = processedBatches.filter(b => b.healthStatus === 'EXPIRING_SOON');
+  const safeList = processedBatches.filter(b => b.healthStatus === 'SAFE');
+  const noExpiryList = processedBatches.filter(b => b.healthStatus === 'NO_EXPIRY');
 
-    const totalExpiringSoonBatches = processedBatches.filter(b => b.healthStatus === 'EXPIRING_SOON').length;
-    const totalExpiringSoonQty = processedBatches.filter(b => b.healthStatus === 'EXPIRING_SOON').reduce((s, b) => s + b.netQty, 0);
-    const totalExpiringSoonValue = processedBatches.filter(b => b.healthStatus === 'EXPIRING_SOON').reduce((s, b) => s + b.batchValue, 0);
+  const round2Qty = (n) => Math.round(n * 1000) / 1000;
+  const round2Val = (n) => Math.round(n * 100) / 100;
 
-    const totalSafeBatches = processedBatches.filter(b => b.healthStatus === 'SAFE').length;
-    const totalSafeQty = processedBatches.filter(b => b.healthStatus === 'SAFE').reduce((s, b) => s + b.netQty, 0);
+  const totalExpiredQty = round2Qty(expiredList.reduce((s, b) => s + b.netQty, 0));
+  const totalExpiredValue = round2Val(expiredList.reduce((s, b) => s + b.batchValue, 0));
+  const totalExpiringSoonQty = round2Qty(soonList.reduce((s, b) => s + b.netQty, 0));
+  const totalExpiringSoonValue = round2Val(soonList.reduce((s, b) => s + b.batchValue, 0));
+  const totalSafeQty = round2Qty(safeList.reduce((s, b) => s + b.netQty, 0));
+  const totalSafeValue = round2Val(safeList.reduce((s, b) => s + b.batchValue, 0));
+  const totalUpcomingBatches = soonList.length + safeList.length;
+  const totalUpcomingQty = round2Qty(totalExpiringSoonQty + totalSafeQty);
+  const totalUpcomingValue = round2Val(totalExpiringSoonValue + totalSafeValue);
+  const totalActiveValue = round2Val(processedBatches.reduce((s, b) => s + b.batchValue, 0));
+  const totalLossAtRisk = round2Val(totalExpiredValue + totalExpiringSoonValue);
 
-    const totalLossAtRisk = totalExpiredValue + totalExpiringSoonValue;
+  const excludedDepletedCount = Math.max(dbExcludedDepletedCount, loopExcludedDepletedCount);
 
-    res.json({
-      summary: {
-        totalBatches: processedBatches.length,
-        totalExpiredBatches,
-        totalExpiredQty,
-        totalExpiredValue,
-        totalExpiringSoonBatches,
-        totalExpiringSoonQty,
-        totalExpiringSoonValue,
-        totalSafeBatches,
-        totalSafeQty,
-        totalLossAtRisk,
-      },
-      batches: filtered,
-    });
+  return {
+    summary: {
+      totalBatches: processedBatches.length,
+      excludedDepletedCount,
+      totalExpiredBatches: expiredList.length,
+      totalExpiredQty,
+      totalExpiredValue,
+      totalExpiringSoonBatches: soonList.length,
+      totalExpiringSoonQty,
+      totalExpiringSoonValue,
+      totalSafeBatches: safeList.length,
+      totalSafeQty,
+      totalSafeValue,
+      totalUpcomingBatches,
+      totalUpcomingQty,
+      totalUpcomingValue,
+      totalNoExpiryBatches: noExpiryList.length,
+      totalActiveValue,
+      totalLossAtRisk,
+    },
+    batches: filtered,
+  };
+}
+
+exports.computeFefoStockReport = computeFefoStockReport;
+
+exports.getFefoStock = async (req, res, next) => {
+  try {
+    const result = await computeFefoStockReport(req.query || {}, prisma);
+    res.json(result);
   } catch (error) {
     next(error);
   }
