@@ -831,6 +831,7 @@ const MENU_GROUPS = [
       { name: '👥 Party Ledger & Aging', path: '/finance/ledger', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'ACCOUNTANT', 'SALES_TEAM', 'ADMIN', 'OPERATOR'] },
       { name: '🏦 Bank Statement', path: '/finance/bank-statement', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'ACCOUNTANT', 'SALES_TEAM', 'ADMIN', 'OPERATOR'] },
       { name: '🏛️ GST & Filing', path: '/finance/gst', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'ACCOUNTANT', 'ADMIN'] },
+      { name: '📒 GST Rate Ledger', path: '/finance/gst-ledger', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'ACCOUNTANT', 'ADMIN'] },
       { name: '🗄️ Bank Master', path: '/finance/bank-master', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'ACCOUNTANT', 'ADMIN'] },
     ]
   },

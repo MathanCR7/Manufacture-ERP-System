@@ -82,6 +82,9 @@ router.use('/asset-management', authMiddleware, require('../modules/asset-manage
 // Finance Module
 router.use('/finance', authMiddleware, require('../modules/finance/finance.routes'));
 
+// TallyPrime-Style GST Rate-Wise Ledger Report (Additive Route)
+router.use('/reports/gst-ledger', authMiddleware, require('../modules/finance/gstLedger.routes'));
+
 // Reports & Analytics Module
 router.use('/reports', authMiddleware, require('../modules/reports/reports.routes'));
 

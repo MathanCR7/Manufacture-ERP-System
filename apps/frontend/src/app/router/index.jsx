@@ -152,6 +152,7 @@ const PartyLedgerAgingPage = lazy(() => import('@/modules/finance/pages/PartyLed
 const BankStatementPage = lazy(() => import('@/modules/finance/pages/BankStatementPage'));
 const BankMasterPage = lazy(() => import('@/modules/finance/pages/BankMasterPage'));
 const GstFilingPage = lazy(() => import('@/modules/finance/pages/GstFilingPage'));
+const GstRateLedgerPage = lazy(() => import('@/modules/finance/pages/GstRateLedgerPage'));
 
 // Reports & Analytics Module Pages
 const RMConsumptionReportPage = lazy(() => import('@/pages/reports/RMConsumptionReportPage'));
@@ -567,6 +568,12 @@ const AppRouter = () => {
               <Route path="/finance/bank-master" element={<BankMasterPage />} />
               <Route path="/finance/expenses" element={<ExpensesPage />} />
               <Route path="/finance/accounts" element={<BankStatementPage />} />
+            </Route>
+
+            {/* TallyPrime-Style GST Rate-Wise Ledger (Restricted Roles) */}
+            <Route element={<RoleGuard allowedRoles={['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'ACCOUNTANT', 'ADMIN']} />}>
+              <Route path="/finance/gst-ledger" element={<GstRateLedgerPage />} />
+              <Route path="/reports/gst-ledger" element={<GstRateLedgerPage />} />
             </Route>
 
             {/* Admin & Setup */}
