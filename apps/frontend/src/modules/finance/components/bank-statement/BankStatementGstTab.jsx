@@ -14,12 +14,18 @@ import {
   formatINRBank,
   formatBankDisplayDate,
   validateGstinClient,
+  downloadAuthenticatedFile,
   downloadAuthenticatedExcel
 } from './bankStatementHelpers';
 import { exportGstFilingPdf } from '../../utils/gstFilingPdfGenerator';
 import BankStatementPagination from './BankStatementPagination';
 import ResponsiveSearchDropdown from './ResponsiveSearchDropdown';
 import { Gstr2bTableContent, Gstr2bRightSidebar, Gstr2bDeleteModal } from './Gstr2bPanel';
+import GstWorkflowOverviewPanel from '../gst-portal/GstWorkflowOverviewPanel';
+import Gstr1PortalPanel from '../gst-portal/Gstr1PortalPanel';
+import Gstr2bReconPanel from '../gst-portal/Gstr2bReconPanel';
+import Gstr3bOfficialPanel from '../gst-portal/Gstr3bOfficialPanel';
+import GstLedgersAndJournalsPanel from '../gst-portal/GstLedgersAndJournalsPanel';
 import { filterAndRankFuzzy } from '@/utils/smartFuzzyMatch';
 
 const FY_MONTHS_ORDER = [...MONTHS_LIST.slice(3), ...MONTHS_LIST.slice(0, 3)];
@@ -42,9 +48,15 @@ export default function BankStatementGstTab({
   const [pendingOnly, setPendingOnly] = useState(Boolean(initialPendingOnly));
   const [treatmentFilter, setTreatmentFilter] = useState('ALL');
   const [gstSearch, setGstSearch] = useState('');
-  const [gstViewSection, setGstViewSection] = useState('REVIEW'); // 'REVIEW' | 'ITC_REGISTER' | 'GSTR2B'
+  const [gstViewSection, setGstViewSection] = useState(initialTxnId ? 'REVIEW' : 'WORKFLOW');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
+
+  // Statutory Compliance Portal State (Workflow, GSTR-1, GSTR-2B Recon, GSTR-3B, Electronic Ledgers, Journals)
+  const [complianceData, setComplianceData] = useState(null);
+  const [loadingCompliance, setLoadingCompliance] = useState(false);
+  const [savingPeriodState, setSavingPeriodState] = useState(false);
+  const [itcClaimModeOverride, setItcClaimModeOverride] = useState('');
 
   // GSTR-2B Register + Right Sidebar Drawer State
   const [gstr2bEntries, setGstr2bEntries] = useState([]);
@@ -163,14 +175,31 @@ export default function BankStatementGstTab({
     }
   }, [finYear, gstr2bMatchFilter]);
 
+  const fetchComplianceData = useCallback(async (modeOverride = itcClaimModeOverride) => {
+    try {
+      setLoadingCompliance(true);
+      const params = new URLSearchParams({ finYear, month });
+      if (modeOverride) params.set('itcClaimMode', modeOverride);
+      const res = await api.get(`/finance/gst-compliance/overview?${params.toString()}`);
+      if (res.data?.success && res.data.data) {
+        setComplianceData(res.data.data);
+      }
+    } catch (err) {
+      console.error('[fetchComplianceData]', err);
+    } finally {
+      setLoadingCompliance(false);
+    }
+  }, [finYear, month, itcClaimModeOverride]);
+
   useEffect(() => {
     const t = setTimeout(() => {
       fetchGstData();
       fetchGstr2bData();
+      fetchComplianceData();
       if (!company?.companyName) fetchCompany?.();
     }, 0);
     return () => clearTimeout(t);
-  }, [fetchGstData, fetchGstr2bData, fetchCompany, company?.companyName, refreshTrigger]);
+  }, [fetchGstData, fetchGstr2bData, fetchComplianceData, fetchCompany, company?.companyName, refreshTrigger]);
 
   const handleExportGstExcel = async () => {
     try {
@@ -263,10 +292,11 @@ export default function BankStatementGstTab({
       });
       if (res.data?.success) {
         setSuccessMsg(`Imported ${res.data.importedCount} GSTR-2B record(s) for cross-matching.`);
-        setGstViewSection('GSTR2B');
+        setGstViewSection('GSTR2B_RECON');
         setPage(1);
         fetchGstData();
         fetchGstr2bData();
+        fetchComplianceData();
       }
     } catch (err) {
       setErrorMsg(err.response?.data?.error || 'Failed to import GSTR-2B file.');
@@ -362,6 +392,7 @@ export default function BankStatementGstTab({
       }
       fetchGstr2bData();
       fetchGstData();
+      fetchComplianceData();
       if (onDataMutated) onDataMutated();
     } catch (err) {
       setGstrError(err.response?.data?.error || 'Failed to save GSTR-2B entry.');
@@ -379,6 +410,7 @@ export default function BankStatementGstTab({
       setDeletingGstr2b(null);
       fetchGstr2bData();
       fetchGstData();
+      fetchComplianceData();
       if (onDataMutated) onDataMutated();
     } catch (err) {
       setErrorMsg(err.response?.data?.error || 'Failed to delete GSTR-2B entry.');
@@ -399,11 +431,91 @@ export default function BankStatementGstTab({
         );
         fetchGstData();
         fetchGstr2bData();
+        fetchComplianceData();
       }
     } catch (err) {
       setErrorMsg(err.response?.data?.error || 'Failed to cross-match GSTR-2B entries.');
     } finally {
       setReconciling2B(false);
+    }
+  };
+
+  const handleSavePeriodState = async (payload) => {
+    try {
+      setSavingPeriodState(true);
+      setErrorMsg('');
+      const res = await api.put('/finance/gst-compliance/period-state', {
+        finYear,
+        month,
+        ...payload
+      });
+      if (res.data?.success) {
+        setComplianceData(res.data.data);
+        setItcClaimModeOverride(payload.itcClaimMode || '');
+        setSuccessMsg('Saved period accounting policy, opening ITC & return status.');
+      }
+    } catch (err) {
+      setErrorMsg(err.response?.data?.error || 'Failed to save GST period configuration.');
+    } finally {
+      setSavingPeriodState(false);
+    }
+  };
+
+  const handleToggleItcMode = (nextMode) => {
+    setItcClaimModeOverride(nextMode);
+    fetchComplianceData(nextMode);
+  };
+
+  const handleCreateChallan = async (form) => {
+    try {
+      await api.post('/finance/gst-compliance/challans', {
+        finYear,
+        month,
+        ...form
+      });
+      setSuccessMsg('Saved Electronic Cash Ledger PMT-06 challan.');
+      fetchComplianceData();
+    } catch (err) {
+      setErrorMsg(err.response?.data?.error || 'Failed to save PMT-06 challan.');
+    }
+  };
+
+  const handleDeleteChallan = async (id) => {
+    try {
+      await api.delete(`/finance/gst-compliance/challans/${id}`);
+      setSuccessMsg('Deleted PMT-06 challan record.');
+      fetchComplianceData();
+    } catch (err) {
+      setErrorMsg(err.response?.data?.error || 'Failed to delete challan.');
+    }
+  };
+
+  const handleDownloadGstr1Json = async () => {
+    try {
+      const p = new URLSearchParams({ finYear, month });
+      await downloadAuthenticatedFile(`/finance/gst-compliance/export/gstr1-json?${p.toString()}`, `GSTR1_${finYear}_${month}.json`, 'application/json');
+    } catch (err) {
+      setErrorMsg(err.response?.data?.error || 'Failed to export GSTR-1 JSON.');
+    }
+  };
+
+  const handleDownloadGstr3bJson = async () => {
+    try {
+      const p = new URLSearchParams({ finYear, month });
+      if (itcClaimModeOverride) p.set('itcClaimMode', itcClaimModeOverride);
+      await downloadAuthenticatedFile(`/finance/gst-compliance/export/gstr3b-json?${p.toString()}`, `GSTR3B_${finYear}_${month}.json`, 'application/json');
+    } catch (err) {
+      setErrorMsg(err.response?.data?.error || 'Failed to export GSTR-3B JSON.');
+    }
+  };
+
+  const handleDownloadComplianceExcel = async () => {
+    try {
+      const p = new URLSearchParams({ finYear, month });
+      if (itcClaimModeOverride) p.set('itcClaimMode', itcClaimModeOverride);
+      await downloadAuthenticatedExcel(`/finance/gst-compliance/export/compliance-xlsx?${p.toString()}`, `gst-statutory-returns_${finYear}_${month}.xlsx`);
+    } catch (err) {
+      setErrorMsg(err.response?.data?.error || 'Failed to export Statutory Returns Excel.');
     }
   };
 
@@ -415,7 +527,7 @@ export default function BankStatementGstTab({
     }
   };
 
-  const fetchMatchingErpInvoices = async (q = '', src = erpInvoiceSource) => {
+  const fetchMatchingErpInvoices = useCallback(async (q = '', src = 'ALL') => {
     try {
       setLoadingInvoices(true);
       const res = await api.get(
@@ -434,7 +546,7 @@ export default function BankStatementGstTab({
     } finally {
       setLoadingInvoices(false);
     }
-  };
+  }, []);
 
   const openReviewModal = useCallback((entry) => {
     setReviewError('');
@@ -486,7 +598,7 @@ export default function BankStatementGstTab({
       })) : []
     });
     fetchMatchingErpInvoices('', 'ALL');
-  }, []);
+  }, [fetchMatchingErpInvoices]);
 
   // Automatically focus & open the clicked transaction when redirected from /finance/bank-statement
   useEffect(() => {
@@ -496,12 +608,15 @@ export default function BankStatementGstTab({
     const target = pool.find((item) => String(item.id) === String(initialTxnId));
     if (!target) return;
     autoOpenedTxnRef.current = initialTxnId;
-    setGstViewSection('REVIEW');
-    const idxInEntries = entries.findIndex((item) => String(item.id) === String(initialTxnId));
-    if (idxInEntries >= 0) {
-      setPage(Math.floor(idxInEntries / pageSize) + 1);
-    }
-    openReviewModal(target);
+    const t = setTimeout(() => {
+      setGstViewSection('REVIEW');
+      const idxInEntries = entries.findIndex((item) => String(item.id) === String(initialTxnId));
+      if (idxInEntries >= 0) {
+        setPage(Math.floor(idxInEntries / pageSize) + 1);
+      }
+      openReviewModal(target);
+    }, 0);
+    return () => clearTimeout(t);
   }, [initialTxnId, allEntries, entries, pageSize, openReviewModal]);
 
   const linkErpInvoiceToReview = (inv) => {
@@ -629,6 +744,7 @@ export default function BankStatementGstTab({
         setReviewingEntry(null);
         setSuccessMsg('GST review saved to working paper.');
         await fetchGstData();
+        fetchComplianceData();
         onDataMutated?.();
       }
     } catch (err) {
@@ -703,15 +819,18 @@ export default function BankStatementGstTab({
     }));
   }, [availableMonths]);
 
-  const finYearSelectOptions = useMemo(() => [
-    { value: 'ALL', label: 'All Financial Years', tone: 'slate' },
-    ...availableFinYears.map((fy) => ({
-      value: fy,
-      label: `FY ${fy}`,
-      badge: 'FY',
-      tone: 'indigo'
-    }))
-  ], [availableFinYears]);
+  const finYearSelectOptions = useMemo(() => {
+    const merged = Array.from(new Set([...(availableFinYears || []), ...(complianceData?.availableFinYears || [])])).sort((a, b) => b.localeCompare(a));
+    return [
+      { value: 'ALL', label: 'All Financial Years', tone: 'slate' },
+      ...merged.map((fy) => ({
+        value: fy,
+        label: `FY ${fy}`,
+        badge: 'FY',
+        tone: 'indigo'
+      }))
+    ];
+  }, [availableFinYears, complianceData?.availableFinYears]);
 
   const monthSelectOptions = useMemo(() => [
     { value: 'ALL', label: 'All Months', tone: 'slate' },
@@ -996,6 +1115,107 @@ export default function BankStatementGstTab({
         </div>
       )}
 
+      {/* Unified Official Government GST Returns & Bank Working Paper Switcher */}
+      <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 p-1.5 shadow-xs overflow-x-auto">
+        <div className="flex flex-wrap items-center gap-1 min-w-0">
+          {[
+            { id: 'WORKFLOW', label: 'Workflow & Coverage' },
+            { id: 'GSTR1', label: `GSTR-1 Outward (${complianceData?.gstr1?.summary?.totalOutwardCount ?? 0})` },
+            { id: 'GSTR2B_RECON', label: `2B Reconciliation (${complianceData?.gstr2bRecon?.summary?.booksCount ?? 0})` },
+            { id: 'GSTR3B', label: 'GSTR-3B & Set-Off' },
+            { id: 'LEDGERS', label: 'Electronic Ledgers & Journals' },
+            { id: 'REVIEW', label: `Bank Entry Review (${filteredReviewEntries.length})` },
+            { id: 'ITC_REGISTER', label: `ITC Invoice Register (${filteredItcRegister.length})` },
+            { id: 'GSTR2B', label: `GSTR-2B Register (${filteredGstr2bRows.length})` }
+          ].map((tab) => {
+            const active = gstViewSection === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setGstViewSection(tab.id);
+                  setPage(1);
+                }}
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black transition-colors cursor-pointer whitespace-nowrap ${
+                  active
+                    ? 'bg-[#3646C9] text-white shadow-2xs'
+                    : 'text-[#14213D] dark:text-slate-200 hover:bg-[#F3F6FB] dark:hover:bg-slate-800'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {gstViewSection === 'WORKFLOW' && (
+        <GstWorkflowOverviewPanel
+          key={`${complianceData?.periodState?.finYear || 'ALL'}|${complianceData?.periodState?.month || 'ALL'}|${complianceData?.periodState?.itcClaimMode || ''}|${complianceData?.periodState?.inventoryAccountingMode || ''}|${complianceData?.periodState?.gstr1Status || ''}|${complianceData?.periodState?.gstr3bStatus || ''}`}
+          complianceData={complianceData}
+          loading={loadingCompliance}
+          canReview={canReview}
+          savingState={savingPeriodState}
+          onSavePeriodState={handleSavePeriodState}
+          onSwitchSection={(nextSec) => {
+            setGstViewSection(nextSec);
+            setPage(1);
+          }}
+          onDownloadGstr1Json={handleDownloadGstr1Json}
+          onDownloadGstr3bJson={handleDownloadGstr3bJson}
+          onDownloadComplianceExcel={handleDownloadComplianceExcel}
+        />
+      )}
+
+      {gstViewSection === 'GSTR1' && (
+        <Gstr1PortalPanel
+          gstr1={complianceData?.gstr1}
+          company={complianceData?.company || company}
+          periodMeta={complianceData?.periodMeta}
+          onDownloadJson={handleDownloadGstr1Json}
+        />
+      )}
+
+      {gstViewSection === 'GSTR2B_RECON' && (
+        <Gstr2bReconPanel
+          reconData={complianceData?.gstr2bRecon}
+          canReview={canReview}
+          reconciling={reconciling2B}
+          onOpenAddGstr2b={openAddGstr2bSidebar}
+          onTriggerImport2b={() => gstr2bInputRef.current?.click()}
+          onReconcileAll={handleReconcileGstr2b}
+          onOpen2bRegister={() => {
+            setGstViewSection('GSTR2B');
+            setPage(1);
+          }}
+        />
+      )}
+
+      {gstViewSection === 'GSTR3B' && (
+        <Gstr3bOfficialPanel
+          gstr3b={complianceData?.gstr3b}
+          company={complianceData?.company || company}
+          periodMeta={complianceData?.periodMeta}
+          itcClaimMode={itcClaimModeOverride || complianceData?.periodState?.itcClaimMode}
+          canReview={canReview}
+          onToggleItcMode={handleToggleItcMode}
+          onDownloadJson={handleDownloadGstr3bJson}
+        />
+      )}
+
+      {gstViewSection === 'LEDGERS' && (
+        <GstLedgersAndJournalsPanel
+          electronicLedgers={complianceData?.electronicLedgers}
+          journalBook={complianceData?.journalBook}
+          canReview={canReview}
+          onCreateChallan={handleCreateChallan}
+          onDeleteChallan={handleDeleteChallan}
+        />
+      )}
+
+      {(gstViewSection === 'REVIEW' || gstViewSection === 'ITC_REGISTER' || gstViewSection === 'GSTR2B') && (
+      <>
       {/* Compact 6 KPI Cards */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-2.5">
             <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 px-2.5 sm:px-3 py-2 min-w-0">
@@ -1611,6 +1831,8 @@ export default function BankStatementGstTab({
               itemLabel={gstViewSection === 'REVIEW' ? 'entries' : gstViewSection === 'ITC_REGISTER' ? 'invoices' : 'GSTR-2B rows'}
             />
           </div>
+      </>
+      )}
 
       {/* Review Popup Modal */}
       {reviewingEntry && (

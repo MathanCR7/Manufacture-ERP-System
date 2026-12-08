@@ -47,5 +47,6 @@ router.post('/payments/:id/reallocate', paymentController.reallocatePayment);
 // --- Bank Statement + GST Review Endpoints ---
 router.use('/bank-statement', bankStatementRoutes);
 router.use('/gst-ledger', require('./gstLedger.routes'));
+router.use('/gst-compliance', require('./gstCompliance.routes'));
 
 module.exports = router;

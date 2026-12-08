@@ -212,7 +212,53 @@ async function ensureBankStatementSchema(prisma = defaultPrisma, force = false) 
       changed_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );`,
     `CREATE INDEX IF NOT EXISTS idx_bal_company_time
-      ON bank_audit_log (company_id, changed_at DESC);`
+      ON bank_audit_log (company_id, changed_at DESC);`,
+
+    // 8. Period GST Return Filing & Accounting Configuration State (GSTR-1 / GSTR-3B / Opening Credit Ledger)
+    `CREATE TABLE IF NOT EXISTS gst_period_state (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      company_id TEXT NOT NULL,
+      fin_year TEXT NOT NULL,
+      month TEXT NOT NULL,
+      opening_igst_itc DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+      opening_cgst_itc DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+      opening_sgst_itc DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+      opening_cash_balance DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+      inventory_accounting_mode TEXT NOT NULL DEFAULT 'PERPETUAL',
+      itc_claim_mode TEXT NOT NULL DEFAULT 'STRICT_GSTR2B',
+      gstr1_status TEXT NOT NULL DEFAULT 'DRAFT',
+      gstr1_arn TEXT DEFAULT '',
+      gstr1_filed_date DATE,
+      gstr3b_status TEXT NOT NULL DEFAULT 'DRAFT',
+      gstr3b_arn TEXT DEFAULT '',
+      gstr3b_filed_date DATE,
+      notes TEXT DEFAULT '',
+      updated_by TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS uq_gst_period_state_key
+      ON gst_period_state (company_id, fin_year, month);`,
+
+    // 9. Electronic Cash Ledger PMT-06 Challans & GST Cash Deposits
+    `CREATE TABLE IF NOT EXISTS gst_cash_challan (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      company_id TEXT NOT NULL,
+      fin_year TEXT NOT NULL,
+      month TEXT NOT NULL,
+      challan_no TEXT NOT NULL DEFAULT '',
+      cpin TEXT DEFAULT '',
+      deposit_date DATE NOT NULL,
+      tax_head TEXT NOT NULL DEFAULT 'CGST',
+      minor_head TEXT NOT NULL DEFAULT 'TAX',
+      amount DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+      payment_mode TEXT NOT NULL DEFAULT 'E-PAYMENT / NET BANKING',
+      bank_txn_id UUID,
+      notes TEXT DEFAULT '',
+      created_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );`,
+    `CREATE INDEX IF NOT EXISTS idx_gst_cash_challan_period
+      ON gst_cash_challan (company_id, fin_year, month, deposit_date DESC);`
   ];
 
   let applied = 0;

@@ -276,17 +276,19 @@ export function validateGstinClient(gstin) {
 }
 
 /**
- * Trigger authenticated file download via axios blob
+ * Trigger authenticated file download via axios blob (Excel, JSON, CSV, PDF).
  */
-export async function downloadAuthenticatedExcel(url, fallbackFilename) {
+export async function downloadAuthenticatedFile(
+  url,
+  fallbackFilename,
+  mimeType = 'application/octet-stream'
+) {
   const res = await api.get(url, { responseType: 'blob' });
   const disposition = res.headers?.['content-disposition'] || '';
   const match = disposition.match(/filename="?([^"]+)"?/i);
   const filename = match?.[1] || fallbackFilename;
 
-  const blob = new Blob([res.data], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-  });
+  const blob = new Blob([res.data], { type: mimeType });
   const objUrl = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = objUrl;
@@ -295,4 +297,15 @@ export async function downloadAuthenticatedExcel(url, fallbackFilename) {
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(objUrl);
+}
+
+/**
+ * Trigger authenticated Excel download via axios blob
+ */
+export async function downloadAuthenticatedExcel(url, fallbackFilename) {
+  return downloadAuthenticatedFile(
+    url,
+    fallbackFilename,
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  );
 }

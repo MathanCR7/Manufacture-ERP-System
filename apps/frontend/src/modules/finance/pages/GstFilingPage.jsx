@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  ReceiptIndianRupee, Landmark, Settings2, Loader2, ShieldCheck
+  ReceiptIndianRupee, Landmark, Settings2, Loader2, ShieldCheck, BookOpenCheck
 } from 'lucide-react';
 import { api } from '@/lib/axios';
 import BankStatementGstTab from '../components/bank-statement/BankStatementGstTab';
@@ -60,7 +60,7 @@ export default function GstFilingPage() {
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-sm sm:text-base font-black tracking-tight truncate">
-                  GST &amp; Filing Working Paper
+                  GST Returns, Ledgers &amp; Filing Working Paper
                 </h1>
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/10 text-[10px] font-bold text-slate-200 border border-white/15 shrink-0">
                   <ShieldCheck className="w-3 h-3 text-emerald-300" />
@@ -68,12 +68,20 @@ export default function GstFilingPage() {
                 </span>
               </div>
               <p className="text-[11px] text-slate-300/90 line-clamp-2 sm:truncate">
-                Bank GST review, GSTR-2B matching, ITC register verification, 6-sheet Excel &amp; Filing PDF Reports
+                GSTR-1 Outward, GSTR-2B Reconciliation, GSTR-3B Rule 88A Offset, Electronic Ledgers (PMT-01/02/05), Double-Entry Journals &amp; Bank Review
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0 w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={() => navigate('/finance/gst-ledger')}
+              className="flex-1 sm:flex-none h-8 sm:h-8.5 px-2.5 sm:px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <BookOpenCheck className="w-3.5 h-3.5 text-amber-300" />
+              <span>Rate Ledger</span>
+            </button>
             <button
               type="button"
               onClick={() => navigate('/finance/bank-statement')}
