@@ -12,6 +12,7 @@ const {
   buildGstr3bReturn,
   buildElectronicLedgers,
   buildAccountingJournalBook,
+  buildInstallmentPaymentTracker,
   getCompleteGstComplianceOverview,
 } = require('../../src/modules/finance/gstCompliance.service');
 
@@ -242,5 +243,95 @@ describe('Complete Official GST Compliance, GSTR-1/2B/3B, Rule 88A, Electronic L
     expect(gstr3bStrict.table4.C.total).toBe(3000); // Missing ₹2,000 NOT claimed!
     expect(gstr3bStrict.table4.D[1].cgst).toBe(1000);
     expect(gstr3bStrict.table4.D[1].sgst).toBe(1000);
+  });
+
+  test('Manual GSTR-2B Match overrides unmatched/different invoice numbers and removes orphaned portal rows', () => {
+    const mockVouchers = [
+      {
+        id: 'EXPENSE:exp-1', sourceType: 'EXPENSE', sourceId: 'exp-1', categoryGroup: 'PURCHASE',
+        voucherNo: 'EXP-000172', invoiceNo: 'FP/26-27/99', date: '2026-11-04', invoiceDate: '2026-11-04',
+        partyName: 'Freedom Pest Control', partyGstin: '33IGQPS2778H1ZL',
+        taxablePaise: 1000000, cgstPaise: 90000, sgstPaise: 90000, igstPaise: 0, totalGstPaise: 180000, grandTotalPaise: 1180000,
+      },
+    ];
+    const mock2B = [
+      {
+        id: '2b-99', fin_year: '26-27', return_period: 'November', supplier_gstin: '33IGQPS2778H1ZL',
+        supplier_name: 'Freedom Pest Control', invoice_no: '99', invoice_date: '2026-11-04',
+        taxable_amount: '10000', cgst_amount: '900', sgst_amount: '900', igst_amount: '0',
+        invoice_value: '11800', itc_availability: 'Yes', ims_status: 'Pending',
+      },
+    ];
+    const manualLinks = [{
+      id: 'link-1',
+      source_type: 'EXPENSE',
+      source_id: 'exp-1',
+      gstr2b_entry_id: '2b-99',
+      match_action: 'MANUAL_MATCH',
+      notes: 'Matched short portal invoice no 99',
+      matched_by_name: 'Accountant',
+      matched_at: '2026-12-08T12:00:00Z',
+    }];
+
+    const recon = buildGstr2bAndPurchaseRecon(
+      mockVouchers,
+      mock2B,
+      { from: '2026-11-01', to: '2026-11-30' },
+      { isAll: false, shortFy: '26-27', longFy: '2026-27', startYear: 2026 },
+      'November',
+      manualLinks
+    );
+
+    expect(recon.summary.matchedCount).toBe(1);
+    expect(recon.summary.matchedEligibleGst).toBe(1800);
+    expect(recon.summary.missingIn2bCount).toBe(0);
+    expect(recon.summary.missingInBooksCount).toBe(0);
+    expect(recon.rows).toHaveLength(1);
+    expect(recon.rows[0].reconStatus).toBe('MATCHED_MANUAL');
+    expect(recon.rows[0].manualLink.notes).toBe('Matched short portal invoice no 99');
+  });
+
+  test('Installment & Rule 37 Tracker summarizes partial payments without duplicating GST and flags 180+ day unpaid purchases', () => {
+    const tracker = buildInstallmentPaymentTracker([
+      {
+        id: 'PURCHASE_ORDER:po-old', sourceType: 'PURCHASE_ORDER', sourceId: 'po-old', categoryGroup: 'PURCHASE',
+        voucherNo: 'PO-000005', invoiceNo: 'SUP-OLD', date: '2026-01-01', invoiceDate: '2026-01-01',
+        partyName: 'Old Milk Dairy', partyGstin: '33AAACD1234E1Z5',
+        taxablePaise: 10000000, cgstPaise: 250000, sgstPaise: 250000, igstPaise: 0, grandTotalPaise: 10500000,
+        paymentStatus: 'PARTIAL',
+        installmentMeta: {
+          invoiceTotal: 105000, paidAmount: 55000, balanceDue: 50000, paidPercent: 52.4,
+          paymentStatus: 'PARTIAL', installmentCount: 2, isPartialInstallment: true,
+          dueDate: '2026-02-01', daysSinceInvoice: 210, rule37Risk: 'OVERDUE_180D',
+          rule37DaysRemaining: 0, rule37ItcAtRisk: 2380.95,
+          installments: [
+            { srNo: 1, id: 'PAY-1', source: 'FINANCE_PAYMENT', date: '2026-01-05', refNo: 'PAY-1', mode: 'NEFT', amount: 30000 },
+            { srNo: 2, id: 'PAY-2', source: 'FINANCE_PAYMENT', date: '2026-01-20', refNo: 'PAY-2', mode: 'UPI', amount: 25000 },
+          ],
+        },
+      },
+      {
+        id: 'SALES_INVOICE:s1', sourceType: 'SALES_INVOICE', sourceId: 's1', categoryGroup: 'SALES',
+        voucherNo: 'INV001', invoiceNo: 'INV001', date: '2026-12-05', invoiceDate: '2026-12-05',
+        partyName: 'Boopathi', partyGstin: '33AAACX9876M1Z2',
+        taxablePaise: 420000, cgstPaise: 10500, sgstPaise: 10500, igstPaise: 0, grandTotalPaise: 441000,
+        paymentStatus: 'UNPAID',
+        installmentMeta: {
+          invoiceTotal: 4410, paidAmount: 0, balanceDue: 4410, paidPercent: 0,
+          paymentStatus: 'UNPAID', installmentCount: 0, isPartialInstallment: false,
+          dueDate: '', daysSinceInvoice: 3, rule37Risk: 'NONE', rule37DaysRemaining: 180, rule37ItcAtRisk: 0,
+          installments: [],
+        },
+      },
+    ]);
+
+    expect(tracker.summary.totalDocuments).toBe(2);
+    expect(tracker.summary.partialCount).toBe(1);
+    expect(tracker.summary.unpaidCount).toBe(1);
+    expect(tracker.summary.partialPaidAmount).toBe(55000);
+    expect(tracker.summary.partialBalanceDue).toBe(50000);
+    expect(tracker.summary.rule37OverdueCount).toBe(1);
+    expect(tracker.summary.rule37ItcAtRisk).toBe(2380.95);
+    expect(tracker.rows[0].installments).toHaveLength(2);
   });
 });

@@ -205,6 +205,119 @@ async function deleteCashChallan(req, res) {
   }
 }
 
+const VALID_MANUAL_ACTIONS = new Set([
+  'MANUAL_MATCH',
+  'FORCE_MISMATCH_ACCEPT',
+  'DEFER_TO_NEXT_PERIOD',
+  'MARK_INELIGIBLE',
+]);
+
+async function saveManualReconMatch(req, res) {
+  try {
+    const companyId = await resolveCompanyId(req);
+    const body = req.body || {};
+    const sourceType = String(body.sourceType || '').trim().toUpperCase();
+    const sourceId = String(body.sourceId || '').trim();
+    const erpInvoiceNo = String(body.erpInvoiceNo || '').trim();
+    const gstr2bEntryId = body.gstr2bEntryId ? String(body.gstr2bEntryId).trim() : null;
+    const matchAction = String(body.matchAction || 'MANUAL_MATCH').trim().toUpperCase();
+    const notes = String(body.notes || '').trim();
+    const finYear = service.normalizeFinYearParam(body.finYear || 'ALL').shortFy;
+    const month = service.normalizeMonthParam(body.month || 'ALL');
+    const itcClaimMode = body.itcClaimMode ? String(body.itcClaimMode).toUpperCase() : undefined;
+
+    if (!sourceType || !sourceId) {
+      return res.status(400).json({ success: false, error: 'sourceType and sourceId are required.' });
+    }
+    if (!VALID_MANUAL_ACTIONS.has(matchAction)) {
+      return res.status(400).json({ success: false, error: 'Invalid manual match action.' });
+    }
+    if ((matchAction === 'MANUAL_MATCH' || matchAction === 'FORCE_MISMATCH_ACCEPT') && !gstr2bEntryId) {
+      return res.status(400).json({ success: false, error: 'Select a GSTR-2B entry to link manually.' });
+    }
+
+    const userId = String(req.user?.id || 'SYSTEM');
+    const userName = String(req.user?.name || req.user?.email || 'User');
+
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe(`
+        INSERT INTO gst_manual_recon_links (
+          company_id, source_type, source_id, erp_invoice_no, gstr2b_entry_id,
+          match_action, notes, matched_by, matched_by_name, matched_at, updated_at
+        ) VALUES (
+          $1, $2, $3, $4, $5::uuid, $6, $7, $8, $9, now(), now()
+        )
+        ON CONFLICT (company_id, source_type, source_id) DO UPDATE SET
+          erp_invoice_no = EXCLUDED.erp_invoice_no,
+          gstr2b_entry_id = EXCLUDED.gstr2b_entry_id,
+          match_action = EXCLUDED.match_action,
+          notes = EXCLUDED.notes,
+          matched_by = EXCLUDED.matched_by,
+          matched_by_name = EXCLUDED.matched_by_name,
+          updated_at = now();
+      `, companyId, sourceType, sourceId, erpInvoiceNo, gstr2bEntryId, matchAction, notes, userId, userName);
+
+      // Sync bank_txn_gst flag automatically if matching bank review rows share this invoice
+      if (erpInvoiceNo && (matchAction === 'MANUAL_MATCH' || matchAction === 'FORCE_MISMATCH_ACCEPT')) {
+        const nextFlag = matchAction === 'MANUAL_MATCH' ? 'Yes' : 'Mismatch (Amt / GSTIN)';
+        await tx.$executeRawUnsafe(`
+          UPDATE bank_txn_gst
+          SET found_in_gstr2b = $1, updated_at = now()
+          WHERE company_id = $2 AND UPPER(TRIM(invoice_no)) = UPPER(TRIM($3));
+        `, nextFlag, companyId, erpInvoiceNo);
+      } else if (erpInvoiceNo && matchAction === 'DEFER_TO_NEXT_PERIOD') {
+        await tx.$executeRawUnsafe(`
+          UPDATE bank_txn_gst
+          SET found_in_gstr2b = 'Deferred to Next Period', updated_at = now()
+          WHERE company_id = $1 AND UPPER(TRIM(invoice_no)) = UPPER(TRIM($2));
+        `, companyId, erpInvoiceNo);
+      }
+
+      await tx.$executeRawUnsafe(`
+        INSERT INTO bank_audit_log (
+          company_id, action, entity_type, entity_id, after_data, changed_by, changed_by_name
+        ) VALUES ($1, 'GSTR2B_MANUAL_MATCH', 'gst_manual_recon_links', $2, $3::jsonb, $4, $5);
+      `, companyId, `${sourceType}:${sourceId}`, JSON.stringify({ sourceType, sourceId, erpInvoiceNo, gstr2bEntryId, matchAction, notes }), userId, userName);
+    });
+
+    const overview = await service.getCompleteGstComplianceOverview(
+      companyId,
+      { finYear, month, ...(itcClaimMode ? { itcClaimMode } : {}) },
+      prisma
+    );
+    return res.json({ success: true, data: overview });
+  } catch (err) {
+    console.error('[gstCompliance.saveManualReconMatch]', err.message);
+    return res.status(500).json({ success: false, error: 'Failed to save manual GSTR-2B match.' });
+  }
+}
+
+async function deleteManualReconMatch(req, res) {
+  try {
+    const companyId = await resolveCompanyId(req);
+    const sourceType = String(req.params.sourceType || '').trim().toUpperCase();
+    const sourceId = String(req.params.sourceId || '').trim();
+    const finYear = service.normalizeFinYearParam(req.query.finYear || 'ALL').shortFy;
+    const month = service.normalizeMonthParam(req.query.month || 'ALL');
+    const itcClaimMode = req.query.itcClaimMode ? String(req.query.itcClaimMode).toUpperCase() : undefined;
+
+    await prisma.$executeRawUnsafe(`
+      DELETE FROM gst_manual_recon_links
+      WHERE company_id = $1 AND source_type = $2 AND source_id = $3;
+    `, companyId, sourceType, sourceId);
+
+    const overview = await service.getCompleteGstComplianceOverview(
+      companyId,
+      { finYear, month, ...(itcClaimMode ? { itcClaimMode } : {}) },
+      prisma
+    );
+    return res.json({ success: true, data: overview });
+  } catch (err) {
+    console.error('[gstCompliance.deleteManualReconMatch]', err.message);
+    return res.status(500).json({ success: false, error: 'Failed to remove manual GSTR-2B match.' });
+  }
+}
+
 module.exports = {
   getOverview,
   exportGstr1Json,
@@ -213,4 +326,6 @@ module.exports = {
   upsertPeriodState,
   createCashChallan,
   deleteCashChallan,
+  saveManualReconMatch,
+  deleteManualReconMatch,
 };

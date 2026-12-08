@@ -253,13 +253,16 @@ export default function Gstr1PortalPanel({
                   <th className="py-2 px-2 text-right">SGST</th>
                   <th className="py-2 px-2 text-right">IGST</th>
                   <th className="py-2 px-3 text-right">Invoice Value</th>
+                  <th className="py-2 px-2.5 text-center">Payment / Installments</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E3E8F0] dark:divide-slate-800 text-xs">
                 {activeRows.length === 0 ? (
-                  <tr><td colSpan={10} className="py-8 text-center text-slate-400">No invoices in this GSTR-1 section for selected period.</td></tr>
+                  <tr><td colSpan={11} className="py-8 text-center text-slate-400">No invoices in this GSTR-1 section for selected period.</td></tr>
                 ) : (
-                  activeRows.map((r, i) => (
+                  activeRows.map((r, i) => {
+                    const inst = r.installmentMeta;
+                    return (
                     <tr key={`${r.id}-${i}`} className="hover:bg-[#F3F6FB] dark:hover:bg-slate-800/40">
                       <td className="py-1.5 px-3 font-mono font-bold">
                         <button
@@ -287,8 +290,30 @@ export default function Gstr1PortalPanel({
                       <td className="py-1.5 px-2 text-right font-mono tabular-nums">{formatINRBank(r.sgst)}</td>
                       <td className="py-1.5 px-2 text-right font-mono tabular-nums">{formatINRBank(r.igst)}</td>
                       <td className="py-1.5 px-3 text-right font-mono font-bold tabular-nums">{formatINRBank(r.invoiceValue || r.noteValue)}</td>
+                      <td className="py-1.5 px-2.5 text-center whitespace-nowrap font-mono text-[10.5px]">
+                        {inst ? (
+                          <div>
+                            <span className={`px-2 py-0.5 rounded-full font-bold ${
+                              inst.paymentStatus === 'PAID'
+                                ? 'bg-[#E6F5EF] dark:bg-emerald-500/15 text-[#087A55] dark:text-emerald-400'
+                                : inst.paymentStatus === 'PARTIAL'
+                                  ? 'bg-indigo-50 dark:bg-indigo-950/60 text-[#3646C9] dark:text-indigo-300'
+                                  : 'bg-[#FDECEC] dark:bg-rose-500/15 text-[#B4232F] dark:text-rose-400'
+                            }`}>
+                              {inst.paymentStatus} {inst.installmentCount > 1 ? `(${inst.installmentCount} inst)` : `${inst.paidPercent}%`}
+                            </span>
+                            {inst.balanceDue > 0 && (
+                              <div className="text-[10px] text-[#B4232F] dark:text-rose-400 mt-0.5">
+                                Due {formatINRBank(inst.balanceDue)}
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <span>{r.paymentStatus || '—'}</span>
+                        )}
+                      </td>
                     </tr>
-                  ))
+                  ); })
                 )}
               </tbody>
             </table>

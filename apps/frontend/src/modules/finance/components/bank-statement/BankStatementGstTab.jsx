@@ -26,6 +26,8 @@ import Gstr1PortalPanel from '../gst-portal/Gstr1PortalPanel';
 import Gstr2bReconPanel from '../gst-portal/Gstr2bReconPanel';
 import Gstr3bOfficialPanel from '../gst-portal/Gstr3bOfficialPanel';
 import GstLedgersAndJournalsPanel from '../gst-portal/GstLedgersAndJournalsPanel';
+import GstInstallmentTrackerPanel from '../gst-portal/GstInstallmentTrackerPanel';
+import GstManualMatchDrawer from '../gst-portal/GstManualMatchDrawer';
 import { filterAndRankFuzzy } from '@/utils/smartFuzzyMatch';
 
 const FY_MONTHS_ORDER = [...MONTHS_LIST.slice(3), ...MONTHS_LIST.slice(0, 3)];
@@ -57,6 +59,11 @@ export default function BankStatementGstTab({
   const [loadingCompliance, setLoadingCompliance] = useState(false);
   const [savingPeriodState, setSavingPeriodState] = useState(false);
   const [itcClaimModeOverride, setItcClaimModeOverride] = useState('');
+
+  // Manual GSTR-2B Match Drawer State
+  const [manualMatchTarget, setManualMatchTarget] = useState(null);
+  const [savingManualMatch, setSavingManualMatch] = useState(false);
+  const [manualMatchError, setManualMatchError] = useState('');
 
   // GSTR-2B Register + Right Sidebar Drawer State
   const [gstr2bEntries, setGstr2bEntries] = useState([]);
@@ -487,6 +494,55 @@ export default function BankStatementGstTab({
       fetchComplianceData();
     } catch (err) {
       setErrorMsg(err.response?.data?.error || 'Failed to delete challan.');
+    }
+  };
+
+  const handleSaveManualMatch = async (payload) => {
+    try {
+      setSavingManualMatch(true);
+      setManualMatchError('');
+      const res = await api.post('/finance/gst-compliance/manual-match', {
+        ...payload,
+        finYear,
+        month,
+        ...(itcClaimModeOverride ? { itcClaimMode: itcClaimModeOverride } : {})
+      });
+      if (res.data?.success) {
+        setComplianceData(res.data.data);
+        setManualMatchTarget(null);
+        setSuccessMsg(`Saved manual GSTR-2B reconciliation for ${payload.erpInvoiceNo || payload.sourceId}.`);
+        fetchGstData();
+        fetchGstr2bData();
+        onDataMutated?.();
+      }
+    } catch (err) {
+      setManualMatchError(err.response?.data?.error || 'Failed to save manual GSTR-2B match.');
+    } finally {
+      setSavingManualMatch(false);
+    }
+  };
+
+  const handleRemoveManualMatch = async (sourceType, sourceId) => {
+    try {
+      setSavingManualMatch(true);
+      setManualMatchError('');
+      const p = new URLSearchParams({ finYear, month });
+      if (itcClaimModeOverride) p.set('itcClaimMode', itcClaimModeOverride);
+      const res = await api.delete(
+        `/finance/gst-compliance/manual-match/${encodeURIComponent(sourceType)}/${encodeURIComponent(sourceId)}?${p.toString()}`
+      );
+      if (res.data?.success) {
+        setComplianceData(res.data.data);
+        setManualMatchTarget(null);
+        setSuccessMsg('Removed manual GSTR-2B override & restored automatic matching.');
+        fetchGstData();
+        fetchGstr2bData();
+        onDataMutated?.();
+      }
+    } catch (err) {
+      setErrorMsg(err.response?.data?.error || 'Failed to unlink manual match.');
+    } finally {
+      setSavingManualMatch(false);
     }
   };
 
@@ -1115,38 +1171,69 @@ export default function BankStatementGstTab({
         </div>
       )}
 
-      {/* Unified Official Government GST Returns & Bank Working Paper Switcher */}
-      <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 p-1.5 shadow-xs overflow-x-auto">
-        <div className="flex flex-wrap items-center gap-1 min-w-0">
-          {[
-            { id: 'WORKFLOW', label: 'Workflow & Coverage' },
-            { id: 'GSTR1', label: `GSTR-1 Outward (${complianceData?.gstr1?.summary?.totalOutwardCount ?? 0})` },
-            { id: 'GSTR2B_RECON', label: `2B Reconciliation (${complianceData?.gstr2bRecon?.summary?.booksCount ?? 0})` },
-            { id: 'GSTR3B', label: 'GSTR-3B & Set-Off' },
-            { id: 'LEDGERS', label: 'Electronic Ledgers & Journals' },
-            { id: 'REVIEW', label: `Bank Entry Review (${filteredReviewEntries.length})` },
-            { id: 'ITC_REGISTER', label: `ITC Invoice Register (${filteredItcRegister.length})` },
-            { id: 'GSTR2B', label: `GSTR-2B Register (${filteredGstr2bRows.length})` }
-          ].map((tab) => {
-            const active = gstViewSection === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => {
-                  setGstViewSection(tab.id);
-                  setPage(1);
-                }}
-                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black transition-colors cursor-pointer whitespace-nowrap ${
-                  active
-                    ? 'bg-[#3646C9] text-white shadow-2xs'
-                    : 'text-[#14213D] dark:text-slate-200 hover:bg-[#F3F6FB] dark:hover:bg-slate-800'
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
+      {/* Executive SAP / Tally Taxpayer Ribbon & 9-Module Workspace Navigation */}
+      <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 overflow-hidden shadow-xs">
+        {complianceData?.company && (
+          <div className="px-3.5 py-2 border-b border-[#E3E8F0] dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-950/60 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <span className="font-black text-[#14213D] dark:text-slate-100 truncate">
+                {complianceData.company.companyName}
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 font-mono font-bold text-[#3646C9] dark:text-indigo-300">
+                GSTIN: {complianceData.company.companyGstin || 'Unset'}
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-mono text-slate-600 dark:text-slate-300">
+                State: {complianceData.company.stateCode || '33'}
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-[#087A55] dark:text-emerald-400 font-bold">
+                GSTR-1: {complianceData.periodState?.gstr1Status || 'DRAFT'}
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-[#087A55] dark:text-emerald-400 font-bold">
+                GSTR-3B: {complianceData.periodState?.gstr3bStatus || 'DRAFT'}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] tabular-nums">
+              <span>Output Tax: <strong className="text-[#3646C9] dark:text-indigo-400">{formatINRBank(complianceData.gstr1?.summary?.netTotalTax)}</strong></span>
+              <span>4(C) ITC: <strong className="text-[#087A55] dark:text-emerald-400">{formatINRBank(complianceData.gstr3b?.table4?.C?.total)}</strong></span>
+              <span>Net Cash: <strong className="text-[#B4232F] dark:text-rose-400">{formatINRBank(complianceData.gstr3b?.table61?.totals?.totalCashPayable)}</strong></span>
+              <span>Balance Due: <strong className="text-[#8A5300] dark:text-amber-300">{formatINRBank(complianceData.installmentTracker?.summary?.totalBalanceDue)}</strong></span>
+            </div>
+          </div>
+        )}
+
+        <div className="p-1.5 overflow-x-auto">
+          <div className="flex flex-wrap items-center gap-1 min-w-0">
+            {[
+              { id: 'WORKFLOW', label: 'Workflow & Audit' },
+              { id: 'GSTR1', label: `GSTR-1 (${complianceData?.gstr1?.summary?.totalOutwardCount ?? 0})` },
+              { id: 'GSTR2B_RECON', label: `2B Recon & Manual Match (${complianceData?.gstr2bRecon?.summary?.booksCount ?? 0})` },
+              { id: 'INSTALLMENTS', label: `Installments & Rule 37 (${complianceData?.installmentTracker?.summary?.partialCount ?? 0} Part / ${complianceData?.installmentTracker?.summary?.unpaidCount ?? 0} Due)` },
+              { id: 'GSTR3B', label: 'GSTR-3B & Set-Off' },
+              { id: 'LEDGERS', label: 'Ledgers & Journals' },
+              { id: 'REVIEW', label: `Bank Review (${filteredReviewEntries.length})` },
+              { id: 'ITC_REGISTER', label: `ITC Register (${filteredItcRegister.length})` },
+              { id: 'GSTR2B', label: `GSTR-2B Register (${filteredGstr2bRows.length})` }
+            ].map((tab) => {
+              const active = gstViewSection === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setGstViewSection(tab.id);
+                    setPage(1);
+                  }}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black transition-all cursor-pointer whitespace-nowrap ${
+                    active
+                      ? 'bg-[#3646C9] text-white shadow-xs'
+                      : 'text-[#14213D] dark:text-slate-200 hover:bg-[#F3F6FB] dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -1189,7 +1276,16 @@ export default function BankStatementGstTab({
             setGstViewSection('GSTR2B');
             setPage(1);
           }}
+          onOpenManualMatch={(row) => {
+            setManualMatchError('');
+            setManualMatchTarget(row);
+          }}
+          onUnlinkManualMatch={handleRemoveManualMatch}
         />
+      )}
+
+      {gstViewSection === 'INSTALLMENTS' && (
+        <GstInstallmentTrackerPanel installmentTracker={complianceData?.installmentTracker} />
       )}
 
       {gstViewSection === 'GSTR3B' && (
@@ -2274,6 +2370,19 @@ export default function BankStatementGstTab({
           </form>
         </div>
       )}
+
+      {/* Right Slide-Over Drawer — Manual GSTR-2B Match & Override */}
+      <GstManualMatchDrawer
+        key={manualMatchTarget ? `${manualMatchTarget.sourceType}|${manualMatchTarget.sourceId}` : 'closed'}
+        targetRow={manualMatchTarget}
+        portalCandidates={complianceData?.gstr2bRecon?.portalCandidates || []}
+        bookPurchaseRows={complianceData?.gstr2bRecon?.rows || []}
+        saving={savingManualMatch}
+        error={manualMatchError}
+        onClose={() => setManualMatchTarget(null)}
+        onSaveMatch={handleSaveManualMatch}
+        onRemoveMatch={handleRemoveManualMatch}
+      />
 
       {/* Right Sidebar Drawer — Add Single GSTR-2B OR Edit GSTR-2B Row */}
       <Gstr2bRightSidebar

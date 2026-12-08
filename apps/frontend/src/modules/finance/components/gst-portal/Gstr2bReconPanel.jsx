@@ -2,12 +2,12 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle, CheckCircle2, Clock, RefreshCw, Plus, Upload,
-  ExternalLink, Search, ShieldAlert, ListFilter
+  ExternalLink, Search, ShieldAlert, ListFilter, Link2, Unlink
 } from 'lucide-react';
 import { formatINRBank, formatBankDisplayDate } from '../bank-statement/bankStatementHelpers';
 
 /**
- * Purchase Register vs GSTR-2B Reconciliation & 5-Point Accountant Discrepancy Inspector.
+ * Purchase Register vs GSTR-2B Reconciliation, Manual Linking & 5-Point Discrepancy Inspector.
  */
 export default function Gstr2bReconPanel({
   reconData,
@@ -17,6 +17,8 @@ export default function Gstr2bReconPanel({
   onTriggerImport2b,
   onReconcileAll,
   onOpen2bRegister,
+  onOpenManualMatch,
+  onUnlinkManualMatch,
 }) {
   const navigate = useNavigate();
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -26,24 +28,26 @@ export default function Gstr2bReconPanel({
   const allRows = useMemo(() => reconData?.rows || [], [reconData?.rows]);
 
   const counts = useMemo(() => {
-    const out = { ALL: allRows.length, MATCHED: 0, MISMATCH: 0, MISSING_2B: 0, MISSING_BOOKS: 0, BLOCKED_RCM: 0 };
+    const out = { ALL: allRows.length, MATCHED: 0, MANUAL: 0, MISMATCH: 0, MISSING_2B: 0, MISSING_BOOKS: 0, BLOCKED_RCM: 0 };
     for (const r of allRows) {
-      if (r.reconStatus === 'MATCHED' || r.reconStatus === 'MATCHED_BANK_VERIFIED' || r.reconStatus === 'IMPORT_BOE_IGST') out.MATCHED += 1;
+      if (['MATCHED', 'MATCHED_BANK_VERIFIED', 'IMPORT_BOE_IGST', 'MATCHED_MANUAL', 'MANUAL_MISMATCH_ACCEPTED'].includes(r.reconStatus)) out.MATCHED += 1;
       else if (r.reconStatus === 'GSTIN_MISMATCH' || r.reconStatus === 'AMOUNT_MISMATCH') out.MISMATCH += 1;
-      else if (r.reconStatus === 'MISSING_IN_GSTR2B') out.MISSING_2B += 1;
+      else if (r.reconStatus === 'MISSING_IN_GSTR2B' || r.reconStatus === 'DEFERRED_NEXT_PERIOD') out.MISSING_2B += 1;
       else if (r.reconStatus === 'MISSING_IN_BOOKS') out.MISSING_BOOKS += 1;
-      else if (['INELIGIBLE_BLOCKED', 'INELIGIBLE_IN_2B', 'RCM_LIABILITY', 'DEBIT_NOTE_REVERSAL'].includes(r.reconStatus)) out.BLOCKED_RCM += 1;
+      else if (['INELIGIBLE_BLOCKED', 'INELIGIBLE_IN_2B', 'INELIGIBLE_MANUAL', 'RCM_LIABILITY', 'DEBIT_NOTE_REVERSAL'].includes(r.reconStatus)) out.BLOCKED_RCM += 1;
+      if (r.manualLink) out.MANUAL += 1;
     }
     return out;
   }, [allRows]);
 
   const filteredRows = useMemo(() => {
     return allRows.filter((r) => {
-      if (statusFilter === 'MATCHED' && !['MATCHED', 'MATCHED_BANK_VERIFIED', 'IMPORT_BOE_IGST'].includes(r.reconStatus)) return false;
+      if (statusFilter === 'MATCHED' && !['MATCHED', 'MATCHED_BANK_VERIFIED', 'IMPORT_BOE_IGST', 'MATCHED_MANUAL', 'MANUAL_MISMATCH_ACCEPTED'].includes(r.reconStatus)) return false;
+      if (statusFilter === 'MANUAL' && !r.manualLink) return false;
       if (statusFilter === 'MISMATCH' && !['GSTIN_MISMATCH', 'AMOUNT_MISMATCH'].includes(r.reconStatus)) return false;
-      if (statusFilter === 'MISSING_2B' && r.reconStatus !== 'MISSING_IN_GSTR2B') return false;
+      if (statusFilter === 'MISSING_2B' && r.reconStatus !== 'MISSING_IN_GSTR2B' && r.reconStatus !== 'DEFERRED_NEXT_PERIOD') return false;
       if (statusFilter === 'MISSING_BOOKS' && r.reconStatus !== 'MISSING_IN_BOOKS') return false;
-      if (statusFilter === 'BLOCKED_RCM' && !['INELIGIBLE_BLOCKED', 'INELIGIBLE_IN_2B', 'RCM_LIABILITY', 'DEBIT_NOTE_REVERSAL'].includes(r.reconStatus)) return false;
+      if (statusFilter === 'BLOCKED_RCM' && !['INELIGIBLE_BLOCKED', 'INELIGIBLE_IN_2B', 'INELIGIBLE_MANUAL', 'RCM_LIABILITY', 'DEBIT_NOTE_REVERSAL'].includes(r.reconStatus)) return false;
       if (query.trim()) {
         const q = query.trim().toLowerCase();
         const blob = `${r.invoiceNo} ${r.voucherNo} ${r.partyName} ${r.supplierGstin} ${r.portalGstin} ${r.reconStatus}`.toLowerCase();
@@ -54,6 +58,20 @@ export default function Gstr2bReconPanel({
   }, [allRows, statusFilter, query]);
 
   const badgeForStatus = (st) => {
+    if (st === 'MATCHED_MANUAL' || st === 'MANUAL_MISMATCH_ACCEPTED') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#E6F5EF] dark:bg-emerald-500/15 text-[#087A55] dark:text-emerald-400 border border-[#087A55]/30">
+          <Link2 className="w-3 h-3" /> {st === 'MANUAL_MISMATCH_ACCEPTED' ? 'Manual (Var. Accepted)' : 'Matched Manually'}
+        </span>
+      );
+    }
+    if (st === 'DEFERRED_NEXT_PERIOD') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-[#3646C9] dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+          <Clock className="w-3 h-3" /> Deferred Next Period
+        </span>
+      );
+    }
     if (['MATCHED', 'MATCHED_BANK_VERIFIED', 'IMPORT_BOE_IGST'].includes(st)) {
       return (
         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#E6F5EF] dark:bg-emerald-500/15 text-[#087A55] dark:text-emerald-400 border border-[#087A55]/25">
@@ -89,10 +107,10 @@ export default function Gstr2bReconPanel({
         </span>
       );
     }
-    if (['INELIGIBLE_BLOCKED', 'INELIGIBLE_IN_2B', 'DEBIT_NOTE_REVERSAL'].includes(st)) {
+    if (['INELIGIBLE_BLOCKED', 'INELIGIBLE_IN_2B', 'INELIGIBLE_MANUAL', 'DEBIT_NOTE_REVERSAL'].includes(st)) {
       return (
         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-          Blocked / Reversal
+          {st === 'INELIGIBLE_MANUAL' ? 'Ineligible (Manual)' : 'Blocked / Reversal'}
         </span>
       );
     }
@@ -100,6 +118,32 @@ export default function Gstr2bReconPanel({
       <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500">
         No GST / Unreg
       </span>
+    );
+  };
+
+  const renderInstallmentCell = (inst) => {
+    if (!inst) return <span className="text-[10px] text-slate-400">—</span>;
+    return (
+      <div className="space-y-0.5 text-[10.5px] font-mono">
+        <div className="flex items-center justify-between gap-1">
+          <span className={`font-bold ${
+            inst.paymentStatus === 'PAID'
+              ? 'text-[#087A55] dark:text-emerald-400'
+              : inst.paymentStatus === 'PARTIAL'
+                ? 'text-[#3646C9] dark:text-indigo-300'
+                : 'text-[#B4232F] dark:text-rose-400'
+          }`}>
+            {inst.paymentStatus} {inst.installmentCount > 1 ? `(${inst.installmentCount})` : ''}
+          </span>
+          <span className="text-slate-500">{inst.paidPercent}%</span>
+        </div>
+        {inst.balanceDue > 0 && (
+          <div className="text-[10px] text-[#B4232F] dark:text-rose-400">Due: {formatINRBank(inst.balanceDue)}</div>
+        )}
+        {inst.rule37Risk === 'OVERDUE_180D' && (
+          <div className="text-[9.5px] font-sans font-bold text-[#B4232F] dark:text-rose-300">&gt;180d Rule 37 Risk!</div>
+        )}
+      </div>
     );
   };
 
@@ -227,6 +271,7 @@ export default function Gstr2bReconPanel({
             {[
               { id: 'ALL', label: `All (${counts.ALL})` },
               { id: 'MATCHED', label: `Matched (${counts.MATCHED})` },
+              { id: 'MANUAL', label: `Manual Linked (${counts.MANUAL})` },
               { id: 'MISMATCH', label: `Mismatch (${counts.MISMATCH})` },
               { id: 'MISSING_2B', label: `Missing in 2B (${counts.MISSING_2B})` },
               { id: 'MISSING_BOOKS', label: `In 2B Only (${counts.MISSING_BOOKS})` },
@@ -286,6 +331,29 @@ export default function Gstr2bReconPanel({
                     {r.investigationReasons.join(' | ')}
                   </div>
                 )}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                  <div>{renderInstallmentCell(r.installmentMeta)}</div>
+                  {canReview && (
+                    <div className="flex items-center gap-1.5">
+                      {r.manualLink && (
+                        <button
+                          type="button"
+                          onClick={() => onUnlinkManualMatch?.(r.sourceType, r.sourceId)}
+                          className="h-7 px-2 rounded-lg bg-[#FDECEC] dark:bg-rose-500/15 text-[#B4232F] dark:text-rose-300 text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Unlink className="w-3 h-3" /> Unlink
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onOpenManualMatch?.(r)}
+                        className="h-7 px-2.5 rounded-lg bg-[#3646C9] hover:bg-[#2b39ab] text-white text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Link2 className="w-3 h-3" /> {r.manualLink ? 'Edit Match' : 'Manual Match'}
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
             ))
           )}
@@ -293,7 +361,7 @@ export default function Gstr2bReconPanel({
 
         {/* Desktop Table (>= lg) */}
         <div className="hidden lg:block overflow-x-auto max-h-[58vh]">
-          <table className="w-full text-left border-collapse min-w-[1080px]">
+          <table className="w-full text-left border-collapse min-w-[1200px]">
             <thead className="sticky top-0 bg-[#EEF2F8] dark:bg-slate-800 text-[10.5px] font-bold uppercase text-[#14213D] dark:text-slate-100 border-b border-[#CBD5E1] dark:border-slate-700">
               <tr>
                 <th className="py-2 px-2.5">Invoice / Voucher</th>
@@ -302,13 +370,15 @@ export default function Gstr2bReconPanel({
                 <th className="py-2 px-2 text-right">Books GST</th>
                 <th className="py-2 px-2 text-right">GSTR-2B GST</th>
                 <th className="py-2 px-2 text-right">Difference</th>
+                <th className="py-2 px-2">Installments / Due</th>
                 <th className="py-2 px-2 text-center">Recon Status</th>
                 <th className="py-2 px-2.5">Accountant Investigation Findings</th>
+                <th className="py-2 px-2.5 text-center">Manual Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E3E8F0] dark:divide-slate-800 text-xs">
               {filteredRows.length === 0 ? (
-                <tr><td colSpan={8} className="py-8 text-center text-slate-400">No reconciliation rows match this filter.</td></tr>
+                <tr><td colSpan={10} className="py-8 text-center text-slate-400">No reconciliation rows match this filter.</td></tr>
               ) : (
                 filteredRows.slice(0, 150).map((r) => (
                   <tr key={r.id} className="hover:bg-[#F3F6FB] dark:hover:bg-slate-800/40">
@@ -337,6 +407,7 @@ export default function Gstr2bReconPanel({
                     }`}>
                       {formatINRBank(r.gstDifference)}
                     </td>
+                    <td className="py-1.5 px-2 whitespace-nowrap">{renderInstallmentCell(r.installmentMeta)}</td>
                     <td className="py-1.5 px-2 text-center whitespace-nowrap">{badgeForStatus(r.reconStatus)}</td>
                     <td className="py-1.5 px-2.5 text-[11px]">
                       {r.investigationReasons.length > 0 ? (
@@ -348,6 +419,31 @@ export default function Gstr2bReconPanel({
                           {r.itcEligibleIn3B ? '✓ Verified eligible ITC' : 'No ITC applicable'}
                         </span>
                       )}
+                    </td>
+                    <td className="py-1.5 px-2.5 text-center whitespace-nowrap">
+                      {canReview ? (
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onOpenManualMatch?.(r)}
+                            className="h-7 px-2 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 text-[#3646C9] dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                            title="Manually link to Portal GSTR-2B or set override disposition"
+                          >
+                            <Link2 className="w-3 h-3" />
+                            <span>{r.manualLink ? 'Edit' : 'Match'}</span>
+                          </button>
+                          {r.manualLink && (
+                            <button
+                              type="button"
+                              onClick={() => onUnlinkManualMatch?.(r.sourceType, r.sourceId)}
+                              className="p-1.5 rounded-lg bg-[#FDECEC] dark:bg-rose-500/15 text-[#B4232F] dark:text-rose-300 cursor-pointer"
+                              title="Remove manual link"
+                            >
+                              <Unlink className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      ) : '—'}
                     </td>
                   </tr>
                 ))

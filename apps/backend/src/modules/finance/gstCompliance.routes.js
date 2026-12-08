@@ -12,5 +12,7 @@ router.get('/export/compliance-xlsx', requirePermission('view'), ctrl.exportComp
 router.put('/period-state', requirePermission('gstReview'), ctrl.upsertPeriodState);
 router.post('/challans', requirePermission('gstReview'), ctrl.createCashChallan);
 router.delete('/challans/:id', requirePermission('gstReview'), ctrl.deleteCashChallan);
+router.post('/manual-match', requirePermission('gstReview'), ctrl.saveManualReconMatch);
+router.delete('/manual-match/:sourceType/:sourceId', requirePermission('gstReview'), ctrl.deleteManualReconMatch);
 
 module.exports = router;

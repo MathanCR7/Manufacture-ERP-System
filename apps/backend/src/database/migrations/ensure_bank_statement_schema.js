@@ -258,7 +258,27 @@ async function ensureBankStatementSchema(prisma = defaultPrisma, force = false) 
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );`,
     `CREATE INDEX IF NOT EXISTS idx_gst_cash_challan_period
-      ON gst_cash_challan (company_id, fin_year, month, deposit_date DESC);`
+      ON gst_cash_challan (company_id, fin_year, month, deposit_date DESC);`,
+
+    // 10. Manual GSTR-2B <-> ERP Purchase/Expense Reconciliation Links & Dispositions
+    `CREATE TABLE IF NOT EXISTS gst_manual_recon_links (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      company_id TEXT NOT NULL,
+      source_type TEXT NOT NULL,
+      source_id TEXT NOT NULL,
+      erp_invoice_no TEXT NOT NULL DEFAULT '',
+      gstr2b_entry_id UUID,
+      match_action TEXT NOT NULL DEFAULT 'MANUAL_MATCH',
+      notes TEXT NOT NULL DEFAULT '',
+      matched_by TEXT NOT NULL DEFAULT 'SYSTEM',
+      matched_by_name TEXT,
+      matched_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS uq_gst_manual_recon_doc
+      ON gst_manual_recon_links (company_id, source_type, source_id);`,
+    `CREATE INDEX IF NOT EXISTS idx_gst_manual_recon_2b
+      ON gst_manual_recon_links (company_id, gstr2b_entry_id);`
   ];
 
   let applied = 0;

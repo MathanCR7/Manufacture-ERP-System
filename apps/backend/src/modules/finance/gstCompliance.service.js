@@ -298,7 +298,13 @@ async function loadComplianceRawInputs(db = prisma, companyId = 'default', compa
   let gstr2bRows = [];
   let periodStates = [];
   let cashChallans = [];
-  let bankTaxPaymentRows = [];
+  let manualReconLinks = [];
+  let paymentAllocRows = [];
+  let bankInvAllocInstallments = [];
+  let poPaidSnapshots = [];
+  let orderPaidSnapshots = [];
+  let expensePaidSnapshots = [];
+  const bankTaxPaymentRows = [];
 
   try {
     bankGstRows = await db.$queryRawUnsafe(`
@@ -340,14 +346,25 @@ async function loadComplianceRawInputs(db = prisma, companyId = 'default', compa
   try {
     bankAllocRows = await db.$queryRawUnsafe(`
       SELECT
-        txn_id::text AS txn_id,
-        invoice_source,
-        invoice_id,
-        invoice_no,
-        party_gstin
-      FROM bank_txn_invoice_allocations
-      WHERE company_id = $1 AND is_deleted = false;
+        a.txn_id::text AS txn_id,
+        a.invoice_source,
+        a.invoice_id,
+        a.invoice_no,
+        a.party_gstin,
+        a.allocated_amount::text AS allocated_amount,
+        t.txn_date::text AS txn_date,
+        t.mode,
+        t.utr,
+        t.ref_no,
+        t.description,
+        acc.account_name
+      FROM bank_txn_invoice_allocations a
+      JOIN bank_txn t ON t.id = a.txn_id
+      LEFT JOIN bank_statement_accounts acc ON acc.id = t.bank_account_id
+      WHERE a.company_id = $1 AND a.is_deleted = false AND t.is_deleted = false
+      ORDER BY t.txn_date ASC;
     `, companyId);
+    bankInvAllocInstallments = bankAllocRows;
   } catch (_) {}
 
   try {
@@ -371,6 +388,71 @@ async function loadComplianceRawInputs(db = prisma, companyId = 'default', compa
       WHERE company_id = $1
       ORDER BY invoice_date DESC NULLS LAST, uploaded_at DESC;
     `, companyId);
+  } catch (_) {}
+
+  try {
+    manualReconLinks = await db.$queryRawUnsafe(`
+      SELECT
+        id::text AS id,
+        source_type,
+        source_id,
+        erp_invoice_no,
+        gstr2b_entry_id::text AS gstr2b_entry_id,
+        match_action,
+        notes,
+        matched_by,
+        matched_by_name,
+        matched_at::text AS matched_at
+      FROM gst_manual_recon_links
+      WHERE company_id = $1;
+    `, companyId);
+  } catch (_) {}
+
+  try {
+    paymentAllocRows = await db.$queryRawUnsafe(`
+      SELECT
+        pa.doc_type,
+        pa.doc_id,
+        pa.amount::text AS amount,
+        pa.kind,
+        p.payment_no,
+        p.pay_date::text AS pay_date,
+        p.mode,
+        p.reference_no,
+        p.notes,
+        COALESCE(ba.name, '') AS account_name
+      FROM payment_allocations pa
+      JOIN payments p ON p.id = pa.payment_id
+      LEFT JOIN bank_accounts ba ON ba.id = p.bank_account_id
+      WHERE COALESCE(p.is_reversed, false) = false
+      ORDER BY p.pay_date ASC, pa.id ASC;
+    `);
+  } catch (_) {}
+
+  try {
+    poPaidSnapshots = await db.$queryRawUnsafe(`
+      SELECT id, COALESCE(paid_amount, 0)::text AS paid_amount, COALESCE("paymentStatus", 'UNPAID') AS payment_status,
+             payment_mode, payment_ref, payment_date::text AS payment_date, payment_history
+      FROM "RawMaterialPO"
+      WHERE "deletedAt" IS NULL;
+    `);
+  } catch (_) {}
+
+  try {
+    orderPaidSnapshots = await db.$queryRawUnsafe(`
+      SELECT id, COALESCE(amount_paid, 0)::text AS paid_amount, COALESCE(payment_status, 'UNPAID') AS payment_status,
+             payment_mode, due_date::text AS due_date
+      FROM customer_orders
+      WHERE deleted_at IS NULL;
+    `);
+  } catch (_) {}
+
+  try {
+    expensePaidSnapshots = await db.$queryRawUnsafe(`
+      SELECT id, COALESCE("paidAmount", 0)::text AS paid_amount, COALESCE("paymentStatus", 'PAID') AS payment_status,
+             "paymentMode" AS payment_mode, "paymentRef" AS payment_ref, date::text AS pay_date
+      FROM "Expense";
+    `);
   } catch (_) {}
 
   try {
@@ -598,7 +680,187 @@ async function loadComplianceRawInputs(db = prisma, companyId = 'default', compa
     }
   }
 
-  // Merge Bank review enrichment back onto ERP vouchers cleanly
+  // Build Installment / Partial Payment Map across payment_allocations, bank_txn_invoice_allocations & doc headers
+  const installmentsByVoucherId = new Map();
+  const pushInst = (voucherId, inst) => {
+    if (!voucherId) return;
+    if (!installmentsByVoucherId.has(voucherId)) installmentsByVoucherId.set(voucherId, []);
+    installmentsByVoucherId.get(voucherId).push(inst);
+  };
+
+  for (const pa of paymentAllocRows || []) {
+    const dt = String(pa.doc_type || '').toUpperCase();
+    const mappedType = dt === 'SALES_ORDER' ? 'SALES_INVOICE' : dt;
+    const matched = erpVoucherById.get(`${dt}|${pa.doc_id}`) || erpVoucherById.get(`${mappedType}|${pa.doc_id}`);
+    if (matched) {
+      pushInst(matched.id, {
+        id: `PAY-${pa.payment_no}`,
+        source: 'FINANCE_PAYMENT',
+        date: String(pa.pay_date || '').slice(0, 10),
+        refNo: pa.payment_no || pa.reference_no || 'PAY',
+        mode: pa.mode || 'BANK',
+        accountName: pa.account_name || '',
+        kind: pa.kind || 'SETTLEMENT',
+        amountPaise: toPaise(pa.amount),
+        notes: pa.notes || '',
+      });
+    }
+  }
+
+  for (const bi of bankInvAllocInstallments || []) {
+    const src = String(bi.invoice_source || '').toUpperCase();
+    const matched =
+      erpVoucherById.get(`${src}|${bi.invoice_id || ''}`)
+      || (src === 'SALES_ORDER' ? erpVoucherById.get(`SALES_INVOICE|${bi.invoice_id || ''}`) : null)
+      || erpVoucherByInvNo.get(normInvKey('', bi.invoice_no).inv);
+    if (matched) {
+      pushInst(matched.id, {
+        id: `BNK-${bi.txn_id.slice(0, 8)}`,
+        source: 'BANK_STATEMENT',
+        date: String(bi.txn_date || '').slice(0, 10),
+        refNo: bi.utr || bi.ref_no || 'BANK',
+        mode: bi.mode || 'BANK_TRANSFER',
+        accountName: bi.account_name || '',
+        kind: 'BANK_ALLOC',
+        amountPaise: toPaise(bi.allocated_amount),
+        notes: bi.description || '',
+      });
+    }
+  }
+
+  const paidSnapshotByVoucherId = new Map();
+  for (const po of poPaidSnapshots || []) {
+    const vid = `PURCHASE_ORDER:${po.id}`;
+    paidSnapshotByVoucherId.set(vid, {
+      paidPaise: toPaise(po.paid_amount),
+      status: String(po.payment_status || 'UNPAID').toUpperCase(),
+      mode: po.payment_mode || '',
+      ref: po.payment_ref || '',
+      date: po.payment_date ? String(po.payment_date).slice(0, 10) : '',
+      history: Array.isArray(po.payment_history) ? po.payment_history : [],
+    });
+    if (Array.isArray(po.payment_history)) {
+      po.payment_history.forEach((h, hIdx) => {
+        const amtP = toPaise(h.amount || h.paidAmount);
+        if (amtP > 0) {
+          pushInst(vid, {
+            id: `POHIST-${hIdx + 1}`,
+            source: 'PO_HISTORY',
+            date: String(h.date || h.paymentDate || po.payment_date || '').slice(0, 10),
+            refNo: h.ref || h.referenceNo || h.mode || `Inst #${hIdx + 1}`,
+            mode: h.mode || h.paymentMode || po.payment_mode || 'BANK',
+            accountName: '',
+            kind: 'INSTALLMENT',
+            amountPaise: amtP,
+            notes: h.notes || '',
+          });
+        }
+      });
+    }
+  }
+  for (const co of orderPaidSnapshots || []) {
+    const invId = erpVoucherById.get(`SALES_INVOICE|${co.id}`) ? `SALES_INVOICE:${co.id}` : `SALES_ORDER:${co.id}`;
+    paidSnapshotByVoucherId.set(invId, {
+      paidPaise: toPaise(co.amount_paid),
+      status: String(co.payment_status || 'UNPAID').toUpperCase(),
+      mode: co.payment_mode || '',
+      dueDate: co.due_date ? String(co.due_date).slice(0, 10) : '',
+    });
+  }
+  for (const ex of expensePaidSnapshots || []) {
+    paidSnapshotByVoucherId.set(`EXPENSE:${ex.id}`, {
+      paidPaise: toPaise(ex.paid_amount),
+      status: String(ex.payment_status || 'PAID').toUpperCase(),
+      mode: ex.payment_mode || 'CASH',
+      ref: ex.payment_ref || '',
+      date: ex.pay_date ? String(ex.pay_date).slice(0, 10) : '',
+    });
+  }
+
+  const todayMs = Date.now();
+  const buildVoucherInstallmentsMeta = (v, isBankPaid = false) => {
+    const absGrandP = Math.abs(v.grandTotalPaise || 0);
+    const snap = paidSnapshotByVoucherId.get(v.id);
+    const rawList = [...(installmentsByVoucherId.get(v.id) || [])];
+
+    // Deduplicate identical date+amount entries between Bank Alloc & PO History / Payment Voucher
+    const dedupedList = [];
+    const seenSig = new Set();
+    for (const item of rawList) {
+      const sig = `${item.date}|${item.amountPaise}|${item.refNo}`;
+      if (!seenSig.has(sig)) {
+        seenSig.add(sig);
+        dedupedList.push(item);
+      }
+    }
+
+    const trackedSumP = dedupedList.reduce((s, it) => s + it.amountPaise, 0);
+    let totalPaidP = Math.max(trackedSumP, snap?.paidPaise || 0);
+    if (isBankPaid && absGrandP > 0) totalPaidP = absGrandP;
+    if (totalPaidP === 0 && String(v.paymentStatus || '').toUpperCase() === 'PAID') totalPaidP = absGrandP;
+    if (totalPaidP > absGrandP && absGrandP > 0) totalPaidP = absGrandP;
+
+    if (totalPaidP > trackedSumP + 50) {
+      dedupedList.push({
+        id: 'DIRECT-ERP',
+        source: 'DIRECT_SETTLEMENT',
+        date: snap?.date || v.date || '',
+        refNo: snap?.ref || 'ERP Settlement',
+        mode: snap?.mode || 'BANK / CASH',
+        accountName: '',
+        kind: 'DIRECT',
+        amountPaise: totalPaidP - trackedSumP,
+        notes: 'Recorded directly on invoice / voucher',
+      });
+    }
+
+    const balanceDueP = Math.max(0, absGrandP - totalPaidP);
+    const paidPercent = absGrandP > 0 ? Math.min(100, Math.round((totalPaidP / absGrandP) * 1000) / 10) : 100;
+    const derivedStatus = absGrandP <= 0
+      ? String(v.paymentStatus || 'PAID').toUpperCase()
+      : (balanceDueP <= 100 ? 'PAID' : (totalPaidP > 50 ? 'PARTIAL' : 'UNPAID'));
+
+    const invDateStr = v.invoiceDate || v.date;
+    const invTimeMs = invDateStr ? new Date(invDateStr).getTime() : NaN;
+    const daysSinceInvoice = Number.isFinite(invTimeMs) ? Math.max(0, Math.floor((todayMs - invTimeMs) / 86400000)) : 0;
+    const totalGstP = Math.abs((v.cgstPaise || 0) + (v.sgstPaise || 0) + (v.igstPaise || 0));
+    const hasUnpaidPurchaseBalance = v.categoryGroup === 'PURCHASE' && !v.isReturn && balanceDueP > 100 && totalGstP > 0;
+    const rule37Risk = !hasUnpaidPurchaseBalance
+      ? 'NONE'
+      : (daysSinceInvoice > 180 ? 'OVERDUE_180D' : (daysSinceInvoice >= 150 ? 'DUE_SOON_150D' : 'WITHIN_TERM'));
+    const rule37ItcAtRiskP = hasUnpaidPurchaseBalance && absGrandP > 0
+      ? Math.round((totalGstP * balanceDueP) / absGrandP)
+      : 0;
+
+    return {
+      invoiceTotal: fromPaise(absGrandP),
+      paidAmount: fromPaise(totalPaidP),
+      balanceDue: fromPaise(balanceDueP),
+      paidPercent,
+      paymentStatus: derivedStatus,
+      installmentCount: dedupedList.length,
+      isPartialInstallment: derivedStatus === 'PARTIAL' || dedupedList.length > 1,
+      dueDate: snap?.dueDate || '',
+      daysSinceInvoice,
+      rule37Risk,
+      rule37DaysRemaining: Math.max(0, 180 - daysSinceInvoice),
+      rule37ItcAtRisk: fromPaise(rule37ItcAtRiskP),
+      installments: dedupedList.map((it, idx) => ({
+        srNo: idx + 1,
+        id: it.id,
+        source: it.source,
+        date: it.date,
+        refNo: it.refNo,
+        mode: it.mode,
+        accountName: it.accountName,
+        kind: it.kind,
+        amount: fromPaise(it.amountPaise),
+        notes: it.notes,
+      })),
+    };
+  };
+
+  // Merge Bank review enrichment + Installment metadata onto ERP vouchers cleanly
   const enrichedErpVouchers = vouchers.map((v) => {
     const bankMeta = voucherBankEnrichment.get(v.id) || null;
     const isRcm = Boolean(v.isReverseCharge || bankMeta?.treatment === 'Reverse charge check');
@@ -606,8 +868,11 @@ async function loadComplianceRawInputs(db = prisma, companyId = 'default', compa
       bankMeta?.treatment === 'ITC blocked / not eligible'
       || bankMeta?.treatment === 'Composition / Unregistered supplier (No ITC)'
     );
+    const installmentMeta = buildVoucherInstallmentsMeta(v, false);
     return {
       ...v,
+      paymentStatus: installmentMeta.paymentStatus,
+      installmentMeta,
       isReverseCharge: isRcm,
       isItcBlocked: isBlocked,
       isCompositionOrUnreg: bankMeta?.treatment === 'Composition / Unregistered supplier (No ITC)',
@@ -615,9 +880,15 @@ async function loadComplianceRawInputs(db = prisma, companyId = 'default', compa
     };
   });
 
+  const enrichedBankVouchers = syntheticBankVouchers.map((bv) => ({
+    ...bv,
+    installmentMeta: buildVoucherInstallmentsMeta(bv, true),
+  }));
+
   return {
-    allVouchers: [...enrichedErpVouchers, ...syntheticBankVouchers],
+    allVouchers: [...enrichedErpVouchers, ...enrichedBankVouchers],
     gstr2bRows,
+    manualReconLinks,
     periodStates,
     cashChallans,
     bankTaxPaymentRows,
@@ -717,6 +988,7 @@ function buildGstr1Return(periodVouchers, companyInfo = {}, periodMeta = {}) {
         totalTax: fromPaise(v.totalGstPaise),
         invoiceValue: fromPaise(v.grandTotalPaise),
         paymentStatus: v.paymentStatus,
+        installmentMeta: v.installmentMeta || null,
         drilldownPath: v.drilldownPath,
       };
 
@@ -984,7 +1256,7 @@ function buildGstr1Return(periodVouchers, companyInfo = {}, periodMeta = {}) {
 // 4. GSTR-2B RECONCILIATION & ACCOUNTANT DISCREPANCY ENGINE
 // ============================================================================
 
-function buildGstr2bAndPurchaseRecon(periodVouchers, allGstr2bRows, dateWindow, finYearInfo, monthName) {
+function buildGstr2bAndPurchaseRecon(periodVouchers, allGstr2bRows, dateWindow, finYearInfo, monthName, manualReconLinks = []) {
   const purchaseDocs = periodVouchers.filter((v) => v.categoryGroup === 'PURCHASE');
 
   // Filter GSTR-2B rows belonging to the active FY/Month period
@@ -1003,7 +1275,15 @@ function buildGstr2bAndPurchaseRecon(periodVouchers, allGstr2bRows, dateWindow, 
     return finYearInfo.isAll && monthName === 'ALL';
   });
 
-  // Index GSTR-2B entries by GSTIN|NormalizedInv and fallback NormalizedInv
+  // Index ALL GSTR-2B entries by id for manual cross-period linking + period entries by composite key
+  const portalById = new Map();
+  for (const g of allGstr2bRows || []) portalById.set(String(g.id), g);
+
+  const manualByDocKey = new Map();
+  for (const m of manualReconLinks || []) {
+    manualByDocKey.set(`${String(m.source_type || '').toUpperCase()}|${m.source_id}`, m);
+  }
+
   const portalByComposite = new Map();
   const portalByInv = new Map();
   const matchedPortalIds = new Set();
@@ -1049,14 +1329,20 @@ function buildGstr2bAndPurchaseRecon(periodVouchers, allGstr2bRows, dateWindow, 
 
   for (const v of purchaseDocs) {
     const gstinCheck = validateGstinChecksum(v.partyGstin);
+    const manualLink = manualByDocKey.get(`${String(v.sourceType || '').toUpperCase()}|${v.sourceId}`) || null;
     const invKeys = [v.invoiceNo, v.voucherNo]
       .filter(Boolean)
       .map((num) => normInvKey(v.partyGstin, num));
 
     let portalRow = null;
-    for (const k of invKeys) {
-      portalRow = (k.g ? portalByComposite.get(k.composite) : null) || portalByInv.get(k.inv)?.[0] || null;
-      if (portalRow) break;
+    if (manualLink?.gstr2b_entry_id) {
+      portalRow = portalById.get(String(manualLink.gstr2b_entry_id)) || null;
+    }
+    if (!portalRow) {
+      for (const k of invKeys) {
+        portalRow = (k.g ? portalByComposite.get(k.composite) : null) || portalByInv.get(k.inv)?.[0] || null;
+        if (portalRow) break;
+      }
     }
     if (portalRow) matchedPortalIds.add(portalRow.id);
 
@@ -1098,11 +1384,24 @@ function buildGstr2bAndPurchaseRecon(periodVouchers, allGstr2bRows, dateWindow, 
     const portalItcNo = Boolean(portalRow && String(portalRow.itc_availability || '').toLowerCase() === 'no');
     const isManuallyMarked2B = v.bankReviewMeta?.foundInGstr2b === 'Yes';
 
-    // Determine Recon Status & 5-Point Accountant Investigation Checks
+    // Determine Recon Status & 5-Point Accountant Investigation Checks (respecting Manual Recon override!)
     let reconStatus = 'NO_GST';
     let itcEligibleIn3B = false;
+    const manualAction = manualLink ? String(manualLink.match_action || 'MANUAL_MATCH').toUpperCase() : '';
 
-    if (v.isReturn) {
+    if (manualAction === 'DEFER_TO_NEXT_PERIOD') {
+      reconStatus = 'DEFERRED_NEXT_PERIOD';
+      missingIn2bCount += 1;
+      missingIn2bCgstP += v.cgstPaise;
+      missingIn2bSgstP += v.sgstPaise;
+      missingIn2bIgstP += v.igstPaise;
+    } else if (manualAction === 'MARK_INELIGIBLE') {
+      reconStatus = 'INELIGIBLE_MANUAL';
+      blockedCount += 1;
+      blockedItcCgstP += v.cgstPaise;
+      blockedItcSgstP += v.sgstPaise;
+      blockedItcIgstP += v.igstPaise;
+    } else if (v.isReturn) {
       reconStatus = 'DEBIT_NOTE_REVERSAL';
       blockedCount += 1;
     } else if (v.isItcBlocked || v.isCompositionOrUnreg) {
@@ -1118,6 +1417,13 @@ function buildGstr2bAndPurchaseRecon(periodVouchers, allGstr2bRows, dateWindow, 
       itcEligibleIn3B = true;
     } else if (booksTotalTaxP === 0) {
       reconStatus = 'NO_GST';
+    } else if (portalRow && (manualAction === 'MANUAL_MATCH' || manualAction === 'FORCE_MISMATCH_ACCEPT')) {
+      reconStatus = manualAction === 'FORCE_MISMATCH_ACCEPT' ? 'MANUAL_MISMATCH_ACCEPTED' : 'MATCHED_MANUAL';
+      matchedCount += 1;
+      matchedEligibleCgstP += manualAction === 'FORCE_MISMATCH_ACCEPT' ? Math.min(v.cgstPaise, portalCgstP) : (v.cgstPaise || portalCgstP);
+      matchedEligibleSgstP += manualAction === 'FORCE_MISMATCH_ACCEPT' ? Math.min(v.sgstPaise, portalSgstP) : (v.sgstPaise || portalSgstP);
+      matchedEligibleIgstP += manualAction === 'FORCE_MISMATCH_ACCEPT' ? Math.min(v.igstPaise, portalIgstP) : (v.igstPaise || portalIgstP);
+      itcEligibleIn3B = true;
     } else if (portalRow) {
       if (gstinDiffers || taxDiffers) {
         reconStatus = gstinDiffers ? 'GSTIN_MISMATCH' : 'AMOUNT_MISMATCH';
@@ -1164,13 +1470,18 @@ function buildGstr2bAndPurchaseRecon(periodVouchers, allGstr2bRows, dateWindow, 
     }
 
     const investigationReasons = [];
-    if (booksTotalTaxP > 0 && !gstinCheck.valid) investigationReasons.push(gstinCheck.error);
-    if (gstinDiffers) investigationReasons.push(`GSTIN mismatch: Books (${gstinCheck.cleaned}) vs 2B (${portalGstin})`);
-    if (booksTotalTaxP > 0 && !portalRow && !isManuallyMarked2B && !v.isItcBlocked && !v.isReverseCharge) {
-      investigationReasons.push('Missing in GSTR-2B — Supplier yet to upload in GSTR-1 (Do NOT claim yet)');
+    if (manualLink) {
+      investigationReasons.push(
+        `Manual Action (${manualLink.match_action})${portalRow ? ` linked to 2B Inv ${portalRow.invoice_no}` : ''}${manualLink.notes ? `: ${manualLink.notes}` : ''}`
+      );
     }
-    if (dateDiffers) investigationReasons.push(`Invoice date mismatch: Books (${v.invoiceDate}) vs 2B (${String(portalRow.invoice_date).slice(0, 10)})`);
-    if (taxDiffers) investigationReasons.push(`GST variance of ₹${fromPaise(Math.abs(gstDiffP)).toFixed(2)} (Verify Credit/Debit note or amendment)`);
+    if (booksTotalTaxP > 0 && !gstinCheck.valid && !manualLink) investigationReasons.push(gstinCheck.error);
+    if (gstinDiffers && !manualLink) investigationReasons.push(`GSTIN mismatch: Books (${gstinCheck.cleaned}) vs 2B (${portalGstin})`);
+    if (booksTotalTaxP > 0 && !portalRow && !isManuallyMarked2B && !v.isItcBlocked && !v.isReverseCharge && !manualLink) {
+      investigationReasons.push('Missing in GSTR-2B — Supplier yet to upload in GSTR-1 (Use Manual Match if uploaded under diff invoice no)');
+    }
+    if (dateDiffers && !manualLink) investigationReasons.push(`Invoice date mismatch: Books (${v.invoiceDate}) vs 2B (${String(portalRow.invoice_date).slice(0, 10)})`);
+    if (taxDiffers && !manualLink) investigationReasons.push(`GST variance of ₹${fromPaise(Math.abs(gstDiffP)).toFixed(2)} (Verify Credit/Debit note or amendment)`);
     if (v.isItcBlocked || imsRejected) investigationReasons.push('Blocked / Rejected under Sec 17(5) or IMS');
 
     reconRows.push({
@@ -1183,6 +1494,18 @@ function buildGstr2bAndPurchaseRecon(periodVouchers, allGstr2bRows, dateWindow, 
       partyName: v.partyName,
       supplierGstin: v.partyGstin,
       portalGstin,
+      portalEntryId: portalRow?.id || null,
+      portalInvoiceNo: portalRow?.invoice_no || '',
+      portalInvoiceDate: portalRow?.invoice_date ? String(portalRow.invoice_date).slice(0, 10) : '',
+      portalSupplierName: portalRow?.supplier_name || '',
+      manualLink: manualLink ? {
+        id: manualLink.id,
+        action: manualLink.match_action,
+        gstr2bEntryId: manualLink.gstr2b_entry_id,
+        notes: manualLink.notes,
+        matchedByName: manualLink.matched_by_name,
+        matchedAt: manualLink.matched_at,
+      } : null,
       reconStatus,
       itcEligibleIn3B,
       booksTaxable: fromPaise(v.taxablePaise),
@@ -1196,12 +1519,13 @@ function buildGstr2bAndPurchaseRecon(periodVouchers, allGstr2bRows, dateWindow, 
       gstr2bIgst: fromPaise(portalIgstP),
       gstr2bTotalGst: fromPaise(portalTotalTaxP),
       gstDifference: fromPaise(gstDiffP),
+      installmentMeta: v.installmentMeta || null,
       checks: {
         gstinValid: booksTotalTaxP === 0 ? 'N/A' : (gstinCheck.valid && !gstinDiffers ? 'PASS' : 'FAIL'),
         supplierUploaded: booksTotalTaxP === 0 ? 'N/A' : (portalRow || isManuallyMarked2B ? 'PASS' : 'MISSING'),
         invoiceNoDateMatch: !portalRow ? 'PENDING' : (dateDiffers ? 'MISMATCH' : 'PASS'),
         creditNoteImpact: v.isReturn ? 'DEBIT_NOTE' : (imsRejected ? 'IMS_REJECTED' : 'NONE'),
-        itcEligible: v.isItcBlocked || v.isCompositionOrUnreg || portalItcNo || imsRejected
+        itcEligible: v.isItcBlocked || v.isCompositionOrUnreg || portalItcNo || imsRejected || manualAction === 'MARK_INELIGIBLE'
           ? 'INELIGIBLE'
           : (itcEligibleIn3B ? 'ELIGIBLE' : 'HOLD_4D'),
       },
@@ -1302,7 +1626,7 @@ function buildGstr2bAndPurchaseRecon(periodVouchers, allGstr2bRows, dateWindow, 
       rcmTaxTotal: fromPaise(rcmInwardCgstP + rcmInwardSgstP + rcmInwardIgstP),
       doNotClaimWarning: missingIn2bTotalP > 0 || mismatchCount > 0,
     },
-    paiseBuckets: {
+      paiseBuckets: {
       booksEligibleAll: { cgst: booksCgstP, sgst: booksSgstP, igst: booksIgstP },
       matchedEligible: { cgst: matchedEligibleCgstP, sgst: matchedEligibleSgstP, igst: matchedEligibleIgstP },
       missingIn2b: { cgst: missingIn2bCgstP, sgst: missingIn2bSgstP, igst: missingIn2bIgstP },
@@ -1312,6 +1636,22 @@ function buildGstr2bAndPurchaseRecon(periodVouchers, allGstr2bRows, dateWindow, 
       importGoods: { igst: importGoodsIgstP },
       importServices: { igst: importServicesIgstP },
     },
+    portalCandidates: (allGstr2bRows || []).map((g) => ({
+      id: g.id,
+      finYear: g.fin_year || '',
+      returnPeriod: g.return_period || '',
+      supplierGstin: g.supplier_gstin,
+      supplierName: g.supplier_name || '',
+      invoiceNo: g.invoice_no,
+      invoiceDate: g.invoice_date ? String(g.invoice_date).slice(0, 10) : '',
+      taxable: Number(g.taxable_amount || 0),
+      cgst: Number(g.cgst_amount || 0),
+      sgst: Number(g.sgst_amount || 0),
+      igst: Number(g.igst_amount || 0),
+      totalTax: Number((Number(g.cgst_amount || 0) + Number(g.sgst_amount || 0) + Number(g.igst_amount || 0)).toFixed(2)),
+      invoiceValue: Number(g.invoice_value || 0),
+      alreadyMatched: matchedPortalIds.has(g.id),
+    })),
     rows: reconRows,
   };
 }
@@ -1996,8 +2336,134 @@ function buildAccountingJournalBook(periodVouchers, gstr3bData, inventoryMode = 
 }
 
 // ============================================================================
-// 8. COMPLETE WORKFLOW & METHOD COVERAGE CHECKLIST + CHRONOLOGICAL ORCHESTRATOR
+// 8. PARTIAL / INSTALLMENT PAYMENT & RULE 37 TRACKER + ORCHESTRATOR
 // ============================================================================
+
+function buildInstallmentPaymentTracker(periodVouchers = []) {
+  const docs = (periodVouchers || []).filter(
+    (v) => v.sourceType !== 'SALES_ORDER' && !v.isReturn
+  );
+
+  const rows = [];
+  let paidCount = 0;
+  let partialCount = 0;
+  let unpaidCount = 0;
+  let totalInvP = 0;
+  let totalPaidP = 0;
+  let totalDueP = 0;
+  let partialInvP = 0;
+  let partialPaidP = 0;
+  let partialDueP = 0;
+  let unpaidDueP = 0;
+  let rule37OverdueCount = 0;
+  let rule37WarningCount = 0;
+  let rule37ItcAtRiskP = 0;
+
+  for (const v of docs) {
+    const inst = v.installmentMeta || {
+      invoiceTotal: fromPaise(Math.abs(v.grandTotalPaise || 0)),
+      paidAmount: 0,
+      balanceDue: fromPaise(Math.abs(v.grandTotalPaise || 0)),
+      paidPercent: 0,
+      paymentStatus: String(v.paymentStatus || 'UNPAID').toUpperCase(),
+      installmentCount: 0,
+      isPartialInstallment: false,
+      dueDate: '',
+      daysSinceInvoice: 0,
+      rule37Risk: 'NONE',
+      rule37DaysRemaining: 180,
+      rule37ItcAtRisk: 0,
+      installments: [],
+    };
+
+    const invP = toPaise(inst.invoiceTotal);
+    const pdP = toPaise(inst.paidAmount);
+    const dueP = toPaise(inst.balanceDue);
+    totalInvP += invP;
+    totalPaidP += pdP;
+    totalDueP += dueP;
+
+    if (inst.paymentStatus === 'PAID') {
+      paidCount += 1;
+    } else if (inst.paymentStatus === 'PARTIAL') {
+      partialCount += 1;
+      partialInvP += invP;
+      partialPaidP += pdP;
+      partialDueP += dueP;
+    } else {
+      unpaidCount += 1;
+      unpaidDueP += dueP;
+    }
+
+    if (inst.rule37Risk === 'OVERDUE_180D') {
+      rule37OverdueCount += 1;
+      rule37ItcAtRiskP += toPaise(inst.rule37ItcAtRisk);
+    } else if (inst.rule37Risk === 'DUE_SOON_150D') {
+      rule37WarningCount += 1;
+      rule37ItcAtRiskP += toPaise(inst.rule37ItcAtRisk);
+    }
+
+    rows.push({
+      id: v.id,
+      sourceType: v.sourceType,
+      sourceId: v.sourceId,
+      categoryGroup: v.categoryGroup,
+      voucherNo: v.voucherNo,
+      invoiceNo: v.invoiceNo,
+      date: v.invoiceDate || v.date,
+      partyName: v.partyName,
+      partyGstin: v.partyGstin || '',
+      taxable: fromPaise(Math.abs(v.taxablePaise || 0)),
+      cgst: fromPaise(Math.abs(v.cgstPaise || 0)),
+      sgst: fromPaise(Math.abs(v.sgstPaise || 0)),
+      igst: fromPaise(Math.abs(v.igstPaise || 0)),
+      totalGst: fromPaise(Math.abs((v.cgstPaise || 0) + (v.sgstPaise || 0) + (v.igstPaise || 0))),
+      invoiceTotal: inst.invoiceTotal,
+      paidAmount: inst.paidAmount,
+      balanceDue: inst.balanceDue,
+      paidPercent: inst.paidPercent,
+      paymentStatus: inst.paymentStatus,
+      installmentCount: inst.installmentCount,
+      isPartialInstallment: inst.isPartialInstallment,
+      dueDate: inst.dueDate,
+      daysSinceInvoice: inst.daysSinceInvoice,
+      rule37Risk: inst.rule37Risk,
+      rule37DaysRemaining: inst.rule37DaysRemaining,
+      rule37ItcAtRisk: inst.rule37ItcAtRisk,
+      installments: inst.installments,
+      drilldownPath: v.drilldownPath,
+    });
+  }
+
+  // Sort: Rule 37 overdue -> Partial installments -> Unpaid -> Paid (newest first inside tie)
+  const rankRow = (r) => {
+    if (r.rule37Risk === 'OVERDUE_180D') return 0;
+    if (r.paymentStatus === 'PARTIAL') return 1;
+    if (r.paymentStatus === 'UNPAID') return 2;
+    return 3;
+  };
+  rows.sort((a, b) => rankRow(a) - rankRow(b) || String(b.date).localeCompare(String(a.date)));
+
+  return {
+    summary: {
+      totalDocuments: docs.length,
+      paidCount,
+      partialCount,
+      unpaidCount,
+      totalInvoiceAmount: fromPaise(totalInvP),
+      totalPaidAmount: fromPaise(totalPaidP),
+      totalBalanceDue: fromPaise(totalDueP),
+      partialInvoiceTotal: fromPaise(partialInvP),
+      partialPaidAmount: fromPaise(partialPaidP),
+      partialBalanceDue: fromPaise(partialDueP),
+      unpaidBalanceTotal: fromPaise(unpaidDueP),
+      rule37OverdueCount,
+      rule37WarningCount,
+      rule37ItcAtRisk: fromPaise(rule37ItcAtRiskP),
+    },
+    rows,
+  };
+}
 
 async function getCompleteGstComplianceOverview(companyId = 'default', query = {}, db = prisma) {
   let companyInfo = {
@@ -2028,6 +2494,7 @@ async function getCompleteGstComplianceOverview(companyId = 'default', query = {
   const {
     allVouchers,
     gstr2bRows,
+    manualReconLinks,
     periodStates,
     cashChallans,
     bankTaxPaymentRows,
@@ -2058,7 +2525,7 @@ async function getCompleteGstComplianceOverview(companyId = 'default', query = {
 
   const periodVouchers = allVouchers.filter((v) => matchesDateWindow(v.date, dateWindow));
 
-  const reconTmp = buildGstr2bAndPurchaseRecon(periodVouchers, gstr2bRows, dateWindow, finYearInfo, monthName);
+  const reconTmp = buildGstr2bAndPurchaseRecon(periodVouchers, gstr2bRows, dateWindow, finYearInfo, monthName, manualReconLinks);
   // Default ITC mode: STRICT_GSTR2B whenever saved state specifies or GSTR-2B rows exist; otherwise allow preview toggle
   const itcClaimMode = requestedMode
     || activeState?.itc_claim_mode
@@ -2079,7 +2546,7 @@ async function getCompleteGstComplianceOverview(companyId = 'default', query = {
       const prevWin = resolveDateFilterWindow({ financialYear: finYearInfo.longFy, month: prevMonth });
       const prevVouchers = allVouchers.filter((v) => matchesDateWindow(v.date, prevWin));
       const prevGstr1 = buildGstr1Return(prevVouchers, companyInfo, {});
-      const prevRecon = buildGstr2bAndPurchaseRecon(prevVouchers, gstr2bRows, prevWin, finYearInfo, prevMonth);
+      const prevRecon = buildGstr2bAndPurchaseRecon(prevVouchers, gstr2bRows, prevWin, finYearInfo, prevMonth, manualReconLinks);
       const prevState = stateMap.get(`${finYearInfo.shortFy}|${prevMonth}`);
       if (prevState && (Number(prevState.opening_igst_itc) > 0 || Number(prevState.opening_cgst_itc) > 0 || Number(prevState.opening_sgst_itc) > 0)) {
         carryP = {
@@ -2099,8 +2566,9 @@ async function getCompleteGstComplianceOverview(companyId = 'default', query = {
   const periodMeta = { finYear: finYearInfo.shortFy, finYearLong: finYearInfo.longFy, month: monthName, returnPeriodCode };
 
   const gstr1 = buildGstr1Return(periodVouchers, companyInfo, periodMeta);
-  const gstr2bRecon = buildGstr2bAndPurchaseRecon(periodVouchers, gstr2bRows, dateWindow, finYearInfo, monthName);
+  const gstr2bRecon = buildGstr2bAndPurchaseRecon(periodVouchers, gstr2bRows, dateWindow, finYearInfo, monthName, manualReconLinks);
   const gstr3b = buildGstr3bReturn(gstr1, gstr2bRecon, openingItcP, itcClaimMode, companyInfo, periodMeta);
+  const installmentTracker = buildInstallmentPaymentTracker(periodVouchers);
 
   const periodChallans = (cashChallans || []).filter((c) => (
     (finYearInfo.isAll || normalizeFinYearParam(c.fin_year).shortFy === finYearInfo.shortFy)
@@ -2227,6 +2695,7 @@ async function getCompleteGstComplianceOverview(companyId = 'default', query = {
     gstr1,
     gstr2bRecon,
     gstr3b,
+    installmentTracker,
     electronicLedgers,
     journalBook,
   };
@@ -2325,6 +2794,23 @@ async function buildComplianceExcelWorkbook(companyId = 'default', query = {}, d
   }
   sled.columns.forEach((c, idx) => { c.width = idx <= 1 ? 34 : 18; });
 
+  // Sheet 6: Partial & Installment Payment + Rule 37 Tracker
+  const sinst = wb.addWorksheet('Installments & Rule 37');
+  headerStyle(sinst.addRow([
+    'Side', 'Invoice / Voucher', 'Date', 'Party Name', 'GSTIN',
+    'Invoice Total', 'Paid Till Date', 'Balance Due', 'Paid %',
+    'Status', 'Installments Count', 'Total GST', 'Days Aged', 'Rule 37 Status',
+  ]));
+  for (const r of data.installmentTracker?.rows || []) {
+    sinst.addRow([
+      r.categoryGroup, sanitizeSpreadsheetCell(r.invoiceNo || r.voucherNo), r.date,
+      sanitizeSpreadsheetCell(r.partyName), sanitizeSpreadsheetCell(r.partyGstin),
+      r.invoiceTotal, r.paidAmount, r.balanceDue, `${r.paidPercent}%`,
+      r.paymentStatus, r.installmentCount, r.totalGst, r.daysSinceInvoice, r.rule37Risk,
+    ]);
+  }
+  sinst.columns.forEach((c) => { c.width = 18; });
+
   const buffer = await wb.xlsx.writeBuffer();
   return { buffer, data };
 }
@@ -2340,6 +2826,7 @@ module.exports = {
   buildGstr3bReturn,
   buildElectronicLedgers,
   buildAccountingJournalBook,
+  buildInstallmentPaymentTracker,
   getCompleteGstComplianceOverview,
   buildComplianceExcelWorkbook,
 };
