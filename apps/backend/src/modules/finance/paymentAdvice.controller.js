@@ -34,6 +34,16 @@ async function listParties(req, res) {
   }
 }
 
+async function listBankAccounts(req, res) {
+  try {
+    const data = await service.listLiveBankAccounts(req.user?.companyId || '');
+    return res.json({ success: true, data });
+  } catch (err) {
+    console.error('[paymentAdvice.listBankAccounts]', err.message);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+}
+
 async function getPartyOpenContext(req, res) {
   try {
     const { partyId } = req.params;
@@ -238,6 +248,7 @@ async function uploadAttachment(req, res) {
 module.exports = {
   peekNextNumber,
   listParties,
+  listBankAccounts,
   getPartyOpenContext,
   listAdvices,
   getAdviceDetail,

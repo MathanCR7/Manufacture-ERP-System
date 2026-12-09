@@ -39,6 +39,29 @@ function escapeCsvCell(v) {
  * Payment & Receipt Advice Register + Complete 9-Digit FY26-27 CRUD Workspace
  * Embedded inside `/finance/ledger` (Party Ledger & Aging Analysis).
  */
+function computeCurrentIndianFy() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = now.getMonth() + 1;
+  const start = m >= 4 ? y : y - 1;
+  return `${String(start).slice(-2)}-${String(start + 1).slice(-2)}`;
+}
+
+function normalizeLiveBankAccount(b) {
+  return {
+    id: String(b.legacy_bank_account_id || b.id),
+    statement_account_id: String(b.statement_account_id || b.id),
+    name: b.name || b.account_name || 'Bank Account',
+    bank_name: b.bank_name || '',
+    account_number: b.account_number || '',
+    ifsc_code: b.ifsc_code || '',
+    branch_name: b.branch_name || '',
+    type: b.type || b.account_type || 'BANK',
+    is_default: Boolean(b.is_default),
+    current_balance: Number(b.current_balance ?? b.latest_balance ?? b.opening_balance ?? 0),
+  };
+}
+
 export default function PaymentAdvicePanel({
   preselectedPartyId = '',
   preselectedPartyName = '',
@@ -48,7 +71,7 @@ export default function PaymentAdvicePanel({
 }) {
   const [advices, setAdvices] = useState([]);
   const [summary, setSummary] = useState({});
-  const [availableFys, setAvailableFys] = useState(['26-27', '25-26']);
+  const [availableFys, setAvailableFys] = useState(() => [computeCurrentIndianFy()]);
   const [unifiedParties, setUnifiedParties] = useState([]);
   const [bankAccounts, setBankAccounts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -89,14 +112,17 @@ export default function PaymentAdvicePanel({
 
   const loadMasterOptions = useCallback(async () => {
     try {
-      const [paPartiesRes, genPartiesRes, bankRes] = await Promise.allSettled([
+      const [paPartiesRes, genPartiesRes, paBanksRes, stmtBanksRes] = await Promise.allSettled([
         api.get('/finance/payment-advices/parties'),
         api.get('/finance/parties'),
-        api.get('/finance/bank-accounts'),
+        api.get('/finance/payment-advices/bank-accounts'),
+        api.get('/finance/bank-statement/accounts'),
       ]);
 
-      if (bankRes.status === 'fulfilled' && bankRes.value?.data?.success) {
-        setBankAccounts(bankRes.value.data.data || []);
+      if (paBanksRes.status === 'fulfilled' && paBanksRes.value?.data?.success) {
+        setBankAccounts((paBanksRes.value.data.data || []).map(normalizeLiveBankAccount));
+      } else if (stmtBanksRes.status === 'fulfilled' && stmtBanksRes.value?.data?.success) {
+        setBankAccounts((stmtBanksRes.value.data.data || []).map(normalizeLiveBankAccount));
       }
 
       if (paPartiesRes.status === 'fulfilled' && paPartiesRes.value?.data?.success) {
@@ -135,7 +161,7 @@ export default function PaymentAdvicePanel({
         setAdvices(res.data.rows || []);
         setSummary(res.data.summary || {});
         if (Array.isArray(res.data.availableFinYears) && res.data.availableFinYears.length > 0) {
-          setAvailableFys((prev) => Array.from(new Set(['26-27', '25-26', ...res.data.availableFinYears, ...prev])));
+          setAvailableFys((prev) => Array.from(new Set([computeCurrentIndianFy(), ...res.data.availableFinYears, ...prev])));
         }
         setMeta(res.data.meta || { total: 0, page: 1, totalPages: 1 });
       }

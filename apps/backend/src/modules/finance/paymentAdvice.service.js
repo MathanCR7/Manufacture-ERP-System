@@ -1074,8 +1074,20 @@ async function createPaymentAdvice(payload = {}, user = {}) {
 
   let resolvedBankName = bankAccountName || '';
   if (bankAccountId && !resolvedBankName) {
-    const ba = await prisma.bankAccount.findUnique({ where: { id: BigInt(bankAccountId) } });
-    if (ba) resolvedBankName = ba.name;
+    const liveMatches = await prisma.$queryRawUnsafe(`
+      SELECT account_name, bank_name, account_number
+      FROM bank_statement_accounts
+      WHERE (legacy_bank_account_id = $1::bigint OR id = $1::bigint)
+        AND COALESCE(is_deleted, false) = false
+      LIMIT 1;
+    `, Number(bankAccountId)).catch(() => []);
+    if (liveMatches?.[0]) {
+      const m = liveMatches[0];
+      resolvedBankName = `${m.account_name}${m.account_number ? ` (${m.account_number})` : ''}`;
+    } else {
+      const ba = await prisma.bankAccount.findUnique({ where: { id: BigInt(bankAccountId) } });
+      if (ba) resolvedBankName = `${ba.name}${ba.accountNumber ? ` (${ba.accountNumber})` : ''}`;
+    }
   }
 
   const rule = resolveAdviceDecisionRule(rawPartyType || party.partyType, direction, purpose, party.name, resolvedBankName || paymentMode);
@@ -1474,6 +1486,98 @@ async function getPaymentAdviceById(id) {
   };
 }
 
+/**
+ * Loads ONLY live bank/cash accounts managed by the user in Bank Statement Master
+ * (`bank_statement_accounts`), excluding legacy sample demo seeds (IDs 1-4 in `bank_accounts`),
+ * while auto-ensuring `legacy_bank_account_id` so ledger payment FKs work seamlessly.
+ */
+async function listLiveBankAccounts(requestedCompanyId = '') {
+  await ensureAdviceTablesReady();
+  let companyId = requestedCompanyId ? String(requestedCompanyId) : '';
+  if (!companyId) {
+    const compRows = await prisma.$queryRawUnsafe(`SELECT id FROM company_details ORDER BY created_at ASC LIMIT 1;`).catch(() => []);
+    companyId = compRows?.[0]?.id || 'default';
+  }
+
+  const rows = await prisma.$queryRawUnsafe(`
+    SELECT
+      a.id::text AS statement_account_id,
+      a.company_id,
+      a.legacy_bank_account_id::text AS legacy_bank_account_id,
+      a.account_name,
+      COALESCE(a.bank_name, '') AS bank_name,
+      COALESCE(a.account_number, '') AS account_number,
+      COALESCE(a.ifsc_code, '') AS ifsc_code,
+      COALESCE(a.branch_name, '') AS branch_name,
+      COALESCE(a.account_type, 'BANK') AS account_type,
+      COALESCE(a.is_default, false) AS is_default,
+      COALESCE(a.opening_balance, 0)::numeric AS opening_balance,
+      (
+        SELECT bt.balance::numeric
+        FROM bank_txn bt
+        WHERE bt.company_id = a.company_id
+          AND bt.bank_account_id = a.id
+          AND bt.is_deleted = false
+          AND bt.balance IS NOT NULL
+        ORDER BY bt.txn_date DESC, bt.sort_order DESC, bt.created_at DESC
+        LIMIT 1
+      ) AS latest_balance
+    FROM bank_statement_accounts a
+    WHERE (a.company_id = $1 OR $1 = 'default')
+      AND COALESCE(a.is_deleted, false) = false
+      AND COALESCE(a.is_active, true) = true
+    ORDER BY COALESCE(a.is_default, false) DESC, COALESCE(a.sort_order, a.id::int) ASC, a.id ASC;
+  `, companyId).catch(() => []);
+
+  const enriched = [];
+  for (const r of rows || []) {
+    let legacyId = r.legacy_bank_account_id ? String(r.legacy_bank_account_id) : '';
+    if (!legacyId) {
+      try {
+        const ins = await prisma.$queryRawUnsafe(`
+          INSERT INTO bank_accounts (name, type, account_number, bank_name, ifsc_code, opening_balance, current_balance, is_active)
+          VALUES ($1, $2, $3, $4, $5, $6::decimal, $6::decimal, true)
+          RETURNING id::text AS id;
+        `,
+        String(r.account_name || 'Bank Account').trim(),
+        String(r.account_type || 'BANK').trim().toUpperCase(),
+        String(r.account_number || '').trim(),
+        String(r.bank_name || '').trim(),
+        String(r.ifsc_code || '').trim().toUpperCase(),
+        String(Number(r.opening_balance || 0).toFixed(2))
+        );
+        if (ins?.[0]?.id) {
+          legacyId = String(ins[0].id);
+          await prisma.$executeRawUnsafe(
+            `UPDATE bank_statement_accounts SET legacy_bank_account_id = $1::bigint WHERE id = $2::bigint;`,
+            Number(legacyId),
+            Number(r.statement_account_id)
+          ).catch(() => {});
+        }
+      } catch (_) {}
+    }
+
+    const bal = r.latest_balance !== null && r.latest_balance !== undefined
+      ? Number(r.latest_balance)
+      : Number(r.opening_balance || 0);
+
+    enriched.push({
+      id: legacyId || r.statement_account_id,
+      statement_account_id: r.statement_account_id,
+      name: r.account_name,
+      bank_name: r.bank_name,
+      account_number: r.account_number,
+      ifsc_code: r.ifsc_code,
+      branch_name: r.branch_name,
+      type: r.account_type,
+      is_default: Boolean(r.is_default),
+      current_balance: Number(bal.toFixed(2)),
+    });
+  }
+
+  return enriched;
+}
+
 module.exports = {
   computeFyInfo,
   format9DigitAdviceNo,
@@ -1481,6 +1585,7 @@ module.exports = {
   peekNextAdviceNumber,
   reserveNextAdviceSequence,
   listUnifiedAdviceParties,
+  listLiveBankAccounts,
   getPartyOpenContext,
   listPaymentAdvices,
   getPaymentAdviceById,

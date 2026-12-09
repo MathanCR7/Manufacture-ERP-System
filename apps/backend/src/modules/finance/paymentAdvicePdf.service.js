@@ -33,13 +33,27 @@ function accentForAdvice(advice) {
 }
 
 /**
- * Loads Company Profile from Prisma `companyDetails`.
+ * Loads Company Profile from Prisma `companyDetails` + falls back to live
+ * `bank_statement_accounts` when company bank fields are blank.
  */
-async function loadCompanyProfile(db = prisma) {
+async function loadCompanyProfile(db = prisma, adviceBankAccountId = null) {
+  let profile = {
+    companyName: 'MANUFACTURING ERP',
+    companyAddress: '',
+    companyGstin: '',
+    companyPan: '',
+    companyMobile: '',
+    email: process.env.SMTP_EMAIL || '',
+    bankName: '',
+    bankAccountNo: '',
+    bankIfsc: '',
+    bankBranch: '',
+  };
+
   try {
     const co = await db.companyDetails?.findFirst?.();
     if (co) {
-      return {
+      profile = {
         companyName: co.companyName || 'MANUFACTURING ERP',
         companyAddress: co.companyAddress || '',
         companyGstin: co.companyGstin || '',
@@ -53,25 +67,47 @@ async function loadCompanyProfile(db = prisma) {
       };
     }
   } catch (_) {}
-  return {
-    companyName: 'MANUFACTURING ERP',
-    companyAddress: '',
-    companyGstin: '',
-    companyPan: '',
-    companyMobile: '',
-    email: process.env.SMTP_EMAIL || '',
-    bankName: '',
-    bankAccountNo: '',
-    bankIfsc: '',
-    bankBranch: '',
-  };
+
+  if ((!profile.bankName || !profile.bankAccountNo) && typeof db.$queryRawUnsafe === 'function') {
+    try {
+      let liveBank = null;
+      if (adviceBankAccountId) {
+        const matched = await db.$queryRawUnsafe(`
+          SELECT account_name, bank_name, account_number, ifsc_code, branch_name
+          FROM bank_statement_accounts
+          WHERE (legacy_bank_account_id = $1::bigint OR id = $1::bigint)
+            AND COALESCE(is_deleted, false) = false
+          LIMIT 1;
+        `, Number(adviceBankAccountId)).catch(() => []);
+        if (matched?.[0]) liveBank = matched[0];
+      }
+      if (!liveBank) {
+        const firstActive = await db.$queryRawUnsafe(`
+          SELECT account_name, bank_name, account_number, ifsc_code, branch_name
+          FROM bank_statement_accounts
+          WHERE COALESCE(is_deleted, false) = false AND COALESCE(is_active, true) = true
+          ORDER BY COALESCE(is_default, false) DESC, id ASC
+          LIMIT 1;
+        `).catch(() => []);
+        if (firstActive?.[0]) liveBank = firstActive[0];
+      }
+      if (liveBank) {
+        profile.bankName = profile.bankName || liveBank.bank_name || liveBank.account_name || '';
+        profile.bankAccountNo = profile.bankAccountNo || liveBank.account_number || '';
+        profile.bankIfsc = profile.bankIfsc || liveBank.ifsc_code || '';
+        profile.bankBranch = profile.bankBranch || liveBank.branch_name || '';
+      }
+    } catch (_) {}
+  }
+
+  return profile;
 }
 
 /**
  * Generates an executive, print-ready A4 PDF Buffer for a Payment / Receipt / Refund / Adjustment Advice.
  */
 async function generatePaymentAdvicePdfBuffer(advice, { copyType = 'ORIGINAL' } = {}) {
-  const company = await loadCompanyProfile(prisma);
+  const company = await loadCompanyProfile(prisma, advice?.bankAccountId);
   const accent = accentForAdvice(advice);
   const isDuplicate = String(copyType || '').toUpperCase() === 'DUPLICATE';
 
@@ -380,7 +416,7 @@ async function sendPaymentAdviceEmail({
   copyType = 'ORIGINAL',
   user = {},
 }) {
-  const company = await loadCompanyProfile(prisma);
+  const company = await loadCompanyProfile(prisma, advice?.bankAccountId);
   const recipient = String(toEmail || advice.partyEmail || '').trim();
   if (!recipient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
     throw new Error(`Valid recipient email address is required for ${advice.partyName}. Update email in Supplier/Customer master or enter below.`);

@@ -11,6 +11,7 @@ const upload = multer({
 
 router.get('/next-number', requirePermission('view'), ctrl.peekNextNumber);
 router.get('/parties', requirePermission('view'), ctrl.listParties);
+router.get('/bank-accounts', requirePermission('view'), ctrl.listBankAccounts);
 router.get('/parties/:partyId/open-context', requirePermission('view'), ctrl.getPartyOpenContext);
 router.post('/upload-attachment', requirePermission('edit'), upload.single('file'), ctrl.uploadAttachment);
 

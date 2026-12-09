@@ -88,7 +88,9 @@ export default function PaymentAdviceFormDrawer({
   );
   const [purpose, setPurpose] = useState(editingAdvice?.purpose || 'AGAINST_BILL');
   const [paymentMode, setPaymentMode] = useState(editingAdvice?.paymentMode || 'NEFT');
-  const [bankAccountId, setBankAccountId] = useState(editingAdvice?.bankAccountId || (bankAccounts[0]?.id ? String(bankAccounts[0].id) : ''));
+  const [bankAccountId, setBankAccountId] = useState(
+    editingAdvice ? (editingAdvice.bankAccountId ? String(editingAdvice.bankAccountId) : '') : null
+  );
   const [referenceNo, setReferenceNo] = useState(editingAdvice?.referenceNo || '');
   const [customerRefAdviceNo, setCustomerRefAdviceNo] = useState(editingAdvice?.customerRefAdviceNo || '');
   const [customerAdviceFileUrl, setCustomerAdviceFileUrl] = useState(editingAdvice?.customerAdviceFileUrl || '');
@@ -150,12 +152,22 @@ export default function PaymentAdviceFormDrawer({
     [parties, partyId]
   );
 
+  const resolvedBankAccountId = useMemo(() => {
+    if (bankAccountId !== null) return bankAccountId;
+    if (paymentMode === 'CASH') return '';
+    return bankAccounts[0]?.id ? String(bankAccounts[0].id) : '';
+  }, [bankAccountId, paymentMode, bankAccounts]);
+
   const selectedBankObj = useMemo(
-    () => bankAccounts.find((b) => String(b.id) === String(bankAccountId)) || null,
-    [bankAccounts, bankAccountId]
+    () => bankAccounts.find((b) => String(b.id) === String(resolvedBankAccountId)) || null,
+    [bankAccounts, resolvedBankAccountId]
   );
 
-  const rulePreview = previewRule(partyType, direction, purpose, selectedPartyObj?.name, selectedBankObj?.name || paymentMode);
+  const liveBankDisplayName = selectedBankObj
+    ? `${selectedBankObj.name}${selectedBankObj.account_number ? ` (${selectedBankObj.account_number})` : ''}`
+    : paymentMode;
+
+  const rulePreview = previewRule(partyType, direction, purpose, selectedPartyObj?.name, liveBankDisplayName);
 
   // Close floating searchable party dropdown on click outside / Escape + auto-focus search
   useEffect(() => {
@@ -412,8 +424,8 @@ export default function PaymentAdviceFormDrawer({
       direction,
       purpose,
       paymentMode: rulePreview.cashMoves ? paymentMode : 'ADJUSTMENT',
-      bankAccountId: rulePreview.cashMoves ? bankAccountId : null,
-      bankAccountName: selectedBankObj?.name || '',
+      bankAccountId: rulePreview.cashMoves && resolvedBankAccountId ? resolvedBankAccountId : null,
+      bankAccountName: selectedBankObj ? liveBankDisplayName : '',
       referenceNo,
       customerRefAdviceNo,
       customerAdviceFileUrl: customerAdviceFileUrl || null,
@@ -461,7 +473,7 @@ export default function PaymentAdviceFormDrawer({
                 {mode === 'edit' ? `Edit Payment Advice #${editingAdvice?.adviceNo}` : 'Create Payment / Receipt Advice'}
               </h3>
               <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-[10px] font-mono font-bold">
-                9-Digit #{adviceNo || '262700001'} • {voucherNo || 'PV-0001'} • FY {finYearLabel}
+                9-Digit #{adviceNo || '...'} • {voucherNo || '...'} • FY {finYearLabel}
               </span>
             </div>
           </div>
@@ -859,19 +871,27 @@ export default function PaymentAdviceFormDrawer({
               </div>
 
               <div>
-                <label className="block font-bold text-[10.5px] uppercase text-slate-500 mb-0.5">Bank / Cash Account</label>
+                <label className="block font-bold text-[10.5px] uppercase text-slate-500 mb-0.5">Live Bank / Cash Account</label>
                 <select
                   disabled={!rulePreview.cashMoves}
-                  value={bankAccountId}
+                  value={resolvedBankAccountId}
                   onChange={(e) => setBankAccountId(e.target.value)}
                   className="w-full h-8 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 font-semibold"
                 >
-                  <option value="">Default Bank / Cash Account</option>
-                  {bankAccounts.map((b) => (
-                    <option key={b.id} value={String(b.id)}>
-                      {b.name} {b.account_number ? `(${b.account_number})` : ''}
-                    </option>
-                  ))}
+                  {bankAccounts.length === 0 ? (
+                    <option value="">No live Bank Master accounts found (Cash / Ledger)</option>
+                  ) : (
+                    <>
+                      <option value="">
+                        {paymentMode === 'CASH' ? 'Cash-in-Hand (No Bank Transfer)' : 'Select Live Bank Account'}
+                      </option>
+                      {bankAccounts.map((b) => (
+                        <option key={b.id} value={String(b.id)}>
+                          {b.name}{b.bank_name ? ` — ${b.bank_name}` : ''}{b.account_number ? ` (${b.account_number})` : ''}
+                        </option>
+                      ))}
+                    </>
+                  )}
                 </select>
               </div>
             </div>
