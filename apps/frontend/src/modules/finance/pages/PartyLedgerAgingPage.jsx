@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import {
   Users, Printer, Search, Download, FileText, ChevronDown, X, Phone, Mail,
-  MapPin, Building2, Landmark, ReceiptIndianRupee, ArrowUpRight, Loader2, Check
+  MapPin, Building2, Landmark, ReceiptIndianRupee, ArrowUpRight, Loader2, Check, Send
 } from 'lucide-react';
 import { api } from '@/lib/axios';
 import useCompanyStore from '@/app/store/companyStore';
@@ -10,6 +10,7 @@ import { formatINR } from '@/utils/financeFormatters';
 import { formatBankDisplayDate } from '../components/bank-statement/bankStatementHelpers';
 import BankStatementPagination from '../components/bank-statement/BankStatementPagination';
 import { exportPartyLedgerPdf, exportAgingPdf } from '../utils/partyLedgerPdfGenerator';
+import PaymentAdvicePanel from '../components/payment-advice/PaymentAdvicePanel';
 import { filterAndRankFuzzy } from '@/utils/smartFuzzyMatch';
 
 const DATE_PRESETS = [
@@ -81,8 +82,11 @@ export default function PartyLedgerAgingPage() {
   const [searchParams] = useSearchParams();
   const { company, fetchCompany } = useCompanyStore();
 
+  const rawViewParam = String(searchParams.get('view') || '').toUpperCase();
   const initialView =
-    searchParams.get('view') === 'AGING' || location.pathname.includes('/aging') ? 'AGING' : 'LEDGER';
+    rawViewParam === 'PAYMENT_ADVICE'
+      ? 'PAYMENT_ADVICE'
+      : (rawViewParam === 'AGING' || location.pathname.includes('/aging') ? 'AGING' : 'LEDGER');
   const initialDirection =
     searchParams.get('direction') === 'RECEIVABLE' || searchParams.get('type') === 'CUSTOMER'
       ? 'RECEIVABLE'
@@ -92,7 +96,8 @@ export default function PartyLedgerAgingPage() {
   const initialPartyName = searchParams.get('partyName') || '';
   const initialRowSearch = searchParams.get('search') || '';
 
-  const [viewMode, setViewMode] = useState(initialView); // 'LEDGER' | 'AGING'
+  const [viewMode, setViewMode] = useState(initialView); // 'LEDGER' | 'AGING' | 'PAYMENT_ADVICE'
+  const [adviceComposerTrigger, setAdviceComposerTrigger] = useState(0);
 
   // Parties & Searchable Combobox State
   const [parties, setParties] = useState([]);
@@ -468,7 +473,7 @@ export default function PartyLedgerAgingPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0 w-full lg:w-auto">
-            <div className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto rounded-xl border border-white/15 p-0.5 bg-white/10">
+            <div className="grid grid-cols-3 sm:inline-flex w-full sm:w-auto rounded-xl border border-white/15 p-0.5 bg-white/10">
               <button
                 type="button"
                 onClick={() => setViewMode('LEDGER')}
@@ -490,6 +495,17 @@ export default function PartyLedgerAgingPage() {
                 }`}
               >
                 Aging Matrix (30-60-90+)
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('PAYMENT_ADVICE')}
+                className={`px-2 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition-colors cursor-pointer text-center ${
+                  viewMode === 'PAYMENT_ADVICE'
+                    ? 'bg-emerald-400 text-[#111A36] shadow-xs'
+                    : 'text-slate-200 hover:bg-white/10'
+                }`}
+              >
+                Payment Advice (2627...)
               </button>
             </div>
 
@@ -883,6 +899,17 @@ export default function PartyLedgerAgingPage() {
                         </div>
                       </div>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setViewMode('PAYMENT_ADVICE');
+                        setAdviceComposerTrigger((n) => n + 1);
+                      }}
+                      className="h-8 px-3 rounded-xl bg-[#087A55] hover:bg-emerald-700 text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer print:hidden shadow-xs"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>Issue Payment / Receipt Advice</span>
+                    </button>
                   </div>
                 </div>
 
@@ -1111,6 +1138,18 @@ export default function PartyLedgerAgingPage() {
               />
             </div>
           </div>
+        ) : viewMode === 'PAYMENT_ADVICE' ? (
+          /* ================= PAYMENT & RECEIPT ADVICE (9-DIGIT FY26-27) ================= */
+          <PaymentAdvicePanel
+            key={`pa-${adviceComposerTrigger}`}
+            preselectedPartyId={selectedPartyId}
+            preselectedPartyName={selectedPartyObj?.name || ''}
+            initialOpenComposer={adviceComposerTrigger > 0}
+            onLedgerDataChanged={() => {
+              loadParties();
+              loadLedger();
+            }}
+          />
         ) : (
           /* ================= AGING MATRIX (30-60-90+) VIEW ================= */
           <div className="space-y-2.5">

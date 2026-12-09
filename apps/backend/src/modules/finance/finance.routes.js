@@ -44,9 +44,10 @@ router.post('/payments', paymentController.createPayment);
 router.post('/payments/:id/reverse', paymentController.reversePayment);
 router.post('/payments/:id/reallocate', paymentController.reallocatePayment);
 
-// --- Bank Statement + GST Review Endpoints ---
+// --- Bank Statement + GST Review + Payment Advice Endpoints ---
 router.use('/bank-statement', bankStatementRoutes);
 router.use('/gst-ledger', require('./gstLedger.routes'));
 router.use('/gst-compliance', require('./gstCompliance.routes'));
+router.use('/payment-advices', require('./paymentAdvice.routes'));
 
 module.exports = router;

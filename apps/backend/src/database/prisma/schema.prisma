@@ -3407,3 +3407,120 @@ model CustomerProductRating {
   @@index([productId])
   @@map("customer_product_ratings")
 }
+
+// ─────────────────────── Payment & Receipt Advice Module ───────────────────────
+
+model PaymentAdvice {
+  id                  String   @id @default(uuid())
+  adviceNo            String   @unique @map("advice_no")
+  voucherNo           String   @map("voucher_no")
+  seriesCode          String   @default("PA") @map("series_code")
+  financialYear       String   @map("financial_year")
+  fyDigits            String   @map("fy_digits")
+  runningSeq          Int      @map("running_seq")
+  adviceDate          DateTime @map("advice_date") @db.Date
+  partyId             String   @map("party_id")
+  partyType           String   @map("party_type")
+  supplierId          String?  @map("supplier_id")
+  customerId          String?  @map("customer_id")
+  partyName           String   @map("party_name")
+  partyEmail          String?  @map("party_email")
+  partyPhone          String?  @map("party_phone")
+  partyGstin          String?  @map("party_gstin")
+  partyPan            String?  @map("party_pan")
+  partyAddress        String?  @db.Text @map("party_address")
+  direction           String
+  purpose             String
+  adviceTitle         String   @map("advice_title")
+  debitAccount        String   @map("debit_account")
+  creditAccount       String   @map("credit_account")
+  paymentMode         String   @default("NEFT") @map("payment_mode")
+  bankAccountId       BigInt?  @map("bank_account_id")
+  bankAccountName     String?  @map("bank_account_name")
+  referenceNo         String?  @map("reference_no")
+  grossAmount         Decimal  @default(0.00) @map("gross_amount") @db.Decimal(14, 2)
+  advanceAdjusted     Decimal  @default(0.00) @map("advance_adjusted") @db.Decimal(14, 2)
+  tdsAmount           Decimal  @default(0.00) @map("tds_amount") @db.Decimal(14, 2)
+  netAmount           Decimal  @default(0.00) @map("net_amount") @db.Decimal(14, 2)
+  unallocatedAdvance  Decimal  @default(0.00) @map("unallocated_advance") @db.Decimal(14, 2)
+  narration           String?  @db.Text
+  internalNotes       String?  @db.Text @map("internal_notes")
+  customerRefAdviceNo String?  @map("customer_ref_advice_no")
+  status              String   @default("ISSUED")
+  syncToLedger        Boolean  @default(true) @map("sync_to_ledger")
+  linkedPaymentId     BigInt?  @map("linked_payment_id")
+  duplicateOfId       String?  @map("duplicate_of_id")
+  printCount          Int      @default(0) @map("print_count")
+  sentVia             String?  @map("sent_via")
+  sentStatus          String   @default("NOT_SENT") @map("sent_status")
+  lastEmailTo         String?  @map("last_email_to")
+  lastSentAt          DateTime? @map("last_sent_at") @db.Timestamptz(6)
+  acknowledgedAt      DateTime? @map("acknowledged_at") @db.Timestamptz(6)
+  isDeleted           Boolean  @default(false) @map("is_deleted")
+  createdBy           String?  @map("created_by")
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  allocations PaymentAdviceAllocation[]
+  advances    PaymentAdviceAdvance[]
+
+  @@index([fyDigits, runningSeq], map: "idx_pa_fy_seq")
+  @@index([partyId, adviceDate(sort: Desc)], map: "idx_pa_party_date")
+  @@index([partyType, status], map: "idx_pa_type_status")
+  @@map("payment_advices")
+}
+
+model PaymentAdviceAllocation {
+  id              String   @id @default(uuid())
+  adviceId        String   @map("advice_id")
+  docType         String   @map("doc_type")
+  docId           String?  @map("doc_id")
+  docNo           String   @map("doc_no")
+  docDate         String?  @map("doc_date")
+  details         String?  @db.Text
+  docAmount       Decimal  @default(0.00) @map("doc_amount") @db.Decimal(14, 2)
+  pendingBefore   Decimal  @default(0.00) @map("pending_before") @db.Decimal(14, 2)
+  allocatedAmount Decimal  @default(0.00) @map("allocated_amount") @db.Decimal(14, 2)
+  isDeduction     Boolean  @default(false) @map("is_deduction")
+  sortOrder       Int      @default(0) @map("sort_order")
+
+  advice PaymentAdvice @relation(fields: [adviceId], references: [id], onDelete: Cascade)
+
+  @@index([adviceId], map: "idx_paa_advice")
+  @@index([docType, docId], map: "idx_paa_doc")
+  @@map("payment_advice_allocations")
+}
+
+model PaymentAdviceAdvance {
+  id             String   @id @default(uuid())
+  adviceId       String   @map("advice_id")
+  partyId        String   @map("party_id")
+  partyType      String   @map("party_type")
+  adviceNo       String   @map("advice_no")
+  voucherNo      String   @map("voucher_no")
+  advanceDate    DateTime @map("advance_date") @db.Date
+  advanceAmount  Decimal  @default(0.00) @map("advance_amount") @db.Decimal(14, 2)
+  adjustedAmount Decimal  @default(0.00) @map("adjusted_amount") @db.Decimal(14, 2)
+  balanceAmount  Decimal  @default(0.00) @map("balance_amount") @db.Decimal(14, 2)
+  status         String   @default("OPEN")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  advice PaymentAdvice @relation(fields: [adviceId], references: [id], onDelete: Cascade)
+
+  @@index([partyId, status], map: "idx_pa_adv_party_status")
+  @@map("payment_advice_advances")
+}
+
+model PaymentAdviceSeries {
+  id            String   @id @default(uuid())
+  fyDigits      String   @unique @map("fy_digits")
+  financialYear String   @map("financial_year")
+  lastAdviceSeq Int      @default(0) @map("last_advice_seq")
+  lastPvSeq     Int      @default(0) @map("last_pv_seq")
+  lastRvSeq     Int      @default(0) @map("last_rv_seq")
+  lastJvSeq     Int      @default(0) @map("last_jv_seq")
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("payment_advice_series")
+}
