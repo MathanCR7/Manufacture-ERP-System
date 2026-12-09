@@ -389,10 +389,50 @@ function buildMergedProductionUsageLines({
   return deduped;
 }
 
+/**
+ * Checks whether an `InventoryBatch` record belongs to the target `RawMaterial` (`rm`).
+ * Strictly prevents sibling items' batches inside multi-item POs or GRNs from leaking into `rm`.
+ */
+function isBatchForRawMaterial(batch, rm, { allowUnattributedSingleItem = false } = {}) {
+  if (!batch || !rm) return false;
+  const rmId = String(rm.id || '').trim().toLowerCase();
+  const rmCode = String(rm.code || '').trim().toUpperCase();
+  const rmName = String(rm.name || '').trim().toLowerCase();
+  const batchRmId = String(batch.rawMaterialId || '').trim();
+
+  if (batchRmId) {
+    if (batchRmId.toLowerCase() === rmId) return true;
+    if (rmCode && batchRmId.toUpperCase() === rmCode) return true;
+    return false;
+  }
+
+  if (batch.rawMaterialName && rmName) {
+    return String(batch.rawMaterialName).trim().toLowerCase() === rmName;
+  }
+
+  return Boolean(allowUnattributedSingleItem);
+}
+
+/**
+ * Selects the matching `InventoryBatch` for `rm` from a GRN's `inventoryBatches` array
+ * (avoiding grabbing index 0 from a multi-item GRN belonging to a different item).
+ */
+function pickMatchingGrnBatch(grnBatches, rm) {
+  if (!Array.isArray(grnBatches) || grnBatches.length === 0) return null;
+  const exact = grnBatches.find(b => isBatchForRawMaterial(b, rm));
+  if (exact) return exact;
+  if (grnBatches.length === 1 && !grnBatches[0]?.rawMaterialId && !grnBatches[0]?.rawMaterialName) {
+    return grnBatches[0];
+  }
+  return null;
+}
+
 module.exports = {
   parseProductRmsJson,
   classifyProductionUsageStatus,
   extractAllocPrmCostAndLot,
   resolveNormalizedItemBaseQty,
-  buildMergedProductionUsageLines
+  buildMergedProductionUsageLines,
+  isBatchForRawMaterial,
+  pickMatchingGrnBatch
 };

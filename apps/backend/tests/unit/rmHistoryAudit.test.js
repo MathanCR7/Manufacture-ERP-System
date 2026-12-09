@@ -573,4 +573,102 @@ describe('RM History Audit & Step-3 Production Usage Sync', () => {
     expect(res.body.productSales[0].customerName).toBe('BOOPATHI');
     expect(res.body.productSales[0].saleKind).toBe('PRODUCT_SALE');
   });
+
+  test('getMaterialHistory filters multi-item PO and GRN inventoryBatches strictly to target RM', async () => {
+    const thermocolId = '262268d1-605d-4bbc-a9a9-4f25e33b16f0';
+    const dryIceId = '45060899-ef34-4537-8bbc-77f0ffc117f2';
+    const chicoId = '389d7cfe-7973-4158-a160-ce0db40c4f62';
+
+    mockPrisma.rawMaterial.findFirst.mockResolvedValue({
+      id: thermocolId,
+      code: 'RM-00153',
+      name: 'THERMOCOL BOX 40L',
+      unitId: 'pcs',
+      hasAlternateUom: false,
+      alternateUom: null,
+      conversionFactor: 1,
+      currentStock: 4,
+      ratePerUnit: 577.5,
+      alertLevel: 1,
+      openingStock: 0,
+      category: { name: 'Packing Items' },
+      uoms: []
+    });
+
+    const po37Batches = [
+      { id: 'b1', batchNumber: 'BATCH-CHICOFROZENPULP-001', rawMaterialId: chicoId, rawMaterialName: 'CHICO FROZEN PULP' },
+      { id: 'b2', batchNumber: 'BATCH-THERMOCOLBOX40L-006', rawMaterialId: thermocolId, rawMaterialName: 'THERMOCOL BOX 40L' },
+      { id: 'b3', batchNumber: 'BATCH-MANGOFROZENPULP-001', rawMaterialId: '514f', rawMaterialName: 'MANGO FROZEN PULP' }
+    ];
+    const po30Batches = [
+      { id: 'b4', batchNumber: 'BATCH-DRYICE-003', rawMaterialId: dryIceId, rawMaterialName: 'DRY ICE' },
+      { id: 'b5', batchNumber: 'BATCH-THERMOCOLBOX40L-003', rawMaterialId: thermocolId, rawMaterialName: 'THERMOCOL BOX 40L' }
+    ];
+
+    mockPrisma.rawMaterialPO.findMany.mockImplementation(async (args) => {
+      if (args?.where?.items) {
+        return [
+          {
+            id: 'po-37',
+            referenceNo: 'PO-000037',
+            createdAt: new Date('2026-11-27T00:00:00Z'),
+            supplier: { name: 'THIRUMALAI' },
+            status: 'DELIVERED',
+            items: [
+              { id: chicoId, rmId: 'RM-00101', name: 'CHICO FROZEN PULP', quantity: 5, unitPrice: 100 },
+              { id: thermocolId, rmId: 'RM-00153', name: 'THERMOCOL BOX 40L', quantity: 1, unitPrice: 550, gstPercentage: 5, gstApplicable: true, total: 577.5 }
+            ],
+            inventoryBatches: po37Batches,
+            grnReceives: [{ id: 'grn-37', inventoryBatches: po37Batches }]
+          },
+          {
+            id: 'po-30',
+            referenceNo: 'PO-000030',
+            createdAt: new Date('2026-10-23T00:00:00Z'),
+            supplier: { name: 'SICGIL INDIA' },
+            status: 'DELIVERED',
+            items: [
+              { id: dryIceId, rmId: 'RM-00152', name: 'DRY ICE', quantity: 10, unitPrice: 50 },
+              { id: thermocolId, rmId: 'RM-00153', name: 'THERMOCOL BOX 40L', quantity: 1, unitPrice: 572.7, gstPercentage: 18, gstApplicable: true, total: 675.79 }
+            ],
+            inventoryBatches: po30Batches,
+            grnReceives: [{ id: 'grn-30', inventoryBatches: po30Batches }]
+          }
+        ];
+      }
+      return [];
+    });
+
+    mockPrisma.gRNReceiveItem.findMany.mockResolvedValue([
+      {
+        id: 'gi-37',
+        rmId: thermocolId,
+        expectedQty: 1,
+        actualReceivedQty: 1,
+        returnQty: 0,
+        createdAt: new Date('2026-11-27T00:00:00Z'),
+        grn: {
+          id: 'grn-37',
+          referenceNo: 'GRN-000050',
+          poId: 'po-37',
+          po: { referenceNo: 'PO-000037', supplier: { name: 'THIRUMALAI' } },
+          inventoryBatches: po37Batches
+        }
+      }
+    ]);
+
+    mockPrisma.productionBatchRMUsage.findMany.mockResolvedValue([]);
+    mockPrisma.$queryRawUnsafe.mockResolvedValue([]);
+
+    const req = { params: { id: thermocolId } };
+    const res = mockRes();
+    await getMaterialHistory(req, res, jest.fn((e) => { throw e; }));
+
+    expect(res.body.purchases).toHaveLength(2);
+    expect(res.body.purchases[0].referenceNo).toBe('PO-000037');
+    expect(res.body.purchases[0].batches).toEqual(['BATCH-THERMOCOLBOX40L-006']);
+    expect(res.body.purchases[1].referenceNo).toBe('PO-000030');
+    expect(res.body.purchases[1].batches).toEqual(['BATCH-THERMOCOLBOX40L-003']);
+    expect(res.body.grnReceipts[0].batch?.batchNumber).toBe('BATCH-THERMOCOLBOX40L-006');
+  });
 });

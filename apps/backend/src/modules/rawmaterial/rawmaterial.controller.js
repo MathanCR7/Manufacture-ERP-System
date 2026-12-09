@@ -10,7 +10,9 @@ const {
 const {
   classifyProductionUsageStatus,
   resolveNormalizedItemBaseQty,
-  buildMergedProductionUsageLines
+  buildMergedProductionUsageLines,
+  isBatchForRawMaterial,
+  pickMatchingGrnBatch
 } = require('../../utils/rmProductionUsage');
 const { isInvoiceOrPosOrder } = require('../production/services/productStockQuery.service');
 const { filterAndRankFuzzy } = require('../../utils/smartFuzzyMatch');
@@ -2584,9 +2586,18 @@ exports.getMaterialHistory = async (req, res, next) => {
       const unitPriceWithGst = Math.round((unitPrice * (1 + gstPercentage / 100)) * 100) / 100;
       const itemTotal = specificItem ? (Number(specificItem.total) || (orderedQty * unitPriceWithGst)) : Number(po.grandTotal || po.amount || 0);
 
-      // Collect all batch numbers for this PO (inventory batches + grn batches)
-      const b1 = Array.isArray(po.inventoryBatches) ? po.inventoryBatches.map(b => b.batchNumber) : [];
-      const b2 = Array.isArray(po.grnReceives) ? po.grnReceives.flatMap(g => Array.isArray(g.inventoryBatches) ? g.inventoryBatches.map(b => b.batchNumber) : []) : [];
+      // Collect ONLY batch numbers belonging to this RawMaterial (exclude sibling items on multi-item POs)
+      const isSingleItemPo = !Array.isArray(po.items) || po.items.length <= 1;
+      const b1 = Array.isArray(po.inventoryBatches)
+        ? po.inventoryBatches.filter(b => isBatchForRawMaterial(b, rm, { allowUnattributedSingleItem: isSingleItemPo })).map(b => b.batchNumber)
+        : [];
+      const b2 = Array.isArray(po.grnReceives)
+        ? po.grnReceives.flatMap(g =>
+            Array.isArray(g.inventoryBatches)
+              ? g.inventoryBatches.filter(b => isBatchForRawMaterial(b, rm, { allowUnattributedSingleItem: isSingleItemPo })).map(b => b.batchNumber)
+              : []
+          )
+        : [];
       const allPoBatches = Array.from(new Set([...b1, ...b2])).filter(Boolean);
 
       // Check GRN for supplier invoice details if PO does not have them directly
@@ -2661,7 +2672,7 @@ exports.getMaterialHistory = async (req, res, next) => {
     const formattedGRN = grnItems.map(item => {
       const grn = item.grn;
       const lab = grn?.labTest;
-      const batch = grn?.inventoryBatches?.[0];
+      const batch = pickMatchingGrnBatch(grn?.inventoryBatches, rm);
       return {
         id: item.id,
         grnId: grn?.id,
@@ -4129,7 +4140,7 @@ async function computeRmStockCore(queryParams = {}) {
                 }
               },
               receiver: { select: { id: true, name: true } },
-              inventoryBatches: { select: { id: true, batchNumber: true } }
+              inventoryBatches: { select: { id: true, batchNumber: true, rawMaterialId: true, rawMaterialName: true } }
             }
           }
         },
@@ -4447,7 +4458,7 @@ async function computeRmStockCore(queryParams = {}) {
       const poId = item.grn?.po?.id || null;
       const grnId = item.grn?.id || null;
       const supplierName = item.grn?.po?.supplier?.name || 'Vendor Receipt';
-      const batchNo = item.batchNumber || item.grn?.inventoryBatches?.[0]?.batchNumber || '—';
+      const batchNo = item.batchNumber || pickMatchingGrnBatch(item.grn?.inventoryBatches, rm)?.batchNumber || '—';
 
       const isLabRejected = String(item.grn?.status || '').toUpperCase().includes('REJECT') ||
                             String(item.inspectionStatus || '').toUpperCase() === 'REJECTED' ||
