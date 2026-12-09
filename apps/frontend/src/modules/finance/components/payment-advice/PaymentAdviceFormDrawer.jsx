@@ -106,6 +106,7 @@ export default function PaymentAdviceFormDrawer({
   const [taxableAmount, setTaxableAmount] = useState(editingAdvice ? String(editingAdvice.taxableAmount || '') : '');
   const [gstRate, setGstRate] = useState(editingAdvice ? String(editingAdvice.gstRate || 0) : '0');
   const [gstAmount, setGstAmount] = useState(editingAdvice ? String(editingAdvice.gstAmount || 0) : '0');
+  const [taxMode, setTaxMode] = useState('EXCLUSIVE'); // 'EXCLUSIVE' | 'INCLUSIVE'
 
   const [narration, setNarration] = useState(editingAdvice?.narration || '');
   const [internalNotes, setInternalNotes] = useState(editingAdvice?.internalNotes || '');
@@ -367,15 +368,91 @@ export default function PaymentAdviceFormDrawer({
     }));
   };
 
-  const handleTaxFieldsChange = (nextTaxableStr, nextRateStr) => {
-    setTaxableAmount(nextTaxableStr);
-    setGstRate(nextRateStr);
-    const tVal = round2(nextTaxableStr);
-    const rVal = round2(nextRateStr);
-    const computedGst = round2((tVal * rVal) / 100);
+  const handleTaxFieldsChange = (nextTaxableStr, nextRateStr, nextMode = taxMode) => {
+    const rate = round2(nextRateStr);
+    const tdsVal = round2(tdsAmount);
+    setGstRate(String(nextRateStr));
+
+    if (nextMode === 'INCLUSIVE') {
+      const totalAmt = round2(amount) > 0 ? round2(amount) : round2(nextTaxableStr);
+      if (totalAmt > 0) {
+        const base = round2(totalAmt / (1 + rate / 100));
+        const gst = round2(totalAmt - base);
+        setTaxableAmount(String(base));
+        setGstAmount(String(gst));
+        if (!amount || Number(amount) === 0) setAmount(String(totalAmt));
+      } else {
+        setTaxableAmount(nextTaxableStr);
+        setGstAmount('0');
+      }
+      return;
+    }
+
+    // EXCLUSIVE mode: Taxable + GST - TDS = Net Paid/Received
+    const base = nextTaxableStr !== '' && Number(nextTaxableStr) > 0
+      ? round2(nextTaxableStr)
+      : (nextTaxableStr === '' && Number(amount) > 0 ? round2(amount) : round2(nextTaxableStr));
+    const computedGst = round2((base * rate) / 100);
+    if (nextTaxableStr === '' && base > 0) {
+      setTaxableAmount(String(base));
+    } else {
+      setTaxableAmount(nextTaxableStr);
+    }
     setGstAmount(String(computedGst));
-    if (tVal > 0 && (!amount || Number(amount) === 0)) {
-      setAmount(String(round2(tVal + computedGst)));
+    if (base > 0) {
+      setAmount(String(round2(Math.max(0, base + computedGst - tdsVal))));
+    }
+  };
+
+  const handleTaxModeSwitch = (nextMode) => {
+    setTaxMode(nextMode);
+    handleTaxFieldsChange(taxableAmount, gstRate, nextMode);
+  };
+
+  const handleToggleTaxFields = () => {
+    const nextOpen = !showTaxFields;
+    setShowTaxFields(nextOpen);
+    if (nextOpen && (!taxableAmount || Number(taxableAmount) === 0) && Number(amount) > 0) {
+      const rate = round2(gstRate);
+      if (taxMode === 'INCLUSIVE' && rate > 0) {
+        const base = round2(Number(amount) / (1 + rate / 100));
+        setTaxableAmount(String(base));
+        setGstAmount(String(round2(Number(amount) - base)));
+      } else {
+        const base = round2(amount);
+        const gst = round2((base * rate) / 100);
+        setTaxableAmount(String(base));
+        setGstAmount(String(gst));
+        if (gst > 0) setAmount(String(round2(Math.max(0, base + gst - round2(tdsAmount)))));
+      }
+    }
+  };
+
+  const handleTdsInputChange = (nextTds) => {
+    setTdsAmount(nextTds);
+    if (showTaxFields && taxMode === 'EXCLUSIVE' && Number(taxableAmount) > 0) {
+      setAmount(String(round2(Math.max(0, round2(taxableAmount) + round2(gstAmount) - round2(nextTds)))));
+    }
+  };
+
+  const handleAmountInputChange = (nextVal) => {
+    setAmount(nextVal);
+    if (showTaxFields && taxMode === 'INCLUSIVE' && Number(gstRate) >= 0) {
+      const total = round2(nextVal);
+      const rate = round2(gstRate);
+      const base = total > 0 ? round2(total / (1 + rate / 100)) : 0;
+      setTaxableAmount(total > 0 ? String(base) : '');
+      setGstAmount(total > 0 ? String(round2(total - base)) : '0');
+    }
+  };
+
+  const handleManualGstChange = (nextGstVal) => {
+    setGstAmount(nextGstVal);
+    if (taxMode === 'EXCLUSIVE') {
+      const base = round2(taxableAmount);
+      if (base > 0) {
+        setAmount(String(round2(Math.max(0, base + round2(nextGstVal) - round2(tdsAmount)))));
+      }
     }
   };
 
@@ -910,7 +987,7 @@ export default function PaymentAdviceFormDrawer({
                   step="0.01"
                   min="0"
                   value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
+                  onChange={(e) => handleAmountInputChange(e.target.value)}
                   placeholder="0.00"
                   className="w-full h-9 px-3 rounded-xl border-2 border-[#3646C9]/40 dark:border-indigo-500/40 bg-white dark:bg-slate-950 font-mono font-black text-sm text-right"
                 />
@@ -922,7 +999,7 @@ export default function PaymentAdviceFormDrawer({
                   step="0.01"
                   min="0"
                   value={tdsAmount}
-                  onChange={(e) => setTdsAmount(e.target.value)}
+                  onChange={(e) => handleTdsInputChange(e.target.value)}
                   className="w-full h-9 px-3 rounded-xl border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-right"
                 />
               </div>
@@ -948,7 +1025,7 @@ export default function PaymentAdviceFormDrawer({
                 </label>
                 <button
                   type="button"
-                  onClick={() => setShowTaxFields((s) => !s)}
+                  onClick={handleToggleTaxFields}
                   className="text-left text-[10.5px] font-bold text-[#3646C9] hover:underline cursor-pointer"
                 >
                   {showTaxFields ? '− Hide GST Tax Lines' : '+ Add GST Tax Breakdown (Taxable Adv.)'}
@@ -957,43 +1034,75 @@ export default function PaymentAdviceFormDrawer({
             </div>
 
             {showTaxFields && (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 p-2.5 rounded-lg bg-[#F8FAFC] dark:bg-slate-950/60 border border-[#E3E8F0] dark:border-slate-800">
-                <div>
-                  <label className="block font-bold text-[10px] uppercase text-slate-500 mb-0.5">Taxable Base Value (₹)</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={taxableAmount}
-                    onChange={(e) => handleTaxFieldsChange(e.target.value, gstRate)}
-                    placeholder="0.00"
-                    className="w-full h-8 px-2.5 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-right"
-                  />
+              <div className="p-2.5 rounded-lg bg-[#F8FAFC] dark:bg-slate-950/60 border border-[#E3E8F0] dark:border-slate-800 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="inline-flex rounded-lg border border-[#CBD5E1] dark:border-slate-700 p-0.5 bg-white dark:bg-slate-900">
+                    <button
+                      type="button"
+                      onClick={() => handleTaxModeSwitch('EXCLUSIVE')}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer ${
+                        taxMode === 'EXCLUSIVE'
+                          ? 'bg-[#3646C9] text-white'
+                          : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      + GST Extra (Exclusive)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleTaxModeSwitch('INCLUSIVE')}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer ${
+                        taxMode === 'INCLUSIVE'
+                          ? 'bg-[#3646C9] text-white'
+                          : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      Total Incl. GST (Split)
+                    </button>
+                  </div>
+                  <span className="font-mono text-[10.5px] font-bold text-[#087A55] dark:text-emerald-400">
+                    {formatINR(round2(taxableAmount))} + GST {gstRate}% ({formatINR(round2(gstAmount))}) = {formatINR(round2(round2(taxableAmount) + round2(gstAmount)))}
+                  </span>
                 </div>
-                <div>
-                  <label className="block font-bold text-[10px] uppercase text-slate-500 mb-0.5">GST Rate (%)</label>
-                  <select
-                    value={gstRate}
-                    onChange={(e) => handleTaxFieldsChange(taxableAmount, e.target.value)}
-                    className="w-full h-8 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 font-mono font-bold"
-                  >
-                    <option value="0">0% (Exempt / Non-GST)</option>
-                    <option value="5">5% GST</option>
-                    <option value="12">12% GST</option>
-                    <option value="18">18% GST</option>
-                    <option value="28">28% GST</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-bold text-[10px] uppercase text-slate-500 mb-0.5">GST Tax Amount (₹)</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={gstAmount}
-                    onChange={(e) => setGstAmount(e.target.value)}
-                    className="w-full h-8 px-2.5 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-right font-bold"
-                  />
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="block font-bold text-[10px] uppercase text-slate-500 mb-0.5">Taxable Base Value (₹)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={taxableAmount}
+                      onChange={(e) => handleTaxFieldsChange(e.target.value, gstRate)}
+                      placeholder="0.00"
+                      className="w-full h-8 px-2.5 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-right"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-[10px] uppercase text-slate-500 mb-0.5">GST Rate (%)</label>
+                    <select
+                      value={gstRate}
+                      onChange={(e) => handleTaxFieldsChange(taxableAmount, e.target.value)}
+                      className="w-full h-8 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 font-mono font-bold"
+                    >
+                      <option value="0">0% (Exempt / Non-GST)</option>
+                      <option value="5">5% GST</option>
+                      <option value="12">12% GST</option>
+                      <option value="18">18% GST</option>
+                      <option value="28">28% GST</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-[10px] uppercase text-slate-500 mb-0.5">GST Tax Amount (₹)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={gstAmount}
+                      onChange={(e) => handleManualGstChange(e.target.value)}
+                      className="w-full h-8 px-2.5 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-right font-bold"
+                    />
+                  </div>
                 </div>
               </div>
             )}

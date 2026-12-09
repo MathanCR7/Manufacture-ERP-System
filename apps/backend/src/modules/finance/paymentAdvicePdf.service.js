@@ -306,7 +306,10 @@ async function generatePaymentAdvicePdfBuffer(advice, { copyType = 'ORIGINAL' } 
     }
 
     // 5. Left: Amount in Words + Narration + Advance Balance | Right: Totals Box
-    const sumLines = [['Gross Document Total', fmtInr(advice.grossAmount), '#1E293B']];
+    const isPureAdvanceWithTax = advice.purpose === 'ADVANCE' && Number(advice.taxableAmount || 0) > 0 && Number(advice.gstAmount || 0) > 0;
+    const sumLines = isPureAdvanceWithTax
+      ? []
+      : [['Gross Document Total', fmtInr(advice.grossAmount), '#1E293B']];
     if (Number(advice.taxableAmount || 0) > 0) {
       sumLines.push(['Taxable Base Value', fmtInr(advice.taxableAmount), '#334155']);
     }
@@ -319,7 +322,7 @@ async function generatePaymentAdvicePdfBuffer(advice, { copyType = 'ORIGINAL' } 
     if (Number(advice.tdsAmount || 0) > 0) {
       sumLines.push(['Less: TDS Deducted', `(${fmtInr(advice.tdsAmount)})`, '#8A5300']);
     }
-    if (Number(advice.unallocatedAdvance || 0) > 0) {
+    if (Number(advice.unallocatedAdvance || 0) > 0 && !isPureAdvanceWithTax) {
       sumLines.push(['Retained On-Account Adv.', fmtInr(advice.unallocatedAdvance), '#3646C9']);
     }
 
