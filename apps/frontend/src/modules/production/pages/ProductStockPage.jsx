@@ -66,6 +66,61 @@ const DEFAULT_ITEMS_PER_PAGE = 25;
 const PAGE_SIZE_OPTIONS = [10, 25, 50, 100, 200, 'ALL'];
 const SUMMARY_ASC_FIELDS = new Set(['code', 'name', 'category']);
 
+const MOVEMENT_FILTER_OPTIONS = [
+  { value: 'ALL', label: 'All Movement Status' },
+  { value: 'IN_ONLY', label: '🟢 Production IN Only' },
+  { value: 'OUT_ONLY', label: '🔴 Invoice OUT Only' },
+  { value: 'WAITING_LIST', label: '🟡 Waiting List Only (QT / SO)' },
+  { value: 'WITH_MOVEMENT', label: '✨ Active Movement Only' },
+  { value: 'AVAILABLE', label: '📦 Net Available (> 0)' },
+  { value: 'SHORTFALL', label: '🔻 Waiting Shortfall' },
+  { value: 'DEVIATION', label: '⚠️ Stock / Prod Mismatch' },
+  { value: 'LOW_CRITICAL', label: '⚠️ Low / Critical Stock' },
+];
+
+const MOVEMENT_LEGEND_PILLS = [
+  {
+    value: 'IN_ONLY',
+    label: '🟢 IN = Green',
+    title: 'Click to filter Production IN Only (displays in Movement Filter)',
+    inactiveClass:
+      'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border-emerald-300 hover:bg-emerald-200/80 dark:hover:bg-emerald-900/60',
+    activeClass:
+      'bg-emerald-600 text-white border-emerald-700 ring-2 ring-emerald-400/70 shadow-xs',
+    selectClass:
+      'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-400 dark:border-emerald-600 text-emerald-900 dark:text-emerald-200 ring-1 ring-emerald-400/50',
+    iconClass: 'text-emerald-600 dark:text-emerald-400',
+  },
+  {
+    value: 'OUT_ONLY',
+    label: '🔴 OUT (Invoice Only) = Red',
+    title: 'Click to filter Invoice OUT Only (displays in Movement Filter)',
+    inactiveClass:
+      'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border-rose-300 hover:bg-rose-200/80 dark:hover:bg-rose-900/60',
+    activeClass:
+      'bg-rose-600 text-white border-rose-700 ring-2 ring-rose-400/70 shadow-xs',
+    selectClass:
+      'bg-rose-50 dark:bg-rose-950/60 border-rose-400 dark:border-rose-600 text-rose-900 dark:text-rose-200 ring-1 ring-rose-400/50',
+    iconClass: 'text-rose-600 dark:text-rose-400',
+  },
+  {
+    value: 'WAITING_LIST',
+    label: '🟡 WAITING LIST (QT / SO) = Yellow',
+    title: 'Click to filter Waiting List (QT / SO) Only (displays in Movement Filter)',
+    inactiveClass:
+      'bg-yellow-100 text-yellow-950 dark:bg-yellow-950 dark:text-yellow-200 border-yellow-400 hover:bg-yellow-200/80 dark:hover:bg-yellow-900/60',
+    activeClass:
+      'bg-yellow-400 text-yellow-950 border-yellow-600 ring-2 ring-yellow-500/70 shadow-xs',
+    selectClass:
+      'bg-yellow-50 dark:bg-yellow-950/60 border-yellow-400 dark:border-yellow-600 text-yellow-950 dark:text-yellow-200 ring-1 ring-yellow-400/50',
+    iconClass: 'text-amber-600 dark:text-yellow-400',
+  },
+];
+
+const MOVEMENT_LEGEND_BY_VALUE = Object.fromEntries(
+  MOVEMENT_LEGEND_PILLS.map((pill) => [pill.value, pill])
+);
+
 function StockSortableTh({ label, field, sortKey, onToggle, renderIcon, align = 'left', className = '', title }) {
   const isActive = sortKey === `${field}_asc` || sortKey === `${field}_desc`;
   return (
@@ -208,6 +263,12 @@ export default function ProductStockPage() {
     setMovementFilter(val);
     setCurrentPage(1);
   };
+
+  const activeLegendPill = MOVEMENT_LEGEND_BY_VALUE[movementFilter] || null;
+  const activeMovementOption =
+    movementFilter !== 'ALL'
+      ? MOVEMENT_FILTER_OPTIONS.find((opt) => opt.value === movementFilter) || null
+      : null;
 
   const resetAllFilters = () => {
     setSearchTerm('');
@@ -753,21 +814,32 @@ export default function ProductStockPage() {
 
           {/* 5. Movement / Stage Filter */}
           <div className="relative flex items-center">
-            <Filter className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
+            <Filter
+              className={`w-3.5 h-3.5 absolute left-2.5 pointer-events-none ${
+                activeLegendPill
+                  ? activeLegendPill.iconClass
+                  : movementFilter !== 'ALL'
+                  ? 'text-indigo-600 dark:text-indigo-400'
+                  : 'text-slate-400'
+              }`}
+            />
             <select
+              aria-label="Movement status filter"
               value={movementFilter}
               onChange={(e) => updateMovementFilter(e.target.value)}
-              className="w-full h-9 pl-8 pr-2 text-xs font-semibold rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              className={`w-full h-9 pl-8 pr-2 text-xs font-semibold rounded-lg border focus:outline-none focus:ring-1 focus:ring-emerald-500 transition-colors cursor-pointer ${
+                activeLegendPill
+                  ? activeLegendPill.selectClass
+                  : movementFilter !== 'ALL'
+                  ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-400 dark:border-indigo-600 text-indigo-900 dark:text-indigo-200 ring-1 ring-indigo-400/40'
+                  : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200'
+              }`}
             >
-              <option value="ALL">All Movement Status</option>
-              <option value="WAITING_LIST">🟡 Waiting List Only (QT / SO)</option>
-              <option value="OUT_ONLY">🔴 Invoice OUT Only</option>
-              <option value="IN_ONLY">🟢 Production IN Only</option>
-              <option value="WITH_MOVEMENT">✨ Active Movement Only</option>
-              <option value="AVAILABLE">📦 Net Available (&gt; 0)</option>
-              <option value="SHORTFALL">🔻 Waiting Shortfall</option>
-              <option value="DEVIATION">⚠️ Stock / Prod Mismatch</option>
-              <option value="LOW_CRITICAL">⚠️ Low / Critical Stock</option>
+              {MOVEMENT_FILTER_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -868,6 +940,21 @@ export default function ProductStockPage() {
           <span>
             Showing <strong className="text-slate-900 dark:text-white">{filteredProducts.length}</strong> products
           </span>
+          {activeMovementOption && (
+            <button
+              type="button"
+              onClick={() => updateMovementFilter('ALL')}
+              title="Click to clear movement filter"
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold cursor-pointer transition-colors ${
+                activeLegendPill
+                  ? activeLegendPill.inactiveClass
+                  : 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300 border-indigo-300 hover:bg-indigo-200/80'
+              }`}
+            >
+              <span>Filter: {activeMovementOption.label}</span>
+              <X className="w-2.5 h-2.5 shrink-0" />
+            </button>
+          )}
           {(searchTerm || categoryFilter !== 'ALL' || activeSubcategory !== 'ALL' || movementFilter !== 'ALL') && (
             <button
               type="button"
@@ -880,15 +967,26 @@ export default function ProductStockPage() {
         </div>
 
         <div className="flex items-center gap-1.5 flex-wrap">
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300">
-            🟢 IN = Green
-          </span>
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border border-rose-300">
-            🔴 OUT (Invoice Only) = Red
-          </span>
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-yellow-100 text-yellow-950 dark:bg-yellow-950 dark:text-yellow-200 border border-yellow-400">
-            🟡 WAITING LIST (QT / SO) = Yellow
-          </span>
+          {MOVEMENT_LEGEND_PILLS.map((pill) => {
+            const isActive = movementFilter === pill.value;
+            return (
+              <button
+                key={pill.value}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => updateMovementFilter(isActive ? 'ALL' : pill.value)}
+                title={isActive ? 'Click again to show all movements' : pill.title}
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border cursor-pointer transition-all inline-flex items-center gap-1 ${
+                  isActive
+                    ? pill.activeClass
+                    : `${pill.inactiveClass}${activeLegendPill ? ' opacity-70 hover:opacity-100' : ''}`
+                }`}
+              >
+                <span>{pill.label}</span>
+                {isActive && <X className="w-2.5 h-2.5 shrink-0" />}
+              </button>
+            );
+          })}
 
           {/* Tablet Card / Table Switcher */}
           <div className="hidden sm:inline-flex lg:hidden p-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
