@@ -31,11 +31,29 @@ export default function StandardProductionListPage() {
   const [viewModalOpen, setViewModalOpen] = useState(false);
   const [selectedViewBatchId, setSelectedViewBatchId] = useState(null);
 
-  // Production Floor Execution Cockpit Modal State
+  const urlReportBatchId = searchParams.get('reportBatchId');
+  const urlCockpitBatchId = searchParams.get('cockpitBatchId');
+  const urlCockpitDayNo = searchParams.get('dayNo') ? Number(searchParams.get('dayNo')) : null;
+  const urlCockpitMode = searchParams.get('mode') === 'report' ? 'REPORT' : 'STEPS';
+
+  // Production Floor Execution Cockpit Modal State (combined local triggers + deep-link URL params)
   const [cockpitModalOpen, setCockpitModalOpen] = useState(false);
   const [selectedCockpitBatchId, setSelectedCockpitBatchId] = useState(null);
+  const [selectedCockpitDayNo, setSelectedCockpitDayNo] = useState(null);
   const [cockpitViewMode, setCockpitViewMode] = useState('STEPS');
   const [isCockpitReadOnly, setIsCockpitReadOnly] = useState(false);
+
+  const activeCockpitBatchId = selectedCockpitBatchId || urlReportBatchId || urlCockpitBatchId;
+  const isCockpitOpen = cockpitModalOpen || Boolean(urlReportBatchId || urlCockpitBatchId);
+  const effectiveCockpitViewMode = selectedCockpitBatchId
+    ? cockpitViewMode
+    : (urlReportBatchId ? 'REPORT' : urlCockpitMode);
+  const effectiveCockpitReadOnly = selectedCockpitBatchId
+    ? isCockpitReadOnly
+    : Boolean(urlReportBatchId || urlCockpitMode === 'REPORT');
+  const effectiveCockpitDayNo = selectedCockpitBatchId
+    ? selectedCockpitDayNo
+    : urlCockpitDayNo;
 
   // GS1 Label Modal State
   const [labelModalOpen, setLabelModalOpen] = useState(false);
@@ -66,7 +84,7 @@ export default function StandardProductionListPage() {
   const [completing, setCompleting] = useState(false);
   
   // Pro Filters & Search State
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useState(() => searchParams.get('search') || '');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [baseFilter, setBaseFilter] = useState('ALL');
   const [shiftFilter, setShiftFilter] = useState('ALL');
@@ -105,21 +123,6 @@ export default function StandardProductionListPage() {
   useEffect(() => {
     fetchBatches();
   }, []);
-
-  // Auto-open Floor Execution Cockpit or Clean Sheet if navigated with query params
-  useEffect(() => {
-    const reportId = searchParams.get('reportBatchId');
-    const cockpitId = searchParams.get('cockpitBatchId');
-    if (reportId) {
-      setSelectedCockpitBatchId(reportId);
-      setCockpitViewMode('REPORT');
-      setCockpitModalOpen(true);
-    } else if (cockpitId) {
-      setSelectedCockpitBatchId(cockpitId);
-      setCockpitViewMode(searchParams.get('mode') === 'report' ? 'REPORT' : 'STEPS');
-      setCockpitModalOpen(true);
-    }
-  }, [searchParams]);
 
   // Distinct Base Masters for filter dropdown
   const baseOptions = useMemo(() => {
@@ -224,16 +227,18 @@ export default function StandardProductionListPage() {
   };
 
   // Open Floor Execution Cockpit Modal (Interactive 5-Step Floor Run or Read-Only View)
-  const handleOpenCockpit = (batch, mode = 'STEPS', isReadOnly = false) => {
+  const handleOpenCockpit = (batch, mode = 'STEPS', isReadOnly = false, dayNo = null) => {
     setSelectedCockpitBatchId(batch.id);
+    setSelectedCockpitDayNo(dayNo);
     setCockpitViewMode(mode);
     setIsCockpitReadOnly(isReadOnly);
     setCockpitModalOpen(true);
   };
 
   // Open Clean Sheet / Executive Cost & Yield Ledger
-  const handleOpenCleanSheet = (batch) => {
+  const handleOpenCleanSheet = (batch, dayNo = null) => {
     setSelectedCockpitBatchId(batch.id);
+    setSelectedCockpitDayNo(dayNo);
     setCockpitViewMode('REPORT');
     setIsCockpitReadOnly(true);
     setCockpitModalOpen(true);
@@ -1622,12 +1627,13 @@ export default function StandardProductionListPage() {
       )}
 
       {/* ── PRODUCTION FLOOR EXECUTION COCKPIT MODAL (Evaporation, UOM Merge & Mould Math) ── */}
-      {cockpitModalOpen && selectedCockpitBatchId && (
+      {isCockpitOpen && activeCockpitBatchId && (
         <ProductionFloorCockpitModal
-          isOpen={cockpitModalOpen}
+          isOpen={isCockpitOpen}
           onClose={() => {
             setCockpitModalOpen(false);
             setSelectedCockpitBatchId(null);
+            setSelectedCockpitDayNo(null);
             setIsCockpitReadOnly(false);
             fetchBatches();
             try {
@@ -1637,6 +1643,7 @@ export default function StandardProductionListPage() {
                   next.delete('cockpitBatchId');
                   next.delete('reportBatchId');
                   next.delete('mode');
+                  next.delete('dayNo');
                   return next;
                 });
               }
@@ -1644,9 +1651,10 @@ export default function StandardProductionListPage() {
               console.warn('Notice clearing search params on cockpit close:', spErr);
             }
           }}
-          batchId={selectedCockpitBatchId}
-          initialViewMode={cockpitViewMode}
-          readOnly={isCockpitReadOnly}
+          batchId={activeCockpitBatchId}
+          initialDayNo={effectiveCockpitDayNo}
+          initialViewMode={effectiveCockpitViewMode}
+          readOnly={effectiveCockpitReadOnly}
           onBatchUpdated={fetchBatches}
           onOpenCompleteModal={handleOpenCompleteModal}
           onOpenCleanSheet={handleOpenCleanSheet}

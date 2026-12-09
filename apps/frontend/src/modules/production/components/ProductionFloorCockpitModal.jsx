@@ -494,6 +494,7 @@ export default function ProductionFloorCockpitModal({
   isOpen = false,
   onClose,
   batchId,
+  initialDayNo = null,
   onBatchUpdated,
   onOpenCompleteModal,
   onOpenCleanSheet,
@@ -1741,11 +1742,12 @@ export default function ProductionFloorCockpitModal({
 
   useEffect(() => {
     if (isOpen) {
-      selectedDayNoRef.current = null;
-      setSelectedDayNo(null);
-      fetchAllData(false, null);
+      const targetDay = initialDayNo ? Number(initialDayNo) : null;
+      selectedDayNoRef.current = targetDay;
+      setSelectedDayNo(targetDay);
+      fetchAllData(false, targetDay);
     }
-  }, [isOpen, batchId, fetchAllData]);
+  }, [isOpen, batchId, initialDayNo, fetchAllData]);
 
   // ── CLIENT-SIDE SHARED MATH CALCULATION ──
   const liveEvaporationResult = useMemo(() => {

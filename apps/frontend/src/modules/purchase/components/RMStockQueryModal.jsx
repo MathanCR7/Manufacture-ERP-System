@@ -18,12 +18,16 @@ import {
   Boxes,
   Factory,
   ShoppingCart,
-  ArrowUpDown,
-  ArrowUp,
-  ArrowDown,
   Check
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
+import {
+  formatShortName,
+  sortTableRows,
+  nextSortState,
+  matchesSearchQuery,
+} from '@/utils/stockQueryTableUtils';
+import { SortableTh, PanelSearchInput } from '@/components/common/StockQueryTableControls';
 
 const INVOICE_DOC_TYPES = new Set(['INVOICE', 'TAX INVOICE', 'TAX_INVOICE', 'POS']);
 
@@ -34,91 +38,6 @@ const isConvertedInvoiceSale = (sale) => {
   if (status === 'CANCELLED' || status === 'DRAFT') return false;
   return INVOICE_DOC_TYPES.has(docType);
 };
-
-const formatShortName = (name, maxChars = 8, fallback = 'Unknown') => {
-  const raw = String(name || fallback).trim();
-  if (raw.length <= maxChars) return raw;
-  return `${raw.slice(0, maxChars)}...`;
-};
-
-const sortTableRows = (rows, sortState, accessors) => {
-  if (!sortState?.key || !accessors?.[sortState.key]) return rows;
-  const getter = accessors[sortState.key];
-  const dir = sortState.dir === 'asc' ? 1 : -1;
-  return [...rows].sort((a, b) => {
-    const va = getter(a);
-    const vb = getter(b);
-    if (va == null && vb == null) return 0;
-    if (va == null) return 1;
-    if (vb == null) return -1;
-    if (va instanceof Date || vb instanceof Date) {
-      return ((new Date(va).getTime() || 0) - (new Date(vb).getTime() || 0)) * dir;
-    }
-    if (typeof va === 'number' && typeof vb === 'number') {
-      return (va - vb) * dir;
-    }
-    return String(va).localeCompare(String(vb), undefined, { numeric: true, sensitivity: 'base' }) * dir;
-  });
-};
-
-const nextSortState = (prev, key, defaultDir = 'asc') => {
-  if (prev?.key === key) {
-    return { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' };
-  }
-  return { key, dir: defaultDir };
-};
-
-const matchesSearchQuery = (query, fields) => {
-  const q = String(query || '').trim().toLowerCase();
-  if (!q) return true;
-  return fields.some((f) => String(f ?? '').toLowerCase().includes(q));
-};
-
-function SortableTh({ label, sortKey, sortState, onSort, defaultDir = 'asc', align = 'left', className = '' }) {
-  const isActive = sortState?.key === sortKey;
-  const Icon = !isActive ? ArrowUpDown : sortState.dir === 'asc' ? ArrowUp : ArrowDown;
-  return (
-    <th
-      onClick={() => onSort(sortKey, defaultDir)}
-      className={`py-1.5 px-2 select-none cursor-pointer transition-colors group whitespace-nowrap ${
-        isActive
-          ? 'text-indigo-700 dark:text-indigo-300 bg-indigo-50/70 dark:bg-indigo-950/60'
-          : 'hover:text-indigo-600 dark:hover:text-indigo-300 hover:bg-slate-100/80 dark:hover:bg-slate-900'
-      } ${align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left'} ${className}`}
-      title={`Sort by ${label}`}
-    >
-      <span className={`inline-flex items-center gap-1 ${align === 'right' ? 'flex-row-reverse' : ''}`}>
-        <span>{label}</span>
-        <Icon className={`w-2.5 h-2.5 shrink-0 transition-opacity ${isActive ? 'opacity-100 text-indigo-600 dark:text-indigo-400' : 'opacity-35 group-hover:opacity-80'}`} />
-      </span>
-    </th>
-  );
-}
-
-function PanelSearchInput({ value, onChange, placeholder = 'Search...', accentClass = 'focus-within:border-indigo-400' }) {
-  return (
-    <div className={`flex items-center gap-1 bg-white/95 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md px-2 py-0.5 text-[10px] transition-colors shadow-2xs w-36 sm:w-44 ${accentClass}`}>
-      <Search className="w-2.5 h-2.5 text-slate-400 shrink-0" />
-      <input
-        type="text"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        className="w-full bg-transparent outline-none text-slate-800 dark:text-slate-100 placeholder:text-slate-400 text-[10px]"
-      />
-      {value && (
-        <button
-          type="button"
-          onClick={() => onChange('')}
-          className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
-          title="Clear filter"
-        >
-          <X className="w-2.5 h-2.5" />
-        </button>
-      )}
-    </div>
-  );
-}
 
 export default function RMStockQueryModal({
   materialId,

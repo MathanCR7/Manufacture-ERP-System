@@ -1,5 +1,5 @@
 import React, { Component, lazy, Suspense } from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import ProtectedRoute from '@/components/guards/ProtectedRoute';
 import RoleGuard from '@/components/guards/RoleGuard';
 import AppShell from '@/components/layout/AppShell';
@@ -166,6 +166,12 @@ const WastageLossReportPage = lazy(() => import('@/pages/reports/WastageLossRepo
 const StockAgingReportPage = lazy(() => import('@/pages/reports/StockAgingReportPage'));
 const OperatorProductivityReportPage = lazy(() => import('@/pages/reports/OperatorProductivityReportPage'));
 const ProfitabilityReportPage = lazy(() => import('@/pages/reports/ProfitabilityReportPage'));
+
+// Preserve query parameters (e.g. ?search=...&reportBatchId=...&cockpitBatchId=...) when redirecting legacy production paths
+const RedirectWithSearch = ({ to }) => {
+  const { search } = useLocation();
+  return <Navigate to={{ pathname: to, search }} replace />;
+};
 
 // Placeholder for missing modules
 const PlaceholderPage = ({ title }) => (
@@ -500,13 +506,13 @@ const AppRouter = () => {
               <Route path="/production/standard/add" element={<StandardProductionFormPage />} />
               <Route path="/production/standard/edit/:id" element={<StandardProductionFormPage />} />
               <Route path="/production/standard/:id/edit" element={<StandardProductionFormPage />} />
-              <Route path="/production/order-based/*" element={<Navigate to="/production/standard" replace />} />
-              <Route path="/production/order-based" element={<Navigate to="/production/standard" replace />} />
-              <Route path="/production/stock-update/*" element={<Navigate to="/production/standard" replace />} />
-              <Route path="/production/stock-update" element={<Navigate to="/production/standard" replace />} />
+              <Route path="/production/order-based/*" element={<RedirectWithSearch to="/production/standard" />} />
+              <Route path="/production/order-based" element={<RedirectWithSearch to="/production/standard" />} />
+              <Route path="/production/stock-update/*" element={<RedirectWithSearch to="/production/standard" />} />
+              <Route path="/production/stock-update" element={<RedirectWithSearch to="/production/standard" />} />
 
               {/* Legacy / Direct Batch Redirects */}
-              <Route path="/production/batches" element={<Navigate to="/production/standard" replace />} />
+              <Route path="/production/batches" element={<RedirectWithSearch to="/production/standard" />} />
               <Route path="/production/add" element={<Navigate to="/production/standard/add" replace />} />
 
               {/* Existing Sub-pages */}
