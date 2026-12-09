@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/axios';
@@ -14,7 +14,6 @@ import {
   ArrowUp,
   ArrowDown,
   Filter,
-  RotateCcw,
   Calendar,
   ArrowDownLeft,
   ArrowUpRight,
@@ -25,15 +24,10 @@ import {
   Tag,
   TableProperties,
   BarChart3,
-  Maximize2,
-  Minimize2,
-  Download,
   FileSpreadsheet,
   FileText,
   ExternalLink,
-  Loader2,
   LayoutGrid,
-  ChevronDown,
   Sparkles
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -43,7 +37,7 @@ import { Pagination } from '@/components/ui/Pagination';
 import SearchSelect from '@/components/ui/SearchSelect';
 import ProductHistoryDrawer from '@/modules/production/components/ProductHistoryDrawer';
 import ProductStockQueryModal from '@/modules/production/components/ProductStockQueryModal';
-import { ProductDateCellModal, ProductExportModal } from '@/modules/production/components/ProductInOutModals';
+import { ProductDateCellModal } from '@/modules/production/components/ProductInOutModals';
 import {
   formatQty,
   filterAndSortProductInOutRows,
@@ -68,7 +62,8 @@ const PERIOD_LABELS = {
   custom: { label: 'Custom Range', badge: 'Custom' },
 };
 
-const ITEMS_PER_PAGE = 25;
+const DEFAULT_ITEMS_PER_PAGE = 25;
+const PAGE_SIZE_OPTIONS = [10, 25, 50, 100, 200, 'ALL'];
 const SUMMARY_ASC_FIELDS = new Set(['code', 'name', 'category']);
 
 function StockSortableTh({ label, field, sortKey, onToggle, renderIcon, align = 'left', className = '', title }) {
@@ -109,7 +104,6 @@ export default function ProductStockPage() {
   // Views & Responsive Controls
   const [viewMode, setViewMode] = useState('matrix'); // 'matrix' | 'summary'
   const [tabletViewMode, setTabletViewMode] = useState('card'); // 'card' | 'table'
-  const [isFullscreen, setIsFullscreen] = useState(false);
 
   // Filters & Sorting
   const [searchTerm, setSearchTerm] = useState(() => searchParams.get('search') || '');
@@ -118,6 +112,7 @@ export default function ProductStockPage() {
   const [movementFilter, setMovementFilter] = useState('ALL'); // ALL | IN_ONLY | OUT_ONLY | WAITING_LIST | AVAILABLE | WITH_MOVEMENT | LOW_CRITICAL | SHORTFALL
   const [sortBy, setSortBy] = useState('code_asc');
   const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(DEFAULT_ITEMS_PER_PAGE);
 
   // Modals & Drawers
   const [selectedQueryProductId, setSelectedQueryProductId] = useState(null);
@@ -125,23 +120,11 @@ export default function ProductStockPage() {
   const [selectedProductForHistory, setSelectedProductForHistory] = useState(null);
   const [showProductDrawer, setShowProductDrawer] = useState(false);
   const [activeCellModal, setActiveCellModal] = useState(null);
-  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
-
-  // Exit Fullscreen on Escape
-  useEffect(() => {
-    if (!isFullscreen) return undefined;
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') setIsFullscreen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isFullscreen]);
 
   // Fetch Unified Finished Product IN-OUT + Yellow Waiting List Ledger
   const {
     data: ledgerResponse,
     isLoading,
-    isFetching,
     isError,
     error,
     refetch
@@ -256,12 +239,18 @@ export default function ProductStockPage() {
   );
 
   // Paginated Slices
-  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / ITEMS_PER_PAGE));
+  const effectivePageSize = itemsPerPage === 'ALL'
+    ? Math.max(1, filteredProducts.length)
+    : Number(itemsPerPage) || DEFAULT_ITEMS_PER_PAGE;
+  const totalPages = itemsPerPage === 'ALL'
+    ? 1
+    : Math.max(1, Math.ceil(filteredProducts.length / effectivePageSize));
   const safePage = Math.min(currentPage, totalPages);
   const paginatedProducts = useMemo(() => {
-    const start = (safePage - 1) * ITEMS_PER_PAGE;
-    return filteredProducts.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredProducts, safePage]);
+    if (itemsPerPage === 'ALL') return filteredProducts;
+    const start = (safePage - 1) * effectivePageSize;
+    return filteredProducts.slice(start, start + effectivePageSize);
+  }, [filteredProducts, itemsPerPage, safePage, effectivePageSize]);
 
   // Interactive Breakdown Percentages
   const totalMonitoredVolume = useMemo(
@@ -312,7 +301,6 @@ export default function ProductStockPage() {
   // Exports
   const handleExportMatrixExcel = async () => {
     try {
-      setIsExportModalOpen(false);
       const file = await exportProductMatrixToExcel({
         products: filteredProducts,
         matrixDates,
@@ -335,7 +323,6 @@ export default function ProductStockPage() {
 
   const handleExportPdf = () => {
     try {
-      setIsExportModalOpen(false);
       const activeFilters = [];
       if (categoryFilter !== 'ALL') activeFilters.push(`Cat: ${categoryFilter}`);
       if (activeSubcategory !== 'ALL') activeFilters.push(`Sub: ${activeSubcategory}`);
@@ -366,123 +353,10 @@ export default function ProductStockPage() {
   };
 
   return (
-    <div className="w-full max-w-full px-2.5 sm:px-5 lg:px-6 py-3 sm:py-4 space-y-2.5 mx-auto">
-      {/* ── HEADER BAR & VIEW SWITCHER (Mirroring RM-IN-OUT Design) ── */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 pb-2 border-b border-slate-200 dark:border-slate-800">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <div className="p-1.5 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-xs shrink-0">
-              <Package className="w-4 h-4 sm:w-5 sm:h-5" />
-            </div>
-            <h1 className="text-base sm:text-xl font-black tracking-tight text-slate-900 dark:text-white">
-              Product IN-OUT Stock
-            </h1>
-            <span className="px-2 py-0.5 rounded-full text-[9.5px] font-black tracking-wider uppercase bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
-              INVOICE OUT &amp; WAITING LEDGER
-            </span>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-emerald-700 dark:text-emerald-400 text-[9.5px] font-bold font-mono">
-              {isFetching ? (
-                <>
-                  <Loader2 className="w-2.5 h-2.5 animate-spin" />
-                  <span>Syncing...</span>
-                </>
-              ) : (
-                <>
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  <span>LIVE</span>
-                </>
-              )}
-            </span>
-          </div>
-          <p className="text-[10.5px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Production IN (Green), Invoice-Only OUT (Red), and Quotation &amp; Sales Order Waiting List (Yellow) across all finished products.
-          </p>
-        </div>
-
-        {/* Right Controls: 3-Mode View Switcher + Actions */}
-        <div className="flex flex-wrap items-center justify-between lg:justify-end gap-1.5 w-full lg:w-auto">
-          <div className="inline-flex max-w-full overflow-x-auto no-scrollbar p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium">
-            <button
-              type="button"
-              onClick={() => setViewMode('matrix')}
-              className={`px-2 sm:px-2.5 py-1 rounded-md text-xs flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap ${
-                viewMode === 'matrix'
-                  ? 'bg-emerald-600 text-white shadow-2xs font-bold'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <TableProperties className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                <span className="hidden sm:inline">Date-Wise </span>Matrix
-              </span>
-              <span
-                className={`text-[9.5px] px-1.5 py-0.2 rounded-full font-mono ${
-                  viewMode === 'matrix' ? 'bg-emerald-700 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                {matrixDates.length} {matrixDates.length === 1 ? 'Date' : 'Dates'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setViewMode('summary')}
-              className={`px-2 sm:px-2.5 py-1 rounded-md text-xs flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap ${
-                viewMode === 'summary'
-                  ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs font-bold'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                <span className="hidden sm:inline">Product </span>Summary
-              </span>
-            </button>
-          </div>
-
-          <div className="flex items-center gap-1.5 ml-auto lg:ml-0">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => navigate('/products/stock-adjustment/list')}
-              className="h-8 px-2.5 text-xs border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold cursor-pointer"
-              title="Open Finished Product Stock Adjustments"
-            >
-              <RotateCcw className="w-3.5 h-3.5 text-indigo-600 sm:mr-1" />
-              <span className="hidden md:inline">Adjustments</span>
-            </Button>
-
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setIsFullscreen((prev) => !prev)}
-              className={`h-8 px-2.5 text-xs font-semibold cursor-pointer ${
-                isFullscreen
-                  ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 border-rose-300'
-                  : 'text-purple-700 dark:text-purple-300 border-purple-300 dark:border-purple-700'
-              }`}
-              title={isFullscreen ? 'Exit Full Screen (ESC)' : 'Expand Full Screen'}
-            >
-              {isFullscreen ? <Minimize2 className="w-3.5 h-3.5 sm:mr-1" /> : <Maximize2 className="w-3.5 h-3.5 sm:mr-1" />}
-              <span className="hidden sm:inline">{isFullscreen ? 'Minimize' : 'Full Screen'}</span>
-            </Button>
-
-            <Button
-              variant="default"
-              size="sm"
-              onClick={() => setIsExportModalOpen(true)}
-              className="h-8 px-2.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer flex items-center gap-1 shadow-xs"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span className="hidden xs:inline">Export</span>
-              <ChevronDown className="w-3 h-3 opacity-80" />
-            </Button>
-          </div>
-        </div>
-      </div>
+    <div className="w-full max-w-full flex-1 min-h-0 px-2 sm:px-3 py-2 flex flex-col gap-2">
 
       {/* ── KPI EXECUTIVE RIBBON (2 cols mobile -> 4 cols tablet -> 8 cols desktop) ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 2xl:grid-cols-8 gap-1.5 sm:gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-4 2xl:grid-cols-8 gap-1.5 sm:gap-2 shrink-0">
         {/* 1. Stock Valuation */}
         <div
           onClick={() => updateMovementFilter('ALL')}
@@ -786,64 +660,8 @@ export default function ProductStockPage() {
         </div>
       </div>
 
-      {/* ── END-PRODUCTION OUTCOME & DEVIATION RECONCILIATION STRIP ── */}
-      {(Number(summary.totalEndProductionQty || 0) > 0 ||
-        Number(summary.deviationProductsCount || 0) > 0 ||
-        Number(summary.movementDeviationProductsCount || 0) > 0) && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 shadow-2xs flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-700 dark:text-slate-300">
-            <span className="inline-flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-              <span className="font-bold">End-Production Outcomes:</span>
-              <span className="font-mono font-black text-emerald-700 dark:text-emerald-400">
-                {formatQty(summary.totalEndProductionQty)} units
-              </span>
-              <span className="text-slate-500 font-mono">
-                (Mfg Cost: ₹{Number(summary.totalEndProductionCostValue || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })} • Sale Val: ₹{Number(summary.totalEndProductionSaleValue || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })})
-              </span>
-            </span>
-
-            {Number(summary.totalOrphanInQty || 0) > 0 && (
-              <span className="text-amber-700 dark:text-amber-400 font-mono">
-                • Non-Batch Test/Manual IN: +{formatQty(summary.totalOrphanInQty)}
-              </span>
-            )}
-          </div>
-
-          {(Number(summary.deviationProductsCount || 0) > 0 || Number(summary.movementDeviationProductsCount || 0) > 0) && (
-            <button
-              type="button"
-              onClick={() => updateMovementFilter(movementFilter === 'DEVIATION' ? 'ALL' : 'DEVIATION')}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-semibold cursor-pointer transition-colors ${
-                movementFilter === 'DEVIATION'
-                  ? 'bg-amber-600 text-white border-amber-600'
-                  : 'bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-700 hover:bg-amber-100'
-              }`}
-              title="Click to filter products with DB current_stock or movement vs End-Production mismatches"
-            >
-              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                Deviation Audit: DB vs Lots{' '}
-                <strong className="font-mono">
-                  {Number(summary.totalStockDeviationQty || 0) >= 0 ? '+' : ''}
-                  {formatQty(summary.totalStockDeviationQty)}
-                </strong>{' '}
-                (₹{Number(summary.totalStockDeviationValue || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })} / {summary.deviationProductsCount || 0} SKUs)
-                {' • '}
-                Mov vs End-Prod{' '}
-                <strong className="font-mono">
-                  {Number(summary.totalMovementDeviationQty || 0) >= 0 ? '+' : ''}
-                  {formatQty(summary.totalMovementDeviationQty)}
-                </strong>{' '}
-                ({summary.movementDeviationProductsCount || 0} SKUs)
-              </span>
-            </button>
-          )}
-        </div>
-      )}
-
       {/* ── SEARCH & MULTI-FILTER TOOLBAR ── */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2 sm:p-2.5 shadow-2xs space-y-2">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2 sm:p-2.5 shadow-2xs space-y-2 shrink-0">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2">
           {/* 1. Fuzzy Search */}
           <div className="relative">
@@ -1006,15 +824,49 @@ export default function ProductStockPage() {
         )}
       </div>
 
-      {/* ── INFO STRIP & LEGEND ── */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] px-1">
+      {/* ── VIEW SWITCHER, INFO STRIP & LEGEND ── */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] px-0.5 shrink-0">
         <div className="flex items-center gap-2 flex-wrap text-slate-600 dark:text-slate-400">
+          <div className="inline-flex max-w-full overflow-x-auto no-scrollbar p-0.5 bg-slate-200/80 dark:bg-slate-800 rounded-lg border border-slate-300/70 dark:border-slate-700 text-xs font-medium">
+            <button
+              type="button"
+              onClick={() => setViewMode('matrix')}
+              className={`px-2 sm:px-2.5 py-0.5 rounded-md text-[11px] flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap ${
+                viewMode === 'matrix'
+                  ? 'bg-emerald-600 text-white shadow-2xs font-bold'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <TableProperties className="w-3 h-3 shrink-0" />
+              <span>
+                <span className="hidden sm:inline">Date-Wise </span>Matrix
+              </span>
+              <span
+                className={`text-[9.5px] px-1.5 py-0.2 rounded-full font-mono ${
+                  viewMode === 'matrix' ? 'bg-emerald-700 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {matrixDates.length} {matrixDates.length === 1 ? 'Date' : 'Dates'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setViewMode('summary')}
+              className={`px-2 sm:px-2.5 py-0.5 rounded-md text-[11px] flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap ${
+                viewMode === 'summary'
+                  ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs font-bold'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <Sparkles className="w-3 h-3 shrink-0" />
+              <span>
+                <span className="hidden sm:inline">Product </span>Summary
+              </span>
+            </button>
+          </div>
           <span>
             Showing <strong className="text-slate-900 dark:text-white">{filteredProducts.length}</strong> products
-          </span>
-          <span>•</span>
-          <span>
-            Timeframe: <strong className="text-emerald-700 dark:text-emerald-400">{summary.periodLabel || periodInfo.label}</strong> ({summary.periodDateRange || 'Lifetime'})
           </span>
           {(searchTerm || categoryFilter !== 'ALL' || activeSubcategory !== 'ALL' || movementFilter !== 'ALL') && (
             <button
@@ -1088,30 +940,10 @@ export default function ProductStockPage() {
         /* ══════════════════════════════════════════════════════════════════
            VIEW A: DATE-WISE MOVEMENT MATRIX (EXACT RM-IN-OUT STYLE)
            ══════════════════════════════════════════════════════════════════ */
-        <Card
-          className={`border-slate-200 dark:border-slate-800 shadow-2xs bg-white dark:bg-slate-900 overflow-hidden py-0 gap-0 ${
-            isFullscreen ? 'fixed inset-0 z-50 rounded-none border-none p-3 sm:p-4 flex flex-col h-screen w-screen' : ''
-          }`}
-        >
-          {isFullscreen && (
-            <div className="flex items-center justify-between pb-2.5 mb-2 border-b border-slate-200 dark:border-slate-800 shrink-0">
-              <div className="flex items-center gap-2">
-                <TableProperties className="w-5 h-5 text-emerald-600" />
-                <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
-                  Product IN-OUT Movement Matrix ({filteredProducts.length} products × {matrixDates.length} dates)
-                </h2>
-              </div>
-              <Button size="sm" onClick={() => setIsFullscreen(false)} className="h-8 px-3 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer">
-                <Minimize2 className="w-3.5 h-3.5 mr-1" /> Exit Full Screen (ESC)
-              </Button>
-            </div>
-          )}
-
+        <Card className="border-slate-200 dark:border-slate-800 shadow-2xs bg-white dark:bg-slate-900 overflow-hidden py-0 gap-0 flex-1 min-h-0 flex flex-col">
           {/* Desktop Matrix Table (>= lg, or Tablet when table toggle active) */}
           <div
-            className={`${tabletViewMode === 'table' ? 'block' : 'hidden lg:block'} overflow-auto ${
-              isFullscreen ? 'flex-1 min-h-0' : 'max-h-[68vh]'
-            } relative`}
+            className={`${tabletViewMode === 'table' ? 'block' : 'hidden lg:block'} flex-1 min-h-0 overflow-auto relative`}
           >
             <Table containerClassName="none" className="border-separate border-spacing-0 w-full">
               <TableHeader className="sticky top-0 z-30 bg-slate-100 dark:bg-slate-950 shadow-xs">
@@ -1418,7 +1250,7 @@ export default function ProductStockPage() {
           </div>
 
           {/* Mobile & Tablet Cards View (< lg, unless Tablet Table active) */}
-          <div className={`${tabletViewMode === 'table' ? 'hidden' : 'lg:hidden'} divide-y divide-slate-200 dark:divide-slate-800 ${isFullscreen ? 'flex-1 min-h-0 overflow-y-auto' : ''}`}>
+          <div className={`${tabletViewMode === 'table' ? 'hidden' : 'lg:hidden'} divide-y divide-slate-200 dark:divide-slate-800 flex-1 min-h-0 overflow-y-auto`}>
             {isLoading ? (
               <div className="p-8 text-center text-slate-400 text-xs">Loading finished product ledger...</div>
             ) : paginatedProducts.length === 0 ? (
@@ -1575,9 +1407,9 @@ export default function ProductStockPage() {
         /* ══════════════════════════════════════════════════════════════════
            VIEW B: PRODUCT MASTER SUMMARY (INVENTORY + WAITING + INVOICE OUT)
            ══════════════════════════════════════════════════════════════════ */
-        <Card className="border-slate-200 dark:border-slate-800 shadow-2xs bg-white dark:bg-slate-900 overflow-hidden py-0 gap-0">
+        <Card className="border-slate-200 dark:border-slate-800 shadow-2xs bg-white dark:bg-slate-900 overflow-hidden py-0 gap-0 flex-1 min-h-0 flex flex-col">
           {/* Mobile/Tablet Cards (< lg) */}
-          <div className="lg:hidden divide-y divide-slate-200 dark:divide-slate-800">
+          <div className="lg:hidden divide-y divide-slate-200 dark:divide-slate-800 flex-1 min-h-0 overflow-y-auto">
             {paginatedProducts.map((prod) => (
               <div key={prod.id} className="p-3.5 space-y-2 text-xs">
                 <div className="flex items-start justify-between gap-2">
@@ -1637,7 +1469,7 @@ export default function ProductStockPage() {
           </div>
 
           {/* Desktop Table (>= lg) */}
-          <div className="hidden lg:block overflow-x-auto max-h-[68vh]">
+          <div className="hidden lg:block flex-1 min-h-0 overflow-auto">
             <table className="w-full text-xs text-left">
               <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-950 text-slate-600 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-800 uppercase text-[10px]">
                 <tr>
@@ -1791,12 +1623,37 @@ export default function ProductStockPage() {
       )}
 
       {/* ── PAGINATION BAR ── */}
-      {totalPages > 1 && (
-        <div className="px-3 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl flex flex-col sm:flex-row justify-between items-center gap-2 text-xs">
+      {filteredProducts.length > 0 && (
+        <div className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl flex flex-col sm:flex-row justify-between items-center gap-2 text-xs shrink-0">
           <div className="text-slate-500">
-            Showing {(safePage - 1) * ITEMS_PER_PAGE + 1} to {Math.min(safePage * ITEMS_PER_PAGE, filteredProducts.length)} of {filteredProducts.length} products
+            Showing <strong className="text-slate-700 dark:text-slate-200">{(safePage - 1) * effectivePageSize + 1}</strong> to{' '}
+            <strong className="text-slate-700 dark:text-slate-200">{Math.min(safePage * effectivePageSize, filteredProducts.length)}</strong> of{' '}
+            <strong className="text-slate-700 dark:text-slate-200">{filteredProducts.length}</strong> products
           </div>
-          <Pagination currentPage={safePage} totalPages={totalPages} onPageChange={setCurrentPage} />
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="font-medium">Per page:</span>
+              <select
+                aria-label="Rows per page"
+                value={String(itemsPerPage)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setItemsPerPage(val === 'ALL' ? 'ALL' : Number(val));
+                  setCurrentPage(1);
+                }}
+                className="h-7 px-2 text-xs font-semibold border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 focus:outline-none focus:border-emerald-500 cursor-pointer"
+              >
+                {PAGE_SIZE_OPTIONS.map((opt) => (
+                  <option key={opt} value={String(opt)}>
+                    {opt === 'ALL' ? 'All' : opt}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {totalPages > 1 && (
+              <Pagination currentPage={safePage} totalPages={totalPages} onPageChange={setCurrentPage} />
+            )}
+          </div>
         </div>
       )}
 
@@ -1806,16 +1663,6 @@ export default function ProductStockPage() {
         onClose={() => setActiveCellModal(null)}
         onNavigateSales={handleNavigateSales}
         onOpenQuery={handleOpenQuery}
-      />
-
-      <ProductExportModal
-        isOpen={isExportModalOpen}
-        onClose={() => setIsExportModalOpen(false)}
-        onExportMatrixExcel={handleExportMatrixExcel}
-        onExportPdf={handleExportPdf}
-        productCount={filteredProducts.length}
-        dateCount={matrixDates.length}
-        periodLabel={summary.periodLabel || periodInfo.label}
       />
 
       <ProductStockQueryModal
