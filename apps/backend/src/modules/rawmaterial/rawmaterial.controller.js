@@ -5175,38 +5175,65 @@ async function computeRmStockCore(queryParams = {}) {
       const hasPo = Boolean((poRateInfo && (poRateInfo.rateWithTax > 0 || poRateInfo.rateWithoutTax > 0)) || poLines.length > 0);
 
       // Real-time stock valuation strictly from live PO order lots (FIFO across contributing POs)
+      // plus full PO history list (allPurchaseOrders) including completely consumed/used POs
       let remainingStock = curStock;
       let valueWithoutTax = 0;
       let taxValue = 0;
       let valueWithTax = 0;
       const contributingPOs = [];
+      const allPurchaseOrders = [];
 
       for (const line of poLines) {
-        if (remainingStock <= 0) break;
-        const allocQty = Math.min(remainingStock, line.qty);
+        const allocQty = remainingStock > 0 ? Math.min(remainingStock, line.qty) : 0;
         const fraction = line.qty > 0 ? (allocQty / line.qty) : 1;
-        const sub = line.subtotal * fraction;
-        const tax = line.tax * fraction;
-        const tot = line.totalWithTax * fraction;
-        valueWithoutTax += sub;
-        taxValue += tax;
-        valueWithTax += tot;
-        contributingPOs.push({
+        const sub = allocQty > 0 ? line.subtotal * fraction : 0;
+        const tax = allocQty > 0 ? line.tax * fraction : 0;
+        const tot = allocQty > 0 ? line.totalWithTax * fraction : 0;
+
+        if (allocQty > 0) {
+          valueWithoutTax += sub;
+          taxValue += tax;
+          valueWithTax += tot;
+        }
+
+        const lotEntry = {
           poRef: line.poRef,
           poId: line.poId,
           poDate: line.poDate,
           supplierName: line.supplierName,
           allocatedQty: Math.round(allocQty * 1000) / 1000,
-          lineQty: line.qty,
+          usedQty: 0,
+          lineQty: Math.round(line.qty * 1000) / 1000,
           unitPrice: line.unitPrice,
           unitPriceWithGst: line.unitPriceWithGst,
           gstPercentage: line.gstPercentage,
           gstApplicable: line.gstApplicable,
           subtotal: Math.round(sub * 100) / 100,
           tax: Math.round(tax * 100) / 100,
-          totalWithTax: Math.round(tot * 100) / 100
-        });
-        remainingStock -= allocQty;
+          totalWithTax: Math.round(tot * 100) / 100,
+          lineSubtotal: Math.round(line.subtotal * 100) / 100,
+          lineTax: Math.round(line.tax * 100) / 100,
+          lineTotalWithTax: Math.round(line.totalWithTax * 100) / 100,
+          isFullyConsumed: allocQty <= 0,
+        };
+
+        allPurchaseOrders.push(lotEntry);
+        if (allocQty > 0) {
+          contributingPOs.push(lotEntry);
+        }
+        remainingStock = Math.max(0, remainingStock - allocQty);
+      }
+
+      // FIFO stamp consumed/out quantity per PO lot from oldest PO to newest PO
+      let remOutForLots = isPeriodFiltered ? periodOut : Math.round(txData.lifetimeOut * 1000) / 1000;
+      for (let i = allPurchaseOrders.length - 1; i >= 0; i -= 1) {
+        if (remOutForLots <= 0) break;
+        const lot = allPurchaseOrders[i];
+        const shortfall = Math.max(0, Math.round((lot.lineQty - lot.allocatedQty) * 1000) / 1000);
+        if (shortfall <= 0) continue;
+        const used = Math.min(shortfall, remOutForLots);
+        lot.usedQty = Math.round(used * 1000) / 1000;
+        remOutForLots = Math.max(0, Math.round((remOutForLots - used) * 1000) / 1000);
       }
 
       // If stock exceeds PO history (e.g. initial inventory or opening stock), value remainder using earliest known PO or master rate
@@ -5218,12 +5245,13 @@ async function computeRmStockCore(queryParams = {}) {
           valueWithoutTax += sub;
           taxValue += tax;
           valueWithTax += (sub + tax);
-          contributingPOs.push({
+          const estEntry = {
             poRef: fallbackLine.poRef + ' (Est)',
             poId: fallbackLine.poId,
             poDate: fallbackLine.poDate,
             supplierName: fallbackLine.supplierName,
             allocatedQty: Math.round(remainingStock * 1000) / 1000,
+            usedQty: 0,
             lineQty: fallbackLine.qty,
             unitPrice: fallbackLine.unitPrice,
             unitPriceWithGst: fallbackLine.unitPriceWithGst,
@@ -5231,19 +5259,26 @@ async function computeRmStockCore(queryParams = {}) {
             gstApplicable: fallbackLine.gstApplicable,
             subtotal: Math.round(sub * 100) / 100,
             tax: Math.round(tax * 100) / 100,
-            totalWithTax: Math.round((sub + tax) * 100) / 100
-          });
+            totalWithTax: Math.round((sub + tax) * 100) / 100,
+            lineSubtotal: Math.round(sub * 100) / 100,
+            lineTax: Math.round(tax * 100) / 100,
+            lineTotalWithTax: Math.round((sub + tax) * 100) / 100,
+            isFullyConsumed: false,
+          };
+          contributingPOs.push(estEntry);
+          allPurchaseOrders.push(estEntry);
         } else if (Number(rm.ratePerUnit || 0) > 0) {
           const unitPrice = Number(rm.ratePerUnit || 0);
           const sub = remainingStock * unitPrice;
           valueWithoutTax += sub;
           valueWithTax += sub;
-          contributingPOs.push({
+          const stdEntry = {
             poRef: 'Master Standard Rate',
             poId: null,
             poDate: rm.createdAt,
             supplierName: 'Standard Cost',
             allocatedQty: Math.round(remainingStock * 1000) / 1000,
+            usedQty: 0,
             lineQty: remainingStock,
             unitPrice: unitPrice,
             unitPriceWithGst: unitPrice,
@@ -5251,8 +5286,14 @@ async function computeRmStockCore(queryParams = {}) {
             gstApplicable: false,
             subtotal: Math.round(sub * 100) / 100,
             tax: 0,
-            totalWithTax: Math.round(sub * 100) / 100
-          });
+            totalWithTax: Math.round(sub * 100) / 100,
+            lineSubtotal: Math.round(sub * 100) / 100,
+            lineTax: 0,
+            lineTotalWithTax: Math.round(sub * 100) / 100,
+            isFullyConsumed: false,
+          };
+          contributingPOs.push(stdEntry);
+          allPurchaseOrders.push(stdEntry);
         }
       }
 
@@ -5429,6 +5470,7 @@ async function computeRmStockCore(queryParams = {}) {
         valueWithTax,
         taxValue,
         contributingPOs,
+        allPurchaseOrders,
         valuationBreakdown,
         status,
         hasPo,

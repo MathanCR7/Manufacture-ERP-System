@@ -183,6 +183,16 @@ describe('RM In-Out Stock Historical Transaction Rates', () => {
       closing: { qty: 400, withoutTax: 20480, tax: 0, total: 20480 },
       wip: { qty: 240, withoutTax: 12288, tax: 0, total: 12288 },
     });
+
+    // allPurchaseOrders retains ALL POs (560 liter) including fully-consumed PO-000020 while contributingPOs holds only active lots
+    expect(milk.contributingPOs).toHaveLength(2);
+    expect(milk.allPurchaseOrders).toHaveLength(3);
+    expect(milk.allPurchaseOrders.find((p) => p.poRef === 'PO-000020')).toMatchObject({
+      allocatedQty: 0,
+      usedQty: 160,
+      lineQty: 160,
+      isFullyConsumed: true,
+    });
   });
 
   it('keeps Step-3 completed batch allocations in OUT STK (never drops Completed batches) and populates adjustment rates', async () => {
@@ -407,6 +417,8 @@ describe('RM In-Out Stock Historical Transaction Rates', () => {
     expect(sugar.valuationBreakdown.purchased).toEqual({ qty: 350, withoutTax: 19200.5, tax: 960.03, total: 20160.53 });
     expect(sugar.valuationBreakdown.consumed).toEqual({ qty: 145, withoutTax: 7512.45, tax: 375.63, total: 7888.08 });
     expect(sugar.valuationBreakdown.available).toEqual({ qty: 205, withoutTax: 11688.05, tax: 584.4, total: 12272.45 });
+    expect(sugar.allPurchaseOrders.find((p) => p.poRef === 'PO-000034')).toMatchObject({ allocatedQty: 200, usedQty: 0, lineQty: 200 });
+    expect(sugar.allPurchaseOrders.find((p) => p.poRef === 'PO-000012')).toMatchObject({ allocatedQty: 5, usedQty: 145, lineQty: 150 });
   });
 });
 

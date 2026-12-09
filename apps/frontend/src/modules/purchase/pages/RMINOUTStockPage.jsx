@@ -590,6 +590,10 @@ export default function RMINOUTStockPage() {
       };
     }
 
+    const allPOs = Array.isArray(mat.allPurchaseOrders) && mat.allPurchaseOrders.length > 0
+      ? mat.allPurchaseOrders
+      : (mat.contributingPOs || []);
+
     return {
       matId: mat.id,
       matName: mat.name,
@@ -605,6 +609,7 @@ export default function RMINOUTStockPage() {
       baseRate: Number(mat.baseRate || 0),
       gstPercentage: Number(mat.gstPercentage || 0),
       contributingPOs: mat.contributingPOs || [],
+      allPurchaseOrders: allPOs,
       valuationBreakdown: breakdown,
       rect: {
         top: rect.top,
@@ -627,7 +632,12 @@ export default function RMINOUTStockPage() {
       valuationTooltipHideTimerRef.current = null;
     }
     const rect = e.currentTarget.getBoundingClientRect();
-    setActiveValuationTooltip(buildValuationTooltipPayload(rect, mat));
+    setActiveValuationTooltip(prev => {
+      if (prev && prev.matId === mat.id) {
+        return prev;
+      }
+      return buildValuationTooltipPayload(rect, mat);
+    });
   }, [buildValuationTooltipPayload]);
 
   const handleValuationMouseLeave = useCallback(() => {
@@ -636,7 +646,7 @@ export default function RMINOUTStockPage() {
     }
     valuationTooltipHideTimerRef.current = setTimeout(() => {
       setActiveValuationTooltip(null);
-    }, 320);
+    }, 420);
   }, []);
 
   const handleValuationClick = useCallback((e, mat) => {
@@ -703,29 +713,32 @@ export default function RMINOUTStockPage() {
     };
   }, [activeCellTooltip]);
 
-  // Compute smart positioning for valuation breakdown tooltip
+  // Compute smart positioning for valuation breakdown tooltip (flush bridge for smooth cursor travel)
   const valuationTooltipPosition = useMemo(() => {
     if (!activeValuationTooltip?.rect) return null;
     const { top: rTop, bottom: rBottom, left: rLeft, width: rWidth } = activeValuationTooltip.rect;
 
-    const tooltipWidth = 360;
-    const estimatedHeight = 320;
-    const padding = 12;
+    const tooltipWidth = Math.min(404, window.innerWidth - 16);
+    const estimatedHeight = 365;
+    const padding = 8;
 
     const spaceAbove = rTop;
     const spaceBelow = window.innerHeight - rBottom;
 
     const placeBelow = spaceAbove < estimatedHeight && spaceBelow >= spaceAbove;
-    const top = placeBelow ? rBottom + 8 : rTop - 8;
-    const targetCenterX = rLeft + rWidth / 2;
+    const rawTop = placeBelow ? (rBottom - 2) : (rTop + 2);
+    const clampedTop = placeBelow
+      ? Math.min(rawTop, Math.max(padding, window.innerHeight - estimatedHeight - padding))
+      : Math.max(rawTop, Math.min(window.innerHeight - padding, estimatedHeight + padding));
 
+    const targetCenterX = rLeft + rWidth / 2;
     const minCenter = tooltipWidth / 2 + padding;
     const maxCenter = window.innerWidth - tooltipWidth / 2 - padding;
     const clampedCenter = Math.max(minCenter, Math.min(targetCenterX, maxCenter));
     const arrowOffset = targetCenterX - clampedCenter;
 
     return {
-      top,
+      top: clampedTop,
       left: clampedCenter,
       placeBelow,
       arrowOffset
@@ -3474,15 +3487,10 @@ export default function RMINOUTStockPage() {
                           <TableCell
                             className={`text-right ${pyClass} font-mono cursor-pointer hover:bg-emerald-50/70 dark:hover:bg-emerald-950/40 transition-colors select-none group/val`}
                             onMouseEnter={(e) => handleValuationMouseEnter(e, mat)}
-                            onMouseOver={(e) => handleValuationMouseEnter(e, mat)}
                             onMouseLeave={handleValuationMouseLeave}
                             onClick={(e) => handleValuationClick(e, mat)}
                           >
-                            <div
-                              className="font-semibold text-slate-800 dark:text-slate-200 text-xs flex items-center justify-end gap-1"
-                              onMouseEnter={(e) => handleValuationMouseEnter(e, mat)}
-                              onMouseOver={(e) => handleValuationMouseEnter(e, mat)}
-                            >
+                            <div className="font-semibold text-slate-800 dark:text-slate-200 text-xs flex items-center justify-end gap-1">
                               <span>₹{Number(mat.valuation || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>
                               <span className="text-[9px] text-slate-400 group-hover/val:text-emerald-600 transition-colors">ℹ️</span>
                             </div>
@@ -4561,15 +4569,10 @@ export default function RMINOUTStockPage() {
                             <TableCell
                               className="text-right font-mono font-semibold text-slate-800 dark:text-slate-200 border-r border-slate-200 dark:border-slate-700 py-1 px-1 w-[78px] min-w-[78px] max-w-[78px] text-[10.5px] cursor-pointer hover:bg-emerald-50/70 dark:hover:bg-emerald-950/40 transition-colors select-none group/val"
                               onMouseEnter={(e) => handleValuationMouseEnter(e, mat)}
-                              onMouseOver={(e) => handleValuationMouseEnter(e, mat)}
                               onMouseLeave={handleValuationMouseLeave}
                               onClick={(e) => handleValuationClick(e, mat)}
                             >
-                              <div
-                                className="inline-flex items-center justify-end gap-0.5"
-                                onMouseEnter={(e) => handleValuationMouseEnter(e, mat)}
-                                onMouseOver={(e) => handleValuationMouseEnter(e, mat)}
-                              >
+                              <div className="inline-flex items-center justify-end gap-0.5">
                                 <span>₹{val.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>
                                 <span className="text-[8px] text-slate-400 group-hover/val:text-emerald-600 transition-colors">ℹ️</span>
                               </div>
@@ -5979,7 +5982,9 @@ export default function RMINOUTStockPage() {
             onClick={() => setActiveValuationTooltip(null)}
           />
           <div
-            className="valuation-popup-container fixed z-[99999] transition-all duration-200 ease-out animate-in fade-in-0 zoom-in-95 pointer-events-auto"
+            className={`valuation-popup-container fixed z-[99999] transition-opacity duration-150 ease-out pointer-events-auto ${
+              valuationTooltipPosition.placeBelow ? 'pt-2' : 'pb-2'
+            }`}
             style={{
               top: `${valuationTooltipPosition.top}px`,
               left: `${valuationTooltipPosition.left}px`,
@@ -5993,8 +5998,8 @@ export default function RMINOUTStockPage() {
             }}
             onMouseLeave={handleValuationMouseLeave}
           >
-              {/* Header & Summary Block preserved, compact PO lots + Purchase/Consumed/Available formula under PO */}
-              <div className="w-[340px] sm:w-[376px] max-w-[calc(100vw-16px)] rounded-xl bg-white/98 dark:bg-slate-900/98 text-slate-800 dark:text-slate-100 shadow-[0_14px_40px_rgba(0,0,0,0.25)] backdrop-blur-xl border border-slate-200/90 dark:border-slate-700/80 p-2.5 text-left font-sans select-none relative ring-1 ring-black/5 dark:ring-white/10">
+              {/* Header & Summary Block preserved, compact ALL PO lots (Avail/Out/Total) + aligned Stock Summary */}
+              <div className="w-[350px] sm:w-[404px] max-w-[calc(100vw-16px)] rounded-xl bg-white/98 dark:bg-slate-900/98 text-slate-800 dark:text-slate-100 shadow-[0_14px_40px_rgba(0,0,0,0.25)] backdrop-blur-xl border border-slate-200/90 dark:border-slate-700/80 p-2.5 text-left font-sans select-none relative ring-1 ring-black/5 dark:ring-white/10">
                 {/* Dynamic Arrow Pointer */}
                 <div
                   className={`w-3 h-3 bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-700/80 rotate-45 absolute ${
@@ -6065,51 +6070,101 @@ export default function RMINOUTStockPage() {
                   </div>
                 </div>
 
-                {/* Contributing PO Lots Breakdown (Compact Single-Header Row) */}
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[9.5px] text-slate-500 font-semibold px-0.5">
-                    <span>Contributing PO Orders ({activeValuationTooltip.contributingPOs?.length || 0})</span>
-                    <span>FIFO Allocation</span>
-                  </div>
+                {/* All PO Lots Breakdown (Available + Out/Used + Total PO Qty) */}
+                {(() => {
+                  const uomStr = formatUOM(activeValuationTooltip.uom);
+                  const allPOs = activeValuationTooltip.allPurchaseOrders?.length
+                    ? activeValuationTooltip.allPurchaseOrders
+                    : (activeValuationTooltip.contributingPOs || []);
+                  const totalPoQty = allPOs.reduce((s, p) => s + Number(p.lineQty || p.allocatedQty || 0), 0);
+                  const fmtQty3 = (q) => Number(q || 0).toLocaleString('en-IN', { maximumFractionDigits: 3 });
 
-                  <div className="max-h-[118px] overflow-y-auto space-y-1 pr-0.5 custom-scrollbar">
-                    {(!activeValuationTooltip.contributingPOs || activeValuationTooltip.contributingPOs.length === 0) ? (
-                      <div className="text-center py-2 text-[10.5px] text-slate-400">
-                        Standard valuation based on latest purchase order rate.
+                  return (
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[9.5px] text-slate-500 font-semibold px-0.5">
+                        <span>
+                          All PO Orders ({allPOs.length}{totalPoQty > 0 ? ` • ${fmtQty3(totalPoQty)} ${uomStr}` : ''})
+                        </span>
+                        <span>FIFO Breakdown</span>
                       </div>
-                    ) : (
-                      activeValuationTooltip.contributingPOs.map((po, idx) => (
-                        <div
-                          key={idx}
-                          className="px-2 py-1 rounded-md bg-white dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700/70 text-[10px] space-y-0.5 shadow-2xs"
-                        >
-                          <div className="flex items-center justify-between gap-1.5 leading-tight">
-                            <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
-                              {po.poRef}
-                            </span>
-                            {po.supplierName && (
-                              <span className="text-[9.5px] text-slate-500 dark:text-slate-400 truncate text-center flex-1 font-medium" title={po.supplierName}>
-                                {po.supplierName}
-                              </span>
-                            )}
-                            <span className="font-mono text-slate-400 text-[9px] shrink-0">
-                              {po.poDate ? new Date(po.poDate).toLocaleDateString('en-GB') : ''}
-                            </span>
+
+                      <div className="max-h-[145px] overflow-y-auto space-y-1 pr-0.5 custom-scrollbar">
+                        {allPOs.length === 0 ? (
+                          <div className="text-center py-2 text-[10.5px] text-slate-400">
+                            Standard valuation based on latest purchase order rate.
                           </div>
-                          <div className="flex items-center justify-between pt-0.5 border-t border-slate-100 dark:border-slate-700/50 font-mono text-[9.5px] leading-tight">
-                            <span className="text-slate-600 dark:text-slate-300">
-                              {Number(po.allocatedQty).toLocaleString('en-IN')} {formatUOM(activeValuationTooltip.uom)} @ ₹{Number(po.unitPrice).toFixed(2)}
-                            </span>
-                            <span className="font-bold text-slate-900 dark:text-white">
-                              ₹{Number(po.totalWithTax || (po.subtotal + (po.tax || 0))).toLocaleString('en-IN')}
-                              {po.tax > 0 && <span className="text-[8.5px] font-normal text-purple-600 dark:text-purple-400 ml-1">(incl ₹{po.tax} tax)</span>}
-                            </span>
-                          </div>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
+                        ) : (
+                          allPOs.map((po, idx) => {
+                            const poAvail = Number(po.allocatedQty || 0);
+                            const poTot = Number(po.lineQty || poAvail || 0);
+                            const poOut = Number(po.usedQty !== undefined ? po.usedQty : Math.max(0, poTot - poAvail));
+                            const isUsedUp = poAvail <= 0;
+                            return (
+                              <div
+                                key={idx}
+                                className={`px-2 py-1 rounded-md border text-[10px] space-y-0.5 shadow-2xs ${
+                                  isUsedUp
+                                    ? 'bg-slate-50/95 dark:bg-slate-800/45 border-slate-200/70 dark:border-slate-700/50'
+                                    : 'bg-white dark:bg-slate-800/90 border-slate-200/80 dark:border-slate-700/70'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-1.5 leading-tight">
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    <span className={`font-mono font-bold ${isUsedUp ? 'text-slate-600 dark:text-slate-300' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                                      {po.poRef}
+                                    </span>
+                                    {isUsedUp && (
+                                      <span className="px-1 py-0 rounded bg-amber-100/90 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-[8px] font-bold uppercase">
+                                        Used
+                                      </span>
+                                    )}
+                                  </div>
+                                  {po.supplierName && (
+                                    <span className="text-[9.5px] text-slate-500 dark:text-slate-400 truncate text-center flex-1 font-medium" title={po.supplierName}>
+                                      {po.supplierName}
+                                    </span>
+                                  )}
+                                  <span className="font-mono text-slate-400 text-[9px] shrink-0">
+                                    {po.poDate ? new Date(po.poDate).toLocaleDateString('en-GB') : ''}
+                                  </span>
+                                </div>
+                                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 pt-0.5 border-t border-slate-100 dark:border-slate-700/50 font-mono text-[9px] leading-tight">
+                                  <div className="flex items-center gap-1">
+                                    <span className={poAvail > 0 ? 'text-emerald-700 dark:text-emerald-400 font-bold' : 'text-slate-400 font-semibold'}>
+                                      Avail {fmtQty3(poAvail)}
+                                    </span>
+                                    <span className="text-slate-300 dark:text-slate-600">•</span>
+                                    <span className="text-amber-700 dark:text-amber-400 font-semibold">
+                                      Out {fmtQty3(poOut)}
+                                    </span>
+                                    <span className="text-slate-300 dark:text-slate-600">•</span>
+                                    <span className="text-slate-700 dark:text-slate-200 font-bold">
+                                      Tot {fmtQty3(poTot)} {uomStr}
+                                    </span>
+                                  </div>
+                                  <div className="ml-auto text-right">
+                                    <span className="text-slate-500 dark:text-slate-400">@ ₹{Number(po.unitPrice || 0).toFixed(2)}</span>
+                                    <span className="mx-1 text-slate-300 dark:text-slate-600">·</span>
+                                    {isUsedUp ? (
+                                      <span className="font-semibold text-slate-600 dark:text-slate-300">
+                                        PO ₹{Number(po.lineTotalWithTax || (Number(po.lineSubtotal || 0) + Number(po.lineTax || 0))).toLocaleString('en-IN')}
+                                      </span>
+                                    ) : (
+                                      <span className="font-bold text-slate-900 dark:text-white">
+                                        ₹{Number(po.totalWithTax || (po.subtotal + (po.tax || 0))).toLocaleString('en-IN')}
+                                        {po.tax > 0 && <span className="text-[8.5px] font-normal text-purple-600 dark:text-purple-400 ml-0.5">(incl ₹{po.tax})</span>}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Under PO: Total Purchase / Consumed / Available (Without Tax + Tax = Total) */}
                 {(() => {
@@ -6118,13 +6173,14 @@ export default function RMINOUTStockPage() {
                   const fmtCur = (n) => `₹${Math.round(Number(n || 0)).toLocaleString('en-IN')}`;
                   const fmtExact = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
                   const fmtQty = (q) => Number(q || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+                  const summaryGridCls = 'grid grid-cols-[90px_1fr_10px_54px_10px_1fr] items-center gap-1';
                   const rows = [
                     {
                       key: 'purchased',
                       label: 'Purchase',
                       dot: 'bg-blue-500',
                       labelColor: 'text-blue-700 dark:text-blue-300',
-                      rowBg: 'bg-white/70 dark:bg-slate-900/50',
+                      rowBg: 'bg-white/75 dark:bg-slate-900/50',
                       totalColor: 'text-blue-700 dark:text-blue-300',
                       data: bd.purchased || { qty: 0, withoutTax: 0, tax: 0, total: 0 },
                     },
@@ -6133,7 +6189,7 @@ export default function RMINOUTStockPage() {
                       label: 'Consumed',
                       dot: 'bg-amber-500',
                       labelColor: 'text-amber-700 dark:text-amber-300',
-                      rowBg: 'bg-white/70 dark:bg-slate-900/50',
+                      rowBg: 'bg-white/75 dark:bg-slate-900/50',
                       totalColor: 'text-amber-700 dark:text-amber-300',
                       data: bd.consumed || { qty: 0, withoutTax: 0, tax: 0, total: 0 },
                     },
@@ -6150,7 +6206,7 @@ export default function RMINOUTStockPage() {
 
                   return (
                     <div className="mt-1.5 rounded-lg border border-slate-200/90 dark:border-slate-700/70 bg-slate-50/90 dark:bg-slate-800/50 px-1.5 py-1.5 space-y-1">
-                      <div className="grid grid-cols-[96px_1fr_10px_auto_10px_1fr] items-center gap-0.5 px-1 text-[8px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                      <div className={`${summaryGridCls} px-1.5 text-[8px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500`}>
                         <span>Stock Summary</span>
                         <span className="text-right">Excl. Tax</span>
                         <span className="text-center">+</span>
@@ -6163,7 +6219,7 @@ export default function RMINOUTStockPage() {
                         <div
                           key={r.key}
                           title={`${r.label} (${fmtQty(r.data.qty)} ${uomStr}): ${fmtExact(r.data.withoutTax)} + ${fmtExact(r.data.tax)} Tax = ${fmtExact(r.data.total)}`}
-                          className={`grid grid-cols-[96px_1fr_10px_auto_10px_1fr] items-center gap-0.5 rounded px-1.5 py-0.5 ${r.rowBg}`}
+                          className={`${summaryGridCls} rounded px-1.5 py-0.5 ${r.rowBg}`}
                         >
                           <div className="flex items-center gap-1 min-w-0">
                             <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${r.dot}`} />
@@ -6178,7 +6234,7 @@ export default function RMINOUTStockPage() {
                             {fmtCur(r.data.withoutTax)}
                           </span>
                           <span className="text-[9px] text-slate-400 text-center font-bold">+</span>
-                          <span className="font-mono text-[9.5px] font-semibold text-purple-600 dark:text-purple-400 text-right tabular-nums min-w-[38px]">
+                          <span className="font-mono text-[9.5px] font-semibold text-purple-600 dark:text-purple-400 text-right tabular-nums">
                             {fmtCur(r.data.tax)}
                           </span>
                           <span className="text-[9px] text-slate-400 text-center font-bold">=</span>
