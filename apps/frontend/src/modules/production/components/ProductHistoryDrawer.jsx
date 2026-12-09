@@ -1,42 +1,43 @@
-import React, { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/axios';
 import * as XLSX from 'xlsx';
+import { sortTableRows, nextSortState, buildProductionRedirectUrl } from '@/utils/stockQueryTableUtils';
+import { SortableTh } from '@/components/common/StockQueryTableControls';
 import {
   X,
   Clock,
-  Calendar,
   ShoppingCart,
   Factory,
-  ShieldCheck,
   AlertTriangle,
   RefreshCw,
   Package,
   Layers,
-  FileText,
-  CheckCircle2,
   XCircle,
   Maximize2,
   Minimize2,
-  Trash2,
-  User,
-  ExternalLink,
   ArrowUpRight,
   ArrowDownRight,
   Download,
   DollarSign,
-  TrendingUp,
   Activity,
   Sliders,
-  RotateCcw,
-  Boxes,
-  Truck
+  Boxes
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 export default function ProductHistoryDrawer({ productId, isOpen, onClose }) {
   const [activeTab, setActiveTab] = useState('ledger');
   const [isFullscreen, setIsFullscreen] = useState(false);
+
+  // Per-table column sort states
+  const [ledgerSort, setLedgerSort] = useState({ key: 'date', dir: 'desc' });
+  const [batchesSort, setBatchesSort] = useState({ key: 'completeDate', dir: 'desc' });
+  const [ordersSort, setOrdersSort] = useState({ key: 'orderDate', dir: 'desc' });
+  const [waitingSort, setWaitingSort] = useState({ key: 'deliveryDate', dir: 'asc' });
+  const [bomSort, setBomSort] = useState({ key: 'totalCost', dir: 'desc' });
+  const [wasteSort, setWasteSort] = useState({ key: 'date', dir: 'desc' });
+  const [returnsSort, setReturnsSort] = useState({ key: 'date', dir: 'desc' });
 
   const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ['product-history', productId],
@@ -48,18 +49,116 @@ export default function ProductHistoryDrawer({ productId, isOpen, onClose }) {
     staleTime: 1000 * 30, // 30s cache
   });
 
-  if (!isOpen) return null;
+  const product = useMemo(() => data?.product ?? {}, [data?.product]);
+  const metrics = useMemo(() => data?.metrics ?? {}, [data?.metrics]);
+  const ledger = useMemo(() => data?.ledger ?? [], [data?.ledger]);
+  const batches = useMemo(() => data?.batches ?? [], [data?.batches]);
+  const orders = useMemo(() => data?.orders ?? [], [data?.orders]);
+  const waitingOrders = useMemo(() => data?.waitingOrders ?? [], [data?.waitingOrders]);
+  const bom = useMemo(() => data?.bom ?? [], [data?.bom]);
+  const wastages = useMemo(() => data?.wastages ?? [], [data?.wastages]);
+  const returns = useMemo(() => data?.returns ?? [], [data?.returns]);
+  const timeline = useMemo(() => data?.timeline ?? [], [data?.timeline]);
 
-  const product = data?.product || {};
-  const metrics = data?.metrics || {};
-  const ledger = data?.ledger || [];
-  const batches = data?.batches || [];
-  const orders = data?.orders || [];
-  const waitingOrders = data?.waitingOrders || [];
-  const bom = data?.bom || [];
-  const wastages = data?.wastages || [];
-  const returns = data?.returns || [];
-  const timeline = data?.timeline || [];
+  const sortedLedger = useMemo(
+    () =>
+      sortTableRows(ledger, ledgerSort, {
+        date: (e) => new Date(e.createdAt || 0),
+        product: () => product.name || '',
+        type: (e) => e.type || '',
+        quantity: (e) => (e.direction === 1 ? Number(e.quantity || 0) : -Number(e.quantity || 0)),
+        balance: (e) => Number(e.balanceAfter || 0),
+        ref: (e) => e.batchNo || e.orderNo || e.referenceNo || '',
+        note: (e) => e.note || '',
+        actor: (e) => e.actorName || '',
+      }),
+    [ledger, ledgerSort, product.name]
+  );
+
+  const sortedBatches = useMemo(
+    () =>
+      sortTableRows(batches, batchesSort, {
+        batchNo: (b) => b.batchNo || b.referenceNo || '',
+        planned: (b) => Number(b.plannedQuantity || 0),
+        actual: (b) => Number(b.actualOutput || 0),
+        yieldPct: (b) => Number(b.yieldPercent || 0),
+        unitCost: (b) => Number(b.unitCost || 0),
+        totalCost: (b) => Number(b.totalCost || 0),
+        qcStatus: (b) => b.qcStatus || '',
+        status: (b) => b.status || '',
+        completeDate: (b) => new Date(b.completeDate || b.createdAt || 0),
+      }),
+    [batches, batchesSort]
+  );
+
+  const sortedOrders = useMemo(
+    () =>
+      sortTableRows(orders, ordersSort, {
+        ref: (o) => o.referenceNo || o.docNo || '',
+        customer: (o) => o.customerName || '',
+        orderDate: (o) => new Date(o.orderDate || 0),
+        deliveryDate: (o) => new Date(o.deliveryDate || 0),
+        qty: (o) => Number(o.orderedQty || 0),
+        rate: (o) => Number(o.unitPrice || 0),
+        subtotal: (o) => Number(o.subtotal || 0),
+        status: (o) => o.status || '',
+      }),
+    [orders, ordersSort]
+  );
+
+  const sortedWaitingOrders = useMemo(
+    () =>
+      sortTableRows(waitingOrders, waitingSort, {
+        ref: (w) => w.referenceNo || w.docNo || '',
+        stage: (w) => w.orderType || '',
+        customer: (w) => w.customerName || '',
+        deliveryDate: (w) => new Date(w.deliveryDate || w.orderDate || 0),
+        qty: (w) => Number(w.orderedQty || 0),
+        subtotal: (w) => Number(w.subtotal || 0),
+        status: (w) => w.status || '',
+      }),
+    [waitingOrders, waitingSort]
+  );
+
+  const sortedBom = useMemo(
+    () =>
+      sortTableRows(bom, bomSort, {
+        rm: (r) => `${r.rmName || ''} ${r.rmCode || ''}`,
+        qtyPerUnit: (r) => Number(r.consumptionPerUnit || 0),
+        stock: (r) => Number(r.currentStock || 0),
+        unitPrice: (r) => Number(r.unitPrice || 0),
+        totalCost: (r) => Number(r.totalCost || 0),
+      }),
+    [bom, bomSort]
+  );
+
+  const sortedWastages = useMemo(
+    () =>
+      sortTableRows(wastages, wasteSort, {
+        ref: (w) => w.referenceNo || '',
+        date: (w) => new Date(w.date || 0),
+        qty: (w) => Number(w.quantity || 0),
+        loss: (w) => Number(w.lossAmount || 0),
+        note: (w) => w.note || '',
+        actor: (w) => w.createdBy || '',
+      }),
+    [wastages, wasteSort]
+  );
+
+  const sortedReturns = useMemo(
+    () =>
+      sortTableRows(returns, returnsSort, {
+        ref: (r) => r.referenceNo || '',
+        date: (r) => new Date(r.returnDate || 0),
+        customer: (r) => r.customerName || '',
+        qty: (r) => Number(r.quantity || 0),
+        reason: (r) => r.reason || '',
+        status: (r) => r.status || '',
+      }),
+    [returns, returnsSort]
+  );
+
+  if (!isOpen) return null;
 
   const formatCurrency = (val) => {
     return new Intl.NumberFormat('en-IN', {
@@ -448,18 +547,18 @@ export default function ProductHistoryDrawer({ productId, isOpen, onClose }) {
                       <table className="w-full text-xs text-left">
                         <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 font-bold border-b border-slate-200 dark:border-slate-800 uppercase tracking-wider text-[10px]">
                           <tr>
-                            <th className="p-3">Date & Time</th>
-                            <th className="p-3">Product</th>
-                            <th className="p-3">Type</th>
-                            <th className="p-3 text-right">Quantity</th>
-                            <th className="p-3 text-right">Running Balance</th>
-                            <th className="p-3">Reference</th>
-                            <th className="p-3">Remarks / Notes</th>
-                            <th className="p-3">Logged By</th>
+                            <SortableTh label="Date & Time" sortKey="date" sortState={ledgerSort} onSort={(k, d) => setLedgerSort(prev => nextSortState(prev, k, d))} defaultDir="desc" className="p-3" />
+                            <SortableTh label="Product" sortKey="product" sortState={ledgerSort} onSort={(k, d) => setLedgerSort(prev => nextSortState(prev, k, d))} className="p-3" />
+                            <SortableTh label="Type" sortKey="type" sortState={ledgerSort} onSort={(k, d) => setLedgerSort(prev => nextSortState(prev, k, d))} className="p-3" />
+                            <SortableTh label="Quantity" sortKey="quantity" sortState={ledgerSort} onSort={(k, d) => setLedgerSort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" className="p-3" />
+                            <SortableTh label="Running Balance" sortKey="balance" sortState={ledgerSort} onSort={(k, d) => setLedgerSort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" className="p-3" />
+                            <SortableTh label="Reference" sortKey="ref" sortState={ledgerSort} onSort={(k, d) => setLedgerSort(prev => nextSortState(prev, k, d))} className="p-3" />
+                            <SortableTh label="Remarks / Notes" sortKey="note" sortState={ledgerSort} onSort={(k, d) => setLedgerSort(prev => nextSortState(prev, k, d))} className="p-3" />
+                            <SortableTh label="Logged By" sortKey="actor" sortState={ledgerSort} onSort={(k, d) => setLedgerSort(prev => nextSortState(prev, k, d))} className="p-3" />
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
-                          {ledger.map((entry) => {
+                          {sortedLedger.map((entry) => {
                             const isAdd = entry.direction === 1;
                             const isProd = entry.type === 'production_in';
                             const isOrder = entry.type === 'order_allocation';
@@ -572,26 +671,26 @@ export default function ProductHistoryDrawer({ productId, isOpen, onClose }) {
                       <table className="w-full text-xs text-left">
                         <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 font-bold border-b border-slate-200 dark:border-slate-800 uppercase tracking-wider text-[10px]">
                           <tr>
-                            <th className="p-3">Batch Number</th>
-                            <th className="p-3 text-right">Planned Qty</th>
-                            <th className="p-3 text-right">Actual Output</th>
-                            <th className="p-3 text-right">Yield %</th>
-                            <th className="p-3 text-right">Unit Cost</th>
-                            <th className="p-3 text-right">Total Batch Cost</th>
-                            <th className="p-3 text-center">QC Status</th>
-                            <th className="p-3 text-center">Batch Status</th>
-                            <th className="p-3">Completion Date</th>
+                            <SortableTh label="Batch Number" sortKey="batchNo" sortState={batchesSort} onSort={(k, d) => setBatchesSort(prev => nextSortState(prev, k, d))} className="p-3" />
+                            <SortableTh label="Planned Qty" sortKey="planned" sortState={batchesSort} onSort={(k, d) => setBatchesSort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" className="p-3" />
+                            <SortableTh label="Actual Output" sortKey="actual" sortState={batchesSort} onSort={(k, d) => setBatchesSort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" className="p-3" />
+                            <SortableTh label="Yield %" sortKey="yieldPct" sortState={batchesSort} onSort={(k, d) => setBatchesSort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" className="p-3" />
+                            <SortableTh label="Unit Cost" sortKey="unitCost" sortState={batchesSort} onSort={(k, d) => setBatchesSort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" className="p-3" />
+                            <SortableTh label="Total Batch Cost" sortKey="totalCost" sortState={batchesSort} onSort={(k, d) => setBatchesSort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" className="p-3" />
+                            <SortableTh label="QC Status" sortKey="qcStatus" sortState={batchesSort} onSort={(k, d) => setBatchesSort(prev => nextSortState(prev, k, d))} align="center" className="p-3" />
+                            <SortableTh label="Batch Status" sortKey="status" sortState={batchesSort} onSort={(k, d) => setBatchesSort(prev => nextSortState(prev, k, d))} align="center" className="p-3" />
+                            <SortableTh label="Completion Date" sortKey="completeDate" sortState={batchesSort} onSort={(k, d) => setBatchesSort(prev => nextSortState(prev, k, d))} defaultDir="desc" className="p-3" />
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                          {batches.map((batch) => (
+                          {sortedBatches.map((batch) => (
                             <tr key={batch.dayOutputId || batch.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors font-medium">
                               <td className="p-3 font-mono font-bold">
                                 <button
                                   type="button"
-                                  onClick={() => window.open(`/production/standard?search=${encodeURIComponent(batch.rawReferenceNo || batch.referenceNo || batch.batchNo || '')}&from=product_stock`, '_blank')}
+                                  onClick={() => window.open(buildProductionRedirectUrl(batch) || `/production/standard?search=${encodeURIComponent(batch.rawReferenceNo || batch.referenceNo || batch.batchNo || '')}`, '_blank')}
                                   className="text-indigo-600 dark:text-indigo-400 hover:underline inline-flex items-center gap-1 cursor-pointer font-bold"
-                                  title="Open Production Batch in new tab"
+                                  title="Open Production Batch (CleanSheet if completed / FloorCockpit if active)"
                                 >
                                   <span>{batch.batchNo}</span>
                                   <ArrowUpRight className="w-3 h-3 opacity-70" />
@@ -668,18 +767,18 @@ export default function ProductHistoryDrawer({ productId, isOpen, onClose }) {
                       <table className="w-full text-xs text-left">
                         <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 font-bold border-b border-slate-200 dark:border-slate-800 uppercase tracking-wider text-[10px]">
                           <tr>
-                            <th className="p-3">Invoice Ref</th>
-                            <th className="p-3">Customer</th>
-                            <th className="p-3">Invoice Date</th>
-                            <th className="p-3">Delivery Date</th>
-                            <th className="p-3 text-right">Billed Qty (OUT)</th>
-                            <th className="p-3 text-right">Unit Rate</th>
-                            <th className="p-3 text-right">Item Total</th>
-                            <th className="p-3 text-center">Status</th>
+                            <SortableTh label="Invoice Ref" sortKey="ref" sortState={ordersSort} onSort={(k, d) => setOrdersSort(prev => nextSortState(prev, k, d))} className="p-3" />
+                            <SortableTh label="Customer" sortKey="customer" sortState={ordersSort} onSort={(k, d) => setOrdersSort(prev => nextSortState(prev, k, d))} className="p-3" />
+                            <SortableTh label="Invoice Date" sortKey="orderDate" sortState={ordersSort} onSort={(k, d) => setOrdersSort(prev => nextSortState(prev, k, d))} defaultDir="desc" className="p-3" />
+                            <SortableTh label="Delivery Date" sortKey="deliveryDate" sortState={ordersSort} onSort={(k, d) => setOrdersSort(prev => nextSortState(prev, k, d))} defaultDir="desc" className="p-3" />
+                            <SortableTh label="Billed Qty (OUT)" sortKey="qty" sortState={ordersSort} onSort={(k, d) => setOrdersSort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" className="p-3" />
+                            <SortableTh label="Unit Rate" sortKey="rate" sortState={ordersSort} onSort={(k, d) => setOrdersSort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" className="p-3" />
+                            <SortableTh label="Item Total" sortKey="subtotal" sortState={ordersSort} onSort={(k, d) => setOrdersSort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" className="p-3" />
+                            <SortableTh label="Status" sortKey="status" sortState={ordersSort} onSort={(k, d) => setOrdersSort(prev => nextSortState(prev, k, d))} align="center" className="p-3" />
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
-                          {orders.map((ord) => (
+                          {sortedOrders.map((ord) => (
                             <tr key={ord.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
                               <td className="p-3 font-mono font-bold">
                                 <button
@@ -744,17 +843,17 @@ export default function ProductHistoryDrawer({ productId, isOpen, onClose }) {
                         <table className="w-full text-xs text-left">
                           <thead className="bg-yellow-100/80 dark:bg-yellow-950/60 text-yellow-950 dark:text-yellow-200 font-bold border-b border-yellow-200 dark:border-yellow-800 uppercase tracking-wider text-[10px]">
                             <tr>
-                              <th className="p-3">Doc Ref</th>
-                              <th className="p-3">Stage</th>
-                              <th className="p-3">Customer</th>
-                              <th className="p-3">Delivery</th>
-                              <th className="p-3 text-right">Waiting Qty</th>
-                              <th className="p-3 text-right">Amount</th>
-                              <th className="p-3 text-center">Status</th>
+                              <SortableTh label="Doc Ref" sortKey="ref" sortState={waitingSort} onSort={(k, d) => setWaitingSort(prev => nextSortState(prev, k, d))} className="p-3" />
+                              <SortableTh label="Stage" sortKey="stage" sortState={waitingSort} onSort={(k, d) => setWaitingSort(prev => nextSortState(prev, k, d))} className="p-3" />
+                              <SortableTh label="Customer" sortKey="customer" sortState={waitingSort} onSort={(k, d) => setWaitingSort(prev => nextSortState(prev, k, d))} className="p-3" />
+                              <SortableTh label="Delivery" sortKey="deliveryDate" sortState={waitingSort} onSort={(k, d) => setWaitingSort(prev => nextSortState(prev, k, d))} defaultDir="asc" className="p-3" />
+                              <SortableTh label="Waiting Qty" sortKey="qty" sortState={waitingSort} onSort={(k, d) => setWaitingSort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" className="p-3" />
+                              <SortableTh label="Amount" sortKey="subtotal" sortState={waitingSort} onSort={(k, d) => setWaitingSort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" className="p-3" />
+                              <SortableTh label="Status" sortKey="status" sortState={waitingSort} onSort={(k, d) => setWaitingSort(prev => nextSortState(prev, k, d))} align="center" className="p-3" />
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-yellow-200/60 dark:divide-yellow-900/40 font-medium">
-                            {waitingOrders.map((w) => (
+                            {sortedWaitingOrders.map((w) => (
                               <tr key={w.id} className="hover:bg-yellow-100/60 dark:hover:bg-yellow-950/40 transition-colors">
                                 <td className="p-3 font-mono font-bold">
                                   <button
@@ -907,16 +1006,16 @@ export default function ProductHistoryDrawer({ productId, isOpen, onClose }) {
                       <table className="w-full text-xs text-left">
                         <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 font-bold border-b border-slate-200 dark:border-slate-800 uppercase tracking-wider text-[10px]">
                           <tr>
-                            <th className="p-3">Raw Material</th>
-                            <th className="p-3 text-right">Qty Per Unit</th>
-                            <th className="p-3 text-right">Available RM Stock</th>
-                            <th className="p-3 text-right">RM Unit Price</th>
-                            <th className="p-3 text-right">Total RM Cost</th>
+                            <SortableTh label="Raw Material" sortKey="rm" sortState={bomSort} onSort={(k, d) => setBomSort(prev => nextSortState(prev, k, d))} className="p-3" />
+                            <SortableTh label="Qty Per Unit" sortKey="qtyPerUnit" sortState={bomSort} onSort={(k, d) => setBomSort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" className="p-3" />
+                            <SortableTh label="Available RM Stock" sortKey="stock" sortState={bomSort} onSort={(k, d) => setBomSort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" className="p-3" />
+                            <SortableTh label="RM Unit Price" sortKey="unitPrice" sortState={bomSort} onSort={(k, d) => setBomSort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" className="p-3" />
+                            <SortableTh label="Total RM Cost" sortKey="totalCost" sortState={bomSort} onSort={(k, d) => setBomSort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" className="p-3" />
                             <th className="p-3 text-center">Action</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
-                          {bom.map((ing) => (
+                          {sortedBom.map((ing) => (
                             <tr key={ing.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
                               <td className="p-3 font-semibold text-slate-900 dark:text-white">
                                 <div className="font-bold">{ing.rmName}</div>
@@ -971,16 +1070,16 @@ export default function ProductHistoryDrawer({ productId, isOpen, onClose }) {
                         <table className="w-full text-xs text-left">
                           <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 font-bold border-b border-slate-200 dark:border-slate-800 uppercase tracking-wider text-[10px]">
                             <tr>
-                              <th className="p-3">Reference</th>
-                              <th className="p-3">Date</th>
-                              <th className="p-3 text-right">Wasted Qty</th>
-                              <th className="p-3 text-right">Estimated Loss</th>
-                              <th className="p-3">Reason / Notes</th>
-                              <th className="p-3">Recorded By</th>
+                              <SortableTh label="Reference" sortKey="ref" sortState={wasteSort} onSort={(k, d) => setWasteSort(prev => nextSortState(prev, k, d))} className="p-3" />
+                              <SortableTh label="Date" sortKey="date" sortState={wasteSort} onSort={(k, d) => setWasteSort(prev => nextSortState(prev, k, d))} defaultDir="desc" className="p-3" />
+                              <SortableTh label="Wasted Qty" sortKey="qty" sortState={wasteSort} onSort={(k, d) => setWasteSort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" className="p-3" />
+                              <SortableTh label="Estimated Loss" sortKey="loss" sortState={wasteSort} onSort={(k, d) => setWasteSort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" className="p-3" />
+                              <SortableTh label="Reason / Notes" sortKey="note" sortState={wasteSort} onSort={(k, d) => setWasteSort(prev => nextSortState(prev, k, d))} className="p-3" />
+                              <SortableTh label="Recorded By" sortKey="actor" sortState={wasteSort} onSort={(k, d) => setWasteSort(prev => nextSortState(prev, k, d))} className="p-3" />
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
-                            {wastages.map((w) => (
+                            {sortedWastages.map((w) => (
                               <tr key={w.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
                                 <td className="p-3 font-mono font-bold text-rose-600 dark:text-rose-400">
                                   {w.referenceNo}
@@ -1022,16 +1121,16 @@ export default function ProductHistoryDrawer({ productId, isOpen, onClose }) {
                         <table className="w-full text-xs text-left">
                           <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 font-bold border-b border-slate-200 dark:border-slate-800 uppercase tracking-wider text-[10px]">
                             <tr>
-                              <th className="p-3">Return Ref</th>
-                              <th className="p-3">Date</th>
-                              <th className="p-3">Customer</th>
-                              <th className="p-3 text-right">Returned Qty</th>
-                              <th className="p-3">Reason</th>
-                              <th className="p-3 text-center">Status</th>
+                              <SortableTh label="Return Ref" sortKey="ref" sortState={returnsSort} onSort={(k, d) => setReturnsSort(prev => nextSortState(prev, k, d))} className="p-3" />
+                              <SortableTh label="Date" sortKey="date" sortState={returnsSort} onSort={(k, d) => setReturnsSort(prev => nextSortState(prev, k, d))} defaultDir="desc" className="p-3" />
+                              <SortableTh label="Customer" sortKey="customer" sortState={returnsSort} onSort={(k, d) => setReturnsSort(prev => nextSortState(prev, k, d))} className="p-3" />
+                              <SortableTh label="Returned Qty" sortKey="qty" sortState={returnsSort} onSort={(k, d) => setReturnsSort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" className="p-3" />
+                              <SortableTh label="Reason" sortKey="reason" sortState={returnsSort} onSort={(k, d) => setReturnsSort(prev => nextSortState(prev, k, d))} className="p-3" />
+                              <SortableTh label="Status" sortKey="status" sortState={returnsSort} onSort={(k, d) => setReturnsSort(prev => nextSortState(prev, k, d))} align="center" className="p-3" />
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
-                            {returns.map((r) => (
+                            {sortedReturns.map((r) => (
                               <tr key={r.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
                                 <td className="p-3 font-mono font-bold text-indigo-600 dark:text-indigo-400">
                                   {r.referenceNo}

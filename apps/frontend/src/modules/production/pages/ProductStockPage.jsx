@@ -72,6 +72,32 @@ const PERIOD_LABELS = {
 
 const ITEMS_PER_PAGE = 25;
 const STREAM_PER_PAGE = 30;
+const SUMMARY_ASC_FIELDS = new Set(['code', 'name', 'category']);
+const STREAM_ASC_FIELDS = new Set(['flow', 'type', 'name', 'code', 'doc', 'batch', 'party']);
+
+function StockSortableTh({ label, field, sortKey, onToggle, renderIcon, align = 'left', className = '', title }) {
+  const isActive = sortKey === `${field}_asc` || sortKey === `${field}_desc`;
+  return (
+    <th
+      onClick={() => onToggle(field)}
+      title={title || `Sort by ${label}`}
+      className={`px-3 py-2.5 select-none cursor-pointer transition-colors group whitespace-nowrap ${
+        isActive
+          ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-50/70 dark:bg-emerald-950/50'
+          : 'hover:bg-slate-200/70 dark:hover:bg-slate-800/70'
+      } ${align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left'} ${className}`}
+    >
+      <span
+        className={`inline-flex items-center gap-1 ${
+          align === 'right' ? 'flex-row-reverse' : align === 'center' ? 'justify-center' : ''
+        }`}
+      >
+        <span>{label}</span>
+        {renderIcon(field)}
+      </span>
+    </th>
+  );
+}
 
 export default function ProductStockPage() {
   const navigate = useNavigate();
@@ -290,25 +316,29 @@ export default function ProductStockPage() {
   const handleToggleSort = (field) => {
     setCurrentPage(1);
     setSortBy((prev) => {
-      if (field === 'code') return prev === 'code_asc' ? 'code_desc' : 'code_asc';
-      if (field === 'name') return prev === 'name_asc' ? 'name_desc' : 'name_asc';
-      if (field === 'category') return prev === 'category_asc' ? 'category_desc' : 'category_asc';
-      if (field === 'stock') return prev === 'stock_desc' ? 'stock_asc' : 'stock_desc';
-      if (field === 'available') return prev === 'available_desc' ? 'available_asc' : 'available_desc';
-      if (field === 'waiting') return prev === 'waiting_desc' ? 'waiting_asc' : 'waiting_desc';
-      if (field === 'in') return 'in_desc';
-      if (field === 'out') return 'out_desc';
-      if (field === 'valuation') return prev === 'valuation_desc' ? 'valuation_asc' : 'valuation_desc';
-      if (field === 'rate') return prev === 'rate_desc' ? 'rate_asc' : 'rate_desc';
-      return 'code_asc';
+      const firstDir = SUMMARY_ASC_FIELDS.has(field) ? 'asc' : 'desc';
+      const altDir = firstDir === 'asc' ? 'desc' : 'asc';
+      return prev === `${field}_${firstDir}` ? `${field}_${altDir}` : `${field}_${firstDir}`;
     });
   };
 
-  const renderSortIcon = (field) => {
-    if (sortBy === `${field}_asc`) return <ArrowUp className="w-3 h-3 text-emerald-500 shrink-0" />;
-    if (sortBy === `${field}_desc`) return <ArrowDown className="w-3 h-3 text-emerald-500 shrink-0" />;
+  const handleToggleStreamSort = (field) => {
+    setStreamPage(1);
+    setStreamSortBy((prev) => {
+      const firstDir = STREAM_ASC_FIELDS.has(field) ? 'asc' : 'desc';
+      const altDir = firstDir === 'asc' ? 'desc' : 'asc';
+      return prev === `${field}_${firstDir}` ? `${field}_${altDir}` : `${field}_${firstDir}`;
+    });
+  };
+
+  const renderSortIconFor = (activeSort, field) => {
+    if (activeSort === `${field}_asc`) return <ArrowUp className="w-3 h-3 text-emerald-500 shrink-0" />;
+    if (activeSort === `${field}_desc`) return <ArrowDown className="w-3 h-3 text-emerald-500 shrink-0" />;
     return <ArrowUpDown className="w-3 h-3 text-slate-400 opacity-60 group-hover:opacity-100 shrink-0" />;
   };
+
+  const renderSortIcon = (field) => renderSortIconFor(sortBy, field);
+  const renderStreamSortIcon = (field) => renderSortIconFor(streamSortBy, field);
 
   // Exports
   const handleExportMatrixExcel = async () => {
@@ -1008,8 +1038,15 @@ export default function ProductStockPage() {
                   <option value="date_desc">Date (Newest First)</option>
                   <option value="date_asc">Date (Oldest First)</option>
                   <option value="qty_desc">Qty (Highest)</option>
+                  <option value="qty_asc">Qty (Lowest)</option>
+                  <option value="in_desc">IN (+) Highest</option>
+                  <option value="out_desc">OUT (-) Highest</option>
+                  <option value="waiting_desc">Waiting Highest</option>
                   <option value="amount_desc">Amount (Highest)</option>
+                  <option value="amount_asc">Amount (Lowest)</option>
                   <option value="code_asc">Product Code (A → Z)</option>
+                  <option value="name_asc">Product Name (A → Z)</option>
+                  <option value="party_asc">Party (A → Z)</option>
                   <option value="flow_asc">Flow Group</option>
                 </>
               ) : (
@@ -1018,12 +1055,15 @@ export default function ProductStockPage() {
                   <option value="code_desc">Code (Z → A)</option>
                   <option value="name_asc">Name (A → Z)</option>
                   <option value="name_desc">Name (Z → A)</option>
+                  <option value="category_asc">Category (A → Z)</option>
+                  <option value="health_desc">Health (Critical First)</option>
                   <option value="waiting_desc">Waiting Qty (Highest)</option>
                   <option value="out_desc">Invoice OUT (Highest)</option>
                   <option value="in_desc">Production IN (Highest)</option>
                   <option value="stock_desc">TOT STK (Highest)</option>
                   <option value="available_desc">AVL STK (Highest)</option>
-                  <option value="valuation_desc">Valuation (Highest)</option>
+                  <option value="rate_desc">Sale Price (Highest)</option>
+                  <option value="valuation_desc">Total Value (Highest)</option>
                   <option value="deviation_desc">Deviation (Highest)</option>
                 </>
               )}
@@ -1690,17 +1730,49 @@ export default function ProductStockPage() {
             <table className="w-full text-xs text-left">
               <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-950 text-slate-600 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-800 uppercase text-[10px]">
                 <tr>
-                  <th className="px-3 py-2.5">Code</th>
-                  <th className="px-3 py-2.5">Product Name</th>
-                  <th className="px-3 py-2.5">Category / Sub</th>
-                  <th className="px-3 py-2.5 text-center">Health</th>
-                  <th className="px-3 py-2.5 text-right">TOT STK</th>
-                  <th className="px-3 py-2.5 text-right text-yellow-800 dark:text-yellow-300">🟡 Waiting (QT/SO)</th>
-                  <th className="px-3 py-2.5 text-right text-emerald-700 dark:text-emerald-400">AVL STK</th>
-                  <th className="px-3 py-2.5 text-right text-emerald-700 dark:text-emerald-400">IN (+)</th>
-                  <th className="px-3 py-2.5 text-right text-rose-600 dark:text-rose-400">OUT INV (-)</th>
-                  <th className="px-3 py-2.5 text-right">Sale Price</th>
-                  <th className="px-3 py-2.5 text-right">Total Value</th>
+                  <StockSortableTh label="Code" field="code" sortKey={sortBy} onToggle={handleToggleSort} renderIcon={renderSortIcon} />
+                  <StockSortableTh label="Product Name" field="name" sortKey={sortBy} onToggle={handleToggleSort} renderIcon={renderSortIcon} />
+                  <StockSortableTh label="Category / Sub" field="category" sortKey={sortBy} onToggle={handleToggleSort} renderIcon={renderSortIcon} />
+                  <StockSortableTh label="Health" field="health" sortKey={sortBy} onToggle={handleToggleSort} renderIcon={renderSortIcon} align="center" />
+                  <StockSortableTh label="TOT STK" field="stock" sortKey={sortBy} onToggle={handleToggleSort} renderIcon={renderSortIcon} align="right" />
+                  <StockSortableTh
+                    label="🟡 Waiting (QT/SO)"
+                    field="waiting"
+                    sortKey={sortBy}
+                    onToggle={handleToggleSort}
+                    renderIcon={renderSortIcon}
+                    align="right"
+                    className="text-yellow-800 dark:text-yellow-300"
+                  />
+                  <StockSortableTh
+                    label="AVL STK"
+                    field="available"
+                    sortKey={sortBy}
+                    onToggle={handleToggleSort}
+                    renderIcon={renderSortIcon}
+                    align="right"
+                    className="text-emerald-700 dark:text-emerald-400"
+                  />
+                  <StockSortableTh
+                    label="IN (+)"
+                    field="in"
+                    sortKey={sortBy}
+                    onToggle={handleToggleSort}
+                    renderIcon={renderSortIcon}
+                    align="right"
+                    className="text-emerald-700 dark:text-emerald-400"
+                  />
+                  <StockSortableTh
+                    label="OUT INV (-)"
+                    field="out"
+                    sortKey={sortBy}
+                    onToggle={handleToggleSort}
+                    renderIcon={renderSortIcon}
+                    align="right"
+                    className="text-rose-600 dark:text-rose-400"
+                  />
+                  <StockSortableTh label="Sale Price" field="rate" sortKey={sortBy} onToggle={handleToggleSort} renderIcon={renderSortIcon} align="right" />
+                  <StockSortableTh label="Total Value" field="valuation" sortKey={sortBy} onToggle={handleToggleSort} renderIcon={renderSortIcon} align="right" />
                   <th className="px-3 py-2.5 text-center">Actions</th>
                 </tr>
               </thead>
@@ -1865,17 +1937,41 @@ export default function ProductStockPage() {
             <table className="w-full text-xs text-left">
               <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-950 text-slate-600 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-800 uppercase text-[10px]">
                 <tr>
-                  <th className="px-3 py-2.5">Date &amp; Time</th>
-                  <th className="px-3 py-2.5 text-center">Flow Status</th>
-                  <th className="px-3 py-2.5">Transaction Type</th>
-                  <th className="px-3 py-2.5">Product</th>
-                  <th className="px-3 py-2.5">Document Ref</th>
-                  <th className="px-3 py-2.5">Batch / Status</th>
-                  <th className="px-3 py-2.5">Party / Source</th>
-                  <th className="px-3 py-2.5 text-right text-emerald-700 dark:text-emerald-400">IN (+)</th>
-                  <th className="px-3 py-2.5 text-right text-rose-600 dark:text-rose-400">OUT INV (-)</th>
-                  <th className="px-3 py-2.5 text-right text-yellow-800 dark:text-yellow-300">🟡 Waiting</th>
-                  <th className="px-3 py-2.5 text-right">Amount (₹)</th>
+                  <StockSortableTh label="Date & Time" field="date" sortKey={streamSortBy} onToggle={handleToggleStreamSort} renderIcon={renderStreamSortIcon} />
+                  <StockSortableTh label="Flow Status" field="flow" sortKey={streamSortBy} onToggle={handleToggleStreamSort} renderIcon={renderStreamSortIcon} align="center" />
+                  <StockSortableTh label="Transaction Type" field="type" sortKey={streamSortBy} onToggle={handleToggleStreamSort} renderIcon={renderStreamSortIcon} />
+                  <StockSortableTh label="Product" field="name" sortKey={streamSortBy} onToggle={handleToggleStreamSort} renderIcon={renderStreamSortIcon} />
+                  <StockSortableTh label="Document Ref" field="doc" sortKey={streamSortBy} onToggle={handleToggleStreamSort} renderIcon={renderStreamSortIcon} />
+                  <StockSortableTh label="Batch / Status" field="batch" sortKey={streamSortBy} onToggle={handleToggleStreamSort} renderIcon={renderStreamSortIcon} />
+                  <StockSortableTh label="Party / Source" field="party" sortKey={streamSortBy} onToggle={handleToggleStreamSort} renderIcon={renderStreamSortIcon} />
+                  <StockSortableTh
+                    label="IN (+)"
+                    field="in"
+                    sortKey={streamSortBy}
+                    onToggle={handleToggleStreamSort}
+                    renderIcon={renderStreamSortIcon}
+                    align="right"
+                    className="text-emerald-700 dark:text-emerald-400"
+                  />
+                  <StockSortableTh
+                    label="OUT INV (-)"
+                    field="out"
+                    sortKey={streamSortBy}
+                    onToggle={handleToggleStreamSort}
+                    renderIcon={renderStreamSortIcon}
+                    align="right"
+                    className="text-rose-600 dark:text-rose-400"
+                  />
+                  <StockSortableTh
+                    label="🟡 Waiting"
+                    field="waiting"
+                    sortKey={streamSortBy}
+                    onToggle={handleToggleStreamSort}
+                    renderIcon={renderStreamSortIcon}
+                    align="right"
+                    className="text-yellow-800 dark:text-yellow-300"
+                  />
+                  <StockSortableTh label="Amount (₹)" field="amount" sortKey={streamSortBy} onToggle={handleToggleStreamSort} renderIcon={renderStreamSortIcon} align="right" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">

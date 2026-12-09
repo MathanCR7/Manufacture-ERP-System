@@ -119,10 +119,25 @@ export function filterAndSortProductInOutRows(products = [], opts = {}) {
         return (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
       case 'name_desc':
         return (b.name || '').localeCompare(a.name || '', undefined, { sensitivity: 'base' });
-      case 'category_asc':
-        return (a.category || '').localeCompare(b.category || '', undefined, { sensitivity: 'base' });
-      case 'category_desc':
-        return (b.category || '').localeCompare(a.category || '', undefined, { sensitivity: 'base' });
+      case 'category_asc': {
+        const cmp = (a.category || '').localeCompare(b.category || '', undefined, { sensitivity: 'base' });
+        return cmp !== 0 ? cmp : (a.subcategory || '').localeCompare(b.subcategory || '', undefined, { sensitivity: 'base' });
+      }
+      case 'category_desc': {
+        const cmp = (b.category || '').localeCompare(a.category || '', undefined, { sensitivity: 'base' });
+        return cmp !== 0 ? cmp : (b.subcategory || '').localeCompare(a.subcategory || '', undefined, { sensitivity: 'base' });
+      }
+      case 'health_desc':
+      case 'health_asc': {
+        const rank = (st) => {
+          const s = String(st || '').toLowerCase();
+          if (s === 'critical') return 3;
+          if (s === 'low') return 2;
+          return 1;
+        };
+        const diff = rank(b.status) - rank(a.status);
+        return sortBy === 'health_desc' ? diff : -diff;
+      }
       case 'stock_desc':
         return Number(b.currentStock || 0) - Number(a.currentStock || 0);
       case 'stock_asc':
@@ -137,8 +152,12 @@ export function filterAndSortProductInOutRows(products = [], opts = {}) {
         return Number(a.waitingQty || 0) - Number(b.waitingQty || 0);
       case 'in_desc':
         return Number(b.periodInQty || 0) - Number(a.periodInQty || 0);
+      case 'in_asc':
+        return Number(a.periodInQty || 0) - Number(b.periodInQty || 0);
       case 'out_desc':
         return Number(b.periodOutQty || 0) - Number(a.periodOutQty || 0);
+      case 'out_asc':
+        return Number(a.periodOutQty || 0) - Number(b.periodOutQty || 0);
       case 'valuation_desc':
         return Number(b.valuation || 0) - Number(a.valuation || 0);
       case 'valuation_asc':
@@ -204,6 +223,7 @@ export function filterAndSortProductTransactions(transactions = [], opts = {}) {
     return true;
   });
 
+  const flowMetric = (tx, targetFlow) => (tx?.flow === targetFlow ? Number(tx.quantity || 0) : -1);
   const sorted = [...list];
   sorted.sort((a, b) => {
     switch (sortBy) {
@@ -215,14 +235,50 @@ export function filterAndSortProductTransactions(transactions = [], opts = {}) {
         return Number(b.quantity || 0) - Number(a.quantity || 0);
       case 'qty_asc':
         return Number(a.quantity || 0) - Number(b.quantity || 0);
+      case 'in_desc':
+        return flowMetric(b, 'IN') - flowMetric(a, 'IN');
+      case 'in_asc':
+        return flowMetric(a, 'IN') - flowMetric(b, 'IN');
+      case 'out_desc':
+        return flowMetric(b, 'OUT') - flowMetric(a, 'OUT');
+      case 'out_asc':
+        return flowMetric(a, 'OUT') - flowMetric(b, 'OUT');
+      case 'waiting_desc':
+        return flowMetric(b, 'WAITING_LIST') - flowMetric(a, 'WAITING_LIST');
+      case 'waiting_asc':
+        return flowMetric(a, 'WAITING_LIST') - flowMetric(b, 'WAITING_LIST');
       case 'amount_desc':
         return Number(b.amount || 0) - Number(a.amount || 0);
+      case 'amount_asc':
+        return Number(a.amount || 0) - Number(b.amount || 0);
       case 'code_asc':
         return (a.productCode || '').localeCompare(b.productCode || '', undefined, { numeric: true });
+      case 'code_desc':
+        return (b.productCode || '').localeCompare(a.productCode || '', undefined, { numeric: true });
       case 'name_asc':
-        return (a.productName || '').localeCompare(b.productName || '');
+        return (a.productName || '').localeCompare(b.productName || '', undefined, { sensitivity: 'base' });
+      case 'name_desc':
+        return (b.productName || '').localeCompare(a.productName || '', undefined, { sensitivity: 'base' });
+      case 'type_asc':
+        return (a.typeLabel || '').localeCompare(b.typeLabel || '', undefined, { sensitivity: 'base' });
+      case 'type_desc':
+        return (b.typeLabel || '').localeCompare(a.typeLabel || '', undefined, { sensitivity: 'base' });
+      case 'doc_asc':
+        return (a.docNo || a.referenceNo || '').localeCompare(b.docNo || b.referenceNo || '', undefined, { numeric: true, sensitivity: 'base' });
+      case 'doc_desc':
+        return (b.docNo || b.referenceNo || '').localeCompare(a.docNo || a.referenceNo || '', undefined, { numeric: true, sensitivity: 'base' });
+      case 'batch_asc':
+        return (a.orderStatus || a.batchNo || '').localeCompare(b.orderStatus || b.batchNo || '', undefined, { numeric: true, sensitivity: 'base' });
+      case 'batch_desc':
+        return (b.orderStatus || b.batchNo || '').localeCompare(a.orderStatus || a.batchNo || '', undefined, { numeric: true, sensitivity: 'base' });
+      case 'party_asc':
+        return (a.partyName || '').localeCompare(b.partyName || '', undefined, { sensitivity: 'base' });
+      case 'party_desc':
+        return (b.partyName || '').localeCompare(a.partyName || '', undefined, { sensitivity: 'base' });
       case 'flow_asc':
         return (a.flow || '').localeCompare(b.flow || '');
+      case 'flow_desc':
+        return (b.flow || '').localeCompare(a.flow || '');
       default:
         return new Date(b.date) - new Date(a.date);
     }
