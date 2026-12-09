@@ -501,10 +501,21 @@ async function getPartyOpenContext(partyId, rawPartyType = '') {
   // 2. Open Purchase/Sales Return Credit/Debit Notes
   let returnNotes = [];
   if (resolvedType === 'SUPPLIER') {
+    const candidateSupplierIds = Array.from(new Set([party?.supplierId, partyId].filter(Boolean)));
     const prs = await prisma.purchaseReturn.findMany({
-      where: { po: { OR: [{ supplierId: party?.supplierId || partyId }, ...(pName ? [{ vendorName: { equals: pName, mode: 'insensitive' } }] : [])] } },
+      where: {
+        po: {
+          OR: [
+            ...(candidateSupplierIds.length > 0 ? [{ supplierId: { in: candidateSupplierIds } }] : []),
+            ...(pName ? [{ supplier: { name: { equals: pName, mode: 'insensitive' } } }] : []),
+          ],
+        },
+      },
       include: { po: { select: { referenceNo: true, grandTotal: true } } },
       orderBy: { returnDate: 'asc' },
+    }).catch((e) => {
+      console.warn('[paymentAdvice.getPartyOpenContext] PurchaseReturn lookup skipped:', e.message);
+      return [];
     });
     returnNotes = prs.map((r) => ({
       docType: 'PURCHASE_RETURN',
@@ -517,10 +528,21 @@ async function getPartyOpenContext(partyId, rawPartyType = '') {
       isReturnNote: true,
     }));
   } else {
+    const candidateCustomerIds = Array.from(new Set([party?.customerId, partyId].filter(Boolean)));
     const srs = await prisma.salesReturn.findMany({
-      where: { order: { OR: [{ customerId: party?.customerId || partyId }, ...(pName ? [{ customerName: { equals: pName, mode: 'insensitive' } }] : [])] } },
+      where: {
+        order: {
+          OR: [
+            ...(candidateCustomerIds.length > 0 ? [{ customerId: { in: candidateCustomerIds } }] : []),
+            ...(pName ? [{ customerName: { equals: pName, mode: 'insensitive' } }] : []),
+          ],
+        },
+      },
       include: { order: { select: { docNo: true } } },
       orderBy: { createdAt: 'asc' },
+    }).catch((e) => {
+      console.warn('[paymentAdvice.getPartyOpenContext] SalesReturn lookup skipped:', e.message);
+      return [];
     });
     returnNotes = srs.map((r) => ({
       docType: 'SALES_RETURN',

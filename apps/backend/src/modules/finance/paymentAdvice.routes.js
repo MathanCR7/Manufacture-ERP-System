@@ -4,16 +4,33 @@ const { requirePermission } = require('./bankStatement.controller');
 const ctrl = require('./paymentAdvice.controller');
 
 const router = express.Router();
+const MAX_UPLOAD_MB = 50;
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 15 * 1024 * 1024 }, // 15 MB max customer remittance advice attachment
+  limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024 }, // 50 MB max customer remittance advice attachment
 });
+
+function handleAttachmentUpload(req, res, next) {
+  upload.single('file')(req, res, (err) => {
+    if (!err) return next();
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return res.status(413).json({
+        success: false,
+        error: `Uploaded file is too large. Maximum allowed size is ${MAX_UPLOAD_MB} MB.`,
+      });
+    }
+    return res.status(400).json({
+      success: false,
+      error: err.message || 'Invalid attachment upload.',
+    });
+  });
+}
 
 router.get('/next-number', requirePermission('view'), ctrl.peekNextNumber);
 router.get('/parties', requirePermission('view'), ctrl.listParties);
 router.get('/bank-accounts', requirePermission('view'), ctrl.listBankAccounts);
 router.get('/parties/:partyId/open-context', requirePermission('view'), ctrl.getPartyOpenContext);
-router.post('/upload-attachment', requirePermission('edit'), upload.single('file'), ctrl.uploadAttachment);
+router.post('/upload-attachment', requirePermission('edit'), handleAttachmentUpload, ctrl.uploadAttachment);
 
 router.get('/', requirePermission('view'), ctrl.listAdvices);
 router.get('/:id', requirePermission('view'), ctrl.getAdviceDetail);

@@ -458,7 +458,16 @@ export default function PaymentAdviceFormDrawer({
 
   const handleAttachmentUpload = async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+
+    const maxBytes = 25 * 1024 * 1024;
+    const fileMb = (file.size / (1024 * 1024)).toFixed(2);
+    if (file.size > maxBytes) {
+      setAttachmentError(`File "${file.name}" (${fileMb} MB) is too large. Maximum allowed upload size is 25 MB.`);
+      return;
+    }
+
     try {
       setUploadingAttachment(true);
       setAttachmentError('');
@@ -472,10 +481,17 @@ export default function PaymentAdviceFormDrawer({
         setCustomerAdviceFileName(res.data.data.fileName);
       }
     } catch (err) {
-      setAttachmentError(err.response?.data?.error || 'Failed to upload attachment.');
+      const status = err.response?.status;
+      const serverMsg = err.response?.data?.error || err.response?.data?.message || '';
+      if (status === 413 || /too large|LIMIT_FILE_SIZE|Entity Too Large/i.test(serverMsg || err.message || '')) {
+        setAttachmentError(
+          `File "${file.name}" (${fileMb} MB) is too large for the server limit (413 Request Entity Too Large). Please compress the file or upload a smaller PDF/image.`
+        );
+      } else {
+        setAttachmentError(serverMsg || 'Failed to upload attachment.');
+      }
     } finally {
       setUploadingAttachment(false);
-      e.target.value = '';
     }
   };
 
@@ -1142,7 +1158,12 @@ export default function PaymentAdviceFormDrawer({
                 />
               </label>
             </div>
-            {attachmentError && <div className="text-[11px] font-semibold text-[#B4232F]">{attachmentError}</div>}
+            {attachmentError && (
+              <div className="p-2.5 rounded-xl bg-[#FDECEC] dark:bg-rose-500/15 border border-[#B4232F]/40 text-[#B4232F] dark:text-rose-300 text-[11px] font-bold flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{attachmentError}</span>
+              </div>
+            )}
           </div>
 
           {/* 4. Unadjusted Advance Banner (Concept Guide Page 5 Screen B) */}

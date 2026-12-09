@@ -5,9 +5,13 @@ const errorHandler = async (err, req, res, next) => {
   // Directly log the raw error object so we don't miss anything (like undefined properties)
   console.error('\n[RAW ERROR CAUGHT BY MIDDLEWARE]:', err);
 
-  const statusCode = Number(err?.status) || 500;
+  const statusCode = (err?.code === 'LIMIT_FILE_SIZE' || err?.type === 'entity.too.large')
+    ? 413
+    : (Number(err?.status || err?.statusCode) || 500);
   const isClientError = statusCode >= 400 && statusCode < 500;
-  const errorMessage = err?.message || (isClientError ? 'Request failed' : 'Something went wrong on the server');
+  const errorMessage = statusCode === 413
+    ? 'Uploaded file or request payload is too large. Please upload a smaller file.'
+    : (err?.message || (isClientError ? 'Request failed' : 'Something went wrong on the server'));
 
   try {
     if (statusCode >= 500) {
