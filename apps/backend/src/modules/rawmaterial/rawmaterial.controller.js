@@ -4,10 +4,15 @@ const { generateRmId } = require('../../utils/rmIdGenerator');
 const { generateReferenceNo } = require('../../utils/referenceGenerator');
 const { getConversionFactor } = require('../../utils/uomConversion');
 const {
-  resolveProductRmBaseQty,
-  normalizeQtyToBaseUom,
+  resolveConversionFactorForPair,
   resolveUsageQtyToBase
 } = require('../../utils/rmUomNormalize');
+const {
+  classifyProductionUsageStatus,
+  resolveNormalizedItemBaseQty,
+  buildMergedProductionUsageLines
+} = require('../../utils/rmProductionUsage');
+const { isInvoiceOrPosOrder } = require('../production/services/productStockQuery.service');
 const { filterAndRankFuzzy } = require('../../utils/smartFuzzyMatch');
 const workflowNotifications = require('../notifications/workflow.notifications');
 const { receivePOAndProcess, cleanupPOReceiptsAndBatches, autoHealMultiItemGrnBatches } = require('../grn/grn.helper');
@@ -2857,191 +2862,199 @@ exports.getMaterialHistory = async (req, res, next) => {
       };
     });
 
-    // 7. Fetch Production Usages
-    const usages = await prisma.productionBatchRMUsage.findMany({
-      where: {
-        OR: [
-          { rmId: rm.id },
-          ...(rm.code ? [{ rmId: rm.code }] : [])
-        ]
-      },
-      include: {
-        batch: {
-          include: {
-            product: true
+    // 7. Fetch Production Usages (synced across production_batch_rm_usage, production_batch_rm_line, and Step-3 allocations)
+    const rmMatchIdLower = String(rm.id).toLowerCase();
+    const rmMatchCodeUpper = String(rm.code || '').trim().toUpperCase();
+    const rmMatchNameLower = String(rm.name || '').trim().toLowerCase();
+    const matchHistoryRm = (candidates = []) => {
+      for (const c of candidates) {
+        if (!c) continue;
+        const raw = String(c).trim();
+        if (!raw) continue;
+        if (raw.toLowerCase() === rmMatchIdLower) return rm;
+        if (rmMatchCodeUpper && raw.toUpperCase() === rmMatchCodeUpper) return rm;
+        if (rmMatchNameLower && raw.toLowerCase() === rmMatchNameLower) return rm;
+      }
+      return null;
+    };
+
+    const [usages, rmLines, batchProductAllocs] = await Promise.all([
+      prisma.productionBatchRMUsage.findMany({
+        where: {
+          OR: [
+            { rmId: rm.id },
+            ...(rm.code ? [{ rmId: rm.code }] : [])
+          ]
+        },
+        include: {
+          batch: {
+            include: {
+              product: true
+            }
           }
-        }
-      },
-      orderBy: { batch: { createdAt: 'desc' } }
+        },
+        orderBy: { batch: { createdAt: 'desc' } }
+      }),
+      prisma.$queryRawUnsafe(`
+        SELECT
+          rl.id::text AS id, rl.batch_id, rl.raw_material_id, rl.uom, rl.required_qty, rl.taken_qty,
+          rl.unit_rate, rl.total_cost,
+          pb.batch_no, pb.reference_no, pb.status AS batch_status, pb.approval_status,
+          pb.cancelled_at, pb.deleted_at, pb.start_date, pb.started_at, pb.created_at,
+          pb.started_by, pb.complete_date, pb.completed_at,
+          fp.name AS product_name, fp.code AS product_code, fp.sku AS product_sku
+        FROM production_batch_rm_line rl
+        JOIN production_batches pb ON pb.id = rl.batch_id
+        LEFT JOIN products fp ON fp.id = pb.product_id
+        WHERE pb.deleted_at IS NULL
+          AND pb.cancelled_at IS NULL
+          AND LOWER(COALESCE(pb.status, '')) NOT IN ('draft', 'planned', 'scheduled', 'pending', 'cancelled')
+          AND (rl.raw_material_id = $1 OR ($2 <> '' AND rl.raw_material_id = $2))
+      `, rm.id, rm.code || '').catch(() => []),
+      prisma.$queryRawUnsafe(`
+        SELECT
+          pa.id::text AS id, pa.batch_id, pa.day_no, pa.product_id, pa.product_rms,
+          pb.batch_no, pb.reference_no, pb.status AS batch_status, pb.approval_status,
+          pb.cancelled_at, pb.deleted_at, pb.start_date, pb.started_at, pb.created_at,
+          pb.started_by, pb.complete_date, pb.completed_at,
+          pbd.status AS day_status, pbd.production_date AS day_production_date, pbd.day_label,
+          fp.name AS product_name, fp.code AS product_code, fp.sku AS product_sku
+        FROM production_batch_allocation pa
+        JOIN production_batches pb ON pb.id = pa.batch_id
+        LEFT JOIN production_batch_days pbd ON pbd.batch_id = pa.batch_id AND pbd.day_no = COALESCE(pa.day_no, 1)
+        LEFT JOIN products fp ON fp.id = COALESCE(pa.product_id, pb.product_id)
+        WHERE pb.deleted_at IS NULL
+          AND pb.cancelled_at IS NULL
+          AND LOWER(COALESCE(pb.status, '')) NOT IN ('draft', 'planned', 'scheduled', 'pending', 'cancelled')
+          AND pa.product_rms IS NOT NULL
+          AND pa.product_rms::text NOT IN ('[]', 'null', '')
+      `).catch(() => [])
+    ]);
+
+    const mergedUsageLines = buildMergedProductionUsageLines({
+      usages,
+      rmLines,
+      batchProductAllocs,
+      resolveRm: matchHistoryRm
     });
 
-    // Deduplicate usages by batchId to ensure exact 1-to-1 sync with production batches
-    const uniqueUsagesMap = new Map();
-    for (const u of usages) {
-      if (u.batch?.deletedAt) continue;
-      const bKey = String(u.batchId || u.batch?.id || u.batch?.batchNo || u.id);
-      if (!uniqueUsagesMap.has(bKey)) {
-        uniqueUsagesMap.set(bKey, u);
-      } else {
-        const existing = uniqueUsagesMap.get(bKey);
-        const isBetter = String(u.status || '').toUpperCase() === 'CONSUMED' || String(u.batch?.status || '').toLowerCase() === 'completed';
-        if (isBetter && String(existing.status || '').toUpperCase() !== 'CONSUMED') {
-          uniqueUsagesMap.set(bKey, u);
-        }
-      }
-    }
-    const deduplicatedUsages = Array.from(uniqueUsagesMap.values());
-
     const latestPoObj = formattedPurchases[0];
-    const latestPoRate = latestPoObj 
-      ? Number(latestPoObj.unitPriceWithGst || latestPoObj.unitPrice || 0) 
+    const latestPoRate = latestPoObj
+      ? Number(latestPoObj.unitPriceWithGst || latestPoObj.unitPrice || 0)
       : Number(rm.ratePerUnit || 0);
+    const altDisplayFactor = rm.alternateUom
+      ? getConversionFactor(rm.unitId, rm.alternateUom, rm.conversionFactor, rm)
+      : 1;
 
-    const formattedUsages = deduplicatedUsages.map(u => {
-      const batchNoStr = u.batch?.batchNo || u.batch?.referenceNo || 'N/A';
-      const prodNameStr = u.batch?.product?.name 
-        ? `${u.batch.product.name}${u.batch.product.code ? ` (${u.batch.product.code})` : ''}` 
+    const formattedUsages = mergedUsageLines.map(u => {
+      const batchNoStr = u.batchNo || u.referenceNo || 'N/A';
+      const prodCodeStr = u.productCode || '';
+      const prodNameStr = u.productName
+        ? `${u.productName}${prodCodeStr ? ` (${prodCodeStr})` : ''}`
         : 'Finished Product';
-      const rawBatchStatus = u.batch?.status || 'COMPLETED';
-      const isCancelled = String(rawBatchStatus).toLowerCase() === 'cancelled' || 
-        String(u.status || '').toLowerCase() === 'cancelled' ||
-        Boolean(u.batch?.cancelledAt);
+      const rawBatchStatus = u.batchStatus || 'COMPLETED';
+      const statusMeta = classifyProductionUsageStatus({
+        batchStatus: rawBatchStatus,
+        approvalStatus: u.approvalStatus,
+        isDraft: u.isDraft,
+        cancelledAt: u.cancelledAt,
+        usageStatus: u.usageStatus,
+        completedAt: u.completedAt,
+        completeDate: u.completeDate,
+        isDayCompleted: u.isDayCompleted
+      });
+      const isCancelled = statusMeta.isCancelled;
       const batchStatus = isCancelled ? 'Cancelled' : rawBatchStatus;
 
-      const reqQty = Number(u.requiredQty || 0);
-      const actQty = Number(u.actualUsedQty || 0);
-      const factor = getConversionFactor(rm.unitId, u.selectedUom || rm.alternateUom, u.conversionFactorUsed, rm);
-      const isAlt = Boolean(u.selectedUom && rm.alternateUom && u.selectedUom.toLowerCase() === rm.alternateUom.toLowerCase());
+      const unitFactor = resolveConversionFactorForPair(rm, u.uom || rm.alternateUom, u.conversionFactorUsed);
+      const isAlt = Boolean(rm.alternateUom && u.uom && String(u.uom).trim().toLowerCase() === String(rm.alternateUom).trim().toLowerCase());
 
-      // Deterministic Canonical Base Quantity calculation (supports small alternate UOMs like 15 gm as well as >= 50)
-      const canonicalReqQty = resolveUsageQtyToBase(reqQty, u, rm);
-      const canonicalActQty = resolveUsageQtyToBase(actQty, u, rm, canonicalReqQty);
+      let canonicalReqQty = 0;
+      let canonicalActQty = 0;
+      if (u.sourceType === 'usage') {
+        canonicalReqQty = resolveUsageQtyToBase(Number(u.requiredQty || 0), {
+          selectedUom: u.uom,
+          inputQty: u.inputQty,
+          conversionFactorUsed: u.conversionFactorUsed
+        }, rm);
+        canonicalActQty = resolveUsageQtyToBase(Number(u.actualUsedQty || 0), {
+          selectedUom: u.uom,
+          inputQty: u.inputQty,
+          conversionFactorUsed: u.conversionFactorUsed
+        }, rm, canonicalReqQty);
+      } else {
+        canonicalReqQty = Number(u.canonicalBaseQty || resolveNormalizedItemBaseQty({ ...u, actualUsedQty: u.requiredQty }, rm));
+        canonicalActQty = Number(u.canonicalBaseQty || resolveNormalizedItemBaseQty(u, rm));
+      }
 
       // Unit Cost normalization (ensure ₹/BaseUOM, e.g. ₹48/L instead of ₹0.048/ml):
       let effectiveUnitCost = Number(u.unitCost || 0);
-      if (factor > 1 && effectiveUnitCost > 0 && effectiveUnitCost < 1 && (isAlt || Number(rm.ratePerUnit || 0) >= 10)) {
-        effectiveUnitCost = Number((effectiveUnitCost * factor).toFixed(2));
+      if (unitFactor > 1 && effectiveUnitCost > 0 && effectiveUnitCost < 1 && (isAlt || Number(rm.ratePerUnit || 0) >= 10)) {
+        effectiveUnitCost = Number((effectiveUnitCost * unitFactor).toFixed(2));
       }
 
-      const altActQty = factor > 1 ? Number((canonicalActQty * factor).toFixed(2)) : null;
-      const altReqQty = factor > 1 ? Number((canonicalReqQty * factor).toFixed(2)) : null;
+      const altActQty = rm.alternateUom && altDisplayFactor > 1 ? Number((canonicalActQty * altDisplayFactor).toFixed(2)) : null;
+      const altReqQty = rm.alternateUom && altDisplayFactor > 1 ? Number((canonicalReqQty * altDisplayFactor).toFixed(2)) : null;
 
-      const effectivePoRate = effectiveUnitCost > 0 ? effectiveUnitCost : (latestPoRate > 0 ? latestPoRate : Number(rm.ratePerUnit || 0));
-      const calculatedPrice = Number((canonicalActQty * effectivePoRate).toFixed(2));
-      const batchNoTakenFrom = u.internalBatchNo || u.supplierBatchNo || (formattedBatches.length > 0 ? formattedBatches[0].batchNumber : null) || 'Primary RM Batch';
+      const fallbackPoRate = latestPoRate > 0 ? latestPoRate : Number(rm.ratePerUnit || 0);
+      const effectivePoRate = effectiveUnitCost > 0 ? effectiveUnitCost : fallbackPoRate;
+      const calculatedPrice = Number(u.totalCost || 0) > 0
+        ? Number(Number(u.totalCost).toFixed(2))
+        : Number((canonicalActQty * effectivePoRate).toFixed(2));
+      const displayUnitCost = (canonicalActQty > 0 && Number(u.totalCost || 0) > 0 && effectiveUnitCost <= 0)
+        ? Number((calculatedPrice / canonicalActQty).toFixed(2))
+        : effectivePoRate;
+      const batchNoTakenFrom = u.rmBatchTaken ||
+        u.internalBatchNo ||
+        u.supplierBatchNo ||
+        (formattedBatches.length > 0 ? formattedBatches[0].batchNumber : null) ||
+        'Primary RM Batch';
 
       return {
-        id: u.id,
+        id: u.sourceType === 'usage' ? u.rawUsageId : u.sourceId,
         batchId: u.batchId,
         batchNumber: batchNoStr,
-        batchReferenceNo: u.batch?.referenceNo || 'N/A',
-        batchNo: u.batch?.batchNo || null,
+        batchReferenceNo: u.referenceNo || 'N/A',
+        batchNo: u.batchNo || null,
+        productId: u.productId || null,
         productName: prodNameStr,
-        productOnlyName: u.batch?.product?.name || 'Finished Product',
-        productCode: u.batch?.product?.code || '',
+        productOnlyName: u.productName || 'Finished Product',
+        productCode: prodCodeStr,
+        dayNo: u.dayNo || null,
+        dayLabel: u.dayLabel || null,
         batchStatus,
+        approvalStatus: u.approvalStatus || null,
+        isDayCompleted: Boolean(u.isDayCompleted),
+        completedAt: u.completedAt || null,
+        completeDate: u.completeDate || null,
         isCancelled,
+        isWipAllocation: Boolean(u.isWipAllocation),
         requiredQty: canonicalReqQty,
         altRequiredQty: altReqQty,
         availableQtyAtTime: Number(u.availableQtyAtTime || 0),
         actualUsedQty: canonicalActQty,
         altActualUsedQty: altActQty,
-        selectedUom: u.selectedUom || (isAlt ? rm.alternateUom : rm.unitId),
-        inputQty: u.inputQty || (isAlt ? actQty : canonicalActQty),
+        selectedUom: u.uom || (isAlt ? rm.alternateUom : rm.unitId),
+        inputQty: u.inputQty || (isAlt ? Number(u.actualUsedQty || 0) : canonicalActQty),
         effectiveUsedQty: isCancelled ? 0 : canonicalActQty,
-        unitCost: effectivePoRate,
+        unitCost: displayUnitCost,
         totalCost: calculatedPrice,
         effectiveTotalCost: isCancelled ? 0 : calculatedPrice,
-        poRate: effectivePoRate,
+        poRate: displayUnitCost,
         calculatedPrice,
         batchNoTakenFrom,
         internalBatchNo: u.internalBatchNo || null,
         supplierBatchNo: u.supplierBatchNo || null,
-        usageStatus: isCancelled ? 'CANCELLED' : u.status,
-        date: u.batch?.startDate || u.batch?.createdAt || new Date()
+        usageStatus: isCancelled ? 'CANCELLED' : (u.usageStatus || 'COMPLETED'),
+        date: u.startDate || u.startedAt || u.createdAt || new Date()
       };
+    }).sort((a, b) => {
+      const diff = new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime();
+      if (diff !== 0) return diff;
+      const dayDiff = Number(b.dayNo || 0) - Number(a.dayNo || 0);
+      if (dayDiff !== 0) return dayDiff;
+      return String(b.batchNumber || '').localeCompare(String(a.batchNumber || ''));
     });
-
-    // 7b. Also include active In-Progress per-product WIP allocations from production_batch_allocation
-    // when not already tracked in productionBatchRMUsage so RMHistoryDrawer reflects live WIP lots accurately.
-    const activeWipAllocs = await prisma.$queryRawUnsafe(`
-      SELECT
-        pa.id, pa.batch_id, pa.product_id, pa.product_rms,
-        pb.batch_no, pb.reference_no, pb.status AS batch_status,
-        pb.start_date, pb.started_at, pb.created_at,
-        fp.name AS product_name, fp.code AS product_code
-      FROM production_batch_allocation pa
-      JOIN production_batches pb ON pb.id = pa.batch_id
-      LEFT JOIN products fp ON fp.id = COALESCE(pa.product_id, pb.product_id)
-      WHERE pb.deleted_at IS NULL
-        AND pb.cancelled_at IS NULL
-        AND pb.completed_at IS NULL
-        AND pb.complete_date IS NULL
-        AND LOWER(COALESCE(pb.status, '')) NOT IN ('draft', 'planned', 'scheduled', 'pending', 'cancelled', 'completed')
-    `).catch(() => []);
-
-    const rmIdLower = String(rm.id).toLowerCase();
-    const rmCodeUpper = String(rm.code || '').trim().toUpperCase();
-    const historyFactor = getConversionFactor(rm.unitId, rm.alternateUom, rm.conversionFactor, rm);
-
-    for (const pa of (activeWipAllocs || [])) {
-      if (uniqueUsagesMap.has(String(pa.batch_id))) continue;
-      let prmList = [];
-      if (Array.isArray(pa.product_rms)) prmList = pa.product_rms;
-      else if (typeof pa.product_rms === 'string') {
-        try { prmList = JSON.parse(pa.product_rms || '[]'); } catch (_) { prmList = []; }
-      }
-      if (!Array.isArray(prmList)) continue;
-
-      for (let idx = 0; idx < prmList.length; idx++) {
-        const prm = prmList[idx];
-        const candId = String(prm?.rmId || prm?.rawMaterialId || '').toLowerCase();
-        const candCode = String(prm?.rmCode || prm?.rawMaterialCode || '').trim().toUpperCase();
-        const matchesRm = candId === rmIdLower || (rmCodeUpper && candCode === rmCodeUpper);
-        if (!matchesRm) continue;
-
-        const baseQty = resolveProductRmBaseQty(prm, rm);
-        if (baseQty <= 0) continue;
-
-        const lotObj = Array.isArray(prm.allocatedBatches) ? prm.allocatedBatches[0] : null;
-        const lotNo = lotObj?.internalBatchNo || lotObj?.lotNumber || prm.lotBatchNo || 'Floor Allocation';
-        const effectiveRate = latestPoRate > 0 ? latestPoRate : Number(rm.ratePerUnit || 0);
-        const calcCost = Number((baseQty * effectiveRate).toFixed(2));
-        const altQty = historyFactor > 1 ? Number((baseQty * historyFactor).toFixed(2)) : null;
-
-        formattedUsages.push({
-          id: `wip-${pa.id}-${idx}`,
-          batchId: pa.batch_id,
-          batchNumber: pa.batch_no || pa.reference_no || 'N/A',
-          batchReferenceNo: pa.reference_no || 'N/A',
-          batchNo: pa.batch_no || null,
-          productName: pa.product_name ? `${pa.product_name}${pa.product_code ? ` (${pa.product_code})` : ''}` : 'Finished Product',
-          productOnlyName: pa.product_name || 'Finished Product',
-          productCode: pa.product_code || '',
-          batchStatus: pa.batch_status || 'In Progress',
-          isCancelled: false,
-          isWipAllocation: true,
-          requiredQty: baseQty,
-          altRequiredQty: altQty,
-          availableQtyAtTime: Number(rm.currentStock || 0),
-          actualUsedQty: baseQty,
-          altActualUsedQty: altQty,
-          selectedUom: prm.uom || rm.unitId,
-          inputQty: Number(prm.takenQty ?? prm.qty ?? baseQty),
-          effectiveUsedQty: baseQty,
-          unitCost: effectiveRate,
-          totalCost: calcCost,
-          effectiveTotalCost: calcCost,
-          poRate: effectiveRate,
-          calculatedPrice: calcCost,
-          batchNoTakenFrom: lotNo,
-          internalBatchNo: lotObj?.internalBatchNo || null,
-          supplierBatchNo: lotObj?.supplierBatchNo || null,
-          usageStatus: 'IN_PROGRESS',
-          date: pa.start_date || pa.started_at || pa.created_at || new Date()
-        });
-      }
-    }
 
     // 8. Fetch Purchase Returns
     const poIds = formattedPurchases.map(p => p.id);
@@ -3100,44 +3113,191 @@ exports.getMaterialHistory = async (req, res, next) => {
       orderBy: { order: { createdAt: 'desc' } }
     });
 
-    const formattedResales = resaleItems.map(item => {
-      const order = item.order;
-      const customerName = order?.customer?.name || order?.customerName || 'Direct Customer';
-      const docType = order?.type || 'Invoice';
-      const docNo = order?.docNo || order?.referenceNo || 'N/A';
-      const referenceNo = order?.referenceNo || 'N/A';
-      const primaryBatchNo = item.batchNo || (item.batchAllocationsData && Array.isArray(item.batchAllocationsData) && item.batchAllocationsData[0]?.batchNo) || 'Direct Warehouse Stock';
+    const formattedResales = resaleItems
+      .filter(item => isInvoiceOrPosOrder(item.order))
+      .map(item => {
+        const order = item.order;
+        const customerName = order?.customer?.name || order?.customerName || 'Direct Customer';
+        const docType = order?.type || 'Invoice';
+        const docNo = order?.docNo || order?.referenceNo || 'N/A';
+        const referenceNo = order?.referenceNo || 'N/A';
+        const primaryBatchNo = item.batchNo || (item.batchAllocationsData && Array.isArray(item.batchAllocationsData) && item.batchAllocationsData[0]?.batchNo) || 'Direct Warehouse Stock';
 
-      return {
-        id: item.id,
-        orderId: item.orderId,
-        docType,
-        docNo,
-        referenceNo,
-        orderDate: order?.createdAt || item.deliveryDate,
-        deliveryDate: item.deliveryDate || order?.deliveryDate,
-        customerName,
-        customerId: order?.customerId,
-        customerPhone: order?.customerPhone || order?.customer?.phone || null,
-        quantity: Number(item.quantity || 0),
-        uom: item.uomName || rm.unitId,
-        unitPrice: Number(item.unitPrice || 0),
-        discount: Number(item.discount || 0),
-        subtotal: Number(item.subtotal || 0),
-        isPackingCharge: Boolean(item.isPackingCharge),
-        batchNo: primaryBatchNo,
-        batchAllocations: item.batchAllocationsData || null,
-        status: order?.status || 'Confirmed',
-        orderMode: order?.orderMode || 'STANDARD'
-      };
-    });
+        return {
+          id: item.id,
+          orderId: item.orderId,
+          docType,
+          docNo,
+          referenceNo,
+          orderDate: order?.createdAt || item.deliveryDate,
+          deliveryDate: item.deliveryDate || order?.deliveryDate,
+          customerName,
+          customerId: order?.customerId,
+          customerPhone: order?.customerPhone || order?.customer?.phone || null,
+          productId: null,
+          productName: rm.name,
+          productCode: rm.code,
+          quantity: Number(item.quantity || 0),
+          uom: item.uomName || rm.unitId,
+          unitPrice: Number(item.unitPrice || 0),
+          discount: Number(item.discount || 0),
+          subtotal: Number(item.subtotal || 0),
+          isPackingCharge: Boolean(item.isPackingCharge),
+          batchNo: primaryBatchNo,
+          batchAllocations: item.batchAllocationsData || null,
+          status: order?.status || 'Confirmed',
+          orderMode: order?.orderMode || 'STANDARD',
+          saleKind: 'RM_DIRECT'
+        };
+      });
 
-    const deliveredResales = formattedResales.filter(r => 
-      ['Delivered', 'Invoiced', 'Completed', 'Paid'].includes(r.status) || 
+    const deliveredResales = formattedResales.filter(r =>
+      ['Delivered', 'Invoiced', 'Completed', 'Paid'].includes(r.status) ||
       ['invoice', 'tax invoice', 'pos', 'tax_invoice'].includes(String(r.docType || '').trim().toLowerCase())
     );
     const totalResaleQty = Number(deliveredResales.reduce((acc, r) => acc + r.quantity, 0).toFixed(4));
     const totalResaleAmount = Number(deliveredResales.reduce((acc, r) => acc + r.subtotal, 0).toFixed(2));
+
+    // 8.c Fetch Converted Invoice / POS Sales of Finished Products that used this Raw Material
+    const bomProductIds = new Set();
+    const prodUsedProductIds = new Set();
+    const step1UsedBatchIds = new Set();
+    const otherUsedBatchIds = new Set();
+    const step3BatchProductKeys = new Set();
+
+    const bomRows = (prisma.productBOM && typeof prisma.productBOM.findMany === 'function')
+      ? await prisma.productBOM.findMany({
+          where: { rmId: rm.id },
+          select: { productId: true }
+        }).catch(() => [])
+      : [];
+    for (const b of (bomRows || [])) {
+      if (b.productId) {
+        bomProductIds.add(b.productId);
+        prodUsedProductIds.add(b.productId);
+      }
+    }
+
+    for (const u of mergedUsageLines) {
+      const st = classifyProductionUsageStatus({
+        batchStatus: u.batchStatus || 'Completed',
+        approvalStatus: u.approvalStatus,
+        isDraft: u.isDraft,
+        cancelledAt: u.cancelledAt,
+        usageStatus: u.usageStatus,
+        completedAt: u.completedAt,
+        completeDate: u.completeDate,
+        isDayCompleted: u.isDayCompleted
+      });
+      if (st.isCancelled || st.isNotStarted || !u.batchId) continue;
+
+      if (u.sourceType === 'alloc') {
+        if (u.productId) {
+          step3BatchProductKeys.add(`${u.batchId}_${u.productId}`);
+          prodUsedProductIds.add(u.productId);
+        } else {
+          otherUsedBatchIds.add(u.batchId);
+        }
+      } else {
+        step1UsedBatchIds.add(u.batchId);
+      }
+    }
+
+    if (step1UsedBatchIds.size > 0) {
+      const batchIdArr = [...step1UsedBatchIds];
+      const [dayOutProds, itemProds, headerProds] = await Promise.all([
+        prisma.$queryRawUnsafe(`
+          SELECT DISTINCT batch_id, product_id FROM production_batch_day_outputs
+          WHERE batch_id = ANY($1::text[]) AND product_id IS NOT NULL
+        `, batchIdArr).catch(() => []),
+        prisma.$queryRawUnsafe(`
+          SELECT DISTINCT batch_id, product_id FROM production_batch_items
+          WHERE batch_id = ANY($1::text[]) AND product_id IS NOT NULL
+        `, batchIdArr).catch(() => []),
+        prisma.$queryRawUnsafe(`
+          SELECT DISTINCT id AS batch_id, product_id FROM production_batches
+          WHERE id = ANY($1::text[]) AND product_id IS NOT NULL
+        `, batchIdArr).catch(() => [])
+      ]);
+      for (const row of [...(dayOutProds || []), ...(itemProds || []), ...(headerProds || [])]) {
+        if (row?.product_id) {
+          prodUsedProductIds.add(row.product_id);
+        }
+      }
+    }
+
+    const linkedProductIdList = [...prodUsedProductIds];
+    const productInvoiceItems = (linkedProductIdList.length > 0 && prisma.customerOrderItem?.findMany)
+      ? await prisma.customerOrderItem.findMany({
+          where: {
+            productId: { in: linkedProductIdList },
+            order: {
+              deletedAt: null,
+              type: { in: ['Invoice', 'Tax Invoice', 'POS', 'INVOICE', 'TAX_INVOICE', 'Tax_Invoice', 'pos'] },
+              status: { notIn: ['Cancelled', 'Draft'] }
+            }
+          },
+          include: {
+            order: { include: { customer: true } },
+            product: { include: { unit: true } }
+          },
+          orderBy: { order: { createdAt: 'desc' } }
+        }).catch(() => [])
+      : [];
+
+    const formattedProductSales = [];
+    for (const item of (productInvoiceItems || [])) {
+      const order = item.order;
+      if (!isInvoiceOrPosOrder(order) || !item.productId) continue;
+
+      let allocArr = [];
+      if (Array.isArray(item.batchAllocationsData)) {
+        allocArr = item.batchAllocationsData;
+      } else if (typeof item.batchAllocationsData === 'string') {
+        try { allocArr = JSON.parse(item.batchAllocationsData || '[]'); } catch (_) { allocArr = []; }
+      }
+      const itemBatchIds = Array.isArray(allocArr) ? allocArr.map(a => a?.batchId).filter(Boolean) : [];
+      if (itemBatchIds.length > 0 && !bomProductIds.has(item.productId)) {
+        const matchesBatch = itemBatchIds.some(bId =>
+          step1UsedBatchIds.has(bId) ||
+          otherUsedBatchIds.has(bId) ||
+          step3BatchProductKeys.has(`${bId}_${item.productId}`)
+        );
+        if (!matchesBatch) continue;
+      }
+
+      const firstAllocBatch = Array.isArray(allocArr) && allocArr[0] ? allocArr[0] : null;
+      const primaryBatchNo = item.batchNo || firstAllocBatch?.batchNo || 'Direct Warehouse Stock';
+
+      formattedProductSales.push({
+        id: `psale-${item.id}`,
+        orderId: item.orderId,
+        docType: order.type || 'Invoice',
+        docNo: order.docNo || order.referenceNo || 'N/A',
+        referenceNo: order.referenceNo || order.docNo || 'N/A',
+        orderDate: order.createdAt || item.deliveryDate,
+        deliveryDate: item.deliveryDate || order.deliveryDate,
+        customerName: order.customer?.name || order.customerName || 'Walk-in Customer',
+        customerId: order.customerId,
+        customerPhone: order.customerPhone || order.customer?.phone || null,
+        productId: item.productId,
+        productName: item.product?.name || 'Finished Product',
+        productCode: item.product?.code || '',
+        quantity: Number(item.quantity || 0),
+        uom: item.uomName || item.product?.unit?.abbreviation || 'pcs',
+        unitPrice: Number(item.unitPrice || 0),
+        discount: Number(item.discount || 0),
+        subtotal: Number(item.subtotal || (Number(item.quantity || 0) * Number(item.unitPrice || 0))),
+        batchNo: primaryBatchNo,
+        batchAllocations: item.batchAllocationsData || null,
+        status: order.status || 'Delivered',
+        orderMode: order.orderMode || 'STANDARD',
+        saleKind: 'PRODUCT_SALE'
+      });
+    }
+
+    const totalProductSalesQty = Number(formattedProductSales.reduce((acc, s) => acc + s.quantity, 0).toFixed(4));
+    const totalProductSalesAmount = Number(formattedProductSales.reduce((acc, s) => acc + s.subtotal, 0).toFixed(2));
 
     // 9. Calculate Aggregate Metrics
     const currentStock = Number(rm.currentStock || 0);
@@ -3149,15 +3309,13 @@ exports.getMaterialHistory = async (req, res, next) => {
     const totalPurchasedValue = formattedPurchases.reduce((acc, p) => acc + (p.itemTotal || 0), 0);
     const totalInwardedQty = formattedGRN.reduce((acc, g) => acc + g.actualReceivedQty, 0);
     
-    // Only completed (non-cancelled) production batches count towards consumed metrics
+    // Only completed/consumed (non-cancelled) production usages count towards consumed metrics;
     // In-progress or planned batches have not been deducted from warehouse stock yet.
-    const completedUsages = formattedUsages.filter(u => 
-      !u.isCancelled && 
-      ['completed', 'qc_exempt', 'closed', 'yield completed', 'yielded'].includes(String(u.batchStatus || '').toLowerCase())
+    const completedUsages = formattedUsages.filter(u =>
+      classifyProductionUsageStatus(u).isCompleted
     );
     const inProgressUsages = formattedUsages.filter(u =>
-      !u.isCancelled &&
-      ['in progress', 'planned', 'running'].includes(String(u.batchStatus || '').toLowerCase())
+      classifyProductionUsageStatus(u).isInProgress
     );
     const cancelledUsages = formattedUsages.filter(u => u.isCancelled);
 
@@ -3357,35 +3515,51 @@ exports.getMaterialHistory = async (req, res, next) => {
           badgeColor: 'rose',
           user: 'Production System',
           metadata: {
+            usageId: u.id,
             batchId: u.batchId,
             batchNumber: u.batchNumber,
             productName: u.productName,
+            dayNo: u.dayNo || null,
+            dayLabel: u.dayLabel || null,
+            actualUsedQty: 0,
+            effectiveUsedQty: 0,
+            requiredQty: 0,
             totalCost: 0,
             isCancelled: true,
+            usageStatus: 'CANCELLED',
             batchStatus: 'Cancelled'
           }
         });
       } else {
-        const isCompleted = ['completed', 'qc_exempt', 'closed', 'yield completed', 'yielded'].includes(String(u.batchStatus || '').toLowerCase()) ||
-          String(u.usageStatus || '').toUpperCase() === 'CONSUMED';
+        const isCompleted = classifyProductionUsageStatus(u).isCompleted;
+        const altSuffix = (rm.alternateUom && u.altActualUsedQty)
+          ? ` (${u.altActualUsedQty.toLocaleString()} ${rm.alternateUom})`
+          : '';
         timelineEvents.push({
           id: `usage-${u.id}`,
           type: 'PRODUCTION_USAGE',
           title: isCompleted
-            ? `Consumed in Production (Yield Completed): ${u.actualUsedQty} ${rm.unitId}${u.altActualUsedQty ? ` (${u.altActualUsedQty.toLocaleString()} ${rm.alternateUom})` : ''}`
-            : `In Progress (Allocated for Production): ${u.actualUsedQty} ${rm.unitId}${u.altActualUsedQty ? ` (${u.altActualUsedQty.toLocaleString()} ${rm.alternateUom})` : ''}`,
-          subtitle: `Production No: ${u.batchReferenceNo && u.batchReferenceNo !== 'N/A' ? u.batchReferenceNo : u.batchNumber} • ${u.productName} • Status: ${u.batchStatus}`,
+            ? `Consumed in Production (Yield Completed): ${u.actualUsedQty} ${rm.unitId}${altSuffix}`
+            : `In Progress (Allocated for Production): ${u.actualUsedQty} ${rm.unitId}${altSuffix}`,
+          subtitle: `Production No: ${u.batchReferenceNo && u.batchReferenceNo !== 'N/A' ? u.batchReferenceNo : u.batchNumber}${u.dayLabel ? ` (${u.dayLabel})` : ''} • ${u.productName} • Status: ${u.batchStatus}`,
           timestamp: u.date,
           status: isCompleted ? 'YIELD_COMPLETED' : 'IN_PROGRESS',
           badgeColor: isCompleted ? 'emerald' : 'yellow',
           user: 'Production System',
           metadata: {
+            usageId: u.id,
             batchId: u.batchId,
             productionNo: u.batchReferenceNo && u.batchReferenceNo !== 'N/A' ? u.batchReferenceNo : u.batchNumber,
             batchNumber: u.batchNumber,
             productName: u.productName,
+            dayNo: u.dayNo || null,
+            dayLabel: u.dayLabel || null,
+            actualUsedQty: u.actualUsedQty,
+            effectiveUsedQty: u.effectiveUsedQty,
+            requiredQty: u.requiredQty,
             totalCost: u.totalCost,
             isCancelled: false,
+            usageStatus: u.usageStatus,
             batchStatus: u.batchStatus
           }
         });
@@ -3593,7 +3767,10 @@ exports.getMaterialHistory = async (req, res, next) => {
         totalWastedLoss,
         totalResaleQty,
         totalResaleAmount,
-        resaleCount: formattedResales.length
+        resaleCount: formattedResales.length,
+        totalProductSalesQty,
+        totalProductSalesAmount,
+        productSalesCount: formattedProductSales.length
       },
       costingSummary: {
         avgCostPrice,
@@ -3625,6 +3802,7 @@ exports.getMaterialHistory = async (req, res, next) => {
       productionUsages: formattedUsages,
       purchaseReturns: formattedReturns,
       resales: formattedResales,
+      productSales: formattedProductSales,
       contributingPOs: historyContributingPOs
     });
   } catch (error) {
@@ -4426,246 +4604,42 @@ async function computeRmStockCore(queryParams = {}) {
     }
 
     // 3. Process Production Usages (In-Progress WIP in Yellow + Completed Manufacturing Consumption as OUT)
-    const rmLineIdSet = new Set((rmLines || []).map(rl => rl.id));
-    const rmLineBatchRmSet = new Set((rmLines || []).map(rl => `${rl.batch_id}_${rl.raw_material_id}`));
-    const step1UsageBatchRmSet = new Set();
-    const step3ConsumedBatchRmSet = new Set();
-    const seenRmLineBatchRmSet = new Set();
-    const seenSource3RowSet = new Set();
-
-    for (const u of (usages || [])) {
-      const bId = u.batch?.id || u.batchId || null;
-      const rId = u.rmId || u.rawMaterial?.id || null;
-      if (!bId || !rId) continue;
-      const k = `${bId}_${rId}`;
-      if (rmLineIdSet.has(u.id) || rmLineBatchRmSet.has(k)) {
-        step1UsageBatchRmSet.add(k);
+    const resolveRmFromCandidates = (candidates = []) => {
+      for (const candidate of candidates) {
+        const matched = findRm(candidate);
+        if (matched) return matched;
       }
-      if (!rmLineIdSet.has(u.id) && String(u.status || '').toUpperCase() === 'CONSUMED') {
-        step3ConsumedBatchRmSet.add(k);
-      }
-    }
+      return null;
+    };
 
-    // Prioritize CONSUMED / Completed rows if duplicates exist in production_batch_rm_usage
-    const sortedUsages = [...usages].sort((a, b) => {
-      const aConsumed = String(a.status || '').toUpperCase() === 'CONSUMED' || String(a.batch?.status || '').toLowerCase().includes('complete');
-      const bConsumed = String(b.status || '').toUpperCase() === 'CONSUMED' || String(b.batch?.status || '').toLowerCase().includes('complete');
-      return (bConsumed ? 1 : 0) - (aConsumed ? 1 : 0);
+    const normalizedProdLines = buildMergedProductionUsageLines({
+      usages,
+      rmLines,
+      batchProductAllocs,
+      resolveRm: resolveRmFromCandidates
     });
 
-    const normalizedProdLines = sortedUsages.map(u => ({
-      sourceType: 'usage',
-      rawUsageId: u.id,
-      sourceId: `usage-${u.id}`,
-      rmLookup: [u.rmId, u.rawMaterial?.id, u.rawMaterial?.code, u.rawMaterial?.name],
-      batchId: u.batch?.id || u.batchId || null,
-      batchNo: u.batch?.batchNo || null,
-      referenceNo: u.batch?.referenceNo || null,
-      batchStatus: u.batch?.status || u.batch?.approvalStatus || 'Completed',
-      approvalStatus: u.batch?.approvalStatus || '',
-      isDraft: Boolean(u.batch?.isDraft),
-      cancelledAt: u.batch?.cancelledAt || null,
-      deletedAt: u.batch?.deletedAt || null,
-      usageStatus: u.status || '',
-      uom: u.selectedUom || null,
-      inputQty: u.inputQty || null,
-      conversionFactorUsed: u.conversionFactorUsed || null,
-      requiredQty: Number(u.requiredQty || 0),
-      actualUsedQty: Number(u.actualUsedQty || 0),
-      unitCost: Number(u.unitCost || 0),
-      totalCost: Number(u.totalCost || 0),
-      startDate: u.batch?.startDate || u.batch?.startedAt || u.batch?.createdAt || new Date(),
-      startedAt: u.batch?.startedAt || null,
-      createdAt: u.batch?.createdAt || null,
-      completeDate: u.batch?.completeDate || null,
-      completedAt: u.batch?.completedAt || null,
-      startedBy: u.batch?.startedBy || 'Operator',
-      productName: u.batch?.product?.name || 'Manufactured Item',
-      rmBatchTaken: u.internalBatchNo || u.supplierBatchNo || null
-    }));
-
-    // Fallback: include started/completed production_batch_rm_line entries not yet present in production_batch_rm_usage
-    for (const rl of (rmLines || [])) {
-      normalizedProdLines.push({
-        sourceType: 'rmline',
-        sourceId: `rmline-${rl.id}`,
-        rmLookup: [rl.raw_material_id],
-        batchId: rl.batch_id,
-        batchNo: rl.batch_no || null,
-        referenceNo: rl.reference_no || null,
-        batchStatus: rl.batch_status || rl.approval_status || 'In Progress',
-        approvalStatus: rl.approval_status || '',
-        isDraft: false,
-        cancelledAt: rl.cancelled_at || null,
-        deletedAt: rl.deleted_at || null,
-        usageStatus: 'ALLOCATED',
-        uom: rl.uom || null,
-        requiredQty: Number(rl.required_qty || 0),
-        actualUsedQty: Number(rl.taken_qty || rl.required_qty || 0),
-        unitCost: Number(rl.unit_rate || 0),
-        totalCost: Number(rl.total_cost || 0),
-        startDate: rl.start_date || rl.started_at || rl.created_at || new Date(),
-        startedAt: rl.started_at || null,
-        createdAt: rl.created_at || null,
-        completeDate: rl.complete_date || null,
-        completedAt: rl.completed_at || null,
-        startedBy: rl.started_by || 'Operator',
-        productName: rl.product_name || 'Manufactured Item',
-        rmBatchTaken: 'Floor Allocation'
-      });
-    }
-
-    // Fallback: include active and completed product-specific RM allocations (product_rms) not yet in usages/rm_line
-    const allocCompletedBatchRmSet = new Set();
-    for (const pa of (batchProductAllocs || [])) {
-      let prmList = [];
-      if (Array.isArray(pa.product_rms)) {
-        prmList = pa.product_rms;
-      } else if (typeof pa.product_rms === 'string') {
-        try { prmList = JSON.parse(pa.product_rms || '[]'); } catch (_) { prmList = []; }
-      }
-      if (!Array.isArray(prmList)) continue;
-      for (let idx = 0; idx < prmList.length; idx++) {
-        const prm = prmList[idx];
-        const prmQty = Number(prm?.takenQty ?? prm?.qty ?? prm?.quantity ?? 0);
-        if (prmQty <= 0) continue;
-        const firstLot = Array.isArray(prm.allocatedBatches) && prm.allocatedBatches[0]
-          ? (prm.allocatedBatches[0].internalBatchNo || prm.allocatedBatches[0].lotNumber)
-          : null;
-
-        let matchedRm = null;
-        for (const cand of [prm.rmId, prm.rawMaterialId, prm.rmCode, prm.rawMaterialCode, prm.rmName, prm.rawMaterialName]) {
-          matchedRm = findRm(cand);
-          if (matchedRm) break;
-        }
-        const canonicalBaseQty = resolveProductRmBaseQty(prm, matchedRm);
-
-        const isDayCompleted = Boolean(pa.day_status && String(pa.day_status).toUpperCase() !== 'IN_PROGRESS');
-        if (isDayCompleted && matchedRm && pa.batch_id) {
-          allocCompletedBatchRmSet.add(`${pa.batch_id}_${matchedRm.id}`);
-        }
-        const allocLotCost = Array.isArray(prm.allocatedBatches)
-          ? prm.allocatedBatches.reduce((sum, ab) => sum + Number(ab?.allocatedAmount || 0), 0)
-          : 0;
-        const prmTotalCost = allocLotCost > 0
-          ? allocLotCost
-          : Number(prm.totalCost || (Number(prm.takenQty ?? prm.qty ?? 0) * Number(prm.unitRate || 0)));
-
-        normalizedProdLines.push({
-          sourceType: 'alloc',
-          isDayCompleted,
-          allocKey: `${pa.id}_${idx}`,
-          sourceId: `alloc-${pa.id}-${idx}`,
-          rmLookup: [prm.rmId, prm.rawMaterialId, prm.rmCode, prm.rawMaterialCode, prm.rmName, prm.rawMaterialName],
-          batchId: pa.batch_id,
-          batchNo: pa.batch_no || null,
-          referenceNo: pa.reference_no || null,
-          batchStatus: pa.batch_status || pa.approval_status || 'In Progress',
-          approvalStatus: pa.approval_status || '',
-          isDraft: false,
-          cancelledAt: pa.cancelled_at || null,
-          deletedAt: pa.deleted_at || null,
-          usageStatus: isDayCompleted ? 'CONSUMED' : 'ALLOCATED',
-          uom: prm.uom || null,
-          canonicalBaseQty,
-          requiredQty: prmQty,
-          actualUsedQty: prmQty,
-          unitCost: Number(prm.unitRate || 0),
-          totalCost: prmTotalCost,
-          startDate: (isDayCompleted ? pa.day_production_date : null) || pa.start_date || pa.started_at || pa.created_at || new Date(),
-          startedAt: pa.started_at || null,
-          createdAt: pa.created_at || null,
-          completeDate: pa.complete_date || null,
-          completedAt: pa.completed_at || null,
-          startedBy: pa.started_by || 'Operator',
-          productName: pa.product_name || 'Manufactured Item',
-          rmBatchTaken: firstLot || 'Floor Allocation'
-        });
-      }
-    }
-
     for (const u of normalizedProdLines) {
-      let rm = null;
-      for (const candidate of u.rmLookup) {
-        rm = findRm(candidate);
-        if (rm) break;
-      }
-      if (!rm) continue;
-      if (u.deletedAt) continue;
-
-      const batchKey = `${u.batchId || 'batch'}_${rm.id}`;
-      if (u.sourceType === 'alloc') {
-        const rowKey = `${u.allocKey}_${rm.id}`;
-        if (seenSource3RowSet.has(rowKey)) continue;
-        seenSource3RowSet.add(rowKey);
-      } else if (u.sourceType === 'usage') {
-        // Step-3 allocations are tracked cleanly per-day in production_batch_allocation; skip duplicate Step-3 CONSUMED usage rows when alloc exists
-        const isStep3Usage = !rmLineIdSet.has(u.rawUsageId) && !rmLineBatchRmSet.has(batchKey);
-        if (isStep3Usage && allocCompletedBatchRmSet.has(batchKey)) continue;
-      } else if (u.sourceType === 'rmline') {
-        if (step1UsageBatchRmSet.has(batchKey) || seenRmLineBatchRmSet.has(batchKey)) continue;
-        seenRmLineBatchRmSet.add(batchKey);
-      }
+      const rm = u.rm;
+      if (!rm || u.deletedAt) continue;
 
       const target = rmTxMap.get(rm.id);
-      const isCancelled = Boolean(
-        u.cancelledAt ||
-        String(u.batchStatus || '').toLowerCase() === 'cancelled' ||
-        String(u.usageStatus || '').toLowerCase() === 'cancelled'
-      );
-      if (isCancelled) continue;
-
       const rawBatchStatus = u.batchStatus || u.approvalStatus || 'Completed';
-      const statusLower = String(rawBatchStatus).toLowerCase();
-      const approvalLower = String(u.approvalStatus || '').toLowerCase();
-      const usageStatusUpper = String(u.usageStatus || '').toUpperCase();
-
-      // Completed if status indicates completion, usage is marked CONSUMED, or completion timestamps are set
-      const isCompleted = statusLower.includes('complete') ||
-                          statusLower.includes('done') ||
-                          statusLower.includes('passed') ||
-                          statusLower.includes('closed') ||
-                          usageStatusUpper === 'CONSUMED' ||
-                          Boolean(u.completedAt || u.completeDate);
-
-      // In Progress ONLY if not already completed consuming raw materials
-      const isInProgress = !isCompleted && (
-        statusLower.includes('progress') ||
-        statusLower.includes('running') ||
-        statusLower.includes('paused') ||
-        statusLower.includes('active') ||
-        statusLower.includes('hold')
-      );
-
-      // Draft/Planned check must NOT suppress batches whose batch status has moved to In Progress or Completed
-      const isNotStarted = !isCompleted && !isInProgress && (
-        statusLower === 'draft' ||
-        statusLower === 'planned' ||
-        statusLower === 'scheduled' ||
-        statusLower === 'pending' ||
-        approvalLower === 'draft' ||
-        Boolean(u.isDraft)
-      );
-
-      // Rule: If production batch is draft / planned / not started, do not display WIP/OUT and do not reduce stock.
-      if (isNotStarted) continue;
+      const { isCancelled, isCompleted, isInProgress, isNotStarted } = classifyProductionUsageStatus({
+        batchStatus: rawBatchStatus,
+        approvalStatus: u.approvalStatus,
+        isDraft: u.isDraft,
+        cancelledAt: u.cancelledAt,
+        usageStatus: u.usageStatus,
+        completedAt: u.completedAt,
+        completeDate: u.completeDate,
+        isDayCompleted: u.isDayCompleted
+      });
+      if (isCancelled || isNotStarted) continue;
 
       // Canonicalize quantity to rm.unitId (master Base UOM)
-      let qty = Number(u.actualUsedQty || u.requiredQty || 0);
+      const qty = resolveNormalizedItemBaseQty(u, rm);
       if (qty <= 0) continue;
-
-      if (u.canonicalBaseQty && Number(u.canonicalBaseQty) > 0) {
-        qty = Number(u.canonicalBaseQty);
-      } else if (u.sourceType === 'usage') {
-        const normReq = normalizeQtyToBaseUom(u.requiredQty, u.uom, rm, u.conversionFactorUsed);
-        qty = resolveUsageQtyToBase(qty, {
-          selectedUom: u.uom,
-          inputQty: u.inputQty,
-          conversionFactorUsed: u.conversionFactorUsed
-        }, rm, normReq);
-      } else if (u.uom && rm.unitId) {
-        qty = normalizeQtyToBaseUom(qty, u.uom, rm);
-      }
 
       // The production start date is the definitive date when production started
       const prodStartDate = u.startDate || u.startedAt || u.createdAt || new Date();

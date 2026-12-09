@@ -1,36 +1,124 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
 import { api } from '@/lib/axios';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
+import { usePrintScope, triggerScopedPrint } from '@/utils/printTarget';
 import {
   X,
   Clock,
   Printer,
   FileSpreadsheet,
-  Package,
   Layers,
-  Warehouse,
   TrendingUp,
-  TrendingDown,
   AlertTriangle,
-  CheckCircle2,
-  Calendar,
-  IndianRupee,
   RefreshCw,
   Search,
   ExternalLink,
-  ChevronRight,
   Sparkles,
-  ArrowRightLeft,
-  Building2,
-  Tag,
   Boxes,
-  Percent,
-  Info,
-  Factory
+  Factory,
+  ShoppingCart,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
+  Check
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
+
+const INVOICE_DOC_TYPES = new Set(['INVOICE', 'TAX INVOICE', 'TAX_INVOICE', 'POS']);
+
+const isConvertedInvoiceSale = (sale) => {
+  if (!sale) return false;
+  const docType = String(sale.docType || '').trim().toUpperCase();
+  const status = String(sale.status || '').trim().toUpperCase();
+  if (status === 'CANCELLED' || status === 'DRAFT') return false;
+  return INVOICE_DOC_TYPES.has(docType);
+};
+
+const formatShortName = (name, maxChars = 8, fallback = 'Unknown') => {
+  const raw = String(name || fallback).trim();
+  if (raw.length <= maxChars) return raw;
+  return `${raw.slice(0, maxChars)}...`;
+};
+
+const sortTableRows = (rows, sortState, accessors) => {
+  if (!sortState?.key || !accessors?.[sortState.key]) return rows;
+  const getter = accessors[sortState.key];
+  const dir = sortState.dir === 'asc' ? 1 : -1;
+  return [...rows].sort((a, b) => {
+    const va = getter(a);
+    const vb = getter(b);
+    if (va == null && vb == null) return 0;
+    if (va == null) return 1;
+    if (vb == null) return -1;
+    if (va instanceof Date || vb instanceof Date) {
+      return ((new Date(va).getTime() || 0) - (new Date(vb).getTime() || 0)) * dir;
+    }
+    if (typeof va === 'number' && typeof vb === 'number') {
+      return (va - vb) * dir;
+    }
+    return String(va).localeCompare(String(vb), undefined, { numeric: true, sensitivity: 'base' }) * dir;
+  });
+};
+
+const nextSortState = (prev, key, defaultDir = 'asc') => {
+  if (prev?.key === key) {
+    return { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' };
+  }
+  return { key, dir: defaultDir };
+};
+
+const matchesSearchQuery = (query, fields) => {
+  const q = String(query || '').trim().toLowerCase();
+  if (!q) return true;
+  return fields.some((f) => String(f ?? '').toLowerCase().includes(q));
+};
+
+function SortableTh({ label, sortKey, sortState, onSort, defaultDir = 'asc', align = 'left', className = '' }) {
+  const isActive = sortState?.key === sortKey;
+  const Icon = !isActive ? ArrowUpDown : sortState.dir === 'asc' ? ArrowUp : ArrowDown;
+  return (
+    <th
+      onClick={() => onSort(sortKey, defaultDir)}
+      className={`py-1.5 px-2 select-none cursor-pointer transition-colors group whitespace-nowrap ${
+        isActive
+          ? 'text-indigo-700 dark:text-indigo-300 bg-indigo-50/70 dark:bg-indigo-950/60'
+          : 'hover:text-indigo-600 dark:hover:text-indigo-300 hover:bg-slate-100/80 dark:hover:bg-slate-900'
+      } ${align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left'} ${className}`}
+      title={`Sort by ${label}`}
+    >
+      <span className={`inline-flex items-center gap-1 ${align === 'right' ? 'flex-row-reverse' : ''}`}>
+        <span>{label}</span>
+        <Icon className={`w-2.5 h-2.5 shrink-0 transition-opacity ${isActive ? 'opacity-100 text-indigo-600 dark:text-indigo-400' : 'opacity-35 group-hover:opacity-80'}`} />
+      </span>
+    </th>
+  );
+}
+
+function PanelSearchInput({ value, onChange, placeholder = 'Search...', accentClass = 'focus-within:border-indigo-400' }) {
+  return (
+    <div className={`flex items-center gap-1 bg-white/95 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md px-2 py-0.5 text-[10px] transition-colors shadow-2xs w-36 sm:w-44 ${accentClass}`}>
+      <Search className="w-2.5 h-2.5 text-slate-400 shrink-0" />
+      <input
+        type="text"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="w-full bg-transparent outline-none text-slate-800 dark:text-slate-100 placeholder:text-slate-400 text-[10px]"
+      />
+      {value && (
+        <button
+          type="button"
+          onClick={() => onChange('')}
+          className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+          title="Clear filter"
+        >
+          <X className="w-2.5 h-2.5" />
+        </button>
+      )}
+    </div>
+  );
+}
 
 export default function RMStockQueryModal({
   materialId,
@@ -40,18 +128,56 @@ export default function RMStockQueryModal({
   onSelectMaterial,
   allMaterials = []
 }) {
-  const navigate = useNavigate();
-  const [selectedId, setSelectedId] = useState(materialId);
+  const [switchedSelection, setSwitchedSelection] = useState(null);
+  const selectedId = (switchedSelection && switchedSelection.basePropId === materialId)
+    ? switchedSelection.id
+    : materialId;
+
   const [itemSearchTerm, setItemSearchTerm] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [activeMobileTab, setActiveMobileTab] = useState('all'); // 'all' | 'purchases' | 'production' | 'sales' | 'same_category'
+  const [hoverTooltip, setHoverTooltip] = useState(null); // { text, x, y }
 
-  // Sync selectedId when modal opens with new materialId
-  useEffect(() => {
-    if (materialId) {
-      setSelectedId(materialId);
-    }
-  }, [materialId, isOpen]);
+  // Per-panel Search (auto-isolated per selectedId) & Sort states
+  const [panelFilters, setPanelFilters] = useState({
+    targetId: null,
+    purchase: '',
+    sales: '',
+    production: '',
+    category: ''
+  });
+  const purchaseSearch = panelFilters.targetId === selectedId ? panelFilters.purchase : '';
+  const salesSearch = panelFilters.targetId === selectedId ? panelFilters.sales : '';
+  const productionSearch = panelFilters.targetId === selectedId ? panelFilters.production : '';
+  const categorySearch = panelFilters.targetId === selectedId ? panelFilters.category : '';
+
+  const updatePanelFilter = useCallback((field, value) => {
+    setPanelFilters((prev) => ({
+      ...(prev.targetId === selectedId
+        ? prev
+        : { targetId: selectedId, purchase: '', sales: '', production: '', category: '' }),
+      targetId: selectedId,
+      [field]: value
+    }));
+  }, [selectedId]);
+
+  const setPurchaseSearch = useCallback((v) => updatePanelFilter('purchase', v), [updatePanelFilter]);
+  const setSalesSearch = useCallback((v) => updatePanelFilter('sales', v), [updatePanelFilter]);
+  const setProductionSearch = useCallback((v) => updatePanelFilter('production', v), [updatePanelFilter]);
+  const setCategorySearch = useCallback((v) => updatePanelFilter('category', v), [updatePanelFilter]);
+
+  const [purchaseSort, setPurchaseSort] = useState({ key: 'date', dir: 'desc' });
+  const [salesSort, setSalesSort] = useState({ key: 'date', dir: 'desc' });
+  const [productionSort, setProductionSort] = useState({ key: 'date', dir: 'desc' });
+  const [categorySort, setCategorySort] = useState({ key: 'name', dir: 'asc' });
+
+  const handleSwitchMaterial = useCallback((newId) => {
+    setSwitchedSelection({ basePropId: materialId, id: newId });
+    setHoverTooltip(null);
+    if (onSelectMaterial) onSelectMaterial(newId);
+  }, [materialId, onSelectMaterial]);
+
+  usePrintScope('rm-stock-query', Boolean(isOpen));
 
   // Keyboard navigation: Esc to close, H for history, Ctrl+P for print, F4 for search
   useEffect(() => {
@@ -73,7 +199,7 @@ export default function RMStockQueryModal({
         }
       } else if ((e.key === 'p' || e.key === 'P') && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
-        window.print();
+        triggerScopedPrint('rm-stock-query');
       }
     };
 
@@ -82,7 +208,7 @@ export default function RMStockQueryModal({
   }, [isOpen, onClose, onOpenHistory, selectedId, isSearchOpen]);
 
   // Fetch live full stock query data
-  const { data, isLoading, isFetching, refetch } = useQuery({
+  const { data, isLoading, refetch } = useQuery({
     queryKey: ['rm-stock-query', selectedId],
     queryFn: async () => {
       if (!selectedId) return null;
@@ -118,23 +244,21 @@ export default function RMStockQueryModal({
   const material = data?.material;
   const summary = data?.summary;
   const costing = data?.costingSummary;
-  const purchases = data?.purchases || [];
-  const rawUsages = data?.productionUsages || [];
+  const purchases = useMemo(() => data?.purchases ?? [], [data?.purchases]);
   const usages = useMemo(() => {
+    const rawUsages = data?.productionUsages ?? [];
     const seen = new Set();
-    return rawUsages.filter(u => {
-      const key = `${u.batchId || u.batchNumber}_${u.id || ''}`;
+    return rawUsages.filter((u, idx) => {
+      const key = `${u.batchId || u.batchNumber}_${u.id || idx}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
     });
-  }, [rawUsages]);
-  const batches = data?.batches || [];
-  const waste = data?.wasteRecords || [];
-  const returns = data?.purchaseReturns || [];
-  const categoryItems = data?.categoryItems || [];
+  }, [data?.productionUsages]);
+  const resales = useMemo(() => data?.resales ?? [], [data?.resales]);
+  const productSales = useMemo(() => data?.productSales ?? [], [data?.productSales]);
+  const categoryItems = useMemo(() => data?.categoryItems ?? [], [data?.categoryItems]);
 
-  // Currency Formatter
   const formatINR = (val) => {
     return '₹' + Number(val || 0).toLocaleString('en-IN', {
       minimumFractionDigits: 2,
@@ -142,7 +266,6 @@ export default function RMStockQueryModal({
     });
   };
 
-  // Date Formatter
   const formatDate = (d) => {
     if (!d) return '—';
     try {
@@ -156,7 +279,6 @@ export default function RMStockQueryModal({
     }
   };
 
-  // Base and Alternate Unit formatting
   const baseUom = material?.unit || material?.unitId || 'Units';
   const altUom = material?.alternateUom;
   const hasAlt = Boolean(material?.hasAlternateUom && altUom);
@@ -165,65 +287,157 @@ export default function RMStockQueryModal({
   const currentQty = Number(material?.currentStock || 0);
   const altQty = hasAlt && conversionFactor > 0 ? (currentQty / conversionFactor).toFixed(2) : null;
 
-  // Cost & Valuation Calculations
   const costPrice = costing?.avgCostPrice ?? Number(material?.ratePerUnit || 0);
   const standardCost = costing?.standardCost ?? Number(material?.masterRate || material?.ratePerUnit || 0);
   const latestPurchaseRate = costing?.latestPurchaseRate ?? (costing?.lastPurchase?.rate || costPrice);
   const closingValue = costing?.closingValue ?? (currentQty * (latestPurchaseRate || costPrice));
 
-  // Inward purchases list
-  const inwardList = useMemo(() => {
-    return purchases.slice(0, 25);
-  }, [purchases]);
+  // 1. ALL Purchases (untruncated) + Filter & Sort
+  const allPurchases = useMemo(() => purchases, [purchases]);
+  const filteredPurchases = useMemo(() => {
+    const filtered = allPurchases.filter((p) =>
+      matchesSearchQuery(purchaseSearch, [
+        p.supplierName,
+        p.referenceNo,
+        Array.isArray(p.batches) ? p.batches.join(' ') : '',
+        formatDate(p.invoiceDate || p.orderDate),
+        p.orderedQty,
+        p.uom,
+        p.itemTotal
+      ])
+    );
+    return sortTableRows(filtered, purchaseSort, {
+      date: (p) => new Date(p.invoiceDate || p.orderDate || 0),
+      party: (p) => `${p.supplierName || ''} ${p.referenceNo || ''}`,
+      batch: (p) => (Array.isArray(p.batches) ? p.batches.join(', ') : ''),
+      qty: (p) => Number(p.orderedQty || 0),
+      rate: (p) => Number(p.unitPriceWithGst || p.unitPrice || 0),
+      gst: (p) => Number(p.gstPercentage || 0),
+      amount: (p) => Number(p.itemTotal || 0),
+    });
+  }, [allPurchases, purchaseSearch, purchaseSort]);
 
-  // Production Batches list
-  const productionBatchesList = useMemo(() => {
-    return usages.slice(0, 30);
-  }, [usages]);
-
-  // Outward list (Sales, Production Issues, Wastage, Returns)
-  const outwardList = useMemo(() => {
+  // 2. Invoice-Converted Sales ONLY (Direct RM Invoice Sales + Linked Product Invoice Sales)
+  const allInvoiceSales = useMemo(() => {
+    const seenIds = new Set();
     const list = [];
-    usages.forEach((u) => {
-      list.push({
-        id: `usage-${u.id}`,
-        batchId: u.batchId,
-        batchNumber: u.batchNumber || u.batchReferenceNo,
-        date: u.date,
-        party: `${u.batchNumber || 'Batch'} • ${u.productOnlyName || u.productName || 'Production'}`,
-        qty: Number(u.actualUsedQty || 0),
-        rate: Number(u.poRate || u.unitCost || 0),
-        amount: Number(u.calculatedPrice || u.totalCost || 0),
-        type: 'Issue',
-      });
-    });
-    waste.forEach((w) => {
-      list.push({
-        id: `waste-${w.id}`,
-        date: w.date,
-        party: `Wastage (${w.referenceNo || 'Loss'})`,
-        qty: Number(w.quantity || 0),
-        rate: w.quantity > 0 ? Number(w.lossAmount || 0) / Number(w.quantity) : 0,
-        amount: Number(w.lossAmount || 0),
-        type: 'Waste',
-      });
-    });
-    returns.forEach((r) => {
-      list.push({
-        id: `return-${r.id}`,
-        date: r.returnDate,
-        party: `Return to ${r.supplierName || 'Supplier'}`,
-        qty: Number(r.returnQty || 0),
-        rate: costPrice,
-        amount: Number(r.returnQty || 0) * costPrice,
-        type: 'Return',
-      });
-    });
-    list.sort((a, b) => new Date(b.date) - new Date(a.date));
-    return list.slice(0, 25);
-  }, [usages, waste, returns, costPrice]);
+    for (const r of [...resales, ...productSales]) {
+      if (!isConvertedInvoiceSale(r)) continue;
+      if (seenIds.has(r.id)) continue;
+      seenIds.add(r.id);
 
-  // Last Purchase Header Banner
+      const isDirectRm = r.saleKind === 'RM_DIRECT';
+      const itemLabel = isDirectRm
+        ? `${r.productName || material?.name || 'Raw Material'} • Direct RM`
+        : `${r.productName || 'Finished Product'}${r.productCode ? ` (${r.productCode})` : ''}`;
+
+      list.push({
+        ...r,
+        isDirectRm,
+        itemLabel,
+        typeLabel: isDirectRm
+          ? (String(r.docType || '').toUpperCase() === 'POS' ? 'RM POS' : 'RM Sale')
+          : (String(r.docType || '').toUpperCase() === 'POS' ? 'POS Invoice' : 'Tax Invoice'),
+        effectiveDate: r.orderDate || r.deliveryDate || new Date(),
+        effectiveInvoiceNo: r.docNo || r.referenceNo || 'N/A',
+      });
+    }
+    list.sort((a, b) => new Date(b.effectiveDate) - new Date(a.effectiveDate));
+    return list;
+  }, [resales, productSales, material?.name]);
+
+  const filteredSales = useMemo(() => {
+    const filtered = allInvoiceSales.filter((s) =>
+      matchesSearchQuery(salesSearch, [
+        s.customerName,
+        s.effectiveInvoiceNo,
+        s.referenceNo,
+        s.itemLabel,
+        s.batchNo,
+        s.typeLabel,
+        formatDate(s.effectiveDate),
+        s.quantity,
+        s.subtotal
+      ])
+    );
+    return sortTableRows(filtered, salesSort, {
+      date: (s) => new Date(s.effectiveDate || 0),
+      party: (s) => `${s.customerName || ''} ${s.effectiveInvoiceNo || ''} ${s.itemLabel || ''}`,
+      qty: (s) => Number(s.quantity || 0),
+      rate: (s) => Number(s.unitPrice || 0),
+      type: (s) => s.typeLabel,
+      amount: (s) => Number(s.subtotal || 0),
+    });
+  }, [allInvoiceSales, salesSearch, salesSort]);
+
+  // 3. Production Batches (all usages) + Filter & Sort
+  const filteredProduction = useMemo(() => {
+    const filtered = usages.filter((u) =>
+      matchesSearchQuery(productionSearch, [
+        u.batchNumber,
+        u.batchReferenceNo,
+        u.productOnlyName,
+        u.productName,
+        u.dayLabel,
+        u.batchNoTakenFrom,
+        u.internalBatchNo,
+        formatDate(u.date),
+        u.actualUsedQty
+      ])
+    );
+    return sortTableRows(filtered, productionSort, {
+      date: (u) => new Date(u.date || 0),
+      batch: (u) => u.batchNumber || u.batchReferenceNo || '',
+      product: (u) => `${u.productOnlyName || u.productName || ''} ${u.dayLabel || ''}`,
+      qty: (u) => Number(u.actualUsedQty || 0),
+      lot: (u) => u.batchNoTakenFrom || u.internalBatchNo || '',
+      rate: (u) => Number(u.poRate || u.unitCost || 0),
+      amount: (u) => Number(u.calculatedPrice || u.totalCost || 0),
+    });
+  }, [usages, productionSearch, productionSort]);
+
+  // 4. Items of Same Category + Filter & Sort
+  const filteredCategoryItems = useMemo(() => {
+    const filtered = categoryItems.filter((ci) =>
+      matchesSearchQuery(categorySearch, [ci.code, ci.name, ci.uom, ci.quantity, ci.cost, ci.totalValue])
+    );
+    return sortTableRows(filtered, categorySort, {
+      name: (ci) => `${ci.name || ''} ${ci.code || ''}`,
+      qty: (ci) => Number(ci.quantity || 0),
+      cost: (ci) => Number(ci.cost || 0),
+      value: (ci) => Number(ci.totalValue || 0),
+    });
+  }, [categoryItems, categorySearch, categorySort]);
+
+  // Filtered Totals Helpers
+  const purchasesTotalQty = useMemo(
+    () => Number(filteredPurchases.reduce((acc, p) => acc + Number(p.orderedQty || 0), 0).toFixed(4)),
+    [filteredPurchases]
+  );
+  const purchasesTotalAmt = useMemo(
+    () => Number(filteredPurchases.reduce((acc, p) => acc + Number(p.itemTotal || 0), 0).toFixed(2)),
+    [filteredPurchases]
+  );
+
+  const salesTotalQty = useMemo(
+    () => Number(filteredSales.reduce((acc, s) => acc + Number(s.quantity || 0), 0).toFixed(4)),
+    [filteredSales]
+  );
+  const salesTotalAmt = useMemo(
+    () => Number(filteredSales.reduce((acc, s) => acc + Number(s.subtotal || 0), 0).toFixed(2)),
+    [filteredSales]
+  );
+
+  const productionFilteredQty = useMemo(
+    () => Number(filteredProduction.reduce((acc, u) => acc + (u.isCancelled ? 0 : Number(u.effectiveUsedQty ?? u.actualUsedQty ?? 0)), 0).toFixed(4)),
+    [filteredProduction]
+  );
+  const productionFilteredAmt = useMemo(
+    () => Number(filteredProduction.reduce((acc, u) => acc + (u.isCancelled ? 0 : Number(u.effectiveTotalCost ?? u.totalCost ?? 0)), 0).toFixed(2)),
+    [filteredProduction]
+  );
+
+  // Header banners
   const lastPurchase = costing?.lastPurchase || (purchases[0] ? {
     date: purchases[0].invoiceDate || purchases[0].orderDate,
     partyName: purchases[0].supplierName,
@@ -234,21 +448,31 @@ export default function RMStockQueryModal({
     referenceNo: purchases[0].referenceNo,
   } : null);
 
-  // Last Outward Header Banner
-  const lastIssue = costing?.lastIssue || (outwardList[0] ? {
-    date: outwardList[0].date,
-    partyName: outwardList[0].party,
-    quantity: outwardList[0].qty,
-    uom: baseUom,
-    rate: outwardList[0].rate,
-    amount: outwardList[0].amount,
-  } : null);
+  const lastSale = allInvoiceSales[0] ? {
+    date: allInvoiceSales[0].effectiveDate,
+    partyName: allInvoiceSales[0].customerName,
+    quantity: allInvoiceSales[0].quantity,
+    uom: allInvoiceSales[0].uom,
+    rate: allInvoiceSales[0].unitPrice,
+    amount: allInvoiceSales[0].subtotal,
+    invoiceNo: allInvoiceSales[0].effectiveInvoiceNo,
+  } : null;
 
-  // Filtered materials for switch search
+  // Filtered materials for quick switch dropdown
   const filteredMaterials = useMemo(() => {
     if (!itemSearchTerm.trim()) return allMaterials.slice(0, 15);
     return fuzzyFilterAndSort(allMaterials, itemSearchTerm, (m) => [m.name, m.code]).slice(0, 15);
   }, [allMaterials, itemSearchTerm]);
+
+  const showHoverTooltip = (text, e) => {
+    if (!text) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    setHoverTooltip({
+      text,
+      x: Math.min(rect.left, window.innerWidth - 280),
+      y: rect.bottom + 6
+    });
+  };
 
   // Export to Excel handler
   const handleExportExcel = () => {
@@ -275,12 +499,11 @@ export default function RMStockQueryModal({
       ['Valuation Rate', formatINR(latestPurchaseRate)],
       ['Standard Master Rate', formatINR(standardCost)],
     ];
-    const wsSummary = XLSX.utils.aoa_to_sheet(summaryRows);
-    XLSX.utils.book_append_sheet(wb, wsSummary, 'Stock Overview');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(summaryRows), 'Stock Overview');
 
     const purchaseRows = [
       ['Invoice/Order Date', 'Supplier / Party Name', 'PO Number', 'Batch Numbers', 'Quantity', 'UOM', 'Rate (INR)', 'GST %', 'Total Amount (INR)'],
-      ...purchases.map((p) => [
+      ...filteredPurchases.map((p) => [
         formatDate(p.invoiceDate || p.orderDate),
         p.supplierName,
         p.referenceNo,
@@ -292,14 +515,31 @@ export default function RMStockQueryModal({
         p.itemTotal,
       ]),
     ];
-    const wsPurchases = XLSX.utils.aoa_to_sheet(purchaseRows);
-    XLSX.utils.book_append_sheet(wb, wsPurchases, 'Purchases (Inward)');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(purchaseRows), 'Purchases (Inward)');
+
+    const salesRows = [
+      ['Invoice Date', 'Customer Name', 'Invoice No', 'Item / Product Sold', 'Batch No', 'Type', 'Quantity', 'UOM', 'Rate (INR)', 'Total Amount (INR)'],
+      ...filteredSales.map((s) => [
+        formatDate(s.effectiveDate),
+        s.customerName,
+        s.effectiveInvoiceNo,
+        s.itemLabel,
+        s.batchNo || '—',
+        s.typeLabel,
+        s.quantity,
+        s.uom,
+        s.unitPrice,
+        s.subtotal,
+      ]),
+    ];
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(salesRows), 'Sales (Invoices)');
 
     const productionRows = [
-      ['Batch No', 'Product Name', 'Consumed Qty', 'UOM', 'Batch No Taken From', 'PO Rate (INR)', 'Calculated Price Used (INR)', 'Batch Status'],
-      ...productionBatchesList.map((u) => [
+      ['Batch No', 'Product Name', 'Day', 'Consumed Qty', 'UOM', 'Batch No Taken From', 'PO Rate (INR)', 'Calculated Price Used (INR)', 'Batch Status'],
+      ...filteredProduction.map((u) => [
         u.batchNumber || u.batchReferenceNo || 'N/A',
         u.productOnlyName || u.productName || 'Finished Product',
+        u.dayLabel || '—',
         u.actualUsedQty,
         baseUom,
         u.batchNoTakenFrom || u.internalBatchNo || 'Primary RM Batch',
@@ -308,26 +548,11 @@ export default function RMStockQueryModal({
         u.batchStatus || 'Completed'
       ]),
     ];
-    const wsProduction = XLSX.utils.aoa_to_sheet(productionRows);
-    XLSX.utils.book_append_sheet(wb, wsProduction, 'Production Batches');
-
-    const outwardRows = [
-      ['Date', 'Particulars / Job', 'Type', 'Quantity', 'Rate (INR)', 'Total Amount (INR)'],
-      ...outwardList.map((o) => [
-        formatDate(o.date),
-        o.party,
-        o.type,
-        o.qty,
-        o.rate,
-        o.amount,
-      ]),
-    ];
-    const wsOutward = XLSX.utils.aoa_to_sheet(outwardRows);
-    XLSX.utils.book_append_sheet(wb, wsOutward, 'Sales & Issues');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(productionRows), 'Production Batches');
 
     const sameCategoryRows = [
       ['Item Code', 'Item Name', 'Quantity', 'UOM', 'Cost (INR)', 'Total Value (INR)'],
-      ...categoryItems.map((ci) => [
+      ...filteredCategoryItems.map((ci) => [
         ci.code,
         ci.name,
         ci.quantity,
@@ -336,8 +561,7 @@ export default function RMStockQueryModal({
         ci.totalValue,
       ]),
     ];
-    const wsCategory = XLSX.utils.aoa_to_sheet(sameCategoryRows);
-    XLSX.utils.book_append_sheet(wb, wsCategory, 'Same Category');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sameCategoryRows), 'Same Category');
 
     XLSX.writeFile(wb, `Stock_Query_${material?.code || 'item'}_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
@@ -345,24 +569,37 @@ export default function RMStockQueryModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col w-screen h-screen bg-slate-950/75 backdrop-blur-xs select-none overflow-hidden">
-      <div 
+    <div
+      data-print-root="true"
+      className="fixed inset-0 z-50 flex flex-col w-screen h-screen bg-slate-950/75 backdrop-blur-xs select-none overflow-hidden"
+    >
+      <div
         className="w-full h-full flex flex-col bg-slate-100 dark:bg-slate-950 font-sans text-slate-800 dark:text-slate-100 overflow-hidden shadow-2xl"
         role="dialog"
         aria-modal="true"
       >
+        {/* Instant Floating Tooltip (avoids table scroll clipping) */}
+        {hoverTooltip && (
+          <div
+            className="fixed z-[90] pointer-events-none px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-[11px] font-semibold shadow-xl border border-slate-700 max-w-xs break-words animate-in fade-in duration-75"
+            style={{ left: `${hoverTooltip.x}px`, top: `${hoverTooltip.y}px` }}
+          >
+            {hoverTooltip.text}
+          </div>
+        )}
+
         {/* =========================================================
-            TOP NAVIGATION BAR (Responsive on Mobile, Fixed Single-Row on Desktop)
+            TOP NAVIGATION BAR
         ========================================================= */}
-        <header className="bg-slate-900 border-b border-slate-800 text-white px-2.5 sm:px-4 py-1.5 sm:py-2 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 min-h-10 shadow-xs z-30">
+        <header className="bg-gradient-to-r from-slate-900 via-slate-900 to-indigo-950 border-b border-slate-800 text-white px-2.5 sm:px-4 py-1.5 sm:py-2 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 min-h-10 shadow-sm z-30">
           {/* Left Title */}
           <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
-            <div className="w-6 h-6 rounded-md bg-indigo-600 flex items-center justify-center text-white font-bold text-xs shadow-xs shrink-0">
+            <div className="w-6 h-6 rounded-md bg-gradient-to-br from-indigo-500 to-blue-600 flex items-center justify-center text-white font-bold text-xs shadow-xs shrink-0">
               <Boxes className="w-3.5 h-3.5" />
             </div>
             <div className="flex items-baseline gap-1.5 truncate">
               <span className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-white whitespace-nowrap">
-                Stock Query
+                RM Stock Query
               </span>
               <span className="text-[10px] sm:text-[11px] text-slate-400 font-medium hidden md:inline truncate">
                 • <strong className="text-amber-300 uppercase tracking-tight">{liveCompanyName} {financialYear}</strong>
@@ -375,7 +612,7 @@ export default function RMStockQueryModal({
             <button
               type="button"
               onClick={() => setIsSearchOpen(!isSearchOpen)}
-              className="w-full inline-flex items-center justify-between sm:justify-start gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1 text-[10px] sm:text-[11px] font-semibold bg-slate-800 hover:bg-slate-750 text-slate-200 hover:text-white rounded border border-slate-700 transition-all cursor-pointer shadow-3xs hover:border-indigo-500"
+              className="w-full inline-flex items-center justify-between sm:justify-start gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1 text-[10px] sm:text-[11px] font-semibold bg-slate-800/90 hover:bg-slate-800 text-slate-200 hover:text-white rounded-md border border-slate-700 transition-all cursor-pointer shadow-2xs hover:border-indigo-400"
               title="Switch Stock Item (F4)"
             >
               <div className="flex items-center gap-1 truncate min-w-0">
@@ -388,19 +625,18 @@ export default function RMStockQueryModal({
               <kbd className="hidden lg:inline text-[9px] bg-slate-700 text-slate-300 px-1 rounded font-mono shrink-0 ml-1">F4</kbd>
             </button>
 
-            {/* Dropdown Modal / Popover: Centered on mobile with backdrop */}
             {isSearchOpen && (
               <>
-                <div 
+                <div
                   className="fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-2xs sm:hidden"
-                  onClick={() => setIsSearchOpen(false)} 
+                  onClick={() => setIsSearchOpen(false)}
                 />
                 <div className="fixed sm:absolute inset-x-3 sm:inset-x-auto sm:right-0 top-12 sm:top-full mt-1.5 w-auto sm:w-96 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl sm:rounded-lg shadow-2xl z-50 p-2.5 text-slate-800 dark:text-slate-100 animate-in fade-in slide-in-from-top-2 duration-150 max-h-[80vh] flex flex-col">
                   <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-slate-100 dark:border-slate-800 sm:hidden">
                     <span className="text-xs font-bold text-slate-900 dark:text-white">Select Stock Material</span>
-                    <button 
+                    <button
                       type="button"
-                      onClick={() => setIsSearchOpen(false)} 
+                      onClick={() => setIsSearchOpen(false)}
                       className="p-1 text-slate-400 hover:text-slate-600 rounded"
                     >
                       <X className="w-4 h-4" />
@@ -417,7 +653,7 @@ export default function RMStockQueryModal({
                       className="w-full bg-transparent text-xs text-slate-800 dark:text-white outline-none placeholder:text-slate-400"
                     />
                     {itemSearchTerm && (
-                      <button onClick={() => setItemSearchTerm('')} className="text-slate-400 hover:text-slate-600">
+                      <button type="button" onClick={() => setItemSearchTerm('')} className="text-slate-400 hover:text-slate-600">
                         <X className="w-3 h-3" />
                       </button>
                     )}
@@ -428,12 +664,11 @@ export default function RMStockQueryModal({
                         key={m.id}
                         type="button"
                         onClick={() => {
-                          setSelectedId(m.id);
-                          if (onSelectMaterial) onSelectMaterial(m.id);
+                          handleSwitchMaterial(m.id);
                           setIsSearchOpen(false);
                           setItemSearchTerm('');
                         }}
-                        className={`w-full text-left px-2.5 py-2 sm:py-1.5 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 rounded flex items-center justify-between transition-colors ${
+                        className={`w-full text-left px-2.5 py-2 sm:py-1.5 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 rounded flex items-center justify-between transition-colors cursor-pointer ${
                           m.id === selectedId ? 'bg-indigo-50/90 dark:bg-indigo-950 font-bold text-indigo-600 dark:text-indigo-400' : ''
                         }`}
                       >
@@ -457,7 +692,6 @@ export default function RMStockQueryModal({
 
           {/* Right Action Buttons */}
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-            {/* History Button (Opens existing RMHistoryDrawer seamlessly) */}
             <button
               type="button"
               onClick={() => {
@@ -465,36 +699,33 @@ export default function RMStockQueryModal({
                   onOpenHistory(selectedId);
                 }
               }}
-              className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 text-[10px] sm:text-[11px] font-bold bg-amber-500 hover:bg-amber-600 text-slate-950 rounded transition-all shadow-xs cursor-pointer active:scale-95"
+              className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 text-[10px] sm:text-[11px] font-bold bg-amber-500 hover:bg-amber-600 text-slate-950 rounded-md transition-all shadow-xs cursor-pointer active:scale-95"
               title="Open Detailed Material History Drawer (H)"
             >
               <Clock className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">History</span>
             </button>
 
-            {/* Export Excel */}
             <button
               type="button"
               onClick={handleExportExcel}
-              className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 text-[10px] sm:text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded transition-all shadow-xs cursor-pointer active:scale-95"
+              className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 text-[10px] sm:text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-md transition-all shadow-xs cursor-pointer active:scale-95"
               title="Export Stock Query to Excel (.xlsx)"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Export</span>
             </button>
 
-            {/* Print */}
             <button
               type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 text-[10px] sm:text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white rounded border border-slate-700 transition-all shadow-xs cursor-pointer active:scale-95"
+              onClick={() => triggerScopedPrint('rm-stock-query')}
+              className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 text-[10px] sm:text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white rounded-md border border-slate-700 transition-all shadow-xs cursor-pointer active:scale-95"
               title="Print Stock Query (Ctrl+P)"
             >
               <Printer className="w-3.5 h-3.5" />
               <span className="hidden md:inline">Print</span>
             </button>
 
-            {/* Close */}
             <button
               type="button"
               onClick={onClose}
@@ -511,23 +742,22 @@ export default function RMStockQueryModal({
         ========================================================= */}
         <div className="flex-1 min-h-0 overflow-y-auto p-2 sm:p-2.5 flex flex-col gap-2">
           {isLoading ? (
-            <div className="flex-1 flex flex-col items-center justify-center text-center p-4 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 py-16">
+            <div className="flex-1 flex flex-col items-center justify-center text-center p-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 py-16">
               <RefreshCw className="w-8 h-8 text-indigo-600 animate-spin mb-2" />
               <p className="text-xs font-semibold text-slate-500">Fetching live stock details...</p>
             </div>
           ) : !material ? (
-            <div className="flex-1 flex flex-col items-center justify-center text-center p-4 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 py-12">
+            <div className="flex-1 flex flex-col items-center justify-center text-center p-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 py-12">
               <AlertTriangle className="w-8 h-8 text-amber-500 mb-2" />
               <p className="text-xs font-bold text-slate-700 dark:text-slate-200">Material not found</p>
-              <button onClick={() => refetch()} className="mt-2 text-xs text-indigo-600 underline cursor-pointer">Retry</button>
+              <button type="button" onClick={() => refetch()} className="mt-2 text-xs text-indigo-600 underline cursor-pointer">Retry</button>
             </div>
           ) : (
             <>
               {/* =========================================================
-                  MOBILE-OPTIMIZED MASTER INFO CARD (< md)
+                  MOBILE MASTER INFO CARD (< md)
               ========================================================= */}
-              <div className="md:hidden bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-xl p-3 shadow-3xs space-y-2.5 text-xs shrink-0">
-                {/* Header: Code + Category + HSN */}
+              <div className="md:hidden bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-xl p-3 shadow-xs space-y-2.5 text-xs shrink-0">
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400 border border-indigo-200/80 dark:border-indigo-800">
                     {material.code}
@@ -542,7 +772,6 @@ export default function RMStockQueryModal({
                   )}
                 </div>
 
-                {/* Name */}
                 <div>
                   <h2 className="text-sm font-bold text-slate-900 dark:text-white leading-tight">
                     {material.name}
@@ -552,12 +781,10 @@ export default function RMStockQueryModal({
                   )}
                 </div>
 
-                {/* 2-Column Primary Metric Cards */}
                 <div className="grid grid-cols-2 gap-2">
-                  {/* Closing Balance */}
                   <div className="p-2 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/50">
                     <span className="text-[9px] uppercase tracking-wider font-bold text-emerald-800 dark:text-emerald-400 block">
-                      Closing Balance (Current Stock)
+                      Closing Balance
                     </span>
                     <div className="mt-0.5">
                       <span className={`font-mono font-black text-sm block ${currentQty <= 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-300'}`}>
@@ -571,7 +798,6 @@ export default function RMStockQueryModal({
                     </div>
                   </div>
 
-                  {/* Closing Value */}
                   <div className="p-2 rounded-lg bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-800/50">
                     <span className="text-[9px] uppercase tracking-wider font-bold text-blue-800 dark:text-blue-400 block">
                       Closing Value
@@ -587,7 +813,6 @@ export default function RMStockQueryModal({
                   </div>
                 </div>
 
-                {/* Rates Breakdown Subgrid */}
                 <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px]">
                   <div>
                     <span className="text-[10px] text-slate-400 block">Cost Price:</span>
@@ -615,12 +840,12 @@ export default function RMStockQueryModal({
               </div>
 
               {/* =========================================================
-                  DESKTOP MASTER INFORMATION BOX (>= md: Exact Original Tally Layout)
+                  DESKTOP MASTER INFORMATION BOX (>= md)
               ========================================================= */}
-              <div className="hidden md:block bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-lg shadow-3xs overflow-hidden shrink-0 text-xs">
+              <div className="hidden md:block bg-white dark:bg-slate-900 border border-slate-300/90 dark:border-slate-800 rounded-xl shadow-xs overflow-hidden shrink-0 text-xs">
                 <div className="grid grid-cols-2 divide-x divide-slate-200 dark:divide-slate-800">
                   {/* Left Column */}
-                  <div className="p-2 sm:px-3 sm:py-2 space-y-1">
+                  <div className="p-2 sm:px-3.5 sm:py-2 space-y-1">
                     <div className="flex items-baseline justify-between leading-tight">
                       <span className="text-slate-500 dark:text-slate-400 text-[11px] font-medium w-28">Name</span>
                       <span className="font-bold text-slate-900 dark:text-white truncate flex-1 text-left">
@@ -638,7 +863,7 @@ export default function RMStockQueryModal({
                       </span>
                     </div>
 
-                    <div className="flex items-baseline justify-between leading-tight bg-emerald-50/70 dark:bg-emerald-950/40 px-1.5 py-0.5 rounded border border-emerald-200/60 dark:border-emerald-800/40">
+                    <div className="flex items-baseline justify-between leading-tight bg-gradient-to-r from-emerald-50 to-emerald-50/40 dark:from-emerald-950/50 dark:to-emerald-950/20 px-2 py-0.5 rounded-md border border-emerald-200/80 dark:border-emerald-800/40">
                       <span className="text-emerald-800 dark:text-emerald-300 font-bold text-[11px] w-28">Closing Balance</span>
                       <div className="flex-1 flex items-baseline justify-between">
                         <span className={`font-mono font-black text-xs sm:text-sm ${currentQty <= 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-300'}`}>
@@ -675,7 +900,7 @@ export default function RMStockQueryModal({
                   </div>
 
                   {/* Right Column */}
-                  <div className="p-2 sm:px-3 sm:py-2 space-y-1">
+                  <div className="p-2 sm:px-3.5 sm:py-2 space-y-1">
                     <div className="flex items-baseline justify-between leading-tight">
                       <span className="text-slate-500 dark:text-slate-400 text-[11px] font-medium w-36">Part No.</span>
                       <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 flex-1 text-left">
@@ -690,7 +915,7 @@ export default function RMStockQueryModal({
                       </span>
                     </div>
 
-                    <div className="flex items-baseline justify-between leading-tight bg-blue-50/70 dark:bg-blue-950/40 px-1.5 py-0.5 rounded border border-blue-200/60 dark:border-blue-800/40">
+                    <div className="flex items-baseline justify-between leading-tight bg-gradient-to-r from-blue-50 to-indigo-50/40 dark:from-blue-950/50 dark:to-indigo-950/20 px-2 py-0.5 rounded-md border border-blue-200/80 dark:border-blue-800/40">
                       <span className="text-blue-800 dark:text-blue-300 font-bold text-[11px] w-36">Closing value</span>
                       <span className="font-mono font-black text-xs sm:text-sm text-blue-900 dark:text-blue-200 flex-1 text-left">
                         : {formatINR(closingValue)}
@@ -745,7 +970,18 @@ export default function RMStockQueryModal({
                       : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800'
                   }`}
                 >
-                  Purchases ({inwardList.length})
+                  Purchases ({allPurchases.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveMobileTab('sales')}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+                    activeMobileTab === 'sales'
+                      ? 'bg-rose-600 text-white shadow-xs'
+                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800'
+                  }`}
+                >
+                  Sales ({allInvoiceSales.length})
                 </button>
                 <button
                   type="button"
@@ -756,18 +992,7 @@ export default function RMStockQueryModal({
                       : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800'
                   }`}
                 >
-                  Production Batches ({productionBatchesList.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveMobileTab('sales')}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-                    activeMobileTab === 'sales'
-                      ? 'bg-amber-600 text-white shadow-xs'
-                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800'
-                  }`}
-                >
-                  Sales & Issues ({outwardList.length})
+                  Production ({usages.length})
                 </button>
                 <button
                   type="button"
@@ -783,58 +1008,54 @@ export default function RMStockQueryModal({
               </div>
 
               {/* =========================================================
-                  MOBILE RESPONSIVE CARDS VIEW (< lg, NO HORIZONTAL SCROLL)
+                  MOBILE RESPONSIVE CARDS VIEW (< lg)
               ========================================================= */}
               <div className="lg:hidden flex flex-col gap-2.5">
                 {/* 1. Mobile Purchases */}
                 {(activeMobileTab === 'all' || activeMobileTab === 'purchases') && (
-                  <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-xl shadow-3xs overflow-hidden">
-                    <div className="bg-slate-100 dark:bg-slate-850 px-3 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                  <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-xl shadow-xs overflow-hidden">
+                    <div className="bg-slate-100 dark:bg-slate-850 px-3 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap">
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-xs text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
                           <TrendingUp className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                          Purchases
-                        </span>
-                        <span className="text-[10px] text-blue-800 dark:text-blue-300 font-mono font-bold bg-blue-100 dark:bg-blue-950/70 px-1.5 py-0.2 rounded border border-blue-200 dark:border-blue-800">
-                          Stock: {currentQty < 0 ? `(-)${Math.abs(currentQty)}` : currentQty} {baseUom}
+                          Purchases ({filteredPurchases.length})
                         </span>
                       </div>
-                      <span className="text-[10px] text-slate-500 font-mono font-semibold">
-                        Total: {summary?.totalPurchasedQty || 0} {baseUom}
-                      </span>
+                      <PanelSearchInput value={purchaseSearch} onChange={setPurchaseSearch} placeholder="Filter PO / Vendor..." />
                     </div>
 
-                    {inwardList.length === 0 ? (
+                    {filteredPurchases.length === 0 ? (
                       <div className="p-6 text-center text-slate-400 italic text-xs">
-                        No purchases recorded for this item
+                        No matching purchases recorded
                       </div>
                     ) : (
                       <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                        {inwardList.map((p, idx) => (
+                        {filteredPurchases.map((p, idx) => (
                           <div key={p.id || idx} className="p-3 space-y-1.5 hover:bg-blue-50/30 dark:hover:bg-blue-950/20 transition-colors">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-bold text-slate-900 dark:text-slate-100 text-xs truncate">
-                                {p.supplierName}
+                              <span
+                                className="font-bold text-slate-900 dark:text-slate-100 text-xs cursor-help"
+                                title={p.supplierName}
+                              >
+                                {formatShortName(p.supplierName, 8)}
                               </span>
                               <span className="font-mono text-[10px] text-slate-400 whitespace-nowrap">
                                 {formatDate(p.invoiceDate || p.orderDate)}
                               </span>
                             </div>
 
-                            {/* Clickable PO Number Redirect */}
                             <div className="flex items-center justify-between gap-2">
                               <a
                                 href={`/purchase-orders/${p.id}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="inline-flex items-center gap-1 text-[11px] font-mono font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
-                                title="Open PO Details"
+                                title={`Open ${p.referenceNo} (${p.supplierName})`}
                               >
                                 <span>PO: {p.referenceNo}</span>
                                 <ExternalLink className="w-3 h-3" />
                               </a>
 
-                              {/* Batches Pill List */}
                               {Array.isArray(p.batches) && p.batches.length > 0 && (
                                 <div className="flex flex-wrap gap-1 justify-end">
                                   {p.batches.map((bn, bIdx) => (
@@ -870,50 +1091,116 @@ export default function RMStockQueryModal({
                       </div>
                     )}
 
-                    {/* Total Footer */}
                     <div className="bg-slate-50 dark:bg-slate-950 px-3 py-1.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs font-mono">
-                      <span className="font-bold text-slate-500 uppercase text-[10px]">Total Inflow Value:</span>
+                      <span className="font-bold text-slate-500 uppercase text-[10px]">Total Inflow:</span>
                       <span className="font-black text-slate-900 dark:text-white">
-                        {formatINR(summary?.totalPurchasedValue || 0)}
+                        {purchasesTotalQty} {baseUom} • {formatINR(purchasesTotalAmt)}
                       </span>
                     </div>
                   </div>
                 )}
 
-                {/* 2. Mobile Production Batches (Consumption) */}
-                {(activeMobileTab === 'all' || activeMobileTab === 'production') && (
-                  <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-xl shadow-3xs overflow-hidden">
-                    <div className="bg-slate-100 dark:bg-slate-850 px-3 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-xs text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
-                          <Factory className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                          Production Batches
-                        </span>
-                        <span className="text-[10px] text-emerald-800 dark:text-emerald-300 font-mono font-bold bg-emerald-100 dark:bg-emerald-950/70 px-1.5 py-0.2 rounded border border-emerald-200 dark:border-emerald-800">
-                          Stock: {currentQty < 0 ? `(-)${Math.abs(currentQty)}` : currentQty} {baseUom}
-                        </span>
-                      </div>
-                      <span className="text-[10px] text-slate-500 font-mono font-semibold">
-                        {productionBatchesList.length} batches
+                {/* 2. Mobile Sales (Converted to Invoice Only) */}
+                {(activeMobileTab === 'all' || activeMobileTab === 'sales') && (
+                  <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-xl shadow-xs overflow-hidden">
+                    <div className="bg-slate-100 dark:bg-slate-850 px-3 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap">
+                      <span className="font-bold text-xs text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
+                        <ShoppingCart className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                        Sales ({filteredSales.length})
                       </span>
+                      <PanelSearchInput value={salesSearch} onChange={setSalesSearch} placeholder="Filter Invoice / Customer..." />
                     </div>
 
-                    {productionBatchesList.length === 0 ? (
+                    {filteredSales.length === 0 ? (
                       <div className="p-6 text-center text-slate-400 italic text-xs">
-                        No production batches recorded for this material
+                        No converted invoice sales recorded
                       </div>
                     ) : (
                       <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                        {productionBatchesList.map((u, idx) => (
+                        {filteredSales.map((s, idx) => (
+                          <div key={s.id || idx} className="p-3 space-y-1.5 hover:bg-rose-50/30 dark:hover:bg-rose-950/20 transition-colors">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-bold text-slate-900 dark:text-slate-100 text-xs truncate" title={s.customerName}>
+                                {formatShortName(s.customerName, 14)}
+                              </span>
+                              <span className="px-1.5 py-0.2 rounded text-[9px] font-bold uppercase bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300">
+                                {s.typeLabel}
+                              </span>
+                            </div>
+
+                            <div className="flex items-center justify-between gap-2 text-[11px]">
+                              <a
+                                href={`/sales/list?id=${encodeURIComponent(s.orderId)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 font-mono font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
+                              >
+                                <span>{s.effectiveInvoiceNo}</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                              <span className="text-slate-500 dark:text-slate-400 truncate max-w-[180px]" title={s.itemLabel}>
+                                {s.itemLabel}
+                              </span>
+                            </div>
+
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                              <div className="flex items-baseline gap-1.5">
+                                <span className="font-mono font-bold text-rose-600 dark:text-rose-400 text-sm">
+                                  {s.quantity} {s.uom}
+                                </span>
+                                <span className="text-[10px] text-slate-400">@</span>
+                                <span className="font-mono text-slate-700 dark:text-slate-300 font-semibold">
+                                  {formatINR(s.unitPrice)}
+                                </span>
+                              </div>
+                              <span className="font-mono font-black text-slate-900 dark:text-white text-sm">
+                                {formatINR(s.subtotal)}
+                              </span>
+                            </div>
+
+                            <div className="text-[10px] font-mono text-slate-400 flex items-center justify-between">
+                              <span>Date: {formatDate(s.effectiveDate)}</span>
+                              {s.batchNo && <span>Batch: {s.batchNo}</span>}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="bg-slate-50 dark:bg-slate-950 px-3 py-1.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs font-mono">
+                      <span className="font-bold text-slate-500 uppercase text-[10px]">Total Invoice Sales:</span>
+                      <span className="font-black text-slate-900 dark:text-white">
+                        {filteredSales.length} Invoice{filteredSales.length === 1 ? '' : 's'} • {formatINR(salesTotalAmt)}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {/* 3. Mobile Production Batches */}
+                {(activeMobileTab === 'all' || activeMobileTab === 'production') && (
+                  <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-xl shadow-xs overflow-hidden">
+                    <div className="bg-slate-100 dark:bg-slate-850 px-3 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap">
+                      <span className="font-bold text-xs text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
+                        <Factory className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        Production ({filteredProduction.length})
+                      </span>
+                      <PanelSearchInput value={productionSearch} onChange={setProductionSearch} placeholder="Filter Batch / Product..." />
+                    </div>
+
+                    {filteredProduction.length === 0 ? (
+                      <div className="p-6 text-center text-slate-400 italic text-xs">
+                        No production batches recorded
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {filteredProduction.map((u, idx) => (
                           <div key={u.id || idx} className="p-3 space-y-1.5 hover:bg-emerald-50/30 dark:hover:bg-emerald-950/20 transition-colors">
                             <div className="flex items-center justify-between gap-2">
-                              {/* Clickable Production Batch Link */}
                               <a
                                 href={`/production/standard?search=${encodeURIComponent(u.batchNumber || u.batchReferenceNo || '')}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="inline-flex items-center gap-1 font-mono font-bold text-indigo-600 dark:text-indigo-400 text-xs hover:underline"
-                                title="Open Production Batch"
                               >
                                 <span>{u.batchNumber || u.batchReferenceNo || 'Batch'}</span>
                                 <ExternalLink className="w-3 h-3" />
@@ -923,13 +1210,18 @@ export default function RMStockQueryModal({
                               </span>
                             </div>
 
-                            <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
-                              {u.productOnlyName || u.productName || 'Finished Product'}
+                            <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5 flex-wrap">
+                              <span>{u.productOnlyName || u.productName || 'Finished Product'}</span>
+                              {u.dayLabel && (
+                                <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                                  {u.dayLabel}
+                                </span>
+                              )}
                             </div>
 
                             <div className="flex items-center justify-between gap-2 text-xs">
                               <div>
-                                <span className="text-[10px] text-slate-400 mr-1">Batch From:</span>
+                                <span className="text-[10px] text-slate-400 mr-1">From:</span>
                                 <span className="font-mono text-[10px] font-bold px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                                   {u.batchNoTakenFrom || u.internalBatchNo || 'Primary RM Batch'}
                                 </span>
@@ -952,82 +1244,10 @@ export default function RMStockQueryModal({
                       </div>
                     )}
 
-                    {/* Total Footer */}
                     <div className="bg-slate-50 dark:bg-slate-950 px-3 py-1.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs font-mono">
-                      <span className="font-bold text-slate-500 uppercase text-[10px]">Total Consumed Cost:</span>
+                      <span className="font-bold text-slate-500 uppercase text-[10px]">Total Consumed:</span>
                       <span className="font-black text-slate-900 dark:text-white">
-                        {formatINR(summary?.totalConsumedCost || 0)}
-                      </span>
-                    </div>
-                  </div>
-                )}
-
-                {/* 3. Mobile Sales & Issues */}
-                {(activeMobileTab === 'all' || activeMobileTab === 'sales') && (
-                  <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-xl shadow-3xs overflow-hidden">
-                    <div className="bg-slate-100 dark:bg-slate-850 px-3 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                      <span className="font-bold text-xs text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
-                        <TrendingDown className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                        Sales & Issues
-                      </span>
-                      <span className="text-[10px] text-amber-700 dark:text-amber-400 font-mono font-bold bg-amber-50 dark:bg-amber-950/60 px-2 py-0.5 rounded border border-amber-200/60 dark:border-amber-800">
-                        Total: {summary?.totalConsumedQty || 0} {baseUom}
-                      </span>
-                    </div>
-
-                    {outwardList.length === 0 ? (
-                      <div className="p-6 text-center text-slate-400 italic text-xs">
-                        No sales or production issues logged
-                      </div>
-                    ) : (
-                      <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                        {outwardList.map((o, idx) => (
-                          <div key={o.id || idx} className="p-3 space-y-1.5 hover:bg-amber-50/30 dark:hover:bg-amber-950/20 transition-colors">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-bold text-slate-900 dark:text-slate-100 text-xs truncate">
-                                {o.party}
-                              </span>
-                              <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold uppercase ${
-                                o.type === 'Issue' 
-                                  ? 'bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300' 
-                                  : o.type === 'Sale'
-                                  ? 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300'
-                                  : o.type === 'Waste'
-                                  ? 'bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300'
-                                  : 'bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300'
-                              }`}>
-                                {o.type}
-                              </span>
-                            </div>
-
-                            <div className="flex items-center justify-between gap-2 text-xs">
-                              <div className="flex items-baseline gap-1.5">
-                                <span className="font-mono font-bold text-amber-700 dark:text-amber-400 text-sm">
-                                  {o.qty} {baseUom}
-                                </span>
-                                <span className="text-[10px] text-slate-400">@</span>
-                                <span className="font-mono text-slate-700 dark:text-slate-300 font-semibold">
-                                  ₹{Number(o.rate || 0).toFixed(2)}
-                                </span>
-                              </div>
-                              <span className="font-mono font-black text-slate-900 dark:text-white text-sm">
-                                {formatINR(o.amount)}
-                              </span>
-                            </div>
-
-                            <div className="text-[10px] font-mono text-slate-400">
-                              Date: {formatDate(o.date)}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Total Footer */}
-                    <div className="bg-slate-50 dark:bg-slate-950 px-3 py-1.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs font-mono">
-                      <span className="font-bold text-slate-500 uppercase text-[10px]">Total Outflow:</span>
-                      <span className="font-black text-slate-900 dark:text-white">
-                        {formatINR(summary?.totalConsumedCost || 0)}
+                        {productionFilteredQty} {baseUom} • {formatINR(productionFilteredAmt)}
                       </span>
                     </div>
                   </div>
@@ -1035,32 +1255,26 @@ export default function RMStockQueryModal({
 
                 {/* 4. Mobile Items of Same Category */}
                 {(activeMobileTab === 'all' || activeMobileTab === 'same_category') && (
-                  <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-xl shadow-3xs overflow-hidden">
-                    <div className="bg-slate-100 dark:bg-slate-850 px-3 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                  <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-xl shadow-xs overflow-hidden">
+                    <div className="bg-slate-100 dark:bg-slate-850 px-3 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap">
                       <span className="font-bold text-xs text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
                         <Layers className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-                        Items of Same Category
+                        Same Category ({filteredCategoryItems.length})
                       </span>
-                      <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-mono font-bold">
-                        {categoryItems.length} items
-                      </span>
+                      <PanelSearchInput value={categorySearch} onChange={setCategorySearch} placeholder="Filter items..." />
                     </div>
 
-                    {categoryItems.length === 0 ? (
+                    {filteredCategoryItems.length === 0 ? (
                       <div className="p-6 text-center text-slate-400 italic text-xs">
                         No other items in this category
                       </div>
                     ) : (
                       <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                        {categoryItems.map((ci) => (
+                        {filteredCategoryItems.map((ci) => (
                           <div
                             key={ci.id}
-                            onClick={() => {
-                              setSelectedId(ci.id);
-                              if (onSelectMaterial) onSelectMaterial(ci.id);
-                            }}
-                            className="p-3 flex items-center justify-between gap-2 hover:bg-indigo-50/70 dark:hover:bg-indigo-950/50 cursor-pointer transition-colors active:bg-indigo-100"
-                            title="Tap to switch Stock Query to this item"
+                            onClick={() => handleSwitchMaterial(ci.id)}
+                            className="p-3 flex items-center justify-between gap-2 hover:bg-indigo-50/70 dark:hover:bg-indigo-950/50 cursor-pointer transition-colors"
                           >
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-1.5 flex-wrap">
@@ -1069,11 +1283,7 @@ export default function RMStockQueryModal({
                                   {ci.name}
                                 </span>
                               </div>
-                              <div className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold mt-0.5 flex items-center gap-1">
-                                <Sparkles className="w-2.5 h-2.5" /> Tap to view stock
-                              </div>
                             </div>
-
                             <div className="text-right shrink-0">
                               <div className="font-mono font-bold text-slate-900 dark:text-slate-100 text-xs">
                                 {ci.quantity} {ci.uom}
@@ -1086,96 +1296,100 @@ export default function RMStockQueryModal({
                         ))}
                       </div>
                     )}
-
-                    {/* Total Footer */}
-                    <div className="bg-slate-50 dark:bg-slate-950 px-3 py-1.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-[10px] text-slate-500">
-                      <span className="flex items-center gap-1 text-indigo-600 dark:text-indigo-400 font-medium">
-                        <Sparkles className="w-2.5 h-2.5" /> Tap any item to inspect
-                      </span>
-                      <span className="font-mono font-bold">{categoryItems.length} related</span>
-                    </div>
                   </div>
                 )}
               </div>
 
               {/* =========================================================
-                  DESKTOP VIEW (>= lg: 100% Intact Fixed Single-Screen 2x2 Grid)
+                  DESKTOP VIEW (>= lg: 4-Panel Grid with Sort & Search)
               ========================================================= */}
               <div className="hidden lg:flex flex-col flex-1 min-h-0 gap-2 overflow-hidden">
-                {/* TOP HALF: PURCHASES (LEFT) VS SALES & ISSUES (RIGHT) */}
+                {/* TOP HALF: PURCHASES (LEFT) VS CONVERTED INVOICE SALES (RIGHT) */}
                 <div className="flex-1 min-h-0 grid grid-cols-2 gap-2">
-                  {/* LEFT: PURCHASES */}
-                  <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-lg shadow-3xs overflow-hidden flex flex-col min-h-0">
-                    <div className="bg-slate-100 dark:bg-slate-800/90 px-2.5 py-1 border-b border-slate-300 dark:border-slate-700 shrink-0">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-[11px] text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-1">
-                            <TrendingUp className="w-3 h-3 text-blue-600 dark:text-blue-400" />
-                            Purchases
+                  {/* PANEL 1: PURCHASES (ALL POs) */}
+                  <div className="bg-white dark:bg-slate-900 border border-slate-300/90 dark:border-slate-800 rounded-xl shadow-xs overflow-hidden flex flex-col min-h-0 border-t-2 border-t-blue-500">
+                    <div className="bg-gradient-to-r from-slate-50 via-blue-50/50 to-slate-50 dark:from-slate-900 dark:via-blue-950/30 dark:to-slate-900 px-2.5 py-1.5 border-b border-slate-200 dark:border-slate-800 shrink-0 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <TrendingUp className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                        <span className="font-black text-[11px] text-slate-900 dark:text-white uppercase tracking-wider whitespace-nowrap">
+                          Purchases
+                        </span>
+                        <span className="px-1.5 py-0.2 rounded-full text-[9.5px] font-mono font-bold bg-blue-100 dark:bg-blue-950/70 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800 whitespace-nowrap">
+                          {filteredPurchases.length}{purchaseSearch ? `/${allPurchases.length}` : ''} PO{allPurchases.length === 1 ? '' : 's'}
+                        </span>
+                        {lastPurchase && (
+                          <span
+                            className="hidden xl:inline-flex items-center gap-1 text-[9.5px] text-slate-500 dark:text-slate-400 truncate max-w-[180px]"
+                            title={`Last: ${formatDate(lastPurchase.date)} • ${lastPurchase.partyName} • ${lastPurchase.quantity} ${lastPurchase.uom} @ ${formatINR(lastPurchase.rate)}`}
+                          >
+                            <span>Last:</span>
+                            <strong className="font-mono text-slate-700 dark:text-slate-200">{formatDate(lastPurchase.date)}</strong>
+                            <span className="text-indigo-600 dark:text-indigo-400 font-semibold">{formatShortName(lastPurchase.partyName, 8)}</span>
                           </span>
-                          <span className="px-1.5 py-0.2 rounded text-[10px] font-mono font-bold bg-blue-100 dark:bg-blue-950/70 text-blue-800 dark:text-blue-300 border border-blue-300 dark:border-blue-800">
-                            Stock: {currentQty < 0 ? `(-)${Math.abs(currentQty)}` : currentQty} {baseUom}
-                          </span>
-                        </div>
-                        {lastPurchase ? (
-                          <div className="text-[10px] text-slate-600 dark:text-slate-300 flex items-center gap-1.5 truncate max-w-[300px]">
-                            <span>Last: <strong className="font-mono text-slate-800 dark:text-slate-200">{formatDate(lastPurchase.date)}</strong></span>
-                            <span className="truncate font-semibold text-indigo-600 dark:text-indigo-400" title={lastPurchase.partyName}>{lastPurchase.partyName}</span>
-                            <span className="font-mono font-bold text-slate-900 dark:text-white">{lastPurchase.quantity} {lastPurchase.uom} @ {formatINR(lastPurchase.rate)}</span>
-                          </div>
-                        ) : (
-                          <span className="text-[10px] text-slate-400 italic">No purchase history</span>
                         )}
                       </div>
+                      <PanelSearchInput
+                        value={purchaseSearch}
+                        onChange={setPurchaseSearch}
+                        placeholder="Search PO, vendor, lot..."
+                        accentClass="focus-within:border-blue-400"
+                      />
                     </div>
 
-                    <div className="flex-1 min-h-0 overflow-y-auto">
+                    <div className="flex-1 min-h-0 overflow-auto">
                       <table className="w-full text-[11px] border-collapse">
-                        <thead className="bg-slate-50 dark:bg-slate-950/70 text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 text-[10px] font-bold uppercase sticky top-0 backdrop-blur-xs">
+                        <thead className="bg-slate-50 dark:bg-slate-950/90 text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 text-[9.5px] font-bold uppercase sticky top-0 z-10 backdrop-blur-xs">
                           <tr>
-                            <th className="py-1 px-2 text-left">Date</th>
-                            <th className="py-1 px-2 text-left">Party Name & (PO No)</th>
-                            <th className="py-1 px-2 text-left">Batch No</th>
-                            <th className="py-1 px-2 text-right">Quantity</th>
-                            <th className="py-1 px-2 text-right">Rate</th>
-                            <th className="py-1 px-2 text-right">Disc/Amt</th>
-                            <th className="py-1 px-2 text-right">Amount</th>
+                            <SortableTh label="Date" sortKey="date" sortState={purchaseSort} onSort={(k, d) => setPurchaseSort(prev => nextSortState(prev, k, d))} defaultDir="desc" />
+                            <SortableTh label="Party (8 Chars) & PO" sortKey="party" sortState={purchaseSort} onSort={(k, d) => setPurchaseSort(prev => nextSortState(prev, k, d))} defaultDir="asc" />
+                            <SortableTh label="Batch No" sortKey="batch" sortState={purchaseSort} onSort={(k, d) => setPurchaseSort(prev => nextSortState(prev, k, d))} defaultDir="asc" />
+                            <SortableTh label="Qty" sortKey="qty" sortState={purchaseSort} onSort={(k, d) => setPurchaseSort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" />
+                            <SortableTh label="Rate" sortKey="rate" sortState={purchaseSort} onSort={(k, d) => setPurchaseSort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" />
+                            <SortableTh label="GST" sortKey="gst" sortState={purchaseSort} onSort={(k, d) => setPurchaseSort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" />
+                            <SortableTh label="Amount" sortKey="amount" sortState={purchaseSort} onSort={(k, d) => setPurchaseSort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" />
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-sans">
-                          {inwardList.length === 0 ? (
+                          {filteredPurchases.length === 0 ? (
                             <tr>
                               <td colSpan={7} className="py-6 text-center text-slate-400 italic text-[11px]">
-                                No purchases recorded
+                                {purchaseSearch ? 'No purchases match filter' : 'No purchases recorded'}
                               </td>
                             </tr>
                           ) : (
-                            inwardList.map((p, idx) => (
+                            filteredPurchases.map((p, idx) => (
                               <tr key={p.id || idx} className="hover:bg-blue-50/50 dark:hover:bg-blue-950/30 transition-colors">
-                                <td className="py-1 px-2 font-mono text-slate-500 whitespace-nowrap">
+                                <td className="py-1.5 px-2 font-mono text-slate-500 whitespace-nowrap">
                                   {formatDate(p.invoiceDate || p.orderDate)}
                                 </td>
-                                <td className="py-1 px-2 max-w-[150px] truncate" title={p.supplierName}>
-                                  <span className="font-semibold text-slate-800 dark:text-slate-200">{p.supplierName}</span>
-                                  {/* Clickable PO Number Redirect */}
-                                  <a
-                                    href={`/purchase-orders/${p.id}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-0.5 text-[9px] font-mono font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 hover:underline ml-1"
-                                    title="View PO Details (Opens in new tab)"
-                                    onClick={(e) => e.stopPropagation()}
-                                  >
-                                    <span>({p.referenceNo})</span>
-                                    <ExternalLink className="w-2.5 h-2.5" />
-                                  </a>
+                                <td className="py-1.5 px-2 whitespace-nowrap">
+                                  <div className="inline-flex items-center gap-1.5">
+                                    <span
+                                      onMouseEnter={(e) => showHoverTooltip(p.supplierName, e)}
+                                      onMouseLeave={() => setHoverTooltip(null)}
+                                      title={p.supplierName}
+                                      className="font-semibold text-slate-800 dark:text-slate-200 cursor-help border-b border-dotted border-slate-300 dark:border-slate-700"
+                                    >
+                                      {formatShortName(p.supplierName, 8)}
+                                    </span>
+                                    <a
+                                      href={`/purchase-orders/${p.id}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      onClick={(e) => e.stopPropagation()}
+                                      title={`Open ${p.referenceNo} (${p.supplierName}) in new tab`}
+                                      className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-indigo-50 dark:bg-indigo-950/70 border border-indigo-200/80 dark:border-indigo-800 text-[9.5px] font-mono font-bold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900 hover:underline whitespace-nowrap shrink-0 transition-colors"
+                                    >
+                                      <span>{p.referenceNo}</span>
+                                      <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+                                    </a>
+                                  </div>
                                 </td>
-                                <td className="py-1 px-2 max-w-[150px]">
-                                  {/* If multiple batches for same PO, display all in same row */}
+                                <td className="py-1.5 px-2 max-w-[140px]">
                                   {Array.isArray(p.batches) && p.batches.length > 0 ? (
                                     <div className="flex flex-wrap gap-1 items-center">
                                       {p.batches.map((bn, bIdx) => (
-                                        <span 
+                                        <span
                                           key={bIdx}
                                           className="inline-block px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800 whitespace-nowrap"
                                           title={`Batch Lot: ${bn}`}
@@ -1188,16 +1402,16 @@ export default function RMStockQueryModal({
                                     <span className="text-slate-400 font-mono text-[10px]">—</span>
                                   )}
                                 </td>
-                                <td className="py-1 px-2 text-right font-mono font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                                <td className="py-1.5 px-2 text-right font-mono font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap tabular-nums">
                                   {p.orderedQty} {p.uom || baseUom}
                                 </td>
-                                <td className="py-1 px-2 text-right font-mono text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                                  {Number(p.unitPriceWithGst || p.unitPrice || 0).toFixed(2)}
+                                <td className="py-1.5 px-2 text-right font-mono text-slate-700 dark:text-slate-300 whitespace-nowrap tabular-nums">
+                                  ₹{Number(p.unitPriceWithGst || p.unitPrice || 0).toFixed(2)}
                                 </td>
-                                <td className="py-1 px-2 text-right font-mono text-slate-500 whitespace-nowrap">
+                                <td className="py-1.5 px-2 text-right font-mono text-slate-500 whitespace-nowrap tabular-nums">
                                   {p.gstPercentage ? `${p.gstPercentage}%` : '0%'}
                                 </td>
-                                <td className="py-1 px-2 text-right font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                                <td className="py-1.5 px-2 text-right font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap tabular-nums">
                                   {formatINR(p.itemTotal)}
                                 </td>
                               </tr>
@@ -1207,88 +1421,120 @@ export default function RMStockQueryModal({
                       </table>
                     </div>
 
-                    <div className="bg-slate-50 dark:bg-slate-950 px-2.5 py-0.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-[10px] font-mono shrink-0">
+                    <div className="bg-slate-50 dark:bg-slate-950 px-2.5 py-1 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-[10px] font-mono shrink-0">
                       <span className="font-bold text-slate-500 uppercase">Total Inflow:</span>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2.5">
                         <span className="font-bold text-blue-700 dark:text-blue-300">
-                          {summary?.totalPurchasedQty || 0} {baseUom}
+                          {purchasesTotalQty} {baseUom}
                         </span>
                         <span className="font-black text-slate-900 dark:text-white">
-                          {formatINR(summary?.totalPurchasedValue || 0)}
+                          {formatINR(purchasesTotalAmt)}
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  {/* RIGHT: SALES & ISSUES */}
-                  <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-lg shadow-3xs overflow-hidden flex flex-col min-h-0">
-                    <div className="bg-slate-100 dark:bg-slate-800/90 px-2.5 py-1 border-b border-slate-300 dark:border-slate-700 shrink-0">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-[11px] text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-1">
-                          <TrendingDown className="w-3 h-3 text-amber-600 dark:text-amber-400" />
-                          Sales & Issues
+                  {/* PANEL 2: SALES (ONLY CONVERTED INVOICES ON DIRECT RM & PRODUCTS USING THIS RM) */}
+                  <div className="bg-white dark:bg-slate-900 border border-slate-300/90 dark:border-slate-800 rounded-xl shadow-xs overflow-hidden flex flex-col min-h-0 border-t-2 border-t-rose-500">
+                    <div className="bg-gradient-to-r from-slate-50 via-rose-50/40 to-slate-50 dark:from-slate-900 dark:via-rose-950/25 dark:to-slate-900 px-2.5 py-1.5 border-b border-slate-200 dark:border-slate-800 shrink-0 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <ShoppingCart className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
+                        <span className="font-black text-[11px] text-slate-900 dark:text-white uppercase tracking-wider whitespace-nowrap">
+                          Sales
                         </span>
-                        {lastIssue ? (
-                          <div className="text-[10px] text-slate-600 dark:text-slate-300 flex items-center gap-1.5 truncate max-w-[280px]">
-                            <span>Last: <strong className="font-mono text-slate-800 dark:text-slate-200">{formatDate(lastIssue.date)}</strong></span>
-                            <span className="truncate font-semibold text-amber-700 dark:text-amber-400" title={lastIssue.partyName}>{lastIssue.partyName}</span>
-                            <span className="font-mono font-bold text-slate-900 dark:text-white">{lastIssue.quantity} {lastIssue.uom} @ {formatINR(lastIssue.rate)}</span>
-                          </div>
-                        ) : (
-                          <span className="text-[10px] text-slate-400 italic">No consumption recorded</span>
+                        <span className="px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 whitespace-nowrap">
+                          Invoices Only ({filteredSales.length})
+                        </span>
+                        {lastSale && (
+                          <span
+                            className="hidden xl:inline-flex items-center gap-1 text-[9.5px] text-slate-500 dark:text-slate-400 truncate max-w-[160px]"
+                            title={`Last Sale: ${formatDate(lastSale.date)} • ${lastSale.partyName} (${lastSale.invoiceNo}) • ${lastSale.quantity} ${lastSale.uom} @ ${formatINR(lastSale.rate)}`}
+                          >
+                            <span>Last:</span>
+                            <strong className="font-mono text-slate-700 dark:text-slate-200">{formatDate(lastSale.date)}</strong>
+                            <span className="text-rose-600 dark:text-rose-400 font-semibold">{formatShortName(lastSale.partyName, 8)}</span>
+                          </span>
                         )}
                       </div>
+                      <PanelSearchInput
+                        value={salesSearch}
+                        onChange={setSalesSearch}
+                        placeholder="Search invoice, customer, product..."
+                        accentClass="focus-within:border-rose-400"
+                      />
                     </div>
 
-                    <div className="flex-1 min-h-0 overflow-y-auto">
+                    <div className="flex-1 min-h-0 overflow-auto">
                       <table className="w-full text-[11px] border-collapse">
-                        <thead className="bg-slate-50 dark:bg-slate-950/70 text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 text-[10px] font-bold uppercase sticky top-0 backdrop-blur-xs">
+                        <thead className="bg-slate-50 dark:bg-slate-950/90 text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 text-[9.5px] font-bold uppercase sticky top-0 z-10 backdrop-blur-xs">
                           <tr>
-                            <th className="py-1 px-2 text-left">Date</th>
-                            <th className="py-1 px-2 text-left">Party / Job Name</th>
-                            <th className="py-1 px-2 text-right">Quantity</th>
-                            <th className="py-1 px-2 text-right">Rate</th>
-                            <th className="py-1 px-2 text-right">Type</th>
-                            <th className="py-1 px-2 text-right">Amount</th>
+                            <SortableTh label="Date" sortKey="date" sortState={salesSort} onSort={(k, d) => setSalesSort(prev => nextSortState(prev, k, d))} defaultDir="desc" />
+                            <SortableTh label="Customer & Invoice / Item" sortKey="party" sortState={salesSort} onSort={(k, d) => setSalesSort(prev => nextSortState(prev, k, d))} defaultDir="asc" />
+                            <SortableTh label="Qty" sortKey="qty" sortState={salesSort} onSort={(k, d) => setSalesSort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" />
+                            <SortableTh label="Rate" sortKey="rate" sortState={salesSort} onSort={(k, d) => setSalesSort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" />
+                            <SortableTh label="Type" sortKey="type" sortState={salesSort} onSort={(k, d) => setSalesSort(prev => nextSortState(prev, k, d))} defaultDir="asc" align="center" />
+                            <SortableTh label="Amount" sortKey="amount" sortState={salesSort} onSort={(k, d) => setSalesSort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" />
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-sans">
-                          {outwardList.length === 0 ? (
+                          {filteredSales.length === 0 ? (
                             <tr>
                               <td colSpan={6} className="py-6 text-center text-slate-400 italic text-[11px]">
-                                No sales or production issues logged
+                                {salesSearch
+                                  ? 'No converted invoice sales match filter'
+                                  : 'No invoice-converted sales recorded for this RM or its finished products'}
                               </td>
                             </tr>
                           ) : (
-                            outwardList.map((o, idx) => (
-                              <tr key={o.id || idx} className="hover:bg-amber-50/50 dark:hover:bg-amber-950/30 transition-colors">
-                                <td className="py-1 px-2 font-mono text-slate-500 whitespace-nowrap">
-                                  {formatDate(o.date)}
+                            filteredSales.map((s, idx) => (
+                              <tr key={s.id || idx} className="hover:bg-rose-50/40 dark:hover:bg-rose-950/25 transition-colors">
+                                <td className="py-1.5 px-2 font-mono text-slate-500 whitespace-nowrap">
+                                  {formatDate(s.effectiveDate)}
                                 </td>
-                                <td className="py-1 px-2 max-w-[140px] truncate" title={o.party}>
-                                  <span className="font-semibold text-slate-800 dark:text-slate-200">{o.party}</span>
+                                <td className="py-1.5 px-2 max-w-[200px]">
+                                  <div className="flex items-center gap-1 flex-wrap">
+                                    <span
+                                      onMouseEnter={(e) => showHoverTooltip(`${s.customerName} — ${s.itemLabel}`, e)}
+                                      onMouseLeave={() => setHoverTooltip(null)}
+                                      title={`${s.customerName} — ${s.itemLabel}`}
+                                      className="font-semibold text-slate-800 dark:text-slate-200 cursor-help border-b border-dotted border-slate-300 dark:border-slate-700 whitespace-nowrap"
+                                    >
+                                      {formatShortName(s.customerName, 8)}
+                                    </span>
+                                    <a
+                                      href={`/sales/list?id=${encodeURIComponent(s.orderId)}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      onClick={(e) => e.stopPropagation()}
+                                      title={`Open Invoice ${s.effectiveInvoiceNo} (${s.customerName})`}
+                                      className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-rose-50 dark:bg-rose-950/70 border border-rose-200/80 dark:border-rose-800 text-[9.5px] font-mono font-bold text-rose-700 dark:text-rose-300 hover:underline whitespace-nowrap shrink-0"
+                                    >
+                                      <span>{s.effectiveInvoiceNo}</span>
+                                      <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+                                    </a>
+                                  </div>
+                                  <div className="text-[9.5px] text-slate-500 dark:text-slate-400 truncate mt-0.5" title={s.itemLabel}>
+                                    {s.itemLabel}
+                                  </div>
                                 </td>
-                                <td className="py-1 px-2 text-right font-mono font-bold text-amber-700 dark:text-amber-400 whitespace-nowrap">
-                                  {o.qty} {baseUom}
+                                <td className="py-1.5 px-2 text-right font-mono font-bold text-rose-600 dark:text-rose-400 whitespace-nowrap tabular-nums">
+                                  {s.quantity} {s.uom}
                                 </td>
-                                <td className="py-1 px-2 text-right font-mono text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                                  {Number(o.rate || 0).toFixed(2)}
+                                <td className="py-1.5 px-2 text-right font-mono text-slate-700 dark:text-slate-300 whitespace-nowrap tabular-nums">
+                                  ₹{Number(s.unitPrice || 0).toFixed(2)}
                                 </td>
-                                <td className="py-1 px-2 text-right whitespace-nowrap">
-                                  <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold uppercase ${
-                                    o.type === 'Issue' 
-                                      ? 'bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300' 
-                                      : o.type === 'Sale'
-                                      ? 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300'
-                                      : o.type === 'Waste'
-                                      ? 'bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300'
-                                      : 'bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300'
+                                <td className="py-1.5 px-2 text-center whitespace-nowrap">
+                                  <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9px] font-bold uppercase ${
+                                    s.isDirectRm
+                                      ? 'bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800'
+                                      : 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
                                   }`}>
-                                    {o.type}
+                                    <Check className="w-2.5 h-2.5 stroke-[3]" />
+                                    <span>{s.typeLabel}</span>
                                   </span>
                                 </td>
-                                <td className="py-1 px-2 text-right font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">
-                                  {formatINR(o.amount)}
+                                <td className="py-1.5 px-2 text-right font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap tabular-nums">
+                                  {formatINR(s.subtotal)}
                                 </td>
                               </tr>
                             ))
@@ -1297,14 +1543,14 @@ export default function RMStockQueryModal({
                       </table>
                     </div>
 
-                    <div className="bg-slate-50 dark:bg-slate-950 px-2.5 py-0.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-[10px] font-mono shrink-0">
-                      <span className="font-bold text-slate-500 uppercase">Total Outflow:</span>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-amber-700 dark:text-amber-400">
-                          {summary?.totalConsumedQty || 0} {baseUom}
+                    <div className="bg-slate-50 dark:bg-slate-950 px-2.5 py-1 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-[10px] font-mono shrink-0">
+                      <span className="font-bold text-slate-500 uppercase">Total Converted Sales:</span>
+                      <div className="flex items-center gap-2.5">
+                        <span className="font-bold text-rose-600 dark:text-rose-400">
+                          {salesTotalQty} Units ({filteredSales.length} Inv)
                         </span>
                         <span className="font-black text-slate-900 dark:text-white">
-                          {formatINR(summary?.totalConsumedCost || 0)}
+                          {formatINR(salesTotalAmt)}
                         </span>
                       </div>
                     </div>
@@ -1313,76 +1559,94 @@ export default function RMStockQueryModal({
 
                 {/* BOTTOM HALF: PRODUCTION BATCHES (LEFT) VS SAME CATEGORY (RIGHT) */}
                 <div className="flex-1 min-h-0 grid grid-cols-2 gap-2">
-                  {/* LEFT: PRODUCTION BATCH CONSUMPTION DETAILS */}
-                  <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-lg shadow-3xs overflow-hidden flex flex-col min-h-0">
-                    <div className="bg-slate-100 dark:bg-slate-800/90 px-2.5 py-1 border-b border-slate-300 dark:border-slate-700 flex items-center justify-between shrink-0">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-[11px] text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-1">
-                          <Factory className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                  {/* PANEL 3: PRODUCTION BATCH CONSUMPTION DETAILS */}
+                  <div className="bg-white dark:bg-slate-900 border border-slate-300/90 dark:border-slate-800 rounded-xl shadow-xs overflow-hidden flex flex-col min-h-0 border-t-2 border-t-emerald-500">
+                    <div className="bg-gradient-to-r from-slate-50 via-emerald-50/50 to-slate-50 dark:from-slate-900 dark:via-emerald-950/30 dark:to-slate-900 px-2.5 py-1.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <Factory className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        <span className="font-black text-[11px] text-slate-900 dark:text-white uppercase tracking-wider whitespace-nowrap">
                           Production Batches
                         </span>
-                        <span className="px-1.5 py-0.2 rounded text-[10px] font-mono font-bold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
-                          Stock: {currentQty < 0 ? `(-)${Math.abs(currentQty)}` : currentQty} {baseUom}
+                        <span className="px-1.5 py-0.2 rounded-full text-[9.5px] font-mono font-bold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 whitespace-nowrap">
+                          {filteredProduction.length}{productionSearch ? `/${usages.length}` : ''} rows
                         </span>
                       </div>
-                      <span className="text-[10px] text-slate-500 font-mono">
-                        {productionBatchesList.length} batches
-                      </span>
+                      <PanelSearchInput
+                        value={productionSearch}
+                        onChange={setProductionSearch}
+                        placeholder="Search batch, product, lot..."
+                        accentClass="focus-within:border-emerald-400"
+                      />
                     </div>
 
-                    <div className="flex-1 min-h-0 overflow-y-auto">
+                    <div className="flex-1 min-h-0 overflow-auto">
                       <table className="w-full text-[11px] border-collapse">
-                        <thead className="bg-slate-50 dark:bg-slate-950/70 text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 text-[10px] font-bold uppercase sticky top-0 backdrop-blur-xs">
+                        <thead className="bg-slate-50 dark:bg-slate-950/90 text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 text-[9.5px] font-bold uppercase sticky top-0 z-10 backdrop-blur-xs">
                           <tr>
-                            <th className="py-1 px-2 text-left">Batch No</th>
-                            <th className="py-1 px-2 text-left">Product Name</th>
-                            <th className="py-1 px-2 text-right">Consumed Qty</th>
-                            <th className="py-1 px-2 text-left">Batch Taken From</th>
-                            <th className="py-1 px-2 text-right">PO Rate</th>
-                            <th className="py-1 px-2 text-right">Calculated Price</th>
+                            <SortableTh label="Date" sortKey="date" sortState={productionSort} onSort={(k, d) => setProductionSort(prev => nextSortState(prev, k, d))} defaultDir="desc" />
+                            <SortableTh label="Batch No" sortKey="batch" sortState={productionSort} onSort={(k, d) => setProductionSort(prev => nextSortState(prev, k, d))} defaultDir="asc" />
+                            <SortableTh label="Product Name" sortKey="product" sortState={productionSort} onSort={(k, d) => setProductionSort(prev => nextSortState(prev, k, d))} defaultDir="asc" />
+                            <SortableTh label="Consumed" sortKey="qty" sortState={productionSort} onSort={(k, d) => setProductionSort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" />
+                            <SortableTh label="Lot Taken" sortKey="lot" sortState={productionSort} onSort={(k, d) => setProductionSort(prev => nextSortState(prev, k, d))} defaultDir="asc" />
+                            <SortableTh label="Rate" sortKey="rate" sortState={productionSort} onSort={(k, d) => setProductionSort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" />
+                            <SortableTh label="Total" sortKey="amount" sortState={productionSort} onSort={(k, d) => setProductionSort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" />
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-sans">
-                          {productionBatchesList.length === 0 ? (
+                          {filteredProduction.length === 0 ? (
                             <tr>
-                              <td colSpan={6} className="py-6 text-center text-slate-400 italic text-[11px]">
-                                No production batches recorded for this material
+                              <td colSpan={7} className="py-6 text-center text-slate-400 italic text-[11px]">
+                                {productionSearch ? 'No production rows match filter' : 'No production batches recorded for this material'}
                               </td>
                             </tr>
                           ) : (
-                            productionBatchesList.map((u, idx) => (
+                            filteredProduction.map((u, idx) => (
                               <tr key={u.id || idx} className="hover:bg-emerald-50/40 dark:hover:bg-emerald-950/30 transition-colors">
-                                {/* Batch No with clickable redirect link */}
-                                <td className="py-1 px-2 font-mono whitespace-nowrap">
+                                <td className="py-1.5 px-2 font-mono text-slate-500 whitespace-nowrap">
+                                  {formatDate(u.date)}
+                                </td>
+                                <td className="py-1.5 px-2 font-mono whitespace-nowrap">
                                   <a
                                     href={`/production/standard?search=${encodeURIComponent(u.batchNumber || u.batchReferenceNo || '')}`}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 hover:underline cursor-pointer"
+                                    className="inline-flex items-center gap-0.5 font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 hover:underline cursor-pointer"
                                     title="Open Production Batch in Standard Production (Opens in new tab)"
                                     onClick={(e) => e.stopPropagation()}
                                   >
                                     <span>{u.batchNumber || u.batchReferenceNo || 'Batch'}</span>
-                                    <ExternalLink className="w-2.5 h-2.5" />
+                                    <ExternalLink className="w-2.5 h-2.5 shrink-0" />
                                   </a>
                                 </td>
-                                <td className="py-1 px-2 max-w-[130px] truncate" title={u.productOnlyName || u.productName}>
-                                  <span className="font-semibold text-slate-800 dark:text-slate-200">
-                                    {u.productOnlyName || u.productName || 'Finished Product'}
-                                  </span>
+                                <td className="py-1.5 px-2 max-w-[140px]">
+                                  <div className="flex items-center gap-1 min-w-0">
+                                    <span
+                                      className="font-semibold text-slate-800 dark:text-slate-200 truncate"
+                                      onMouseEnter={(e) => showHoverTooltip(`${u.productOnlyName || u.productName}${u.dayLabel ? ` (${u.dayLabel})` : ''}`, e)}
+                                      onMouseLeave={() => setHoverTooltip(null)}
+                                      title={u.productOnlyName || u.productName}
+                                    >
+                                      {u.productOnlyName || u.productName || 'Finished Product'}
+                                    </span>
+                                    {u.dayLabel && (
+                                      <span className="px-1 py-0.2 rounded text-[8.5px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shrink-0">
+                                        {u.dayLabel}
+                                      </span>
+                                    )}
+                                  </div>
                                 </td>
-                                <td className="py-1 px-2 text-right font-mono font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                                <td className="py-1.5 px-2 text-right font-mono font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap tabular-nums">
                                   {u.actualUsedQty} {baseUom}
                                 </td>
-                                <td className="py-1 px-2 font-mono whitespace-nowrap">
+                                <td className="py-1.5 px-2 font-mono whitespace-nowrap">
                                   <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                                     {u.batchNoTakenFrom || u.internalBatchNo || 'Primary RM Batch'}
                                   </span>
                                 </td>
-                                <td className="py-1 px-2 text-right font-mono text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                                <td className="py-1.5 px-2 text-right font-mono text-slate-700 dark:text-slate-300 whitespace-nowrap tabular-nums">
                                   ₹{Number(u.poRate || u.unitCost || costPrice).toFixed(2)}
                                 </td>
-                                <td className="py-1 px-2 text-right font-mono font-black text-slate-900 dark:text-white whitespace-nowrap">
+                                <td className="py-1.5 px-2 text-right font-mono font-black text-slate-900 dark:text-white whitespace-nowrap tabular-nums">
                                   {formatINR(u.calculatedPrice || u.totalCost)}
                                 </td>
                               </tr>
@@ -1392,72 +1656,81 @@ export default function RMStockQueryModal({
                       </table>
                     </div>
 
-                    <div className="bg-slate-50 dark:bg-slate-950 px-2.5 py-0.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-[10px] font-mono shrink-0">
+                    <div className="bg-slate-50 dark:bg-slate-950 px-2.5 py-1 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-[10px] font-mono shrink-0">
                       <span className="font-bold text-slate-500 uppercase">Total Consumed:</span>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2.5">
                         <span className="font-bold text-emerald-700 dark:text-emerald-400">
-                          {summary?.totalConsumedQty || 0} {baseUom}
+                          {productionSearch ? `${productionFilteredQty} / ${summary?.totalConsumedQty || 0}` : (summary?.totalConsumedQty ?? productionFilteredQty)} {baseUom}
                         </span>
                         <span className="font-black text-slate-900 dark:text-white">
-                          {formatINR(summary?.totalConsumedCost || 0)}
+                          {formatINR(productionSearch ? productionFilteredAmt : (summary?.totalConsumedCost ?? productionFilteredAmt))}
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  {/* RIGHT: ITEMS OF SAME CATEGORY */}
-                  <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-lg shadow-3xs overflow-hidden flex flex-col min-h-0">
-                    <div className="bg-slate-100 dark:bg-slate-800/90 px-2.5 py-1 border-b border-slate-300 dark:border-slate-700 flex items-center justify-between shrink-0">
-                      <span className="font-bold text-[11px] text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-1">
-                        <Layers className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
-                        Items of Same Category
-                      </span>
-                      <span className="text-[10px] text-slate-500 font-mono">
-                        {categoryItems.length} items
-                      </span>
+                  {/* PANEL 4: ITEMS OF SAME CATEGORY */}
+                  <div className="bg-white dark:bg-slate-900 border border-slate-300/90 dark:border-slate-800 rounded-xl shadow-xs overflow-hidden flex flex-col min-h-0 border-t-2 border-t-indigo-500">
+                    <div className="bg-gradient-to-r from-slate-50 via-indigo-50/50 to-slate-50 dark:from-slate-900 dark:via-indigo-950/30 dark:to-slate-900 px-2.5 py-1.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <Layers className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                        <span className="font-black text-[11px] text-slate-900 dark:text-white uppercase tracking-wider whitespace-nowrap">
+                          Items of Same Category
+                        </span>
+                        <span className="px-1.5 py-0.2 rounded-full text-[9.5px] font-mono font-bold bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 whitespace-nowrap">
+                          {filteredCategoryItems.length}{categorySearch ? `/${categoryItems.length}` : ''} items
+                        </span>
+                      </div>
+                      <PanelSearchInput
+                        value={categorySearch}
+                        onChange={setCategorySearch}
+                        placeholder="Search code or item..."
+                        accentClass="focus-within:border-indigo-400"
+                      />
                     </div>
 
-                    <div className="flex-1 min-h-0 overflow-y-auto">
+                    <div className="flex-1 min-h-0 overflow-auto">
                       <table className="w-full text-[11px] border-collapse">
-                        <thead className="bg-slate-50 dark:bg-slate-950/70 text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 text-[10px] font-bold uppercase sticky top-0 backdrop-blur-xs">
+                        <thead className="bg-slate-50 dark:bg-slate-950/90 text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 text-[9.5px] font-bold uppercase sticky top-0 z-10 backdrop-blur-xs">
                           <tr>
-                            <th className="py-1 px-2 text-left">Item Name</th>
-                            <th className="py-1 px-2 text-right">Quantity</th>
-                            <th className="py-1 px-2 text-right">Cost</th>
-                            <th className="py-1 px-2 text-right">Sale Price</th>
+                            <SortableTh label="Item Name" sortKey="name" sortState={categorySort} onSort={(k, d) => setCategorySort(prev => nextSortState(prev, k, d))} defaultDir="asc" />
+                            <SortableTh label="Quantity" sortKey="qty" sortState={categorySort} onSort={(k, d) => setCategorySort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" />
+                            <SortableTh label="Cost / Unit" sortKey="cost" sortState={categorySort} onSort={(k, d) => setCategorySort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" />
+                            <SortableTh label="Stock Value" sortKey="value" sortState={categorySort} onSort={(k, d) => setCategorySort(prev => nextSortState(prev, k, d))} defaultDir="desc" align="right" />
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-sans">
-                          {categoryItems.length === 0 ? (
+                          {filteredCategoryItems.length === 0 ? (
                             <tr>
                               <td colSpan={4} className="py-6 text-center text-slate-400 italic text-[11px]">
-                                No other items in this category
+                                {categorySearch ? 'No category items match filter' : 'No other items in this category'}
                               </td>
                             </tr>
                           ) : (
-                            categoryItems.map((ci) => (
+                            filteredCategoryItems.map((ci) => (
                               <tr
                                 key={ci.id}
-                                onClick={() => {
-                                  setSelectedId(ci.id);
-                                  if (onSelectMaterial) onSelectMaterial(ci.id);
-                                }}
+                                onClick={() => handleSwitchMaterial(ci.id)}
                                 className="hover:bg-indigo-50/70 dark:hover:bg-indigo-950/50 cursor-pointer transition-colors group"
-                                title="Click to switch Stock Query to this item"
+                                title={`Click to switch Stock Query to ${ci.name}`}
                               >
-                                <td className="py-1 px-2 max-w-[140px] truncate">
-                                  <span className="font-mono text-[9px] text-slate-400 mr-1">[{ci.code}]</span>
-                                  <span className="font-semibold text-slate-800 dark:text-slate-200 group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
+                                <td className="py-1.5 px-2 max-w-[190px] truncate">
+                                  <span className="font-mono text-[9.5px] font-bold text-indigo-500 dark:text-indigo-400 mr-1.5">[{ci.code}]</span>
+                                  <span
+                                    className="font-semibold text-slate-800 dark:text-slate-200 group-hover:text-indigo-600 dark:group-hover:text-indigo-400"
+                                    onMouseEnter={(e) => showHoverTooltip(`[${ci.code}] ${ci.name}`, e)}
+                                    onMouseLeave={() => setHoverTooltip(null)}
+                                  >
                                     {ci.name}
                                   </span>
                                 </td>
-                                <td className="py-1 px-2 text-right font-mono font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                                <td className="py-1.5 px-2 text-right font-mono font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap tabular-nums">
                                   {ci.quantity} {ci.uom}
                                 </td>
-                                <td className="py-1 px-2 text-right font-mono text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                                  {Number(ci.cost || 0).toFixed(2)}
+                                <td className="py-1.5 px-2 text-right font-mono text-slate-700 dark:text-slate-300 whitespace-nowrap tabular-nums">
+                                  ₹{Number(ci.cost || 0).toFixed(2)}
                                 </td>
-                                <td className="py-1 px-2 text-right font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                                <td className="py-1.5 px-2 text-right font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap tabular-nums">
                                   {formatINR(ci.totalValue)}
                                 </td>
                               </tr>
@@ -1467,11 +1740,11 @@ export default function RMStockQueryModal({
                       </table>
                     </div>
 
-                    <div className="bg-slate-50 dark:bg-slate-950 px-2.5 py-0.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-[10px] text-slate-500 shrink-0">
+                    <div className="bg-slate-50 dark:bg-slate-950 px-2.5 py-1 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-[10px] text-slate-500 shrink-0">
                       <span className="flex items-center gap-1 text-indigo-600 dark:text-indigo-400 font-medium">
                         <Sparkles className="w-2.5 h-2.5" /> Click any item to switch view
                       </span>
-                      <span className="font-mono">F4 Switch</span>
+                      <span className="font-mono font-bold text-amber-600 dark:text-amber-400">F4 Switch</span>
                     </div>
                   </div>
                 </div>
@@ -1481,30 +1754,30 @@ export default function RMStockQueryModal({
         </div>
 
         {/* =========================================================
-            BOTTOM COMMAND & SHORTCUT FOOTER (Compact: ~28px)
+            BOTTOM COMMAND & SHORTCUT FOOTER
         ========================================================= */}
         <footer className="bg-slate-900 border-t border-slate-800 text-slate-300 px-3 sm:px-4 py-1 flex items-center justify-between text-[10px] sm:text-[11px] font-mono shrink-0 h-7 select-none">
           <div className="flex items-center gap-2.5 sm:gap-5">
             <span className="flex items-center gap-1 hover:text-white cursor-pointer" onClick={onClose}>
               <strong className="text-amber-300 font-bold">Esc:</strong> Close
             </span>
-            <span 
-              className="flex items-center gap-1 hover:text-white cursor-pointer" 
+            <span
+              className="flex items-center gap-1 hover:text-white cursor-pointer"
               onClick={() => onOpenHistory && onOpenHistory(selectedId)}
             >
               <strong className="text-amber-300 font-bold">H:</strong> <span className="hidden xs:inline">Full</span> History
             </span>
-            <span className="hidden sm:flex items-center gap-1">
+            <span className="hidden sm:flex items-center gap-1 cursor-pointer hover:text-white" onClick={() => setIsSearchOpen(true)}>
               <strong className="text-amber-300 font-bold">F4:</strong> Switch
             </span>
-            <span className="hidden md:flex items-center gap-1">
+            <span className="hidden md:flex items-center gap-1 cursor-pointer hover:text-white" onClick={() => triggerScopedPrint('rm-stock-query')}>
               <strong className="text-amber-300 font-bold">Ctrl+P:</strong> Print
             </span>
           </div>
 
           <div className="text-[10px] text-slate-400 flex items-center gap-1.5">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            <span className="truncate max-w-[120px] sm:max-w-none">
+            <span className="truncate max-w-[140px] sm:max-w-none">
               Synced • <strong className="font-mono text-amber-300">{material?.code || selectedId}</strong>
             </span>
           </div>

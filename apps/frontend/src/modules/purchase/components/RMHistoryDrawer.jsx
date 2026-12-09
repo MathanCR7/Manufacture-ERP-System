@@ -74,8 +74,8 @@ export default function RMHistoryDrawer({
   const rawProductionUsages = data?.productionUsages || [];
   const productionUsages = useMemo(() => {
     const seen = new Set();
-    return rawProductionUsages.filter(u => {
-      const key = `${u.batchId || u.batchNumber}_${u.id || ''}`;
+    return rawProductionUsages.filter((u, idx) => {
+      const key = `${u.batchId || u.batchNumber}_${u.id || idx}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
@@ -143,8 +143,31 @@ export default function RMHistoryDrawer({
     });
   };
 
+  const isUsageCancelled = (usage) => (
+    Boolean(usage?.isCancelled) ||
+    String(usage?.batchStatus || '').trim().toLowerCase() === 'cancelled' ||
+    String(usage?.usageStatus || '').trim().toUpperCase() === 'CANCELLED'
+  );
+
+  const isUsageCompleted = (usage) => {
+    if (isUsageCancelled(usage)) return false;
+    const s = String(usage?.batchStatus || '').trim().toLowerCase();
+    const us = String(usage?.usageStatus || '').trim().toUpperCase();
+    return (
+      us === 'CONSUMED' ||
+      Boolean(usage?.isDayCompleted) ||
+      ['completed', 'qc_exempt', 'closed', 'yield completed', 'yielded'].includes(s)
+    );
+  };
+
+  const isUsageInProgress = (usage) => {
+    if (isUsageCancelled(usage) || isUsageCompleted(usage)) return false;
+    const s = String(usage?.batchStatus || '').trim().toLowerCase();
+    return ['in progress', 'planned', 'draft', 'running', 'paused', 'active', 'hold'].includes(s);
+  };
+
   const getBatchStatusMeta = (usage) => {
-    if (usage.isCancelled || String(usage.batchStatus || '').toLowerCase() === 'cancelled') {
+    if (isUsageCancelled(usage)) {
       return {
         key: 'cancelled',
         label: 'Production Cancelled',
@@ -155,8 +178,7 @@ export default function RMHistoryDrawer({
         icon: AlertCircle
       };
     }
-    const s = String(usage.batchStatus || '').toLowerCase();
-    if (['completed', 'qc_exempt', 'closed', 'yield completed', 'yielded'].includes(s)) {
+    if (isUsageCompleted(usage)) {
       return {
         key: 'completed',
         label: 'Production Yielded',
@@ -408,19 +430,19 @@ export default function RMHistoryDrawer({
                     <div className="text-[10px] text-slate-500 font-medium truncate flex items-center justify-between gap-1 flex-wrap">
                       <span>Cost: {formatCurrency(summary?.totalConsumedCost || 0)}</span>
                       <div className="flex items-center gap-1 flex-wrap">
-                        {productionUsages.some(u => !u.isCancelled && ['completed', 'qc_exempt', 'closed', 'yield completed', 'yielded'].includes(String(u.batchStatus || '').toLowerCase())) && (
+                        {productionUsages.some(isUsageCompleted) && (
                           <span className="text-emerald-600 font-bold text-[9px] bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.2 rounded border border-emerald-200 dark:border-emerald-800">
-                            {productionUsages.filter(u => !u.isCancelled && ['completed', 'qc_exempt', 'closed', 'yield completed', 'yielded'].includes(String(u.batchStatus || '').toLowerCase())).length} Yielded
+                            {productionUsages.filter(isUsageCompleted).length} Yielded
                           </span>
                         )}
-                        {productionUsages.some(u => !u.isCancelled && ['in progress', 'planned', 'draft'].includes(String(u.batchStatus || '').toLowerCase())) && (
+                        {productionUsages.some(isUsageInProgress) && (
                           <span className="text-amber-600 font-bold text-[9px] bg-amber-50 dark:bg-amber-950/60 px-1.5 py-0.2 rounded border border-amber-200 dark:border-amber-800">
-                            {productionUsages.filter(u => !u.isCancelled && ['in progress', 'planned', 'draft'].includes(String(u.batchStatus || '').toLowerCase())).length} In Progress
+                            {productionUsages.filter(isUsageInProgress).length} In Progress
                           </span>
                         )}
-                        {productionUsages.some(u => u.isCancelled) && (
+                        {productionUsages.some(isUsageCancelled) && (
                           <span className="text-rose-500 font-bold text-[9px] bg-rose-50 dark:bg-rose-950/60 px-1.5 py-0.2 rounded border border-rose-200 dark:border-rose-900">
-                            {productionUsages.filter(u => u.isCancelled).length} Cancelled
+                            {productionUsages.filter(isUsageCancelled).length} Cancelled
                           </span>
                         )}
                       </div>
@@ -1474,7 +1496,14 @@ export default function RMHistoryDrawer({
                                         </div>
                                       </td>
                                       <td className="p-3 font-semibold text-slate-900 dark:text-white">
-                                        <div className="font-bold">{usage.productName}</div>
+                                        <div className="font-bold flex items-center gap-1.5 flex-wrap">
+                                          <span>{usage.productName}</span>
+                                          {usage.dayLabel && (
+                                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                                              {usage.dayLabel}
+                                            </span>
+                                          )}
+                                        </div>
                                         {usage.batchReferenceNo && usage.batchNo && usage.batchNo !== usage.batchReferenceNo && (
                                           <span className="text-[10px] text-slate-400 font-mono">Ref: {usage.batchReferenceNo}</span>
                                         )}
@@ -1567,12 +1596,12 @@ export default function RMHistoryDrawer({
                                   <td colSpan={5} className="p-3 text-right text-slate-600 dark:text-slate-300">
                                     <div className="font-bold">Total Consumed (Deducted from Stock):</div>
                                     <div className="text-[10px] text-slate-400 font-normal">
-                                      {productionUsages.filter(u => ['completed', 'qc_exempt', 'closed', 'yield completed', 'yielded'].includes(String(u.batchStatus || '').toLowerCase()) && !u.isCancelled).length} Completed Yield
-                                      {productionUsages.filter(u => ['in progress', 'planned', 'draft'].includes(String(u.batchStatus || '').toLowerCase()) && !u.isCancelled).length > 0 && (
-                                        <span> • {productionUsages.filter(u => ['in progress', 'planned', 'draft'].includes(String(u.batchStatus || '').toLowerCase()) && !u.isCancelled).length} In Progress (Allocated)</span>
+                                      {productionUsages.filter(isUsageCompleted).length} Completed Yield
+                                      {productionUsages.filter(isUsageInProgress).length > 0 && (
+                                        <span> • {productionUsages.filter(isUsageInProgress).length} In Progress (Allocated)</span>
                                       )}
-                                      {productionUsages.filter(u => u.isCancelled).length > 0 && (
-                                        <span> • {productionUsages.filter(u => u.isCancelled).length} Cancelled (Released)</span>
+                                      {productionUsages.filter(isUsageCancelled).length > 0 && (
+                                        <span> • {productionUsages.filter(isUsageCancelled).length} Cancelled (Released)</span>
                                       )}
                                     </div>
                                   </td>

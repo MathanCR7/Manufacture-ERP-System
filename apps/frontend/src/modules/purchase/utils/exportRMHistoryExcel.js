@@ -399,11 +399,20 @@ export async function exportRMHistoryToExcel(historyData) {
         ref = event.metadata?.batchNumber || ref;
         break;
       case 'PRODUCTION_USAGE':
-        // Consumed in production batch decreases stock
-        outward = Number(event.metadata?.actualUsedQty || 0);
-        if (!outward && productionUsages.length > 0) {
-          const matchedUsage = productionUsages.find(u => (u.batchId && u.batchId === event.metadata?.batchId) || u.batchNumber === event.metadata?.batchNumber);
-          outward = Number(matchedUsage?.actualUsedQty || 0);
+        // Consumed in production batch decreases stock (cancelled batches release 0 outward)
+        if (event.metadata?.isCancelled || event.status === 'CANCELLED') {
+          outward = 0;
+        } else if (event.metadata?.effectiveUsedQty !== undefined || event.metadata?.actualUsedQty !== undefined) {
+          outward = Number(event.metadata?.effectiveUsedQty ?? event.metadata?.actualUsedQty ?? 0);
+        } else if (productionUsages.length > 0) {
+          const matchedUsage = productionUsages.find(u =>
+            (event.metadata?.usageId && u.id === event.metadata.usageId) ||
+            (event.metadata?.batchId && u.batchId === event.metadata.batchId) ||
+            u.batchNumber === event.metadata?.batchNumber
+          );
+          outward = (matchedUsage && !matchedUsage.isCancelled)
+            ? Number(matchedUsage.effectiveUsedQty ?? matchedUsage.actualUsedQty ?? 0)
+            : 0;
         }
         break;
       case 'STOCK_ADJUSTMENT':
@@ -1480,9 +1489,10 @@ export async function exportRMHistoryToExcel(historyData) {
       const isEven = idx % 2 === 0;
       const rowBg = isEven ? COLORS.ZEBRA_EVEN : COLORS.ZEBRA_ODD;
 
-      const reqQty = Number(u.requiredQty || 0);
-      const usedQty = Number(u.actualUsedQty || 0);
-      const totCost = Number(u.totalCost || 0);
+      const isRowCancelled = Boolean(u.isCancelled) || String(u.batchStatus || '').toLowerCase() === 'cancelled';
+      const reqQty = isRowCancelled ? 0 : Number(u.requiredQty || 0);
+      const usedQty = isRowCancelled ? 0 : Number(u.effectiveUsedQty ?? u.actualUsedQty ?? 0);
+      const totCost = isRowCancelled ? 0 : Number(u.effectiveTotalCost ?? u.totalCost ?? 0);
 
       sumUsageReq += reqQty;
       sumUsageActual += usedQty;
@@ -1502,7 +1512,7 @@ export async function exportRMHistoryToExcel(historyData) {
       row.getCell(4).font = { name: 'Consolas', size: 9 };
       row.getCell(4).alignment = { vertical: 'middle', horizontal: 'center' };
 
-      row.getCell(5).value = u.productOnlyName || u.productName;
+      row.getCell(5).value = `${u.productOnlyName || u.productName}${u.dayLabel ? ` (${u.dayLabel})` : ''}`;
       row.getCell(5).font = { name: 'Segoe UI', size: 9.5, bold: true };
       row.getCell(5).alignment = { vertical: 'middle', indent: 1 };
 

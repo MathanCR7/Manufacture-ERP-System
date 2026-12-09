@@ -4431,7 +4431,7 @@ class StandardProductionController {
                 UPPER(COALESCE(u.status, '')) = 'CONSUMED'
                 OR NOT EXISTS (
                   SELECT 1 FROM production_batch_rm_line l
-                  WHERE l.id = u.id AND l.batch_id = u.batch_id
+                  WHERE l.id::text = u.id AND l.batch_id = u.batch_id
                 )
               );
           `, id).catch(() => []);

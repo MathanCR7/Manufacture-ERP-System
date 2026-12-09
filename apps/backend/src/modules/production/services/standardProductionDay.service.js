@@ -15,10 +15,14 @@ const {
   ensureUniqueProductBatchNo
 } = require('./productionDaySerial.service');
 const {
-  resolveEffectiveFactor,
+  resolveConversionFactorForPair,
   resolveAllocatedLotBaseQty,
   resolveProductRmBaseQty
 } = require('../../../utils/rmUomNormalize');
+const {
+  parseProductRmsJson,
+  extractAllocPrmCostAndLot
+} = require('../../../utils/rmProductionUsage');
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -880,10 +884,149 @@ function normalizeAbToBaseQty(ab, rmMeta, prm = {}) {
 }
 
 /**
+ * Inserts or updates a canonical Step-3 CONSUMED audit row in `production_batch_rm_usage`.
+ */
+async function upsertStep3RmUsageRow(tx, { usageId, batchId, rmId, prm, rmMeta }) {
+  const prmQty = Number(prm.takenQty ?? prm.qty ?? prm.quantity ?? 0);
+  const baseQty = Number(normalizePrmToBaseQty(prm, rmMeta).toFixed(4));
+  if (baseQty <= 0 || !rmId) return;
+
+  const selUom = prm.uom || prm.selectedUom || rmMeta?.unitId || 'kg';
+  const usedFactor = resolveConversionFactorForPair(rmMeta, selUom, prm.conversionFactor);
+  const costLot = extractAllocPrmCostAndLot(prm, baseQty);
+  const prmLot = costLot.lotNo && costLot.lotNo !== 'Floor Allocation' ? costLot.lotNo : 'LOT-DIRECT';
+  const prmBaseRate = costLot.unitCost > 0 ? costLot.unitCost : Number(rmMeta?.ratePerUnit || 0);
+  const totalCost = costLot.totalCost > 0 ? round2(costLot.totalCost) : round2(baseQty * prmBaseRate);
+
+  await tx.$executeRawUnsafe(`
+    INSERT INTO production_batch_rm_usage (
+      id, batch_id, rm_id, required_qty, available_qty_at_time,
+      actual_used_qty, unit_cost, total_cost, status,
+      internal_batch_no, selected_uom, input_qty, conversion_factor_used
+    ) VALUES (
+      $1, $2, $3, $4, $5, $6, $7, $8, 'CONSUMED', $9, $10, $11, $12
+    )
+    ON CONFLICT (id) DO UPDATE SET
+      rm_id = EXCLUDED.rm_id,
+      required_qty = EXCLUDED.required_qty,
+      actual_used_qty = EXCLUDED.actual_used_qty,
+      unit_cost = EXCLUDED.unit_cost,
+      total_cost = EXCLUDED.total_cost,
+      status = EXCLUDED.status,
+      internal_batch_no = EXCLUDED.internal_batch_no,
+      selected_uom = EXCLUDED.selected_uom,
+      input_qty = EXCLUDED.input_qty,
+      conversion_factor_used = EXCLUDED.conversion_factor_used;
+  `, usageId, batchId, rmId, baseQty, baseQty, baseQty, prmBaseRate, totalCost, prmLot, selUom, prmQty > 0 ? prmQty : baseQty, usedFactor).catch((insErr) => {
+    console.warn('[Step3RMUsage] Failed to upsert RM usage audit row:', insErr?.message || insErr);
+  });
+}
+
+/**
+ * Rebuilds Step-3 `production_batch_rm_usage` CONSUMED rows for all completed days of a batch
+ * directly from `production_batch_allocation` so edits, multi-product allocations, and historical
+ * completed days stay synchronized without disturbing Step-1 `production_batch_rm_line` rows.
+ */
+async function syncCompletedStep3RmUsageForBatch(tx, batchId) {
+  if (!batchId || !tx || typeof tx.$queryRawUnsafe !== 'function') return;
+
+  const dayCountRows = (await tx.$queryRawUnsafe(`
+    SELECT COUNT(*)::int AS cnt FROM production_batch_days WHERE batch_id = $1;
+  `, batchId).catch(() => [])) || [];
+  const dayCount = Number(dayCountRows?.[0]?.cnt || 0);
+
+  const completedAllocs = (await tx.$queryRawUnsafe(`
+    SELECT pa.id::text AS id, pa.product_rms
+    FROM production_batch_allocation pa
+    JOIN production_batches pb ON pb.id = pa.batch_id
+    LEFT JOIN production_batch_days pbd ON pbd.batch_id = pa.batch_id AND pbd.day_no = COALESCE(pa.day_no, 1)
+    WHERE pa.batch_id = $1
+      AND pb.deleted_at IS NULL
+      AND pb.cancelled_at IS NULL
+      AND (
+        (pbd.status IS NOT NULL AND UPPER(pbd.status) <> 'IN_PROGRESS')
+        OR (pbd.status IS NULL AND (
+          LOWER(COALESCE(pb.status, '')) IN ('completed', 'qc_exempt', 'closed', 'yield completed', 'yielded')
+          OR pb.completed_at IS NOT NULL
+          OR pb.complete_date IS NOT NULL
+        ))
+      )
+    ORDER BY COALESCE(pa.day_no, 1) ASC, COALESCE(pa.seq, 0) ASC;
+  `, batchId).catch(() => [])) || [];
+
+  if (completedAllocs.length === 0 && dayCount === 0) {
+    return;
+  }
+
+  await tx.$executeRawUnsafe(`
+    DELETE FROM production_batch_rm_usage u
+    WHERE u.batch_id = $1
+      AND (
+        u.id LIKE 'step3-%'
+        OR (
+          NOT EXISTS (
+            SELECT 1 FROM production_batch_rm_line l
+            WHERE l.batch_id = u.batch_id AND l.id::text = u.id
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM production_batch_rm_line l2
+            WHERE l2.batch_id = u.batch_id AND l2.raw_material_id = u.rm_id
+          )
+        )
+      );
+  `, batchId).catch(() => {});
+
+  if (completedAllocs.length === 0) return;
+
+  const rmCandidates = new Set();
+  for (const pa of completedAllocs) {
+    for (const prm of parseProductRmsJson(pa.product_rms)) {
+      if (prm?.rmId) rmCandidates.add(String(prm.rmId).trim());
+      if (prm?.rawMaterialId) rmCandidates.add(String(prm.rawMaterialId).trim());
+      if (prm?.rmCode) rmCandidates.add(String(prm.rmCode).trim());
+      if (prm?.rawMaterialCode) rmCandidates.add(String(prm.rawMaterialCode).trim());
+    }
+  }
+
+  const candList = [...rmCandidates].filter(Boolean);
+  if (candList.length === 0 || !tx.rawMaterial?.findMany) return;
+
+  const rawMaterials = (await tx.rawMaterial.findMany({
+    where: { OR: [{ id: { in: candList } }, { code: { in: candList } }] }
+  })) || [];
+  const rmByKey = new Map();
+  for (const r of rawMaterials) {
+    rmByKey.set(String(r.id).toLowerCase(), r);
+    if (r.code) rmByKey.set(String(r.code).trim().toUpperCase(), r);
+  }
+
+  for (const pa of completedAllocs) {
+    const prmList = parseProductRmsJson(pa.product_rms);
+    for (let idx = 0; idx < prmList.length; idx++) {
+      const prm = prmList[idx];
+      const rmMeta =
+        rmByKey.get(String(prm?.rmId || '').trim().toLowerCase()) ||
+        rmByKey.get(String(prm?.rawMaterialId || '').trim().toLowerCase()) ||
+        rmByKey.get(String(prm?.rmCode || '').trim().toUpperCase()) ||
+        rmByKey.get(String(prm?.rawMaterialCode || '').trim().toUpperCase()) ||
+        null;
+      if (!rmMeta) continue;
+      await upsertStep3RmUsageRow(tx, {
+        usageId: `step3-${pa.id}-${idx}`,
+        batchId,
+        rmId: rmMeta.id,
+        prm,
+        rmMeta
+      });
+    }
+  }
+}
+
+/**
  * Deducts Step 3 per-product raw materials (essences, flavours, sticks, packaging)
  * for a single Day's allocations only.
  */
-async function deductDayProductRawMaterials(tx, batchId, allocations = []) {
+async function deductDayProductRawMaterials(tx, batchId, allocations = [], { syncUsageRows = true } = {}) {
   const allRmIds = new Set();
   for (const alloc of allocations) {
     if (!Array.isArray(alloc.productRms)) continue;
@@ -897,9 +1040,6 @@ async function deductDayProductRawMaterials(tx, batchId, allocations = []) {
     ? await tx.rawMaterial.findMany({ where: { id: { in: [...allRmIds] } } })
     : [];
   const rmInfoMap = new Map(rawMaterials.map(r => [r.id, r]));
-  // Step-3 Product RMs deducted on day completion are immediately removed from warehouse stock & lots,
-  // so their usage audit status is always CONSUMED (regardless of whether later days remain In Progress).
-  const usageStatus = 'CONSUMED';
 
   for (const alloc of allocations) {
     if (!Array.isArray(alloc.productRms)) continue;
@@ -932,23 +1072,15 @@ async function deductDayProductRawMaterials(tx, batchId, allocations = []) {
         }
       }
 
-      const prmLot = prm.allocatedBatches?.[0]?.lotNumber || prm.allocatedBatches?.[0]?.internalBatchNo || 'LOT-DIRECT';
-      const prmBaseRate = Number(prm.baseRate || prm.allocatedBatches?.[0]?.unitRate || prm.unitRate || prm.rate || 0);
-      const selUom = prm.uom || rmMeta?.unitId || 'kg';
-      const usedFactor = (rmMeta?.unitId && String(selUom).toLowerCase() !== String(rmMeta.unitId).toLowerCase())
-        ? resolveEffectiveFactor(rmMeta, prm.conversionFactor)
-        : 1;
-      await tx.$executeRawUnsafe(`
-        INSERT INTO production_batch_rm_usage (
-          id, batch_id, rm_id, required_qty, available_qty_at_time,
-          actual_used_qty, unit_cost, total_cost, status,
-          internal_batch_no, selected_uom, input_qty, conversion_factor_used
-        ) VALUES (
-          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
-        );
-      `, randomUUID(), batchId, prmId, baseQty, baseQty, baseQty, prmBaseRate, round2(baseQty * prmBaseRate), usageStatus, prmLot, selUom, prmQty, usedFactor).catch((insErr) => {
-        console.warn('[deductDayProductRawMaterials] Failed to insert RM usage audit row:', insErr?.message || insErr);
-      });
+      if (syncUsageRows) {
+        await upsertStep3RmUsageRow(tx, {
+          usageId: randomUUID(),
+          batchId,
+          rmId: rmMeta?.id || prmId,
+          prm,
+          rmMeta
+        });
+      }
     }
   }
 }
@@ -1510,8 +1642,8 @@ async function completeDayRun({
     // Deduct Step 1 Base RMs ONCE (Day 1 only)
     const baseRmDeductions = await deductBaseRawMaterialsOnce(tx, batchId);
 
-    // Deduct Step 3 Product RMs for THIS Day
-    await deductDayProductRawMaterials(tx, batchId, computed.allocations);
+    // Deduct Step 3 Product RMs for THIS Day (Step 3 audit rows are deterministically synced once allocations are written)
+    await deductDayProductRawMaterials(tx, batchId, computed.allocations, { syncUsageRows: false });
 
     const totalBaseRmCost = await computeBatchBaseRmCost(tx, batchId);
     const yieldsArr = Array.isArray(productYields) ? productYields : [];
@@ -1850,6 +1982,8 @@ async function completeDayRun({
         stockLotId
       });
     }
+
+    await syncCompletedStep3RmUsageForBatch(tx, batchId);
 
     // Decide whether entire production finishes or pauses for next day
     const shouldFinalize = Boolean(finalizeProduction) || remainingAfterDayMl <= 0.01;
@@ -2874,6 +3008,8 @@ async function updateCompletedDayRun({
       }
     }
 
+    await syncCompletedStep3RmUsageForBatch(tx, batchId);
+
     // Cascade opening/remaining mix balances onto any open subsequent day (e.g. Day 2 IN_PROGRESS)
     const afterUsed = priorBeforeThisDay + computed.totalMixUsedMl;
     const cascadeRemaining = Math.max(0, round2(netPostEvapMixMl - afterUsed));
@@ -3049,5 +3185,7 @@ module.exports = {
   decrementInventoryBatchLot,
   restoreInventoryBatchLots,
   reconcileRmAndLotDeltas,
-  deductBaseRawMaterialsOnce
+  deductBaseRawMaterialsOnce,
+  deductDayProductRawMaterials,
+  syncCompletedStep3RmUsageForBatch
 };

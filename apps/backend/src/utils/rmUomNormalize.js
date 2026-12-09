@@ -225,10 +225,38 @@ function resolveUsageQtyToBase(rawQty, usageRow, rmMeta, siblingReqQty = 0) {
   return qty;
 }
 
+/**
+ * Resolves the conversion factor only when `fromUom` genuinely differs by scale
+ * from `rmMeta.unitId` (e.g. small <-> large unit families or configured alternate UOM).
+ * Same-scale count/display units (e.g. 'pcs' vs 'Nos') return 1 instead of 1000.
+ */
+function resolveConversionFactorForPair(rmMeta, fromUom, explicitFactor = null) {
+  const fromNorm = normalizeUomToken(fromUom);
+  const baseNorm = normalizeUomToken(rmMeta?.unitId);
+  const altNorm = normalizeUomToken(rmMeta?.alternateUom);
+
+  if (!fromNorm || !baseNorm || fromNorm === baseNorm) {
+    return 1;
+  }
+  if ((isLargeUom(baseNorm) && isSmallUom(fromNorm)) || (isSmallUom(baseNorm) && isLargeUom(fromNorm))) {
+    return resolveEffectiveFactor(rmMeta, explicitFactor);
+  }
+  if (altNorm && fromNorm === altNorm) {
+    for (const cand of [explicitFactor, rmMeta?.conversionFactor]) {
+      let f = Number(cand || 0);
+      if (!Number.isFinite(f) || f <= 0) continue;
+      if (f > 0 && f < 1) f = Math.round(1 / f);
+      if (f > 1) return f;
+    }
+  }
+  return 1;
+}
+
 module.exports = {
   isSmallUom,
   isLargeUom,
   resolveEffectiveFactor,
+  resolveConversionFactorForPair,
   normalizeQtyToBaseUom,
   resolveAllocatedLotBaseQty,
   resolveProductRmBaseQty,
