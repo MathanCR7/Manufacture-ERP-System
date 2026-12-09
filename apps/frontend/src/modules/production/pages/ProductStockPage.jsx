@@ -47,14 +47,12 @@ import { ProductDateCellModal, ProductExportModal } from '@/modules/production/c
 import {
   formatQty,
   filterAndSortProductInOutRows,
-  filterAndSortProductTransactions,
   buildProductInOutMatrix,
   buildCategoryFilterOptions,
   buildSubcategoryFilterOptions
 } from '@/modules/production/utils/productInOutUtils';
 import {
   exportProductMatrixToExcel,
-  exportProductStreamToExcel,
   exportProductMatrixToPdf
 } from '@/modules/production/utils/exportProductInOutReport';
 
@@ -71,9 +69,7 @@ const PERIOD_LABELS = {
 };
 
 const ITEMS_PER_PAGE = 25;
-const STREAM_PER_PAGE = 30;
 const SUMMARY_ASC_FIELDS = new Set(['code', 'name', 'category']);
-const STREAM_ASC_FIELDS = new Set(['flow', 'type', 'name', 'code', 'doc', 'batch', 'party']);
 
 function StockSortableTh({ label, field, sortKey, onToggle, renderIcon, align = 'left', className = '', title }) {
   const isActive = sortKey === `${field}_asc` || sortKey === `${field}_desc`;
@@ -111,7 +107,7 @@ export default function ProductStockPage() {
   const [appliedCustomEnd, setAppliedCustomEnd] = useState(() => searchParams.get('endDate') || '');
 
   // Views & Responsive Controls
-  const [viewMode, setViewMode] = useState('matrix'); // 'matrix' | 'summary' | 'stream'
+  const [viewMode, setViewMode] = useState('matrix'); // 'matrix' | 'summary'
   const [tabletViewMode, setTabletViewMode] = useState('card'); // 'card' | 'table'
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -121,9 +117,7 @@ export default function ProductStockPage() {
   const [subcategoryFilter, setSubcategoryFilter] = useState('ALL');
   const [movementFilter, setMovementFilter] = useState('ALL'); // ALL | IN_ONLY | OUT_ONLY | WAITING_LIST | AVAILABLE | WITH_MOVEMENT | LOW_CRITICAL | SHORTFALL
   const [sortBy, setSortBy] = useState('code_asc');
-  const [streamSortBy, setStreamSortBy] = useState('date_desc');
   const [currentPage, setCurrentPage] = useState(1);
-  const [streamPage, setStreamPage] = useState(1);
 
   // Modals & Drawers
   const [selectedQueryProductId, setSelectedQueryProductId] = useState(null);
@@ -173,6 +167,17 @@ export default function ProductStockPage() {
   const summary = useMemo(() => ledgerResponse?.summary || {}, [ledgerResponse]);
   const periodInfo = PERIOD_LABELS[period] || PERIOD_LABELS.all;
 
+  // Live Company Profile for Executive PDF branding
+  const { data: taxSettings } = useQuery({
+    queryKey: ['setup-tax-settings'],
+    queryFn: async () => {
+      const res = await api.get('/setup/tax');
+      return res.data;
+    },
+    staleTime: 5 * 60 * 1000,
+  });
+  const liveCompanyName = taxSettings?.companyName?.trim() || 'MANUFACTURING ERP';
+
   // Category & Subcategory fuzzy-searchable dropdown options
   const categoryOptions = useMemo(
     () => buildCategoryFilterOptions(products),
@@ -196,7 +201,6 @@ export default function ProductStockPage() {
   const handlePeriodChange = (nextPeriod) => {
     setPeriod(nextPeriod);
     setCurrentPage(1);
-    setStreamPage(1);
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set('period', nextPeriod);
     if (nextPeriod !== 'custom') {
@@ -210,7 +214,6 @@ export default function ProductStockPage() {
     setAppliedCustomStart(customStart);
     setAppliedCustomEnd(customEnd);
     setCurrentPage(1);
-    setStreamPage(1);
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set('period', 'custom');
     if (customStart) nextParams.set('startDate', customStart);
@@ -221,7 +224,6 @@ export default function ProductStockPage() {
   const updateMovementFilter = (val) => {
     setMovementFilter(val);
     setCurrentPage(1);
-    setStreamPage(1);
   };
 
   const resetAllFilters = () => {
@@ -230,12 +232,10 @@ export default function ProductStockPage() {
     setSubcategoryFilter('ALL');
     setMovementFilter('ALL');
     setSortBy('code_asc');
-    setStreamSortBy('date_desc');
     setCurrentPage(1);
-    setStreamPage(1);
   };
 
-  // Filtered Products + Chronological Stream + Matrix
+  // Filtered Products + Matrix
   const filteredProducts = useMemo(
     () =>
       filterAndSortProductInOutRows(products, {
@@ -246,18 +246,6 @@ export default function ProductStockPage() {
         sortBy,
       }),
     [products, searchTerm, categoryFilter, activeSubcategory, movementFilter, sortBy]
-  );
-
-  const filteredTransactions = useMemo(
-    () =>
-      filterAndSortProductTransactions(allTransactions, {
-        searchTerm,
-        categoryFilter,
-        subcategoryFilter: activeSubcategory,
-        movementFilter,
-        sortBy: streamSortBy,
-      }),
-    [allTransactions, searchTerm, categoryFilter, activeSubcategory, movementFilter, streamSortBy]
   );
 
   const visibleProductIds = useMemo(() => filteredProducts.map((p) => p.id), [filteredProducts]);
@@ -274,13 +262,6 @@ export default function ProductStockPage() {
     const start = (safePage - 1) * ITEMS_PER_PAGE;
     return filteredProducts.slice(start, start + ITEMS_PER_PAGE);
   }, [filteredProducts, safePage]);
-
-  const totalStreamPages = Math.max(1, Math.ceil(filteredTransactions.length / STREAM_PER_PAGE));
-  const safeStreamPage = Math.min(streamPage, totalStreamPages);
-  const paginatedStream = useMemo(() => {
-    const start = (safeStreamPage - 1) * STREAM_PER_PAGE;
-    return filteredTransactions.slice(start, start + STREAM_PER_PAGE);
-  }, [filteredTransactions, safeStreamPage]);
 
   // Interactive Breakdown Percentages
   const totalMonitoredVolume = useMemo(
@@ -322,23 +303,11 @@ export default function ProductStockPage() {
     });
   };
 
-  const handleToggleStreamSort = (field) => {
-    setStreamPage(1);
-    setStreamSortBy((prev) => {
-      const firstDir = STREAM_ASC_FIELDS.has(field) ? 'asc' : 'desc';
-      const altDir = firstDir === 'asc' ? 'desc' : 'asc';
-      return prev === `${field}_${firstDir}` ? `${field}_${altDir}` : `${field}_${firstDir}`;
-    });
-  };
-
-  const renderSortIconFor = (activeSort, field) => {
-    if (activeSort === `${field}_asc`) return <ArrowUp className="w-3 h-3 text-emerald-500 shrink-0" />;
-    if (activeSort === `${field}_desc`) return <ArrowDown className="w-3 h-3 text-emerald-500 shrink-0" />;
+  const renderSortIcon = (field) => {
+    if (sortBy === `${field}_asc`) return <ArrowUp className="w-3 h-3 text-emerald-500 shrink-0" />;
+    if (sortBy === `${field}_desc`) return <ArrowDown className="w-3 h-3 text-emerald-500 shrink-0" />;
     return <ArrowUpDown className="w-3 h-3 text-slate-400 opacity-60 group-hover:opacity-100 shrink-0" />;
   };
-
-  const renderSortIcon = (field) => renderSortIconFor(sortBy, field);
-  const renderStreamSortIcon = (field) => renderSortIconFor(streamSortBy, field);
 
   // Exports
   const handleExportMatrixExcel = async () => {
@@ -364,34 +333,23 @@ export default function ProductStockPage() {
     }
   };
 
-  const handleExportStreamExcel = async () => {
-    try {
-      setIsExportModalOpen(false);
-      const file = await exportProductStreamToExcel({
-        transactions: filteredTransactions,
-        periodLabel: summary.periodLabel || periodInfo.label,
-      });
-      Swal.fire({
-        icon: 'success',
-        title: 'Stream Exported',
-        text: `Downloaded ${file} (${filteredTransactions.length} transactions)`,
-        timer: 3000,
-        toast: true,
-        position: 'top-end',
-        showConfirmButton: false,
-      });
-    } catch (err) {
-      Swal.fire({ icon: 'error', title: 'Export Failed', text: err.message });
-    }
-  };
-
   const handleExportPdf = () => {
     try {
       setIsExportModalOpen(false);
+      const activeFilters = [];
+      if (categoryFilter !== 'ALL') activeFilters.push(`Cat: ${categoryFilter}`);
+      if (activeSubcategory !== 'ALL') activeFilters.push(`Sub: ${activeSubcategory}`);
+      if (movementFilter !== 'ALL') activeFilters.push(`Filter: ${movementFilter}`);
+      if (searchTerm.trim()) activeFilters.push(`Search: "${searchTerm.trim()}"`);
+
       const file = exportProductMatrixToPdf({
         products: filteredProducts,
         summary,
+        matrixDates,
+        matrixData,
         periodLabel: summary.periodLabel || periodInfo.label,
+        companyName: liveCompanyName,
+        filterSummary: activeFilters.length > 0 ? activeFilters.join(' | ') : '',
       });
       Swal.fire({
         icon: 'success',
@@ -478,24 +436,6 @@ export default function ProductStockPage() {
               <Sparkles className="w-3.5 h-3.5 shrink-0" />
               <span>
                 <span className="hidden sm:inline">Product </span>Summary
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setViewMode('stream')}
-              className={`px-2 sm:px-2.5 py-1 rounded-md text-xs flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap ${
-                viewMode === 'stream'
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs font-bold'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <Calendar className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                <span className="hidden sm:inline">Transaction </span>Stream
-              </span>
-              <span className="text-[9.5px] px-1.5 py-0.2 rounded-full font-mono bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
-                {filteredTransactions.length}
               </span>
             </button>
           </div>
@@ -915,7 +855,6 @@ export default function ProductStockPage() {
               onChange={(e) => {
                 setSearchTerm(e.target.value);
                 setCurrentPage(1);
-                setStreamPage(1);
               }}
               className="w-full h-9 text-xs pl-8 pr-7 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-emerald-500"
             />
@@ -925,7 +864,6 @@ export default function ProductStockPage() {
                 onClick={() => {
                   setSearchTerm('');
                   setCurrentPage(1);
-                  setStreamPage(1);
                 }}
                 className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
               >
@@ -963,7 +901,6 @@ export default function ProductStockPage() {
                 setCategoryFilter(val || 'ALL');
                 setSubcategoryFilter('ALL');
                 setCurrentPage(1);
-                setStreamPage(1);
               }}
               options={categoryOptions}
               placeholder={`All Categories (${products.length})`}
@@ -984,7 +921,6 @@ export default function ProductStockPage() {
               onChange={(val) => {
                 setSubcategoryFilter(val || 'ALL');
                 setCurrentPage(1);
-                setStreamPage(1);
               }}
               options={subcategoryOptions}
               placeholder={`All Subcategories (${Math.max(0, subcategoryOptions.length - 1)})`}
@@ -1021,52 +957,27 @@ export default function ProductStockPage() {
           <div className="relative flex items-center">
             <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
             <select
-              value={viewMode === 'stream' ? streamSortBy : sortBy}
+              value={sortBy}
               onChange={(e) => {
-                if (viewMode === 'stream') {
-                  setStreamSortBy(e.target.value);
-                  setStreamPage(1);
-                } else {
-                  setSortBy(e.target.value);
-                  setCurrentPage(1);
-                }
+                setSortBy(e.target.value);
+                setCurrentPage(1);
               }}
               className="w-full h-9 pl-8 pr-2 text-xs font-semibold rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-emerald-500"
             >
-              {viewMode === 'stream' ? (
-                <>
-                  <option value="date_desc">Date (Newest First)</option>
-                  <option value="date_asc">Date (Oldest First)</option>
-                  <option value="qty_desc">Qty (Highest)</option>
-                  <option value="qty_asc">Qty (Lowest)</option>
-                  <option value="in_desc">IN (+) Highest</option>
-                  <option value="out_desc">OUT (-) Highest</option>
-                  <option value="waiting_desc">Waiting Highest</option>
-                  <option value="amount_desc">Amount (Highest)</option>
-                  <option value="amount_asc">Amount (Lowest)</option>
-                  <option value="code_asc">Product Code (A → Z)</option>
-                  <option value="name_asc">Product Name (A → Z)</option>
-                  <option value="party_asc">Party (A → Z)</option>
-                  <option value="flow_asc">Flow Group</option>
-                </>
-              ) : (
-                <>
-                  <option value="code_asc">Code (A → Z)</option>
-                  <option value="code_desc">Code (Z → A)</option>
-                  <option value="name_asc">Name (A → Z)</option>
-                  <option value="name_desc">Name (Z → A)</option>
-                  <option value="category_asc">Category (A → Z)</option>
-                  <option value="health_desc">Health (Critical First)</option>
-                  <option value="waiting_desc">Waiting Qty (Highest)</option>
-                  <option value="out_desc">Invoice OUT (Highest)</option>
-                  <option value="in_desc">Production IN (Highest)</option>
-                  <option value="stock_desc">TOT STK (Highest)</option>
-                  <option value="available_desc">AVL STK (Highest)</option>
-                  <option value="rate_desc">Sale Price (Highest)</option>
-                  <option value="valuation_desc">Total Value (Highest)</option>
-                  <option value="deviation_desc">Deviation (Highest)</option>
-                </>
-              )}
+              <option value="code_asc">Code (A → Z)</option>
+              <option value="code_desc">Code (Z → A)</option>
+              <option value="name_asc">Name (A → Z)</option>
+              <option value="name_desc">Name (Z → A)</option>
+              <option value="category_asc">Category (A → Z)</option>
+              <option value="health_desc">Health (Critical First)</option>
+              <option value="waiting_desc">Waiting Qty (Highest)</option>
+              <option value="out_desc">Invoice OUT (Highest)</option>
+              <option value="in_desc">Production IN (Highest)</option>
+              <option value="stock_desc">TOT STK (Highest)</option>
+              <option value="available_desc">AVL STK (Highest)</option>
+              <option value="rate_desc">Sale Price (Highest)</option>
+              <option value="valuation_desc">Total Value (Highest)</option>
+              <option value="deviation_desc">Deviation (Highest)</option>
             </select>
           </div>
         </div>
@@ -1660,7 +1571,7 @@ export default function ProductStockPage() {
             )}
           </div>
         </Card>
-      ) : viewMode === 'summary' ? (
+      ) : (
         /* ══════════════════════════════════════════════════════════════════
            VIEW B: PRODUCT MASTER SUMMARY (INVENTORY + WAITING + INVOICE OUT)
            ══════════════════════════════════════════════════════════════════ */
@@ -1877,207 +1788,15 @@ export default function ProductStockPage() {
             </table>
           </div>
         </Card>
-      ) : (
-        /* ══════════════════════════════════════════════════════════════════
-           VIEW C: DETAILED TRANSACTION STREAM (GREEN IN / RED INV / YELLOW QT-SO)
-           ══════════════════════════════════════════════════════════════════ */
-        <Card className="border-slate-200 dark:border-slate-800 shadow-2xs bg-white dark:bg-slate-900 overflow-hidden py-0 gap-0">
-          {/* Mobile/Tablet Cards (< lg) */}
-          <div className="lg:hidden divide-y divide-slate-200 dark:divide-slate-800">
-            {paginatedStream.length === 0 ? (
-              <div className="p-8 text-center text-slate-400 text-xs">No transactions match filters.</div>
-            ) : (
-              paginatedStream.map((tx) => {
-                const isIn = tx.flow === 'IN';
-                const isWait = tx.flow === 'WAITING_LIST';
-                return (
-                  <div
-                    key={tx.id}
-                    className={`p-3.5 space-y-1.5 text-xs ${isWait ? 'bg-yellow-50/50 dark:bg-yellow-950/20 border-l-4 border-l-yellow-400' : ''}`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
-                              isIn ? 'bg-emerald-600 text-white' : isWait ? 'bg-yellow-400 text-yellow-950' : 'bg-rose-600 text-white'
-                            }`}
-                          >
-                            {isIn ? 'IN' : isWait ? `WAITING (${tx.stageBadge})` : `OUT (${tx.stageBadge})`}
-                          </span>
-                          <span className="font-mono font-bold text-slate-900 dark:text-white">#{tx.docNo || tx.referenceNo}</span>
-                        </div>
-                        <div className="font-bold text-slate-800 dark:text-slate-200 mt-1">
-                          [{tx.productCode}] {tx.productName}
-                        </div>
-                        <div className="text-[10.5px] text-slate-500">
-                          {tx.date ? new Date(tx.date).toLocaleString('en-IN') : '—'} • {tx.partyName}
-                        </div>
-                      </div>
-                      <div className="text-right font-mono shrink-0">
-                        <div
-                          className={`text-sm font-black ${
-                            isIn ? 'text-emerald-600' : isWait ? 'text-yellow-900 dark:text-yellow-200' : 'text-rose-600'
-                          }`}
-                        >
-                          {isIn ? '+' : isWait ? '🟡 ' : '-'}
-                          {formatQty(tx.quantity)} {tx.uom}
-                        </div>
-                        <div className="text-[10.5px] text-slate-500">₹{Number(tx.amount || 0).toLocaleString('en-IN')}</div>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-
-          {/* Desktop Stream Table (>= lg) */}
-          <div className="hidden lg:block overflow-x-auto max-h-[68vh]">
-            <table className="w-full text-xs text-left">
-              <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-950 text-slate-600 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-800 uppercase text-[10px]">
-                <tr>
-                  <StockSortableTh label="Date & Time" field="date" sortKey={streamSortBy} onToggle={handleToggleStreamSort} renderIcon={renderStreamSortIcon} />
-                  <StockSortableTh label="Flow Status" field="flow" sortKey={streamSortBy} onToggle={handleToggleStreamSort} renderIcon={renderStreamSortIcon} align="center" />
-                  <StockSortableTh label="Transaction Type" field="type" sortKey={streamSortBy} onToggle={handleToggleStreamSort} renderIcon={renderStreamSortIcon} />
-                  <StockSortableTh label="Product" field="name" sortKey={streamSortBy} onToggle={handleToggleStreamSort} renderIcon={renderStreamSortIcon} />
-                  <StockSortableTh label="Document Ref" field="doc" sortKey={streamSortBy} onToggle={handleToggleStreamSort} renderIcon={renderStreamSortIcon} />
-                  <StockSortableTh label="Batch / Status" field="batch" sortKey={streamSortBy} onToggle={handleToggleStreamSort} renderIcon={renderStreamSortIcon} />
-                  <StockSortableTh label="Party / Source" field="party" sortKey={streamSortBy} onToggle={handleToggleStreamSort} renderIcon={renderStreamSortIcon} />
-                  <StockSortableTh
-                    label="IN (+)"
-                    field="in"
-                    sortKey={streamSortBy}
-                    onToggle={handleToggleStreamSort}
-                    renderIcon={renderStreamSortIcon}
-                    align="right"
-                    className="text-emerald-700 dark:text-emerald-400"
-                  />
-                  <StockSortableTh
-                    label="OUT INV (-)"
-                    field="out"
-                    sortKey={streamSortBy}
-                    onToggle={handleToggleStreamSort}
-                    renderIcon={renderStreamSortIcon}
-                    align="right"
-                    className="text-rose-600 dark:text-rose-400"
-                  />
-                  <StockSortableTh
-                    label="🟡 Waiting"
-                    field="waiting"
-                    sortKey={streamSortBy}
-                    onToggle={handleToggleStreamSort}
-                    renderIcon={renderStreamSortIcon}
-                    align="right"
-                    className="text-yellow-800 dark:text-yellow-300"
-                  />
-                  <StockSortableTh label="Amount (₹)" field="amount" sortKey={streamSortBy} onToggle={handleToggleStreamSort} renderIcon={renderStreamSortIcon} align="right" />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {paginatedStream.length === 0 ? (
-                  <tr>
-                    <td colSpan={11} className="py-12 text-center text-slate-400">
-                      No transactions match the current filter.
-                    </td>
-                  </tr>
-                ) : (
-                  paginatedStream.map((tx) => {
-                    const isIn = tx.flow === 'IN';
-                    const isOut = tx.flow === 'OUT';
-                    const isWait = tx.flow === 'WAITING_LIST';
-                    return (
-                      <tr
-                        key={tx.id}
-                        className={`${
-                          isWait
-                            ? 'bg-yellow-50/75 dark:bg-yellow-950/20 border-l-4 border-l-yellow-400'
-                            : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/40'
-                        }`}
-                      >
-                        <td className="px-3 py-2 font-mono text-[11px] text-slate-500 whitespace-nowrap">
-                          {tx.date ? new Date(tx.date).toLocaleString('en-IN') : '—'}
-                        </td>
-                        <td className="px-3 py-2 text-center whitespace-nowrap">
-                          <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase ${
-                              isIn
-                                ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                                : isOut
-                                ? 'bg-rose-100 text-rose-800 border border-rose-300'
-                                : 'bg-yellow-200 text-yellow-950 border border-yellow-400'
-                            }`}
-                          >
-                            {isIn ? '🟢 IN' : isOut ? `🔴 OUT (${tx.stageBadge})` : `🟡 WAIT (${tx.stageBadge})`}
-                          </span>
-                        </td>
-                        <td className="px-3 py-2 font-medium text-slate-700 dark:text-slate-300">{tx.typeLabel}</td>
-                        <td className="px-3 py-2">
-                          <button
-                            type="button"
-                            onClick={() => handleOpenQuery(tx.productId)}
-                            className="text-left hover:underline cursor-pointer"
-                          >
-                            <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 mr-1">[{tx.productCode}]</span>
-                            <span className="font-bold text-slate-900 dark:text-white">{tx.productName}</span>
-                          </button>
-                        </td>
-                        <td className="px-3 py-2 font-mono font-bold whitespace-nowrap">
-                          {(isOut || isWait) && tx.docNo ? (
-                            <button
-                              type="button"
-                              onClick={() => handleNavigateSales(tx.orderId, tx.docNo)}
-                              className="text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer inline-flex items-center gap-1"
-                            >
-                              <span>{tx.docNo}</span>
-                              <ExternalLink className="w-3 h-3" />
-                            </button>
-                          ) : (
-                            tx.docNo || tx.referenceNo
-                          )}
-                        </td>
-                        <td className="px-3 py-2 font-mono text-[11px] text-slate-600 dark:text-slate-300">
-                          {tx.orderStatus || tx.batchNo || '—'}
-                        </td>
-                        <td className="px-3 py-2 font-medium text-slate-700 dark:text-slate-300">{tx.partyName}</td>
-                        <td className="px-3 py-2 text-right font-mono font-bold text-emerald-600">
-                          {isIn ? `+${formatQty(tx.quantity)}` : '—'}
-                        </td>
-                        <td className="px-3 py-2 text-right font-mono font-bold text-rose-600">
-                          {isOut ? `-${formatQty(tx.quantity)}` : '—'}
-                        </td>
-                        <td className="px-3 py-2 text-right font-mono font-bold text-yellow-800 dark:text-yellow-300">
-                          {isWait ? `🟡 ${formatQty(tx.quantity)}` : '—'}
-                        </td>
-                        <td className="px-3 py-2 text-right font-mono font-bold text-slate-900 dark:text-white">
-                          ₹{Number(tx.amount || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </Card>
       )}
 
       {/* ── PAGINATION BAR ── */}
-      {viewMode !== 'stream' && totalPages > 1 && (
+      {totalPages > 1 && (
         <div className="px-3 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl flex flex-col sm:flex-row justify-between items-center gap-2 text-xs">
           <div className="text-slate-500">
             Showing {(safePage - 1) * ITEMS_PER_PAGE + 1} to {Math.min(safePage * ITEMS_PER_PAGE, filteredProducts.length)} of {filteredProducts.length} products
           </div>
           <Pagination currentPage={safePage} totalPages={totalPages} onPageChange={setCurrentPage} />
-        </div>
-      )}
-
-      {viewMode === 'stream' && totalStreamPages > 1 && (
-        <div className="px-3 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl flex flex-col sm:flex-row justify-between items-center gap-2 text-xs">
-          <div className="text-slate-500">
-            Showing {(safeStreamPage - 1) * STREAM_PER_PAGE + 1} to {Math.min(safeStreamPage * STREAM_PER_PAGE, filteredTransactions.length)} of {filteredTransactions.length} transactions
-          </div>
-          <Pagination currentPage={safeStreamPage} totalPages={totalStreamPages} onPageChange={setStreamPage} />
         </div>
       )}
 
@@ -2093,10 +1812,8 @@ export default function ProductStockPage() {
         isOpen={isExportModalOpen}
         onClose={() => setIsExportModalOpen(false)}
         onExportMatrixExcel={handleExportMatrixExcel}
-        onExportStreamExcel={handleExportStreamExcel}
         onExportPdf={handleExportPdf}
         productCount={filteredProducts.length}
-        txCount={filteredTransactions.length}
         dateCount={matrixDates.length}
         periodLabel={summary.periodLabel || periodInfo.label}
       />

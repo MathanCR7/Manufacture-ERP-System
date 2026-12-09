@@ -8,8 +8,7 @@ import {
   ArrowUpRight,
   Clock,
   Eye,
-  ExternalLink,
-  Layers
+  ExternalLink
 } from 'lucide-react';
 import { formatQty } from '../utils/productInOutUtils';
 
@@ -175,10 +174,8 @@ export function ProductExportModal({
   isOpen,
   onClose,
   onExportMatrixExcel,
-  onExportStreamExcel,
   onExportPdf,
   productCount,
-  txCount,
   dateCount,
   periodLabel
 }) {
@@ -229,32 +226,16 @@ export function ProductExportModal({
 
           <button
             type="button"
-            onClick={onExportStreamExcel}
-            className="w-full p-3.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/50 dark:bg-indigo-950/25 hover:border-indigo-400 flex items-center gap-3 text-left cursor-pointer transition-all"
-          >
-            <div className="p-2 rounded-lg bg-indigo-600 text-white shrink-0">
-              <Layers className="w-4 h-4" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="font-bold text-slate-900 dark:text-white">Detailed Transaction Stream (Excel)</div>
-              <div className="text-[10.5px] text-slate-500 dark:text-slate-400">
-                {txCount} itemized ledger rows across Production IN, Invoices &amp; Pending QT/SO
-              </div>
-            </div>
-          </button>
-
-          <button
-            type="button"
             onClick={onExportPdf}
-            className="w-full p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 hover:border-slate-400 flex items-center gap-3 text-left cursor-pointer transition-all"
+            className="w-full p-3.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-gradient-to-r from-slate-50 via-indigo-50/40 to-emerald-50/40 dark:from-slate-800/60 dark:via-indigo-950/30 dark:to-emerald-950/20 hover:border-indigo-400 flex items-center gap-3 text-left cursor-pointer transition-all"
           >
-            <div className="p-2 rounded-lg bg-slate-800 dark:bg-slate-700 text-white shrink-0">
+            <div className="p-2 rounded-lg bg-slate-900 dark:bg-indigo-600 text-white shrink-0">
               <FileText className="w-4 h-4" />
             </div>
             <div className="min-w-0 flex-1">
               <div className="font-bold text-slate-900 dark:text-white">Executive Summary Report (Landscape PDF)</div>
               <div className="text-[10.5px] text-slate-500 dark:text-slate-400">
-                Print-ready A4 landscape audit sheet with Waiting List &amp; Invoice OUT totals
+                Complete A4 landscape executive report: KPIs, full inventory, category breakdown, date movements &amp; waiting QT/SO list with date &amp; time filename
               </div>
             </div>
           </button>
