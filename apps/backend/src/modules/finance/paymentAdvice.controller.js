@@ -1,6 +1,10 @@
+const fs = require('fs');
+const path = require('path');
 const service = require('./paymentAdvice.service');
 const pdfService = require('./paymentAdvicePdf.service');
 const prisma = require('../../database/prisma');
+
+const ADVICE_UPLOADS_DIR = path.join(__dirname, '../../uploads/payments');
 
 async function peekNextNumber(req, res) {
   try {
@@ -156,9 +160,10 @@ async function downloadAdvicePdf(req, res) {
     const slug = String(advice.partyName || 'Party').replace(/[^a-zA-Z0-9]/g, '_').slice(0, 24);
     const suffix = copyType === 'DUPLICATE' ? '_DUPLICATE' : '';
     const filename = `${advice.seriesCode}_${advice.adviceNo}_${slug}${suffix}.pdf`;
+    const isInline = String(req.query.inline || '') === '1' || String(req.query.inline || '').toLowerCase() === 'true';
 
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Disposition', `${isInline ? 'inline' : 'attachment'}; filename="${filename}"`);
     return res.send(pdfBuffer);
   } catch (err) {
     console.error('[paymentAdvice.downloadAdvicePdf]', err.message);
@@ -181,6 +186,18 @@ async function emailAdvice(req, res) {
       user: req.user || {},
     });
 
+    // Save email back onto party master if blank so future advices pre-fill automatically
+    if (result?.recipient) {
+      await prisma.paymentAdvice.update({
+        where: { id: advice.id },
+        data: { partyEmail: result.recipient },
+      }).catch(() => {});
+      await prisma.party.updateMany({
+        where: { id: advice.partyId, OR: [{ email: null }, { email: '' }] },
+        data: { email: result.recipient },
+      }).catch(() => {});
+    }
+
     const fresh = await service.getPaymentAdviceById(req.params.id);
     return res.json({
       success: true,
@@ -190,6 +207,31 @@ async function emailAdvice(req, res) {
   } catch (err) {
     console.error('[paymentAdvice.emailAdvice]', err.message);
     return res.status(400).json({ success: false, error: err.message });
+  }
+}
+
+async function uploadAttachment(req, res) {
+  try {
+    const file = req.file;
+    if (!file) {
+      return res.status(400).json({ success: false, error: 'Please select a file (PDF or image) to attach.' });
+    }
+    if (!fs.existsSync(ADVICE_UPLOADS_DIR)) {
+      fs.mkdirSync(ADVICE_UPLOADS_DIR, { recursive: true });
+    }
+    const cleanName = path.basename(file.originalname || 'customer_advice.pdf').replace(/[^a-zA-Z0-9._-]/g, '_');
+    const diskName = `cust_advice_${Date.now()}_${cleanName}`;
+    fs.writeFileSync(path.join(ADVICE_UPLOADS_DIR, diskName), file.buffer);
+    return res.status(201).json({
+      success: true,
+      data: {
+        url: `/uploads/payments/${diskName}`,
+        fileName: file.originalname || cleanName,
+      },
+    });
+  } catch (err) {
+    console.error('[paymentAdvice.uploadAttachment]', err.message);
+    return res.status(500).json({ success: false, error: 'Failed to store customer advice attachment.' });
   }
 }
 
@@ -206,4 +248,5 @@ module.exports = {
   deleteAdvice,
   downloadAdvicePdf,
   emailAdvice,
+  uploadAttachment,
 };

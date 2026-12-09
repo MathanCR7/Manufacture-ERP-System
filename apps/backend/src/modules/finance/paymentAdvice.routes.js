@@ -1,12 +1,18 @@
 const express = require('express');
+const multer = require('multer');
 const { requirePermission } = require('./bankStatement.controller');
 const ctrl = require('./paymentAdvice.controller');
 
 const router = express.Router();
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 15 * 1024 * 1024 }, // 15 MB max customer remittance advice attachment
+});
 
 router.get('/next-number', requirePermission('view'), ctrl.peekNextNumber);
 router.get('/parties', requirePermission('view'), ctrl.listParties);
 router.get('/parties/:partyId/open-context', requirePermission('view'), ctrl.getPartyOpenContext);
+router.post('/upload-attachment', requirePermission('edit'), upload.single('file'), ctrl.uploadAttachment);
 
 router.get('/', requirePermission('view'), ctrl.listAdvices);
 router.get('/:id', requirePermission('view'), ctrl.getAdviceDetail);

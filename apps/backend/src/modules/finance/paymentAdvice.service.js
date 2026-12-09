@@ -264,15 +264,45 @@ async function reserveNextAdviceSequence(tx, dateInput, voucherPrefix = 'PV', ma
 }
 
 /**
- * Unifies ERP Supplier Master, Customer Master, and Finance `parties` so
- * email, phone, GSTIN, PAN, and address always resolve accurately for emailing & PDFs.
+ * Unifies ERP Supplier Master, Customer Master, Finance `parties`, Ledger Balances,
+ * and Open Advance balances so searchable dropdowns & emails always stay 100% rich and accurate.
  */
 async function listUnifiedAdviceParties(search = '') {
-  const [parties, suppliers, customers] = await Promise.all([
+  const [parties, suppliers, customers, advGroups, ledgerAgg] = await Promise.all([
     prisma.party.findMany({ orderBy: { name: 'asc' } }),
     prisma.supplier.findMany({ where: { status: 'ACTIVE' }, orderBy: { name: 'asc' } }),
     prisma.customer.findMany({ where: { status: 'ACTIVE' }, orderBy: { name: 'asc' } }),
+    prisma.paymentAdviceAdvance.groupBy({
+      by: ['partyId'],
+      where: { balanceAmount: { gt: 0.01 }, status: { in: ['OPEN', 'PARTIAL'] } },
+      _sum: { balanceAmount: true },
+    }).catch(() => []),
+    prisma.$queryRawUnsafe(`
+      SELECT
+        party_id,
+        COUNT(*)::int AS txns_count,
+        COALESCE(SUM(debit), 0)::numeric AS total_debit,
+        COALESCE(SUM(credit), 0)::numeric AS total_credit,
+        ARRAY_REMOVE(ARRAY_AGG(DISTINCT NULLIF(TRIM(ref_no), '')), NULL) AS bill_refs
+      FROM v_party_ledger
+      GROUP BY party_id;
+    `).catch(() => []),
   ]);
+
+  const advMap = new Map();
+  for (const g of advGroups || []) {
+    advMap.set(g.partyId, round2(g._sum?.balanceAmount || 0));
+  }
+
+  const ledgerMap = new Map();
+  for (const l of ledgerAgg || []) {
+    ledgerMap.set(l.party_id, {
+      txnsCount: Number(l.txns_count || 0),
+      totalDebit: Number(l.total_debit || 0),
+      totalCredit: Number(l.total_credit || 0),
+      billRefs: Array.isArray(l.bill_refs) ? l.bill_refs : [],
+    });
+  }
 
   const supByName = new Map();
   const supById = new Map();
@@ -291,7 +321,6 @@ async function listUnifiedAdviceParties(search = '') {
   const unifiedMap = new Map();
 
   for (const p of parties) {
-    if (String(p.id || '').startsWith('EXP-PARTY-')) continue;
     const normName = String(p.name || '').trim().toUpperCase();
     const matchedSup = supById.get(p.id) || supByName.get(normName) || null;
     const matchedCust = custById.get(p.id) || custByName.get(normName) || null;
@@ -303,9 +332,16 @@ async function listUnifiedAdviceParties(search = '') {
     const address = p.address || matchedSup?.address || matchedCust?.address || '';
     const pan = matchedSup?.pan || (gstin && gstin.length >= 12 ? gstin.slice(2, 12) : '') || '';
 
+    const agg = ledgerMap.get(p.id) || { txnsCount: 0, totalDebit: 0, totalCredit: 0, billRefs: [] };
+    const openingSigned = String(p.openingBalanceType || 'DR').toUpperCase() === 'CR'
+      ? -Number(p.openingBalance || 0)
+      : Number(p.openingBalance || 0);
+    const closingBalance = round2(openingSigned + agg.totalDebit - agg.totalCredit);
+
     unifiedMap.set(p.id, {
       id: p.id,
       partyType: pType,
+      isExpenseParty: String(p.id || '').startsWith('EXP-PARTY-'),
       name: p.name,
       email,
       phone,
@@ -315,6 +351,10 @@ async function listUnifiedAdviceParties(search = '') {
       supplierId: matchedSup?.id || null,
       customerId: matchedCust?.id || null,
       contactPerson: matchedSup?.contactPerson || matchedCust?.contactPerson || '',
+      txnsCount: agg.txnsCount,
+      closingBalance,
+      openAdvanceBalance: advMap.get(p.id) || 0,
+      billRefs: agg.billRefs,
     });
   }
 
@@ -327,6 +367,7 @@ async function listUnifiedAdviceParties(search = '') {
       unifiedMap.set(s.id, {
         id: s.id,
         partyType: 'SUPPLIER',
+        isExpenseParty: false,
         name: s.name,
         email: s.email || '',
         phone: s.phone || '',
@@ -336,6 +377,10 @@ async function listUnifiedAdviceParties(search = '') {
         supplierId: s.id,
         customerId: null,
         contactPerson: s.contactPerson || '',
+        txnsCount: 0,
+        closingBalance: 0,
+        openAdvanceBalance: advMap.get(s.id) || 0,
+        billRefs: [],
       });
     }
   }
@@ -349,6 +394,7 @@ async function listUnifiedAdviceParties(search = '') {
       unifiedMap.set(c.id, {
         id: c.id,
         partyType: 'CUSTOMER',
+        isExpenseParty: false,
         name: c.name,
         email: c.email || '',
         phone: c.phone || '',
@@ -358,14 +404,21 @@ async function listUnifiedAdviceParties(search = '') {
         supplierId: null,
         customerId: c.id,
         contactPerson: c.contactPerson || '',
+        txnsCount: 0,
+        closingBalance: 0,
+        openAdvanceBalance: advMap.get(c.id) || 0,
+        billRefs: [],
       });
     }
   }
 
-  let list = Array.from(unifiedMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+  let list = Array.from(unifiedMap.values()).sort((a, b) => {
+    if (b.txnsCount !== a.txnsCount) return b.txnsCount - a.txnsCount;
+    return a.name.localeCompare(b.name);
+  });
   if (search && String(search).trim()) {
     const q = String(search).trim().toLowerCase();
-    list = list.filter((p) => `${p.name} ${p.email} ${p.phone} ${p.gstin}`.toLowerCase().includes(q));
+    list = list.filter((p) => `${p.name} ${p.email} ${p.phone} ${p.gstin} ${(p.billRefs || []).join(' ')}`.toLowerCase().includes(q));
   }
   return list;
 }
@@ -483,12 +536,27 @@ async function getPartyOpenContext(partyId, rawPartyType = '') {
     openAdvances.reduce((sum, a) => sum + Number(a.balanceAmount || 0), 0)
   );
 
-  // 4. Recent Advice History for Ledger Timeline / Duplicate check
-  const recentAdvices = await prisma.paymentAdvice.findMany({
-    where: { partyId, isDeleted: false, status: { not: 'CANCELLED' } },
-    orderBy: [{ adviceDate: 'desc' }, { runningSeq: 'desc' }],
-    take: 10,
-  });
+  // 4. Recent Advice History & Party Ledger Preview (Concept Guide Page 6 Section 8)
+  const [recentAdvices, ledgerRows] = await Promise.all([
+    prisma.paymentAdvice.findMany({
+      where: { partyId, isDeleted: false, status: { not: 'CANCELLED' } },
+      orderBy: [{ adviceDate: 'desc' }, { runningSeq: 'desc' }],
+      take: 10,
+    }),
+    prisma.$queryRawUnsafe(`
+      SELECT
+        txn_date::text AS txn_date,
+        txn_type,
+        ref_no,
+        description,
+        debit::numeric AS debit,
+        credit::numeric AS credit
+      FROM v_party_ledger
+      WHERE party_id = $1
+      ORDER BY txn_date DESC, ref_no DESC
+      LIMIT 10;
+    `, partyId).catch(() => []),
+  ]);
 
   return {
     party,
@@ -517,6 +585,14 @@ async function getPartyOpenContext(partyId, rawPartyType = '') {
     })),
     totalUnadjustedAdvance,
     recentAdvices: recentAdvices.map(serializeAdvice),
+    ledgerPreview: (ledgerRows || []).map((r) => ({
+      txnDate: String(r.txn_date || '').slice(0, 10),
+      txnType: r.txn_type,
+      refNo: r.ref_no,
+      description: r.description,
+      debit: round2(r.debit),
+      credit: round2(r.credit),
+    })),
   };
 }
 
@@ -528,10 +604,15 @@ function serializeAdvice(row) {
     bankAccountId: row.bankAccountId !== null && row.bankAccountId !== undefined ? String(row.bankAccountId) : null,
     linkedPaymentId: row.linkedPaymentId !== null && row.linkedPaymentId !== undefined ? String(row.linkedPaymentId) : null,
     grossAmount: round2(row.grossAmount),
+    taxableAmount: round2(row.taxableAmount),
+    gstRate: round2(row.gstRate),
+    gstAmount: round2(row.gstAmount),
     advanceAdjusted: round2(row.advanceAdjusted),
     tdsAmount: round2(row.tdsAmount),
     netAmount: round2(row.netAmount),
     unallocatedAdvance: round2(row.unallocatedAdvance),
+    customerAdviceFileUrl: row.customerAdviceFileUrl || null,
+    customerAdviceFileName: row.customerAdviceFileName || null,
     allocations: Array.isArray(row.allocations)
       ? row.allocations.map((a) => ({
           ...a,
@@ -951,10 +1032,15 @@ async function createPaymentAdvice(payload = {}, user = {}) {
     bankAccountName,
     referenceNo,
     amount = 0,
+    taxableAmount = 0,
+    gstRate = 0,
+    gstAmount = 0,
     tdsAmount = 0,
     narration,
     internalNotes,
     customerRefAdviceNo,
+    customerAdviceFileUrl,
+    customerAdviceFileName,
     status = 'ISSUED',
     syncToLedger = true,
     duplicateOfId = null,
@@ -993,7 +1079,12 @@ async function createPaymentAdvice(payload = {}, user = {}) {
   const userId = String(user?.id || 'SYSTEM');
 
   const created = await prisma.$transaction(async (tx) => {
-    await ensurePartySyncedInDb(party, tx);
+    const mergedParty = {
+      ...party,
+      email: payload.partyEmail || party.email || null,
+      phone: payload.partyPhone || party.phone || null,
+    };
+    await ensurePartySyncedInDb(mergedParty, tx);
 
     const seqInfo = await reserveNextAdviceSequence(tx, isoDate, rule.voucherPrefix, manualAdviceNo);
 
@@ -1026,6 +1117,9 @@ async function createPaymentAdvice(payload = {}, user = {}) {
         bankAccountName: resolvedBankName || (paymentMode === 'CASH' ? 'Cash-in-Hand' : 'Bank Account'),
         referenceNo: referenceNo ? String(referenceNo).trim() : null,
         grossAmount: calc.grossAmount,
+        taxableAmount: round2(taxableAmount),
+        gstRate: round2(gstRate),
+        gstAmount: round2(gstAmount),
         advanceAdjusted: calc.advanceAdjusted,
         tdsAmount: calc.tdsAmount,
         netAmount: calc.netAmount,
@@ -1033,6 +1127,8 @@ async function createPaymentAdvice(payload = {}, user = {}) {
         narration: narration || rule.defaultNarration,
         internalNotes: internalNotes || null,
         customerRefAdviceNo: customerRefAdviceNo || null,
+        customerAdviceFileUrl: customerAdviceFileUrl || null,
+        customerAdviceFileName: customerAdviceFileName || null,
         status: String(status || 'ISSUED').toUpperCase(),
         syncToLedger: Boolean(syncToLedger),
         duplicateOfId: duplicateOfId || null,
@@ -1180,6 +1276,9 @@ async function updatePaymentAdvice(id, payload = {}, user = {}) {
         bankAccountName: resolvedBankName,
         referenceNo: payload.referenceNo !== undefined ? payload.referenceNo : existing.referenceNo,
         grossAmount: calc.grossAmount,
+        taxableAmount: payload.taxableAmount !== undefined ? round2(payload.taxableAmount) : round2(existing.taxableAmount),
+        gstRate: payload.gstRate !== undefined ? round2(payload.gstRate) : round2(existing.gstRate),
+        gstAmount: payload.gstAmount !== undefined ? round2(payload.gstAmount) : round2(existing.gstAmount),
         advanceAdjusted: calc.advanceAdjusted,
         tdsAmount: calc.tdsAmount,
         netAmount: calc.netAmount,
@@ -1187,6 +1286,8 @@ async function updatePaymentAdvice(id, payload = {}, user = {}) {
         narration: payload.narration !== undefined ? payload.narration : existing.narration,
         internalNotes: payload.internalNotes !== undefined ? payload.internalNotes : existing.internalNotes,
         customerRefAdviceNo: payload.customerRefAdviceNo !== undefined ? payload.customerRefAdviceNo : existing.customerRefAdviceNo,
+        customerAdviceFileUrl: payload.customerAdviceFileUrl !== undefined ? payload.customerAdviceFileUrl : existing.customerAdviceFileUrl,
+        customerAdviceFileName: payload.customerAdviceFileName !== undefined ? payload.customerAdviceFileName : existing.customerAdviceFileName,
         status: nextStatus,
         syncToLedger: nextSync,
         linkedPaymentId: null,
@@ -1261,10 +1362,15 @@ async function duplicatePaymentAdvice(id, user = {}) {
     bankAccountName: source.bankAccountName,
     referenceNo: source.referenceNo ? `${source.referenceNo}-COPY` : '',
     amount: Number(source.netAmount),
+    taxableAmount: Number(source.taxableAmount || 0),
+    gstRate: Number(source.gstRate || 0),
+    gstAmount: Number(source.gstAmount || 0),
     tdsAmount: Number(source.tdsAmount),
     narration: source.narration,
     internalNotes: source.internalNotes ? `${source.internalNotes} (Duplicated from #${source.adviceNo})` : `Duplicated from #${source.adviceNo}`,
     customerRefAdviceNo: source.customerRefAdviceNo,
+    customerAdviceFileUrl: source.customerAdviceFileUrl,
+    customerAdviceFileName: source.customerAdviceFileName,
     status: 'DRAFT',
     syncToLedger: source.syncToLedger,
     duplicateOfId: source.id,

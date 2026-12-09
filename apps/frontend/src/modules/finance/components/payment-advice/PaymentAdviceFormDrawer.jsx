@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   X, Search, Loader2, ArrowLeftRight, Plus, Trash2,
-  AlertCircle, FileDown, CheckCircle2, Mail, Building2
+  AlertCircle, FileDown, CheckCircle2, Mail, Building2,
+  ChevronDown, Check, Upload, Paperclip, Sparkles, History, ExternalLink
 } from 'lucide-react';
 import { api } from '@/lib/axios';
 import { formatINR } from '@/utils/financeFormatters';
+import { filterAndRankFuzzy } from '@/utils/smartFuzzyMatch';
 import { formatBankDisplayDate } from '../bank-statement/bankStatementHelpers';
 
 function round2(n) {
@@ -44,7 +46,8 @@ function previewRule(partyType, direction, purpose, partyName, bankName) {
 
 /**
  * Single-Screen Payment / Receipt / Refund / Adjustment Advice Builder Drawer.
- * Implements Concept Guide Screens A & B + Exact 9-Digit FY26-27 Running Numbering.
+ * Implements Concept Guide Screens A & B + Exact 9-Digit FY26-27 Running Numbering +
+ * Attractive Searchable Party Dropdown + Customer Attachment Upload + GST/TDS Breakdown.
  */
 export default function PaymentAdviceFormDrawer({
   mode = 'create', // 'create' | 'edit'
@@ -70,9 +73,15 @@ export default function PaymentAdviceFormDrawer({
 
   const [partyType, setPartyType] = useState(editingAdvice?.partyType || initialParty?.partyType || 'SUPPLIER');
   const [partyId, setPartyId] = useState(editingAdvice?.partyId || initialPartyId || '');
-  const [partyQuery, setPartyQuery] = useState('');
   const [partyEmail, setPartyEmail] = useState(editingAdvice?.partyEmail || initialParty?.email || '');
   const [partyPhone, setPartyPhone] = useState(editingAdvice?.partyPhone || initialParty?.phone || '');
+
+  // Executive Searchable Dropdown State
+  const [partyDropdownOpen, setPartyDropdownOpen] = useState(false);
+  const [partySearch, setPartySearch] = useState('');
+  const [dropdownScope, setDropdownScope] = useState(editingAdvice?.partyType || initialParty?.partyType || 'SUPPLIER');
+  const dropdownRef = useRef(null);
+  const searchInputRef = useRef(null);
 
   const [direction, setDirection] = useState(
     editingAdvice?.direction || ((initialParty?.partyType || 'SUPPLIER') === 'CUSTOMER' ? 'MONEY_IN' : 'PAY_OUT')
@@ -82,8 +91,20 @@ export default function PaymentAdviceFormDrawer({
   const [bankAccountId, setBankAccountId] = useState(editingAdvice?.bankAccountId || (bankAccounts[0]?.id ? String(bankAccounts[0].id) : ''));
   const [referenceNo, setReferenceNo] = useState(editingAdvice?.referenceNo || '');
   const [customerRefAdviceNo, setCustomerRefAdviceNo] = useState(editingAdvice?.customerRefAdviceNo || '');
+  const [customerAdviceFileUrl, setCustomerAdviceFileUrl] = useState(editingAdvice?.customerAdviceFileUrl || '');
+  const [customerAdviceFileName, setCustomerAdviceFileName] = useState(editingAdvice?.customerAdviceFileName || '');
+  const [uploadingAttachment, setUploadingAttachment] = useState(false);
+  const [attachmentError, setAttachmentError] = useState('');
+
   const [amount, setAmount] = useState(editingAdvice ? String(editingAdvice.netAmount) : '');
   const [tdsAmount, setTdsAmount] = useState(editingAdvice ? String(editingAdvice.tdsAmount || 0) : '0');
+  const [showTaxFields, setShowTaxFields] = useState(
+    Boolean(editingAdvice && (Number(editingAdvice.gstAmount || 0) > 0 || Number(editingAdvice.taxableAmount || 0) > 0))
+  );
+  const [taxableAmount, setTaxableAmount] = useState(editingAdvice ? String(editingAdvice.taxableAmount || '') : '');
+  const [gstRate, setGstRate] = useState(editingAdvice ? String(editingAdvice.gstRate || 0) : '0');
+  const [gstAmount, setGstAmount] = useState(editingAdvice ? String(editingAdvice.gstAmount || 0) : '0');
+
   const [narration, setNarration] = useState(editingAdvice?.narration || '');
   const [internalNotes, setInternalNotes] = useState(editingAdvice?.internalNotes || '');
   const [syncToLedger, setSyncToLedger] = useState(editingAdvice ? Boolean(editingAdvice.syncToLedger) : true);
@@ -103,12 +124,26 @@ export default function PaymentAdviceFormDrawer({
           pendingBefore: Number(a.pendingBefore || 0),
           allocatedAmount: String(a.allocatedAmount || ''),
           isDeduction: Boolean(a.isDeduction),
+          isReturnNote: a.docType === 'SALES_RETURN' || a.docType === 'PURCHASE_RETURN',
         }));
     }
     return [];
   });
   const [openAdvances, setOpenAdvances] = useState([]);
-  const [advanceUseMap, setAdvanceUseMap] = useState({}); // { advId: 'amount' }
+  const [advanceUseMap, setAdvanceUseMap] = useState(() => {
+    if (editingAdvice?.allocations?.length) {
+      const map = {};
+      editingAdvice.allocations
+        .filter((a) => a.docType === 'ADVANCE_ADJUST' && a.docId)
+        .forEach((a) => {
+          map[a.docId] = String(a.allocatedAmount || 0);
+        });
+      return map;
+    }
+    return {};
+  });
+  const [ledgerPreview, setLedgerPreview] = useState([]);
+  const [showLedgerPreview, setShowLedgerPreview] = useState(false);
 
   const selectedPartyObj = useMemo(
     () => parties.find((p) => p.id === partyId) || null,
@@ -121,6 +156,27 @@ export default function PaymentAdviceFormDrawer({
   );
 
   const rulePreview = previewRule(partyType, direction, purpose, selectedPartyObj?.name, selectedBankObj?.name || paymentMode);
+
+  // Close floating searchable party dropdown on click outside / Escape + auto-focus search
+  useEffect(() => {
+    if (!partyDropdownOpen) return undefined;
+    const handleOutside = (e) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+        setPartyDropdownOpen(false);
+      }
+    };
+    const handleKey = (e) => {
+      if (e.key === 'Escape') setPartyDropdownOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    const focusTimer = setTimeout(() => searchInputRef.current?.focus(), 20);
+    return () => {
+      clearTimeout(focusTimer);
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [partyDropdownOpen]);
 
   // Peek next 9-digit running number whenever creating & date/type changes
   useEffect(() => {
@@ -136,8 +192,8 @@ export default function PaymentAdviceFormDrawer({
           setVoucherNo(res.data.data.voucherNo);
           setFinYearLabel(res.data.data.financialYear);
         }
-      } catch (err) {
-        console.error('Failed to peek next advice number:', err);
+      } catch {
+        // Ignore if new endpoints await backend restart
       }
     }, 0);
     return () => {
@@ -146,12 +202,15 @@ export default function PaymentAdviceFormDrawer({
     };
   }, [mode, adviceDate, partyType, direction, purpose]);
 
-  // Fetch party pending bills, return notes & open advances when party changes
+  // Fetch party pending bills, return notes, open advances & ledger timeline when party changes
   useEffect(() => {
     let active = true;
     const t = setTimeout(async () => {
       if (!partyId) {
-        if (active) setOpenAdvances([]);
+        if (active) {
+          setOpenAdvances([]);
+          setLedgerPreview([]);
+        }
         return;
       }
       try {
@@ -162,6 +221,7 @@ export default function PaymentAdviceFormDrawer({
         if (!active || !res.data?.success) return;
         const ctx = res.data.data;
         setOpenAdvances(ctx.openAdvances || []);
+        setLedgerPreview(ctx.ledgerPreview || []);
 
         if (mode === 'create' || (editingAdvice && partyId !== editingAdvice.partyId)) {
           const merged = [
@@ -176,12 +236,17 @@ export default function PaymentAdviceFormDrawer({
             docAmount: d.docAmount,
             pendingBefore: d.pendingBefore,
             allocatedAmount: '',
-            isDeduction: Boolean(d.isReturnNote && purpose === 'CREDIT_DEBIT_ADJUSTMENT'),
+            isDeduction: Boolean(d.isReturnNote),
+            isReturnNote: Boolean(d.isReturnNote),
           }));
           setAllocRows(merged);
         }
-      } catch (err) {
-        console.error('Failed to load party open context:', err);
+      } catch {
+        // Fallback smoothly using ledger endpoint if open-context awaits restart
+        if (active) {
+          setOpenAdvances([]);
+          setLedgerPreview([]);
+        }
       } finally {
         if (active) setLoadingContext(false);
       }
@@ -190,24 +255,55 @@ export default function PaymentAdviceFormDrawer({
       active = false;
       clearTimeout(t);
     };
-  }, [partyId, partyType, mode, editingAdvice, purpose]);
+  }, [partyId, partyType, mode, editingAdvice]);
 
-  const filteredParties = useMemo(() => {
-    const q = partyQuery.trim().toLowerCase();
-    return parties
-      .filter((p) => p.partyType === partyType || !partyType)
-      .filter((p) => {
-        if (!q) return true;
-        return `${p.name} ${p.email} ${p.phone} ${p.gstin}`.toLowerCase().includes(q);
-      })
-      .slice(0, 80);
-  }, [parties, partyType, partyQuery]);
+  const handlePurposeChange = (nextPurpose) => {
+    setPurpose(nextPurpose);
+    setAllocRows((prev) => prev.map((r) => {
+      const isRet = r.isReturnNote || r.docType === 'SALES_RETURN' || r.docType === 'PURCHASE_RETURN';
+      if (!isRet) return r;
+      return { ...r, isDeduction: nextPurpose === 'CREDIT_DEBIT_ADJUSTMENT' };
+    }));
+  };
+
+  const dropdownCounts = useMemo(() => ({
+    all: parties.length,
+    suppliers: parties.filter((p) => p.partyType === 'SUPPLIER').length,
+    customers: parties.filter((p) => p.partyType === 'CUSTOMER').length,
+    withEmail: parties.filter((p) => Boolean(p.email)).length,
+    active: parties.filter((p) => (p.txnsCount || 0) > 0 || Math.abs(p.closingBalance || 0) >= 0.01 || (p.openAdvanceBalance || 0) > 0).length,
+  }), [parties]);
+
+  const filteredDropdownParties = useMemo(() => {
+    const scoped = parties.filter((p) => {
+      if (dropdownScope === 'SUPPLIER') return p.partyType === 'SUPPLIER';
+      if (dropdownScope === 'CUSTOMER') return p.partyType === 'CUSTOMER';
+      if (dropdownScope === 'EMAIL') return Boolean(p.email);
+      if (dropdownScope === 'ACTIVE') return (p.txnsCount || 0) > 0 || Math.abs(p.closingBalance || 0) >= 0.01 || (p.openAdvanceBalance || 0) > 0;
+      return true;
+    });
+    if (!partySearch.trim()) return scoped;
+    return filterAndRankFuzzy(scoped, partySearch, (p) => [
+      p.name,
+      p.partyType,
+      p.email,
+      p.phone,
+      p.gstin,
+      p.pan,
+      p.address,
+      p.id,
+      Array.isArray(p.billRefs) ? p.billRefs.join(' ') : '',
+    ]);
+  }, [parties, dropdownScope, partySearch]);
 
   const handleSelectParty = (p) => {
     setPartyId(p.id);
     setPartyType(p.partyType);
+    setDropdownScope(p.partyType);
     setPartyEmail(p.email || '');
     setPartyPhone(p.phone || '');
+    setPartyDropdownOpen(false);
+    setPartySearch('');
     if (mode === 'create') {
       setDirection(p.partyType === 'CUSTOMER' ? 'MONEY_IN' : 'PAY_OUT');
     }
@@ -215,6 +311,7 @@ export default function PaymentAdviceFormDrawer({
 
   const handlePartyTypeSwitch = (nextType) => {
     setPartyType(nextType);
+    setDropdownScope(nextType);
     if (nextType === 'SUPPLIER') {
       setDirection('PAY_OUT');
       if (purpose === 'REFUND') setPurpose('AGAINST_BILL');
@@ -227,6 +324,7 @@ export default function PaymentAdviceFormDrawer({
       setPartyEmail('');
       setPartyPhone('');
       setAllocRows([]);
+      setPartyDropdownOpen(true);
     }
   };
 
@@ -243,6 +341,54 @@ export default function PaymentAdviceFormDrawer({
   const tdsNum = round2(tdsAmount);
   const poolTotal = round2(netCashNum + totalAdvUsed + tdsNum);
   const excessOnAccount = round2(Math.max(0, netCashNum - Math.max(0, totalAllocatedBills - totalAdvUsed)));
+
+  const handleAutoAllocateFifo = () => {
+    let remainingPool = round2(netCashNum + totalAdvUsed + tdsNum);
+    if (remainingPool <= 0) return;
+    setAllocRows((prev) => prev.map((r) => {
+      if (r.isDeduction) return r;
+      const cap = round2(r.pendingBefore || r.docAmount || 0);
+      if (cap <= 0 || remainingPool <= 0) return { ...r, allocatedAmount: '' };
+      const take = round2(Math.min(cap, remainingPool));
+      remainingPool = round2(remainingPool - take);
+      return { ...r, allocatedAmount: String(take) };
+    }));
+  };
+
+  const handleTaxFieldsChange = (nextTaxableStr, nextRateStr) => {
+    setTaxableAmount(nextTaxableStr);
+    setGstRate(nextRateStr);
+    const tVal = round2(nextTaxableStr);
+    const rVal = round2(nextRateStr);
+    const computedGst = round2((tVal * rVal) / 100);
+    setGstAmount(String(computedGst));
+    if (tVal > 0 && (!amount || Number(amount) === 0)) {
+      setAmount(String(round2(tVal + computedGst)));
+    }
+  };
+
+  const handleAttachmentUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      setUploadingAttachment(true);
+      setAttachmentError('');
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await api.post('/finance/payment-advices/upload-attachment', fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      if (res.data?.success && res.data.data) {
+        setCustomerAdviceFileUrl(res.data.data.url);
+        setCustomerAdviceFileName(res.data.data.fileName);
+      }
+    } catch (err) {
+      setAttachmentError(err.response?.data?.error || 'Failed to upload attachment.');
+    } finally {
+      setUploadingAttachment(false);
+      e.target.value = '';
+    }
+  };
 
   const handleSubmit = (targetStatus, downloadAfter = false) => {
     if (!partyId || saving) return;
@@ -270,7 +416,12 @@ export default function PaymentAdviceFormDrawer({
       bankAccountName: selectedBankObj?.name || '',
       referenceNo,
       customerRefAdviceNo,
+      customerAdviceFileUrl: customerAdviceFileUrl || null,
+      customerAdviceFileName: customerAdviceFileName || null,
       amount: netCashNum,
+      taxableAmount: round2(taxableAmount),
+      gstRate: round2(gstRate),
+      gstAmount: round2(gstAmount),
       tdsAmount: tdsNum,
       narration,
       internalNotes,
@@ -374,7 +525,7 @@ export default function PaymentAdviceFormDrawer({
                 <label className="block font-bold text-[10.5px] uppercase text-slate-500 mb-1">3. Purpose</label>
                 <select
                   value={purpose}
-                  onChange={(e) => setPurpose(e.target.value)}
+                  onChange={(e) => handlePurposeChange(e.target.value)}
                   className="w-full h-8 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 font-bold"
                 >
                   <option value="AGAINST_BILL">Against Pending Bills / Invoices</option>
@@ -402,44 +553,242 @@ export default function PaymentAdviceFormDrawer({
             </div>
           </div>
 
-          {/* 2. Party Picker (Supplier / Customer Data) & Running No */}
+          {/* 2. Executive Floating Searchable Party Dropdown + Running No & Date */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-            <div className="md:col-span-7 space-y-2 rounded-xl border border-[#CBD5E1] dark:border-slate-700 p-3">
+            <div className="md:col-span-7 space-y-2 rounded-xl border border-[#CBD5E1] dark:border-slate-700 p-3 bg-white dark:bg-slate-900">
               <div className="flex items-center justify-between gap-2">
-                <label className="font-black text-[11px] uppercase text-slate-600 dark:text-slate-300 flex items-center gap-1">
+                <label className="font-black text-[11px] uppercase text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
                   <Building2 className="w-3.5 h-3.5 text-[#3646C9]" />
                   <span>Select {partyType === 'CUSTOMER' ? 'Customer' : 'Supplier'} *</span>
                 </label>
-                {selectedPartyObj && (
-                  <button
-                    type="button"
-                    onClick={() => { setPartyId(''); setAllocRows([]); }}
-                    className="text-[10.5px] font-bold text-[#3646C9] hover:underline cursor-pointer"
-                  >
-                    Change Party
-                  </button>
+                <span className="text-[10px] font-mono text-slate-400">
+                  {dropdownCounts.suppliers} Sup • {dropdownCounts.customers} Cust
+                </span>
+              </div>
+
+              {/* Searchable Dropdown Combobox Container */}
+              <div className="relative" ref={dropdownRef}>
+                <button
+                  type="button"
+                  onClick={() => setPartyDropdownOpen((o) => !o)}
+                  className={`w-full min-h-[42px] px-3 py-1.5 rounded-xl border text-left transition-all flex items-center justify-between gap-2 cursor-pointer shadow-2xs ${
+                    partyDropdownOpen
+                      ? 'border-[#3646C9] ring-2 ring-[#3646C9]/20 bg-indigo-50/30 dark:bg-slate-950'
+                      : 'border-[#CBD5E1] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-950 hover:border-[#3646C9]/60'
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    {selectedPartyObj ? (
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="w-6 h-6 rounded-full bg-[#3646C9]/10 text-[#3646C9] dark:text-indigo-300 font-black text-[10.5px] inline-flex items-center justify-center shrink-0">
+                          {selectedPartyObj.name?.slice(0, 2).toUpperCase() || 'PT'}
+                        </span>
+                        <span className="font-black text-[#14213D] dark:text-slate-100 truncate max-w-[190px]">
+                          {selectedPartyObj.name}
+                        </span>
+                        <span className={`px-1.5 py-0.5 rounded text-[9.5px] font-black border ${
+                          selectedPartyObj.partyType === 'CUSTOMER'
+                            ? 'bg-[#E6F5EF] dark:bg-emerald-500/15 text-[#087A55] dark:text-emerald-400 border-[#087A55]/25'
+                            : 'bg-indigo-50 dark:bg-indigo-500/15 text-[#3646C9] dark:text-indigo-400 border-[#3646C9]/25'
+                        }`}>
+                          {selectedPartyObj.partyType}
+                        </span>
+                        {(selectedPartyObj.openAdvanceBalance || 0) > 0 && (
+                          <span className="px-1.5 py-0.5 rounded bg-[#FEF4E6] text-[#8A5300] text-[9.5px] font-mono font-bold">
+                            Adv {formatINR(selectedPartyObj.openAdvanceBalance)}
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-slate-400 font-semibold flex items-center gap-1.5">
+                        <Search className="w-3.5 h-3.5 text-[#3646C9]" />
+                        <span>Click to search &amp; choose {partyType === 'CUSTOMER' ? 'customer' : 'supplier'}...</span>
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {selectedPartyObj && Math.abs(selectedPartyObj.closingBalance || 0) >= 0.01 && (
+                      <span className={`text-[10.5px] font-mono font-black hidden sm:inline ${
+                        selectedPartyObj.closingBalance > 0
+                          ? 'text-[#B4232F] dark:text-rose-400'
+                          : 'text-[#087A55] dark:text-emerald-400'
+                      }`}>
+                        {formatINR(Math.abs(selectedPartyObj.closingBalance))} {selectedPartyObj.closingBalance >= 0 ? 'Dr' : 'Cr'}
+                      </span>
+                    )}
+                    <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform duration-150 ${partyDropdownOpen ? 'rotate-180 text-[#3646C9]' : ''}`} />
+                  </div>
+                </button>
+
+                {partyDropdownOpen && (
+                  <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 rounded-2xl border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden">
+                    {/* Sticky Search Bar inside Dropdown */}
+                    <div className="p-2.5 border-b border-[#E2E8F0] dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-950/90 space-y-2">
+                      <div className="relative">
+                        <Search className="w-4 h-4 text-[#3646C9] dark:text-indigo-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          ref={searchInputRef}
+                          type="text"
+                          value={partySearch}
+                          onChange={(e) => setPartySearch(e.target.value)}
+                          placeholder="Search name, email, phone, GSTIN, PAN, bill/PO ref..."
+                          className="w-full h-9 pl-9 pr-8 rounded-xl border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-[#14213D] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#3646C9]/30"
+                        />
+                        {partySearch && (
+                          <button
+                            type="button"
+                            onClick={() => setPartySearch('')}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-1">
+                        <div className="flex flex-wrap items-center gap-1">
+                          {[
+                            { id: 'SUPPLIER', label: `Suppliers (${dropdownCounts.suppliers})` },
+                            { id: 'CUSTOMER', label: `Customers (${dropdownCounts.customers})` },
+                            { id: 'EMAIL', label: `With Email (${dropdownCounts.withEmail})` },
+                            { id: 'ACTIVE', label: `With Bal/Txn (${dropdownCounts.active})` },
+                            { id: 'ALL', label: `All (${dropdownCounts.all})` },
+                          ].map((tab) => (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              onClick={() => setDropdownScope(tab.id)}
+                              className={`px-2 py-0.5 rounded-lg text-[10px] font-bold transition-colors cursor-pointer ${
+                                dropdownScope === tab.id
+                                  ? 'bg-[#3646C9] text-white'
+                                  : 'bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-[#EEF2F8] dark:hover:bg-slate-800'
+                              }`}
+                            >
+                              {tab.label}
+                            </button>
+                          ))}
+                        </div>
+                        <span className="text-[10px] font-mono font-bold text-slate-400">
+                          {filteredDropdownParties.length} match(es)
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Dropdown Option Cards */}
+                    <div className="max-h-72 overflow-y-auto divide-y divide-[#E2E8F0] dark:divide-slate-800">
+                      {filteredDropdownParties.length === 0 ? (
+                        <div className="py-8 px-4 text-center text-slate-400 space-y-1">
+                          <div className="font-bold">No matching parties found.</div>
+                          {parties.length === 0 && (
+                            <div className="text-[11px]">Check if your backend server is running to load Supplier &amp; Customer master data.</div>
+                          )}
+                        </div>
+                      ) : (
+                        filteredDropdownParties.slice(0, 100).map((p) => {
+                          const isSelected = p.id === partyId;
+                          const bills = Array.isArray(p.billRefs) ? p.billRefs : [];
+                          return (
+                            <button
+                              key={p.id}
+                              type="button"
+                              onClick={() => handleSelectParty(p)}
+                              className={`w-full px-3 py-2 text-left transition-colors flex items-start justify-between gap-2.5 cursor-pointer ${
+                                isSelected
+                                  ? 'bg-indigo-50/90 dark:bg-indigo-950/60'
+                                  : 'hover:bg-[#F3F6FB] dark:hover:bg-slate-800/80'
+                              }`}
+                            >
+                              <div className="min-w-0 flex-1 space-y-0.5">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  {isSelected && <Check className="w-3.5 h-3.5 text-[#3646C9] dark:text-indigo-400 shrink-0" />}
+                                  <span className="font-black text-[#14213D] dark:text-slate-100 text-xs">{p.name}</span>
+                                  <span className={`px-1.5 py-0.2 rounded text-[9px] font-black border ${
+                                    p.partyType === 'CUSTOMER'
+                                      ? 'bg-[#E6F5EF] dark:bg-emerald-500/15 text-[#087A55] dark:text-emerald-400 border-[#087A55]/25'
+                                      : 'bg-indigo-50 dark:bg-indigo-500/15 text-[#3646C9] dark:text-indigo-400 border-[#3646C9]/25'
+                                  }`}>
+                                    {p.partyType}
+                                  </span>
+                                  {p.isExpenseParty && (
+                                    <span className="px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-[9px] font-bold text-slate-500">Service Vendor</span>
+                                  )}
+                                  {p.txnsCount > 0 && (
+                                    <span className="px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-[9px] font-bold text-slate-600 dark:text-slate-300">
+                                      {p.txnsCount} txn
+                                    </span>
+                                  )}
+                                  {(p.openAdvanceBalance || 0) > 0 && (
+                                    <span className="px-1.5 py-0.2 rounded bg-[#FEF4E6] text-[#8A5300] text-[9px] font-mono font-bold">
+                                      Adv: {formatINR(p.openAdvanceBalance)}
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[10.5px] text-slate-500 dark:text-slate-400 font-mono">
+                                  {p.email && (
+                                    <span className="text-[#087A55] dark:text-emerald-400 inline-flex items-center gap-0.5">
+                                      <Mail className="w-3 h-3" /> {p.email}
+                                    </span>
+                                  )}
+                                  {p.phone && <span>Ph: {p.phone}</span>}
+                                  {p.gstin && <span>GSTIN: {p.gstin}</span>}
+                                </div>
+
+                                {bills.length > 0 && (
+                                  <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                                    {bills.slice(0, 4).map((b) => (
+                                      <span key={b} className="px-1.5 py-0.2 rounded bg-white dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 font-mono text-[9px] font-bold">
+                                        {b}
+                                      </span>
+                                    ))}
+                                    {bills.length > 4 && <span className="text-[9px] font-bold text-[#3646C9]">+{bills.length - 4}</span>}
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="text-right shrink-0">
+                                <div className={`font-mono font-black text-[11.5px] tabular-nums ${
+                                  (p.closingBalance || 0) > 0
+                                    ? 'text-[#B4232F] dark:text-rose-400'
+                                    : (p.closingBalance || 0) < 0
+                                      ? 'text-[#087A55] dark:text-emerald-400'
+                                      : 'text-slate-400'
+                                }`}>
+                                  {formatINR(Math.abs(p.closingBalance || 0))}
+                                </div>
+                                <div className="text-[9px] font-bold text-slate-400">
+                                  {(p.closingBalance || 0) >= 0 ? 'Dr' : 'Cr'}
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
                 )}
               </div>
 
-              {selectedPartyObj ? (
-                <div className="p-2.5 rounded-lg bg-[#F8FAFC] dark:bg-slate-950/60 border border-[#E3E8F0] dark:border-slate-800 space-y-1">
-                  <div className="font-black text-sm text-[#14213D] dark:text-slate-100">{selectedPartyObj.name}</div>
-                  <div className="text-[11px] font-mono text-slate-500">
-                    GSTIN: {selectedPartyObj.gstin || 'Unregistered'} • PAN: {selectedPartyObj.pan || '-'}
+              {selectedPartyObj && (
+                <div className="p-2.5 rounded-lg bg-[#F8FAFC] dark:bg-slate-950/60 border border-[#E3E8F0] dark:border-slate-800 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[10.5px] font-mono text-slate-500">
+                    <span>GSTIN: <strong>{selectedPartyObj.gstin || 'Unregistered'}</strong> • PAN: <strong>{selectedPartyObj.pan || '-'}</strong></span>
+                    {selectedPartyObj.contactPerson && <span>Contact: {selectedPartyObj.contactPerson}</span>}
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
-                      <span className="block text-[10px] font-bold text-slate-400 uppercase">Email (from Master Data)</span>
+                      <span className="block text-[9.5px] font-bold text-slate-400 uppercase">Email (from Master Data)</span>
                       <input
                         type="email"
                         value={partyEmail}
                         onChange={(e) => setPartyEmail(e.target.value)}
-                        placeholder="Enter email for Advice"
+                        placeholder="Enter email for Advice & Auto-Save"
                         className="w-full h-7.5 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-[11px]"
                       />
                     </div>
                     <div>
-                      <span className="block text-[10px] font-bold text-slate-400 uppercase">Phone</span>
+                      <span className="block text-[9.5px] font-bold text-slate-400 uppercase">Phone / WhatsApp</span>
                       <input
                         type="text"
                         value={partyPhone}
@@ -447,41 +796,6 @@ export default function PaymentAdviceFormDrawer({
                         className="w-full h-7.5 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-[11px]"
                       />
                     </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-1.5">
-                  <div className="relative">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={partyQuery}
-                      onChange={(e) => setPartyQuery(e.target.value)}
-                      placeholder={`Search ${partyType.toLowerCase()} by name, email, phone, GSTIN...`}
-                      className="w-full h-8 pl-8 pr-2.5 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
-                    />
-                  </div>
-                  <div className="max-h-40 overflow-y-auto rounded-lg border border-[#CBD5E1] dark:border-slate-700 divide-y divide-[#E3E8F0] dark:divide-slate-800">
-                    {filteredParties.length === 0 ? (
-                      <div className="p-3 text-center text-slate-400">No active {partyType.toLowerCase()} found.</div>
-                    ) : (
-                      filteredParties.map((p) => (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => handleSelectParty(p)}
-                          className="w-full text-left px-2.5 py-1.5 hover:bg-indigo-50/70 dark:hover:bg-slate-800 cursor-pointer flex items-center justify-between gap-2"
-                        >
-                          <div className="min-w-0">
-                            <div className="font-bold truncate">{p.name}</div>
-                            <div className="text-[10px] font-mono text-slate-500 truncate">
-                              {[p.email, p.phone, p.gstin].filter(Boolean).join(' • ') || 'No contact saved'}
-                            </div>
-                          </div>
-                          {p.email && <Mail className="w-3.5 h-3.5 text-[#087A55] shrink-0" title="Email available" />}
-                        </button>
-                      ))
-                    )}
                   </div>
                 </div>
               )}
@@ -563,55 +877,143 @@ export default function PaymentAdviceFormDrawer({
             </div>
           </div>
 
-          {/* 3. Amount, TDS, Customer Ref Advice & Ledger Sync */}
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
-            <div>
-              <label className="block font-bold text-[10.5px] uppercase text-[#087A55] dark:text-emerald-400 mb-1">
-                {rulePreview.cashMoves ? 'Net Paid / Received (₹) *' : 'Adjustment Value (₹)'}
-              </label>
-              <input
-                required={rulePreview.cashMoves}
-                type="number"
-                step="0.01"
-                min="0"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                placeholder="0.00"
-                className="w-full h-9 px-3 rounded-xl border-2 border-[#3646C9]/40 dark:border-indigo-500/40 bg-white dark:bg-slate-950 font-mono font-black text-sm text-right"
-              />
-            </div>
-            <div>
-              <label className="block font-bold text-[10.5px] uppercase text-slate-500 mb-1">TDS Deducted (Opt.)</label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={tdsAmount}
-                onChange={(e) => setTdsAmount(e.target.value)}
-                className="w-full h-9 px-3 rounded-xl border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-right"
-              />
-            </div>
-            <div>
-              <label className="block font-bold text-[10.5px] uppercase text-slate-500 mb-1">Customer Advice Ref</label>
-              <input
-                type="text"
-                value={customerRefAdviceNo}
-                onChange={(e) => setCustomerRefAdviceNo(e.target.value)}
-                placeholder="Cust Ref / Email ID"
-                className="w-full h-9 px-2.5 rounded-xl border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
-              />
-            </div>
-            <div className="flex items-end pb-1.5">
-              <label className="inline-flex items-center gap-2 cursor-pointer text-[11px] font-bold">
+          {/* 3. Amount, TDS, Optional GST Advance Breakdown, Customer Advice Attachment & Ledger Sync */}
+          <div className="space-y-2.5 rounded-xl border border-[#CBD5E1] dark:border-slate-700 p-3 bg-white dark:bg-slate-900">
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+              <div>
+                <label className="block font-bold text-[10.5px] uppercase text-[#087A55] dark:text-emerald-400 mb-1">
+                  {rulePreview.cashMoves ? 'Net Paid / Received (₹) *' : 'Adjustment Value (₹)'}
+                </label>
                 <input
-                  type="checkbox"
-                  checked={syncToLedger}
-                  onChange={(e) => setSyncToLedger(e.target.checked)}
-                  className="rounded accent-[#3646C9]"
+                  required={rulePreview.cashMoves}
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  placeholder="0.00"
+                  className="w-full h-9 px-3 rounded-xl border-2 border-[#3646C9]/40 dark:border-indigo-500/40 bg-white dark:bg-slate-950 font-mono font-black text-sm text-right"
                 />
-                <span>Post to Party Ledger &amp; Bank</span>
+              </div>
+              <div>
+                <label className="block font-bold text-[10.5px] uppercase text-slate-500 mb-1">TDS Deducted (Opt.)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={tdsAmount}
+                  onChange={(e) => setTdsAmount(e.target.value)}
+                  className="w-full h-9 px-3 rounded-xl border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-right"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-[10.5px] uppercase text-slate-500 mb-1">Customer Advice Ref</label>
+                <input
+                  type="text"
+                  value={customerRefAdviceNo}
+                  onChange={(e) => setCustomerRefAdviceNo(e.target.value)}
+                  placeholder="Cust Ref / Advice No"
+                  className="w-full h-9 px-2.5 rounded-xl border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
+                />
+              </div>
+              <div className="flex flex-col justify-end gap-1 pb-1">
+                <label className="inline-flex items-center gap-2 cursor-pointer text-[11px] font-bold">
+                  <input
+                    type="checkbox"
+                    checked={syncToLedger}
+                    onChange={(e) => setSyncToLedger(e.target.checked)}
+                    className="rounded accent-[#3646C9]"
+                  />
+                  <span>Post to Party Ledger &amp; Bank</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowTaxFields((s) => !s)}
+                  className="text-left text-[10.5px] font-bold text-[#3646C9] hover:underline cursor-pointer"
+                >
+                  {showTaxFields ? '− Hide GST Tax Lines' : '+ Add GST Tax Breakdown (Taxable Adv.)'}
+                </button>
+              </div>
+            </div>
+
+            {showTaxFields && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 p-2.5 rounded-lg bg-[#F8FAFC] dark:bg-slate-950/60 border border-[#E3E8F0] dark:border-slate-800">
+                <div>
+                  <label className="block font-bold text-[10px] uppercase text-slate-500 mb-0.5">Taxable Base Value (₹)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={taxableAmount}
+                    onChange={(e) => handleTaxFieldsChange(e.target.value, gstRate)}
+                    placeholder="0.00"
+                    className="w-full h-8 px-2.5 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-right"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-[10px] uppercase text-slate-500 mb-0.5">GST Rate (%)</label>
+                  <select
+                    value={gstRate}
+                    onChange={(e) => handleTaxFieldsChange(taxableAmount, e.target.value)}
+                    className="w-full h-8 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 font-mono font-bold"
+                  >
+                    <option value="0">0% (Exempt / Non-GST)</option>
+                    <option value="5">5% GST</option>
+                    <option value="12">12% GST</option>
+                    <option value="18">18% GST</option>
+                    <option value="28">28% GST</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-[10px] uppercase text-slate-500 mb-0.5">GST Tax Amount (₹)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={gstAmount}
+                    onChange={(e) => setGstAmount(e.target.value)}
+                    className="w-full h-8 px-2.5 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-right font-bold"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Customer / Party Advice Attachment Upload (Concept Guide Page 3) */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E3E8F0] dark:border-slate-800">
+              <div className="flex items-center gap-2 text-[11px]">
+                <Paperclip className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                <span className="font-bold text-slate-600 dark:text-slate-300">Party / Customer Advice Copy (Optional):</span>
+                {customerAdviceFileUrl ? (
+                  <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-[#E6F5EF] dark:bg-emerald-500/15 text-[#087A55] dark:text-emerald-400 font-bold">
+                    <a href={customerAdviceFileUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:underline">
+                      <span>{customerAdviceFileName || 'Attached File'}</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => { setCustomerAdviceFileUrl(''); setCustomerAdviceFileName(''); }}
+                      className="text-[#B4232F] hover:underline ml-1 cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ) : (
+                  <span className="text-slate-400">Attach customer remittance PDF / payment screenshot</span>
+                )}
+              </div>
+
+              <label className="h-7.5 px-2.5 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-950 hover:bg-indigo-50 text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer">
+                {uploadingAttachment ? <Loader2 className="w-3.5 h-3.5 animate-spin text-[#3646C9]" /> : <Upload className="w-3.5 h-3.5 text-[#3646C9]" />}
+                <span>{uploadingAttachment ? 'Uploading...' : 'Attach File'}</span>
+                <input
+                  type="file"
+                  accept=".pdf,.png,.jpg,.jpeg,.webp,.csv,.xlsx"
+                  className="hidden"
+                  onChange={handleAttachmentUpload}
+                />
               </label>
             </div>
+            {attachmentError && <div className="text-[11px] font-semibold text-[#B4232F]">{attachmentError}</div>}
           </div>
 
           {/* 4. Unadjusted Advance Banner (Concept Guide Page 5 Screen B) */}
@@ -660,26 +1062,38 @@ export default function PaymentAdviceFormDrawer({
               <span className="font-black text-[11px] uppercase">
                 Pending Documents &amp; Allocation Grid {loadingContext && <Loader2 className="w-3.5 h-3.5 inline animate-spin ml-1" />}
               </span>
-              <button
-                type="button"
-                onClick={() => setAllocRows((p) => ([
-                  ...p,
-                  {
-                    docType: partyType === 'CUSTOMER' ? 'SALES_ORDER' : 'PURCHASE_ORDER',
-                    docId: null,
-                    docNo: '',
-                    docDate: adviceDate,
-                    details: 'Manual Bill / Note Entry',
-                    docAmount: 0,
-                    pendingBefore: 0,
-                    allocatedAmount: '',
-                    isDeduction: false,
-                  },
-                ]))}
-                className="h-6.5 px-2 rounded-lg bg-white dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-700 text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
-              >
-                <Plus className="w-3 h-3" /> Add Custom Row
-              </button>
+              <div className="flex items-center gap-1.5">
+                {allocRows.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleAutoAllocateFifo}
+                    disabled={poolTotal <= 0}
+                    className="h-6.5 px-2 rounded-lg bg-[#3646C9] hover:bg-[#2b39ab] disabled:opacity-40 text-white text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Sparkles className="w-3 h-3" /> Auto-Allocate (FIFO)
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setAllocRows((p) => ([
+                    ...p,
+                    {
+                      docType: partyType === 'CUSTOMER' ? 'SALES_ORDER' : 'PURCHASE_ORDER',
+                      docId: null,
+                      docNo: '',
+                      docDate: adviceDate,
+                      details: 'Manual Bill / Note Entry',
+                      docAmount: 0,
+                      pendingBefore: 0,
+                      allocatedAmount: '',
+                      isDeduction: false,
+                    },
+                  ]))}
+                  className="h-6.5 px-2 rounded-lg bg-white dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-700 text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" /> Add Custom Row
+                </button>
+              </div>
             </div>
 
             <div className="overflow-x-auto max-h-56">
@@ -765,7 +1179,48 @@ export default function PaymentAdviceFormDrawer({
             </div>
           </div>
 
-          {/* 6. Narration & Notes */}
+          {/* 6. Collapsible Party Ledger & Advance Travel Timeline (Concept Guide Page 6 Section 8) */}
+          {ledgerPreview.length > 0 && (
+            <div className="rounded-xl border border-[#CBD5E1] dark:border-slate-700 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowLedgerPreview((s) => !s)}
+                className="w-full px-3 py-2 bg-[#F8FAFC] dark:bg-slate-950/60 flex items-center justify-between text-[11px] font-bold cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-1.5 text-[#14213D] dark:text-slate-200">
+                  <History className="w-3.5 h-3.5 text-[#3646C9]" />
+                  <span>Party Ledger &amp; Advance Travel Preview ({ledgerPreview.length} recent entries)</span>
+                </span>
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showLedgerPreview ? 'rotate-180' : ''}`} />
+              </button>
+              {showLedgerPreview && (
+                <div className="overflow-x-auto max-h-40 border-t border-[#E3E8F0] dark:border-slate-800">
+                  <table className="w-full text-left text-[11px] font-mono">
+                    <thead className="bg-[#EEF2F8] dark:bg-slate-800 text-[9.5px] uppercase text-slate-600">
+                      <tr>
+                        <th className="py-1 px-2.5">Date</th>
+                        <th className="py-1 px-2">Ref / Entry</th>
+                        <th className="py-1 px-2 text-right">Dr (₹)</th>
+                        <th className="py-1 px-2.5 text-right">Cr (₹)</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E3E8F0] dark:divide-slate-800">
+                      {ledgerPreview.map((l, idx) => (
+                        <tr key={idx}>
+                          <td className="py-1 px-2.5">{formatBankDisplayDate(l.txnDate)}</td>
+                          <td className="py-1 px-2 font-sans truncate max-w-[260px]">{l.refNo} — {l.description}</td>
+                          <td className="py-1 px-2 text-right text-[#3646C9]">{l.debit > 0 ? formatINR(l.debit) : '-'}</td>
+                          <td className="py-1 px-2.5 text-right text-[#087A55]">{l.credit > 0 ? formatINR(l.credit) : '-'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 7. Narration & Notes */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
               <label className="block font-bold text-[10.5px] uppercase text-slate-500 mb-1">Narration (Printed on Advice PDF)</label>

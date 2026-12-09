@@ -1144,6 +1144,7 @@ export default function PartyLedgerAgingPage() {
             key={`pa-${adviceComposerTrigger}`}
             preselectedPartyId={selectedPartyId}
             preselectedPartyName={selectedPartyObj?.name || ''}
+            fallbackParties={parties}
             initialOpenComposer={adviceComposerTrigger > 0}
             onLedgerDataChanged={() => {
               loadParties();

@@ -1,8 +1,9 @@
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Plus, Search, FileText, Copy, Edit3, Trash2, Mail,
   ChevronDown, ChevronRight, CheckCircle2, Clock, Send,
-  Loader2, RefreshCw, AlertTriangle, Printer
+  Loader2, RefreshCw, AlertTriangle, Printer, Download,
+  MessageCircle, Paperclip
 } from 'lucide-react';
 import { api } from '@/lib/axios';
 import { formatINR } from '@/utils/financeFormatters';
@@ -11,6 +12,29 @@ import BankStatementPagination from '../bank-statement/BankStatementPagination';
 import PaymentAdviceFormDrawer from './PaymentAdviceFormDrawer';
 import PaymentAdviceEmailModal from './PaymentAdviceEmailModal';
 
+function normalizeFallbackParty(p) {
+  return {
+    id: p.id,
+    partyType: String(p.type || p.partyType || '').toUpperCase() === 'CUSTOMER' ? 'CUSTOMER' : 'SUPPLIER',
+    isExpenseParty: String(p.id || '').startsWith('EXP-PARTY-'),
+    name: p.name,
+    email: p.email || '',
+    phone: p.phone || '',
+    gstin: p.gstin || '',
+    pan: p.pan || (p.gstin && p.gstin.length >= 12 ? p.gstin.slice(2, 12) : ''),
+    address: p.address || '',
+    txnsCount: Number(p.txns_count ?? p.txnsCount ?? 0),
+    closingBalance: Number(p.closing_balance ?? p.closingBalance ?? 0),
+    openAdvanceBalance: Number(p.openAdvanceBalance || 0),
+    billRefs: Array.isArray(p.bill_refs) ? p.bill_refs : (Array.isArray(p.billRefs) ? p.billRefs : []),
+  };
+}
+
+function escapeCsvCell(v) {
+  const s = String(v ?? '');
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
 /**
  * Payment & Receipt Advice Register + Complete 9-Digit FY26-27 CRUD Workspace
  * Embedded inside `/finance/ledger` (Party Ledger & Aging Analysis).
@@ -18,15 +42,17 @@ import PaymentAdviceEmailModal from './PaymentAdviceEmailModal';
 export default function PaymentAdvicePanel({
   preselectedPartyId = '',
   preselectedPartyName = '',
+  fallbackParties = [],
   initialOpenComposer = false,
   onLedgerDataChanged,
 }) {
   const [advices, setAdvices] = useState([]);
   const [summary, setSummary] = useState({});
   const [availableFys, setAvailableFys] = useState(['26-27', '25-26']);
-  const [parties, setParties] = useState([]);
+  const [unifiedParties, setUnifiedParties] = useState([]);
   const [bankAccounts, setBankAccounts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [backendUnavailable, setBackendUnavailable] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
@@ -35,6 +61,8 @@ export default function PaymentAdvicePanel({
   const [partyTypeFilter, setPartyTypeFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [finYearFilter, setFinYearFilter] = useState('ALL');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [meta, setMeta] = useState({ total: 0, page: 1, totalPages: 1 });
@@ -54,14 +82,34 @@ export default function PaymentAdvicePanel({
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
+  const effectiveParties = useMemo(() => {
+    if (unifiedParties.length > 0) return unifiedParties;
+    return (fallbackParties || []).map(normalizeFallbackParty);
+  }, [unifiedParties, fallbackParties]);
+
   const loadMasterOptions = useCallback(async () => {
     try {
-      const [pRes, bRes] = await Promise.all([
+      const [paPartiesRes, genPartiesRes, bankRes] = await Promise.allSettled([
         api.get('/finance/payment-advices/parties'),
+        api.get('/finance/parties'),
         api.get('/finance/bank-accounts'),
       ]);
-      if (pRes.data?.success) setParties(pRes.data.data || []);
-      if (bRes.data?.success) setBankAccounts(bRes.data.data || []);
+
+      if (bankRes.status === 'fulfilled' && bankRes.value?.data?.success) {
+        setBankAccounts(bankRes.value.data.data || []);
+      }
+
+      if (paPartiesRes.status === 'fulfilled' && paPartiesRes.value?.data?.success) {
+        setUnifiedParties(paPartiesRes.value.data.data || []);
+        setBackendUnavailable(false);
+      } else {
+        if (paPartiesRes.status === 'rejected' && paPartiesRes.reason?.response?.status === 404) {
+          setBackendUnavailable(true);
+        }
+        if (genPartiesRes.status === 'fulfilled' && genPartiesRes.value?.data?.success) {
+          setUnifiedParties((genPartiesRes.value.data.data || []).map(normalizeFallbackParty));
+        }
+      }
     } catch (err) {
       console.error('Failed to load payment advice master options:', err);
     }
@@ -76,11 +124,14 @@ export default function PaymentAdvicePanel({
           partyType: partyTypeFilter,
           status: statusFilter,
           finYear: finYearFilter,
+          from: fromDate || undefined,
+          to: toDate || undefined,
           page,
           limit: pageSize,
         },
       });
       if (res.data?.success) {
+        setBackendUnavailable(false);
         setAdvices(res.data.rows || []);
         setSummary(res.data.summary || {});
         if (Array.isArray(res.data.availableFinYears) && res.data.availableFinYears.length > 0) {
@@ -89,11 +140,15 @@ export default function PaymentAdvicePanel({
         setMeta(res.data.meta || { total: 0, page: 1, totalPages: 1 });
       }
     } catch (err) {
-      setErrorMsg(err.response?.data?.error || 'Failed to load payment advices.');
+      if (err.response?.status === 404) {
+        setBackendUnavailable(true);
+      } else {
+        setErrorMsg(err.response?.data?.error || 'Failed to load payment advices.');
+      }
     } finally {
       setLoading(false);
     }
-  }, [search, partyTypeFilter, statusFilter, finYearFilter, page, pageSize]);
+  }, [search, partyTypeFilter, statusFilter, finYearFilter, fromDate, toDate, page, pageSize]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -133,6 +188,73 @@ export default function PaymentAdvicePanel({
     }
   };
 
+  const handlePrintPreview = async (row, copyType = 'ORIGINAL') => {
+    try {
+      const res = await api.get(
+        `/finance/payment-advices/${encodeURIComponent(row.id)}/pdf?copyType=${copyType}&inline=1`,
+        { responseType: 'blob' }
+      );
+      const blobUrl = URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
+      const win = window.open(blobUrl, '_blank');
+      if (win) {
+        win.addEventListener('load', () => win.print?.(), { once: true });
+      }
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+      loadAdvices();
+    } catch {
+      setErrorMsg('Failed to open PDF print preview.');
+    }
+  };
+
+  const handleWhatsAppShare = async (row) => {
+    const billsTxt = (row.allocations || [])
+      .map((a) => `• ${a.docNo}: ${a.isDeduction ? `(${formatINR(a.allocatedAmount)})` : formatINR(a.allocatedAmount)}`)
+      .join('\n');
+    const text = [
+      `*${row.adviceTitle}* #${row.adviceNo} (${row.voucherNo})`,
+      `Party: ${row.partyName}`,
+      `Date: ${formatBankDisplayDate(row.adviceDate)}`,
+      `Net Amount: *${formatINR(row.netAmount)}*`,
+      `Mode / Ref: ${row.paymentMode} / ${row.referenceNo || 'N/A'}`,
+      billsTxt ? `\nDetails:\n${billsTxt}` : '',
+    ].filter(Boolean).join('\n');
+
+    const digits = String(row.partyPhone || '').replace(/[^0-9]/g, '');
+    const waPhone = digits.length === 10 ? `91${digits}` : digits;
+    if (waPhone.length >= 10) {
+      window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+    } else if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      setSuccessMsg(`WhatsApp message for #${row.adviceNo} copied to clipboard (no party phone saved).`);
+    }
+  };
+
+  const handleExportCsv = () => {
+    const headers = [
+      '9-Digit Advice No', 'Voucher No', 'Series', 'FY', 'Date', 'Party Name', 'Party Type',
+      'Email', 'Phone', 'GSTIN', 'Advice Title', 'Purpose', 'Mode', 'Reference', 'Bank Account',
+      'Gross Amount', 'Taxable Amount', 'GST Amount', 'Advance Adjusted', 'TDS Amount',
+      'Net Amount', 'Unallocated Advance', 'Status', 'Sent Status',
+    ];
+    const lines = [
+      headers.map(escapeCsvCell).join(','),
+      ...advices.map((r) => [
+        r.adviceNo, r.voucherNo, r.seriesCode, r.financialYear, r.adviceDate,
+        r.partyName, r.partyType, r.partyEmail, r.partyPhone, r.partyGstin,
+        r.adviceTitle, r.purpose, r.paymentMode, r.referenceNo, r.bankAccountName,
+        r.grossAmount, r.taxableAmount, r.gstAmount, r.advanceAdjusted, r.tdsAmount,
+        r.netAmount, r.unallocatedAdvance, r.status, r.sentStatus,
+      ].map(escapeCsvCell).join(',')),
+    ];
+    const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `payment_advices_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const handleSaveAdvice = async (payload, downloadPdfAfter = false) => {
     try {
       setSaving(true);
@@ -146,14 +268,18 @@ export default function PaymentAdvicePanel({
         const saved = res.data.data;
         setDrawerState(null);
         setSuccessMsg(res.data.message || `Payment Advice #${saved?.adviceNo} saved.`);
-        await loadAdvices();
+        await Promise.all([loadAdvices(), loadMasterOptions()]);
         onLedgerDataChanged?.();
         if (downloadPdfAfter && saved) {
           await handleDownloadPdf(saved, 'ORIGINAL');
         }
       }
     } catch (err) {
-      setFormError(err.response?.data?.error || 'Failed to save Payment Advice.');
+      if (err.response?.status === 404) {
+        setFormError('Payment Advice API routes are not yet active on this running server — restart your backend server / run deploy/update.sh.');
+      } else {
+        setFormError(err.response?.data?.error || 'Failed to save Payment Advice.');
+      }
     } finally {
       setSaving(false);
     }
@@ -165,7 +291,6 @@ export default function PaymentAdvicePanel({
       if (res.data?.success) {
         setSuccessMsg(res.data.message);
         await loadAdvices();
-        // Open newly duplicated draft right away in Edit Drawer so user can tweak & issue
         setFormError('');
         setDrawerState({ mode: 'edit', editingAdvice: res.data.data, initialPartyId: res.data.data.partyId });
       }
@@ -252,6 +377,17 @@ export default function PaymentAdvicePanel({
 
   return (
     <div className="space-y-2.5">
+      {backendUnavailable && (
+        <div className="px-3 py-2 rounded-xl bg-[#FEF4E6] dark:bg-amber-950/30 border border-[#8A5300]/30 text-[#8A5300] dark:text-amber-300 text-xs font-semibold flex flex-wrap items-center justify-between gap-2">
+          <span>
+            Payment Advice backend endpoints await server restart / deployment (`bash /var/www/manufacture-erp/deploy/update.sh`). Party master data is still searchable in the dropdown!
+          </span>
+          <button type="button" onClick={() => { loadMasterOptions(); loadAdvices(); }} className="underline font-bold cursor-pointer">
+            Retry Connection
+          </button>
+        </div>
+      )}
+
       {/* KPI Summary Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
         <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 px-3 py-2">
@@ -296,84 +432,109 @@ export default function PaymentAdvicePanel({
       )}
 
       {/* Register Toolbar */}
-      <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 p-2.5 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {[
-            { id: 'ALL', label: 'All Parties' },
-            { id: 'SUPPLIER', label: 'Suppliers (Pay)' },
-            { id: 'CUSTOMER', label: 'Customers (Receipt)' },
-          ].map((pt) => (
-            <button
-              key={pt.id}
-              type="button"
-              onClick={() => { setPartyTypeFilter(pt.id); setPage(1); }}
-              className={`h-7.5 px-2.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
-                partyTypeFilter === pt.id
-                  ? 'bg-[#3646C9] text-white border-[#3646C9]'
-                  : 'bg-[#F8FAFC] dark:bg-slate-950 border-[#CBD5E1] dark:border-slate-700 text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              {pt.label}
-            </button>
-          ))}
-
-          <select
-            value={finYearFilter}
-            onChange={(e) => { setFinYearFilter(e.target.value); setPage(1); }}
-            className="h-7.5 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-950 text-[11px] font-bold"
-          >
-            <option value="ALL">All FY</option>
-            {availableFys.map((fy) => (
-              <option key={fy} value={fy}>FY {fy}</option>
+      <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#CBD5E1] dark:border-slate-700 p-2.5 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { id: 'ALL', label: 'All Parties' },
+              { id: 'SUPPLIER', label: 'Suppliers (Pay)' },
+              { id: 'CUSTOMER', label: 'Customers (Receipt)' },
+            ].map((pt) => (
+              <button
+                key={pt.id}
+                type="button"
+                onClick={() => { setPartyTypeFilter(pt.id); setPage(1); }}
+                className={`h-7.5 px-2.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                  partyTypeFilter === pt.id
+                    ? 'bg-[#3646C9] text-white border-[#3646C9]'
+                    : 'bg-[#F8FAFC] dark:bg-slate-950 border-[#CBD5E1] dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {pt.label}
+              </button>
             ))}
-          </select>
 
-          <select
-            value={statusFilter}
-            onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
-            className="h-7.5 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-950 text-[11px] font-bold"
-          >
-            <option value="ALL">All Status</option>
-            <option value="DRAFT">Draft</option>
-            <option value="ISSUED">Issued</option>
-            <option value="SENT">Sent / Emailed</option>
-            <option value="ACKNOWLEDGED">Acknowledged</option>
-          </select>
-        </div>
+            <select
+              value={finYearFilter}
+              onChange={(e) => { setFinYearFilter(e.target.value); setPage(1); }}
+              className="h-7.5 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-950 text-[11px] font-bold"
+            >
+              <option value="ALL">All FY</option>
+              {availableFys.map((fy) => (
+                <option key={fy} value={fy}>FY {fy}</option>
+              ))}
+            </select>
 
-        <div className="flex flex-wrap items-center gap-2 flex-1 justify-end">
-          <div className="relative w-full sm:w-64">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <select
+              value={statusFilter}
+              onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
+              className="h-7.5 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-950 text-[11px] font-bold"
+            >
+              <option value="ALL">All Status</option>
+              <option value="DRAFT">Draft</option>
+              <option value="ISSUED">Issued</option>
+              <option value="SENT">Sent / Emailed</option>
+              <option value="ACKNOWLEDGED">Acknowledged</option>
+            </select>
+
             <input
-              type="text"
-              value={search}
-              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-              placeholder="Search 9-digit No, Party, UTR, Email..."
-              className="w-full h-7.5 pl-8 pr-2.5 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+              type="date"
+              value={fromDate}
+              onChange={(e) => { setFromDate(e.target.value); setPage(1); }}
+              title="From Date"
+              className="h-7.5 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-950 text-[11px] font-mono"
+            />
+            <input
+              type="date"
+              value={toDate}
+              onChange={(e) => { setToDate(e.target.value); setPage(1); }}
+              title="To Date"
+              className="h-7.5 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-950 text-[11px] font-mono"
             />
           </div>
-          <button
-            type="button"
-            onClick={loadAdvices}
-            className="h-7.5 px-2.5 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setFormError('');
-              setDrawerState({
-                mode: 'create',
-                editingAdvice: null,
-                initialPartyId: preselectedPartyId || '',
-              });
-            }}
-            className="h-8 px-3 rounded-xl bg-[#087A55] hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
-          >
-            <Plus className="w-4 h-4" />
-            <span>New Advice{preselectedPartyName ? ` (${preselectedPartyName.slice(0, 14)})` : ''}</span>
-          </button>
+
+          <div className="flex flex-wrap items-center gap-2 flex-1 justify-end">
+            <div className="relative w-full sm:w-56">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+                placeholder="Search 9-digit No, Party, UTR..."
+                className="w-full h-7.5 pl-8 pr-2.5 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              disabled={advices.length === 0}
+              className="h-7.5 px-2.5 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-40 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" /> CSV
+            </button>
+            <button
+              type="button"
+              onClick={loadAdvices}
+              className="h-7.5 px-2.5 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setFormError('');
+                setDrawerState({
+                  mode: 'create',
+                  editingAdvice: null,
+                  initialPartyId: preselectedPartyId || '',
+                });
+              }}
+              className="h-8 px-3 rounded-xl bg-[#087A55] hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+            >
+              <Plus className="w-4 h-4" />
+              <span>New Advice{preselectedPartyName ? ` (${preselectedPartyName.slice(0, 14)})` : ''}</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -414,11 +575,14 @@ export default function PaymentAdvicePanel({
                   <button type="button" onClick={() => handleDownloadPdf(row, 'ORIGINAL')} className="h-7 px-2 rounded-lg bg-[#3646C9] text-white text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer">
                     <FileText className="w-3 h-3" /> PDF
                   </button>
-                  <button type="button" onClick={() => handleDownloadPdf(row, 'DUPLICATE')} className="h-7 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer">
-                    <Printer className="w-3 h-3" /> Dup Copy
+                  <button type="button" onClick={() => handlePrintPreview(row, 'ORIGINAL')} className="h-7 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer">
+                    <Printer className="w-3 h-3" /> Print
                   </button>
                   <button type="button" onClick={() => { setEmailError(''); setEmailTarget(row); }} className="h-7 px-2 rounded-lg bg-[#087A55] text-white text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer">
                     <Mail className="w-3 h-3" /> Email
+                  </button>
+                  <button type="button" onClick={() => handleWhatsAppShare(row)} className="h-7 px-2 rounded-lg bg-emerald-50 text-[#087A55] border border-emerald-200 text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer">
+                    <MessageCircle className="w-3 h-3" /> WhatsApp
                   </button>
                   <button type="button" onClick={() => { setFormError(''); setDrawerState({ mode: 'edit', editingAdvice: row, initialPartyId: row.partyId }); }} className="h-7 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer">
                     <Edit3 className="w-3 h-3" /> Edit
@@ -437,7 +601,7 @@ export default function PaymentAdvicePanel({
 
         {/* Desktop Table (>= lg) */}
         <div className="hidden lg:block overflow-x-auto max-h-[60vh]">
-          <table className="w-full text-left border-collapse min-w-[1120px]">
+          <table className="w-full text-left border-collapse min-w-[1160px]">
             <thead className="sticky top-0 z-10 bg-[#EEF2F8] dark:bg-slate-800/95 border-b-2 border-[#CBD5E1] dark:border-slate-700 text-[10.5px] font-bold uppercase text-[#14213D] dark:text-slate-100">
               <tr>
                 <th className="py-2 px-2 w-8"></th>
@@ -448,7 +612,7 @@ export default function PaymentAdvicePanel({
                 <th className="py-2 px-2">Mode / Bank / Ref</th>
                 <th className="py-2 px-2 text-right">Net Amount</th>
                 <th className="py-2 px-2 text-center">Status / Email</th>
-                <th className="py-2 px-2.5 text-center">Actions (PDF / Email / CRUD)</th>
+                <th className="py-2 px-2.5 text-center">Actions (PDF / Print / Email / WA / CRUD)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E3E8F0] dark:divide-slate-800 text-xs">
@@ -484,7 +648,14 @@ export default function PaymentAdvicePanel({
                         </td>
                         <td className="py-2 px-2">
                           <div className="font-bold text-[11px]">{row.adviceTitle}</div>
-                          <div className="text-[10px] text-slate-500">{String(row.purpose || '').replace(/_/g, ' ')}</div>
+                          <div className="text-[10px] text-slate-500 flex items-center gap-1">
+                            <span>{String(row.purpose || '').replace(/_/g, ' ')}</span>
+                            {row.customerAdviceFileUrl && (
+                              <a href={row.customerAdviceFileUrl} target="_blank" rel="noreferrer" className="text-[#3646C9] inline-flex items-center gap-0.5 hover:underline" title="View Customer Advice Attachment">
+                                <Paperclip className="w-3 h-3" /> File
+                              </a>
+                            )}
+                          </div>
                         </td>
                         <td className="py-2 px-2 font-mono text-[11px]">
                           <div className="font-bold">{row.paymentMode}</div>
@@ -518,9 +689,17 @@ export default function PaymentAdvicePanel({
                               type="button"
                               onClick={() => handleDownloadPdf(row, 'DUPLICATE')}
                               title="Re-print Duplicate Copy PDF (same Advice No)"
-                              className="h-7 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 hover:bg-slate-100 text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                              className="h-7 px-1.5 rounded-lg border border-[#CBD5E1] dark:border-slate-700 hover:bg-slate-100 text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
                             >
-                              <Printer className="w-3 h-3" /> Dup
+                              Dup
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handlePrintPreview(row, 'ORIGINAL')}
+                              title="Print PDF"
+                              className="p-1.5 rounded-lg border border-[#CBD5E1] dark:border-slate-700 hover:bg-slate-100 cursor-pointer"
+                            >
+                              <Printer className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" />
                             </button>
                             <button
                               type="button"
@@ -529,6 +708,14 @@ export default function PaymentAdvicePanel({
                               className="h-7 px-2 rounded-lg bg-[#087A55] hover:bg-emerald-700 text-white text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
                             >
                               <Send className="w-3 h-3" /> Email
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleWhatsAppShare(row)}
+                              title="Share via WhatsApp"
+                              className="p-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-[#087A55] cursor-pointer"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
                             </button>
                             <button
                               type="button"
@@ -564,6 +751,7 @@ export default function PaymentAdvicePanel({
                             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] mb-2">
                               <span className="font-mono">
                                 <strong>Dr:</strong> {row.debitAccount} &nbsp;|&nbsp; <strong>Cr:</strong> {row.creditAccount}
+                                {row.gstAmount > 0 && ` | Taxable: ${formatINR(row.taxableAmount)} + GST (${row.gstRate}%): ${formatINR(row.gstAmount)}`}
                               </span>
                               <div className="flex items-center gap-1.5">
                                 {row.status === 'DRAFT' && (
@@ -635,7 +823,7 @@ export default function PaymentAdvicePanel({
           mode={drawerState.mode}
           editingAdvice={drawerState.editingAdvice}
           initialPartyId={drawerState.initialPartyId}
-          parties={parties}
+          parties={effectiveParties}
           bankAccounts={bankAccounts}
           saving={saving}
           error={formError}

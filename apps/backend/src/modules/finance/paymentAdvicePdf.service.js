@@ -270,52 +270,66 @@ async function generatePaymentAdvicePdfBuffer(advice, { copyType = 'ORIGINAL' } 
     }
 
     // 5. Left: Amount in Words + Narration + Advance Balance | Right: Totals Box
+    const sumLines = [['Gross Document Total', fmtInr(advice.grossAmount), '#1E293B']];
+    if (Number(advice.taxableAmount || 0) > 0) {
+      sumLines.push(['Taxable Base Value', fmtInr(advice.taxableAmount), '#334155']);
+    }
+    if (Number(advice.gstAmount || 0) > 0) {
+      sumLines.push([`GST (${Number(advice.gstRate || 0)}%)`, fmtInr(advice.gstAmount), '#3646C9']);
+    }
+    if (Number(advice.advanceAdjusted || 0) > 0) {
+      sumLines.push(['Less: Advance Adjusted', `(${fmtInr(advice.advanceAdjusted)})`, '#B4232F']);
+    }
+    if (Number(advice.tdsAmount || 0) > 0) {
+      sumLines.push(['Less: TDS Deducted', `(${fmtInr(advice.tdsAmount)})`, '#8A5300']);
+    }
+    if (Number(advice.unallocatedAdvance || 0) > 0) {
+      sumLines.push(['Retained On-Account Adv.', fmtInr(advice.unallocatedAdvance), '#3646C9']);
+    }
+
+    const summaryCardH = Math.max(96, sumLines.length * 14.5 + 38);
+    if (y + summaryCardH > pageH - 120) {
+      doc.addPage();
+      y = 36;
+    }
+
     const sumW = 215;
     const notesW = usableW - sumW - 12;
     const sumX = margin + notesW + 12;
 
     const wordsText = numberToIndianWords(Number(advice.netAmount || 0));
-    doc.fillColor('#F8FAFC').strokeColor('#CBD5E1').lineWidth(0.7).roundedRect(margin, y, notesW, 92, 6).fillAndStroke();
+    doc.fillColor('#F8FAFC').strokeColor('#CBD5E1').lineWidth(0.7).roundedRect(margin, y, notesW, summaryCardH, 6).fillAndStroke();
     doc.fillColor('#475569').font('Helvetica-Bold').fontSize(6.8).text('AMOUNT IN WORDS', margin + 10, y + 8);
     doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(8).text(wordsText, margin + 10, y + 18, { width: notesW - 20, height: 22 });
 
     doc.fillColor('#475569').font('Helvetica-Bold').fontSize(6.8).text('NARRATION & REMARKS', margin + 10, y + 43);
-    doc.fillColor('#334155').font('Helvetica').fontSize(7.4).text(advice.narration || '-', margin + 10, y + 53, { width: notesW - 20, height: 24, ellipsis: true });
+    const extraRef = advice.customerRefAdviceNo ? ` (Cust Ref: ${advice.customerRefAdviceNo})` : '';
+    doc.fillColor('#334155').font('Helvetica').fontSize(7.4).text(`${advice.narration || '-'}${extraRef}`, margin + 10, y + 53, { width: notesW - 20, height: 26, ellipsis: true });
 
     if (Number(advice.partyTotalOpenAdvance || 0) > 0) {
       doc.fillColor(accent).font('Helvetica-Bold').fontSize(7.2).text(
         `Open Unadjusted Advance Balance with Party: ${fmtInr(advice.partyTotalOpenAdvance)}`,
         margin + 10,
-        y + 79,
+        y + summaryCardH - 16,
         { width: notesW - 20 }
       );
     }
 
     // Totals Card
-    doc.fillColor('#FFFFFF').strokeColor('#CBD5E1').lineWidth(0.8).roundedRect(sumX, y, sumW, 92, 6).fillAndStroke();
-    let sy = y + 10;
-    const drawSumRow = (lbl, val, color = '#1E293B', bold = false) => {
-      doc.fillColor('#64748B').font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(7.5).text(lbl, sumX + 10, sy, { width: 110 });
-      doc.fillColor(color).font('Helvetica-Bold').fontSize(8).text(val, sumX + 120, sy, { width: 85, align: 'right' });
-      sy += 15;
-    };
+    doc.fillColor('#FFFFFF').strokeColor('#CBD5E1').lineWidth(0.8).roundedRect(sumX, y, sumW, summaryCardH, 6).fillAndStroke();
+    let sy = y + 9;
+    sumLines.forEach(([lbl, val, color]) => {
+      doc.fillColor('#64748B').font('Helvetica').fontSize(7.4).text(lbl, sumX + 10, sy, { width: 112 });
+      doc.fillColor(color).font('Helvetica-Bold').fontSize(7.9).text(val, sumX + 122, sy, { width: 83, align: 'right' });
+      sy += 14.5;
+    });
 
-    drawSumRow('Gross Document Total', fmtInr(advice.grossAmount));
-    if (Number(advice.advanceAdjusted || 0) > 0) {
-      drawSumRow('Less: Advance Adjusted', `(${fmtInr(advice.advanceAdjusted)})`, '#B4232F');
-    }
-    if (Number(advice.tdsAmount || 0) > 0) {
-      drawSumRow('Less: TDS Deducted', `(${fmtInr(advice.tdsAmount)})`, '#8A5300');
-    }
-    if (Number(advice.unallocatedAdvance || 0) > 0) {
-      drawSumRow('Retained On-Account Adv.', fmtInr(advice.unallocatedAdvance), '#3646C9');
-    }
+    const netBarY = y + summaryCardH - 27;
+    doc.fillColor(accent).roundedRect(sumX + 6, netBarY, sumW - 12, 21, 4).fill();
+    doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(8.2).text('NET SETTLEMENT', sumX + 12, netBarY + 6.5, { width: 95 });
+    doc.fontSize(9.5).text(fmtInr(advice.netAmount), sumX + 105, netBarY + 5.5, { width: 98, align: 'right' });
 
-    doc.fillColor(accent).roundedRect(sumX + 6, y + 65, sumW - 12, 22, 4).fill();
-    doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(8.2).text('NET SETTLEMENT', sumX + 12, y + 72, { width: 95 });
-    doc.fontSize(9.5).text(fmtInr(advice.netAmount), sumX + 105, y + 71, { width: 98, align: 'right' });
-
-    y += 106;
+    y += summaryCardH + 12;
 
     // 6. Bank Details & Signature Footer
     if (company.bankName || company.bankAccountNo) {

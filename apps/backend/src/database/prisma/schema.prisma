@@ -3439,6 +3439,9 @@ model PaymentAdvice {
   bankAccountName     String?  @map("bank_account_name")
   referenceNo         String?  @map("reference_no")
   grossAmount         Decimal  @default(0.00) @map("gross_amount") @db.Decimal(14, 2)
+  taxableAmount       Decimal  @default(0.00) @map("taxable_amount") @db.Decimal(14, 2)
+  gstRate             Decimal  @default(0.00) @map("gst_rate") @db.Decimal(5, 2)
+  gstAmount           Decimal  @default(0.00) @map("gst_amount") @db.Decimal(14, 2)
   advanceAdjusted     Decimal  @default(0.00) @map("advance_adjusted") @db.Decimal(14, 2)
   tdsAmount           Decimal  @default(0.00) @map("tds_amount") @db.Decimal(14, 2)
   netAmount           Decimal  @default(0.00) @map("net_amount") @db.Decimal(14, 2)
@@ -3446,6 +3449,8 @@ model PaymentAdvice {
   narration           String?  @db.Text
   internalNotes       String?  @db.Text @map("internal_notes")
   customerRefAdviceNo String?  @map("customer_ref_advice_no")
+  customerAdviceFileUrl  String? @map("customer_advice_file_url")
+  customerAdviceFileName String? @map("customer_advice_file_name")
   status              String   @default("ISSUED")
   syncToLedger        Boolean  @default(true) @map("sync_to_ledger")
   linkedPaymentId     BigInt?  @map("linked_payment_id")

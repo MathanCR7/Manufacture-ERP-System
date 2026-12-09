@@ -40,6 +40,9 @@ async function ensurePaymentAdviceSchema(prisma = defaultPrisma, force = false) 
       bank_account_name TEXT,
       reference_no TEXT,
       gross_amount DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+      taxable_amount DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+      gst_rate DECIMAL(5,2) NOT NULL DEFAULT 0.00,
+      gst_amount DECIMAL(14,2) NOT NULL DEFAULT 0.00,
       advance_adjusted DECIMAL(14,2) NOT NULL DEFAULT 0.00,
       tds_amount DECIMAL(14,2) NOT NULL DEFAULT 0.00,
       net_amount DECIMAL(14,2) NOT NULL DEFAULT 0.00,
@@ -47,6 +50,8 @@ async function ensurePaymentAdviceSchema(prisma = defaultPrisma, force = false) 
       narration TEXT,
       internal_notes TEXT,
       customer_ref_advice_no TEXT,
+      customer_advice_file_url TEXT,
+      customer_advice_file_name TEXT,
       status TEXT NOT NULL DEFAULT 'ISSUED',
       sync_to_ledger BOOLEAN NOT NULL DEFAULT true,
       linked_payment_id BIGINT,
@@ -110,6 +115,11 @@ async function ensurePaymentAdviceSchema(prisma = defaultPrisma, force = false) 
       last_jv_seq INT NOT NULL DEFAULT 0,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );`,
+    `ALTER TABLE payment_advices ADD COLUMN IF NOT EXISTS taxable_amount DECIMAL(14,2) NOT NULL DEFAULT 0.00;`,
+    `ALTER TABLE payment_advices ADD COLUMN IF NOT EXISTS gst_rate DECIMAL(5,2) NOT NULL DEFAULT 0.00;`,
+    `ALTER TABLE payment_advices ADD COLUMN IF NOT EXISTS gst_amount DECIMAL(14,2) NOT NULL DEFAULT 0.00;`,
+    `ALTER TABLE payment_advices ADD COLUMN IF NOT EXISTS customer_advice_file_url TEXT;`,
+    `ALTER TABLE payment_advices ADD COLUMN IF NOT EXISTS customer_advice_file_name TEXT;`,
   ];
 
   let applied = 0;
