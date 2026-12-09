@@ -87,21 +87,36 @@ function resolveAdviceDecisionRule(partyType, direction, purpose, partyName = 'P
         partyType: 'SUPPLIER',
         direction: 'PAY_OUT',
         purpose: 'ADVANCE',
-        adviceTitle: 'PAYMENT ADVICE',
+        adviceTitle: 'PAYMENT ADVICE – ADVANCE',
         seriesCode: 'PA',
         voucherPrefix: 'PV',
         cashMoves: true,
         paymentDirection: 'OUT',
-        debitAccount: `${partyName} (Supplier - On Account / Advance)`,
+        debitAccount: `${partyName} (Supplier Advance Ledger)`,
         creditAccount: bankLabel,
         defaultNarration: `Advance paid to ${partyName}. Will be adjusted against upcoming supplier bills.`,
+      };
+    }
+    if (purp === 'ON_ACCOUNT') {
+      return {
+        partyType: 'SUPPLIER',
+        direction: 'PAY_OUT',
+        purpose: 'ON_ACCOUNT',
+        adviceTitle: 'PAYMENT ADVICE – ON ACCOUNT',
+        seriesCode: 'PA',
+        voucherPrefix: 'PV',
+        cashMoves: true,
+        paymentDirection: 'OUT',
+        debitAccount: `${partyName} (Supplier Ledger - On Account)`,
+        creditAccount: bankLabel,
+        defaultNarration: `On-account payment to ${partyName} (without specific invoice allocation).`,
       };
     }
     return {
       partyType: 'SUPPLIER',
       direction: 'PAY_OUT',
       purpose: 'AGAINST_BILL',
-      adviceTitle: 'PAYMENT ADVICE',
+      adviceTitle: 'PAYMENT ADVICE – AGAINST BILL',
       seriesCode: 'PA',
       voucherPrefix: 'PV',
       cashMoves: true,
@@ -148,21 +163,36 @@ function resolveAdviceDecisionRule(partyType, direction, purpose, partyName = 'P
       partyType: 'CUSTOMER',
       direction: 'MONEY_IN',
       purpose: 'ADVANCE',
-      adviceTitle: 'RECEIPT ADVICE',
+      adviceTitle: 'RECEIPT ADVICE – ADVANCE',
       seriesCode: 'RA',
       voucherPrefix: 'RV',
       cashMoves: true,
       paymentDirection: 'IN',
       debitAccount: bankLabel,
-      creditAccount: `${partyName} (Customer - Advance Liability)`,
+      creditAccount: `${partyName} (Customer Advance Liability)`,
       defaultNarration: `Advance received from customer ${partyName}. Will be adjusted against future sales invoice.`,
+    };
+  }
+  if (purp === 'ON_ACCOUNT') {
+    return {
+      partyType: 'CUSTOMER',
+      direction: 'MONEY_IN',
+      purpose: 'ON_ACCOUNT',
+      adviceTitle: 'RECEIPT ADVICE – ON ACCOUNT',
+      seriesCode: 'RA',
+      voucherPrefix: 'RV',
+      cashMoves: true,
+      paymentDirection: 'IN',
+      debitAccount: bankLabel,
+      creditAccount: `${partyName} (Customer Ledger - On Account)`,
+      defaultNarration: `On-account receipt from ${partyName} (without specific invoice allocation).`,
     };
   }
   return {
     partyType: 'CUSTOMER',
     direction: 'MONEY_IN',
     purpose: 'AGAINST_BILL',
-    adviceTitle: 'RECEIPT ADVICE',
+    adviceTitle: 'RECEIPT ADVICE – AGAINST INVOICE',
     seriesCode: 'RA',
     voucherPrefix: 'RV',
     cashMoves: true,
@@ -480,6 +510,7 @@ async function getPartyOpenContext(partyId, rawPartyType = '') {
   const resolvedType = (rawPartyType || party?.partyType || 'SUPPLIER').toUpperCase();
 
   // 1. Open pending bills from v_finance_documents (oldest first per PDF Screen B)
+  // Includes real invoice taxable subtotal & GST components from DB so payment advice never invents GST
   const pendingDocs = await prisma.$queryRawUnsafe(`
     SELECT
       doc_type,
@@ -487,6 +518,10 @@ async function getPartyOpenContext(partyId, rawPartyType = '') {
       doc_no,
       doc_date::text AS doc_date,
       direction,
+      subtotal::numeric AS subtotal,
+      tax_cgst::numeric AS tax_cgst,
+      tax_sgst::numeric AS tax_sgst,
+      tax_igst::numeric AS tax_igst,
       grand_total::numeric AS grand_total,
       paid_amount::numeric AS paid_amount,
       balance::numeric AS balance,
@@ -594,17 +629,28 @@ async function getPartyOpenContext(partyId, rawPartyType = '') {
 
   return {
     party,
-    pendingDocuments: pendingDocs.map((d) => ({
-      docType: d.doc_type,
-      docId: d.doc_id,
-      docNo: d.doc_no,
-      docDate: String(d.doc_date || '').slice(0, 10),
-      details: `${d.doc_type.replace(/_/g, ' ')} (${d.payment_status})`,
-      docAmount: round2(d.grand_total),
-      paidAmount: round2(d.paid_amount),
-      pendingBefore: round2(d.balance),
-      isReturnNote: false,
-    })),
+    pendingDocuments: pendingDocs.map((d) => {
+      const sub = round2(d.subtotal);
+      const gst = round2(Number(d.tax_cgst || 0) + Number(d.tax_sgst || 0) + Number(d.tax_igst || 0));
+      const taxSummary = gst > 0 ? `Taxable ₹${sub.toFixed(2)} + GST ₹${gst.toFixed(2)}` : '';
+      return {
+        docType: d.doc_type,
+        docId: d.doc_id,
+        docNo: d.doc_no,
+        docDate: String(d.doc_date || '').slice(0, 10),
+        details: `${d.doc_type.replace(/_/g, ' ')} (${d.payment_status})`,
+        taxSummary,
+        taxableAmount: sub,
+        gstAmount: gst,
+        cgst: round2(d.tax_cgst),
+        sgst: round2(d.tax_sgst),
+        igst: round2(d.tax_igst),
+        docAmount: round2(d.grand_total),
+        paidAmount: round2(d.paid_amount),
+        pendingBefore: round2(d.balance),
+        isReturnNote: false,
+      };
+    }),
     returnNotes,
     openAdvances: openAdvances.map((a) => ({
       id: a.id,
@@ -933,52 +979,64 @@ async function applyFinancialEffects(tx, {
 }
 
 /**
- * Normalizes and validates allocation rows per Concept Guide Section 6 business rules.
+ * Normalizes and validates allocation rows with strict accounting separation:
+ * - AGAINST_BILL: must allocate to >= 1 invoice/bill; excess > bills only becomes advance if overpaid.
+ * - ADVANCE: ₹0 bill adjustment; full net payment becomes unadjusted pre-invoice advance.
+ * - ON_ACCOUNT: ₹0 bill adjustment & ₹0 advance; directly settles party ledger balance without linking specific invoices.
  */
 function buildValidatedAllocations({ rawAllocations = [], advanceAdjustIds = [], grossPaymentInput = 0, tdsInput = 0, purpose = 'AGAINST_BILL', partyType = 'SUPPLIER' }) {
   const billLines = [];
   let positiveAllocated = 0;
   let creditNoteOffset = 0;
 
-  rawAllocations.forEach((raw, idx) => {
-    const amt = round2(raw.allocatedAmount);
-    if (amt <= 0) return;
-    const docType = String(raw.docType || (partyType === 'CUSTOMER' ? 'SALES_ORDER' : 'PURCHASE_ORDER')).toUpperCase();
-    const isReturnDeduction = docType === 'SALES_RETURN' || docType === 'PURCHASE_RETURN';
-    const maxCap = round2(raw.pendingBefore || raw.docAmount || amt);
+  if (purpose !== 'ADVANCE' && purpose !== 'ON_ACCOUNT') {
+    rawAllocations.forEach((raw, idx) => {
+      const amt = round2(raw.allocatedAmount);
+      if (amt <= 0) return;
+      const docType = String(raw.docType || (partyType === 'CUSTOMER' ? 'SALES_ORDER' : 'PURCHASE_ORDER')).toUpperCase();
+      const isReturnDeduction = docType === 'SALES_RETURN' || docType === 'PURCHASE_RETURN';
+      const maxCap = round2(raw.pendingBefore || raw.docAmount || amt);
 
-    if (isReturnDeduction && purpose !== 'REFUND' && purpose !== 'REFUND_RECEIVED' && maxCap > 0 && amt > maxCap + 0.01) {
-      throw new Error(`Credit/Debit Note ${raw.docNo} cannot be adjusted for more than its value (₹${maxCap.toFixed(2)}).`);
-    }
-    if (purpose === 'REFUND' || purpose === 'REFUND_RECEIVED') {
-      if (maxCap > 0 && amt > maxCap + 0.01) {
-        throw new Error(`Refund against ${raw.docNo} cannot exceed available credit/return balance (₹${maxCap.toFixed(2)}).`);
+      if (isReturnDeduction && purpose !== 'REFUND' && purpose !== 'REFUND_RECEIVED' && maxCap > 0 && amt > maxCap + 0.01) {
+        throw new Error(`Credit/Debit Note ${raw.docNo} cannot be adjusted for more than its value (₹${maxCap.toFixed(2)}).`);
       }
-    }
+      if (purpose === 'REFUND' || purpose === 'REFUND_RECEIVED') {
+        if (maxCap > 0 && amt > maxCap + 0.01) {
+          throw new Error(`Refund against ${raw.docNo} cannot exceed available credit/return balance (₹${maxCap.toFixed(2)}).`);
+        }
+      }
 
-    billLines.push({
-      docType,
-      docId: raw.docId || null,
-      docNo: String(raw.docNo || `DOC-${idx + 1}`),
-      docDate: String(raw.docDate || ''),
-      details: String(raw.details || docType.replace(/_/g, ' ')),
-      docAmount: round2(raw.docAmount || maxCap),
-      pendingBefore: round2(raw.pendingBefore || maxCap),
-      allocatedAmount: amt,
-      isDeduction: Boolean(raw.isDeduction || (isReturnDeduction && purpose === 'CREDIT_DEBIT_ADJUSTMENT')),
-      sortOrder: idx,
+      billLines.push({
+        docType,
+        docId: raw.docId || null,
+        docNo: String(raw.docNo || `DOC-${idx + 1}`),
+        docDate: String(raw.docDate || ''),
+        details: String(raw.details || docType.replace(/_/g, ' ')),
+        docAmount: round2(raw.docAmount || maxCap),
+        pendingBefore: round2(raw.pendingBefore || maxCap),
+        allocatedAmount: amt,
+        isDeduction: Boolean(raw.isDeduction || (isReturnDeduction && purpose === 'CREDIT_DEBIT_ADJUSTMENT')),
+        sortOrder: idx,
+      });
+
+      if (isReturnDeduction && purpose === 'CREDIT_DEBIT_ADJUSTMENT') {
+        creditNoteOffset += amt;
+      } else {
+        positiveAllocated += amt;
+      }
     });
+  }
 
-    if (isReturnDeduction && purpose === 'CREDIT_DEBIT_ADJUSTMENT') {
-      creditNoteOffset += amt;
-    } else {
-      positiveAllocated += amt;
-    }
-  });
+  // Strictly block AGAINST_BILL when zero invoices/bills are allocated — prevent silent advance conversion!
+  if (purpose === 'AGAINST_BILL' && positiveAllocated <= 0) {
+    throw new Error(
+      'For Against Bill settlement, allocate an amount to one or more invoice/bill rows — or change Purpose to Advance Payment or On Account.'
+    );
+  }
 
   // Add Prior Advance Adjusted rows (shown as "Less: advance already paid" in PDF Page 2!)
   let totalAdvAdjusted = 0;
-  if (Array.isArray(advanceAdjustIds)) {
+  if (purpose !== 'ADVANCE' && Array.isArray(advanceAdjustIds)) {
     advanceAdjustIds.forEach((adv, aIdx) => {
       const useAmt = round2(adv.amount);
       if (useAmt <= 0) return;
@@ -1008,12 +1066,12 @@ function buildValidatedAllocations({ rawAllocations = [], advanceAdjustIds = [],
     );
   }
 
-  // Leftover becomes Unallocated Advance / On Account automatically (Concept Guide Page 5 & 6)
-  let unallocatedAdvance = round2(Math.max(0, netPaid - Math.max(0, positiveAllocated - totalAdvAdjusted - creditNoteOffset)));
-  if (purpose === 'ADVANCE' && positiveAllocated === 0) {
+  // Advance calculation strictly separated per Purpose:
+  let unallocatedAdvance = 0;
+  if (purpose === 'ADVANCE') {
     unallocatedAdvance = netPaid;
     billLines.push({
-      docType: 'ON_ACCOUNT',
+      docType: 'ADVANCE_DEPOSIT',
       docId: null,
       docNo: 'ADVANCE',
       docDate: '',
@@ -1024,19 +1082,37 @@ function buildValidatedAllocations({ rawAllocations = [], advanceAdjustIds = [],
       isDeduction: false,
       sortOrder: billLines.length,
     });
-  } else if (unallocatedAdvance > 0.01 && positiveAllocated > 0) {
+  } else if (purpose === 'ON_ACCOUNT') {
+    unallocatedAdvance = 0;
     billLines.push({
       docType: 'ON_ACCOUNT',
       docId: null,
       docNo: 'ON-ACCOUNT',
       docDate: '',
-      details: 'Excess retained as On-Account Advance',
+      details: partyType === 'CUSTOMER' ? 'On-Account receipt (general ledger credit)' : 'On-Account payment (general ledger reduction)',
       docAmount: 0,
       pendingBefore: 0,
-      allocatedAmount: unallocatedAdvance,
+      allocatedAmount: netPaid,
       isDeduction: false,
       sortOrder: billLines.length,
     });
+  } else if (purpose === 'AGAINST_BILL') {
+    const excessOverBills = round2(Math.max(0, netPaid - Math.max(0, positiveAllocated - totalAdvAdjusted - creditNoteOffset)));
+    if (excessOverBills > 0.01) {
+      unallocatedAdvance = excessOverBills;
+      billLines.push({
+        docType: 'EXCESS_ADVANCE',
+        docId: null,
+        docNo: 'EXCESS-ADV',
+        docDate: '',
+        details: 'Excess paid above bills retained as Party Advance',
+        docAmount: 0,
+        pendingBefore: 0,
+        allocatedAmount: excessOverBills,
+        isDeduction: false,
+        sortOrder: billLines.length,
+      });
+    }
   }
 
   const grossAmount = positiveAllocated > 0 ? round2(positiveAllocated) : round2(netPaid + totalAdvAdjusted);
@@ -1048,6 +1124,98 @@ function buildValidatedAllocations({ rawAllocations = [], advanceAdjustIds = [],
     tdsAmount: tds,
     netAmount: netPaid,
     unallocatedAdvance,
+  };
+}
+
+const SYNTHETIC_ALLOC_DOC_TYPES = new Set([
+  'ADVANCE_ADJUST',
+  'ON_ACCOUNT',
+  'ADVANCE_DEPOSIT',
+  'EXCESS_ADVANCE',
+]);
+
+/**
+ * Derives authoritative GST summary without generating fake GST on payments:
+ * - AGAINST_BILL: pulls real invoice taxable base (subtotal) & GST (cgst+sgst+igst) from
+ *   underlying v_finance_documents rows, pro-rated strictly by settled ratio per invoice.
+ * - ADVANCE: only if an explicit GST % is provided, splits net advance INCLUSIVELY so
+ *   taxableAmount + gstAmount === netAmount.
+ * - ON_ACCOUNT / REFUND / ADJUSTMENT: zero payment-level tax (0, 0, 0).
+ */
+async function deriveAdviceTaxSummary(tx, { purpose = 'AGAINST_BILL', billLines = [], netAmount = 0, gstRateInput = 0 }) {
+  if (purpose === 'ADVANCE') {
+    const rate = round2(gstRateInput);
+    const total = round2(netAmount);
+    if (rate > 0 && total > 0) {
+      const taxable = round2(total / (1 + rate / 100));
+      const gst = round2(total - taxable);
+      return { taxableAmount: taxable, gstRate: rate, gstAmount: gst };
+    }
+    return { taxableAmount: 0, gstRate: 0, gstAmount: 0 };
+  }
+
+  if (purpose !== 'AGAINST_BILL') {
+    return { taxableAmount: 0, gstRate: 0, gstAmount: 0 };
+  }
+
+  const realBills = (billLines || []).filter(
+    (b) => !b.isDeduction && !SYNTHETIC_ALLOC_DOC_TYPES.has(b.docType) && b.docId
+  );
+  if (realBills.length === 0) {
+    return { taxableAmount: 0, gstRate: 0, gstAmount: 0 };
+  }
+
+  const docIds = [...new Set(realBills.map((b) => String(b.docId)))];
+  let docRows = [];
+  try {
+    docRows = await tx.$queryRawUnsafe(`
+      SELECT
+        doc_type,
+        doc_id::text AS doc_id,
+        COALESCE(subtotal, 0)::float8 AS subtotal,
+        COALESCE(tax_cgst, 0)::float8 AS tax_cgst,
+        COALESCE(tax_sgst, 0)::float8 AS tax_sgst,
+        COALESCE(tax_igst, 0)::float8 AS tax_igst,
+        COALESCE(grand_total, 0)::float8 AS grand_total
+      FROM v_finance_documents
+      WHERE doc_id::text = ANY($1::text[]);
+    `, docIds);
+  } catch {
+    docRows = [];
+  }
+
+  const docMap = new Map(
+    (docRows || []).map((d) => [`${String(d.doc_type).toUpperCase()}::${d.doc_id}`, d])
+  );
+
+  let totalTaxable = 0;
+  let totalGst = 0;
+
+  for (const line of realBills) {
+    const key = `${String(line.docType).toUpperCase()}::${String(line.docId)}`;
+    const dbDoc = docMap.get(key) || (docRows || []).find((d) => d.doc_id === String(line.docId));
+    if (!dbDoc) continue;
+
+    const docGrand = round2(dbDoc.grand_total);
+    const docTax = round2(Number(dbDoc.tax_cgst || 0) + Number(dbDoc.tax_sgst || 0) + Number(dbDoc.tax_igst || 0));
+    const docSubtotal = round2(dbDoc.subtotal) > 0
+      ? round2(dbDoc.subtotal)
+      : round2(Math.max(0, docGrand - docTax));
+
+    if (docGrand <= 0 || docTax <= 0) continue;
+    const ratio = Math.min(1, Math.max(0, round2(line.allocatedAmount) / docGrand));
+    totalTaxable = round2(totalTaxable + round2(docSubtotal * ratio));
+    totalGst = round2(totalGst + round2(docTax * ratio));
+  }
+
+  const effRate = totalTaxable > 0 && totalGst > 0
+    ? round2((totalGst / totalTaxable) * 100)
+    : 0;
+
+  return {
+    taxableAmount: totalTaxable,
+    gstRate: effRate,
+    gstAmount: totalGst,
   };
 }
 
@@ -1135,6 +1303,12 @@ async function createPaymentAdvice(payload = {}, user = {}) {
     await ensurePartySyncedInDb(mergedParty, tx);
 
     const seqInfo = await reserveNextAdviceSequence(tx, isoDate, rule.voucherPrefix, manualAdviceNo);
+    const derivedTax = await deriveAdviceTaxSummary(tx, {
+      purpose: rule.purpose,
+      billLines: calc.billLines,
+      netAmount: calc.netAmount,
+      gstRateInput: gstRate,
+    });
 
     const createdRow = await tx.paymentAdvice.create({
       data: {
@@ -1165,9 +1339,9 @@ async function createPaymentAdvice(payload = {}, user = {}) {
         bankAccountName: resolvedBankName || (paymentMode === 'CASH' ? 'Cash-in-Hand' : 'Bank Account'),
         referenceNo: referenceNo ? String(referenceNo).trim() : null,
         grossAmount: calc.grossAmount,
-        taxableAmount: round2(taxableAmount),
-        gstRate: round2(gstRate),
-        gstAmount: round2(gstAmount),
+        taxableAmount: derivedTax.taxableAmount,
+        gstRate: derivedTax.gstRate,
+        gstAmount: derivedTax.gstAmount,
         advanceAdjusted: calc.advanceAdjusted,
         tdsAmount: calc.tdsAmount,
         netAmount: calc.netAmount,
@@ -1284,7 +1458,9 @@ async function updatePaymentAdvice(id, payload = {}, user = {}) {
 
   const netInput = payload.amount !== undefined ? round2(payload.amount) : round2(existing.netAmount);
   const calc = buildValidatedAllocations({
-    rawAllocations: payload.allocations !== undefined ? payload.allocations : existing.allocations.filter((a) => a.docType !== 'ADVANCE_ADJUST' && a.docType !== 'ON_ACCOUNT'),
+    rawAllocations: payload.allocations !== undefined
+      ? payload.allocations
+      : existing.allocations.filter((a) => !SYNTHETIC_ALLOC_DOC_TYPES.has(a.docType)),
     advanceAdjustIds: payload.advanceAdjustIds || [],
     grossPaymentInput: netInput,
     tdsInput: payload.tdsAmount !== undefined ? payload.tdsAmount : existing.tdsAmount,
@@ -1299,6 +1475,14 @@ async function updatePaymentAdvice(id, payload = {}, user = {}) {
   const updated = await prisma.$transaction(async (tx) => {
     await teardownLinkedFinancialEffects(tx, existing);
     await tx.paymentAdviceAllocation.deleteMany({ where: { adviceId: id } });
+
+    const nextGstRateInput = payload.gstRate !== undefined ? payload.gstRate : existing.gstRate;
+    const derivedTax = await deriveAdviceTaxSummary(tx, {
+      purpose: rule.purpose,
+      billLines: calc.billLines,
+      netAmount: calc.netAmount,
+      gstRateInput: nextGstRateInput,
+    });
 
     await tx.paymentAdvice.update({
       where: { id },
@@ -1325,9 +1509,9 @@ async function updatePaymentAdvice(id, payload = {}, user = {}) {
         bankAccountName: resolvedBankName,
         referenceNo: payload.referenceNo !== undefined ? payload.referenceNo : existing.referenceNo,
         grossAmount: calc.grossAmount,
-        taxableAmount: payload.taxableAmount !== undefined ? round2(payload.taxableAmount) : round2(existing.taxableAmount),
-        gstRate: payload.gstRate !== undefined ? round2(payload.gstRate) : round2(existing.gstRate),
-        gstAmount: payload.gstAmount !== undefined ? round2(payload.gstAmount) : round2(existing.gstAmount),
+        taxableAmount: derivedTax.taxableAmount,
+        gstRate: derivedTax.gstRate,
+        gstAmount: derivedTax.gstAmount,
         advanceAdjusted: calc.advanceAdjusted,
         tdsAmount: calc.tdsAmount,
         netAmount: calc.netAmount,
@@ -1426,7 +1610,7 @@ async function duplicatePaymentAdvice(id, user = {}) {
     partyEmail: source.partyEmail,
     partyPhone: source.partyPhone,
     allocations: source.allocations
-      .filter((a) => a.docType !== 'ADVANCE_ADJUST' && a.docType !== 'ON_ACCOUNT')
+      .filter((a) => !SYNTHETIC_ALLOC_DOC_TYPES.has(a.docType))
       .map((a) => ({
         docType: a.docType,
         docId: a.docId,
@@ -1604,6 +1788,8 @@ module.exports = {
   computeFyInfo,
   format9DigitAdviceNo,
   resolveAdviceDecisionRule,
+  buildValidatedAllocations,
+  deriveAdviceTaxSummary,
   peekNextAdviceNumber,
   reserveNextAdviceSequence,
   listUnifiedAdviceParties,

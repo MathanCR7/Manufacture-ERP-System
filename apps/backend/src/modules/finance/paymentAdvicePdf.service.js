@@ -261,7 +261,7 @@ async function generatePaymentAdvicePdfBuffer(advice, { copyType = 'ORIGINAL' } 
     const allocRows = Array.isArray(advice.allocations) && advice.allocations.length > 0
       ? advice.allocations
       : [{
-          docNo: advice.purpose === 'ADVANCE' ? 'ADVANCE' : (advice.referenceNo || 'SETTLEMENT'),
+          docNo: advice.purpose === 'ADVANCE' ? 'ADVANCE' : (advice.purpose === 'ON_ACCOUNT' ? 'ON-ACCOUNT' : (advice.referenceNo || 'SETTLEMENT')),
           docType: advice.purpose,
           docDate: advice.adviceDate,
           details: advice.narration || 'Direct settlement / advance',
@@ -269,6 +269,12 @@ async function generatePaymentAdvicePdfBuffer(advice, { copyType = 'ORIGINAL' } 
           allocatedAmount: advice.netAmount,
           isDeduction: false,
         }];
+
+    const billAdjustedTotal = (Array.isArray(advice.allocations) ? advice.allocations : []).reduce((s, r) => {
+      if (r.isDeduction) return s;
+      if (['ON_ACCOUNT', 'ADVANCE_DEPOSIT', 'EXCESS_ADVANCE'].includes(String(r.docType || '').toUpperCase())) return s;
+      return s + Number(r.allocatedAmount || 0);
+    }, 0);
 
     allocRows.forEach((row, idx) => {
       if (y > pageH - 180) {
@@ -305,28 +311,41 @@ async function generatePaymentAdvicePdfBuffer(advice, { copyType = 'ORIGINAL' } 
       y = 36;
     }
 
-    // 5. Left: Amount in Words + Narration + Advance Balance | Right: Totals Box
-    const isPureAdvanceWithTax = advice.purpose === 'ADVANCE' && Number(advice.taxableAmount || 0) > 0 && Number(advice.gstAmount || 0) > 0;
-    const sumLines = isPureAdvanceWithTax
-      ? []
-      : [['Gross Document Total', fmtInr(advice.grossAmount), '#1E293B']];
-    if (Number(advice.taxableAmount || 0) > 0) {
-      sumLines.push(['Taxable Base Value', fmtInr(advice.taxableAmount), '#334155']);
-    }
-    if (Number(advice.gstAmount || 0) > 0) {
-      sumLines.push([`GST (${Number(advice.gstRate || 0)}%)`, fmtInr(advice.gstAmount), '#3646C9']);
-    }
+    // 5. Left: Amount in Words + Narration + Advance Balance | Right: Clear Reconciled Totals Box
+    const isReceipt = String(advice.direction || '').toUpperCase() === 'MONEY_IN';
+    const isAdjustment = String(advice.direction || '').toUpperCase() === 'NO_CASH';
+    const amtLabel = isAdjustment ? 'Adjustment Value' : (isReceipt ? 'Receipt Amount' : 'Payment Amount');
+    const netBannerLabel = isAdjustment ? 'NET ADJUSTMENT' : (isReceipt ? 'NET RECEIPT' : 'NET PAYMENT');
+
+    const sumLines = [
+      [amtLabel, fmtInr(advice.netAmount), '#1E293B'],
+      ['Bill / Invoice Adjusted', fmtInr(billAdjustedTotal), '#087A55'],
+    ];
+
     if (Number(advice.advanceAdjusted || 0) > 0) {
-      sumLines.push(['Less: Advance Adjusted', `(${fmtInr(advice.advanceAdjusted)})`, '#B4232F']);
+      sumLines.push(['Less: Prior Adv. Adjusted', `(${fmtInr(advice.advanceAdjusted)})`, '#B4232F']);
     }
     if (Number(advice.tdsAmount || 0) > 0) {
       sumLines.push(['Less: TDS Deducted', `(${fmtInr(advice.tdsAmount)})`, '#8A5300']);
     }
-    if (Number(advice.unallocatedAdvance || 0) > 0 && !isPureAdvanceWithTax) {
-      sumLines.push(['Retained On-Account Adv.', fmtInr(advice.unallocatedAdvance), '#3646C9']);
+
+    sumLines.push([
+      'Advance Created',
+      fmtInr(advice.unallocatedAdvance || 0),
+      Number(advice.unallocatedAdvance || 0) > 0 ? '#3646C9' : '#64748B',
+    ]);
+
+    // Only show GST split in Totals Box when ADVANCE voucher explicitly records a reconciled GST-inclusive split
+    const taxMatchesNet = advice.purpose === 'ADVANCE'
+      && Number(advice.gstAmount || 0) > 0
+      && Math.abs(Number(advice.taxableAmount || 0) + Number(advice.gstAmount || 0) - Number(advice.netAmount || 0)) <= 0.05;
+    if (taxMatchesNet) {
+      sumLines.push(['Adv. Taxable Base', fmtInr(advice.taxableAmount), '#475569']);
+      sumLines.push([`Adv. GST (${Number(advice.gstRate || 0)}%)`, fmtInr(advice.gstAmount), '#3646C9']);
     }
 
-    const summaryCardH = Math.max(96, sumLines.length * 14.5 + 38);
+    const hasInvoiceRefTax = advice.purpose === 'AGAINST_BILL' && Number(advice.gstAmount || 0) > 0;
+    const summaryCardH = Math.max(hasInvoiceRefTax ? 104 : 96, sumLines.length * 14.5 + 38);
     if (y + summaryCardH > pageH - 120) {
       doc.addPage();
       y = 36;
@@ -343,13 +362,27 @@ async function generatePaymentAdvicePdfBuffer(advice, { copyType = 'ORIGINAL' } 
 
     doc.fillColor('#475569').font('Helvetica-Bold').fontSize(6.8).text('NARRATION & REMARKS', margin + 10, y + 43);
     const extraRef = advice.customerRefAdviceNo ? ` (Cust Ref: ${advice.customerRefAdviceNo})` : '';
-    doc.fillColor('#334155').font('Helvetica').fontSize(7.4).text(`${advice.narration || '-'}${extraRef}`, margin + 10, y + 53, { width: notesW - 20, height: 26, ellipsis: true });
+    doc.fillColor('#334155').font('Helvetica').fontSize(7.4).text(`${advice.narration || '-'}${extraRef}`, margin + 10, y + 53, {
+      width: notesW - 20,
+      height: hasInvoiceRefTax ? 18 : 26,
+      ellipsis: true,
+    });
+
+    if (hasInvoiceRefTax) {
+      const invRefY = Number(advice.partyTotalOpenAdvance || 0) > 0 ? (y + summaryCardH - 28) : (y + summaryCardH - 16);
+      doc.fillColor('#475569').font('Helvetica').fontSize(6.9).text(
+        `Invoice Ref Tax (from Bills): Taxable ${fmtInr(advice.taxableAmount || 0)} + GST ${fmtInr(advice.gstAmount || 0)}`,
+        margin + 10,
+        invRefY,
+        { width: notesW - 20 }
+      );
+    }
 
     if (Number(advice.partyTotalOpenAdvance || 0) > 0) {
       doc.fillColor(accent).font('Helvetica-Bold').fontSize(7.2).text(
         `Open Unadjusted Advance Balance with Party: ${fmtInr(advice.partyTotalOpenAdvance)}`,
         margin + 10,
-        y + summaryCardH - 16,
+        y + summaryCardH - 15,
         { width: notesW - 20 }
       );
     }
@@ -365,7 +398,7 @@ async function generatePaymentAdvicePdfBuffer(advice, { copyType = 'ORIGINAL' } 
 
     const netBarY = y + summaryCardH - 27;
     doc.fillColor(accent).roundedRect(sumX + 6, netBarY, sumW - 12, 21, 4).fill();
-    doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(8.2).text('NET SETTLEMENT', sumX + 12, netBarY + 6.5, { width: 95 });
+    doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(8.2).text(netBannerLabel, sumX + 12, netBarY + 6.5, { width: 95 });
     doc.fontSize(9.5).text(fmtInr(advice.netAmount), sumX + 105, netBarY + 5.5, { width: 98, align: 'right' });
 
     y += summaryCardH + 12;

@@ -175,6 +175,14 @@ describe('RM In-Out Stock Historical Transaction Rates', () => {
     expect(byRef['GRN-000058']).toMatchObject({ rate: 50, amount: 8000 });
     expect(byRef['PROD20260823-0001']).toMatchObject({ rate: 48, amount: 7680, flow: 'OUT' });
     expect(byRef['PROD20261127-0001']).toMatchObject({ rate: 52, amount: 12480, flow: 'IN_PROGRESS' });
+
+    expect(milk.valuationBreakdown).toEqual({
+      purchased: { qty: 560, withoutTax: 28160, tax: 0, total: 28160 },
+      consumed: { qty: 160, withoutTax: 7680, tax: 0, total: 7680 },
+      available: { qty: 160, withoutTax: 8192, tax: 0, total: 8192 },
+      closing: { qty: 400, withoutTax: 20480, tax: 0, total: 20480 },
+      wip: { qty: 240, withoutTax: 12288, tax: 0, total: 12288 },
+    });
   });
 
   it('keeps Step-3 completed batch allocations in OUT STK (never drops Completed batches) and populates adjustment rates', async () => {
@@ -334,6 +342,71 @@ describe('RM In-Out Stock Historical Transaction Rates', () => {
     expect(adjRm.currentStock).toBeCloseTo(9, 4);
     const adjTx = adjRm.transactions.find(t => t.type === 'ADJUSTMENT_SUB');
     expect(adjTx).toMatchObject({ rate: 25, amount: 25 });
+  });
+
+  it('computes Purchased, Consumed, and Available Excl. Tax + GST = Total cleanly for taxed POs', async () => {
+    prisma.rawMaterial.findMany.mockResolvedValue([
+      {
+        id: 'rm-sugar',
+        code: 'RM-00002',
+        name: 'SUGAR WHITE',
+        unitId: 'kg',
+        openingStock: 0,
+        currentStock: 205,
+        ratePerUnit: 57.15,
+        alertLevel: 0,
+        category: { name: 'Sweeteners' },
+        uoms: []
+      }
+    ]);
+    prisma.rawMaterialPO.findMany.mockResolvedValue([
+      {
+        id: 'po-34',
+        referenceNo: 'PO-000034',
+        status: 'APPROVED',
+        createdAt: new Date('2026-11-30T10:00:00Z'),
+        supplier: { id: 's1', name: 'VIJAYA & COMPANY' },
+        grnReceives: [{ id: 'g-34' }],
+        items: [{ id: 'rm-sugar', quantity: 200, unitPrice: 57.145, subtotal: 11429, gstApplicable: true, gstPercentage: 5 }]
+      },
+      {
+        id: 'po-12',
+        referenceNo: 'PO-000012',
+        status: 'APPROVED',
+        createdAt: new Date('2026-09-24T10:00:00Z'),
+        supplier: { id: 's1', name: 'VIJAYA & COMPANY' },
+        grnReceives: [{ id: 'g-12' }],
+        items: [{ id: 'rm-sugar', quantity: 150, unitPrice: 51.81, subtotal: 7771.5, gstApplicable: true, gstPercentage: 5 }]
+      }
+    ]);
+    prisma.gRNReceiveItem.findMany.mockResolvedValue([
+      {
+        id: 'gi-34', rmId: 'rm-sugar', rmName: 'SUGAR WHITE', actualReceivedQty: 200, expectedQty: 200,
+        grn: { id: 'g-34', referenceNo: 'GRN-34', status: 'LAB_APPROVED', receivedDate: new Date('2026-11-30T10:05:00Z'), po: { id: 'po-34', referenceNo: 'PO-000034', supplier: { name: 'VIJAYA & COMPANY' } }, receiver: { name: 'Admin' }, inventoryBatches: [] }
+      },
+      {
+        id: 'gi-12', rmId: 'rm-sugar', rmName: 'SUGAR WHITE', actualReceivedQty: 150, expectedQty: 150,
+        grn: { id: 'g-12', referenceNo: 'GRN-12', status: 'LAB_APPROVED', receivedDate: new Date('2026-09-24T10:05:00Z'), po: { id: 'po-12', referenceNo: 'PO-000012', supplier: { name: 'VIJAYA & COMPANY' } }, receiver: { name: 'Admin' }, inventoryBatches: [] }
+      }
+    ]);
+    prisma.productionBatchRMUsage.findMany.mockResolvedValue([
+      {
+        id: 'u-s1', rmId: 'rm-sugar', batchId: 'b-s1', status: 'CONSUMED', selectedUom: 'kg', requiredQty: 145, actualUsedQty: 145, unitCost: 51.81, totalCost: 7512.45,
+        batch: { id: 'b-s1', referenceNo: 'PROD-S1', batchNo: 'PROD-S1', status: 'Completed', startDate: new Date('2026-10-10T00:00:00Z'), product: { name: 'Base Mix' } }
+      }
+    ]);
+    prisma.rMStockAdjustment.findMany.mockResolvedValue([]);
+    prisma.rMWasteItem.findMany.mockResolvedValue([]);
+    prisma.purchaseReturn.findMany.mockResolvedValue([]);
+    prisma.customerOrderItem.findMany.mockResolvedValue([]);
+    prisma.$queryRawUnsafe.mockResolvedValue([]);
+
+    const result = await computeRmStockCore({ period: 'all' });
+    const sugar = result.materials.find(m => m.code === 'RM-00002');
+    expect(sugar.currentStock).toBe(205);
+    expect(sugar.valuationBreakdown.purchased).toEqual({ qty: 350, withoutTax: 19200.5, tax: 960.03, total: 20160.53 });
+    expect(sugar.valuationBreakdown.consumed).toEqual({ qty: 145, withoutTax: 7512.45, tax: 375.63, total: 7888.08 });
+    expect(sugar.valuationBreakdown.available).toEqual({ qty: 205, withoutTax: 11688.05, tax: 584.4, total: 12272.45 });
   });
 });
 

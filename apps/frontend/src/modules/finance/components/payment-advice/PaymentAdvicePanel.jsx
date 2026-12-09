@@ -777,7 +777,8 @@ export default function PaymentAdvicePanel({
                             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] mb-2">
                               <span className="font-mono">
                                 <strong>Dr:</strong> {row.debitAccount} &nbsp;|&nbsp; <strong>Cr:</strong> {row.creditAccount}
-                                {row.gstAmount > 0 && ` | Taxable: ${formatINR(row.taxableAmount)} + GST (${row.gstRate}%): ${formatINR(row.gstAmount)}`}
+                                {row.purpose === 'AGAINST_BILL' && row.gstAmount > 0 && ` | Invoice Ref Tax: Taxable ${formatINR(row.taxableAmount)} + GST ${formatINR(row.gstAmount)}`}
+                                {row.purpose === 'ADVANCE' && row.gstAmount > 0 && Math.abs((row.taxableAmount || 0) + (row.gstAmount || 0) - (row.netAmount || 0)) <= 0.05 && ` | Adv. GST Split (${row.gstRate}%): Taxable ${formatINR(row.taxableAmount)} + GST ${formatINR(row.gstAmount)}`}
                               </span>
                               <div className="flex items-center gap-1.5">
                                 {row.status === 'DRAFT' && (

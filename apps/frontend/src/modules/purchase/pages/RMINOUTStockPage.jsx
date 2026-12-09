@@ -555,6 +555,68 @@ export default function RMINOUTStockPage() {
   const [activeValuationTooltip, setActiveValuationTooltip] = useState(null);
   const valuationTooltipHideTimerRef = useRef(null);
 
+  const buildValuationTooltipPayload = useCallback((rect, mat) => {
+    const curStock = Number(mat.currentStock || 0);
+    const wipStock = Number(mat.inProgressStock || 0);
+    const availStock = mat.availableStock !== undefined ? Number(mat.availableStock) : Math.max(0, curStock - wipStock);
+    const valExcl = Number(mat.valueWithoutTax || 0);
+    const taxVal = Number(mat.taxValue || 0);
+    const valIncl = Number(mat.valueWithTax || mat.valuation || 0);
+    const rExcl = Number(mat.rateWithoutTax || mat.baseRate || 0);
+    const rIncl = Number(mat.rateWithTax || mat.ratePerUnit || 0);
+    const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+    let breakdown = mat.valuationBreakdown;
+    if (!breakdown) {
+      const inQty = Number(mat.periodInQty || mat.lifetimeIn || 0);
+      const outQty = Number(mat.periodOutQty || mat.lifetimeOut || 0);
+      const pExcl = r2(inQty * rExcl);
+      const pTotal = r2(inQty * rIncl);
+      const pTax = r2(Math.max(0, pTotal - pExcl));
+      const cExcl = r2(outQty * rExcl);
+      const cTotal = r2(outQty * rIncl);
+      const cTax = r2(Math.max(0, cTotal - cExcl));
+      const aRatio = curStock > 0 ? Math.min(1, availStock / curStock) : 0;
+      const aExcl = r2(valExcl * aRatio);
+      const aTotal = r2(valIncl * aRatio);
+      const aTax = r2(Math.max(0, aTotal - aExcl));
+      const wExcl = r2(Math.max(0, valExcl - aExcl));
+      const wTotal = r2(Math.max(0, valIncl - aTotal));
+      breakdown = {
+        purchased: { qty: inQty, withoutTax: pExcl, tax: pTax, total: pTotal },
+        consumed: { qty: outQty, withoutTax: cExcl, tax: cTax, total: cTotal },
+        available: { qty: availStock, withoutTax: aExcl, tax: aTax, total: aTotal },
+        wip: { qty: wipStock, withoutTax: wExcl, tax: r2(Math.max(0, wTotal - wExcl)), total: wTotal },
+      };
+    }
+
+    return {
+      matId: mat.id,
+      matName: mat.name,
+      matCode: mat.code,
+      uom: mat.uom,
+      currentStock: curStock,
+      availableStock: availStock,
+      inProgressStock: wipStock,
+      valueWithoutTax: valExcl,
+      taxValue: taxVal,
+      valueWithTax: valIncl,
+      ratePerUnit: Number(mat.ratePerUnit || 0),
+      baseRate: Number(mat.baseRate || 0),
+      gstPercentage: Number(mat.gstPercentage || 0),
+      contributingPOs: mat.contributingPOs || [],
+      valuationBreakdown: breakdown,
+      rect: {
+        top: rect.top,
+        bottom: rect.bottom,
+        left: rect.left,
+        right: rect.right,
+        width: rect.width,
+        height: rect.height
+      }
+    };
+  }, []);
+
   const handleValuationMouseEnter = useCallback((e, mat) => {
     if (!mat) {
       setActiveValuationTooltip(null);
@@ -565,29 +627,8 @@ export default function RMINOUTStockPage() {
       valuationTooltipHideTimerRef.current = null;
     }
     const rect = e.currentTarget.getBoundingClientRect();
-    setActiveValuationTooltip({
-      matId: mat.id,
-      matName: mat.name,
-      matCode: mat.code,
-      uom: mat.uom,
-      currentStock: Number(mat.currentStock || 0),
-      valueWithoutTax: Number(mat.valueWithoutTax || 0),
-      taxValue: Number(mat.taxValue || 0),
-      valueWithTax: Number(mat.valueWithTax || mat.valuation || 0),
-      ratePerUnit: Number(mat.ratePerUnit || 0),
-      baseRate: Number(mat.baseRate || 0),
-      gstPercentage: Number(mat.gstPercentage || 0),
-      contributingPOs: mat.contributingPOs || [],
-      rect: {
-        top: rect.top,
-        bottom: rect.bottom,
-        left: rect.left,
-        right: rect.right,
-        width: rect.width,
-        height: rect.height
-      }
-    });
-  }, []);
+    setActiveValuationTooltip(buildValuationTooltipPayload(rect, mat));
+  }, [buildValuationTooltipPayload]);
 
   const handleValuationMouseLeave = useCallback(() => {
     if (valuationTooltipHideTimerRef.current) {
@@ -608,30 +649,9 @@ export default function RMINOUTStockPage() {
       if (prev && prev.matId === mat.id) {
         return null;
       }
-      return {
-        matId: mat.id,
-        matName: mat.name,
-        matCode: mat.code,
-        uom: mat.uom,
-        currentStock: Number(mat.currentStock || 0),
-        valueWithoutTax: Number(mat.valueWithoutTax || 0),
-        taxValue: Number(mat.taxValue || 0),
-        valueWithTax: Number(mat.valueWithTax || mat.valuation || 0),
-        ratePerUnit: Number(mat.ratePerUnit || 0),
-        baseRate: Number(mat.baseRate || 0),
-        gstPercentage: Number(mat.gstPercentage || 0),
-        contributingPOs: mat.contributingPOs || [],
-        rect: {
-          top: rect.top,
-          bottom: rect.bottom,
-          left: rect.left,
-          right: rect.right,
-          width: rect.width,
-          height: rect.height
-        }
-      };
+      return buildValuationTooltipPayload(rect, mat);
     });
-  }, []);
+  }, [buildValuationTooltipPayload]);
 
   // Close tooltips on outer scroll, resize, or outside click (ignoring scroll inside the popups!)
   useEffect(() => {
@@ -5973,139 +5993,229 @@ export default function RMINOUTStockPage() {
             }}
             onMouseLeave={handleValuationMouseLeave}
           >
-            <div className="w-[330px] sm:w-[360px] max-w-[calc(100vw-16px)] rounded-xl bg-white/98 dark:bg-slate-900/98 text-slate-800 dark:text-slate-100 shadow-[0_14px_40px_rgba(0,0,0,0.25)] backdrop-blur-xl border border-slate-200/90 dark:border-slate-700/80 p-3 text-left font-sans select-none relative ring-1 ring-black/5 dark:ring-white/10">
-              {/* Dynamic Arrow Pointer */}
-              <div
-                className={`w-3 h-3 bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-700/80 rotate-45 absolute ${
-                  valuationTooltipPosition.placeBelow
-                    ? '-top-1.5 border-t border-l'
-                    : '-bottom-1.5 border-b border-r'
-                }`}
-                style={{
-                  left: `calc(50% + ${Math.max(-150, Math.min(150, valuationTooltipPosition.arrowOffset))}px - 6px)`
-                }}
-              />
+              {/* Header & Summary Block preserved, compact PO lots + Purchase/Consumed/Available formula under PO */}
+              <div className="w-[340px] sm:w-[376px] max-w-[calc(100vw-16px)] rounded-xl bg-white/98 dark:bg-slate-900/98 text-slate-800 dark:text-slate-100 shadow-[0_14px_40px_rgba(0,0,0,0.25)] backdrop-blur-xl border border-slate-200/90 dark:border-slate-700/80 p-2.5 text-left font-sans select-none relative ring-1 ring-black/5 dark:ring-white/10">
+                {/* Dynamic Arrow Pointer */}
+                <div
+                  className={`w-3 h-3 bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-700/80 rotate-45 absolute ${
+                    valuationTooltipPosition.placeBelow
+                      ? '-top-1.5 border-t border-l'
+                      : '-bottom-1.5 border-b border-r'
+                  }`}
+                  style={{
+                    left: `calc(50% + ${Math.max(-150, Math.min(150, valuationTooltipPosition.arrowOffset))}px - 6px)`
+                  }}
+                />
 
-              {/* Card Header: Material Info, Real-Time Stock & Quick Close */}
-              <div className="flex items-start justify-between border-b border-slate-100 dark:border-slate-800 pb-2 mb-2 gap-1.5">
-                <div className="flex items-center gap-2 min-w-0">
-                  <div className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 shrink-0 border border-emerald-200/60 dark:border-emerald-800/50">
-                    <IndianRupee className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[10px] px-1.5 py-0.5 rounded font-mono font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                        {activeValuationTooltip.matCode}
-                      </span>
-                      <span className="text-[9px] px-1.5 py-0.5 rounded font-sans font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60">
-                        Live PO Lots
+                {/* Card Header: Material Info, Real-Time Stock & Quick Close */}
+                <div className="flex items-start justify-between border-b border-slate-100 dark:border-slate-800 pb-1.5 mb-1.5 gap-1.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 shrink-0 border border-emerald-200/60 dark:border-emerald-800/50">
+                      <IndianRupee className="w-3.5 h-3.5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[9.5px] px-1.5 py-0.2 rounded font-mono font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                          {activeValuationTooltip.matCode}
+                        </span>
+                        <span className="text-[9px] px-1.5 py-0.2 rounded font-sans font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60">
+                          Live PO Lots
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-slate-900 dark:text-white font-bold truncate block mt-0.5" title={activeValuationTooltip.matName}>
+                        {activeValuationTooltip.matName}
                       </span>
                     </div>
-                    <span className="text-[11px] text-slate-900 dark:text-white font-bold truncate block mt-0.5" title={activeValuationTooltip.matName}>
-                      {activeValuationTooltip.matName}
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    <span className="font-mono text-[10px] font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
+                      {activeValuationTooltip.currentStock.toLocaleString('en-IN', { maximumFractionDigits: 1 })} {formatUOM(activeValuationTooltip.uom)}
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveValuationTooltip(null)}
+                      className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                      title="Close"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1 shrink-0">
-                  <span className="font-mono text-[10px] font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
-                    {activeValuationTooltip.currentStock.toLocaleString('en-IN', { maximumFractionDigits: 1 })} {formatUOM(activeValuationTooltip.uom)}
-                  </span>
+                {/* 3-Column Valuation Breakdown Banner */}
+                <div className="grid grid-cols-3 gap-1.5 bg-slate-50 dark:bg-slate-800/60 rounded-lg px-2 py-1.5 border border-slate-200/80 dark:border-slate-700/60 mb-1.5">
+                  <div className="space-y-0 text-left">
+                    <div className="text-[8.5px] font-medium text-slate-500 uppercase tracking-tight">Total Excl. Tax</div>
+                    <div className="font-mono font-bold text-xs text-slate-800 dark:text-slate-200 leading-tight">
+                      ₹{Number(activeValuationTooltip.valueWithoutTax || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                    </div>
+                  </div>
+                  <div className="space-y-0 text-center border-x border-slate-200 dark:border-slate-700 px-1">
+                    <div className="text-[8.5px] font-medium text-purple-600 dark:text-purple-400 uppercase tracking-tight">Tax (GST)</div>
+                    <div className="font-mono font-bold text-xs text-purple-700 dark:text-purple-300 leading-tight">
+                      ₹{Number(activeValuationTooltip.taxValue || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                    </div>
+                  </div>
+                  <div className="space-y-0 text-right">
+                    <div className="text-[8.5px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-tight">Total + Tax</div>
+                    <div className="font-mono font-black text-xs text-emerald-600 dark:text-emerald-400 leading-tight">
+                      ₹{Number(activeValuationTooltip.valueWithTax || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Contributing PO Lots Breakdown (Compact Single-Header Row) */}
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[9.5px] text-slate-500 font-semibold px-0.5">
+                    <span>Contributing PO Orders ({activeValuationTooltip.contributingPOs?.length || 0})</span>
+                    <span>FIFO Allocation</span>
+                  </div>
+
+                  <div className="max-h-[118px] overflow-y-auto space-y-1 pr-0.5 custom-scrollbar">
+                    {(!activeValuationTooltip.contributingPOs || activeValuationTooltip.contributingPOs.length === 0) ? (
+                      <div className="text-center py-2 text-[10.5px] text-slate-400">
+                        Standard valuation based on latest purchase order rate.
+                      </div>
+                    ) : (
+                      activeValuationTooltip.contributingPOs.map((po, idx) => (
+                        <div
+                          key={idx}
+                          className="px-2 py-1 rounded-md bg-white dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700/70 text-[10px] space-y-0.5 shadow-2xs"
+                        >
+                          <div className="flex items-center justify-between gap-1.5 leading-tight">
+                            <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+                              {po.poRef}
+                            </span>
+                            {po.supplierName && (
+                              <span className="text-[9.5px] text-slate-500 dark:text-slate-400 truncate text-center flex-1 font-medium" title={po.supplierName}>
+                                {po.supplierName}
+                              </span>
+                            )}
+                            <span className="font-mono text-slate-400 text-[9px] shrink-0">
+                              {po.poDate ? new Date(po.poDate).toLocaleDateString('en-GB') : ''}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between pt-0.5 border-t border-slate-100 dark:border-slate-700/50 font-mono text-[9.5px] leading-tight">
+                            <span className="text-slate-600 dark:text-slate-300">
+                              {Number(po.allocatedQty).toLocaleString('en-IN')} {formatUOM(activeValuationTooltip.uom)} @ ₹{Number(po.unitPrice).toFixed(2)}
+                            </span>
+                            <span className="font-bold text-slate-900 dark:text-white">
+                              ₹{Number(po.totalWithTax || (po.subtotal + (po.tax || 0))).toLocaleString('en-IN')}
+                              {po.tax > 0 && <span className="text-[8.5px] font-normal text-purple-600 dark:text-purple-400 ml-1">(incl ₹{po.tax} tax)</span>}
+                            </span>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+
+                {/* Under PO: Total Purchase / Consumed / Available (Without Tax + Tax = Total) */}
+                {(() => {
+                  const bd = activeValuationTooltip.valuationBreakdown || {};
+                  const uomStr = formatUOM(activeValuationTooltip.uom);
+                  const fmtCur = (n) => `₹${Math.round(Number(n || 0)).toLocaleString('en-IN')}`;
+                  const fmtExact = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                  const fmtQty = (q) => Number(q || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+                  const rows = [
+                    {
+                      key: 'purchased',
+                      label: 'Purchase',
+                      dot: 'bg-blue-500',
+                      labelColor: 'text-blue-700 dark:text-blue-300',
+                      rowBg: 'bg-white/70 dark:bg-slate-900/50',
+                      totalColor: 'text-blue-700 dark:text-blue-300',
+                      data: bd.purchased || { qty: 0, withoutTax: 0, tax: 0, total: 0 },
+                    },
+                    {
+                      key: 'consumed',
+                      label: 'Consumed',
+                      dot: 'bg-amber-500',
+                      labelColor: 'text-amber-700 dark:text-amber-300',
+                      rowBg: 'bg-white/70 dark:bg-slate-900/50',
+                      totalColor: 'text-amber-700 dark:text-amber-300',
+                      data: bd.consumed || { qty: 0, withoutTax: 0, tax: 0, total: 0 },
+                    },
+                    {
+                      key: 'available',
+                      label: 'Available',
+                      dot: 'bg-emerald-500',
+                      labelColor: 'text-emerald-700 dark:text-emerald-300',
+                      rowBg: 'bg-emerald-50/75 dark:bg-emerald-950/35 ring-1 ring-emerald-200/70 dark:ring-emerald-800/50',
+                      totalColor: 'text-emerald-700 dark:text-emerald-400',
+                      data: bd.available || { qty: 0, withoutTax: 0, tax: 0, total: 0 },
+                    },
+                  ];
+
+                  return (
+                    <div className="mt-1.5 rounded-lg border border-slate-200/90 dark:border-slate-700/70 bg-slate-50/90 dark:bg-slate-800/50 px-1.5 py-1.5 space-y-1">
+                      <div className="grid grid-cols-[96px_1fr_10px_auto_10px_1fr] items-center gap-0.5 px-1 text-[8px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                        <span>Stock Summary</span>
+                        <span className="text-right">Excl. Tax</span>
+                        <span className="text-center">+</span>
+                        <span className="text-right">Tax</span>
+                        <span className="text-center">=</span>
+                        <span className="text-right">Total</span>
+                      </div>
+
+                      {rows.map((r) => (
+                        <div
+                          key={r.key}
+                          title={`${r.label} (${fmtQty(r.data.qty)} ${uomStr}): ${fmtExact(r.data.withoutTax)} + ${fmtExact(r.data.tax)} Tax = ${fmtExact(r.data.total)}`}
+                          className={`grid grid-cols-[96px_1fr_10px_auto_10px_1fr] items-center gap-0.5 rounded px-1.5 py-0.5 ${r.rowBg}`}
+                        >
+                          <div className="flex items-center gap-1 min-w-0">
+                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${r.dot}`} />
+                            <div className="min-w-0 leading-none">
+                              <span className={`block text-[9.5px] font-bold truncate ${r.labelColor}`}>{r.label}</span>
+                              <span className="block text-[8px] font-mono text-slate-400 truncate">
+                                {fmtQty(r.data.qty)} {uomStr}
+                              </span>
+                            </div>
+                          </div>
+                          <span className="font-mono text-[9.5px] font-semibold text-slate-700 dark:text-slate-200 text-right tabular-nums">
+                            {fmtCur(r.data.withoutTax)}
+                          </span>
+                          <span className="text-[9px] text-slate-400 text-center font-bold">+</span>
+                          <span className="font-mono text-[9.5px] font-semibold text-purple-600 dark:text-purple-400 text-right tabular-nums min-w-[38px]">
+                            {fmtCur(r.data.tax)}
+                          </span>
+                          <span className="text-[9px] text-slate-400 text-center font-bold">=</span>
+                          <span className={`font-mono text-[10px] font-black text-right tabular-nums ${r.totalColor}`}>
+                            {fmtCur(r.data.total)}
+                          </span>
+                        </div>
+                      ))}
+
+                      {Number(bd.wip?.qty || 0) > 0 && (
+                        <div className="flex items-center justify-between px-1.5 pt-0.5 text-[8.5px] font-mono text-amber-700 dark:text-amber-300 border-t border-slate-200/70 dark:border-slate-700/60">
+                          <span>WIP Reserved ({fmtQty(bd.wip.qty)} {uomStr})</span>
+                          <span>
+                            {fmtCur(bd.wip.withoutTax)} + {fmtCur(bd.wip.tax)} = <strong>{fmtCur(bd.wip.total)}</strong>
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                {/* Card Footer: View Lifecycle Audit Button */}
+                <div className="pt-1.5 mt-1.5 border-t border-slate-100 dark:border-slate-800">
                   <button
                     type="button"
-                    onClick={() => setActiveValuationTooltip(null)}
-                    className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                    title="Close"
+                    onClick={() => {
+                      const matId = activeValuationTooltip.matId;
+                      setActiveValuationTooltip(null);
+                      handleOpenHistory(matId);
+                    }}
+                    className="w-full py-1 px-2.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold flex items-center justify-center gap-1 transition-all shadow-2xs cursor-pointer"
                   >
-                    <X className="w-3.5 h-3.5" />
+                    <Eye className="w-3 h-3" />
+                    <span>View Material Audit Timeline</span>
                   </button>
                 </div>
               </div>
-
-              {/* 3-Column Valuation Breakdown Banner */}
-              <div className="grid grid-cols-3 gap-1.5 bg-slate-50 dark:bg-slate-800/60 rounded-lg p-2 border border-slate-200/80 dark:border-slate-700/60 mb-2">
-                <div className="space-y-0.5 text-left">
-                  <div className="text-[9px] font-medium text-slate-500 uppercase tracking-tight">Total Excl. Tax</div>
-                  <div className="font-mono font-bold text-xs text-slate-800 dark:text-slate-200">
-                    ₹{Number(activeValuationTooltip.valueWithoutTax || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-                  </div>
-                </div>
-                <div className="space-y-0.5 text-center border-x border-slate-200 dark:border-slate-700 px-1">
-                  <div className="text-[9px] font-medium text-purple-600 dark:text-purple-400 uppercase tracking-tight">Tax (GST)</div>
-                  <div className="font-mono font-bold text-xs text-purple-700 dark:text-purple-300">
-                    ₹{Number(activeValuationTooltip.taxValue || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-                  </div>
-                </div>
-                <div className="space-y-0.5 text-right">
-                  <div className="text-[9px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-tight">Total + Tax</div>
-                  <div className="font-mono font-black text-xs text-emerald-600 dark:text-emerald-400">
-                    ₹{Number(activeValuationTooltip.valueWithTax || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-                  </div>
-                </div>
-              </div>
-
-              {/* Contributing PO Lots Breakdown */}
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-[10px] text-slate-500 font-semibold px-0.5">
-                  <span>Contributing PO Orders ({activeValuationTooltip.contributingPOs?.length || 0})</span>
-                  <span>FIFO Allocation</span>
-                </div>
-
-                <div className="max-h-[160px] overflow-y-auto space-y-1.5 pr-0.5 custom-scrollbar">
-                  {(!activeValuationTooltip.contributingPOs || activeValuationTooltip.contributingPOs.length === 0) ? (
-                    <div className="text-center py-3 text-[11px] text-slate-400">
-                      Standard valuation based on latest purchase order rate.
-                    </div>
-                  ) : (
-                    activeValuationTooltip.contributingPOs.map((po, idx) => (
-                      <div
-                        key={idx}
-                        className="p-1.5 rounded-md bg-white dark:bg-slate-800/90 border border-slate-150 dark:border-slate-700/70 text-[10.5px] space-y-1"
-                      >
-                        <div className="flex items-center justify-between font-mono">
-                          <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                            {po.poRef}
-                          </span>
-                          <span className="text-slate-400 text-[9.5px]">
-                            {po.poDate ? new Date(po.poDate).toLocaleDateString('en-GB') : ''}
-                          </span>
-                        </div>
-                        {po.supplierName && (
-                          <div className="text-[9.5px] text-slate-500 truncate" title={po.supplierName}>
-                            {po.supplierName}
-                          </div>
-                        )}
-                        <div className="flex items-center justify-between pt-0.5 border-t border-slate-100 dark:border-slate-700/50 font-mono text-[10px]">
-                          <span className="text-slate-600 dark:text-slate-300">
-                            {Number(po.allocatedQty).toLocaleString('en-IN')} {formatUOM(activeValuationTooltip.uom)} @ ₹{Number(po.unitPrice).toFixed(2)}
-                          </span>
-                          <span className="font-bold text-slate-900 dark:text-white">
-                            ₹{Number(po.totalWithTax || (po.subtotal + (po.tax || 0))).toLocaleString('en-IN')}
-                            {po.tax > 0 && <span className="text-[8.5px] font-normal text-purple-600 dark:text-purple-400 ml-1">(incl ₹{po.tax} tax)</span>}
-                          </span>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-
-              {/* Card Footer: View Lifecycle Audit Button */}
-              <div className="pt-2 mt-2 border-t border-slate-100 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const matId = activeValuationTooltip.matId;
-                    setActiveValuationTooltip(null);
-                    handleOpenHistory(matId);
-                  }}
-                  className="w-full py-1 px-2.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold flex items-center justify-center gap-1 transition-all shadow-2xs cursor-pointer"
-                >
-                  <Eye className="w-3 h-3" />
-                  <span>View Material Audit Timeline</span>
-                </button>
-              </div>
-            </div>
           </div>
         </>,
         document.body

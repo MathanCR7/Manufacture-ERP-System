@@ -24,24 +24,30 @@ function previewRule(partyType, direction, purpose, partyName, bankName) {
       return { title: 'ADJUSTMENT ADVICE', vPrefix: 'JV', cashMoves: false, dr: `${partyName || 'Supplier'} Ledger`, cr: 'Purchase Return / Credit Note' };
     }
     if (dir === 'MONEY_IN' || purp === 'REFUND_RECEIVED') {
-      return { title: 'REFUND RECEIVED ADVICE', vPrefix: 'RV', cashMoves: true, dr: bank, cr: `${partyName || 'Supplier'} (Refund)` };
+      return { title: 'REFUND RECEIVED ADVICE', vPrefix: 'RV', cashMoves: true, dr: bank, cr: `${partyName || 'Supplier'} (Refund Receivable)` };
     }
     if (purp === 'ADVANCE') {
-      return { title: 'PAYMENT ADVICE', vPrefix: 'PV', cashMoves: true, dr: `${partyName || 'Supplier'} (Advance)`, cr: bank };
+      return { title: 'PAYMENT ADVICE – ADVANCE', vPrefix: 'PV', cashMoves: true, dr: `${partyName || 'Supplier'} Advance Ledger`, cr: bank };
     }
-    return { title: 'PAYMENT ADVICE', vPrefix: 'PV', cashMoves: true, dr: `${partyName || 'Supplier'} Ledger`, cr: bank };
+    if (purp === 'ON_ACCOUNT') {
+      return { title: 'PAYMENT ADVICE – ON ACCOUNT', vPrefix: 'PV', cashMoves: true, dr: `${partyName || 'Supplier'} Ledger (On Account)`, cr: bank };
+    }
+    return { title: 'PAYMENT ADVICE – AGAINST BILL', vPrefix: 'PV', cashMoves: true, dr: `${partyName || 'Supplier'} Ledger`, cr: bank };
   }
 
   if (dir === 'NO_CASH' || purp === 'CREDIT_DEBIT_ADJUSTMENT') {
     return { title: 'ADJUSTMENT ADVICE', vPrefix: 'JV', cashMoves: false, dr: 'Sales Return / Credit Note', cr: `${partyName || 'Customer'} Ledger` };
   }
   if (dir === 'PAY_OUT' || purp === 'REFUND') {
-    return { title: 'REFUND PAYMENT ADVICE', vPrefix: 'PV', cashMoves: true, dr: `${partyName || 'Customer'} (Refund)`, cr: bank };
+    return { title: 'REFUND PAYMENT ADVICE', vPrefix: 'PV', cashMoves: true, dr: `${partyName || 'Customer'} (Refund Payable)`, cr: bank };
   }
   if (purp === 'ADVANCE') {
-    return { title: 'RECEIPT ADVICE', vPrefix: 'RV', cashMoves: true, dr: bank, cr: `${partyName || 'Customer'} (Advance)` };
+    return { title: 'RECEIPT ADVICE – ADVANCE', vPrefix: 'RV', cashMoves: true, dr: bank, cr: `${partyName || 'Customer'} Advance Liability` };
   }
-  return { title: 'RECEIPT ADVICE', vPrefix: 'RV', cashMoves: true, dr: bank, cr: `${partyName || 'Customer'} Ledger` };
+  if (purp === 'ON_ACCOUNT') {
+    return { title: 'RECEIPT ADVICE – ON ACCOUNT', vPrefix: 'RV', cashMoves: true, dr: bank, cr: `${partyName || 'Customer'} Ledger (On Account)` };
+  }
+  return { title: 'RECEIPT ADVICE – AGAINST INVOICE', vPrefix: 'RV', cashMoves: true, dr: bank, cr: `${partyName || 'Customer'} Ledger` };
 }
 
 /**
@@ -101,12 +107,10 @@ export default function PaymentAdviceFormDrawer({
   const [amount, setAmount] = useState(editingAdvice ? String(editingAdvice.netAmount) : '');
   const [tdsAmount, setTdsAmount] = useState(editingAdvice ? String(editingAdvice.tdsAmount || 0) : '0');
   const [showTaxFields, setShowTaxFields] = useState(
-    Boolean(editingAdvice && (Number(editingAdvice.gstAmount || 0) > 0 || Number(editingAdvice.taxableAmount || 0) > 0))
+    Boolean(editingAdvice?.purpose === 'ADVANCE' && Number(editingAdvice?.gstRate || 0) > 0)
   );
-  const [taxableAmount, setTaxableAmount] = useState(editingAdvice ? String(editingAdvice.taxableAmount || '') : '');
-  const [gstRate, setGstRate] = useState(editingAdvice ? String(editingAdvice.gstRate || 0) : '0');
-  const [gstAmount, setGstAmount] = useState(editingAdvice ? String(editingAdvice.gstAmount || 0) : '0');
-  const [taxMode, setTaxMode] = useState('EXCLUSIVE'); // 'EXCLUSIVE' | 'INCLUSIVE'
+  const [gstRate, setGstRate] = useState(editingAdvice?.purpose === 'ADVANCE' ? String(editingAdvice.gstRate || 0) : '0');
+  const [localError, setLocalError] = useState('');
 
   const [narration, setNarration] = useState(editingAdvice?.narration || '');
   const [internalNotes, setInternalNotes] = useState(editingAdvice?.internalNotes || '');
@@ -116,7 +120,7 @@ export default function PaymentAdviceFormDrawer({
   const [allocRows, setAllocRows] = useState(() => {
     if (editingAdvice?.allocations?.length) {
       return editingAdvice.allocations
-        .filter((a) => a.docType !== 'ADVANCE_ADJUST' && a.docType !== 'ON_ACCOUNT')
+        .filter((a) => !['ADVANCE_ADJUST', 'ON_ACCOUNT', 'ADVANCE_DEPOSIT', 'EXCESS_ADVANCE'].includes(a.docType))
         .map((a) => ({
           docType: a.docType,
           docId: a.docId,
@@ -125,6 +129,9 @@ export default function PaymentAdviceFormDrawer({
           details: a.details || '',
           docAmount: Number(a.docAmount || 0),
           pendingBefore: Number(a.pendingBefore || 0),
+          taxableAmount: 0,
+          gstAmount: 0,
+          taxSummary: '',
           allocatedAmount: String(a.allocatedAmount || ''),
           isDeduction: Boolean(a.isDeduction),
           isReturnNote: a.docType === 'SALES_RETURN' || a.docType === 'PURCHASE_RETURN',
@@ -248,11 +255,23 @@ export default function PaymentAdviceFormDrawer({
             details: d.details || '',
             docAmount: d.docAmount,
             pendingBefore: d.pendingBefore,
+            taxableAmount: Number(d.taxableAmount || 0),
+            gstAmount: Number(d.gstAmount || 0),
+            taxSummary: d.taxSummary || '',
             allocatedAmount: '',
             isDeduction: Boolean(d.isReturnNote),
             isReturnNote: Boolean(d.isReturnNote),
           }));
           setAllocRows(merged);
+        } else if (mode === 'edit' && ctx.pendingDocuments?.length) {
+          // Enrich existing edit rows with live DB invoice taxable/GST metadata
+          const docLookup = new Map(ctx.pendingDocuments.map((d) => [`${d.docType}::${d.docId}`, d]));
+          setAllocRows((prev) => prev.map((r) => {
+            const match = docLookup.get(`${r.docType}::${r.docId}`);
+            return match
+              ? { ...r, taxableAmount: Number(match.taxableAmount || 0), gstAmount: Number(match.gstAmount || 0), taxSummary: match.taxSummary || '' }
+              : r;
+          }));
         }
       } catch {
         // Fallback smoothly using ledger endpoint if open-context awaits restart
@@ -272,6 +291,11 @@ export default function PaymentAdviceFormDrawer({
 
   const handlePurposeChange = (nextPurpose) => {
     setPurpose(nextPurpose);
+    setLocalError('');
+    if (nextPurpose !== 'ADVANCE') {
+      setShowTaxFields(false);
+      setGstRate('0');
+    }
     setAllocRows((prev) => prev.map((r) => {
       const isRet = r.isReturnNote || r.docType === 'SALES_RETURN' || r.docType === 'PURCHASE_RETURN';
       if (!isRet) return r;
@@ -353,11 +377,56 @@ export default function PaymentAdviceFormDrawer({
   const netCashNum = round2(amount);
   const tdsNum = round2(tdsAmount);
   const poolTotal = round2(netCashNum + totalAdvUsed + tdsNum);
-  const excessOnAccount = round2(Math.max(0, netCashNum - Math.max(0, totalAllocatedBills - totalAdvUsed)));
+
+  const billAdjustedSummary = (purpose === 'ADVANCE' || purpose === 'ON_ACCOUNT') ? 0 : totalAllocatedBills;
+  const advanceCreatedSummary = useMemo(() => {
+    if (purpose === 'ADVANCE') return netCashNum;
+    if (purpose === 'AGAINST_BILL') {
+      return round2(Math.max(0, netCashNum - Math.max(0, totalAllocatedBills - totalAdvUsed)));
+    }
+    return 0;
+  }, [purpose, netCashNum, totalAllocatedBills, totalAdvUsed]);
+
+  // Real GST breakdown fetched from underlying invoice(s) — pro-rated to allocated amounts
+  const allocatedInvoiceTaxSummary = useMemo(() => {
+    if (purpose !== 'AGAINST_BILL') return { taxableAmount: 0, gstAmount: 0 };
+    let taxableSum = 0;
+    let gstSum = 0;
+    allocRows.forEach((r) => {
+      const alloc = round2(r.allocatedAmount);
+      if (alloc <= 0 || r.isDeduction) return;
+      const docGrand = round2(r.docAmount);
+      const docTax = round2(r.gstAmount);
+      const docTaxable = round2(r.taxableAmount);
+      if (docGrand > 0 && docTax > 0) {
+        const ratio = Math.min(1, alloc / docGrand);
+        taxableSum = round2(taxableSum + docTaxable * ratio);
+        gstSum = round2(gstSum + docTax * ratio);
+      }
+    });
+    return { taxableAmount: taxableSum, gstAmount: gstSum };
+  }, [purpose, allocRows]);
+
+  // Inclusive-only GST split strictly for ADVANCE vouchers (Taxable + GST === Net Payment)
+  const advanceTaxSplit = useMemo(() => {
+    if (purpose !== 'ADVANCE' || !showTaxFields) {
+      return { taxableAmount: 0, gstRate: 0, gstAmount: 0 };
+    }
+    const rate = round2(gstRate);
+    if (rate <= 0 || netCashNum <= 0) {
+      return { taxableAmount: 0, gstRate: 0, gstAmount: 0 };
+    }
+    const taxable = round2(netCashNum / (1 + rate / 100));
+    const gst = round2(netCashNum - taxable);
+    return { taxableAmount: taxable, gstRate: rate, gstAmount: gst };
+  }, [purpose, showTaxFields, gstRate, netCashNum]);
+
+  const againstBillMissingAlloc = purpose === 'AGAINST_BILL' && totalAllocatedBills <= 0;
 
   const handleAutoAllocateFifo = () => {
     let remainingPool = round2(netCashNum + totalAdvUsed + tdsNum);
     if (remainingPool <= 0) return;
+    setLocalError('');
     setAllocRows((prev) => prev.map((r) => {
       if (r.isDeduction) return r;
       const cap = round2(r.pendingBefore || r.docAmount || 0);
@@ -368,92 +437,13 @@ export default function PaymentAdviceFormDrawer({
     }));
   };
 
-  const handleTaxFieldsChange = (nextTaxableStr, nextRateStr, nextMode = taxMode) => {
-    const rate = round2(nextRateStr);
-    const tdsVal = round2(tdsAmount);
-    setGstRate(String(nextRateStr));
-
-    if (nextMode === 'INCLUSIVE') {
-      const totalAmt = round2(amount) > 0 ? round2(amount) : round2(nextTaxableStr);
-      if (totalAmt > 0) {
-        const base = round2(totalAmt / (1 + rate / 100));
-        const gst = round2(totalAmt - base);
-        setTaxableAmount(String(base));
-        setGstAmount(String(gst));
-        if (!amount || Number(amount) === 0) setAmount(String(totalAmt));
-      } else {
-        setTaxableAmount(nextTaxableStr);
-        setGstAmount('0');
-      }
-      return;
-    }
-
-    // EXCLUSIVE mode: Taxable + GST - TDS = Net Paid/Received
-    const base = nextTaxableStr !== '' && Number(nextTaxableStr) > 0
-      ? round2(nextTaxableStr)
-      : (nextTaxableStr === '' && Number(amount) > 0 ? round2(amount) : round2(nextTaxableStr));
-    const computedGst = round2((base * rate) / 100);
-    if (nextTaxableStr === '' && base > 0) {
-      setTaxableAmount(String(base));
-    } else {
-      setTaxableAmount(nextTaxableStr);
-    }
-    setGstAmount(String(computedGst));
-    if (base > 0) {
-      setAmount(String(round2(Math.max(0, base + computedGst - tdsVal))));
-    }
-  };
-
-  const handleTaxModeSwitch = (nextMode) => {
-    setTaxMode(nextMode);
-    handleTaxFieldsChange(taxableAmount, gstRate, nextMode);
-  };
-
   const handleToggleTaxFields = () => {
-    const nextOpen = !showTaxFields;
-    setShowTaxFields(nextOpen);
-    if (nextOpen && (!taxableAmount || Number(taxableAmount) === 0) && Number(amount) > 0) {
-      const rate = round2(gstRate);
-      if (taxMode === 'INCLUSIVE' && rate > 0) {
-        const base = round2(Number(amount) / (1 + rate / 100));
-        setTaxableAmount(String(base));
-        setGstAmount(String(round2(Number(amount) - base)));
-      } else {
-        const base = round2(amount);
-        const gst = round2((base * rate) / 100);
-        setTaxableAmount(String(base));
-        setGstAmount(String(gst));
-        if (gst > 0) setAmount(String(round2(Math.max(0, base + gst - round2(tdsAmount)))));
-      }
-    }
-  };
-
-  const handleTdsInputChange = (nextTds) => {
-    setTdsAmount(nextTds);
-    if (showTaxFields && taxMode === 'EXCLUSIVE' && Number(taxableAmount) > 0) {
-      setAmount(String(round2(Math.max(0, round2(taxableAmount) + round2(gstAmount) - round2(nextTds)))));
-    }
-  };
-
-  const handleAmountInputChange = (nextVal) => {
-    setAmount(nextVal);
-    if (showTaxFields && taxMode === 'INCLUSIVE' && Number(gstRate) >= 0) {
-      const total = round2(nextVal);
-      const rate = round2(gstRate);
-      const base = total > 0 ? round2(total / (1 + rate / 100)) : 0;
-      setTaxableAmount(total > 0 ? String(base) : '');
-      setGstAmount(total > 0 ? String(round2(total - base)) : '0');
-    }
-  };
-
-  const handleManualGstChange = (nextGstVal) => {
-    setGstAmount(nextGstVal);
-    if (taxMode === 'EXCLUSIVE') {
-      const base = round2(taxableAmount);
-      if (base > 0) {
-        setAmount(String(round2(Math.max(0, base + round2(nextGstVal) - round2(tdsAmount)))));
-      }
-    }
+    setShowTaxFields((prev) => {
+      const next = !prev;
+      if (!next) setGstRate('0');
+      else if (Number(gstRate) <= 0) setGstRate('5');
+      return next;
+    });
   };
 
   const handleAttachmentUpload = async (e) => {
@@ -497,15 +487,30 @@ export default function PaymentAdviceFormDrawer({
 
   const handleSubmit = (targetStatus, downloadAfter = false) => {
     if (!partyId || saving) return;
-    const advanceAdjustIds = openAdvances
-      .map((adv) => ({
-        advanceId: adv.id,
-        adviceNo: adv.adviceNo,
-        advanceDate: adv.advanceDate,
-        balanceAmount: adv.balanceAmount,
-        amount: round2(advanceUseMap[adv.id] || 0),
-      }))
-      .filter((a) => a.amount > 0);
+    if (purpose === 'AGAINST_BILL' && totalAllocatedBills <= 0) {
+      setLocalError('For Against Bill settlement, allocate an amount to one or more invoice/bill rows — or change Purpose to Advance Payment or On Account.');
+      return;
+    }
+    setLocalError('');
+    const advanceAdjustIds = purpose === 'ADVANCE'
+      ? []
+      : openAdvances
+          .map((adv) => ({
+            advanceId: adv.id,
+            adviceNo: adv.adviceNo,
+            advanceDate: adv.advanceDate,
+            balanceAmount: adv.balanceAmount,
+            amount: round2(advanceUseMap[adv.id] || 0),
+          }))
+          .filter((a) => a.amount > 0);
+
+    const submitTaxable = purpose === 'AGAINST_BILL'
+      ? allocatedInvoiceTaxSummary.taxableAmount
+      : (purpose === 'ADVANCE' ? advanceTaxSplit.taxableAmount : 0);
+    const submitGstRate = purpose === 'ADVANCE' ? advanceTaxSplit.gstRate : 0;
+    const submitGstAmount = purpose === 'AGAINST_BILL'
+      ? allocatedInvoiceTaxSummary.gstAmount
+      : (purpose === 'ADVANCE' ? advanceTaxSplit.gstAmount : 0);
 
     onSubmit?.({
       adviceNo,
@@ -524,27 +529,29 @@ export default function PaymentAdviceFormDrawer({
       customerAdviceFileUrl: customerAdviceFileUrl || null,
       customerAdviceFileName: customerAdviceFileName || null,
       amount: netCashNum,
-      taxableAmount: round2(taxableAmount),
-      gstRate: round2(gstRate),
-      gstAmount: round2(gstAmount),
+      taxableAmount: submitTaxable,
+      gstRate: submitGstRate,
+      gstAmount: submitGstAmount,
       tdsAmount: tdsNum,
       narration,
       internalNotes,
       status: targetStatus,
       syncToLedger,
-      allocations: allocRows
-        .filter((r) => round2(r.allocatedAmount) > 0)
-        .map((r) => ({
-          docType: r.docType,
-          docId: r.docId,
-          docNo: r.docNo,
-          docDate: r.docDate,
-          details: r.details,
-          docAmount: round2(r.docAmount),
-          pendingBefore: round2(r.pendingBefore),
-          allocatedAmount: round2(r.allocatedAmount),
-          isDeduction: Boolean(r.isDeduction),
-        })),
+      allocations: (purpose === 'ADVANCE' || purpose === 'ON_ACCOUNT')
+        ? []
+        : allocRows
+            .filter((r) => round2(r.allocatedAmount) > 0)
+            .map((r) => ({
+              docType: r.docType,
+              docId: r.docId,
+              docNo: r.docNo,
+              docDate: r.docDate,
+              details: r.details,
+              docAmount: round2(r.docAmount),
+              pendingBefore: round2(r.pendingBefore),
+              allocatedAmount: round2(r.allocatedAmount),
+              isDeduction: Boolean(r.isDeduction),
+            })),
       advanceAdjustIds,
     }, downloadAfter);
   };
@@ -580,10 +587,10 @@ export default function PaymentAdviceFormDrawer({
         </header>
 
         <div className="flex-1 overflow-y-auto p-4 space-y-3.5 text-xs">
-          {error && (
+          {(error || localError) && (
             <div className="p-2.5 rounded-xl bg-[#FDECEC] dark:bg-rose-500/15 border border-[#B4232F]/30 text-[#B4232F] dark:text-rose-300 font-semibold flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{error}</span>
+              <span>{localError || error}</span>
             </div>
           )}
 
@@ -633,8 +640,9 @@ export default function PaymentAdviceFormDrawer({
                   onChange={(e) => handlePurposeChange(e.target.value)}
                   className="w-full h-8 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 font-bold"
                 >
-                  <option value="AGAINST_BILL">Against Pending Bills / Invoices</option>
-                  <option value="ADVANCE">Advance (On Account)</option>
+                  <option value="AGAINST_BILL">Against Bill (Settle Existing Invoices)</option>
+                  <option value="ADVANCE">Advance Payment (Pre-Invoice Deposit)</option>
+                  <option value="ON_ACCOUNT">On Account (General Ledger Settlement - No Invoice Link)</option>
                   {partyType === 'CUSTOMER' ? (
                     <option value="REFUND">Refund Paid to Customer</option>
                   ) : (
@@ -1003,7 +1011,10 @@ export default function PaymentAdviceFormDrawer({
                   step="0.01"
                   min="0"
                   value={amount}
-                  onChange={(e) => handleAmountInputChange(e.target.value)}
+                  onChange={(e) => {
+                    setAmount(e.target.value);
+                    setLocalError('');
+                  }}
                   placeholder="0.00"
                   className="w-full h-9 px-3 rounded-xl border-2 border-[#3646C9]/40 dark:border-indigo-500/40 bg-white dark:bg-slate-950 font-mono font-black text-sm text-right"
                 />
@@ -1015,7 +1026,7 @@ export default function PaymentAdviceFormDrawer({
                   step="0.01"
                   min="0"
                   value={tdsAmount}
-                  onChange={(e) => handleTdsInputChange(e.target.value)}
+                  onChange={(e) => setTdsAmount(e.target.value)}
                   className="w-full h-9 px-3 rounded-xl border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-right"
                 />
               </div>
@@ -1039,69 +1050,64 @@ export default function PaymentAdviceFormDrawer({
                   />
                   <span>Post to Party Ledger &amp; Bank</span>
                 </label>
-                <button
-                  type="button"
-                  onClick={handleToggleTaxFields}
-                  className="text-left text-[10.5px] font-bold text-[#3646C9] hover:underline cursor-pointer"
-                >
-                  {showTaxFields ? '− Hide GST Tax Lines' : '+ Add GST Tax Breakdown (Taxable Adv.)'}
-                </button>
+                {purpose === 'ADVANCE' ? (
+                  <button
+                    type="button"
+                    onClick={handleToggleTaxFields}
+                    className="text-left text-[10.5px] font-bold text-[#3646C9] hover:underline cursor-pointer"
+                  >
+                    {showTaxFields ? '− Hide Advance GST Split' : '+ Record GST on Advance (Incl. Split)'}
+                  </button>
+                ) : (
+                  <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                    {purpose === 'AGAINST_BILL'
+                      ? 'GST fetched from linked invoice(s)'
+                      : 'No GST calculated on payment'}
+                  </span>
+                )}
               </div>
             </div>
 
-            {showTaxFields && (
+            {purpose === 'AGAINST_BILL' && allocatedInvoiceTaxSummary.gstAmount > 0 && (
+              <div className="px-2.5 py-1.5 rounded-lg bg-[#F8FAFC] dark:bg-slate-950/60 border border-[#CBD5E1] dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+                <span className="font-bold text-slate-600 dark:text-slate-300">
+                  Invoice GST Reference (Derived from Linked Bills — Not Added to Payment):
+                </span>
+                <span className="font-mono font-bold text-[#087A55] dark:text-emerald-400">
+                  Taxable {formatINR(allocatedInvoiceTaxSummary.taxableAmount)} + GST {formatINR(allocatedInvoiceTaxSummary.gstAmount)} = {formatINR(round2(allocatedInvoiceTaxSummary.taxableAmount + allocatedInvoiceTaxSummary.gstAmount))}
+                </span>
+              </div>
+            )}
+
+            {purpose === 'ADVANCE' && showTaxFields && (
               <div className="p-2.5 rounded-lg bg-[#F8FAFC] dark:bg-slate-950/60 border border-[#E3E8F0] dark:border-slate-800 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="inline-flex rounded-lg border border-[#CBD5E1] dark:border-slate-700 p-0.5 bg-white dark:bg-slate-900">
-                    <button
-                      type="button"
-                      onClick={() => handleTaxModeSwitch('EXCLUSIVE')}
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer ${
-                        taxMode === 'EXCLUSIVE'
-                          ? 'bg-[#3646C9] text-white'
-                          : 'text-slate-600 dark:text-slate-300'
-                      }`}
-                    >
-                      + GST Extra (Exclusive)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleTaxModeSwitch('INCLUSIVE')}
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer ${
-                        taxMode === 'INCLUSIVE'
-                          ? 'bg-[#3646C9] text-white'
-                          : 'text-slate-600 dark:text-slate-300'
-                      }`}
-                    >
-                      Total Incl. GST (Split)
-                    </button>
-                  </div>
+                  <span className="text-[10.5px] font-bold text-slate-600 dark:text-slate-300">
+                    Advance GST Voucher Split (Tax-Inclusive Inside Net Payment)
+                  </span>
                   <span className="font-mono text-[10.5px] font-bold text-[#087A55] dark:text-emerald-400">
-                    {formatINR(round2(taxableAmount))} + GST {gstRate}% ({formatINR(round2(gstAmount))}) = {formatINR(round2(round2(taxableAmount) + round2(gstAmount)))}
+                    Taxable {formatINR(advanceTaxSplit.taxableAmount)} + GST {advanceTaxSplit.gstRate}% ({formatINR(advanceTaxSplit.gstAmount)}) = {formatINR(netCashNum)}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div>
-                    <label className="block font-bold text-[10px] uppercase text-slate-500 mb-0.5">Taxable Base Value (₹)</label>
+                    <label className="block font-bold text-[10px] uppercase text-slate-500 mb-0.5">Taxable Base (Auto Incl.)</label>
                     <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      value={taxableAmount}
-                      onChange={(e) => handleTaxFieldsChange(e.target.value, gstRate)}
-                      placeholder="0.00"
-                      className="w-full h-8 px-2.5 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-right"
+                      type="text"
+                      readOnly
+                      value={formatINR(advanceTaxSplit.taxableAmount)}
+                      className="w-full h-8 px-2.5 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-slate-100 dark:bg-slate-900 font-mono text-right text-slate-700 dark:text-slate-200"
                     />
                   </div>
                   <div>
-                    <label className="block font-bold text-[10px] uppercase text-slate-500 mb-0.5">GST Rate (%)</label>
+                    <label className="block font-bold text-[10px] uppercase text-slate-500 mb-0.5">Advance GST Rate (%)</label>
                     <select
                       value={gstRate}
-                      onChange={(e) => handleTaxFieldsChange(taxableAmount, e.target.value)}
+                      onChange={(e) => setGstRate(e.target.value)}
                       className="w-full h-8 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 font-mono font-bold"
                     >
-                      <option value="0">0% (Exempt / Non-GST)</option>
+                      <option value="0">0% (No Advance GST)</option>
                       <option value="5">5% GST</option>
                       <option value="12">12% GST</option>
                       <option value="18">18% GST</option>
@@ -1109,14 +1115,12 @@ export default function PaymentAdviceFormDrawer({
                     </select>
                   </div>
                   <div>
-                    <label className="block font-bold text-[10px] uppercase text-slate-500 mb-0.5">GST Tax Amount (₹)</label>
+                    <label className="block font-bold text-[10px] uppercase text-slate-500 mb-0.5">GST Included in Payment</label>
                     <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      value={gstAmount}
-                      onChange={(e) => handleManualGstChange(e.target.value)}
-                      className="w-full h-8 px-2.5 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-right font-bold"
+                      type="text"
+                      readOnly
+                      value={formatINR(advanceTaxSplit.gstAmount)}
+                      className="w-full h-8 px-2.5 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-slate-100 dark:bg-slate-900 font-mono text-right font-bold text-[#3646C9] dark:text-indigo-300"
                     />
                   </div>
                 </div>
@@ -1210,121 +1214,164 @@ export default function PaymentAdviceFormDrawer({
           <div className="rounded-xl border border-[#CBD5E1] dark:border-slate-700 overflow-hidden">
             <div className="px-3 py-2 bg-[#EEF2F8] dark:bg-slate-800 border-b border-[#CBD5E1] dark:border-slate-700 flex flex-wrap items-center justify-between gap-2">
               <span className="font-black text-[11px] uppercase">
-                Pending Documents &amp; Allocation Grid {loadingContext && <Loader2 className="w-3.5 h-3.5 inline animate-spin ml-1" />}
+                {purpose === 'ADVANCE'
+                  ? 'Advance Deposit (Pre-Invoice — No Bill Allocation)'
+                  : purpose === 'ON_ACCOUNT'
+                    ? 'On-Account General Settlement (No Invoice Link)'
+                    : 'Pending Documents & Allocation Grid'} {loadingContext && <Loader2 className="w-3.5 h-3.5 inline animate-spin ml-1" />}
               </span>
-              <div className="flex items-center gap-1.5">
-                {allocRows.length > 0 && (
+              {purpose !== 'ADVANCE' && purpose !== 'ON_ACCOUNT' && (
+                <div className="flex items-center gap-1.5">
+                  {allocRows.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleAutoAllocateFifo}
+                      disabled={poolTotal <= 0}
+                      className="h-6.5 px-2 rounded-lg bg-[#3646C9] hover:bg-[#2b39ab] disabled:opacity-40 text-white text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Sparkles className="w-3 h-3" /> Auto-Allocate (FIFO)
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={handleAutoAllocateFifo}
-                    disabled={poolTotal <= 0}
-                    className="h-6.5 px-2 rounded-lg bg-[#3646C9] hover:bg-[#2b39ab] disabled:opacity-40 text-white text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                    onClick={() => setAllocRows((p) => ([
+                      ...p,
+                      {
+                        docType: partyType === 'CUSTOMER' ? 'SALES_ORDER' : 'PURCHASE_ORDER',
+                        docId: null,
+                        docNo: '',
+                        docDate: adviceDate,
+                        details: 'Manual Bill / Note Entry',
+                        docAmount: 0,
+                        pendingBefore: 0,
+                        taxableAmount: 0,
+                        gstAmount: 0,
+                        taxSummary: '',
+                        allocatedAmount: '',
+                        isDeduction: false,
+                      },
+                    ]))}
+                    className="h-6.5 px-2 rounded-lg bg-white dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-700 text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
                   >
-                    <Sparkles className="w-3 h-3" /> Auto-Allocate (FIFO)
+                    <Plus className="w-3 h-3" /> Add Custom Row
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setAllocRows((p) => ([
-                    ...p,
-                    {
-                      docType: partyType === 'CUSTOMER' ? 'SALES_ORDER' : 'PURCHASE_ORDER',
-                      docId: null,
-                      docNo: '',
-                      docDate: adviceDate,
-                      details: 'Manual Bill / Note Entry',
-                      docAmount: 0,
-                      pendingBefore: 0,
-                      allocatedAmount: '',
-                      isDeduction: false,
-                    },
-                  ]))}
-                  className="h-6.5 px-2 rounded-lg bg-white dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-700 text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <Plus className="w-3 h-3" /> Add Custom Row
-                </button>
-              </div>
+                </div>
+              )}
             </div>
 
-            <div className="overflow-x-auto max-h-56">
-              <table className="w-full text-left text-[11.5px] min-w-[600px]">
-                <thead className="bg-[#F8FAFC] dark:bg-slate-900 text-[10px] font-bold uppercase text-slate-500 border-b border-[#E3E8F0] dark:border-slate-800">
-                  <tr>
-                    <th className="py-1.5 px-2.5">Document No</th>
-                    <th className="py-1.5 px-2">Date</th>
-                    <th className="py-1.5 px-2">Details</th>
-                    <th className="py-1.5 px-2 text-right">Pending (₹)</th>
-                    <th className="py-1.5 px-2 text-right">Allocate (₹)</th>
-                    <th className="py-1.5 px-2 text-center w-8"></th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#E3E8F0] dark:divide-slate-800">
-                  {allocRows.length === 0 ? (
+            {againstBillMissingAlloc && (
+              <div className="px-3 py-2 bg-[#FEF4E6] dark:bg-amber-950/30 border-b border-[#8A5300]/25 text-[#8A5300] dark:text-amber-300 text-[11px] font-semibold flex items-center gap-2">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  Purpose is <strong>Against Bill</strong>: allocate an amount to at least one invoice below (or click <strong>Full</strong> / <strong>Auto-Allocate</strong>), or switch Purpose to <strong>Advance Payment</strong> / <strong>On Account</strong>.
+                </span>
+              </div>
+            )}
+
+            {(purpose === 'ADVANCE' || purpose === 'ON_ACCOUNT') ? (
+              <div className="px-4 py-5 text-center text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900">
+                {purpose === 'ADVANCE' ? (
+                  <span>
+                    Recording <strong>{formatINR(netCashNum)}</strong> as an open pre-invoice Advance in{' '}
+                    <strong>{rulePreview.dr}</strong>. It will be available to offset future invoices once booked.
+                  </span>
+                ) : (
+                  <span>
+                    Recording <strong>{formatINR(netCashNum)}</strong> directly to <strong>{partyType === 'CUSTOMER' ? 'Customer' : 'Supplier'} Ledger (On Account)</strong>{' '}
+                    with <strong>₹0.00</strong> bill allocation and <strong>₹0.00</strong> unadjusted advance created.
+                  </span>
+                )}
+              </div>
+            ) : (
+              <div className="overflow-x-auto max-h-56">
+                <table className="w-full text-left text-[11.5px] min-w-[600px]">
+                  <thead className="bg-[#F8FAFC] dark:bg-slate-900 text-[10px] font-bold uppercase text-slate-500 border-b border-[#E3E8F0] dark:border-slate-800">
                     <tr>
-                      <td colSpan={6} className="py-4 text-center text-slate-400">
-                        {purpose === 'ADVANCE'
-                          ? 'Advance / On-Account payment — no bill allocation needed.'
-                          : 'No open pending bills found for this party. Click "+ Add Custom Row" to link manually.'}
-                      </td>
+                      <th className="py-1.5 px-2.5">Document No</th>
+                      <th className="py-1.5 px-2">Date</th>
+                      <th className="py-1.5 px-2">Details &amp; Invoice Tax Ref</th>
+                      <th className="py-1.5 px-2 text-right">Pending (₹)</th>
+                      <th className="py-1.5 px-2 text-right">Allocate (₹)</th>
+                      <th className="py-1.5 px-2 text-center w-8"></th>
                     </tr>
-                  ) : (
-                    allocRows.map((r, idx) => (
-                      <tr key={idx}>
-                        <td className="py-1 px-2.5">
-                          <input
-                            type="text"
-                            value={r.docNo}
-                            onChange={(e) => setAllocRows((p) => p.map((x, i) => i === idx ? { ...x, docNo: e.target.value } : x))}
-                            placeholder="INV-001"
-                            className="w-28 h-7 px-1.5 rounded border border-[#CBD5E1] dark:border-slate-700 font-mono font-bold dark:bg-slate-950"
-                          />
-                        </td>
-                        <td className="py-1 px-2 font-mono">{r.docDate ? formatBankDisplayDate(r.docDate) : '-'}</td>
-                        <td className="py-1 px-2 max-w-[170px] truncate">{r.details}</td>
-                        <td className="py-1 px-2 text-right font-mono">{formatINR(r.pendingBefore || r.docAmount)}</td>
-                        <td className="py-1 px-2 text-right">
-                          <div className="inline-flex items-center gap-1">
-                            {r.pendingBefore > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => setAllocRows((p) => p.map((x, i) => i === idx ? { ...x, allocatedAmount: String(r.pendingBefore) } : x))}
-                                className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-bold cursor-pointer"
-                              >
-                                Full
-                              </button>
-                            )}
-                            <input
-                              type="number"
-                              step="0.01"
-                              min="0"
-                              value={r.allocatedAmount}
-                              onChange={(e) => setAllocRows((p) => p.map((x, i) => i === idx ? { ...x, allocatedAmount: e.target.value } : x))}
-                              placeholder="0.00"
-                              className="w-24 h-7 px-1.5 rounded border border-[#CBD5E1] dark:border-slate-700 text-right font-mono font-bold dark:bg-slate-950"
-                            />
-                          </div>
-                        </td>
-                        <td className="py-1 px-2 text-center">
-                          <button
-                            type="button"
-                            onClick={() => setAllocRows((p) => p.filter((_, i) => i !== idx))}
-                            className="p-1 text-slate-400 hover:text-[#B4232F] cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                  </thead>
+                  <tbody className="divide-y divide-[#E3E8F0] dark:divide-slate-800">
+                    {allocRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="py-4 text-center text-slate-400">
+                          No open pending bills found for this party. Click &quot;+ Add Custom Row&quot; to link manually, or switch Purpose to Advance / On Account.
                         </td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+                    ) : (
+                      allocRows.map((r, idx) => (
+                        <tr key={idx}>
+                          <td className="py-1 px-2.5">
+                            <input
+                              type="text"
+                              value={r.docNo}
+                              onChange={(e) => setAllocRows((p) => p.map((x, i) => i === idx ? { ...x, docNo: e.target.value } : x))}
+                              placeholder="INV-001"
+                              className="w-28 h-7 px-1.5 rounded border border-[#CBD5E1] dark:border-slate-700 font-mono font-bold dark:bg-slate-950"
+                            />
+                          </td>
+                          <td className="py-1 px-2 font-mono">{r.docDate ? formatBankDisplayDate(r.docDate) : '-'}</td>
+                          <td className="py-1 px-2 max-w-[190px]">
+                            <div className="truncate">{r.details}</div>
+                            {r.taxSummary && (
+                              <div className="text-[9.5px] font-mono text-slate-400 truncate">{r.taxSummary}</div>
+                            )}
+                          </td>
+                          <td className="py-1 px-2 text-right font-mono">{formatINR(r.pendingBefore || r.docAmount)}</td>
+                          <td className="py-1 px-2 text-right">
+                            <div className="inline-flex items-center gap-1">
+                              {r.pendingBefore > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setLocalError('');
+                                    setAllocRows((p) => p.map((x, i) => i === idx ? { ...x, allocatedAmount: String(r.pendingBefore) } : x));
+                                  }}
+                                  className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-bold cursor-pointer"
+                                >
+                                  Full
+                                </button>
+                              )}
+                              <input
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                value={r.allocatedAmount}
+                                onChange={(e) => {
+                                  setLocalError('');
+                                  setAllocRows((p) => p.map((x, i) => i === idx ? { ...x, allocatedAmount: e.target.value } : x));
+                                }}
+                                placeholder="0.00"
+                                className="w-24 h-7 px-1.5 rounded border border-[#CBD5E1] dark:border-slate-700 text-right font-mono font-bold dark:bg-slate-950"
+                              />
+                            </div>
+                          </td>
+                          <td className="py-1 px-2 text-center">
+                            <button
+                              type="button"
+                              onClick={() => setAllocRows((p) => p.filter((_, i) => i !== idx))}
+                              className="p-1 text-slate-400 hover:text-[#B4232F] cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
 
             <div className="px-3 py-2 bg-[#F8FAFC] dark:bg-slate-950/60 border-t border-[#E3E8F0] dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
-              <span>Allocated to Bills: <strong>{formatINR(totalAllocatedBills)}</strong></span>
-              <span>Pool (Net + Adv + TDS): <strong>{formatINR(poolTotal)}</strong></span>
-              <span className="text-[#3646C9] dark:text-indigo-400 font-bold">
-                On-Account Advance Retained: {formatINR(excessOnAccount)}
+              <span>Payment / Receipt: <strong>{formatINR(netCashNum)}</strong></span>
+              <span>Bill Adjusted: <strong className="text-[#087A55] dark:text-emerald-400">{formatINR(billAdjustedSummary)}</strong></span>
+              <span className={advanceCreatedSummary > 0 ? 'text-[#3646C9] dark:text-indigo-400 font-bold' : 'text-slate-500'}>
+                Advance Created: <strong>{formatINR(advanceCreatedSummary)}</strong>
               </span>
             </div>
           </div>
@@ -1409,7 +1456,8 @@ export default function PaymentAdviceFormDrawer({
           <div className="flex flex-wrap items-center gap-2 ml-auto">
             <button
               type="button"
-              disabled={!partyId || saving}
+              disabled={!partyId || saving || againstBillMissingAlloc}
+              title={againstBillMissingAlloc ? 'Allocate at least 1 invoice row or change Purpose' : ''}
               onClick={() => handleSubmit('DRAFT', false)}
               className="h-8.5 px-3 rounded-xl border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-50 text-xs font-bold cursor-pointer"
             >
@@ -1417,7 +1465,8 @@ export default function PaymentAdviceFormDrawer({
             </button>
             <button
               type="button"
-              disabled={!partyId || saving}
+              disabled={!partyId || saving || againstBillMissingAlloc}
+              title={againstBillMissingAlloc ? 'Allocate at least 1 invoice row or change Purpose' : ''}
               onClick={() => handleSubmit('ISSUED', false)}
               className="h-8.5 px-3.5 rounded-xl bg-[#3646C9] hover:bg-[#2b39ab] disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
@@ -1426,7 +1475,8 @@ export default function PaymentAdviceFormDrawer({
             </button>
             <button
               type="button"
-              disabled={!partyId || saving}
+              disabled={!partyId || saving || againstBillMissingAlloc}
+              title={againstBillMissingAlloc ? 'Allocate at least 1 invoice row or change Purpose' : ''}
               onClick={() => handleSubmit('ISSUED', true)}
               className="h-8.5 px-3.5 rounded-xl bg-[#087A55] hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >

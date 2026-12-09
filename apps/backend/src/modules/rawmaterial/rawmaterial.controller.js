@@ -5274,6 +5274,106 @@ async function computeRmStockCore(queryParams = {}) {
       const hasLabRejection = (txData.labRejectedCount || 0) > 0;
       const labStatus = hasLabRejection ? 'LAB_REJECTED' : 'QC_PASSED';
 
+      // Breakdown for Valuation Popup: Total Purchased, Consumed (FIFO), and Available (Excl. Tax + Tax = Total)
+      const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+      const inQtyRef = isPeriodFiltered ? periodIn : Math.round(txData.lifetimeIn * 1000) / 1000;
+      const periodScopedPoLines = isPeriodFiltered
+        ? poLines.filter((l) => inRange(l.poDate))
+        : poLines;
+      const activePurchaseLines = periodScopedPoLines.length > 0 ? periodScopedPoLines : (!isPeriodFiltered ? poLines : []);
+
+      let purchaseQty = 0;
+      let purchaseWithoutTax = 0;
+      let purchaseTax = 0;
+      let purchaseTotalWithTax = 0;
+      if (activePurchaseLines.length > 0) {
+        for (const l of activePurchaseLines) {
+          purchaseQty += Number(l.qty || 0);
+          purchaseWithoutTax += Number(l.subtotal || 0);
+          purchaseTax += Number(l.tax || 0);
+          purchaseTotalWithTax += Number(l.totalWithTax || 0);
+        }
+      } else if (inQtyRef > 0 && (rateWithoutTax > 0 || rateWithTax > 0)) {
+        purchaseQty = inQtyRef;
+        purchaseWithoutTax = inQtyRef * rateWithoutTax;
+        purchaseTotalWithTax = inQtyRef * rateWithTax;
+        purchaseTax = Math.max(0, purchaseTotalWithTax - purchaseWithoutTax);
+      } else {
+        purchaseQty = inQtyRef;
+      }
+      purchaseQty = Math.round(purchaseQty * 1000) / 1000;
+      purchaseWithoutTax = round2(purchaseWithoutTax);
+      purchaseTax = round2(purchaseTax);
+      purchaseTotalWithTax = round2(purchaseWithoutTax + purchaseTax);
+
+      const consumedQty = isPeriodFiltered ? periodOut : Math.round(txData.lifetimeOut * 1000) / 1000;
+      let consumedWithoutTax = 0;
+      let consumedTax = 0;
+      if (consumedQty > 0) {
+        let remConsumed = consumedQty;
+        const fifoOldestFirst = [...poLines].reverse();
+        for (const l of fifoOldestFirst) {
+          if (remConsumed <= 0) break;
+          const take = Math.min(remConsumed, Number(l.qty || 0));
+          const frac = l.qty > 0 ? (take / l.qty) : 1;
+          consumedWithoutTax += Number(l.subtotal || 0) * frac;
+          consumedTax += Number(l.tax || 0) * frac;
+          remConsumed -= take;
+        }
+        if (remConsumed > 0) {
+          const fallbackUnitExcl = fifoOldestFirst[0]?.unitPrice || rateWithoutTax || Number(rm.ratePerUnit || 0);
+          const fallbackUnitIncl = fifoOldestFirst[0]?.unitPriceWithGst || rateWithTax || fallbackUnitExcl;
+          const sub = remConsumed * fallbackUnitExcl;
+          const tot = remConsumed * fallbackUnitIncl;
+          consumedWithoutTax += sub;
+          consumedTax += Math.max(0, tot - sub);
+        }
+      }
+      consumedWithoutTax = round2(consumedWithoutTax);
+      consumedTax = round2(consumedTax);
+      const consumedTotalWithTax = round2(consumedWithoutTax + consumedTax);
+
+      const availRatio = curStock > 0 ? Math.min(1, availableStock / curStock) : 0;
+      const availExcl = round2(valueWithoutTax * availRatio);
+      const availTotal = round2(valueWithTax * availRatio);
+      const availTax = round2(Math.max(0, availTotal - availExcl));
+      const wipExcl = round2(Math.max(0, valueWithoutTax - availExcl));
+      const wipTotal = round2(Math.max(0, valueWithTax - availTotal));
+      const wipTax = round2(Math.max(0, wipTotal - wipExcl));
+
+      const valuationBreakdown = {
+        purchased: {
+          qty: purchaseQty,
+          withoutTax: purchaseWithoutTax,
+          tax: purchaseTax,
+          total: purchaseTotalWithTax,
+        },
+        consumed: {
+          qty: consumedQty,
+          withoutTax: consumedWithoutTax,
+          tax: consumedTax,
+          total: consumedTotalWithTax,
+        },
+        available: {
+          qty: availableStock,
+          withoutTax: availExcl,
+          tax: availTax,
+          total: availTotal,
+        },
+        closing: {
+          qty: curStock,
+          withoutTax: valueWithoutTax,
+          tax: taxValue,
+          total: valueWithTax,
+        },
+        wip: {
+          qty: inProgressStock,
+          withoutTax: wipExcl,
+          tax: wipTax,
+          total: wipTotal,
+        },
+      };
+
       // Only accumulate totals for materials active in the selected timeframe when filtered
       if (!isPeriodFiltered || hasMovementInPeriod) {
         totalCurrentStock += curStock;
@@ -5329,6 +5429,7 @@ async function computeRmStockCore(queryParams = {}) {
         valueWithTax,
         taxValue,
         contributingPOs,
+        valuationBreakdown,
         status,
         hasPo,
         poReferenceNo: hasPo ? poRateInfo?.poRef : null,

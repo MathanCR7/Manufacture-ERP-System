@@ -27,6 +27,8 @@ const {
   computeFyInfo,
   format9DigitAdviceNo,
   resolveAdviceDecisionRule,
+  buildValidatedAllocations,
+  deriveAdviceTaxSummary,
   peekNextAdviceNumber,
 } = require('../../src/modules/finance/paymentAdvice.service');
 const {
@@ -48,18 +50,33 @@ describe('Payment Advice Module — 9-Digit Running Number, Master Decision Rule
     expect(format9DigitAdviceNo('2627', 1)).toHaveLength(9);
   });
 
-  test('Master Decision Table covers all 8 Supplier & Customer Payment/Receipt/Refund/Adjustment flows', () => {
+  test('Master Decision Table covers all 10 Supplier & Customer Payment/Receipt/On-Account/Refund/Adjustment flows', () => {
     const c1 = resolveAdviceDecisionRule('SUPPLIER', 'PAY_OUT', 'ADVANCE', 'Mathan and Co', 'HDFC');
-    expect(c1.adviceTitle).toBe('PAYMENT ADVICE');
+    expect(c1.adviceTitle).toBe('PAYMENT ADVICE – ADVANCE');
     expect(c1.voucherPrefix).toBe('PV');
     expect(c1.cashMoves).toBe(true);
     expect(c1.debitAccount).toContain('Advance');
 
+    const c1b = resolveAdviceDecisionRule('SUPPLIER', 'PAY_OUT', 'AGAINST_BILL', 'SICGIL INDIA LIMITED', 'SBI (45131096404)');
+    expect(c1b.adviceTitle).toBe('PAYMENT ADVICE – AGAINST BILL');
+    expect(c1b.debitAccount).toBe('SICGIL INDIA LIMITED (Supplier Ledger)');
+    expect(c1b.creditAccount).toBe('SBI (45131096404)');
+
+    const c1c = resolveAdviceDecisionRule('SUPPLIER', 'PAY_OUT', 'ON_ACCOUNT', 'SICGIL INDIA LIMITED', 'SBI (45131096404)');
+    expect(c1c.adviceTitle).toBe('PAYMENT ADVICE – ON ACCOUNT');
+    expect(c1c.debitAccount).toContain('On Account');
+
     const c2 = resolveAdviceDecisionRule('CUSTOMER', 'MONEY_IN', 'ADVANCE', 'Puri Company', 'HDFC');
-    expect(c2.adviceTitle).toBe('RECEIPT ADVICE');
+    expect(c2.adviceTitle).toBe('RECEIPT ADVICE – ADVANCE');
     expect(c2.voucherPrefix).toBe('RV');
     expect(c2.debitAccount).toBe('HDFC');
     expect(c2.creditAccount).toContain('Advance Liability');
+
+    const c2b = resolveAdviceDecisionRule('CUSTOMER', 'MONEY_IN', 'AGAINST_BILL', 'Puri Company', 'HDFC');
+    expect(c2b.adviceTitle).toBe('RECEIPT ADVICE – AGAINST INVOICE');
+
+    const c2c = resolveAdviceDecisionRule('CUSTOMER', 'MONEY_IN', 'ON_ACCOUNT', 'Puri Company', 'HDFC');
+    expect(c2c.adviceTitle).toBe('RECEIPT ADVICE – ON ACCOUNT');
 
     const c3a = resolveAdviceDecisionRule('SUPPLIER', 'MONEY_IN', 'REFUND_RECEIVED', 'Mathan and Co', 'HDFC');
     expect(c3a.adviceTitle).toBe('REFUND RECEIVED ADVICE');
@@ -73,6 +90,100 @@ describe('Payment Advice Module — 9-Digit Running Number, Master Decision Rule
     expect(c3c.adviceTitle).toBe('ADJUSTMENT ADVICE');
     expect(c3c.voucherPrefix).toBe('JV');
     expect(c3c.cashMoves).toBe(false);
+  });
+
+  test('buildValidatedAllocations strictly separates Against Bill, Advance Payment, Excess Advance & On Account', () => {
+    // 1. Rejects AGAINST_BILL when zero bills are allocated
+    expect(() => buildValidatedAllocations({
+      rawAllocations: [],
+      grossPaymentInput: 120,
+      purpose: 'AGAINST_BILL',
+      partyType: 'SUPPLIER',
+    })).toThrow(/allocate an amount to one or more invoice\/bill rows/i);
+
+    // 2. AGAINST_BILL Rs. 120 on Rs. 120 bill -> Rs. 0 unallocated advance
+    const againstBillExact = buildValidatedAllocations({
+      rawAllocations: [{ docType: 'PURCHASE_ORDER', docId: 'po-1', docNo: 'INV-001', docAmount: 120, pendingBefore: 120, allocatedAmount: 120 }],
+      grossPaymentInput: 120,
+      purpose: 'AGAINST_BILL',
+      partyType: 'SUPPLIER',
+    });
+    expect(againstBillExact.grossAmount).toBe(120);
+    expect(againstBillExact.unallocatedAdvance).toBe(0);
+    expect(againstBillExact.billLines).toHaveLength(1);
+
+    // 3. AGAINST_BILL excess Rs. 120 paid on Rs. 100 bill -> Rs. 20 EXCESS_ADVANCE
+    const againstBillExcess = buildValidatedAllocations({
+      rawAllocations: [{ docType: 'PURCHASE_ORDER', docId: 'po-1', docNo: 'INV-001', docAmount: 100, pendingBefore: 100, allocatedAmount: 100 }],
+      grossPaymentInput: 120,
+      purpose: 'AGAINST_BILL',
+      partyType: 'SUPPLIER',
+    });
+    expect(againstBillExcess.unallocatedAdvance).toBe(20);
+    expect(againstBillExcess.billLines.some((b) => b.docType === 'EXCESS_ADVANCE' && b.allocatedAmount === 20)).toBe(true);
+
+    // 4. ADVANCE Rs. 120 -> Rs. 0 bill adjustment, Rs. 120 unallocatedAdvance
+    const advOnly = buildValidatedAllocations({
+      rawAllocations: [{ docType: 'PURCHASE_ORDER', docId: 'po-1', docNo: 'INV-001', allocatedAmount: 120 }],
+      grossPaymentInput: 120,
+      purpose: 'ADVANCE',
+      partyType: 'SUPPLIER',
+    });
+    expect(advOnly.unallocatedAdvance).toBe(120);
+    expect(advOnly.billLines).toHaveLength(1);
+    expect(advOnly.billLines[0].docType).toBe('ADVANCE_DEPOSIT');
+
+    // 5. ON_ACCOUNT Rs. 120 -> Rs. 0 bill adjustment AND Rs. 0 advance created
+    const onAccount = buildValidatedAllocations({
+      rawAllocations: [],
+      grossPaymentInput: 120,
+      purpose: 'ON_ACCOUNT',
+      partyType: 'SUPPLIER',
+    });
+    expect(onAccount.unallocatedAdvance).toBe(0);
+    expect(onAccount.billLines).toHaveLength(1);
+    expect(onAccount.billLines[0].docType).toBe('ON_ACCOUNT');
+  });
+
+  test('deriveAdviceTaxSummary fetches invoice GST for AGAINST_BILL & computes inclusive-only split for ADVANCE', async () => {
+    const fakeTx = {
+      $queryRawUnsafe: jest.fn().mockResolvedValue([
+        { doc_type: 'PURCHASE_ORDER', doc_id: 'po-1', subtotal: 107.14, tax_cgst: 6.43, tax_sgst: 6.43, tax_igst: 0, grand_total: 120 },
+      ]),
+    };
+
+    const fullBillTax = await deriveAdviceTaxSummary(fakeTx, {
+      purpose: 'AGAINST_BILL',
+      billLines: [{ docType: 'PURCHASE_ORDER', docId: 'po-1', allocatedAmount: 120, isDeduction: false }],
+      netAmount: 120,
+      gstRateInput: 99,
+    });
+    expect(fullBillTax).toEqual({ taxableAmount: 107.14, gstRate: 12, gstAmount: 12.86 });
+
+    const partialBillTax = await deriveAdviceTaxSummary(fakeTx, {
+      purpose: 'AGAINST_BILL',
+      billLines: [{ docType: 'PURCHASE_ORDER', docId: 'po-1', allocatedAmount: 60, isDeduction: false }],
+      netAmount: 60,
+      gstRateInput: 0,
+    });
+    expect(partialBillTax).toEqual({ taxableAmount: 53.57, gstRate: 12, gstAmount: 6.43 });
+
+    const advInclusive = await deriveAdviceTaxSummary(fakeTx, {
+      purpose: 'ADVANCE',
+      billLines: [],
+      netAmount: 120,
+      gstRateInput: 12,
+    });
+    expect(advInclusive).toEqual({ taxableAmount: 107.14, gstRate: 12, gstAmount: 12.86 });
+    expect(advInclusive.taxableAmount + advInclusive.gstAmount).toBe(120);
+
+    const onAcctTax = await deriveAdviceTaxSummary(fakeTx, {
+      purpose: 'ON_ACCOUNT',
+      billLines: [],
+      netAmount: 120,
+      gstRateInput: 18,
+    });
+    expect(onAcctTax).toEqual({ taxableAmount: 0, gstRate: 0, gstAmount: 0 });
   });
 
   test('peekNextAdviceNumber advances sequence safely past max existing DB runningSeq', async () => {
