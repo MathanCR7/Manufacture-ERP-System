@@ -1,6 +1,15 @@
 const prisma = require('../../database/prisma');
 const { getIndianFinYear } = require('./gstLedger.service');
 const { emitModuleEvent } = require('../../utils/auditAndNotify');
+const { ensurePaymentAdviceSchema } = require('../../database/migrations/ensure_payment_advice_schema');
+
+async function ensureAdviceTablesReady() {
+  try {
+    await ensurePaymentAdviceSchema(prisma);
+  } catch (_) {
+    // Allow unit tests mocking prisma.$queryRawUnsafe/$executeRawUnsafe without implementing them
+  }
+}
 
 function round2(n) {
   return Math.round((Number(n) || 0) * 100) / 100;
@@ -168,6 +177,7 @@ function resolveAdviceDecisionRule(partyType, direction, purpose, partyName = 'P
  * Peeks next 9-digit advice number + voucher number without consuming the counter.
  */
 async function peekNextAdviceNumber(dateInput = new Date(), voucherPrefix = 'PV', db = prisma) {
+  if (db === prisma) await ensureAdviceTablesReady();
   const { financialYear, fyDigits } = computeFyInfo(dateInput);
   const series = await db.paymentAdviceSeries.findUnique({ where: { fyDigits } });
   const maxExisting = await db.paymentAdvice.aggregate({
@@ -268,6 +278,7 @@ async function reserveNextAdviceSequence(tx, dateInput, voucherPrefix = 'PV', ma
  * and Open Advance balances so searchable dropdowns & emails always stay 100% rich and accurate.
  */
 async function listUnifiedAdviceParties(search = '') {
+  await ensureAdviceTablesReady();
   const [parties, suppliers, customers, advGroups, ledgerAgg] = await Promise.all([
     prisma.party.findMany({ orderBy: { name: 'asc' } }),
     prisma.supplier.findMany({ where: { status: 'ACTIVE' }, orderBy: { name: 'asc' } }),
@@ -462,6 +473,7 @@ async function ensurePartySyncedInDb(partyObj, tx = prisma) {
  * Fetches pending bills/invoices, return notes, unadjusted advances, and ledger closing balance for a party.
  */
 async function getPartyOpenContext(partyId, rawPartyType = '') {
+  await ensureAdviceTablesReady();
   const allParties = await listUnifiedAdviceParties();
   const party = allParties.find((p) => p.id === partyId) || null;
   const pName = party?.name || '';
@@ -637,6 +649,7 @@ function serializeAdvice(row) {
  * Lists Payment Advices with KPI metrics & filtering
  */
 async function listPaymentAdvices(query = {}) {
+  await ensureAdviceTablesReady();
   const {
     search = '',
     partyType = 'ALL',
@@ -1020,6 +1033,7 @@ function buildValidatedAllocations({ rawAllocations = [], advanceAdjustIds = [],
  * Creates and persists a new Payment / Receipt Advice + optional ledger sync.
  */
 async function createPaymentAdvice(payload = {}, user = {}) {
+  await ensureAdviceTablesReady();
   const {
     adviceNo: manualAdviceNo,
     adviceDate,
@@ -1191,6 +1205,7 @@ async function createPaymentAdvice(payload = {}, user = {}) {
  * Edits an existing Payment Advice, reversing prior ledger/advance entries and reapplying atomically.
  */
 async function updatePaymentAdvice(id, payload = {}, user = {}) {
+  await ensureAdviceTablesReady();
   const existing = await prisma.paymentAdvice.findUnique({
     where: { id },
     include: { allocations: true, advances: true },
@@ -1396,6 +1411,7 @@ async function duplicatePaymentAdvice(id, user = {}) {
  * Deletes/cancels a Payment Advice cleanly and reverses all linked ledger/bank/advance effects.
  */
 async function deletePaymentAdvice(id, user = {}) {
+  await ensureAdviceTablesReady();
   const existing = await prisma.paymentAdvice.findUnique({
     where: { id },
     include: { allocations: true, advances: true },
@@ -1436,6 +1452,7 @@ async function deletePaymentAdvice(id, user = {}) {
 }
 
 async function getPaymentAdviceById(id) {
+  await ensureAdviceTablesReady();
   const row = await prisma.paymentAdvice.findUnique({
     where: { id },
     include: {

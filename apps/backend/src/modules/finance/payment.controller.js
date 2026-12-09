@@ -33,7 +33,13 @@ async function getBankAccounts(req, res) {
       WHERE is_active = true
       ORDER BY id ASC;
     `);
-    return res.json({ success: true, data: accounts });
+    const safeAccounts = (accounts || []).map((a) => ({
+      ...a,
+      id: a.id !== null && a.id !== undefined ? Number(a.id) : a.id,
+      opening_balance: Number(a.opening_balance || 0),
+      current_balance: Number(a.current_balance || 0),
+    }));
+    return res.json({ success: true, data: safeAccounts });
   } catch (error) {
     console.error('Error fetching bank accounts:', error);
     return res.status(500).json({ success: false, error: error.message });
@@ -102,9 +108,17 @@ async function getPaymentsList(req, res) {
       LIMIT ${parseInt(limit, 10)} OFFSET ${offset};
     `);
 
+    const safePayments = (payments || []).map((p) => ({
+      ...p,
+      id: p.id !== null && p.id !== undefined ? Number(p.id) : p.id,
+      bank_account_id: p.bank_account_id !== null && p.bank_account_id !== undefined ? Number(p.bank_account_id) : null,
+      reversed_of: p.reversed_of !== null && p.reversed_of !== undefined ? Number(p.reversed_of) : null,
+      amount: Number(p.amount || 0),
+    }));
+
     return res.json({
       success: true,
-      data: payments,
+      data: safePayments,
       meta: {
         total,
         page: parseInt(page, 10),
@@ -201,7 +215,7 @@ async function createPayment(req, res) {
         `, balanceDelta, Number(bank_account_id));
       }
 
-      return { paymentId, paymentNo };
+      return { paymentId: Number(paymentId), paymentNo };
     });
 
     await emitModuleEvent({

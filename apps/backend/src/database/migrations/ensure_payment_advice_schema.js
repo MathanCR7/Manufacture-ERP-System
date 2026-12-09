@@ -2,13 +2,21 @@ const defaultPrisma = require('../prisma');
 
 let isEnsured = false;
 
+let ensurePromise = null;
+
 /**
  * Ensures Payment Advice & Receipt Advice tables and indexes exist in PostgreSQL,
  * aligned 1:1 with Prisma models (PaymentAdvice, PaymentAdviceAllocation,
  * PaymentAdviceAdvance, PaymentAdviceSeries). Idempotent and non-destructive.
  */
 async function ensurePaymentAdviceSchema(prisma = defaultPrisma, force = false) {
+  if (!prisma || typeof prisma.$executeRawUnsafe !== 'function') {
+    return { applied: 0, errors: [] };
+  }
   if (isEnsured && !force) return { applied: 0, errors: [] };
+  if (ensurePromise && !force) return ensurePromise;
+
+  ensurePromise = (async () => {
 
   const statements = [
     `CREATE TABLE IF NOT EXISTS payment_advices (
@@ -135,7 +143,11 @@ async function ensurePaymentAdviceSchema(prisma = defaultPrisma, force = false) 
   }
 
   if (errors.length === 0) isEnsured = true;
+  ensurePromise = null;
   return { applied, errors };
+  })();
+
+  return ensurePromise;
 }
 
 if (require.main === module) {

@@ -7,6 +7,16 @@ const routes = require('./routes');
 const errorHandler = require('./middlewares/error.middleware');
 
 const path = require('path');
+
+if (typeof BigInt !== 'undefined' && !BigInt.prototype.toJSON) {
+  // Ensure PostgreSQL BIGINT columns returned by Prisma raw SQL never crash Express res.json()
+  // eslint-disable-next-line no-extend-native
+  BigInt.prototype.toJSON = function toJSON() {
+    const num = Number(this);
+    return Number.isSafeInteger(num) ? num : this.toString();
+  };
+}
+
 const app = express();
 
 // Trust proxy header when running behind Nginx reverse proxy
