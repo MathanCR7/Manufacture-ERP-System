@@ -447,4 +447,61 @@ describe('computeRmStockCore & Reports Alternate-UOM Reconciliation (Mocked Pris
     expect(enriched.unitRate).toBeCloseTo(0.4917, 4);
     expect(enriched.totalCost).toBeCloseTo(21.63, 2);
   });
+
+  test('enrichProductRmWithMaster preserves base kg decimals and heals legacy gm->kg corruption when hasAlternateUom is false', () => {
+    const { enrichProductRmWithMaster } = require('../../src/utils/rmUomNormalize');
+
+    const sugarMaster = {
+      id: '8dcb12bc-44fe-42f3-b8d5-87496094a071',
+      code: 'RM-00002',
+      name: 'SUGAR WHITE',
+      unitId: 'kg',
+      hasAlternateUom: false,
+      alternateUom: null,
+      conversionFactor: 1,
+      ratePerUnit: 60
+    };
+
+    const cleanSugar = enrichProductRmWithMaster({
+      rawMaterialId: sugarMaster.id,
+      rawMaterialCode: 'RM-00002',
+      takenQty: 0.2,
+      uom: 'kg',
+      unitRate: 51.8,
+      allocatedBatches: [{ batchId: 'sugar-lot-1', allocatedQty: 0.2, uom: 'kg', unitRate: 51.8 }]
+    }, sugarMaster);
+    expect(cleanSugar.uom).toBe('kg');
+    expect(cleanSugar.takenQty).toBeCloseTo(0.2, 6);
+    expect(cleanSugar.hasAlternateUom).toBe(false);
+    expect(cleanSugar.unitRate).toBeCloseTo(51.8, 4);
+    expect(cleanSugar.totalCost).toBeCloseTo(10.36, 2);
+
+    const legacyGmSugar = enrichProductRmWithMaster({
+      rawMaterialId: sugarMaster.id,
+      rawMaterialCode: 'RM-00002',
+      takenQty: 200,
+      uom: 'gm',
+      unitRate: 0.0518,
+      allocatedBatches: [{ batchId: 'sugar-lot-1', allocatedQty: 0.2, uom: 'kg', unitRate: 51.8 }]
+    }, sugarMaster);
+    expect(legacyGmSugar.uom).toBe('kg');
+    expect(legacyGmSugar.takenQty).toBeCloseTo(0.2, 6);
+    expect(legacyGmSugar.activeEntryMode).toBe('BASE');
+    expect(legacyGmSugar.unitRate).toBeCloseTo(51.8, 4);
+    expect(legacyGmSugar.totalCost).toBeCloseTo(10.36, 2);
+
+    const corruptKgSugar = enrichProductRmWithMaster({
+      rawMaterialId: sugarMaster.id,
+      rawMaterialCode: 'RM-00002',
+      takenQty: 200,
+      uom: 'kg',
+      unitRate: 0.0518,
+      allocatedBatches: [{ batchId: 'sugar-lot-1', allocatedQty: 0.2, allocatedAltQty: 200, uom: 'kg', unitRate: 51.8 }]
+    }, sugarMaster);
+    expect(corruptKgSugar.uom).toBe('kg');
+    expect(corruptKgSugar.takenQty).toBeCloseTo(0.2, 6);
+    expect(corruptKgSugar.baseTakenQty).toBeCloseTo(0.2, 6);
+    expect(corruptKgSugar.unitRate).toBeCloseTo(51.8, 4);
+    expect(corruptKgSugar.totalCost).toBeCloseTo(10.36, 2);
+  });
 });

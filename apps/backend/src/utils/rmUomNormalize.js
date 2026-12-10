@@ -353,10 +353,28 @@ function enrichProductRmWithMaster(prm, master = null) {
 
   const rel = resolveScaleRelation(currentUom, baseUom, liveMeta, liveFactor > 1 ? liveFactor : prm.conversionFactor);
   const isAltEntry = rel.direction !== 'none';
-  const takenQty = Number(prm.takenQty ?? prm.qty ?? prm.quantity ?? 0);
-  const baseTakenQty = isAltEntry
+  let finalUom = currentUom || baseUom;
+  let finalHasAlt = hasAlt;
+  let finalAltUom = altUom;
+  let finalFactor = liveFactor;
+  let takenQty = Number(prm.takenQty ?? prm.qty ?? prm.quantity ?? 0);
+  let baseTakenQty = isAltEntry
     ? normalizeQtyToBaseUom(takenQty, currentUom, liveMeta, rel.factor)
     : takenQty;
+
+  const allocList = Array.isArray(prm.allocatedBatches) ? prm.allocatedBatches : [];
+  const lotSumBase = allocList.reduce(
+    (sum, ab) => sum + resolveAllocatedLotBaseQty(ab, prm, liveMeta),
+    0
+  );
+  const lotAmtSum = allocList.reduce((sum, ab) => {
+    const abBase = resolveAllocatedLotBaseQty(ab, prm, liveMeta);
+    const abRate = Number(ab.unitRate ?? ab.rate ?? 0);
+    return sum + (abRate > 0 ? abBase * abRate : Number(ab.allocatedAmount || 0));
+  }, 0);
+  const lotBlendedBaseRate = (lotSumBase > 0 && lotAmtSum > 0)
+    ? Number((lotAmtSum / lotSumBase).toFixed(4))
+    : 0;
 
   let effectiveUnitRate = Number(prm.unitRate ?? prm.rate ?? liveBaseRate ?? 0);
   let effectiveAltRate = prm.altRate !== undefined && prm.altRate !== null ? Number(prm.altRate) : null;
@@ -366,32 +384,56 @@ function enrichProductRmWithMaster(prm, master = null) {
         : Number((liveBaseRate / rel.factor).toFixed(4)))
     : liveBaseRate;
 
-  if (isAltEntry && rel.factor > 1 && liveBaseRate > 0) {
+  let finalIsAltEntry = isAltEntry;
+  if (master !== null && !hasAlt && isAltEntry && rel.factor > 1) {
+    // Master explicitly disabled alternate UOM: canonicalize legacy sub-unit rows (e.g. 200 gm -> 0.2 kg)
+    // back to base UOM so reopen/edit never swaps 'gm' -> 'kg' without scaling qty & rate.
+    finalUom = baseUom;
+    takenQty = Number(baseTakenQty.toFixed(6));
+    finalIsAltEntry = false;
+    finalFactor = 1;
+    effectiveUnitRate = lotBlendedBaseRate > 0
+      ? lotBlendedBaseRate
+      : (rel.direction === 'divide' && effectiveUnitRate > 0 && effectiveUnitRate < (liveBaseRate || Number.MAX_VALUE) / 2
+          ? Number((effectiveUnitRate * rel.factor).toFixed(4))
+          : (liveBaseRate > 0 ? liveBaseRate : effectiveUnitRate));
+    effectiveAltRate = effectiveUnitRate;
+  } else if (finalIsAltEntry && rel.factor > 1 && liveBaseRate > 0) {
     // Repair legacy saved rows where unitRate was accidentally left at full Base rate (e.g. ₹295 instead of ₹0.4917/pcs)
     if (effectiveUnitRate <= 0 || (rel.direction === 'divide' && Math.abs(effectiveUnitRate - liveBaseRate) <= Math.max(0.05, liveBaseRate * 0.02) && liveBaseRate > expectedAltRate * 1.5)) {
       effectiveUnitRate = expectedAltRate;
     }
     effectiveAltRate = expectedAltRate;
-  } else if (!isAltEntry && liveBaseRate > 0 && effectiveUnitRate <= 0) {
-    effectiveUnitRate = liveBaseRate;
+  } else if (!finalIsAltEntry) {
+    // Guard against rows where uom snapped from sub-unit -> kg while takenQty stayed 1000x inflated vs lot base qty
+    if (lotSumBase > 0 && takenQty > lotSumBase * 10 && liveBaseRate > 0 && effectiveUnitRate > 0 && effectiveUnitRate < liveBaseRate / 10) {
+      takenQty = Number(lotSumBase.toFixed(6));
+      baseTakenQty = takenQty;
+      effectiveUnitRate = lotBlendedBaseRate > 0 ? lotBlendedBaseRate : liveBaseRate;
+    } else if (liveBaseRate > 0 && effectiveUnitRate <= 0) {
+      effectiveUnitRate = liveBaseRate;
+    }
   }
 
   return {
     ...prm,
     primaryUom: baseUom,
     unitId: baseUom,
-    hasAlternateUom: hasAlt,
-    alternateUom: altUom,
-    conversionFactor: liveFactor,
+    hasAlternateUom: finalHasAlt,
+    alternateUom: finalAltUom,
+    conversionFactor: finalFactor,
     baseUomQty: liveMeta.baseUomQty,
     alternateUomQty: liveMeta.alternateUomQty,
     baseRatePerUnit: liveBaseRate,
     livePrimaryUom: baseUom,
-    liveHasAlternateUom: hasAlt,
-    liveAlternateUom: altUom,
-    liveConversionFactor: liveFactor,
-    uom: currentUom || baseUom,
-    activeEntryMode: isAltEntry ? 'ALT' : 'BASE',
+    liveHasAlternateUom: finalHasAlt,
+    liveAlternateUom: finalAltUom,
+    liveConversionFactor: finalFactor,
+    uom: finalUom,
+    takenQty,
+    qty: takenQty,
+    requiredQty: takenQty,
+    activeEntryMode: finalIsAltEntry ? 'ALT' : 'BASE',
     unitRate: effectiveUnitRate,
     altRate: effectiveAltRate !== null ? effectiveAltRate : (rel.factor > 1 ? expectedAltRate : effectiveUnitRate),
     baseTakenQty: Number(baseTakenQty.toFixed(6)),

@@ -134,11 +134,15 @@ export default function ProductionLotAllocationModal({
 
   const bLower = String(baseUom || '').toLowerCase().trim();
   const autoLarge = bLower === 'kg' || bLower === 'kgs' || bLower === 'kilogram' || bLower === 'liter' || bLower === 'litre' || bLower === 'l';
+  const rowUomSmall = ['ml', 'milliliter', 'millilitre', 'mls', 'gm', 'g', 'gram', 'grams', 'gms', 'grm', 'grms'].includes(
+    String(row?.selectedUom || row?.uom || '').toLowerCase().trim()
+  );
   const autoDefaultAlt = (bLower === 'kg' || bLower === 'kgs' || bLower === 'kilogram') ? 'gm' : 'ml';
   const hasAlt = Boolean(
     (resolvedMaster
       ? (resolvedMaster.hasAlternateUom && resolvedMaster.alternateUom)
-      : (row.hasAlternateUom && row.alternateUom)) || autoLarge
+      : (row.hasAlternateUom && row.alternateUom)) ||
+    (autoLarge && (!resolvedMaster || rowUomSmall))
   );
   const rawAlt = resolvedMaster?.alternateUom || row.alternateUom || (autoLarge ? autoDefaultAlt : resolvedMaster?.consumptionUnit);
   const altUom = hasAlt ? cleanUomString(rawAlt, autoLarge ? autoDefaultAlt : 'ml') : null;

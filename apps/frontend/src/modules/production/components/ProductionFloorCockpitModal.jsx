@@ -124,10 +124,12 @@ const getPrmScaleMeta = (prm, master = null) => {
 
   const masterHasAlt = master ? Boolean(master.hasAlternateUom && master.alternateUom) : null;
   const prmHasAlt = Boolean(prm?.hasAlternateUom && prm?.alternateUom);
+  const rowUomToken = normalizeUomTokenStr(prm?.uom || prm?.selectedUom);
+  const rowIsMetricSub = Boolean(autoLarge && rowUomToken && isSmallUnit(rowUomToken));
   const altUom = String(
     masterHasAlt
       ? master.alternateUom
-      : (prm?.alternateUom || (autoLarge ? autoDefaultAlt : ''))
+      : (prm?.alternateUom || ((autoLarge && (master === null || rowIsMetricSub)) ? autoDefaultAlt : ''))
   ).trim() || null;
 
   let factor = 1;
@@ -154,7 +156,7 @@ const getPrmScaleMeta = (prm, master = null) => {
   const hasAlt = Boolean(
     altUom &&
     !uomTokensMatch(altUom, baseUom) &&
-    (masterHasAlt || prmHasAlt || (autoLarge && isSmallUnit(altUom))) &&
+    (masterHasAlt || (master === null && prmHasAlt) || (autoLarge && isSmallUnit(altUom) && (master === null || rowIsMetricSub))) &&
     factor > 1
   );
 
@@ -180,6 +182,7 @@ const getPrmScaleMeta = (prm, master = null) => {
     baseUom,
     altUom: hasAlt ? altUom : null,
     hasAlt,
+    masterHasAlt: Boolean(masterHasAlt),
     factor: hasAlt ? factor : 1,
     reverseSmallToLarge,
     baseRate,
@@ -1546,11 +1549,33 @@ export default function ProductionFloorCockpitModal({
               : ((hasAlt && altUom && isPieceLikeUnit(altUom)) ? altUom : primUom);
 
             let takenQty = Number(prm.takenQty ?? prm.qty ?? 0);
+            let unitRate = Number(prm.unitRate || m?.ratePerUnit || (prm.rmCode === 'RM-00047' ? 4.01 : 0));
+
+            // If live master disabled/changed UOM so savedUom differs from activeUom, convert takenQty & unitRate proportionally
+            if (!savedMatchesMaster && savedUom && !uomTokensMatch(savedUom, activeUom) && takenQty > 0) {
+              const savedNorm = normalizeUomTokenStr(savedUom);
+              const activeNorm = normalizeUomTokenStr(activeUom);
+              if (isSmallUnit(savedNorm) && isLargeUnit(activeNorm)) {
+                takenQty = Number((takenQty / 1000).toFixed(6));
+                if (unitRate > 0 && baseRate > 0 && unitRate < baseRate / 10) unitRate = Number((unitRate * 1000).toFixed(4));
+              } else if (isLargeUnit(savedNorm) && isSmallUnit(activeNorm)) {
+                takenQty = Number((takenQty * 1000).toFixed(3));
+                if (unitRate > 0 && baseRate > 0 && unitRate > baseRate * 10) unitRate = Number((unitRate / 1000).toFixed(4));
+              } else if (factor > 1) {
+                const convActive = convertBetweenBaseAndSelected(
+                  convertBetweenBaseAndSelected(takenQty, savedUom, { ...scaleMeta, hasAlt: true, factor, altUom: savedUom, baseRate }, 'toBase').converted,
+                  activeUom,
+                  { ...scaleMeta, baseRate },
+                  'fromBase'
+                );
+                if (convActive.converted > 0) takenQty = convActive.converted;
+              }
+            }
+
             const conv = convertBetweenBaseAndSelected(takenQty, activeUom, { ...scaleMeta, baseRate }, 'toBase');
             const isAltUom = conv.isAlt;
             let baseTakenQty = conv.converted;
 
-            let unitRate = Number(prm.unitRate || m?.ratePerUnit || (prm.rmCode === 'RM-00047' ? 4.01 : 0));
             if (isAltUom && factor > 1) {
               const firstBatch = Array.isArray(prm.allocatedBatches) && prm.allocatedBatches[0];
               if (firstBatch && firstBatch.allocatedAltQty && Number(firstBatch.allocatedAltQty) > 0) {
@@ -1569,8 +1594,19 @@ export default function ProductionFloorCockpitModal({
               } else if (unitRate <= 0) {
                 unitRate = scaleMeta.altRate;
               }
-            } else if (!isAltUom && baseRate > 0 && (unitRate <= 0 || (scaleMeta.factor > 1 && scaleMeta.altRate > 0 && Math.abs(unitRate - scaleMeta.altRate) < 0.001 && !savedMatchesMaster))) {
-              unitRate = baseRate;
+            } else if (!isAltUom) {
+              // Repair previously corrupted rows where uom snapped from sub-unit -> kg while takenQty stayed 1000x inflated vs lot base qty
+              const lotBaseSum = Array.isArray(prm.allocatedBatches)
+                ? prm.allocatedBatches.reduce((s, b) => s + Number(b.allocatedQty || 0), 0)
+                : 0;
+              if (lotBaseSum > 0 && takenQty > lotBaseSum * 10 && baseRate > 0 && unitRate > 0 && unitRate < baseRate / 10) {
+                const lotAmtSum = prm.allocatedBatches.reduce((s, b) => s + (Number(b.allocatedQty || 0) * Number(b.unitRate || 0)), 0);
+                takenQty = Number(lotBaseSum.toFixed(6));
+                baseTakenQty = takenQty;
+                unitRate = lotAmtSum > 0 ? Number((lotAmtSum / lotBaseSum).toFixed(4)) : baseRate;
+              } else if (baseRate > 0 && (unitRate <= 0 || (scaleMeta.factor > 1 && scaleMeta.altRate > 0 && Math.abs(unitRate - scaleMeta.altRate) < 0.001))) {
+                unitRate = baseRate;
+              }
             }
 
             // Repair any corrupted allocatedBatches entries where alt qty (e.g. 44 pcs) was saved directly in kg
@@ -3291,7 +3327,7 @@ export default function ProductionFloorCockpitModal({
         const hasAlt = scaleMeta.hasAlt;
         const altUom = scaleMeta.altUom;
         const convFactor = scaleMeta.factor;
-        const initialUom = hasAlt && altUom ? altUom : cleanUom;
+        const initialUom = (scaleMeta.masterHasAlt && hasAlt && altUom) ? altUom : cleanUom;
         const initialQty = 1;
         const conv = convertBetweenBaseAndSelected(initialQty, initialUom, scaleMeta, 'toBase');
         const baseRate = scaleMeta.baseRate || Number(rm.ratePerUnit || (rm.code === 'RM-00047' ? 4.01 : 0));
