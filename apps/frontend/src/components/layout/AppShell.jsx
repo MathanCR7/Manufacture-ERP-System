@@ -6,7 +6,7 @@ import {
   DollarSign, Settings, Moon, Sun, Clock, 
   User, LogOut, ChevronDown, ChevronRight, ChevronLeft, Plus, Minus,
   Menu, X, Users, Archive, Search, QrCode, ScanLine, XCircle, FileText, Bell, Info, CheckCircle2,
-  AlertTriangle, TrendingUp, Layers, Camera, Upload, Image, VideoOff, HardDrive,
+  AlertTriangle, Layers, Camera, Upload, Image, VideoOff, HardDrive,
   BarChart2, ShoppingBag, Package, Wallet, UserCheck, Wrench, Activity, Mail, Calendar,
   Building2, Maximize2, Minimize2
 } from 'lucide-react';
@@ -774,21 +774,6 @@ const MENU_GROUPS = [
     ]
   },
   {
-    id: 'forecasting',
-    title: 'Forecasting',
-    icon: TrendingUp,
-    roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'],
-    items: [
-      { name: '📦 Stock & Reorder Points', path: '/forecasting/stock', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
-      { name: '👥 Workforce & Capacity', path: '/forecasting/workforce', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
-      { name: '💰 Cash Flow & Payables', path: '/forecasting/cashflow', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
-      { name: '🚚 Vendor & Lead-Time', path: '/forecasting/vendor', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
-      { name: '⚙️ Production & WIP Yield', path: '/forecasting/production', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
-      { name: '🧪 What-If Scenarios', path: '/forecasting/what-if', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
-      { name: '🔄 Returns & Rejections', path: '/forecasting/returns', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] }
-    ]
-  },
-  {
     id: 'production',
     title: 'Production',
     icon: Factory,
@@ -932,7 +917,6 @@ const SIDEBAR_LAYOUT = [
   { type: 'group', id: 'rmStock' },
   { type: 'group', id: 'salesAndOrders' },
   { type: 'group', id: 'customerPortalSection' },
-  { type: 'group', id: 'forecasting' },
   { type: 'group', id: 'production' },
   { type: 'group', id: 'products' },
   { type: 'group', id: 'reports' },

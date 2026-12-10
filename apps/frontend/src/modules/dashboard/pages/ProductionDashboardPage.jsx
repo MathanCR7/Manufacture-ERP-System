@@ -202,7 +202,7 @@ export default function ProductionDashboardPage() {
   // Role-safe responsive routes (prevents staff hitting RoleGuard-restricted setup pages)
   const mouldsRoute = isProductionOnly ? '/production/standard' : '/setup/mould-master';
   const baseMasterRoute = '/production/masters/base';
-  const yieldForecastRoute = '/forecasting/production';
+  const yieldForecastRoute = isProductionOnly ? '/production/standard' : '/reports/production-batches';
 
   const loadDashboard = useCallback(async ({ silent = false, forceFresh = true } = {}) => {
     silent ? setBusy(true) : setLoading(true);

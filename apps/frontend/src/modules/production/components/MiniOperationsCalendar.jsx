@@ -280,7 +280,7 @@ export default function MiniOperationsCalendar({ className = '' }) {
             )}
           </div>
 
-          {/* Action button redirecting to /forecasting/calendar */}
+          {/* Action button redirecting to /calendar */}
           <Button
             size="sm"
             onClick={() => handleGoToFullCalendar()}
