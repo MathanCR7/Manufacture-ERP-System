@@ -2365,6 +2365,39 @@ export default function ProductionFloorCockpitModal({
     return unallocatedRemainingMl > 1;
   }, [unallocatedRemainingMl]);
 
+  const otherCompletedDaysAllocatedMl = useMemo(() => {
+    return round2(
+      completedDaysList
+        .filter(d => Number(d.dayNo) !== Number(activeDayNo))
+        .reduce((s, d) => s + Number(d.allocatedMixMl || 0), 0)
+    );
+  }, [completedDaysList, activeDayNo]);
+
+  const liveTankRemainingAfterActiveMl = useMemo(() => {
+    const totalAcrossDays = round2(otherCompletedDaysAllocatedMl + totalAllocatedBaseMl);
+    return Math.max(0, round2(netBatchPostEvapMl - totalAcrossDays));
+  }, [netBatchPostEvapMl, otherCompletedDaysAllocatedMl, totalAllocatedBaseMl]);
+
+  const canSaveAndCompleteEditedDay = useMemo(() => {
+    if (isCompleted || isViewMode || !isEditingCompletedDay) return false;
+    const isLatestCompletedDay = Number(activeDayNo) >= completedDaysList.length;
+    return (
+      liveTankRemainingAfterActiveMl <= 1 ||
+      remainingTankMixAfterCompletedMl <= 1 ||
+      hasUnusedOpenInProgressDay ||
+      isLatestCompletedDay
+    );
+  }, [
+    isCompleted,
+    isViewMode,
+    isEditingCompletedDay,
+    activeDayNo,
+    completedDaysList.length,
+    liveTankRemainingAfterActiveMl,
+    remainingTankMixAfterCompletedMl,
+    hasUnusedOpenInProgressDay
+  ]);
+
   const totalProcessWasteMl = useMemo(() => {
     return liveAllocationsResult.allocations.reduce((sum, a) => sum + Number(a.wasteMl || 0), 0);
   }, [liveAllocationsResult.allocations]);
@@ -6550,6 +6583,19 @@ export default function ProductionFloorCockpitModal({
                         <span>Save Day {activeDayNo} Changes</span>
                       </Button>
                     )}
+                    {canSaveAndCompleteEditedDay && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={savingCompletedDay}
+                        onClick={() => handleSaveCompletedDayChanges({ finalizeProduction: true })}
+                        className="h-6.5 px-2.5 text-[10.5px] font-extrabold rounded bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer flex items-center gap-1"
+                        title="Save Day updates and finalize batch to Completed"
+                      >
+                        <CheckCircle2 className="w-3 h-3" />
+                        <span>Save &amp; Complete Production</span>
+                      </Button>
+                    )}
                     {Number(activeDayNo) !== Number(liveActiveDayNo) && (
                       <Button
                         type="button"
@@ -9283,12 +9329,6 @@ export default function ProductionFloorCockpitModal({
                         </div>
                       )}
 
-                      {/* Top Layout Switcher & Information Strip */}
-                      <div className="flex items-center justify-between px-1 flex-wrap gap-2">
-                        <div className="flex items-center gap-2">
-                        )}
-                      </div>
-
                       {/* Mobile Horizontal Pill Scroller (< lg screens) */}
                       {step3LayoutMode === 'SIDEBAR' && allocations.length > 1 && (
                         <div className="lg:hidden flex items-center gap-1.5 overflow-x-auto pb-1 select-none">
@@ -10185,16 +10225,31 @@ export default function ProductionFloorCockpitModal({
                       )}
 
                       {isEditingCompletedDay && !isViewMode && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          disabled={savingCompletedDay}
-                          onClick={() => handleSaveCompletedDayChanges()}
-                          className="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-[11px] h-6 px-3 cursor-pointer shadow-3xs flex items-center gap-1 rounded"
-                        >
-                          {savingCompletedDay ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
-                          <span>Save Day {activeDayNo} Changes &amp; Recalculate</span>
-                        </Button>
+                        <>
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={savingCompletedDay}
+                            onClick={() => handleSaveCompletedDayChanges()}
+                            className="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-[11px] h-6 px-3 cursor-pointer shadow-3xs flex items-center gap-1 rounded"
+                          >
+                            {savingCompletedDay ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
+                            <span>Save Day {activeDayNo} Changes &amp; Recalculate</span>
+                          </Button>
+                          {canSaveAndCompleteEditedDay && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={savingCompletedDay}
+                              onClick={() => handleSaveCompletedDayChanges({ finalizeProduction: true })}
+                              className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[11px] h-6 px-3 cursor-pointer shadow-3xs flex items-center gap-1 rounded"
+                              title="Save Day updates and complete entire production batch"
+                            >
+                              <CheckCircle2 className="w-3 h-3" />
+                              <span>Save &amp; Complete Production</span>
+                            </Button>
+                          )}
+                        </>
                       )}
 
                       {!isCompleted && !isViewMode && !awaitingNextDayStart && !isEditingCompletedDay && (
@@ -10912,7 +10967,7 @@ export default function ProductionFloorCockpitModal({
                     {savingCompletedDay ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
                     <span>Save Day {activeDayNo} Changes</span>
                   </Button>
-                  {(isPaused || hasUnusedOpenInProgressDay) && remainingTankMixAfterCompletedMl <= 1 && (
+                  {canSaveAndCompleteEditedDay && (
                     <Button
                       type="button"
                       size="sm"
@@ -10922,7 +10977,7 @@ export default function ProductionFloorCockpitModal({
                       title="Save Day updates and finalize batch back to Completed"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Save &amp; Complete</span>
+                      <span>Save &amp; Complete Production</span>
                     </Button>
                   )}
                 </div>

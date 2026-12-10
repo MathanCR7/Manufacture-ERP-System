@@ -3137,7 +3137,11 @@ async function updateCompletedDayRun({
     }
 
     if (finalizeProduction) {
-      if (cascadeRemaining <= 1) {
+      const effectiveRemainingPool = Math.min(
+        cascadeRemaining,
+        Number(aggregate?.remainingMixBalanceMl ?? cascadeRemaining)
+      );
+      if (effectiveRemainingPool <= 1) {
         await tx.$executeRawUnsafe(`
           DELETE FROM production_batch_allocation a
           WHERE a.batch_id = $1 AND COALESCE(a.day_no, 1) > $2

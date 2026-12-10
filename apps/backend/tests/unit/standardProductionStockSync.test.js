@@ -466,4 +466,76 @@ describe('Standard Production & RM Stock Sync Guards', () => {
     expect(Array.isArray(payload.allocations)).toBe(true);
     expect(payload.allocations[0].productRms).toEqual([]);
   });
+
+  test('updateCompletedDayRun with finalizeProduction=true finalizes reopened Day 2 and cleans unused IN_PROGRESS Day 3 when mix is 100% allocated', async () => {
+    const executedSql = [];
+    const mockTx = {
+      $queryRawUnsafe: jest.fn(async (sql) => {
+        if (sql.includes('SELECT * FROM production_batches WHERE id = $1')) {
+          return [{ id: 'b-day2-reopen', reference_no: 'PROD-D2', status: 'In Progress', active_day_no: 2, is_finalized: false, net_post_evap_mix_ml: 5000 }];
+        }
+        if (sql.includes('SELECT * FROM production_batch_days WHERE batch_id = $1 AND id = $2')) {
+          return [{ id: 'day-2-id', batch_id: 'b-day2-reopen', day_no: 2, status: 'COMPLETED', production_date: '2026-11-28', day_batch_code: '281126' }];
+        }
+        if (sql.includes('FROM production_batch_day_outputs WHERE day_id = $1')) {
+          return [{ id: 'out-d2', seq: 1, product_id: 'P2', product_name: 'Choco Bar', uom: 'pcs', actual_yield: 30, product_batch_no: '281126-CHOCOBAR-281126', product_serial_no: 'SER-0001', product_rms: [], pushed_to_sales: true }];
+        }
+        if (sql.includes('mix_after_evap_ml') || sql.includes('net_post_evap_mix_ml')) {
+          return [{ net_post_evap_mix_ml: 5000, mix_after_evap_ml: 5000 }];
+        }
+        if (sql.includes('FROM production_batch_days') && sql.includes('used_other')) {
+          return [{ used_other: 2500 }];
+        }
+        if (sql.includes('COALESCE(SUM(allocated_mix_ml), 0)')) {
+          return [{ used_ml: 2500 }];
+        }
+        if (sql.includes('FROM production_batch_days WHERE batch_id = $1 ORDER BY day_no')) {
+          return [
+            { id: 'day-1-id', day_no: 1, status: 'COMPLETED', qc_status: 'PASSED', allocated_mix_ml: 2500, total_output_qty: 30, total_rejected_qty: 0, eb_total_cost: 0, labour_total_cost: 0, overhead_amt: 0, product_rm_cost: 0 },
+            { id: 'day-2-id', day_no: 2, status: 'COMPLETED', qc_status: 'PASSED', allocated_mix_ml: 2500, total_output_qty: 35, total_rejected_qty: 0, eb_total_cost: 0, labour_total_cost: 0, overhead_amt: 0, product_rm_cost: 0 },
+            { id: 'day-3-id', day_no: 3, status: 'IN_PROGRESS', qc_status: 'EXEMPT', allocated_mix_ml: 0, total_output_qty: 0, total_rejected_qty: 0, eb_total_cost: 0, labour_total_cost: 0, overhead_amt: 0, product_rm_cost: 0 }
+          ];
+        }
+        return [];
+      }),
+      $executeRawUnsafe: jest.fn(async (sql, ...params) => {
+        executedSql.push({ sql, params });
+        return 1;
+      }),
+      finishedProduct: {
+        findMany: jest.fn(async () => [{ id: 'P2', name: 'Choco Bar', unit: { abbreviation: 'pcs' } }])
+      },
+      rawMaterial: { findMany: jest.fn(async () => []) }
+    };
+
+    jest.doMock('../../src/database/prisma', () => ({
+      $transaction: jest.fn(async (fn) => fn(mockTx)),
+      $executeRawUnsafe: jest.fn(async () => 1),
+      $queryRawUnsafe: jest.fn(async () => [{ count: 1 }])
+    }));
+
+    const { updateCompletedDayRun } = require('../../src/modules/production/services/standardProductionDay.service');
+    const result = await updateCompletedDayRun({
+      batchId: 'b-day2-reopen',
+      dayId: 'day-2-id',
+      allocations: [{
+        seq: 1,
+        productId: 'P2',
+        useMould: true,
+        capacityMl: 70,
+        cavities: 35,
+        trays: 1,
+        allocatedBaseMl: 2500,
+        actualYield: 35,
+        productRms: []
+      }],
+      productYields: [{ seq: 1, productId: 'P2', actualGoodOutput: 35 }],
+      finalizeProduction: true,
+      operatorName: 'Supervisor'
+    });
+
+    expect(result.finalized).toBe(true);
+    expect(executedSql.some(e => e.sql.includes('DELETE FROM production_batch_days d') && e.params[1] === 2)).toBe(true);
+    expect(executedSql.some(e => e.sql.includes("SET status = 'Completed'") && e.sql.includes('is_finalized = TRUE'))).toBe(true);
+  });
 });
