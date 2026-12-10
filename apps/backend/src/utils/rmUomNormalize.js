@@ -19,6 +19,18 @@ function normalizeUomToken(uom) {
   return String(uom || '').trim().toLowerCase();
 }
 
+function canonicalUomGroup(uom) {
+  const tok = normalizeUomToken(uom);
+  if (tok === 'pc' || tok === 'pcs' || tok === 'piece' || tok === 'pieces') return 'pcs';
+  return tok;
+}
+
+function uomTokensEqual(a, b) {
+  const na = canonicalUomGroup(a);
+  const nb = canonicalUomGroup(b);
+  return Boolean(na && nb && na === nb);
+}
+
 function isSmallUom(uom) {
   return SMALL_UOMS.has(normalizeUomToken(uom));
 }
@@ -27,20 +39,60 @@ function isLargeUom(uom) {
   return LARGE_UOMS.has(normalizeUomToken(uom));
 }
 
-/**
- * Resolves the positive conversion factor between base UOM and alternate UOM.
- * Handles reciprocal/decimal factors (e.g. 0.001 -> 1000) and defaults to 1000
- * when converting between small (gm/ml) and large (kg/L) families.
- */
-function resolveEffectiveFactor(rmMeta, explicitFactor = null) {
-  const candidates = [explicitFactor, rmMeta?.conversionFactor];
+function extractConfiguredGtOneFactor(rmMeta, explicitFactor = null) {
+  const ratioFromQty = (Number(rmMeta?.baseUomQty) > 0 && Number(rmMeta?.alternateUomQty) > 0)
+    ? (Number(rmMeta.alternateUomQty) / Number(rmMeta.baseUomQty))
+    : 0;
+  const candidates = [explicitFactor, rmMeta?.conversionFactor, ratioFromQty];
   for (const cand of candidates) {
     let f = Number(cand || 0);
     if (!Number.isFinite(f) || f <= 0) continue;
     if (f > 0 && f < 1) f = Math.round(1 / f);
     if (f > 1) return f;
   }
-  return 1000;
+  return 0;
+}
+
+/**
+ * Resolves the positive conversion factor between base UOM and alternate UOM.
+ * Handles reciprocal/decimal factors (e.g. 0.001 -> 1000) and defaults to 1000
+ * when converting between small (gm/ml) and large (kg/L) families.
+ */
+function resolveEffectiveFactor(rmMeta, explicitFactor = null) {
+  return extractConfiguredGtOneFactor(rmMeta, explicitFactor) || 1000;
+}
+
+/**
+ * Resolves whether `fromUom` scales relative to `baseUom` (divide, multiply, or 1:1).
+ * Handles both metric small<->large families (gm<->kg, ml<->L) and configured
+ * alternate UOM pairs such as kg<->pcs (e.g. 1 kg = 600 pcs).
+ */
+function resolveScaleRelation(fromUom, baseUom, rmMeta = null, explicitFactor = null) {
+  const fromNorm = normalizeUomToken(fromUom);
+  const baseNorm = normalizeUomToken(baseUom !== undefined ? baseUom : rmMeta?.unitId);
+  const altNorm = normalizeUomToken(rmMeta?.alternateUom);
+
+  if (!fromNorm || !baseNorm || uomTokensEqual(fromNorm, baseNorm)) {
+    return { direction: 'none', factor: 1 };
+  }
+
+  // Same-family metric aliases (e.g. 'L' vs 'Ltr', 'gm' vs 'g') remain 1:1
+  if (isLargeUom(fromNorm) && isLargeUom(baseNorm)) return { direction: 'none', factor: 1 };
+  if (isSmallUom(fromNorm) && isSmallUom(baseNorm)) return { direction: 'none', factor: 1 };
+
+  if (isLargeUom(baseNorm) && isSmallUom(fromNorm)) {
+    return { direction: 'divide', factor: resolveEffectiveFactor(rmMeta, explicitFactor) };
+  }
+  if (isSmallUom(baseNorm) && isLargeUom(fromNorm)) {
+    return { direction: 'multiply', factor: resolveEffectiveFactor(rmMeta, explicitFactor) };
+  }
+
+  const configuredFactor = extractConfiguredGtOneFactor(rmMeta, explicitFactor);
+  if (configuredFactor > 1 && ((altNorm && uomTokensEqual(fromNorm, altNorm)) || (!altNorm && Number(explicitFactor) > 1))) {
+    return { direction: 'divide', factor: configuredFactor };
+  }
+
+  return { direction: 'none', factor: 1 };
 }
 
 /**
@@ -50,79 +102,75 @@ function normalizeQtyToBaseUom(rawQty, fromUom, rmMeta, explicitFactor = null) {
   const qty = Number(rawQty || 0);
   if (!Number.isFinite(qty) || qty <= 0) return 0;
 
-  const fromNorm = normalizeUomToken(fromUom);
-  const baseNorm = normalizeUomToken(rmMeta?.unitId);
-  if (!fromNorm || !baseNorm || fromNorm === baseNorm) {
-    return qty;
+  const rel = resolveScaleRelation(fromUom, rmMeta?.unitId, rmMeta, explicitFactor);
+  if (rel.direction === 'divide') {
+    return Number((qty / rel.factor).toFixed(6));
   }
-
-  // Treat same-family aliases (e.g. 'kg' vs 'Kg' handled above, 'L' vs 'Ltr', 'gm' vs 'g') as 1:1
-  if (isLargeUom(fromNorm) && isLargeUom(baseNorm)) return qty;
-  if (isSmallUom(fromNorm) && isSmallUom(baseNorm)) return qty;
-
-  const factor = resolveEffectiveFactor(rmMeta, explicitFactor);
-  if (isLargeUom(baseNorm) && isSmallUom(fromNorm)) {
-    return Number((qty / factor).toFixed(6));
+  if (rel.direction === 'multiply') {
+    return Number((qty * rel.factor).toFixed(4));
   }
-  if (isSmallUom(baseNorm) && isLargeUom(fromNorm)) {
-    return Number((qty * factor).toFixed(4));
-  }
-
   return qty;
 }
 
 /**
  * Resolves the canonical Base UOM quantity for a single allocated lot entry (`ab`)
  * inside `product_rms[].allocatedBatches`, guarding against legacy records where
- * `ab.allocatedQty` stored the alternate-UOM figure (e.g. 300) alongside base `ab.uom` ('Kg').
+ * `ab.allocatedQty` stored the alternate-UOM figure (e.g. 300 gm or 44 pcs) alongside base `ab.uom` ('Kg').
  */
 function resolveAllocatedLotBaseQty(ab, prm = {}, rmMeta = null) {
   if (!ab) return 0;
   const abRawQty = Number(ab.allocatedQty ?? ab.qty ?? 0);
   if (!Number.isFinite(abRawQty) || abRawQty <= 0) return 0;
 
-  const effectiveMeta = rmMeta || {
-    unitId: prm.primaryUom || prm.unitId || ab.uom,
-    conversionFactor: prm.conversionFactor
-  };
+  const baseFromPrm = prm.primaryUom || prm.unitId || ab.uom;
+  const inferredAlt = prm.alternateUom || prm.altUom || (
+    Number(prm.conversionFactor) > 1 && prm.uom && !uomTokensEqual(prm.uom, baseFromPrm)
+      ? prm.uom
+      : null
+  );
+  const effectiveMeta = rmMeta
+    ? {
+        ...rmMeta,
+        alternateUom: rmMeta.alternateUom || inferredAlt,
+        conversionFactor: rmMeta.conversionFactor || prm.conversionFactor
+      }
+    : {
+        unitId: baseFromPrm,
+        alternateUom: inferredAlt,
+        conversionFactor: prm.conversionFactor
+      };
   const baseNorm = normalizeUomToken(effectiveMeta.unitId);
   const prmUomNorm = normalizeUomToken(prm.uom || prm.selectedUom);
   const abUomNorm = normalizeUomToken(ab.uom);
-  const factor = resolveEffectiveFactor(effectiveMeta, prm.conversionFactor);
 
-  // Direct conversion when lot itself specifies a non-base UOM (e.g. ab.uom = 'gm', base = 'Kg')
-  if (abUomNorm && baseNorm && ((isLargeUom(baseNorm) && isSmallUom(abUomNorm)) || (isSmallUom(baseNorm) && isLargeUom(abUomNorm)))) {
+  // Direct conversion when lot itself specifies a non-base UOM (e.g. ab.uom = 'gm' or 'pcs', base = 'Kg')
+  const abRel = resolveScaleRelation(abUomNorm, baseNorm, effectiveMeta, prm.conversionFactor);
+  if (abRel.direction !== 'none') {
     return normalizeQtyToBaseUom(abRawQty, abUomNorm, effectiveMeta, prm.conversionFactor);
   }
 
-  // Legacy corruption guard: line is entered in small Alt UOM (e.g. 300 gm -> 0.3 Kg)
-  // while lot `ab.uom` was stored as Base UOM ('Kg') with `ab.allocatedQty = 300` (from UOM-toggle bug).
+  // Legacy corruption guard: line is entered in Alt UOM (e.g. 300 gm -> 0.3 Kg, or 44 pcs -> 0.073333 Kg)
+  // while lot `ab.uom` was stored as Base UOM ('Kg') with `ab.allocatedQty = 300` / `44`.
   const lineRawQty = Number(prm.takenQty ?? prm.qty ?? prm.quantity ?? 0);
-  const prmIsAltSmallToLarge = isLargeUom(baseNorm) && isSmallUom(prmUomNorm);
-  const prmIsAltLargeToSmall = isSmallUom(baseNorm) && isLargeUom(prmUomNorm);
+  const prmRel = resolveScaleRelation(prmUomNorm, baseNorm, effectiveMeta, prm.conversionFactor);
+  const matchesAltQty = (
+    (ab.allocatedAltQty && Math.abs(abRawQty - Number(ab.allocatedAltQty)) <= 0.001) ||
+    (lineRawQty > 0 && Math.abs(abRawQty - lineRawQty) <= 0.001)
+  );
 
-  if (prmIsAltSmallToLarge && factor > 1) {
+  if (prmRel.direction === 'divide' && prmRel.factor > 1) {
     const expectedLineBase = prm.baseTakenQty && Number(prm.baseTakenQty) > 0
       ? Number(prm.baseTakenQty)
-      : Number((lineRawQty / factor).toFixed(6));
-    const matchesAltQty = (
-      (ab.allocatedAltQty && Math.abs(abRawQty - Number(ab.allocatedAltQty)) <= 0.001) ||
-      (lineRawQty > 0 && Math.abs(abRawQty - lineRawQty) <= 0.001)
-    );
-    // Only convert if abRawQty is unmistakably in the small UOM scale (~factor x expectedLineBase)
-    if (matchesAltQty && expectedLineBase > 0 && Math.abs((abRawQty / factor) - expectedLineBase) <= Math.max(0.01, expectedLineBase * 0.1)) {
-      return Number((abRawQty / factor).toFixed(6));
+      : Number((lineRawQty / prmRel.factor).toFixed(6));
+    if (matchesAltQty && expectedLineBase > 0 && Math.abs((abRawQty / prmRel.factor) - expectedLineBase) <= Math.max(0.005, expectedLineBase * 0.1)) {
+      return Number((abRawQty / prmRel.factor).toFixed(6));
     }
-  } else if (prmIsAltLargeToSmall && factor > 1) {
+  } else if (prmRel.direction === 'multiply' && prmRel.factor > 1) {
     const expectedLineBase = prm.baseTakenQty && Number(prm.baseTakenQty) > 0
       ? Number(prm.baseTakenQty)
-      : Number((lineRawQty * factor).toFixed(4));
-    const matchesAltQty = (
-      (ab.allocatedAltQty && Math.abs(abRawQty - Number(ab.allocatedAltQty)) <= 0.001) ||
-      (lineRawQty > 0 && Math.abs(abRawQty - lineRawQty) <= 0.001)
-    );
-    if (matchesAltQty && expectedLineBase > 0 && Math.abs((abRawQty * factor) - expectedLineBase) <= Math.max(0.1, expectedLineBase * 0.1)) {
-      return Number((abRawQty * factor).toFixed(4));
+      : Number((lineRawQty * prmRel.factor).toFixed(4));
+    if (matchesAltQty && expectedLineBase > 0 && Math.abs((abRawQty * prmRel.factor) - expectedLineBase) <= Math.max(0.1, expectedLineBase * 0.1)) {
+      return Number((abRawQty * prmRel.factor).toFixed(4));
     }
   }
 
@@ -140,10 +188,23 @@ function resolveAllocatedLotBaseQty(ab, prm = {}, rmMeta = null) {
  */
 function resolveProductRmBaseQty(prm, rmMeta = null) {
   if (!prm) return 0;
-  const effectiveMeta = rmMeta || {
-    unitId: prm.primaryUom || prm.unitId,
-    conversionFactor: prm.conversionFactor
-  };
+  const baseFromPrm = prm.primaryUom || prm.unitId;
+  const inferredAlt = prm.alternateUom || prm.altUom || (
+    Number(prm.conversionFactor) > 1 && prm.uom && !uomTokensEqual(prm.uom, baseFromPrm)
+      ? prm.uom
+      : null
+  );
+  const effectiveMeta = rmMeta
+    ? {
+        ...rmMeta,
+        alternateUom: rmMeta.alternateUom || inferredAlt,
+        conversionFactor: rmMeta.conversionFactor || prm.conversionFactor
+      }
+    : {
+        unitId: baseFromPrm,
+        alternateUom: inferredAlt,
+        conversionFactor: prm.conversionFactor
+      };
   const lineRawQty = Number(prm.takenQty ?? prm.qty ?? prm.quantity ?? 0);
   const lineNormQty = normalizeQtyToBaseUom(
     lineRawQty,
@@ -165,7 +226,7 @@ function resolveProductRmBaseQty(prm, rmMeta = null) {
   const explicitBase = Number(prm.baseTakenQty ?? prm.baseRequiredQty ?? 0);
   if (explicitBase > 0) {
     // Trust explicit base only if consistent with lineNormQty (or lineNormQty is unavailable)
-    if (lineNormQty <= 0 || Math.abs(explicitBase - lineNormQty) <= Math.max(0.01, explicitBase * 0.05)) {
+    if (lineNormQty <= 0 || Math.abs(explicitBase - lineNormQty) <= Math.max(0.005, explicitBase * 0.05)) {
       return Number(explicitBase.toFixed(6));
     }
   }
@@ -183,21 +244,17 @@ function resolveUsageQtyToBase(rawQty, usageRow, rmMeta, siblingReqQty = 0) {
 
   const baseNorm = normalizeUomToken(rmMeta?.unitId);
   const selNorm = normalizeUomToken(usageRow?.selectedUom || usageRow?.uom);
-  const altNorm = normalizeUomToken(rmMeta?.alternateUom);
-  const factor = resolveEffectiveFactor(rmMeta, usageRow?.conversionFactorUsed);
+  const effectiveMeta = rmMeta
+    ? {
+        ...rmMeta,
+        alternateUom: rmMeta.alternateUom || (Number(usageRow?.conversionFactorUsed) > 1 ? selNorm : undefined)
+      }
+    : { alternateUom: Number(usageRow?.conversionFactorUsed) > 1 ? selNorm : undefined };
+  const rel = resolveScaleRelation(selNorm, baseNorm, effectiveMeta, usageRow?.conversionFactorUsed);
+  const factor = rel.factor;
   const inputQty = Number(usageRow?.inputQty || 0);
 
-  // If usage explicitly carries conversionFactorUsed > 1 AND rawQty still equals inputQty, normalize it
-  const crossedSmallLarge = (
-    (isLargeUom(baseNorm) && isSmallUom(selNorm)) ||
-    (isLargeUom(baseNorm) && altNorm && selNorm === altNorm && isSmallUom(altNorm))
-  );
-  const crossedLargeSmall = (
-    (isSmallUom(baseNorm) && isLargeUom(selNorm)) ||
-    (isSmallUom(baseNorm) && altNorm && selNorm === altNorm && isLargeUom(altNorm))
-  );
-
-  if (crossedSmallLarge && factor > 1) {
+  if (rel.direction === 'divide' && factor > 1) {
     if (inputQty > 0) {
       // If qty was already converted (e.g. 0.3 vs inputQty 300), keep 0.3; if stored un-converted (300 === 300), divide
       if (Math.abs(qty - inputQty) <= 0.001 && Math.abs(qty - (inputQty / factor)) > 0.001) {
@@ -207,11 +264,11 @@ function resolveUsageQtyToBase(rawQty, usageRow, rmMeta, siblingReqQty = 0) {
         return qty;
       }
     }
-    // If comparing against an already-normalized sibling reqQty and qty looks un-converted (~10x..1000x bigger)
+    // If comparing against an already-normalized sibling reqQty and qty looks un-converted
     if (siblingReqQty > 0 && qty >= siblingReqQty * Math.min(factor * 0.1, 10)) {
       return Number((qty / factor).toFixed(6));
     }
-  } else if (crossedLargeSmall && factor > 1) {
+  } else if (rel.direction === 'multiply' && factor > 1) {
     if (inputQty > 0) {
       if (Math.abs(qty - inputQty) <= 0.001 && Math.abs(qty - (inputQty * factor)) > 0.01) {
         return Number((qty * factor).toFixed(4));
@@ -231,35 +288,128 @@ function resolveUsageQtyToBase(rawQty, usageRow, rmMeta, siblingReqQty = 0) {
  * Same-scale count/display units (e.g. 'pcs' vs 'Nos') return 1 instead of 1000.
  */
 function resolveConversionFactorForPair(rmMeta, fromUom, explicitFactor = null) {
-  const fromNorm = normalizeUomToken(fromUom);
-  const baseNorm = normalizeUomToken(rmMeta?.unitId);
-  const altNorm = normalizeUomToken(rmMeta?.alternateUom);
+  const rel = resolveScaleRelation(fromUom, rmMeta?.unitId, rmMeta, explicitFactor);
+  return rel.direction === 'none' ? 1 : rel.factor;
+}
 
-  if (!fromNorm || !baseNorm || fromNorm === baseNorm) {
-    return 1;
-  }
-  if ((isLargeUom(baseNorm) && isSmallUom(fromNorm)) || (isSmallUom(baseNorm) && isLargeUom(fromNorm))) {
-    return resolveEffectiveFactor(rmMeta, explicitFactor);
-  }
-  if (altNorm && fromNorm === altNorm) {
-    for (const cand of [explicitFactor, rmMeta?.conversionFactor]) {
-      let f = Number(cand || 0);
-      if (!Number.isFinite(f) || f <= 0) continue;
-      if (f > 0 && f < 1) f = Math.round(1 / f);
-      if (f > 1) return f;
+/**
+ * Enriches a stored `product_rms` line (`prm`) with live Raw Material catalog
+ * UOM & conversion metadata (`unitId`/`unitAbbreviation`, `hasAlternateUom`,
+ * `alternateUom`, `conversionFactor`, `ratePerUnit`) without erasing valid
+ * historical quantities, while repairing corrupted alt-UOM rates/baseTakenQty.
+ */
+function enrichProductRmWithMaster(prm, master = null) {
+  if (!prm || typeof prm !== 'object') return prm;
+
+  const isUuidTok = (v) => typeof v === 'string' && /^[0-9a-fA-F-]{32,36}$/.test(v.trim());
+  const masterUomRel = Array.isArray(master?.uoms) && master.uoms.length > 0 ? master.uoms[0] : null;
+  const masterBaseUom = master
+    ? String(
+        masterUomRel?.abbreviation ||
+        masterUomRel?.name ||
+        master.unit?.abbreviation ||
+        master.unit_abbr ||
+        master.unit?.name ||
+        master.unit_name ||
+        (!isUuidTok(master.unitId) ? master.unitId : '') ||
+        (!isUuidTok(master.consumptionUnit) ? master.consumptionUnit : '') ||
+        ''
+      ).trim()
+    : '';
+  const baseUom = masterBaseUom || String(prm.primaryUom || (!isUuidTok(prm.unitId) ? prm.unitId : '') || prm.uom || 'kg').trim();
+  const hasAlt = master !== null
+    ? Boolean(master.hasAlternateUom ?? master.has_alternate_uom)
+    : Boolean(prm.hasAlternateUom);
+  const masterAltUom = master
+    ? String(master.alternateUom ?? master.alternate_uom ?? '').trim()
+    : String(prm.alternateUom || '').trim();
+  const altUom = hasAlt ? (masterAltUom || prm.alternateUom || null) : null;
+
+  const metaForFactor = master
+    ? {
+        conversionFactor: master.conversionFactor ?? master.conversion_factor,
+        baseUomQty: master.baseUomQty ?? master.base_uom_qty,
+        alternateUomQty: master.alternateUomQty ?? master.alternate_uom_qty
+      }
+    : prm;
+  const liveFactor = hasAlt
+    ? (extractConfiguredGtOneFactor(metaForFactor, prm.conversionFactor) || 1)
+    : 1;
+
+  const liveBaseRate = (master && master.ratePerUnit !== undefined && master.ratePerUnit !== null)
+    ? Number(master.ratePerUnit)
+    : ((master && master.rate_per_unit !== undefined && master.rate_per_unit !== null)
+        ? Number(master.rate_per_unit)
+        : Number(prm.baseRatePerUnit ?? prm.unitRate ?? prm.rate ?? 0));
+
+  const currentUom = String(prm.uom || prm.selectedUom || baseUom).trim();
+  const liveMeta = {
+    unitId: baseUom,
+    alternateUom: altUom,
+    conversionFactor: liveFactor,
+    baseUomQty: Number(master?.baseUomQty ?? master?.base_uom_qty ?? prm.baseUomQty ?? 1) || 1,
+    alternateUomQty: Number(master?.alternateUomQty ?? master?.alternate_uom_qty ?? prm.alternateUomQty ?? liveFactor) || liveFactor
+  };
+
+  const rel = resolveScaleRelation(currentUom, baseUom, liveMeta, liveFactor > 1 ? liveFactor : prm.conversionFactor);
+  const isAltEntry = rel.direction !== 'none';
+  const takenQty = Number(prm.takenQty ?? prm.qty ?? prm.quantity ?? 0);
+  const baseTakenQty = isAltEntry
+    ? normalizeQtyToBaseUom(takenQty, currentUom, liveMeta, rel.factor)
+    : takenQty;
+
+  let effectiveUnitRate = Number(prm.unitRate ?? prm.rate ?? liveBaseRate ?? 0);
+  let effectiveAltRate = prm.altRate !== undefined && prm.altRate !== null ? Number(prm.altRate) : null;
+  const expectedAltRate = rel.factor > 1
+    ? (rel.direction === 'multiply'
+        ? Number((liveBaseRate * rel.factor).toFixed(4))
+        : Number((liveBaseRate / rel.factor).toFixed(4)))
+    : liveBaseRate;
+
+  if (isAltEntry && rel.factor > 1 && liveBaseRate > 0) {
+    // Repair legacy saved rows where unitRate was accidentally left at full Base rate (e.g. ₹295 instead of ₹0.4917/pcs)
+    if (effectiveUnitRate <= 0 || (rel.direction === 'divide' && Math.abs(effectiveUnitRate - liveBaseRate) <= Math.max(0.05, liveBaseRate * 0.02) && liveBaseRate > expectedAltRate * 1.5)) {
+      effectiveUnitRate = expectedAltRate;
     }
+    effectiveAltRate = expectedAltRate;
+  } else if (!isAltEntry && liveBaseRate > 0 && effectiveUnitRate <= 0) {
+    effectiveUnitRate = liveBaseRate;
   }
-  return 1;
+
+  return {
+    ...prm,
+    primaryUom: baseUom,
+    unitId: baseUom,
+    hasAlternateUom: hasAlt,
+    alternateUom: altUom,
+    conversionFactor: liveFactor,
+    baseUomQty: liveMeta.baseUomQty,
+    alternateUomQty: liveMeta.alternateUomQty,
+    baseRatePerUnit: liveBaseRate,
+    livePrimaryUom: baseUom,
+    liveHasAlternateUom: hasAlt,
+    liveAlternateUom: altUom,
+    liveConversionFactor: liveFactor,
+    uom: currentUom || baseUom,
+    activeEntryMode: isAltEntry ? 'ALT' : 'BASE',
+    unitRate: effectiveUnitRate,
+    altRate: effectiveAltRate !== null ? effectiveAltRate : (rel.factor > 1 ? expectedAltRate : effectiveUnitRate),
+    baseTakenQty: Number(baseTakenQty.toFixed(6)),
+    totalCost: Number((takenQty * effectiveUnitRate).toFixed(2))
+  };
 }
 
 module.exports = {
   isSmallUom,
   isLargeUom,
+  uomTokensEqual,
   resolveEffectiveFactor,
+  resolveScaleRelation,
   resolveConversionFactorForPair,
   normalizeQtyToBaseUom,
   resolveAllocatedLotBaseQty,
   resolveProductRmBaseQty,
-  resolveUsageQtyToBase
+  resolveUsageQtyToBase,
+  enrichProductRmWithMaster
 };
 

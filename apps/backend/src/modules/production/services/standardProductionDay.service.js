@@ -17,8 +17,79 @@ const {
 const {
   resolveConversionFactorForPair,
   resolveAllocatedLotBaseQty,
-  resolveProductRmBaseQty
+  resolveProductRmBaseQty,
+  enrichProductRmWithMaster
 } = require('../../../utils/rmUomNormalize');
+
+async function loadLiveRmMasterMap(db) {
+  const map = new Map();
+  try {
+    const rows = (prisma?.rawMaterial && typeof prisma.rawMaterial.findMany === 'function')
+      ? await prisma.rawMaterial.findMany({ include: { uoms: true } })
+      : await db.$queryRawUnsafe(`
+          SELECT
+            id, code, name, "ratePerUnit",
+            "unitId", "consumptionUnit",
+            "hasAlternateUom", "alternateUom", "conversionFactor",
+            "baseUomQty", "alternateUomQty"
+          FROM "RawMaterial";
+        `);
+    for (const r of rows || []) {
+      if (r.id) map.set(String(r.id), r);
+      if (r.code) map.set(`code:${String(r.code).trim().toLowerCase()}`, r);
+    }
+  } catch (_) {}
+  return map;
+}
+
+function enrichPrmListWithMasterMap(prms, rmMasterMap) {
+  if (!Array.isArray(prms) || prms.length === 0) return Array.isArray(prms) ? prms : [];
+  return prms.map(prm => {
+    const master = rmMasterMap.get(String(prm?.rawMaterialId || ''))
+      || rmMasterMap.get(`code:${String(prm?.rawMaterialCode || prm?.rmCode || '').trim().toLowerCase()}`)
+      || null;
+    return master ? enrichProductRmWithMaster(prm, master) : prm;
+  });
+}
+
+function validateDayAllocationsMixAndYield(computedAllocs, yieldsArr, prodMap, oldOutByKey = null) {
+  for (let i = 0; i < computedAllocs.length; i++) {
+    const alloc = computedAllocs[i];
+    const prod = prodMap.get(alloc.productId);
+    const productName = alloc.productName || prod?.name || `Product #${alloc.seq || i + 1}`;
+    const allocMixMl = Number(alloc.allocatedBaseMl ?? alloc.mixUsedMl ?? 0);
+    if (!Number.isFinite(allocMixMl) || allocMixMl <= 0.0001) {
+      const err = new Error(`Product #${alloc.seq || i + 1} (${productName}): Allocated base mix must be greater than 0.`);
+      err.statusCode = 422;
+      throw err;
+    }
+
+    const matchedYield = yieldsArr.find(y =>
+      (y.seq !== undefined && Number(y.seq) === Number(alloc.seq)) ||
+      (y.productId === alloc.productId && (y.index === undefined || Number(y.index) === i))
+    ) || yieldsArr[i] || null;
+
+    const matchedOld = oldOutByKey
+      ? (oldOutByKey.get(`${alloc.productId}::${Number(alloc.seq)}`) || oldOutByKey.get(alloc.productId) || null)
+      : null;
+
+    const rawYieldVal =
+      matchedYield?.actualGoodOutput ??
+      matchedYield?.actualOutput ??
+      alloc.actualYield ??
+      matchedOld?.actual_yield;
+    const theoreticalQty = Number(alloc.goodPieces || 0);
+    const resolvedYield = (rawYieldVal !== undefined && rawYieldVal !== null && String(rawYieldVal).trim() !== '')
+      ? Number(rawYieldVal)
+      : theoreticalQty;
+
+    if (!Number.isFinite(resolvedYield) || resolvedYield <= 0) {
+      const err = new Error(`Product #${alloc.seq || i + 1} (${productName}): Actual Yield must be greater than 0 when base mix is allocated.`);
+      err.statusCode = 422;
+      throw err;
+    }
+  }
+}
 const {
   parseProductRmsJson,
   extractAllocPrmCostAndLot
@@ -1268,11 +1339,16 @@ async function getBatchDaysData(db, batchId, userCanViewCost = true) {
     } catch (_) {}
   }
 
+  const liveRmMasterMap = await loadLiveRmMasterMap(db);
+
   const outputsByDay = new Map();
   for (const out of outputs || []) {
     const k = Number(out.day_no);
     if (!outputsByDay.has(k)) outputsByDay.set(k, []);
-    const enrichedProductRms = (Array.isArray(out.product_rms) ? out.product_rms : []).map(prm => {
+    const enrichedProductRms = enrichPrmListWithMasterMap(
+      (Array.isArray(out.product_rms) ? out.product_rms : []),
+      liveRmMasterMap
+    ).map(prm => {
       const abs = (Array.isArray(prm.allocatedBatches) ? prm.allocatedBatches : []).map(ab => ({
         ...ab,
         expiryDate: ab.expiryDate || expiryById.get(String(ab.batchId)) || expiryByLot.get(String(ab.lotNumber || ab.internalBatchNo)) || null
@@ -1618,6 +1694,18 @@ async function completeDayRun({
         })
       : [];
     const prodMap = new Map(dbProducts.map(p => [p.id, p]));
+    const yieldsArr = Array.isArray(productYields) ? productYields : [];
+
+    // Enforce positive base mix & positive actual yield before touching RM stock
+    validateDayAllocationsMixAndYield(computed.allocations, yieldsArr, prodMap);
+
+    // Enrich product RMs against live Raw Material master UOM/rate config before deducting/costing
+    const liveRmMasterMap = await loadLiveRmMasterMap(tx);
+    for (const alloc of computed.allocations) {
+      if (Array.isArray(alloc.productRms) && alloc.productRms.length > 0 && liveRmMasterMap.size > 0) {
+        alloc.productRms = enrichPrmListWithMasterMap(alloc.productRms, liveRmMasterMap);
+      }
+    }
 
     const companyName = await getCanonicalCompanyName();
     const companyPrefix = sanitizeToken(companyName, 24, 'COMPANY');
@@ -1646,7 +1734,6 @@ async function completeDayRun({
     await deductDayProductRawMaterials(tx, batchId, computed.allocations, { syncUsageRows: false });
 
     const totalBaseRmCost = await computeBatchBaseRmCost(tx, batchId);
-    const yieldsArr = Array.isArray(productYields) ? productYields : [];
 
     // Prepare output records + serials + product batch numbers
     const preparedOutputs = [];
@@ -2032,6 +2119,10 @@ async function completeDayRun({
       at: new Date().toISOString()
     });
 
+    const mouldAllocsSyncJson = (Number(targetDayNo) === 1 || Number(targetDayNo) === Number(batch.active_day_no || 1))
+      ? JSON.stringify(computed.allocations || [])
+      : null;
+
     await tx.$executeRawUnsafe(`
       UPDATE production_batches
       SET
@@ -2040,6 +2131,7 @@ async function completeDayRun({
         is_finalized = $4,
         pause_reason = $5,
         pause_history = $6::jsonb,
+        mould_allocations = COALESCE($8::jsonb, mould_allocations),
         completed_by = CASE WHEN $4 THEN $7 ELSE completed_by END,
         completed_at = CASE WHEN $4 THEN CURRENT_TIMESTAMP ELSE completed_at END,
         complete_date = CASE WHEN $4 THEN CURRENT_TIMESTAMP ELSE complete_date END,
@@ -2052,7 +2144,8 @@ async function completeDayRun({
       shouldFinalize,
       shouldFinalize ? null : `Day ${targetDayNo} complete (${remainingAfterDayMl.toFixed(0)} ml base mix carry-forward)`,
       JSON.stringify(pauseHist),
-      operatorName
+      operatorName,
+      mouldAllocsSyncJson
     );
 
     return {
@@ -2575,16 +2668,34 @@ async function updateCompletedDayRun({
       throw err;
     }
 
-    // Reconcile Product RM stock & InventoryBatch netQty delta
-    await reconcileDayProductRmStockDelta(tx, batchId, oldOutputs, computed.allocations);
-
-    const totalBaseRmCost = await computeBatchBaseRmCost(tx, batchId);
     const prodIds = [...new Set(computed.allocations.map(a => a.productId).filter(Boolean))];
     const dbProducts = prodIds.length > 0
       ? await tx.finishedProduct.findMany({ where: { id: { in: prodIds } }, include: { unit: true } })
       : [];
     const prodMap = new Map(dbProducts.map(p => [p.id, p]));
     const companyName = await getCanonicalCompanyName();
+    const yieldsArr = Array.isArray(productYields) ? productYields : [];
+    const oldOutByKey = new Map();
+    for (const oo of oldOutputs || []) {
+      oldOutByKey.set(`${oo.product_id}::${Number(oo.seq)}`, oo);
+      if (!oldOutByKey.has(oo.product_id)) oldOutByKey.set(oo.product_id, oo);
+    }
+
+    // Validate positive base mix & positive actual yield before altering stock or outputs
+    validateDayAllocationsMixAndYield(computed.allocations, yieldsArr, prodMap, oldOutByKey);
+
+    // Enrich product RMs with live Raw Material master UOM/rate config before stock delta & costing
+    const liveRmMasterMap = await loadLiveRmMasterMap(tx);
+    for (const alloc of computed.allocations) {
+      if (Array.isArray(alloc.productRms) && alloc.productRms.length > 0 && liveRmMasterMap.size > 0) {
+        alloc.productRms = enrichPrmListWithMasterMap(alloc.productRms, liveRmMasterMap);
+      }
+    }
+
+    // Reconcile Product RM stock & InventoryBatch netQty delta
+    await reconcileDayProductRmStockDelta(tx, batchId, oldOutputs, computed.allocations);
+
+    const totalBaseRmCost = await computeBatchBaseRmCost(tx, batchId);
 
     const effDateStr = typeof productionDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(productionDate.trim())
       ? productionDate.trim().slice(0, 10)
@@ -2603,13 +2714,6 @@ async function updateCompletedDayRun({
         batch.reference_no = batchRefSync.referenceNo;
         batch.batch_no = batchRefSync.batchNo;
       }
-    }
-
-    const yieldsArr = Array.isArray(productYields) ? productYields : [];
-    const oldOutByKey = new Map();
-    for (const oo of oldOutputs || []) {
-      oldOutByKey.set(`${oo.product_id}::${Number(oo.seq)}`, oo);
-      if (!oldOutByKey.has(oo.product_id)) oldOutByKey.set(oo.product_id, oo);
     }
 
     const preparedOutputs = [];
@@ -3022,6 +3126,15 @@ async function updateCompletedDayRun({
     `, batchId, cascadeRemaining, targetDayNo).catch(() => {});
 
     const aggregate = await syncParentBatchAggregate(tx, batchId);
+
+    if (Number(targetDayNo) === 1 || Number(targetDayNo) === Number(batch.active_day_no || 1)) {
+      await tx.$executeRawUnsafe(`
+        UPDATE production_batches
+        SET mould_allocations = $2::jsonb,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = $1;
+      `, batchId, JSON.stringify(computed.allocations || [])).catch(() => {});
+    }
 
     if (finalizeProduction) {
       if (cascadeRemaining <= 1) {

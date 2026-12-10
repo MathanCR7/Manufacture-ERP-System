@@ -219,6 +219,35 @@ it('fails validation when wastage exceeds mix used', () => {
   assert.strictEqual(result.errors[0].type, 'EXCESSIVE_WASTE');
 });
 
+it('fails validation with ZERO_ACTUAL_YIELD when base mix is allocated (> 0) and actualYield is 0', () => {
+  const result = calculateAllocations({
+    availableMixMl: 10000,
+    allocations: [
+      { productId: 'P-ZERO', capacityMl: 70, cavities: 20, trays: 2, wasteMode: 'PERCENT', wasteValue: 0, actualYield: 0 }
+    ]
+  });
+  assert.strictEqual(result.isValid, false);
+  assert.ok(result.errors.some(e => e.type === 'ZERO_ACTUAL_YIELD'));
+});
+
+it('passes validation when base mix > 0 and actualYield > 0 or blank (theoretical pieces > 0)', () => {
+  const resWithPos = calculateAllocations({
+    availableMixMl: 10000,
+    allocations: [
+      { productId: 'P-POS', capacityMl: 70, cavities: 20, trays: 2, wasteMode: 'PERCENT', wasteValue: 0, actualYield: 40 }
+    ]
+  });
+  assert.strictEqual(resWithPos.isValid, true);
+
+  const resWithBlank = calculateAllocations({
+    availableMixMl: 10000,
+    allocations: [
+      { productId: 'P-BLANK', capacityMl: 70, cavities: 20, trays: 2, wasteMode: 'PERCENT', wasteValue: 0, actualYield: '' }
+    ]
+  });
+  assert.strictEqual(resWithBlank.isValid, true);
+});
+
 it('calculates fill all remaining whole trays correctly', () => {
   // 1,665 ml remaining, mould is 60ml x 30 cavities = 1,800 ml/tray -> 0 trays
   assert.strictEqual(computeMaxTrays(1665, 60, 30), 0);

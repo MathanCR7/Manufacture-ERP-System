@@ -33,7 +33,8 @@ const {
 const {
   resolveProductRmBaseQty,
   resolveAllocatedLotBaseQty,
-  resolveUsageQtyToBase
+  resolveUsageQtyToBase,
+  enrichProductRmWithMaster
 } = require('../../utils/rmUomNormalize');
 const { emitModuleEvent } = require('../../utils/auditAndNotify');
 // Helper to generate unique PRODYYYYMMDD-XXXX batch reference (e.g. PROD20261021-0001)
@@ -1543,10 +1544,14 @@ class StandardProductionController {
           allocations
         });
 
-        if (!computed.isValid && (!computed.allocations || computed.allocations.length === 0)) {
-          const valErr = new Error(computed.errors?.map(e => e.message).join('; ') || 'Validation failed in product mould allocations');
+        const hasZeroYieldErr = (computed.errors || []).some(e => e.type === 'ZERO_ACTUAL_YIELD');
+        if (hasZeroYieldErr || (!computed.isValid && (!computed.allocations || computed.allocations.length === 0))) {
+          const relevantErrs = hasZeroYieldErr
+            ? computed.errors.filter(e => e.type === 'ZERO_ACTUAL_YIELD')
+            : computed.errors;
+          const valErr = new Error(relevantErrs?.map(e => e.message).join('; ') || 'Validation failed in product mould allocations');
           valErr.statusCode = 422;
-          valErr.errors = computed.errors;
+          valErr.errors = relevantErrs;
           throw valErr;
         }
 
@@ -2353,6 +2358,25 @@ class StandardProductionController {
       }
 
       const viewingOuts = Array.isArray(viewingDayRec?.outputs) ? viewingDayRec.outputs : [];
+      // Load live Raw Material catalog UOM / alternate UOM definitions so edits reflect current master config immediately
+      const liveRmMasterMap = new Map();
+      try {
+        const rmRows = (typeof prisma?.rawMaterial?.findMany === 'function')
+          ? await prisma.rawMaterial.findMany({ include: { uoms: true } })
+          : await prisma.$queryRawUnsafe(`
+              SELECT
+                rm.id, rm.code, rm.name, rm."ratePerUnit",
+                rm."unitId", rm."consumptionUnit",
+                rm."hasAlternateUom", rm."alternateUom", rm."conversionFactor",
+                rm."baseUomQty", rm."alternateUomQty"
+              FROM "RawMaterial" rm;
+            `);
+        for (const r of rmRows || []) {
+          if (r.id) liveRmMasterMap.set(String(r.id), r);
+          if (r.code) liveRmMasterMap.set(`code:${String(r.code).trim().toLowerCase()}`, r);
+        }
+      } catch (_) {}
+
       const enrichedAllocs = allocations.map((a, idx) => {
         const match = (!hasMultiDay || viewingDayNo === 1)
           ? (savedMouldAllocs.find(s => s.seq === a.seq && s.productId === a.product_id) || savedMouldAllocs[idx] || {})
@@ -2360,21 +2384,30 @@ class StandardProductionController {
         const dayOutMatch = viewingOuts.find(o => Number(o.seq) === Number(a.seq) && o.productId === a.product_id)
           || viewingOuts.find(o => o.productId === a.product_id)
           || null;
+        const hasExplicitDbRms = Array.isArray(a.product_rms);
+        const hasExplicitJsonRms = typeof a.product_rms === 'string' && a.product_rms.trim().startsWith('[');
+        const hasExplicitDayOutRms = Boolean(dayOutMatch && Array.isArray(dayOutMatch.productRms));
         let parsedProductRms = [];
-        if (Array.isArray(a.product_rms) && a.product_rms.length > 0) {
+        if (hasExplicitDbRms) {
           parsedProductRms = a.product_rms;
-        } else if (typeof a.product_rms === 'string' && a.product_rms.trim().startsWith('[')) {
+        } else if (hasExplicitJsonRms) {
           try { parsedProductRms = JSON.parse(a.product_rms); } catch (_) {}
-        } else if (dayOutMatch && Array.isArray(dayOutMatch.productRms) && dayOutMatch.productRms.length > 0) {
+        } else if (hasExplicitDayOutRms) {
           parsedProductRms = dayOutMatch.productRms;
         } else if (Array.isArray(match.productRms) && match.productRms.length > 0) {
           parsedProductRms = match.productRms;
         }
+        const liveProductRms = (Array.isArray(parsedProductRms) ? parsedProductRms : []).map(prm => {
+          const master = liveRmMasterMap.get(String(prm?.rawMaterialId || ''))
+            || liveRmMasterMap.get(`code:${String(prm?.rawMaterialCode || prm?.rmCode || '').trim().toLowerCase()}`)
+            || null;
+          return enrichProductRmWithMaster(prm, master);
+        });
         return {
           ...match,
           ...a,
           allocatedBaseMl: Number(a.allocated_base_ml ?? a.mix_used_ml ?? dayOutMatch?.allocatedBaseMl ?? match.allocatedBaseMl ?? 0),
-          productRms: parsedProductRms,
+          productRms: liveProductRms,
           productBatchNo: a.product_batch_no || dayOutMatch?.productBatchNo || match.productBatchNo || null,
           productSerialNo: a.product_serial_no || dayOutMatch?.productSerialNo || match.productSerialNo || null,
           actualYield: a.actual_yield !== null && a.actual_yield !== undefined

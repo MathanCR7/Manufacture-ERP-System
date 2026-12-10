@@ -114,12 +114,23 @@ export default function ProductionLotAllocationModal({
 
   // Resolve Base UOM & Alternate UOM parameters
   const rawBase =
+    resolvedMaster?.uom ||
     resolvedMaster?.unitId ||
+    row?.primaryUom ||
     row?.baseUom ||
     (row?.uom && row?.uom !== row?.alternateUom ? row?.uom : null) ||
     resolvedMaster?.consumptionUnit ||
     'liter';
   const baseUom = cleanUomString(rawBase, 'units');
+
+  const isPcsToken = (u) => ['pc', 'pcs', 'piece', 'pieces'].includes(String(u || '').trim().toLowerCase());
+  const sameUomToken = (a, b) => {
+    const na = String(a || '').trim().toLowerCase();
+    const nb = String(b || '').trim().toLowerCase();
+    if (!na || !nb) return false;
+    if (na === nb) return true;
+    return isPcsToken(na) && isPcsToken(nb);
+  };
 
   const bLower = String(baseUom || '').toLowerCase().trim();
   const autoLarge = bLower === 'kg' || bLower === 'kgs' || bLower === 'kilogram' || bLower === 'liter' || bLower === 'litre' || bLower === 'l';
@@ -157,9 +168,9 @@ export default function ProductionLotAllocationModal({
     const baseUomLower = String(baseUom || '').trim().toLowerCase();
     const altUomLower = String(altUom || '').trim().toLowerCase();
 
-    // 1. Direct match with current row UOM:
-    if (rowUom && rowUom === baseUomLower) return 'BASE';
-    if (rowUom && rowUom === altUomLower) return 'ALT';
+    // 1. Direct or piece-alias match with current row UOM:
+    if (rowUom && sameUomToken(rowUom, baseUomLower)) return 'BASE';
+    if (rowUom && sameUomToken(rowUom, altUomLower)) return 'ALT';
 
     // 2. Unit family match:
     const isSmall = (u) => ['ml', 'milliliter', 'millilitre', 'mls', 'gm', 'g', 'gram', 'grams', 'gms', 'grm', 'grms'].includes(String(u || '').toLowerCase().trim());
@@ -199,10 +210,10 @@ export default function ProductionLotAllocationModal({
     const altUomLower = String(altUom || '').trim().toLowerCase();
     const baseUomLower = String(baseUom || '').trim().toLowerCase();
 
-    const isRowInAlt = (hasAlt && Boolean(altUomLower) && rowUom === altUomLower) ||
-      (row?.activeEntryMode === 'ALT' && rowUom !== baseUomLower);
-    const isRowInBase = (Boolean(baseUomLower) && rowUom === baseUomLower) ||
-      (row?.activeEntryMode === 'BASE' && rowUom !== altUomLower);
+    const isRowInAlt = (hasAlt && Boolean(altUomLower) && sameUomToken(rowUom, altUomLower)) ||
+      (row?.activeEntryMode === 'ALT' && !sameUomToken(rowUom, baseUomLower));
+    const isRowInBase = (Boolean(baseUomLower) && sameUomToken(rowUom, baseUomLower)) ||
+      (row?.activeEntryMode === 'BASE' && !sameUomToken(rowUom, altUomLower));
 
     // If row explicitly tracks baseRequiredQty and altRequiredQty
     if (uomMode === 'ALT' && hasAlt) {
@@ -328,18 +339,18 @@ export default function ProductionLotAllocationModal({
             // Resolve whether b.allocatedQty was stored in Base or Alt
             let qtyInActiveMode = rawAlloc;
             if (uomMode === 'ALT') {
-              // If stored in base UOM (e.g. 0.4 liter), convert to Alt (400 ml)
+              // If stored in base UOM (e.g. 0.073333 kg or 0.4 L), convert to Alt (44 pcs or 400 ml)
               if (b.allocatedAltQty && Number(b.allocatedAltQty) > 0) {
                 qtyInActiveMode = Number(b.allocatedAltQty);
-              } else if (b.uom === baseUom || b.uom !== altUom) {
+              } else if (!b.uom || sameUomToken(b.uom, baseUom) || !sameUomToken(b.uom, altUom)) {
                 qtyInActiveMode = Number((rawAlloc * conversionFactor).toFixed(4));
               }
             } else {
-              // Base mode
-              if (b.allocatedQty && Number(b.allocatedQty) > 0) {
+              // Base mode: convert if lot entry itself carried alt UOM
+              if (b.uom && altUom && sameUomToken(b.uom, altUom) && conversionFactor > 0) {
+                qtyInActiveMode = Number((rawAlloc / conversionFactor).toFixed(6));
+              } else if (b.allocatedQty && Number(b.allocatedQty) > 0) {
                 qtyInActiveMode = Number(b.allocatedQty);
-              } else if (b.uom === altUom && conversionFactor > 0) {
-                qtyInActiveMode = Number((rawAlloc / conversionFactor).toFixed(4));
               }
             }
 
@@ -457,7 +468,7 @@ export default function ProductionLotAllocationModal({
     Object.entries(lotAllocations).forEach(([lotId, qty]) => {
       const num = Number(qty || 0);
       if (num > 0) {
-        convertedAllocations[lotId] = Number((num * factorMultiplier).toFixed(4));
+        convertedAllocations[lotId] = Number((num * factorMultiplier).toFixed(isSwitchingToAlt ? 4 : 6));
       }
     });
 
@@ -474,7 +485,7 @@ export default function ProductionLotAllocationModal({
 
     setLotAllocations(prev => ({
       ...prev,
-      [lotId]: cleanStr === '' ? '' : Number(num.toFixed(4))
+      [lotId]: cleanStr === '' ? '' : Number(num.toFixed(uomMode === 'ALT' ? 4 : 6))
     }));
   };
 
@@ -493,7 +504,7 @@ export default function ProductionLotAllocationModal({
     });
 
     const remainingNeeded = Math.max(0, targetRequiredQty - currentOtherTotal);
-    const toAlloc = Math.min(maxAvailInActiveUom, Number(remainingNeeded.toFixed(4)));
+    const toAlloc = Math.min(maxAvailInActiveUom, Number(remainingNeeded.toFixed(uomMode === 'ALT' ? 4 : 6)));
     cleanMap[lotId] = toAlloc;
     setLotAllocations(cleanMap);
   };
@@ -729,10 +740,10 @@ export default function ProductionLotAllocationModal({
         expiryDate: lot.expiryDate || null,
         grnNumber: lot.grnNumber || lot.grnRef || (lot.isManualOverride ? 'GRN-MANUAL-OVERRIDE' : null),
         poNumber: lot.poNumber || lot.poReferenceNo || (lot.isManualOverride ? 'PO-MANUAL-OVERRIDE' : null),
-        allocatedQty: Number(baseAllocQty.toFixed(4)), // Primary Base UOM for stock deduction
+        allocatedQty: Number(baseAllocQty.toFixed(6)), // Primary Base UOM for stock deduction
         allocatedAltQty: Number(altAllocQty.toFixed(3)), // Alternate UOM quantity
         availableQty: Number(lot.availableQty || lot.netQty || 0),
-        remainingQty: Number(Math.max(0, Number(lot.availableQty || lot.netQty || 0) - baseAllocQty).toFixed(4)),
+        remainingQty: Number(Math.max(0, Number(lot.availableQty || lot.netQty || 0) - baseAllocQty).toFixed(6)),
         poOriginalQty: poOrigQty,
         poTotalAmount: poTotAmt,
         allocatedAmount,
@@ -756,7 +767,7 @@ export default function ProductionLotAllocationModal({
     if (onConfirm) {
       onConfirm({
         allocatedBatches,
-        totalAllocatedBase: Number(totalAllocBase.toFixed(4)),
+        totalAllocatedBase: Number(totalAllocBase.toFixed(6)),
         totalAllocatedAlt: Number(totalAllocAlt.toFixed(3)),
         blendedBaseRate,
         blendedAltRate,

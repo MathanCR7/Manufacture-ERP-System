@@ -354,4 +354,116 @@ describe('Standard Production & RM Stock Sync Guards', () => {
     expect(executedSql.some(e => e.sql.includes('DELETE FROM production_batch_days') && e.params[1] === 3)).toBe(true);
     expect(executedSql.some(e => e.sql.includes('UPDATE production_batches') && e.params[1] === 'Completed' && e.params[2] === 2)).toBe(true);
   });
+
+  test('updateCompletedDayRun rejects actualYield = 0 with 422 when base mix is allocated (> 0)', async () => {
+    const mockTx = {
+      $queryRawUnsafe: jest.fn(async (sql) => {
+        if (sql.includes('SELECT * FROM production_batches WHERE id = $1')) {
+          return [{ id: 'batch-1', reference_no: 'PROD-1', active_day_no: 1, net_post_evap_mix_ml: 5000 }];
+        }
+        if (sql.includes('SELECT * FROM production_batch_days WHERE batch_id = $1 AND id = $2')) {
+          return [{ id: 'day-1', batch_id: 'batch-1', day_no: 1, status: 'COMPLETED', production_date: '2026-11-27' }];
+        }
+        if (sql.includes('FROM production_batch_day_outputs WHERE day_id = $1')) {
+          return [{ id: 'out-1', seq: 1, product_id: 'P1', actual_yield: 40, product_rms: [] }];
+        }
+        if (sql.includes('mix_after_evap_ml') || sql.includes('net_post_evap_mix_ml')) {
+          return [{ net_post_evap_mix_ml: 5000, mix_after_evap_ml: 5000 }];
+        }
+        return [];
+      }),
+      $executeRawUnsafe: jest.fn(async () => 1),
+      finishedProduct: {
+        findMany: jest.fn(async () => [{ id: 'P1', name: 'Brownie Choco', unit: { abbreviation: 'pcs' } }])
+      }
+    };
+
+    jest.doMock('../../src/database/prisma', () => ({
+      $transaction: jest.fn(async (fn) => fn(mockTx)),
+      $executeRawUnsafe: jest.fn(async () => 1),
+      $queryRawUnsafe: jest.fn(async () => [{ count: 1 }])
+    }));
+
+    const { updateCompletedDayRun } = require('../../src/modules/production/services/standardProductionDay.service');
+    await expect(updateCompletedDayRun({
+      batchId: 'batch-1',
+      dayId: 'day-1',
+      allocations: [{
+        seq: 1,
+        productId: 'P1',
+        useMould: true,
+        capacityMl: 70,
+        cavities: 40,
+        trays: 1,
+        allocatedBaseMl: 2800,
+        actualYield: 0,
+        productRms: []
+      }],
+      productYields: [{ seq: 1, productId: 'P1', actualGoodOutput: 0 }]
+    })).rejects.toMatchObject({ statusCode: 422 });
+  });
+
+  test('getBatchDetails does not resurrect deleted product_rms from stale mould_allocations when DB array is empty', async () => {
+    const stale130 = [{ rawMaterialId: 'rm-130', rawMaterialCode: 'RM-00155', rawMaterialName: 'PACKING ROLL 130MM', takenQty: 1, uom: 'kg' }];
+    const mockPrisma = {
+      $executeRawUnsafe: jest.fn(async () => 1),
+      $queryRawUnsafe: jest.fn(async (sql) => {
+        if (sql.includes('FROM production_batches pb')) {
+          return [{
+            id: 'b-empty-rm',
+            reference_no: 'PROD-EMPTY-RM',
+            status: 'Completed',
+            is_finalized: true,
+            active_day_no: 1,
+            mould_allocations: JSON.stringify([{ seq: 1, productId: 'P132', productRms: stale130 }])
+          }];
+        }
+        if (sql.includes('FROM production_batch_days WHERE batch_id = $1 ORDER BY day_no')) {
+          return [{ id: 'd-1', batch_id: 'b-empty-rm', day_no: 1, status: 'COMPLETED', allocated_mix_ml: 2000 }];
+        }
+        if (sql.includes('FROM production_batch_day_outputs o')) {
+          return [{
+            id: 'out-132',
+            day_id: 'd-1',
+            day_no: 1,
+            seq: 1,
+            product_id: 'P132',
+            product_name: 'Biscoff',
+            use_mould: true,
+            allocated_base_ml: 2000,
+            actual_yield: 40,
+            product_rms: []
+          }];
+        }
+        if (sql.includes('FROM production_batch_allocation pba')) {
+          return [{
+            seq: 1,
+            day_no: 1,
+            product_id: 'P132',
+            product_name: 'Biscoff',
+            use_mould: true,
+            allocated_base_ml: 2000,
+            actual_yield: 40,
+            product_rms: []
+          }];
+        }
+        return [];
+      }),
+      rawMaterial: { findMany: jest.fn(async () => []) }
+    };
+
+    jest.doMock('../../src/database/prisma', () => mockPrisma);
+    jest.doMock('../../src/modules/setup/tax.controller', () => ({ getTaxSettingsData: jest.fn(async () => ({})) }));
+    const controller = require('../../src/modules/production/standardProduction.controller');
+
+    const req = { params: { id: 'b-empty-rm' }, query: { dayNo: '1' }, user: { role: 'ADMIN' } };
+    const res = { json: jest.fn(), status: jest.fn().mockReturnThis() };
+    const next = jest.fn();
+
+    await controller.getBatchDetails(req, res, next);
+    expect(next).not.toHaveBeenCalled();
+    const payload = res.json.mock.calls[0][0];
+    expect(Array.isArray(payload.allocations)).toBe(true);
+    expect(payload.allocations[0].productRms).toEqual([]);
+  });
 });

@@ -83,35 +83,41 @@ function toCanonicalBaseQty({
   const b = cleanUom(baseUom);
   const a = cleanUom(altUom);
   const s = cleanUom(selectedUom);
-  if (b && s && s === b) return val;
+  const sameUnitToken = (u1, u2) => {
+    if (!u1 || !u2) return false;
+    if (u1 === u2) return true;
+    const pcSet = ['pc', 'pcs', 'piece', 'pieces'];
+    return pcSet.includes(u1) && pcSet.includes(u2);
+  };
+  if (sameUnitToken(s, b)) return val;
 
   const isSmall = (u) => ['ml', 'milliliter', 'millilitre', 'mls', 'gm', 'g', 'gram', 'grams', 'gms', 'grm', 'grms'].includes(u);
   const isLarge = (u) => ['liter', 'ltr', 'l', 'litre', 'liters', 'litres', 'kg', 'kgs', 'kilogram', 'kilograms', 'kilo'].includes(u);
 
   let factor = getConversionFactor(b, a, conversionFactor);
   if (factor > 0 && factor < 1) factor = Math.round(1 / factor);
-  if (!factor || factor <= 1) factor = 1000;
+  const metricFactor = (!factor || factor <= 1) ? 1000 : factor;
 
-  // Base is Large (kg/L) and selected is Small (gm/ml): divide by 1000
+  // Base is Large (kg/L) and selected is Small (gm/ml): divide by conversion factor
   if (isLarge(b) && isSmall(s)) {
-    return Number((val / factor).toFixed(4));
+    return Number((val / metricFactor).toFixed(6));
   }
-  // Base is Small (ml/gm) and selected is Large (L/kg): multiply by 1000
+  // Base is Small (ml/gm) and selected is Large (L/kg): multiply by conversion factor
   if (isSmall(b) && isLarge(s)) {
-    return Number((val * factor).toFixed(4));
+    return Number((val * metricFactor).toFixed(4));
   }
 
-  const isAlternate = factor > 1 && (s === a || (!s && a));
+  const isAlternate = factor > 1 && (sameUnitToken(s, a) || (!s && a));
   if (isAlternate) {
-    return Number((val / factor).toFixed(4));
+    return Number((val / factor).toFixed(6));
   }
 
   // Safeguard: User selected base UOM (e.g. Liter or Kg) but typed an alternate magnitude (e.g. 4200 instead of 4.2)
   if (factor > 1 && standardQty !== null && Number(standardQty) > 0) {
     const std = Number(standardQty);
     if (val >= std * 50) {
-      // Obvious 1,000x alternate entry typed in base unit
-      return Number((val / factor).toFixed(4));
+      // Obvious alternate entry typed in base unit
+      return Number((val / factor).toFixed(6));
     }
   }
 

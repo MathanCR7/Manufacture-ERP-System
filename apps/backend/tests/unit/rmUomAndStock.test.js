@@ -396,4 +396,55 @@ describe('computeRmStockCore & Reports Alternate-UOM Reconciliation (Mocked Pris
     expect(payload.aggregates.totalQuantityConsumed).toBe('0.32');
     expect(payload.data[1].actualUsedQty).toBeCloseTo(0.015, 6);
   });
+
+  test('rmUomNormalize converts non-metric kg<->pcs (factor 600), repairs corrupted lot scales, and enriches with live RM master', () => {
+    const {
+      normalizeQtyToBaseUom,
+      resolveProductRmBaseQty,
+      resolveConversionFactorForPair,
+      enrichProductRmWithMaster
+    } = require('../../src/utils/rmUomNormalize');
+
+    const master170 = {
+      id: '4cd1ffe2-f466-4e27-b47e-d78715a11b8c',
+      code: 'RM-00156',
+      name: 'PACKING ROLL 170MM',
+      unitId: 'kg',
+      hasAlternateUom: true,
+      alternateUom: 'pcs',
+      conversionFactor: 600,
+      baseUomQty: 1,
+      alternateUomQty: 600,
+      ratePerUnit: 295
+    };
+
+    expect(normalizeQtyToBaseUom(44, 'pcs', master170)).toBeCloseTo(0.073333, 6);
+    expect(resolveConversionFactorForPair(master170, 'pcs')).toBe(600);
+    expect(resolveConversionFactorForPair({ unitId: 'pcs', conversionFactor: 1 }, 'Nos')).toBe(1);
+
+    // Guard against legacy corruption where allocatedQty = 44 was saved in 'kg' on a 'pcs' line
+    const corruptPrm = {
+      rawMaterialId: master170.id,
+      rawMaterialCode: 'RM-00156',
+      takenQty: 44,
+      uom: 'pcs',
+      primaryUom: 'kg',
+      alternateUom: 'pcs',
+      conversionFactor: 600,
+      unitRate: 295,
+      allocatedBatches: [{ batchId: 'lot-1', allocatedQty: 44, allocatedAltQty: 44, uom: 'kg' }]
+    };
+    expect(resolveProductRmBaseQty(corruptPrm, master170)).toBeCloseTo(0.073333, 6);
+
+    const enriched = enrichProductRmWithMaster(corruptPrm, master170);
+    expect(enriched.uom).toBe('pcs');
+    expect(enriched.primaryUom).toBe('kg');
+    expect(enriched.alternateUom).toBe('pcs');
+    expect(enriched.hasAlternateUom).toBe(true);
+    expect(enriched.conversionFactor).toBe(600);
+    expect(enriched.activeEntryMode).toBe('ALT');
+    expect(enriched.baseTakenQty).toBeCloseTo(0.073333, 6);
+    expect(enriched.unitRate).toBeCloseTo(0.4917, 4);
+    expect(enriched.totalCost).toBeCloseTo(21.63, 2);
+  });
 });

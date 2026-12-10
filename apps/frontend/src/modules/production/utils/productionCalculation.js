@@ -395,7 +395,7 @@ export function calculateAllocations({
       }
     }
 
-    if (wasteMl > productTotalMixMl + EPSILON) {
+    if (wasteMl > productTotalMixMl + EPSILON && productTotalMixMl > 0) {
       errors.push({
         seq,
         index: i,
@@ -447,6 +447,23 @@ export function calculateAllocations({
     const effectiveGoodPieces = (item.actualYield !== undefined && item.actualYield !== null && item.actualYield !== '' && Number(item.actualYield) >= 0)
       ? Number(item.actualYield)
       : theoreticalGoodPieces;
+
+    const hasExplicitNonPositiveYield = (
+      item.actualYield !== undefined &&
+      item.actualYield !== null &&
+      String(item.actualYield).trim() !== '' &&
+      Number(item.actualYield) <= 0
+    );
+    const hasExcessiveWaste = productTotalMixMl > 0 && wasteMl > productTotalMixMl + EPSILON;
+    if (mixUsedMl > EPSILON && !hasExcessiveWaste && (hasExplicitNonPositiveYield || effectiveGoodPieces <= 0)) {
+      errors.push({
+        seq,
+        index: i,
+        productId: item.productId,
+        type: 'ZERO_ACTUAL_YIELD',
+        message: `Product #${seq}: Actual Yield must be greater than 0 when base mix (${round2(mixUsedMl)} ml) is allocated.`
+      });
+    }
 
     results.push({
       ...item,
