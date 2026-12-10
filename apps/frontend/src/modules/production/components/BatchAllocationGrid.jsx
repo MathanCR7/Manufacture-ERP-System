@@ -459,8 +459,9 @@ export default function BatchAllocationGrid({
         if (!rId) continue;
 
         const master = findMaster(row);
-        const factor = Number(master?.conversionFactor || row.conversionFactor || 1000);
-        const isAlt = row.activeEntryMode === 'ALT';
+        const hasAlt = Boolean(master ? (master.hasAlternateUom && master.alternateUom) : (row.hasAlternateUom && row.alternateUom));
+        const factor = hasAlt ? Number(master?.conversionFactor || row.conversionFactor || 1) : 1;
+        const isAlt = hasAlt && row.activeEntryMode === 'ALT';
         const targetReq = isAlt
           ? Number(row.altRequiredQty || row.requiredQty || 0)
           : Number(row.baseRequiredQty || row.requiredQty || 0);

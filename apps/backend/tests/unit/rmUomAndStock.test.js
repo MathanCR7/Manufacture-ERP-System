@@ -504,4 +504,60 @@ describe('computeRmStockCore & Reports Alternate-UOM Reconciliation (Mocked Pris
     expect(corruptKgSugar.unitRate).toBeCloseTo(51.8, 4);
     expect(corruptKgSugar.totalCost).toBeCloseTo(10.36, 2);
   });
+
+  test('enrichProductRmWithMaster preserves 0.2 kg base entry when hasAlternateUom is enabled (kg<->gm)', () => {
+    const { enrichProductRmWithMaster, resolveProductRmBaseQty } = require('../../src/utils/rmUomNormalize');
+
+    const altEnabledSugar = {
+      id: '8dcb12bc-44fe-42f3-b8d5-87496094a071',
+      code: 'RM-00002',
+      name: 'SUGAR WHITE',
+      unitId: 'kg',
+      hasAlternateUom: true,
+      alternateUom: 'gm',
+      conversionFactor: 1000,
+      baseUomQty: 1,
+      alternateUomQty: 1000,
+      ratePerUnit: 60
+    };
+
+    const baseEnteredSugar = enrichProductRmWithMaster({
+      rawMaterialId: altEnabledSugar.id,
+      rawMaterialCode: 'RM-00002',
+      takenQty: 0.2,
+      qty: 0.2,
+      requiredQty: 0.2,
+      uom: 'kg',
+      unitRate: 51.8,
+      allocatedBatches: [{ batchId: 'sugar-lot-1', allocatedQty: 0.2, allocatedAltQty: 200, uom: 'kg', unitRate: 51.8 }]
+    }, altEnabledSugar);
+
+    expect(baseEnteredSugar.uom).toBe('kg');
+    expect(baseEnteredSugar.activeEntryMode).toBe('BASE');
+    expect(baseEnteredSugar.takenQty).toBeCloseTo(0.2, 6);
+    expect(baseEnteredSugar.baseTakenQty).toBeCloseTo(0.2, 6);
+    expect(baseEnteredSugar.unitRate).toBeCloseTo(51.8, 4);
+    expect(baseEnteredSugar.totalCost).toBeCloseTo(10.36, 2);
+    expect(resolveProductRmBaseQty(baseEnteredSugar, altEnabledSugar)).toBeCloseTo(0.2, 6);
+
+    const altEnteredRaisin = enrichProductRmWithMaster({
+      rawMaterialId: 'raisin-id',
+      rawMaterialCode: 'RM-00012',
+      takenQty: 83.3,
+      uom: 'gm',
+      unitRate: 0.47,
+      allocatedBatches: [{ batchId: 'raisin-lot-1', allocatedQty: 0.0833, allocatedAltQty: 83.3, uom: 'kg', unitRate: 469.95 }]
+    }, {
+      ...altEnabledSugar,
+      id: 'raisin-id',
+      code: 'RM-00012',
+      name: 'RAISIN NORMAL DRY',
+      ratePerUnit: 469.95
+    });
+
+    expect(altEnteredRaisin.uom).toBe('gm');
+    expect(altEnteredRaisin.activeEntryMode).toBe('ALT');
+    expect(altEnteredRaisin.takenQty).toBeCloseTo(83.3, 3);
+    expect(altEnteredRaisin.baseTakenQty).toBeCloseTo(0.0833, 6);
+  });
 });

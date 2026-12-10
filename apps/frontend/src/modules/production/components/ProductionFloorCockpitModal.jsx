@@ -228,6 +228,103 @@ const formatDisplayUnitRate = (rate) => {
 };
 
 /**
+ * Controlled unsigned-decimal quantity input that preserves intermediate states
+ * like "0", "0.", and "0.0" while typing so values such as 0.2 never collapse into 2 or 200.
+ */
+const DecimalQtyInput = ({
+  value,
+  onValueChange,
+  onBlurCommit,
+  placeholder = '0',
+  className = '',
+  title
+}) => {
+  const formatExternal = (v) => {
+    const n = Number(v);
+    if (!Number.isFinite(n) || n === 0) return '';
+    return String(v);
+  };
+  const [isEditing, setIsEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+
+  return (
+    <Input
+      type="text"
+      inputMode="decimal"
+      value={isEditing ? draft : formatExternal(value)}
+      placeholder={placeholder}
+      title={title}
+      onFocus={(e) => {
+        setIsEditing(true);
+        setDraft(formatExternal(value));
+        const el = e.target;
+        requestAnimationFrame(() => el && el.select && el.select());
+      }}
+      onChange={(e) => {
+        const raw = e.target.value;
+        if (!/^\d*\.?\d*$/.test(raw)) return;
+        const clean = raw.replace(/^0+(?=\d)/, '');
+        setDraft(clean);
+        if (clean === '' || clean === '.') {
+          onValueChange(0);
+        } else {
+          const parsed = parseFloat(clean);
+          onValueChange(Number.isFinite(parsed) ? parsed : 0);
+        }
+      }}
+      onBlur={() => {
+        setIsEditing(false);
+        const parsed = (draft === '' || draft === '.') ? 0 : (parseFloat(draft) || 0);
+        if (onBlurCommit) onBlurCommit(parsed);
+      }}
+      className={className}
+    />
+  );
+};
+
+/**
+ * Resolves canonical Base UOM, qty, and rate for Step 1 Base Tank RM rows when loading saved runs,
+ * scaling proportionally if a legacy row was saved in alternate sub-UOM (e.g. 200 gm -> 0.2 kg).
+ */
+const normalizeStep1LoadedUomAndQtys = ({
+  rawUom,
+  masterBaseUom,
+  hasAlt,
+  altUom,
+  factor,
+  allocSum,
+  reqQty,
+  takenQty,
+  unitRate
+}) => {
+  let resolvedUom = (rawUom && !/^[0-9a-fA-F-]{32,36}$/.test(rawUom))
+    ? rawUom
+    : (masterBaseUom || 'kg');
+  let nextReq = Number(reqQty || 0);
+  let nextTaken = Number(takenQty || 0);
+  let nextRate = Number(unitRate || 0);
+
+  if (hasAlt && altUom && uomTokensMatch(resolvedUom, altUom) && factor >= 1000) {
+    const cleanTargetBase = (masterBaseUom && !/^[0-9a-fA-F-]{32,36}$/.test(masterBaseUom) && !uomTokensMatch(masterBaseUom, altUom))
+      ? masterBaseUom
+      : 'kg';
+    resolvedUom = cleanTargetBase;
+    if (allocSum <= 0) {
+      if (nextReq > 0) nextReq = Number((nextReq / factor).toFixed(6));
+      if (nextTaken > 0) nextTaken = Number((nextTaken / factor).toFixed(6));
+      if (nextRate > 0) nextRate = Number((nextRate * factor).toFixed(4));
+    }
+  }
+
+  return {
+    resolvedUom,
+    reqQty: nextReq,
+    takenQty: nextTaken,
+    unitRate: nextRate
+  };
+};
+
+/**
  * Evaluates allocated lot sum in the PRM line's current display UOM scale
  * and checks whether the PRM line requirement is fulfilled.
  */
@@ -1163,22 +1260,23 @@ export default function ProductionFloorCockpitModal({
             if (totQty > 0) unitRate = Number((totAmt / totQty).toFixed(4));
           }
 
-          let resolvedUom = (line.uom && !/^[0-9a-fA-F-]{32,36}$/.test(line.uom)) 
-            ? line.uom 
-            : (line.unitId || line.unit_id || 'kg');
-          if (line.has_alternate_uom || line.hasAlternateUom) {
-            const alt = (line.alternate_uom || line.alternateUom || '').toLowerCase();
-            const curr = String(resolvedUom || '').toLowerCase();
-            if (alt && curr === alt && Number(line.conversion_factor || line.conversionFactor || 1) >= 1000) {
-              resolvedUom = 'kg';
-            }
-          }
+          const normStep1 = normalizeStep1LoadedUomAndQtys({
+            rawUom: (line.uom && !/^[0-9a-fA-F-]{32,36}$/.test(line.uom)) ? line.uom : (line.unitId || line.unit_id || 'kg'),
+            masterBaseUom: line.unitId || line.unit_id || 'kg',
+            hasAlt: Boolean(line.has_alternate_uom || line.hasAlternateUom),
+            altUom: line.alternate_uom || line.alternateUom,
+            factor: Number(line.conversion_factor || line.conversionFactor || 1),
+            allocSum,
+            reqQty,
+            takenQty,
+            unitRate
+          });
 
           return {
             rawMaterialId: rmId,
             rawMaterialName: line.raw_material_name || line.rmName || 'Raw Material',
             rawMaterialCode: line.raw_material_code || line.rmCode || 'RM',
-            uom: formatCleanUom(resolvedUom, 'kg', line),
+            uom: formatCleanUom(normStep1.resolvedUom, 'kg', line),
             hasAlternateUom: Boolean(line.has_alternate_uom),
             alternateUom: line.alternate_uom,
             conversionFactor: Number(line.conversion_factor || 1),
@@ -1186,11 +1284,14 @@ export default function ProductionFloorCockpitModal({
             density: Number(line.density || 1.0),
             availableQty,
             warehouseStock: rawStock,
-            requiredQty: reqQty,
-            takenQty,
+            requiredQty: normStep1.reqQty,
+            takenQty: normStep1.takenQty,
+            baseRequiredQty: normStep1.reqQty,
+            baseTakenQty: normStep1.takenQty,
+            activeEntryMode: 'BASE',
             evaporates: Boolean(line.evaporates),
             merged: line.merged !== undefined && line.merged !== null ? Boolean(line.merged) : true,
-            unitRate,
+            unitRate: normStep1.unitRate,
             lotBatchNo: lotBatchNo || null,
             expiryDate: line.lot_expiry_date || line.lotExpiryDate || allocatedBatches.find(ab => ab.expiryDate)?.expiryDate || null,
             availableBatches: line.available_batches || [],
@@ -1255,20 +1356,23 @@ export default function ProductionFloorCockpitModal({
             if (totQty > 0) unitRate = Number((totAmt / totQty).toFixed(4));
           }
 
-          let resolvedUom = u.rawMaterial?.unitId || u.selectedUom || u.unit;
-          if (u.rawMaterial?.hasAlternateUom) {
-            const alt = (u.rawMaterial?.alternateUom || '').toLowerCase();
-            const curr = String(resolvedUom || '').toLowerCase();
-            if (alt && curr === alt && Number(u.rawMaterial?.conversionFactor || 1) >= 1000) {
-              resolvedUom = 'kg';
-            }
-          }
+          const normUsage = normalizeStep1LoadedUomAndQtys({
+            rawUom: u.rawMaterial?.unitId || u.selectedUom || u.unit,
+            masterBaseUom: u.rawMaterial?.unitId || 'kg',
+            hasAlt: Boolean(u.rawMaterial?.hasAlternateUom),
+            altUom: u.rawMaterial?.alternateUom,
+            factor: Number(u.rawMaterial?.conversionFactor || 1),
+            allocSum,
+            reqQty,
+            takenQty,
+            unitRate
+          });
 
           return {
             rawMaterialId: rmId,
             rawMaterialName: name,
             rawMaterialCode: u.rawMaterial?.code || 'RM',
-            uom: formatCleanUom(resolvedUom || u.rawMaterial?.consumptionUnit, 'kg', u.rawMaterial),
+            uom: formatCleanUom(normUsage.resolvedUom || u.rawMaterial?.consumptionUnit, 'kg', u.rawMaterial),
             hasAlternateUom: Boolean(u.rawMaterial?.hasAlternateUom),
             alternateUom: u.rawMaterial?.alternateUom,
             conversionFactor: Number(u.rawMaterial?.conversionFactor || 1),
@@ -1276,11 +1380,14 @@ export default function ProductionFloorCockpitModal({
             density: 1.0,
             availableQty,
             warehouseStock: rawStock,
-            requiredQty: reqQty,
-            takenQty,
+            requiredQty: normUsage.reqQty,
+            takenQty: normUsage.takenQty,
+            baseRequiredQty: normUsage.reqQty,
+            baseTakenQty: normUsage.takenQty,
+            activeEntryMode: 'BASE',
             evaporates: u.evaporates !== undefined ? Boolean(u.evaporates) : defaultEvap,
             merged: u.merged !== undefined ? Boolean(u.merged) : true,
-            unitRate,
+            unitRate: normUsage.unitRate,
             lotBatchNo,
             expiryDate: u.lot_expiry_date || u.lotExpiryDate || allocatedBatches.find(ab => ab.expiryDate)?.expiryDate || null,
             availableBatches: u.availableBatches || [],
@@ -1326,20 +1433,23 @@ export default function ProductionFloorCockpitModal({
             takenQty = reqQty;
           }
 
-          let resolvedUom = rm.unitId || rm.baseUom || rm.selectedUom || rm.uom;
-          if (rm.hasAlternateUom) {
-            const alt = (rm.alternateUom || '').toLowerCase();
-            const curr = String(resolvedUom || '').toLowerCase();
-            if (alt && curr === alt && Number(rm.conversionFactor || 1) >= 1000) {
-              resolvedUom = 'kg';
-            }
-          }
+          const normRaw = normalizeStep1LoadedUomAndQtys({
+            rawUom: rm.unitId || rm.baseUom || rm.selectedUom || rm.uom,
+            masterBaseUom: rm.unitId || rm.baseUom || 'kg',
+            hasAlt: Boolean(rm.hasAlternateUom),
+            altUom: rm.alternateUom,
+            factor: Number(rm.conversionFactor || 1),
+            allocSum,
+            reqQty,
+            takenQty,
+            unitRate: Number(rm.unitRate || rm.rate || 0)
+          });
 
           return {
             rawMaterialId: rmId,
             rawMaterialName: name,
             rawMaterialCode: rm.rmCode || rm.rawMaterialCode || 'RM',
-            uom: formatCleanUom(resolvedUom, 'kg', rm),
+            uom: formatCleanUom(normRaw.resolvedUom, 'kg', rm),
             hasAlternateUom: Boolean(rm.hasAlternateUom),
             alternateUom: rm.alternateUom,
             conversionFactor: Number(rm.conversionFactor || 1),
@@ -1347,11 +1457,14 @@ export default function ProductionFloorCockpitModal({
             density: 1.0,
             availableQty,
             warehouseStock: rawStock,
-            requiredQty: reqQty,
-            takenQty,
+            requiredQty: normRaw.reqQty,
+            takenQty: normRaw.takenQty,
+            baseRequiredQty: normRaw.reqQty,
+            baseTakenQty: normRaw.takenQty,
+            activeEntryMode: 'BASE',
             evaporates: defaultEvap,
             merged: true,
-            unitRate: Number(rm.unitRate || rm.rate || 0),
+            unitRate: normRaw.unitRate,
             lotBatchNo,
             expiryDate: rm.expiryDate || allocatedBatches.find(ab => ab.expiryDate)?.expiryDate || null,
             availableBatches: rm.allocatedBatches || [],
@@ -2703,6 +2816,7 @@ export default function ProductionFloorCockpitModal({
             targetPrm.activeEntryMode = 'ALT';
             targetPrm.takenQty = totalAllocatedAlt;
             targetPrm.qty = totalAllocatedAlt;
+            targetPrm.requiredQty = totalAllocatedAlt;
             targetPrm.uom = masterAltUom || targetPrm.alternateUom || targetPrm.uom;
             targetPrm.unitRate = blendedAltRate > 0 ? blendedAltRate : targetPrm.unitRate;
             targetPrm.altRate = blendedAltRate;
@@ -2715,6 +2829,7 @@ export default function ProductionFloorCockpitModal({
             targetPrm.activeEntryMode = 'BASE';
             targetPrm.takenQty = totalAllocatedBase;
             targetPrm.qty = totalAllocatedBase;
+            targetPrm.requiredQty = totalAllocatedBase;
             targetPrm.uom = masterBaseUom || targetPrm.primaryUom || targetPrm.uom;
             targetPrm.unitRate = blendedBaseRate > 0 ? blendedBaseRate : targetPrm.unitRate;
             targetPrm.baseRate = blendedBaseRate;
@@ -6907,17 +7022,9 @@ export default function ProductionFloorCockpitModal({
                               {step1And2Locked ? (
                                 <span className="font-mono font-bold text-slate-800 dark:text-slate-100">{line.requiredQty}</span>
                               ) : (
-                                <Input
-                                  type="number"
-                                  step="any"
-                                  min="0"
-                                  value={Number(line.requiredQty) === 0 ? '' : line.requiredQty}
-                                  placeholder="0"
-                                  onFocus={(e) => e.target.select()}
-                                  onChange={(e) => {
-                                    const clean = e.target.value.replace(/^0+(?=\d)/, '');
-                                    handleUpdateRmRow(idx, 'requiredQty', clean === '' ? 0 : (parseFloat(clean) || 0));
-                                  }}
+                                <DecimalQtyInput
+                                  value={line.requiredQty}
+                                  onValueChange={(val) => handleUpdateRmRow(idx, 'requiredQty', val)}
                                   className="h-7 w-full text-right font-mono text-xs px-2 border-slate-200 dark:border-slate-700"
                                 />
                               )}
@@ -6928,17 +7035,9 @@ export default function ProductionFloorCockpitModal({
                               {step1And2Locked ? (
                                 <span className="font-mono font-black text-amber-700 dark:text-amber-300">{line.takenQty}</span>
                               ) : (
-                                <Input
-                                  type="number"
-                                  step="any"
-                                  min="0"
-                                  value={Number(line.takenQty) === 0 ? '' : line.takenQty}
-                                  placeholder="0"
-                                  onFocus={(e) => e.target.select()}
-                                  onChange={(e) => {
-                                    const clean = e.target.value.replace(/^0+(?=\d)/, '');
-                                    handleUpdateRmRow(idx, 'takenQty', clean === '' ? 0 : (parseFloat(clean) || 0));
-                                  }}
+                                <DecimalQtyInput
+                                  value={line.takenQty}
+                                  onValueChange={(val) => handleUpdateRmRow(idx, 'takenQty', val)}
                                   className="h-7 w-full text-right font-mono font-bold text-xs px-2 border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900"
                                 />
                               )}
@@ -7192,20 +7291,10 @@ export default function ProductionFloorCockpitModal({
                                     {line.requiredQty}
                                   </span>
                                 ) : (
-                                  <Input
-                                    type="number"
-                                    step="any"
-                                    min="0"
-                                    value={Number(line.requiredQty) === 0 ? '' : line.requiredQty}
-                                    placeholder="0"
-                                    onFocus={(e) => e.target.select()}
-                                    onChange={(e) => {
-                                      const clean = e.target.value.replace(/^0+(?=\d)/, '');
-                                      handleUpdateRmRow(idx, 'requiredQty', clean === '' ? 0 : (parseFloat(clean) || 0));
-                                    }}
-                                    onBlur={(e) => {
-                                      if (!e.target.value) handleUpdateRmRow(idx, 'requiredQty', 0);
-                                    }}
+                                  <DecimalQtyInput
+                                    value={line.requiredQty}
+                                    onValueChange={(val) => handleUpdateRmRow(idx, 'requiredQty', val)}
+                                    onBlurCommit={(val) => handleUpdateRmRow(idx, 'requiredQty', val)}
                                     className="h-6 w-18 text-right font-mono text-[11px] px-1 ml-auto border-slate-200 dark:border-slate-700"
                                   />
                                 )}
@@ -7227,20 +7316,10 @@ export default function ProductionFloorCockpitModal({
                                     {line.takenQty}
                                   </span>
                                 ) : (
-                                  <Input
-                                    type="number"
-                                    step="any"
-                                    min="0"
-                                    value={Number(line.takenQty) === 0 ? '' : line.takenQty}
-                                    placeholder="0"
-                                    onFocus={(e) => e.target.select()}
-                                    onChange={(e) => {
-                                      const clean = e.target.value.replace(/^0+(?=\d)/, '');
-                                      handleUpdateRmRow(idx, 'takenQty', clean === '' ? 0 : (parseFloat(clean) || 0));
-                                    }}
-                                    onBlur={(e) => {
-                                      if (!e.target.value) handleUpdateRmRow(idx, 'takenQty', 0);
-                                    }}
+                                  <DecimalQtyInput
+                                    value={line.takenQty}
+                                    onValueChange={(val) => handleUpdateRmRow(idx, 'takenQty', val)}
+                                    onBlurCommit={(val) => handleUpdateRmRow(idx, 'takenQty', val)}
                                     className="h-6 w-20 text-right font-mono font-bold text-[11px] px-1 ml-auto border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900"
                                   />
                                 )}
@@ -8435,17 +8514,9 @@ export default function ProductionFloorCockpitModal({
                                                   {prm.takenQty ?? prm.qty ?? 0}
                                                 </span>
                                               ) : (
-                                                <Input
-                                                  type="number"
-                                                  step="any"
-                                                  min="0"
-                                                  value={Number(prm.takenQty ?? prm.qty) === 0 ? '' : (prm.takenQty ?? prm.qty)}
-                                                  placeholder="0"
-                                                  onFocus={(e) => e.target.select()}
-                                                  onChange={(e) => {
-                                                    const clean = e.target.value.replace(/^0+(?=\d)/, '');
-                                                    handleUpdateProductRm(idx, prmIdx, 'takenQty', clean === '' ? 0 : (parseFloat(clean) || 0));
-                                                  }}
+                                                <DecimalQtyInput
+                                                  value={prm.takenQty ?? prm.qty ?? 0}
+                                                  onValueChange={(val) => handleUpdateProductRm(idx, prmIdx, 'takenQty', val)}
                                                   className="h-6 w-20 text-right font-mono text-xs px-1.5 border-slate-300 dark:border-slate-700"
                                                 />
                                               )}
@@ -8570,17 +8641,9 @@ export default function ProductionFloorCockpitModal({
                                                   {prm.takenQty ?? prm.qty ?? 0}
                                                 </span>
                                               ) : (
-                                                <Input
-                                                  type="number"
-                                                  step="any"
-                                                  min="0"
-                                                  value={Number(prm.takenQty ?? prm.qty) === 0 ? '' : (prm.takenQty ?? prm.qty)}
-                                                  placeholder="0"
-                                                  onFocus={(e) => e.target.select()}
-                                                  onChange={(e) => {
-                                                    const clean = e.target.value.replace(/^0+(?=\d)/, '');
-                                                    handleUpdateProductRm(idx, prmIdx, 'takenQty', clean === '' ? 0 : (parseFloat(clean) || 0));
-                                                  }}
+                                                <DecimalQtyInput
+                                                  value={prm.takenQty ?? prm.qty ?? 0}
+                                                  onValueChange={(val) => handleUpdateProductRm(idx, prmIdx, 'takenQty', val)}
                                                   className="h-5 w-16 text-right font-mono text-[10px] px-1 ml-auto border-slate-300 dark:border-slate-700"
                                                 />
                                               )}
