@@ -1,15 +1,22 @@
-import { useState, useEffect, useMemo } from 'react';
+import { Fragment, useState, useEffect, useMemo, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Printer, Unlock, CheckCircle2,
   Layers, Factory, FileSpreadsheet, ShieldCheck, Boxes,
   Calendar, Flame, Zap, MapPin, Edit3, Download, CalendarDays, Clock, AlertTriangle, Users,
-  Search
+  Search, ChevronDown, ChevronRight, ArrowUp, ArrowUpDown, ArrowUpRight, ExternalLink, Filter
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/axios';
 import Swal from 'sweetalert2';
 import { round2, formatIndian, toMl, formatCleanUom, formatMlWithLtr, formatQtyWithLtr, allocateAmountByMixVolume } from '../utils/productionCalculation';
 import { exportCleanSheetPdf } from '../utils/cleanSheetPdfGenerator';
+import {
+  getDayColorTheme,
+  getMaterialTypeOptions,
+  buildGroupedUniqueRmLedger,
+  sortGroupedRmLedger,
+} from '../utils/cleanSheetRmLedgerUtils';
 import { usePrintScope, triggerScopedPrint } from '@/utils/printTarget';
 import { fuzzyMatch } from '@/utils/fuzzySearch';
 
@@ -170,6 +177,7 @@ export default function ProductionCleanReportView({
   onReopen,
   onSwitchToSteps
 }) {
+  const navigate = useNavigate();
   const isCompleted = batch?.status === 'Completed' || batch?.status === 'qc_passed' || batch?.status === 'COMPLETED' || Boolean(batch?.isFinalized || batch?.is_finalized);
   const productUom = batch?.product?.unit?.abbreviation || batch?.product?.uom || 'pcs';
 
@@ -204,6 +212,55 @@ export default function ProductionCleanReportView({
   const [entireRmSearch, setEntireRmSearch] = useState('');
   const [entireRmCategoryFilter, setEntireRmCategoryFilter] = useState('ALL');
   const [entireRmDayFilter, setEntireRmDayFilter] = useState('ALL');
+  const [rmLedgerSortBy, setRmLedgerSortBy] = useState('rmCode');
+  const [rmLedgerSortDir, setRmLedgerSortDir] = useState('asc');
+  const [collapsedRmGroups, setCollapsedRmGroups] = useState(() => new Set());
+
+  const scrollToCleanSection = useCallback((sectionId) => {
+    if (typeof document === 'undefined' || !sectionId) return;
+    const target = document.getElementById(sectionId);
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, []);
+
+  const handleOpenProductPage = useCallback((item) => {
+    const prodId = item?.productId || item?.product_id || null;
+    const rawCode = item?.productCode || item?.product_code || '';
+    const code = rawCode && rawCode !== 'FP' && rawCode !== '—' ? rawCode : '';
+    const name = item?.productName || item?.usedFor || item?.product_name || '';
+    if (!prodId && !code && !name) return;
+
+    const params = new URLSearchParams({ period: 'all' });
+    if (prodId || code) {
+      params.set('openHistory', 'true');
+      if (prodId) params.set('productId', prodId);
+      if (code) params.set('code', code);
+    } else if (name) {
+      params.set('search', name);
+    }
+    navigate(`/products/stock/in-out?${params.toString()}`);
+  }, [navigate]);
+
+  const handleRmLedgerSort = useCallback((field) => {
+    setRmLedgerSortBy((prev) => {
+      if (prev === field) {
+        setRmLedgerSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+        return prev;
+      }
+      setRmLedgerSortDir(field === 'totalCost' || field === 'consumedQty' || field === 'usageCount' ? 'desc' : 'asc');
+      return field;
+    });
+  }, []);
+
+  const toggleRmGroupCollapse = useCallback((groupKey) => {
+    setCollapsedRmGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(groupKey)) next.delete(groupKey);
+      else next.add(groupKey);
+      return next;
+    });
+  }, []);
 
   // Live company settings
   const [fetchedCompany, setFetchedCompany] = useState(null);
@@ -576,6 +633,8 @@ export default function ProductionCleanReportView({
 
           return {
             ...o,
+            productId: o.productId || o.product_id || null,
+            productCode: o.productCode || o.product_code || '',
             theoreticalQty: exp,
             actualYield: act,
             rejectOutput: rej,
@@ -953,8 +1012,10 @@ export default function ProductionCleanReportView({
                 productionDate: d.productionDate,
                 dayBatchCode: d.dayBatchCode || batch?.shortBatchCode || '—',
                 rawMaterialCode: prm.rawMaterialCode || prm.rmCode || `RM-${pIdx + 1}`,
-                rawMaterialName: lIdx === 0 ? (prm.rawMaterialName || prm.rmName || 'Added RM') : `${prm.rawMaterialName || prm.rmName} (Lot ${lIdx + 1})`,
+                rawMaterialName: prm.rawMaterialName || prm.rmName || 'Added RM',
                 rawMaterialId: prm.rawMaterialId,
+                productId: out.productId || out.product_id || null,
+                productCode: out.productCode || out.product_code || '',
                 usedFor: out.productName,
                 usedForSub: `Batch: ${out.productBatchNo || d.dayBatchCode || '—'}`,
                 productName: out.productName,
@@ -986,6 +1047,8 @@ export default function ProductionCleanReportView({
               rawMaterialCode: prm.rawMaterialCode || prm.rmCode || `RM-${pIdx + 1}`,
               rawMaterialName: prm.rawMaterialName || prm.rmName || 'Added Ingredient',
               rawMaterialId: prm.rawMaterialId,
+              productId: out.productId || out.product_id || null,
+              productCode: out.productCode || out.product_code || '',
               usedFor: out.productName,
               usedForSub: `Batch: ${out.productBatchNo || d.dayBatchCode || '—'}`,
               productName: out.productName,
@@ -1062,6 +1125,26 @@ export default function ProductionCleanReportView({
       return true;
     });
   }, [detailedNonBaseRmLines, entireRmCategoryFilter, entireRmDayFilter, entireRmSearch]);
+
+  const materialTypeOptions = useMemo(
+    () => getMaterialTypeOptions(detailedNonBaseRmLines),
+    [detailedNonBaseRmLines]
+  );
+
+  const groupedRmLedger = useMemo(() => {
+    const grouped = buildGroupedUniqueRmLedger(filteredEntireRmLines);
+    return sortGroupedRmLedger(grouped, rmLedgerSortBy, rmLedgerSortDir);
+  }, [filteredEntireRmLines, rmLedgerSortBy, rmLedgerSortDir]);
+
+  const allRmGroupsCollapsed = groupedRmLedger.length > 0 && groupedRmLedger.every((g) => collapsedRmGroups.has(g.groupKey));
+  const toggleAllRmGroups = useCallback(() => {
+    setCollapsedRmGroups((prev) => {
+      if (groupedRmLedger.length > 0 && groupedRmLedger.every((g) => prev.has(g.groupKey))) {
+        return new Set();
+      }
+      return new Set(groupedRmLedger.map((g) => g.groupKey));
+    });
+  }, [groupedRmLedger]);
 
   // ── 21 UNIQUE RAW MATERIALS CONSOLIDATED SUMMARY (SINGLE TABLE ROLLUP) ──
   const uniqueRawMaterialsSummary = useMemo(() => {
@@ -1494,26 +1577,31 @@ export default function ProductionCleanReportView({
 
         {/* Date-Wise Production Schedule & Day Team Allocation Roster */}
         {normalizedDays.length > 0 && (
-          <div className="p-3 rounded-xl bg-indigo-50/40 dark:bg-indigo-950/20 border border-indigo-200/80 dark:border-indigo-900/50 print-break-avoid">
-            <div className="flex items-center justify-between gap-2 mb-2">
+          <div id="cs-schedule" className="scroll-mt-4 p-3 rounded-xl bg-indigo-50/40 dark:bg-indigo-950/20 border border-indigo-200/80 dark:border-indigo-900/50 print-break-avoid">
+            <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
               <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-indigo-800 dark:text-indigo-300">
                 <CalendarDays className="w-3.5 h-3.5" />
                 <span>Date-Wise Production Schedule &amp; Allocated Staff</span>
               </div>
               <span className="text-[10.5px] font-mono font-semibold text-slate-500">
-                {normalizedDays.length} Day{normalizedDays.length > 1 ? 's' : ''} Recorded
+                {normalizedDays.length} Day{normalizedDays.length > 1 ? 's' : ''} Recorded • Click a day to jump
               </span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
               {normalizedDays.map(d => {
                 const staffList = Array.isArray(d.assignedUsers) ? d.assignedUsers : [];
+                const dayTheme = getDayColorTheme(d.dayNo);
                 return (
-                  <div
+                  <button
                     key={`schedule-pill-${d.id || d.dayNo}`}
-                    className="flex flex-col gap-1 px-2.5 py-2 rounded-lg bg-white dark:bg-slate-900 border border-indigo-200/70 dark:border-slate-800 text-[11px]"
+                    type="button"
+                    onClick={() => scrollToCleanSection(`cs-day-${d.dayNo}`)}
+                    title={`Jump to Day ${d.dayNo} breakdown`}
+                    className={`w-full text-left flex flex-col gap-1 px-2.5 py-2 rounded-lg bg-white dark:bg-slate-900 border border-indigo-200/70 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-600 hover:shadow-sm transition-all cursor-pointer text-[11px] ${dayTheme.leftBorderCls}`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono font-black text-indigo-700 dark:text-indigo-300">
+                      <span className={`font-mono font-black px-2 py-0.5 rounded border text-[10.5px] inline-flex items-center gap-1.5 ${dayTheme.badgeCls}`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${dayTheme.dotCls}`} />
                         Day {d.dayNo} • {formatDateDMY(d.productionDate)}
                       </span>
                       <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
@@ -1525,26 +1613,64 @@ export default function ProductionCleanReportView({
                         <Users className="w-3 h-3 text-emerald-600 shrink-0" />
                         {formatAssignedStaff(staffList, d.completedBy || d.startedBy || batch?.startedBy)}
                       </span>
-                      <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+                      <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 shrink-0 inline-flex items-center gap-1">
                         {formatIndian(d.totalOutputQty, 0)} {productUom}
+                        <ArrowUpRight className="w-3 h-3 opacity-60 no-print" />
                       </span>
                     </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>
           </div>
         )}
 
+        {/* Quick Section Jump Bar */}
+        <div className="no-print flex items-center justify-between gap-2 flex-wrap px-3 py-2 rounded-xl bg-slate-100/80 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 text-[11px]">
+          <span className="font-bold uppercase tracking-wider text-[10px] text-slate-500 dark:text-slate-400">
+            Quick Navigation (Click cards or sections to scroll):
+          </span>
+          <div className="flex items-center gap-1.5 flex-wrap font-mono">
+            {[
+              { id: 'cs-kpi-cards', label: 'Summary KPIs' },
+              { id: 'cs-evap-section', label: 'Evap & Tank' },
+              { id: 'cs-base-rm-section', label: '1. Base RMs' },
+              { id: 'cs-rm-ledger', label: '2. Detailed RM Ledger' },
+              { id: 'cs-day-breakdown', label: '3. Day & Product Breakdown' },
+              { id: 'cs-yield-section', label: 'Yield & Variance' },
+              ...(canViewCost ? [{ id: 'cs-cost-statement', label: '4. Cost Statement' }] : []),
+            ].map((nav) => (
+              <button
+                key={nav.id}
+                type="button"
+                onClick={() => scrollToCleanSection(nav.id)}
+                className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 font-semibold transition-colors cursor-pointer"
+              >
+                {nav.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* ── 2. EXECUTIVE PERFORMANCE, OUTPUT & COSTING KPI CARDS (3x2 RESPONSIVE GRID) ── */}
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-3.5 print-break-avoid">
+        <div id="cs-kpi-cards" className="scroll-mt-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-3.5 print-break-avoid">
           {/* Card 1: No. of Days Production */}
-          <div className="p-3.5 sm:p-4 rounded-xl bg-gradient-to-br from-indigo-50/90 via-indigo-50/40 to-white dark:from-indigo-950/40 dark:via-slate-900 dark:to-slate-900 border border-indigo-200/90 dark:border-indigo-800/60 shadow-2xs space-y-2">
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => scrollToCleanSection('cs-day-breakdown')}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); scrollToCleanSection('cs-day-breakdown'); } }}
+            title="Click to scroll to Day-Wise Production Breakdown"
+            className="group cursor-pointer p-3.5 sm:p-4 rounded-xl bg-gradient-to-br from-indigo-50/90 via-indigo-50/40 to-white dark:from-indigo-950/40 dark:via-slate-900 dark:to-slate-900 border border-indigo-200/90 dark:border-indigo-800/60 hover:border-indigo-400 dark:hover:border-indigo-500 hover:shadow-md hover:-translate-y-0.5 transition-all shadow-2xs space-y-2"
+          >
             <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] font-black uppercase text-indigo-700 dark:text-indigo-400 tracking-wider">1. No. of Days Production</span>
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 shrink-0">
-                {totalProcessDurationText}
-              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300">
+                  {totalProcessDurationText}
+                </span>
+                <ArrowUpRight className="w-3.5 h-3.5 text-indigo-500 opacity-60 group-hover:opacity-100 transition-opacity no-print" />
+              </div>
             </div>
             <div className="text-xl font-mono font-black text-indigo-900 dark:text-white tabular-nums">
               {scopedDays.length} Day{scopedDays.length !== 1 ? 's' : ''}
@@ -1556,12 +1682,22 @@ export default function ProductionCleanReportView({
           </div>
 
           {/* Card 2: Pre-Mix, Evaporation Loss (Qty + ₹ Before & After) & Post-Mix Concentrate */}
-          <div className="p-3.5 sm:p-4 rounded-xl bg-gradient-to-br from-amber-50/90 via-amber-50/40 to-white dark:from-amber-950/35 dark:via-slate-900 dark:to-slate-900 border border-amber-200/90 dark:border-amber-800/60 shadow-2xs space-y-2">
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => scrollToCleanSection('cs-evap-section')}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); scrollToCleanSection('cs-evap-section'); } }}
+            title="Click to scroll to Thermal Evaporation & Tank Mix section"
+            className="group cursor-pointer p-3.5 sm:p-4 rounded-xl bg-gradient-to-br from-amber-50/90 via-amber-50/40 to-white dark:from-amber-950/35 dark:via-slate-900 dark:to-slate-900 border border-amber-200/90 dark:border-amber-800/60 hover:border-amber-400 dark:hover:border-amber-500 hover:shadow-md hover:-translate-y-0.5 transition-all shadow-2xs space-y-2"
+          >
             <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] font-black uppercase text-amber-800 dark:text-amber-300 tracking-wider">2. Pre-Mix, Evap &amp; Post-Mix</span>
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 border border-amber-300/60 dark:border-amber-700/60 shrink-0">
-                {evaporationPct}% Evap Loss
-              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 border border-amber-300/60 dark:border-amber-700/60">
+                  {evaporationPct}% Evap Loss
+                </span>
+                <ArrowUpRight className="w-3.5 h-3.5 text-amber-600 opacity-60 group-hover:opacity-100 transition-opacity no-print" />
+              </div>
             </div>
             <div className="text-[11.5px] font-mono space-y-1.5 pt-0.5 text-slate-800 dark:text-slate-200">
               <div className="flex items-baseline justify-between gap-2 flex-wrap">
@@ -1613,7 +1749,14 @@ export default function ProductionCleanReportView({
 
           {/* Card 3: Total Production Cost Breakdown (Admin) OR Target & Mix Status (PRODUCTION_STAFF) */}
           {canViewCost ? (
-            <div className="p-3.5 sm:p-4 rounded-xl bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 text-white border border-slate-800 shadow-sm space-y-2 print-light-force">
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => scrollToCleanSection('cs-cost-statement')}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); scrollToCleanSection('cs-cost-statement'); } }}
+              title="Click to scroll to Comprehensive Financial Cost Statement"
+              className="group cursor-pointer p-3.5 sm:p-4 rounded-xl bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 text-white border border-slate-800 hover:border-emerald-500/80 hover:shadow-md hover:-translate-y-0.5 transition-all shadow-sm space-y-2 print-light-force"
+            >
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="text-[10px] font-black uppercase text-emerald-400 tracking-wider">3. Total Production Cost</span>
                 <div className="flex items-center gap-1.5">
@@ -1629,6 +1772,7 @@ export default function ProductionCleanReportView({
                         : 'Tax Covered'}
                   </span>
                   <span className="text-sm font-mono font-black text-emerald-300 tabular-nums">₹{formatIndian(totalCost)}</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-emerald-400 opacity-60 group-hover:opacity-100 transition-opacity no-print" />
                 </div>
               </div>
               <div className="text-[11px] font-mono space-y-1 pt-1.5 border-t border-slate-700/80 text-slate-300">
@@ -1651,10 +1795,20 @@ export default function ProductionCleanReportView({
               </div>
             </div>
           ) : (
-            <div className="p-3.5 sm:p-4 rounded-xl bg-blue-50/80 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/60 space-y-2">
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => scrollToCleanSection('cs-evap-section')}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); scrollToCleanSection('cs-evap-section'); } }}
+              title="Click to scroll to Mix Flow & Evap Pool"
+              className="group cursor-pointer p-3.5 sm:p-4 rounded-xl bg-blue-50/80 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/60 hover:border-blue-400 hover:shadow-md hover:-translate-y-0.5 transition-all space-y-2"
+            >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[10px] font-black uppercase text-blue-700 dark:text-blue-400 tracking-wider">3. Target &amp; Mix Flow</span>
-                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">{yieldEfficiency}%</span>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">{yieldEfficiency}%</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-blue-600 opacity-60 group-hover:opacity-100 transition-opacity no-print" />
+                </div>
               </div>
               <div className="text-xl font-mono font-black text-blue-900 dark:text-white tabular-nums">
                 {formatIndian(selectedReportDayNo === 'ALL' ? plannedOutput : totalExpectedOutput, 0)} {productUom}
@@ -1668,10 +1822,20 @@ export default function ProductionCleanReportView({
 
           {/* Card 4: Unit Cost & Efficiency (Admin) OR Quality & Process Status (PRODUCTION_STAFF) */}
           {canViewCost ? (
-            <div className="p-3.5 sm:p-4 rounded-xl bg-gradient-to-br from-emerald-950 via-emerald-950/95 to-slate-900 text-white border border-emerald-700 shadow-sm space-y-2 print-light-force">
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => scrollToCleanSection('cs-yield-section')}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); scrollToCleanSection('cs-yield-section'); } }}
+              title="Click to scroll to Output Yield & Unit Cost Variance Report"
+              className="group cursor-pointer p-3.5 sm:p-4 rounded-xl bg-gradient-to-br from-emerald-950 via-emerald-950/95 to-slate-900 text-white border border-emerald-700 hover:border-emerald-400 hover:shadow-md hover:-translate-y-0.5 transition-all shadow-sm space-y-2 print-light-force"
+            >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[10px] font-black uppercase text-emerald-300 tracking-wider">4. Cost / Unit &amp; Efficiency</span>
-                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-800 text-emerald-200 shrink-0">{yieldEfficiency}% Eff.</span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-800 text-emerald-200">{yieldEfficiency}% Eff.</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-emerald-300 opacity-60 group-hover:opacity-100 transition-opacity no-print" />
+                </div>
               </div>
               <div className="text-xl font-mono font-black text-emerald-200 tabular-nums">
                 ₹{formatIndian(costPerUnit)} <span className="text-xs font-normal text-emerald-400">/ {productUom}</span>
@@ -1682,12 +1846,22 @@ export default function ProductionCleanReportView({
               </div>
             </div>
           ) : (
-            <div className="p-3.5 sm:p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 space-y-2">
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => scrollToCleanSection('cs-yield-section')}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); scrollToCleanSection('cs-yield-section'); } }}
+              title="Click to scroll to Output Yield Report"
+              className="group cursor-pointer p-3.5 sm:p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 hover:border-slate-400 hover:shadow-md hover:-translate-y-0.5 transition-all space-y-2"
+            >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[10px] font-black uppercase text-slate-600 dark:text-slate-300 tracking-wider">4. Process &amp; QC Status</span>
-                <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${labTestRequired ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
-                  {labTestRequired ? 'QC HOLD' : 'CLEARED'}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${labTestRequired ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
+                    {labTestRequired ? 'QC HOLD' : 'CLEARED'}
+                  </span>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-slate-500 opacity-60 group-hover:opacity-100 transition-opacity no-print" />
+                </div>
               </div>
               <div className="text-xl font-mono font-black text-slate-900 dark:text-white">
                 {isCompleted ? 'COMPLETED' : (batch?.status?.toUpperCase() || 'ACTIVE')}
@@ -1700,47 +1874,105 @@ export default function ProductionCleanReportView({
           )}
 
           {/* Card 5: No. of Raw Materials Used (Base, Added RM, Packing) */}
-          <div className="p-3.5 sm:p-4 rounded-xl bg-gradient-to-br from-purple-50/90 via-purple-50/40 to-white dark:from-purple-950/35 dark:via-slate-900 dark:to-slate-900 border border-purple-200/90 dark:border-purple-800/60 shadow-2xs space-y-2">
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => {
+              setEntireRmCategoryFilter('ALL');
+              scrollToCleanSection('cs-rm-ledger');
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setEntireRmCategoryFilter('ALL');
+                scrollToCleanSection('cs-rm-ledger');
+              }
+            }}
+            title="Click to scroll to Detailed Raw Material Traceability Ledger"
+            className="group cursor-pointer p-3.5 sm:p-4 rounded-xl bg-gradient-to-br from-purple-50/90 via-purple-50/40 to-white dark:from-purple-950/35 dark:via-slate-900 dark:to-slate-900 border border-purple-200/90 dark:border-purple-800/60 hover:border-purple-400 dark:hover:border-purple-500 hover:shadow-md hover:-translate-y-0.5 transition-all shadow-2xs space-y-2"
+          >
             <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] font-black uppercase text-purple-700 dark:text-purple-400 tracking-wider">5. No. of Raw Materials Used</span>
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-200 shrink-0">
-                {rmCategoryStats.totalUniqueRmCount} Unique
-              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-200">
+                  {rmCategoryStats.totalUniqueRmCount} Unique
+                </span>
+                <ArrowUpRight className="w-3.5 h-3.5 text-purple-500 opacity-60 group-hover:opacity-100 transition-opacity no-print" />
+              </div>
             </div>
             <div className="text-xl font-mono font-black text-purple-900 dark:text-white tabular-nums">
               {rmCategoryStats.totalUniqueRmCount} Materials
             </div>
             <div className="text-[11px] font-mono space-y-1 pt-1.5 border-t border-purple-200/70 dark:border-purple-800/40 text-slate-700 dark:text-slate-300">
-              <div className="flex justify-between gap-2"><span className="font-sans">Base Raw Materials:</span><strong>{rmCategoryStats.baseRmCount}</strong></div>
-              <div className="flex justify-between gap-2"><span className="font-sans">Raw Material Added:</span><strong>{rmCategoryStats.addedRmCount}</strong></div>
-              <div className="flex justify-between gap-2"><span className="font-sans">Packing Materials:</span><strong>{rmCategoryStats.packingRmCount}</strong></div>
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); scrollToCleanSection('cs-base-rm-section'); }}
+                className="w-full flex justify-between gap-2 hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer text-left"
+              >
+                <span className="font-sans underline decoration-dotted">Base Raw Materials:</span><strong>{rmCategoryStats.baseRmCount}</strong>
+              </button>
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); setEntireRmCategoryFilter('ADDED'); scrollToCleanSection('cs-rm-ledger'); }}
+                className="w-full flex justify-between gap-2 hover:text-purple-700 dark:hover:text-purple-300 cursor-pointer text-left"
+              >
+                <span className="font-sans underline decoration-dotted">Raw Material Added:</span><strong>{rmCategoryStats.addedRmCount}</strong>
+              </button>
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); setEntireRmCategoryFilter('PACKING'); scrollToCleanSection('cs-rm-ledger'); }}
+                className="w-full flex justify-between gap-2 hover:text-emerald-700 dark:hover:text-emerald-300 cursor-pointer text-left"
+              >
+                <span className="font-sans underline decoration-dotted">Packing Materials:</span><strong>{rmCategoryStats.packingRmCount}</strong>
+              </button>
             </div>
           </div>
 
           {/* Card 6: No. of End Production Yield (Total + Day-Wise Breakdown) */}
-          <div className="p-3.5 sm:p-4 rounded-xl bg-gradient-to-br from-emerald-50/90 via-emerald-50/40 to-white dark:from-emerald-950/35 dark:via-slate-900 dark:to-slate-900 border border-emerald-200/90 dark:border-emerald-800/60 shadow-2xs space-y-2">
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => scrollToCleanSection('cs-day-breakdown')}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); scrollToCleanSection('cs-day-breakdown'); } }}
+            title="Click to scroll to Day-Wise End Production Yield Breakdown"
+            className="group cursor-pointer p-3.5 sm:p-4 rounded-xl bg-gradient-to-br from-emerald-50/90 via-emerald-50/40 to-white dark:from-emerald-950/35 dark:via-slate-900 dark:to-slate-900 border border-emerald-200/90 dark:border-emerald-800/60 hover:border-emerald-400 dark:hover:border-emerald-500 hover:shadow-md hover:-translate-y-0.5 transition-all shadow-2xs space-y-2"
+          >
             <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] font-black uppercase text-emerald-700 dark:text-emerald-400 tracking-wider">6. End Production Yield</span>
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-300 shrink-0">
-                Rej: {formatIndian(totalRejected, 0)}
-              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-300">
+                  Rej: {formatIndian(totalRejected, 0)}
+                </span>
+                <ArrowUpRight className="w-3.5 h-3.5 text-emerald-600 opacity-60 group-hover:opacity-100 transition-opacity no-print" />
+              </div>
             </div>
             <div className="text-xl font-mono font-black text-emerald-700 dark:text-emerald-300 tabular-nums">
               {formatIndian(actualGood, 0)} {productUom}
             </div>
             <div className="text-[11px] font-mono space-y-1 pt-1.5 border-t border-emerald-200/70 dark:border-emerald-800/40 text-slate-700 dark:text-slate-300">
-              {scopedDays.map(d => (
-                <div key={`kpi-yield-d-${d.dayNo}`} className="flex justify-between gap-2">
-                  <span className="font-sans">Day {d.dayNo} Yield:</span>
-                  <strong className="text-emerald-700 dark:text-emerald-300 tabular-nums">{formatIndian(d.totalOutputQty, 0)} {productUom}</strong>
-                </div>
-              ))}
+              {scopedDays.map(d => {
+                const dayTheme = getDayColorTheme(d.dayNo);
+                return (
+                  <button
+                    key={`kpi-yield-d-${d.dayNo}`}
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); scrollToCleanSection(`cs-day-${d.dayNo}`); }}
+                    className="w-full flex items-center justify-between gap-2 hover:text-indigo-700 dark:hover:text-indigo-300 cursor-pointer text-left"
+                  >
+                    <span className="font-sans inline-flex items-center gap-1.5 underline decoration-dotted">
+                      <span className={`w-2 h-2 rounded-full shrink-0 ${dayTheme.dotCls}`} />
+                      Day {d.dayNo} Yield:
+                    </span>
+                    <strong className="text-emerald-700 dark:text-emerald-300 tabular-nums">{formatIndian(d.totalOutputQty, 0)} {productUom}</strong>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
 
         {/* ── 2B. THERMAL EVAPORATION & MULTI-DAY MIX POOL BALANCE ── */}
-        <div className="p-3.5 sm:p-4 rounded-xl bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent border border-amber-300/80 dark:border-amber-700/60 space-y-2.5 print-break-avoid">
+        <div id="cs-evap-section" className="scroll-mt-4 p-3.5 sm:p-4 rounded-xl bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent border border-amber-300/80 dark:border-amber-700/60 space-y-2.5 print-break-avoid">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center gap-2">
               <Flame className="w-4 h-4 text-amber-600 dark:text-amber-400" />
@@ -1748,9 +1980,18 @@ export default function ProductionCleanReportView({
                 Thermal Evaporation &amp; Multi-Day Tank Balance
               </h3>
             </div>
-            <span className="text-[10px] font-bold bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 px-2.5 py-0.5 rounded-full border border-amber-300 dark:border-amber-700">
-              Merge Stage: {mergeStageName}
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-bold bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 px-2.5 py-0.5 rounded-full border border-amber-300 dark:border-amber-700">
+                Merge Stage: {mergeStageName}
+              </span>
+              <button
+                type="button"
+                onClick={() => scrollToCleanSection('cs-kpi-cards')}
+                className="no-print inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-indigo-400 hover:text-indigo-600 cursor-pointer"
+              >
+                <ArrowUp className="w-3 h-3" /> Summary
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 text-xs font-mono pt-1">
@@ -1808,7 +2049,7 @@ export default function ProductionCleanReportView({
         </div>
 
         {/* ── 3. SECTION 1: BASE RAW MATERIAL CONSUMPTION & INVENTORY LOT TRACEABILITY ── */}
-        <div className="space-y-4">
+        <div id="cs-base-rm-section" className="scroll-mt-4 space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center gap-2">
               <span className="w-6 h-6 rounded-md bg-indigo-600 text-white font-bold text-xs flex items-center justify-center">
@@ -1818,9 +2059,18 @@ export default function ProductionCleanReportView({
                 Base Raw Material Consumption &amp; Inventory Lot Traceability
               </h3>
             </div>
-            <span className="text-xs text-slate-500 font-mono">
-              {baseRmLines.length} Base Materials Used • Tank Preparation &amp; Formulation Valuation
-            </span>
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs text-slate-500 font-mono">
+                {baseRmLines.length} Base Materials Used • Tank Preparation &amp; Formulation Valuation
+              </span>
+              <button
+                type="button"
+                onClick={() => scrollToCleanSection('cs-kpi-cards')}
+                className="no-print inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-indigo-400 hover:text-indigo-600 cursor-pointer"
+              >
+                <ArrowUp className="w-3 h-3" /> Summary
+              </button>
+            </div>
           </div>
 
           <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
@@ -1988,8 +2238,8 @@ export default function ProductionCleanReportView({
           </div>
         </div>
 
-        {/* ── 4. SECTION 2: ENTIRE RAW MATERIAL CONSUMPTION & LOT TRACEABILITY — DETAILED LEDGER (NO BASE TANK MIX) ── */}
-        <div className="space-y-4">
+        {/* ── 4. SECTION 2: ENTIRE RAW MATERIAL CONSUMPTION & LOT TRACEABILITY — GROUPED UNIQUE RM LEDGER ── */}
+        <div id="cs-rm-ledger" className="scroll-mt-4 space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center gap-2">
               <span className="w-6 h-6 rounded-md bg-emerald-600 text-white font-bold text-xs flex items-center justify-center">
@@ -1999,220 +2249,460 @@ export default function ProductionCleanReportView({
                 Entire Raw Material Consumption &amp; Lot Traceability — Detailed Ledger
               </h3>
             </div>
-            <span className="text-xs text-slate-500 font-mono">
-              {detailedNonBaseRmLines.length} Material Entries • Added RMs &amp; Packaging Across All Days &amp; Products
-            </span>
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs text-slate-500 font-mono">
+                {groupedRmLedger.length} Unique Raw Materials • {filteredEntireRmLines.length} Usage Entries Across {normalizedDays.length} Day{normalizedDays.length > 1 ? 's' : ''}
+              </span>
+              <button
+                type="button"
+                onClick={() => scrollToCleanSection('cs-kpi-cards')}
+                className="no-print inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-indigo-400 hover:text-indigo-600 cursor-pointer"
+              >
+                <ArrowUp className="w-3 h-3" /> Summary
+              </button>
+            </div>
           </div>
 
-          {/* Quick Filters Strip: Search, Category Tabs & Day Selector */}
-          <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2 flex-1 max-w-md">
-              <div className="relative w-full">
-                <input
-                  type="text"
-                  value={entireRmSearch}
-                  onChange={(e) => setEntireRmSearch(e.target.value)}
-                  placeholder="Filter by RM name, code, lot number, batch, product, or day..."
-                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-hidden focus:ring-1 focus:ring-emerald-500 font-mono"
-                />
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+          {/* Search, Material Type Filter, Multi-Day Filter, Sort & Collapse Toolbar */}
+          <div className="no-print p-3.5 bg-slate-50/90 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+              {/* Search Bar */}
+              <div className="flex items-center gap-2 flex-1 max-w-lg">
+                <div className="relative w-full">
+                  <input
+                    type="text"
+                    value={entireRmSearch}
+                    onChange={(e) => setEntireRmSearch(e.target.value)}
+                    placeholder="Search RM code, raw material name, lot no, batch, product, or day..."
+                    className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-hidden focus:ring-1 focus:ring-emerald-500 font-mono"
+                  />
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                </div>
+                {entireRmSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setEntireRmSearch('')}
+                    className="px-2.5 py-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-200 hover:text-slate-900 bg-slate-200 dark:bg-slate-700 rounded-lg shrink-0 cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                )}
               </div>
-              {entireRmSearch && (
-                <button
-                  type="button"
-                  onClick={() => setEntireRmSearch('')}
-                  className="px-2 py-1 text-[11px] font-bold text-slate-500 hover:text-slate-800 dark:hover:text-white bg-slate-200 dark:bg-slate-700 rounded-md shrink-0"
-                >
-                  Clear
-                </button>
-              )}
+
+              {/* Sort Controls & Expand/Collapse */}
+              <div className="flex items-center gap-2 flex-wrap">
+                <div className="inline-flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1 font-mono text-[11px]">
+                  <ArrowUpDown className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <span className="font-sans text-[10.5px] font-bold text-slate-500 uppercase">Sort:</span>
+                  <select
+                    value={rmLedgerSortBy}
+                    onChange={(e) => handleRmLedgerSort(e.target.value)}
+                    aria-label="Sort raw material ledger"
+                    className="bg-transparent text-slate-800 dark:text-slate-100 font-bold focus:outline-hidden cursor-pointer"
+                  >
+                    <option value="rmCode" className="dark:bg-slate-900">RM Code</option>
+                    <option value="rmName" className="dark:bg-slate-900">Raw Material Name</option>
+                    <option value="consumedQty" className="dark:bg-slate-900">Consumed Qty</option>
+                    {canViewCost && <option value="totalCost" className="dark:bg-slate-900">Total Cost (₹)</option>}
+                    <option value="materialType" className="dark:bg-slate-900">Material Type</option>
+                    <option value="usageCount" className="dark:bg-slate-900">Products / Usage Count</option>
+                    <option value="dayDate" className="dark:bg-slate-900">Day &amp; Date</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setRmLedgerSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+                    title={rmLedgerSortDir === 'asc' ? 'Ascending order (click to reverse)' : 'Descending order (click to reverse)'}
+                    className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 font-black hover:bg-emerald-50 dark:hover:bg-emerald-950/60 cursor-pointer"
+                  >
+                    {rmLedgerSortDir === 'asc' ? '↑ Asc' : '↓ Desc'}
+                  </button>
+                </div>
+
+                {groupedRmLedger.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={toggleAllRmGroups}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-mono text-[11px] font-bold hover:border-indigo-400 cursor-pointer"
+                  >
+                    {allRmGroupsCollapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                    <span>{allRmGroupsCollapsed ? 'Expand All' : 'Collapse All'}</span>
+                  </button>
+                )}
+              </div>
             </div>
 
-            <div className="flex items-center gap-2 flex-wrap">
-              {/* Category Filter */}
-              <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-200 dark:bg-slate-700 font-mono text-[11px]">
-                {[
-                  { id: 'ALL', label: `All (${detailedNonBaseRmLines.length})` },
-                  { id: 'ADDED', label: `Added RMs (${detailedNonBaseRmLines.filter(r => r.isMix).length})` },
-                  { id: 'PACKING', label: `Packaging (${detailedNonBaseRmLines.filter(r => !r.isMix).length})` }
-                ].map(tab => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setEntireRmCategoryFilter(tab.id)}
-                    className={`px-2.5 py-1 rounded-md font-bold transition-all ${
-                      entireRmCategoryFilter === tab.id
-                        ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-2xs'
-                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-
-              {/* Day Scope Filter for this table */}
-              {normalizedDays.length > 1 && (
-                <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-200 dark:bg-slate-700 font-mono text-[11px]">
-                  <button
-                    type="button"
-                    onClick={() => setEntireRmDayFilter('ALL')}
-                    className={`px-2 py-1 rounded-md font-bold transition-all ${
-                      entireRmDayFilter === 'ALL'
-                        ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs'
-                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
-                    }`}
-                  >
-                    All Days
-                  </button>
-                  {normalizedDays.map(d => (
+            <div className="flex items-center justify-between gap-2.5 flex-wrap pt-1 border-t border-slate-200/70 dark:border-slate-700/60">
+              {/* Material Type Filter Pills */}
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="inline-flex items-center gap-1 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
+                  <Filter className="w-3 h-3 text-emerald-600" /> Material Type:
+                </span>
+                <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-200/90 dark:bg-slate-700 font-mono text-[11px] flex-wrap">
+                  {materialTypeOptions.map(tab => (
                     <button
-                      key={`entire-day-btn-${d.dayNo}`}
+                      key={tab.id}
                       type="button"
-                      onClick={() => setEntireRmDayFilter(String(d.dayNo))}
-                      className={`px-2 py-1 rounded-md font-bold transition-all ${
-                        entireRmDayFilter === String(d.dayNo)
-                          ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs'
-                          : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                      onClick={() => setEntireRmCategoryFilter(tab.id)}
+                      className={`px-2.5 py-1 rounded-md font-bold transition-all cursor-pointer ${
+                        entireRmCategoryFilter === tab.id
+                          ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-2xs'
+                          : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                       }`}
                     >
-                      Day {d.dayNo}
+                      {tab.label} ({tab.count})
                     </button>
                   ))}
+                </div>
+              </div>
+
+              {/* Multi-Day Color-Coded Day Filter */}
+              {normalizedDays.length > 0 && (
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Day Color Key:</span>
+                  <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-200/90 dark:bg-slate-700 font-mono text-[11px] flex-wrap gap-0.5">
+                    {normalizedDays.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setEntireRmDayFilter('ALL')}
+                        className={`px-2 py-1 rounded-md font-bold transition-all cursor-pointer ${
+                          entireRmDayFilter === 'ALL'
+                            ? 'bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-2xs'
+                            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                        }`}
+                      >
+                        All Days
+                      </button>
+                    )}
+                    {normalizedDays.map(d => {
+                      const dTheme = getDayColorTheme(d.dayNo);
+                      const isDayActive = normalizedDays.length === 1 || entireRmDayFilter === String(d.dayNo);
+                      return (
+                        <button
+                          key={`entire-day-btn-${d.dayNo}`}
+                          type="button"
+                          onClick={() => {
+                            if (normalizedDays.length > 1) {
+                              setEntireRmDayFilter((prev) => prev === String(d.dayNo) ? 'ALL' : String(d.dayNo));
+                            }
+                          }}
+                          className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md font-bold transition-all ${
+                            normalizedDays.length > 1 ? 'cursor-pointer' : 'cursor-default'
+                          } ${
+                            isDayActive
+                              ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs ring-1 ring-slate-300 dark:ring-slate-600'
+                              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 opacity-75'
+                          }`}
+                        >
+                          <span className={`w-2 h-2 rounded-full ${dTheme.dotCls}`} />
+                          <span>Day {d.dayNo} • {formatDateDMY(d.productionDate)}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </div>
           </div>
 
           <div className="space-y-2">
-            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
+            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs bg-white dark:bg-slate-900">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="bg-slate-100 dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-700 text-[11px]">
-                    <th className="py-2.5 px-3 w-10 text-center">#</th>
-                    <th className="py-2.5 px-3">Day &amp; Date</th>
-                    <th className="py-2.5 px-3 font-mono">Day / Batch No</th>
-                    <th className="py-2.5 px-3">RM Code</th>
-                    <th className="py-2.5 px-3 font-sans">Raw Material Name</th>
-                    <th className="py-2.5 px-3 font-sans">Used For / Target Product</th>
-                    <th className="py-2.5 px-3 font-mono">RM Lot / Batch No</th>
-                    <th className="py-2.5 px-3 text-right">Consumed Qty</th>
-                    <th className="py-2.5 px-3 text-center">Lot Expiry</th>
-                    <th className="py-2.5 px-3 text-center font-sans">Material Type</th>
-                    {canViewCost && <th className="py-2.5 px-3 text-right">Unit Rate</th>}
-                    {canViewCost && <th className="py-2.5 px-3 text-right">Total Cost</th>}
+                  <tr className="bg-slate-900 text-white font-bold border-b border-slate-800 text-[10.5px] uppercase tracking-wide">
+                    <th className="py-2.5 px-3 w-[165px]">
+                      <button
+                        type="button"
+                        onClick={() => handleRmLedgerSort('rmCode')}
+                        className={`inline-flex items-center gap-1 uppercase cursor-pointer hover:text-emerald-300 ${
+                          rmLedgerSortBy === 'rmCode' ? 'text-emerald-300' : ''
+                        }`}
+                      >
+                        <span>RM Code / Day</span>
+                        <ArrowUpDown className="w-3 h-3 no-print" />
+                        {rmLedgerSortBy === 'rmCode' && <span className="font-mono no-print">{rmLedgerSortDir === 'asc' ? '↑' : '↓'}</span>}
+                      </button>
+                    </th>
+                    <th className="py-2.5 px-3 min-w-[215px] font-sans">
+                      <button
+                        type="button"
+                        onClick={() => handleRmLedgerSort('rmName')}
+                        className={`inline-flex items-center gap-1 uppercase cursor-pointer hover:text-emerald-300 ${
+                          rmLedgerSortBy === 'rmName' ? 'text-emerald-300' : ''
+                        }`}
+                      >
+                        <span>Raw Material / RM Lot No</span>
+                        <ArrowUpDown className="w-3 h-3 no-print" />
+                        {rmLedgerSortBy === 'rmName' && <span className="font-mono no-print">{rmLedgerSortDir === 'asc' ? '↑' : '↓'}</span>}
+                      </button>
+                    </th>
+                    <th className="py-2.5 px-3 min-w-[195px] font-sans">
+                      <button
+                        type="button"
+                        onClick={() => handleRmLedgerSort('usageCount')}
+                        className={`inline-flex items-center gap-1 uppercase cursor-pointer hover:text-emerald-300 ${
+                          rmLedgerSortBy === 'usageCount' ? 'text-emerald-300' : ''
+                        }`}
+                      >
+                        <span>Used For / Target Product</span>
+                        <ArrowUpDown className="w-3 h-3 no-print" />
+                        {rmLedgerSortBy === 'usageCount' && <span className="font-mono no-print">{rmLedgerSortDir === 'asc' ? '↑' : '↓'}</span>}
+                      </button>
+                    </th>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => handleRmLedgerSort('consumedQty')}
+                        className={`inline-flex items-center justify-end gap-1 w-full uppercase cursor-pointer hover:text-emerald-300 ${
+                          rmLedgerSortBy === 'consumedQty' ? 'text-emerald-300' : ''
+                        }`}
+                      >
+                        <span>Consumed Qty</span>
+                        <ArrowUpDown className="w-3 h-3 no-print" />
+                        {rmLedgerSortBy === 'consumedQty' && <span className="font-mono no-print">{rmLedgerSortDir === 'asc' ? '↑' : '↓'}</span>}
+                      </button>
+                    </th>
+                    <th className="py-2.5 px-3 text-center whitespace-nowrap">Lot Expiry</th>
+                    <th className="py-2.5 px-3 text-center font-sans whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => handleRmLedgerSort('materialType')}
+                        className={`inline-flex items-center justify-center gap-1 w-full uppercase cursor-pointer hover:text-emerald-300 ${
+                          rmLedgerSortBy === 'materialType' ? 'text-emerald-300' : ''
+                        }`}
+                      >
+                        <span>Material Type</span>
+                        <ArrowUpDown className="w-3 h-3 no-print" />
+                        {rmLedgerSortBy === 'materialType' && <span className="font-mono no-print">{rmLedgerSortDir === 'asc' ? '↑' : '↓'}</span>}
+                      </button>
+                    </th>
+                    {canViewCost && <th className="py-2.5 px-3 text-right whitespace-nowrap">Unit Rate</th>}
+                    {canViewCost && (
+                      <th className="py-2.5 px-3 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => handleRmLedgerSort('totalCost')}
+                          className={`inline-flex items-center justify-end gap-1 w-full uppercase cursor-pointer hover:text-emerald-300 ${
+                            rmLedgerSortBy === 'totalCost' ? 'text-emerald-300' : ''
+                          }`}
+                        >
+                          <span>Total Cost</span>
+                          <ArrowUpDown className="w-3 h-3 no-print" />
+                          {rmLedgerSortBy === 'totalCost' && <span className="font-mono no-print">{rmLedgerSortDir === 'asc' ? '↑' : '↓'}</span>}
+                        </button>
+                      </th>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-800 font-mono text-[11.5px]">
-                    {filteredEntireRmLines.length === 0 ? (
-                      <tr>
-                        <td colSpan={canViewCost ? 12 : 10} className="py-6 px-3 text-center font-sans text-slate-400">
-                          No raw materials match the selected filters.
-                        </td>
-                      </tr>
-                    ) : (
-                      filteredEntireRmLines.map((row, rIdx) => {
-                        const expInfo = getExpiryBadge(row.expiryDate);
-                        return (
+                  {groupedRmLedger.length === 0 ? (
+                    <tr>
+                      <td colSpan={canViewCost ? 8 : 6} className="py-8 px-3 text-center font-sans text-slate-400">
+                        No raw materials match the selected filters.
+                      </td>
+                    </tr>
+                  ) : (
+                    groupedRmLedger.map((group) => {
+                      const isCollapsed = collapsedRmGroups.has(group.groupKey);
+                      const groupExpInfo = group.earliestExpiry ? getExpiryBadge(group.earliestExpiry) : null;
+                      return (
+                        <Fragment key={group.groupKey}>
+                          {/* Unique Raw Material Summary Group Row */}
                           <tr
-                            key={row.id || `entire-rm-${rIdx}`}
-                            className={`hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors ${
-                              row.sourceType === 'BASE' ? 'bg-indigo-50/20 dark:bg-indigo-950/10' : ''
-                            }`}
+                            onClick={() => toggleRmGroupCollapse(group.groupKey)}
+                            title={isCollapsed ? 'Click to expand lot & product usages' : 'Click to collapse lot & product usages'}
+                            className="bg-slate-100/95 dark:bg-slate-800/90 hover:bg-indigo-50/60 dark:hover:bg-slate-800 cursor-pointer transition-colors border-t-2 border-slate-300 dark:border-slate-700"
                           >
-                            <td className="py-2 px-3 text-center text-slate-400 font-bold">{rIdx + 1}</td>
-                            <td className="py-2 px-3 font-sans">
-                              <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1">
-                                <Calendar className="w-3 h-3 text-indigo-500" />
-                                <span>{row.dayLabel}</span>
+                            <td className="py-2.5 px-3 font-black text-indigo-800 dark:text-indigo-300 align-top">
+                              <div className="inline-flex items-center gap-1.5">
+                                {isCollapsed
+                                  ? <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0 no-print" />
+                                  : <ChevronDown className="w-3.5 h-3.5 text-indigo-600 shrink-0 no-print" />}
+                                <span className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800">
+                                  {group.rawMaterialCode}
+                                </span>
                               </div>
-                              <div className="text-[10px] text-slate-500 font-mono">
-                                {formatDateDMY(row.productionDate)}
+                            </td>
+                            <td className="py-2.5 px-3 font-sans align-top">
+                              <div className="font-black text-slate-900 dark:text-white text-[12px]">
+                                {group.rawMaterialName}
+                              </div>
+                              <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                                <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200">
+                                  {group.usageCount} Usage{group.usageCount > 1 ? 's' : ''} • {group.lotCount} Lot{group.lotCount > 1 ? 's' : ''}
+                                </span>
+                                {group.daySummaries.map((ds) => (
+                                  <span
+                                    key={`grp-day-${group.groupKey}-${ds.dayNo}`}
+                                    className={`inline-flex items-center gap-1 text-[9.5px] font-mono font-bold px-1.5 py-0.5 rounded border ${ds.colorTheme.badgeCls}`}
+                                  >
+                                    <span className={`w-1.5 h-1.5 rounded-full ${ds.colorTheme.dotCls}`} />
+                                    Day {ds.dayNo}
+                                  </span>
+                                ))}
                               </div>
                             </td>
-                            <td className="py-2 px-3 font-bold text-slate-800 dark:text-slate-200">
-                              <span className="bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700 text-[10.5px]">
-                                {row.dayBatchCode || '—'}
-                              </span>
-                            </td>
-                            <td className="py-2 px-3 text-slate-600 dark:text-slate-400 font-bold">
-                              {row.rawMaterialCode}
-                            </td>
-                            <td className="py-2 px-3 font-sans font-extrabold text-slate-900 dark:text-white">
-                              {row.rawMaterialName}
-                            </td>
-                            <td className="py-2 px-3 font-sans">
-                              <div className="font-bold text-slate-800 dark:text-slate-100 text-[11px]">
-                                {row.usedFor}
+                            <td className="py-2.5 px-3 font-sans align-top">
+                              <div className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                                {group.productCount} Target Product{group.productCount !== 1 ? 's' : ''}
                               </div>
-                              {row.usedForSub && (
-                                <div className="text-[9.5px] text-slate-500 font-mono">
-                                  {row.usedForSub}
+                              <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate max-w-[230px]">
+                                {group.rows.map((r) => r.usedFor).filter((v, i, a) => v && a.indexOf(v) === i).join(', ')}
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-black text-slate-900 dark:text-white align-top whitespace-nowrap">
+                              {group.hasMixedUom ? (
+                                <div className="space-y-0.5">
+                                  {group.uomTotals.map((ut) => (
+                                    <div key={`ut-${group.groupKey}-${ut.uom}`}>
+                                      {formatQtyWithLtr(ut.qty, ut.uom, 2)}
+                                    </div>
+                                  ))}
                                 </div>
+                              ) : (
+                                formatQtyWithLtr(group.primaryQty, group.primaryUom, 2)
                               )}
                             </td>
-                            <td className="py-2 px-3 font-black text-indigo-600 dark:text-indigo-400 text-[11px]">
-                              {row.lotBatchNo}
+                            <td className={`py-2.5 px-3 text-center align-top ${groupExpInfo ? groupExpInfo.cls : 'text-slate-400'}`}>
+                              {groupExpInfo ? groupExpInfo.label : '—'}
                             </td>
-                            <td className="py-2 px-3 text-right font-bold text-slate-900 dark:text-white">
-                              {formatQtyWithLtr(row.consumedQty, row.uom, 2)}
-                            </td>
-                            <td className={`py-2 px-3 text-center ${expInfo.cls}`}>
-                              {expInfo.label}
-                            </td>
-                            <td className="py-2 px-3 text-center font-sans">
-                              <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold border ${row.categoryBadgeCls}`}>
-                                {row.sourceCategory}
-                              </span>
+                            <td className="py-2.5 px-3 text-center font-sans align-top">
+                              <div className="flex items-center justify-center gap-1 flex-wrap">
+                                {group.hasMix && (
+                                  <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold border bg-purple-100 text-purple-800 dark:bg-purple-900/60 dark:text-purple-200 border-purple-200">
+                                    Product Additive
+                                  </span>
+                                )}
+                                {group.hasPacking && (
+                                  <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold border bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200 border-emerald-200">
+                                    Packaging &amp; Assembly
+                                  </span>
+                                )}
+                              </div>
                             </td>
                             {canViewCost && (
-                              <td className="py-2 px-3 text-right text-slate-600 dark:text-slate-400">
-                                ₹{formatIndian(row.unitRate, 2)} / {row.uom}
+                              <td className="py-2.5 px-3 text-right text-slate-700 dark:text-slate-300 align-top whitespace-nowrap font-bold">
+                                {group.effectiveRate
+                                  ? `₹${formatIndian(group.effectiveRate.rate, 2)} / ${group.effectiveRate.uom}${group.effectiveRate.isWeighted ? ' (Avg)' : ''}`
+                                  : 'Mixed'}
                               </td>
                             )}
                             {canViewCost && (
-                              <td className="py-2 px-3 text-right font-black text-emerald-600 dark:text-emerald-400">
-                                ₹{formatIndian(row.totalCost, 2)}
+                              <td className="py-2.5 px-3 text-right font-black text-emerald-700 dark:text-emerald-300 text-xs align-top whitespace-nowrap">
+                                ₹{formatIndian(group.totalCost, 2)}
                               </td>
                             )}
                           </tr>
-                        );
-                      })
+
+                          {/* Child Usage Rows (RM Lot / Batch No + Used For / Target Product + Color-Coded Day & Date) */}
+                          {!isCollapsed && group.rows.map((row, rIdx) => {
+                            const expInfo = getExpiryBadge(row.expiryDate);
+                            const dayTheme = row.dayTheme || getDayColorTheme(row.dayNo);
+                            return (
+                              <tr
+                                key={row.id || `entire-rm-${group.groupKey}-${rIdx}`}
+                                className={`hover:bg-slate-50/90 dark:hover:bg-slate-800/50 transition-colors ${dayTheme.leftBorderCls} ${dayTheme.rowTintCls}`}
+                              >
+                                <td className="py-2 px-3 pl-4 align-middle">
+                                  <div className="flex flex-col gap-1 items-start">
+                                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${dayTheme.badgeCls}`}>
+                                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dayTheme.dotCls}`} />
+                                      <span>{row.dayLabel} • {formatDateDMY(row.productionDate)}</span>
+                                    </span>
+                                    <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono pl-1">
+                                      Day Batch: <strong className="text-slate-700 dark:text-slate-200">{row.dayBatchCode || '—'}</strong>
+                                    </span>
+                                  </div>
+                                </td>
+                                <td className="py-2 px-3 pl-6 align-middle">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="text-slate-400 text-xs select-none">↳</span>
+                                    <span className="px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 font-black text-indigo-700 dark:text-indigo-300 text-[11px]">
+                                      {row.lotBatchNo}
+                                    </span>
+                                  </div>
+                                </td>
+                                <td className="py-2 px-3 font-sans align-middle">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenProductPage(row)}
+                                    title={`Open ${row.usedFor} stock & lot history`}
+                                    className="group inline-flex items-center gap-1 font-bold text-slate-800 dark:text-slate-100 hover:text-indigo-600 dark:hover:text-indigo-400 text-[11.5px] text-left cursor-pointer"
+                                  >
+                                    <span className="group-hover:underline">{row.usedFor}</span>
+                                    <ExternalLink className="w-2.5 h-2.5 text-indigo-500 opacity-50 group-hover:opacity-100 shrink-0 no-print" />
+                                  </button>
+                                  {row.usedForSub && (
+                                    <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
+                                      {row.usedForSub}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="py-2 px-3 text-right font-bold text-slate-900 dark:text-white whitespace-nowrap align-middle">
+                                  {formatQtyWithLtr(row.consumedQty, row.uom, 2)}
+                                </td>
+                                <td className={`py-2 px-3 text-center whitespace-nowrap align-middle ${expInfo.cls}`}>
+                                  {expInfo.label}
+                                </td>
+                                <td className="py-2 px-3 text-center font-sans align-middle">
+                                  <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold border opacity-90 ${row.categoryBadgeCls}`}>
+                                    {row.sourceCategory}
+                                  </span>
+                                </td>
+                                {canViewCost && (
+                                  <td className="py-2 px-3 text-right text-slate-600 dark:text-slate-400 whitespace-nowrap align-middle">
+                                    ₹{formatIndian(row.unitRate, 2)} / {row.uom}
+                                  </td>
+                                )}
+                                {canViewCost && (
+                                  <td className="py-2 px-3 text-right font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap align-middle">
+                                    ₹{formatIndian(row.totalCost, 2)}
+                                  </td>
+                                )}
+                              </tr>
+                            );
+                          })}
+                        </Fragment>
+                      );
+                    })
+                  )}
+                </tbody>
+                <tfoot className="bg-slate-50 dark:bg-slate-800/90 font-bold text-slate-900 dark:text-white border-t-2 border-slate-300 dark:border-slate-700 font-mono text-[11px]">
+                  <tr className="divide-x divide-slate-200 dark:divide-slate-700">
+                    <td colSpan={3} className="py-2.5 px-3 font-sans uppercase">
+                      <div className="flex items-center justify-between flex-wrap gap-2">
+                        <span className="text-xs font-black">
+                          TOTAL: {groupedRmLedger.length} Unique Raw Materials • {filteredEntireRmLines.length} Lot / Product Usages
+                        </span>
+                        <span className="text-[10px] text-slate-500 font-normal">
+                          Added RMs: {filteredEntireRmLines.filter(r => r.isMix).length} • Packaging: {filteredEntireRmLines.filter(r => !r.isMix).length}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-black text-slate-900 dark:text-white whitespace-nowrap">
+                      {formatIndian(filteredEntireRmLines.reduce((s, r) => s + Number(r.consumedQty || 0), 0), 2)}
+                    </td>
+                    <td colSpan={2} className="py-2.5 px-3 text-center text-slate-500 font-sans text-[10.5px]">
+                      {filteredEntireRmLines.length} Lots Traced
+                    </td>
+                    {canViewCost && (
+                      <td className="py-2.5 px-3 text-right font-sans uppercase text-[10px] text-slate-500">
+                        Grand Total RM Cost:
+                      </td>
                     )}
-                  </tbody>
-                  <tfoot className="bg-slate-50 dark:bg-slate-800/90 font-bold text-slate-900 dark:text-white border-t border-slate-200 dark:border-slate-700 font-mono text-[11px]">
-                    <tr className="divide-x divide-slate-200 dark:divide-slate-700">
-                      <td colSpan={7} className="py-2.5 px-3 font-sans uppercase">
-                        <div className="flex items-center justify-between flex-wrap gap-2">
-                          <span className="text-xs">
-                            TOTAL: {filteredEntireRmLines.length} Material Entries ({new Set(filteredEntireRmLines.map(r => r.rawMaterialName)).size} Unique Raw Materials)
-                          </span>
-                          <span className="text-[10px] text-slate-500 font-normal">
-                            Added RMs: {filteredEntireRmLines.filter(r => r.isMix).length} • Packaging: {filteredEntireRmLines.filter(r => !r.isMix).length}
-                          </span>
-                        </div>
+                    {canViewCost && (
+                      <td className="py-2.5 px-3 text-right text-emerald-600 dark:text-emerald-400 font-black text-xs whitespace-nowrap">
+                        ₹{formatIndian(filteredEntireRmLines.reduce((s, r) => s + Number(r.totalCost || 0), 0), 2)}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-black text-slate-900 dark:text-white">
-                        {formatIndian(filteredEntireRmLines.reduce((s, r) => s + Number(r.consumedQty || 0), 0), 2)}
-                      </td>
-                      <td colSpan={2} className="py-2.5 px-3 text-center text-slate-400 font-sans text-[10.5px]">
-                        {filteredEntireRmLines.length} Lots Traced
-                      </td>
-                      {canViewCost && <td className="py-2.5 px-3 text-right font-sans uppercase text-[10px] text-slate-500">Grand Total RM Cost:</td>}
-                      {canViewCost && (
-                        <td className="py-2.5 px-3 text-right text-emerald-600 dark:text-emerald-400 font-black text-xs">
-                          ₹{formatIndian(filteredEntireRmLines.reduce((s, r) => s + Number(r.totalCost || 0), 0), 2)}
-                        </td>
-                      )}
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
+                    )}
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
           </div>
         </div>
 
         {/* ── 5. SECTION 3: DAY-WISE PRODUCTION BREAKDOWN & PER-PRODUCT RM TRACEABILITY ── */}
-        <div className="space-y-4">
+        <div id="cs-day-breakdown" className="scroll-mt-4 space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center gap-2">
               <span className="w-6 h-6 rounded-md bg-indigo-600 text-white font-bold text-xs flex items-center justify-center">
@@ -2222,25 +2712,36 @@ export default function ProductionCleanReportView({
                 Day-Wise Production Breakdown &amp; Per-Product RM Traceability
               </h3>
             </div>
-            <span className="text-xs text-slate-500 font-mono">
-              Showing {scopedDays.length} of {normalizedDays.length} Day{normalizedDays.length > 1 ? 's' : ''} Recorded • Product Batches, Moulds &amp; Direct RM Traceability
-            </span>
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs text-slate-500 font-mono">
+                Showing {scopedDays.length} of {normalizedDays.length} Day{normalizedDays.length > 1 ? 's' : ''} Recorded • Click any product to inspect stock &amp; lots
+              </span>
+              <button
+                type="button"
+                onClick={() => scrollToCleanSection('cs-kpi-cards')}
+                className="no-print inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-indigo-400 hover:text-indigo-600 cursor-pointer"
+              >
+                <ArrowUp className="w-3 h-3" /> Summary
+              </button>
+            </div>
           </div>
 
           <div className="space-y-5">
             {scopedDays.map(d => {
+              const dayTheme = getDayColorTheme(d.dayNo);
               const dayBaseCost = (effectiveBasePoolMl > 0 && Math.abs(Number(d.allocatedMixMl || 0) - effectiveBasePoolMl) <= 1.0 && scopedDays.length === 1)
                 ? totalBaseConsumedCost
                 : round2(Number(d.allocatedMixMl || 0) * baseCostPerMl);
               return (
                 <div
                   key={`report-day-${d.id || d.dayNo}`}
-                  className="bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-900/70 rounded-xl overflow-hidden shadow-2xs print-break-avoid"
+                  id={`cs-day-${d.dayNo}`}
+                  className={`scroll-mt-4 bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-900/70 rounded-xl overflow-hidden shadow-2xs print-break-avoid ${dayTheme.leftBorderCls}`}
                 >
                   {/* Day Header Strip */}
                   <div className="px-4 py-3 bg-gradient-to-r from-indigo-50 via-slate-50 to-white dark:from-indigo-950/60 dark:via-slate-900 dark:to-slate-900 border-b border-indigo-200/80 dark:border-indigo-900/60 flex items-center justify-between flex-wrap gap-2">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="px-2.5 py-0.5 rounded-md bg-indigo-600 text-white font-mono text-xs font-black">
+                      <span className={`px-2.5 py-0.5 rounded-md font-mono text-xs font-black border ${dayTheme.pillCls}`}>
                         DAY {d.dayNo}
                       </span>
                       <span className="font-mono text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1">
@@ -2321,7 +2822,15 @@ export default function ProductionCleanReportView({
                                   <tr key={`rep-day-out-${d.dayNo}-${out.id || oIdx}`} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
                                     <td className="py-2.5 px-2.5 font-bold text-slate-500">#{out.seq || oIdx + 1}</td>
                                     <td className="py-2.5 px-2.5 font-sans">
-                                      <div className="font-extrabold text-slate-900 dark:text-white text-xs">{out.productName}</div>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleOpenProductPage(out)}
+                                        title={`Open ${out.productName} stock & batch history`}
+                                        className="group inline-flex items-center gap-1.5 font-extrabold text-slate-900 dark:text-white hover:text-indigo-600 dark:hover:text-indigo-400 text-xs text-left cursor-pointer"
+                                      >
+                                        <span className="group-hover:underline">{out.productName}</span>
+                                        <ExternalLink className="w-3 h-3 text-indigo-500 opacity-60 group-hover:opacity-100 shrink-0 no-print" />
+                                      </button>
                                       <div className="font-mono text-[10px] text-indigo-700 dark:text-indigo-300 font-bold mt-0.5">
                                         B: {out.productBatchNo || '—'} | S: {out.productSerialNo || '—'}
                                       </div>
@@ -2424,16 +2933,27 @@ export default function ProductionCleanReportView({
                                 >
                                   {/* Distinct Color Header Strip */}
                                   <div className={`px-3 py-2 ${theme.headerBg} flex items-center justify-between flex-wrap gap-2 text-xs font-mono`}>
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex items-center gap-2 flex-wrap">
                                       <span className="w-5 h-5 rounded-md bg-white/20 text-white font-bold text-[11px] flex items-center justify-center">
                                         #{out.seq || oIdx + 1}
                                       </span>
-                                      <span className="font-sans font-black text-sm tracking-wide text-white">
-                                        {out.productName}
-                                      </span>
-                                      <span className="text-[10.5px] opacity-90 font-mono">
-                                        ({out.productCode || 'FP'})
-                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleOpenProductPage(out)}
+                                        title={`Open ${out.productName} stock & batch ledger`}
+                                        className="group inline-flex items-center gap-1.5 text-left cursor-pointer hover:opacity-95"
+                                      >
+                                        <span className="font-sans font-black text-sm tracking-wide text-white group-hover:underline">
+                                          {out.productName}
+                                        </span>
+                                        <span className="text-[10.5px] opacity-90 font-mono text-white">
+                                          ({out.productCode || 'FP'})
+                                        </span>
+                                        <span className="no-print inline-flex items-center gap-0.5 text-[10px] font-sans font-bold bg-white/20 hover:bg-white/30 px-1.5 py-0.5 rounded text-white">
+                                          <span>Stock</span>
+                                          <ExternalLink className="w-2.5 h-2.5" />
+                                        </span>
+                                      </button>
                                       <span className="text-[10px] bg-white/20 px-2 py-0.5 rounded text-white font-bold">
                                         {out.useMould !== false && out.mouldCode ? out.mouldCode : `Bulk (${out.bulkUom || out.uom})`}
                                       </span>
@@ -2590,7 +3110,7 @@ export default function ProductionCleanReportView({
         </div>
 
         {/* ── 6. SECTION 4: CONSOLIDATED YIELD REPORT & VARIANCE ACCOUNTING ── */}
-        <div className="space-y-3 print-break-avoid">
+        <div id="cs-yield-section" className="scroll-mt-4 space-y-3 print-break-avoid">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center gap-2">
               <span className="w-6 h-6 rounded-md bg-purple-600 text-white font-bold text-xs flex items-center justify-center">
@@ -2600,9 +3120,18 @@ export default function ProductionCleanReportView({
                 Output Yield Report, Wastage &amp; Variance Accounting
               </h3>
             </div>
-            <span className="text-xs font-mono font-bold text-slate-500">
-              Overall Yield Efficiency: <strong className={yieldEfficiency >= 100 ? 'text-emerald-600' : 'text-amber-600'}>{yieldEfficiency}%</strong>
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-mono font-bold text-slate-500">
+                Overall Yield Efficiency: <strong className={yieldEfficiency >= 100 ? 'text-emerald-600' : 'text-amber-600'}>{yieldEfficiency}%</strong>
+              </span>
+              <button
+                type="button"
+                onClick={() => scrollToCleanSection('cs-kpi-cards')}
+                className="no-print inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-indigo-400 hover:text-indigo-600 cursor-pointer"
+              >
+                <ArrowUp className="w-3 h-3" /> Summary
+              </button>
+            </div>
           </div>
 
           {consolidatedYieldRows.length > 0 && (
@@ -2626,7 +3155,16 @@ export default function ProductionCleanReportView({
                   {consolidatedYieldRows.map((yr, idx) => (
                     <tr key={`yield-row-${yr.productName}-${idx}`} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40">
                       <td className="py-2 px-3 font-sans font-extrabold text-slate-900 dark:text-white">
-                        {yr.productName} <span className="font-mono text-[10px] text-slate-400 font-normal">({yr.productCode})</span>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenProductPage(yr)}
+                          title={`Open ${yr.productName} stock & batch history`}
+                          className="group inline-flex items-center gap-1.5 text-left hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer"
+                        >
+                          <span className="group-hover:underline">{yr.productName}</span>
+                          <span className="font-mono text-[10px] text-slate-400 font-normal">({yr.productCode})</span>
+                          <ExternalLink className="w-3 h-3 text-indigo-500 opacity-50 group-hover:opacity-100 shrink-0 no-print" />
+                        </button>
                       </td>
                       <td className="py-2 px-3 text-center font-bold text-indigo-600 dark:text-indigo-400">{yr.daysLabel}</td>
                       <td className="py-2 px-3 text-right text-purple-700 dark:text-purple-400 font-bold">{formatMlWithLtr(yr.mixUsedMl, 0)}</td>
@@ -2680,7 +3218,7 @@ export default function ProductionCleanReportView({
 
         {/* ── 7. SECTION 4: COMPREHENSIVE FINANCIAL COST STATEMENT ── */}
         {canViewCost && (
-          <div className="space-y-4 print-break-avoid">
+          <div id="cs-cost-statement" className="scroll-mt-4 space-y-4 print-break-avoid">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <div className="flex items-center gap-2">
                 <span className="w-6 h-6 rounded-md bg-slate-900 text-white font-bold text-xs flex items-center justify-center">
@@ -2690,9 +3228,18 @@ export default function ProductionCleanReportView({
                   Comprehensive Financial Cost Statement
                 </h3>
               </div>
-              <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 px-2.5 py-0.5 rounded border border-emerald-300 dark:border-emerald-700">
-                AUDITED BATCH ECONOMICS
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 px-2.5 py-0.5 rounded border border-emerald-300 dark:border-emerald-700">
+                  AUDITED BATCH ECONOMICS
+                </span>
+                <button
+                  type="button"
+                  onClick={() => scrollToCleanSection('cs-kpi-cards')}
+                  className="no-print inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-indigo-400 hover:text-indigo-600 cursor-pointer"
+                >
+                  <ArrowUp className="w-3 h-3" /> Summary
+                </button>
+              </div>
             </div>
 
             {/* 4A. Overall Batch Audited Economics Table */}
@@ -3104,8 +3651,18 @@ export default function ProductionCleanReportView({
               })();
           const pieSlices = pieRaw.length > 0 ? pieRaw : [{ label: 'Allocated', val: 100 }];
           const pieSum = pieSlices.reduce((s, x) => s + x.val, 0) || 1;
-          let pieOffset = 0;
           const circumference = 2 * Math.PI * 22;
+          const pieArcs = pieSlices.reduce((acc, sl) => {
+            const segLen = (sl.val / pieSum) * circumference;
+            const prevOffset = acc.length > 0 ? acc[acc.length - 1].endOffset : 0;
+            acc.push({
+              ...sl,
+              dashArray: `${segLen} ${circumference}`,
+              dashOffset: -prevOffset,
+              endOffset: prevOffset + segLen,
+            });
+            return acc;
+          }, []);
 
           return (
             <div className="space-y-3 print-break-avoid">
@@ -3204,25 +3761,19 @@ export default function ProductionCleanReportView({
                   <div className="flex items-center gap-3 h-28">
                     <svg viewBox="0 0 64 64" className="w-24 h-24 shrink-0">
                       <g transform="rotate(-90 32 32)">
-                        {pieSlices.map((sl, si) => {
-                          const segLen = (sl.val / pieSum) * circumference;
-                          const dashArray = `${segLen} ${circumference}`;
-                          const dashOffset = -pieOffset;
-                          pieOffset += segLen;
-                          return (
-                            <circle
-                              key={`ui-pie-${si}`}
-                              cx="32"
-                              cy="32"
-                              r="22"
-                              fill="transparent"
-                              stroke={piePalette[si % piePalette.length]}
-                              strokeWidth="12"
-                              strokeDasharray={dashArray}
-                              strokeDashoffset={dashOffset}
-                            />
-                          );
-                        })}
+                        {pieArcs.map((sl, si) => (
+                          <circle
+                            key={`ui-pie-${si}`}
+                            cx="32"
+                            cy="32"
+                            r="22"
+                            fill="transparent"
+                            stroke={piePalette[si % piePalette.length]}
+                            strokeWidth="12"
+                            strokeDasharray={sl.dashArray}
+                            strokeDashoffset={sl.dashOffset}
+                          />
+                        ))}
                       </g>
                       <text x="32" y="34" fontSize="7" fontWeight="800" textAnchor="middle" fill="#334155">
                         {canViewCost ? 'COST' : 'MIX'}
