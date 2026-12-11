@@ -16,7 +16,38 @@ import {
   getMaterialTypeOptions,
   buildGroupedUniqueRmLedger,
   sortGroupedRmLedger,
+  buildProductCatalogLookup,
+  resolveCleanSheetProductMeta,
+  formatProductCodeCategoryLabel,
 } from '../utils/cleanSheetRmLedgerUtils';
+
+/**
+ * Render crisp Product Code and Product Category pills consistently wherever a finished product appears.
+ */
+function ProductMetaPills({ code, category, onDark = false }) {
+  if (!code && !category) return null;
+  const codeCls = onDark
+    ? 'bg-white/20 text-white border-white/30'
+    : 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800';
+  const catCls = onDark
+    ? 'bg-black/20 text-white/95 border-white/25'
+    : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800';
+
+  return (
+    <span className="inline-flex items-center gap-1 flex-wrap align-middle">
+      {code && (
+        <span className={`px-1.5 py-0.5 rounded border font-mono font-bold text-[10px] leading-none ${codeCls}`}>
+          {code}
+        </span>
+      )}
+      {category && (
+        <span className={`px-1.5 py-0.5 rounded border font-sans font-bold text-[10px] leading-none ${catCls}`}>
+          {category}
+        </span>
+      )}
+    </span>
+  );
+}
 import { usePrintScope, triggerScopedPrint } from '@/utils/printTarget';
 import { fuzzyMatch } from '@/utils/fuzzySearch';
 
@@ -161,6 +192,7 @@ export default function ProductionCleanReportView({
   batch,
   costingData,
   allocations = [],
+  products = [],
   productStagesMap = {},
   liveAllocationsResult,
   liveEvaporationResult,
@@ -275,6 +307,35 @@ export default function ProductionCleanReportView({
         .catch(() => {});
     }
   }, [companyDetails, batch?.companyDetails, fetchedCompany]);
+
+  // Fallback master finished-product catalog when Clean Sheet is mounted without products prop
+  const [fetchedProductsCatalog, setFetchedProductsCatalog] = useState([]);
+  useEffect(() => {
+    if (Array.isArray(products) && products.length > 0) return;
+    let cancelled = false;
+    api.get('/products?limit=250')
+      .then(res => {
+        if (cancelled) return;
+        const list = Array.isArray(res?.data?.data) ? res.data.data : (Array.isArray(res?.data) ? res.data : []);
+        if (list.length > 0) setFetchedProductsCatalog(list);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [products]);
+
+  const productCatalogLookup = useMemo(() => (
+    buildProductCatalogLookup([
+      products,
+      fetchedProductsCatalog,
+      allocations,
+      liveAllocationsResult?.allocations,
+      batch?.allocations,
+      batch?.items,
+      batch?.salesOrder?.items,
+    ])
+  ), [products, fetchedProductsCatalog, allocations, liveAllocationsResult, batch]);
 
   const handleOpenReportDayCostEdit = (dayObj) => {
     if (onEditDayCosts && dayObj.id) {
@@ -631,10 +692,15 @@ export default function ProductionCleanReportView({
           const outTotalCost = round2(outBaseCost + outAddedCost + allocLabour + outEb + allocOverhead);
           const uCost = act > 0 ? round2(outTotalCost / act) : 0;
 
+          const prodMeta = resolveCleanSheetProductMeta(o, productCatalogLookup);
+
           return {
             ...o,
             productId: o.productId || o.product_id || null,
-            productCode: o.productCode || o.product_code || '',
+            productCode: prodMeta.productCode,
+            productCategory: prodMeta.productCategory,
+            productSubcategory: prodMeta.productSubcategory,
+            categoryDisplay: prodMeta.categoryDisplay,
             theoreticalQty: exp,
             actualYield: act,
             rejectOutput: rej,
@@ -677,12 +743,16 @@ export default function ProductionCleanReportView({
       const mix = Number(a.allocatedBaseMl ?? a.mixUsedMl ?? a.mix_used_ml ?? 0);
       const attr = costingData?.productCostAttribution?.[idx] || {};
       const tot = Number(attr.totalAssignedCost || 0);
+      const prodMeta = resolveCleanSheetProductMeta(a, productCatalogLookup);
       return {
         id: `legacy-out-${idx}`,
         seq: a.seq || idx + 1,
         productId: a.productId || a.product_id,
         productName: a.productName || a.product_name || 'Finished Product',
-        productCode: a.productCode || a.product_code || 'FP',
+        productCode: prodMeta.productCode,
+        productCategory: prodMeta.productCategory,
+        productSubcategory: prodMeta.productSubcategory,
+        categoryDisplay: prodMeta.categoryDisplay,
         uom: formatCleanUom(a.productUom || a.product_unit, 'pcs', a),
         useMould: a.useMould !== undefined ? Boolean(a.useMould) : Boolean(a.mouldCode || a.mould_code),
         mouldCode: a.mouldCode || a.mould_code || '',
@@ -740,7 +810,7 @@ export default function ProductionCleanReportView({
       durationText: formatStageDuration(resolvedLegacyStages),
       outputs: synthesizedOutputs
     }];
-  }, [effectiveRawDays, allocations, liveAllocationsResult, costingData, actualYieldPieces, batch, isCompleted, labTestRequired, netPostEvapMixMl, timelineStages, productStagesMap, baseCostPerMl]);
+  }, [effectiveRawDays, allocations, liveAllocationsResult, costingData, actualYieldPieces, batch, isCompleted, labTestRequired, netPostEvapMixMl, timelineStages, productStagesMap, baseCostPerMl, productCatalogLookup]);
 
   const scopedDays = useMemo(() => (
     selectedReportDayNo === 'ALL'
@@ -815,7 +885,9 @@ export default function ProductionCleanReportView({
           productionDate: d.productionDate,
           dayBatchCode: d.dayBatchCode,
           productName: out.productName,
-          productCode: out.productCode || 'FP',
+          productCode: out.productCode || '',
+          productCategory: out.productCategory || '',
+          productSubcategory: out.productSubcategory || '',
           mouldCode: out.useMould !== false ? (out.mouldCode || 'Standard') : `Bulk (${out.bulkUom || out.uom})`,
           goodPieces: out.actualYield,
           uom: out.uom || 'pcs',
@@ -874,7 +946,10 @@ export default function ProductionCleanReportView({
           map.set(key, {
             productId: out.productId,
             productName: out.productName,
-            productCode: out.productCode || 'FP',
+            productCode: out.productCode || '',
+            productCategory: out.productCategory || '',
+            productSubcategory: out.productSubcategory || '',
+            categoryDisplay: out.categoryDisplay || out.productCategory || '',
             uom: out.uom || 'pcs',
             dayNums: new Set(),
             mixUsedMl: 0,
@@ -1016,6 +1091,8 @@ export default function ProductionCleanReportView({
                 rawMaterialId: prm.rawMaterialId,
                 productId: out.productId || out.product_id || null,
                 productCode: out.productCode || out.product_code || '',
+                productCategory: out.productCategory || '',
+                productSubcategory: out.productSubcategory || '',
                 usedFor: out.productName,
                 usedForSub: `Batch: ${out.productBatchNo || d.dayBatchCode || '—'}`,
                 productName: out.productName,
@@ -1049,6 +1126,8 @@ export default function ProductionCleanReportView({
               rawMaterialId: prm.rawMaterialId,
               productId: out.productId || out.product_id || null,
               productCode: out.productCode || out.product_code || '',
+              productCategory: out.productCategory || '',
+              productSubcategory: out.productSubcategory || '',
               usedFor: out.productName,
               usedForSub: `Batch: ${out.productBatchNo || d.dayBatchCode || '—'}`,
               productName: out.productName,
@@ -1117,6 +1196,8 @@ export default function ProductionCleanReportView({
           row.lotBatchNo,
           row.dayBatchCode,
           row.usedFor,
+          row.productCode,
+          row.productCategory,
           row.dayLabel,
           row.purpose,
         ], entireRmSearch);
@@ -1313,6 +1394,9 @@ export default function ProductionCleanReportView({
       },
       baseRmLines,
       entireProductionRmLines: detailedNonBaseRmLines,
+      groupedRmLedger: forceDayNo === null ? groupedRmLedger : null,
+      rmLedgerSortBy,
+      rmLedgerSortDir,
       uniqueRawMaterialsSummary,
       dayEntries: scopedDays,
       yieldRows: consolidatedYieldRows,
@@ -2551,8 +2635,14 @@ export default function ProductionCleanReportView({
                               <div className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
                                 {group.productCount} Target Product{group.productCount !== 1 ? 's' : ''}
                               </div>
-                              <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate max-w-[230px]">
-                                {group.rows.map((r) => r.usedFor).filter((v, i, a) => v && a.indexOf(v) === i).join(', ')}
+                              <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate max-w-[260px]">
+                                {(group.productsSummary && group.productsSummary.length > 0
+                                  ? group.productsSummary.map((p) => {
+                                      const tag = formatProductCodeCategoryLabel(p);
+                                      return tag ? `${p.productName} (${tag})` : p.productName;
+                                    })
+                                  : group.rows.map((r) => r.usedFor).filter((v, i, a) => v && a.indexOf(v) === i)
+                                ).join(', ')}
                               </div>
                             </td>
                             <td className="py-2.5 px-3 text-right font-black text-slate-900 dark:text-white align-top whitespace-nowrap">
@@ -2628,17 +2718,20 @@ export default function ProductionCleanReportView({
                                   </div>
                                 </td>
                                 <td className="py-2 px-3 font-sans align-middle">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleOpenProductPage(row)}
-                                    title={`Open ${row.usedFor} stock & lot history`}
-                                    className="group inline-flex items-center gap-1 font-bold text-slate-800 dark:text-slate-100 hover:text-indigo-600 dark:hover:text-indigo-400 text-[11.5px] text-left cursor-pointer"
-                                  >
-                                    <span className="group-hover:underline">{row.usedFor}</span>
-                                    <ExternalLink className="w-2.5 h-2.5 text-indigo-500 opacity-50 group-hover:opacity-100 shrink-0 no-print" />
-                                  </button>
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenProductPage(row)}
+                                      title={`Open ${row.usedFor} stock & lot history`}
+                                      className="group inline-flex items-center gap-1 font-bold text-slate-800 dark:text-slate-100 hover:text-indigo-600 dark:hover:text-indigo-400 text-[11.5px] text-left cursor-pointer"
+                                    >
+                                      <span className="group-hover:underline">{row.usedFor}</span>
+                                      <ExternalLink className="w-2.5 h-2.5 text-indigo-500 opacity-50 group-hover:opacity-100 shrink-0 no-print" />
+                                    </button>
+                                    <ProductMetaPills code={row.productCode} category={row.productCategory} />
+                                  </div>
                                   {row.usedForSub && (
-                                    <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
+                                    <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono mt-0.5">
                                       {row.usedForSub}
                                     </div>
                                   )}
@@ -2828,15 +2921,18 @@ export default function ProductionCleanReportView({
                                   <tr key={`rep-day-out-${d.dayNo}-${out.id || oIdx}`} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
                                     <td className="py-2.5 px-2.5 font-bold text-slate-500">#{out.seq || oIdx + 1}</td>
                                     <td className="py-2.5 px-2.5 font-sans">
-                                      <button
-                                        type="button"
-                                        onClick={() => handleOpenProductPage(out)}
-                                        title={`Open ${out.productName} stock & batch history`}
-                                        className="group inline-flex items-center gap-1.5 font-extrabold text-slate-900 dark:text-white hover:text-indigo-600 dark:hover:text-indigo-400 text-xs text-left cursor-pointer"
-                                      >
-                                        <span className="group-hover:underline">{out.productName}</span>
-                                        <ExternalLink className="w-3 h-3 text-indigo-500 opacity-60 group-hover:opacity-100 shrink-0 no-print" />
-                                      </button>
+                                      <div className="flex items-center gap-1.5 flex-wrap">
+                                        <button
+                                          type="button"
+                                          onClick={() => handleOpenProductPage(out)}
+                                          title={`Open ${out.productName} stock & batch history`}
+                                          className="group inline-flex items-center gap-1.5 font-extrabold text-slate-900 dark:text-white hover:text-indigo-600 dark:hover:text-indigo-400 text-xs text-left cursor-pointer"
+                                        >
+                                          <span className="group-hover:underline">{out.productName}</span>
+                                          <ExternalLink className="w-3 h-3 text-indigo-500 opacity-60 group-hover:opacity-100 shrink-0 no-print" />
+                                        </button>
+                                        <ProductMetaPills code={out.productCode} category={out.productCategory} />
+                                      </div>
                                       <div className="font-mono text-[10px] text-indigo-700 dark:text-indigo-300 font-bold mt-0.5">
                                         B: {out.productBatchNo || '—'} | S: {out.productSerialNo || '—'}
                                       </div>
@@ -2947,14 +3043,12 @@ export default function ProductionCleanReportView({
                                         type="button"
                                         onClick={() => handleOpenProductPage(out)}
                                         title={`Open ${out.productName} stock & batch ledger`}
-                                        className="group inline-flex items-center gap-1.5 text-left cursor-pointer hover:opacity-95"
+                                        className="group inline-flex items-center gap-1.5 text-left cursor-pointer hover:opacity-95 flex-wrap"
                                       >
                                         <span className="font-sans font-black text-sm tracking-wide text-white group-hover:underline">
                                           {out.productName}
                                         </span>
-                                        <span className="text-[10.5px] opacity-90 font-mono text-white">
-                                          ({out.productCode || 'FP'})
-                                        </span>
+                                        <ProductMetaPills code={out.productCode} category={out.productCategory} onDark />
                                         <span className="no-print inline-flex items-center gap-0.5 text-[10px] font-sans font-bold bg-white/20 hover:bg-white/30 px-1.5 py-0.5 rounded text-white">
                                           <span>Stock</span>
                                           <ExternalLink className="w-2.5 h-2.5" />
@@ -3161,16 +3255,18 @@ export default function ProductionCleanReportView({
                   {consolidatedYieldRows.map((yr, idx) => (
                     <tr key={`yield-row-${yr.productName}-${idx}`} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40">
                       <td className="py-2 px-3 font-sans font-extrabold text-slate-900 dark:text-white">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenProductPage(yr)}
-                          title={`Open ${yr.productName} stock & batch history`}
-                          className="group inline-flex items-center gap-1.5 text-left hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer"
-                        >
-                          <span className="group-hover:underline">{yr.productName}</span>
-                          <span className="font-mono text-[10px] text-slate-400 font-normal">({yr.productCode})</span>
-                          <ExternalLink className="w-3 h-3 text-indigo-500 opacity-50 group-hover:opacity-100 shrink-0 no-print" />
-                        </button>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenProductPage(yr)}
+                            title={`Open ${yr.productName} stock & batch history`}
+                            className="group inline-flex items-center gap-1.5 text-left hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer"
+                          >
+                            <span className="group-hover:underline">{yr.productName}</span>
+                            <ExternalLink className="w-3 h-3 text-indigo-500 opacity-50 group-hover:opacity-100 shrink-0 no-print" />
+                          </button>
+                          <ProductMetaPills code={yr.productCode} category={yr.productCategory} />
+                        </div>
                       </td>
                       <td className="py-2 px-3 text-center font-bold text-indigo-600 dark:text-indigo-400">{yr.daysLabel}</td>
                       <td className="py-2 px-3 text-right text-purple-700 dark:text-purple-400 font-bold">{formatMlWithLtr(yr.mixUsedMl, 0)}</td>
@@ -3427,10 +3523,13 @@ export default function ProductionCleanReportView({
                             #{out.seq || oIdx + 1}
                           </span>
                           <div>
-                            <span className="font-sans font-black text-sm tracking-wide text-white block">
-                              {out.productName}
-                            </span>
-                            <span className="text-[10px] opacity-80 font-mono">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-sans font-black text-sm tracking-wide text-white">
+                                {out.productName}
+                              </span>
+                              <ProductMetaPills code={out.productCode} category={out.productCategory} onDark />
+                            </div>
+                            <span className="text-[10px] opacity-80 font-mono block mt-0.5">
                               Batch: {out.productBatchNo || '—'} • Serial: {out.productSerialNo || '—'}
                             </span>
                           </div>
@@ -3998,8 +4097,11 @@ export default function ProductionCleanReportView({
                 {standaloneEditDay.outputs.map((o, oi) => (
                   <div key={`ed-out-${o.id || oi}`} className="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
                     <div>
-                      <div className="font-bold text-slate-900 dark:text-white">{o.productName}</div>
-                      <div className="text-[10px] font-mono text-slate-500">{o.actualYield} {o.uom} • {o.productSerialNo}</div>
+                      <div className="flex items-center gap-1.5 flex-wrap font-bold text-slate-900 dark:text-white">
+                        <span>{o.productName}</span>
+                        <ProductMetaPills code={o.productCode} category={o.productCategory} />
+                      </div>
+                      <div className="text-[10px] font-mono text-slate-500 mt-0.5">{o.actualYield} {o.uom} • {o.productSerialNo}</div>
                     </div>
                     <input
                       type="number"

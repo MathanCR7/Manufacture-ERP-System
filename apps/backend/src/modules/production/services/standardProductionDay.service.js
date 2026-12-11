@@ -1293,7 +1293,11 @@ async function getBatchDaysData(db, batchId, userCanViewCost = true) {
   const outputs = await db.$queryRawUnsafe(`
     SELECT
       o.*,
-      p.code AS product_code,
+      COALESCE(NULLIF(TRIM(p.code), ''), '') AS product_code,
+      pc.name AS category_name,
+      psc.name AS subcategory_name,
+      p.specifications AS product_specifications,
+      p.category_path_text AS product_category_path,
       m.mould_name,
       m.mould_code,
       l.id AS stock_lot_id,
@@ -1301,6 +1305,8 @@ async function getBatchDaysData(db, batchId, userCanViewCost = true) {
       l.is_sellable AS lot_is_sellable
     FROM production_batch_day_outputs o
     LEFT JOIN products p ON p.id = o.product_id
+    LEFT JOIN "ProductCategory" pc ON pc.id = p.category_id
+    LEFT JOIN product_subcategories psc ON psc.id = p.subcategory_id
     LEFT JOIN ice_cream_mould m ON m.id = o.mould_id
     LEFT JOIN finished_product_stock_lots l ON l.day_output_id = o.id
     WHERE o.batch_id = $1
@@ -1360,6 +1366,15 @@ async function getBatchDaysData(db, batchId, userCanViewCost = true) {
         allocatedBatches: abs
       };
     });
+    const specs = (out.product_specifications && typeof out.product_specifications === 'object')
+      ? out.product_specifications
+      : {};
+    const resolvedCategory = String(
+      out.category_name || specs.group || specs.category || out.product_category_path || ''
+    ).trim();
+    const resolvedSubcategory = String(
+      out.subcategory_name || specs.category || specs.series || ''
+    ).trim();
     const row = {
       id: out.id,
       dayId: out.day_id,
@@ -1367,7 +1382,13 @@ async function getBatchDaysData(db, batchId, userCanViewCost = true) {
       seq: Number(out.seq),
       productId: out.product_id,
       productName: out.product_name,
-      productCode: out.product_code,
+      productCode: out.product_code || '',
+      productCategory: resolvedCategory,
+      category: resolvedCategory,
+      categoryName: resolvedCategory,
+      productSubcategory: resolvedSubcategory,
+      subCategory: resolvedSubcategory,
+      subCategoryName: resolvedSubcategory,
       uom: out.uom,
       productBatchNo: out.product_batch_no,
       companyPrefix: out.company_prefix,

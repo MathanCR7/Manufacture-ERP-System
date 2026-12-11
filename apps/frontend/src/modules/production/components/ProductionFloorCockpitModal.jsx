@@ -6679,6 +6679,7 @@ export default function ProductionFloorCockpitModal({
                 )
               }}
               allocations={activeAllocs}
+              products={availableProducts}
               productStagesMap={productStagesMap}
               liveAllocationsResult={liveAllocationsResult}
               liveEvaporationResult={liveEvaporationResult}

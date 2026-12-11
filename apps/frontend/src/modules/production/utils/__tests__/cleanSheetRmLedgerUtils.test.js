@@ -7,7 +7,12 @@ import {
   getMaterialTypeOptions,
   buildGroupedUniqueRmLedger,
   sortGroupedRmLedger,
+  buildProductCatalogLookup,
+  resolveCleanSheetProductMeta,
+  formatProductCodeCategoryLabel,
+  buildGroupedRmPdfTableRows,
 } from '../cleanSheetRmLedgerUtils.js';
+import { exportCleanSheetPdf } from '../cleanSheetPdfGenerator.js';
 
 describe('cleanSheetRmLedgerUtils', () => {
   const sampleRows = [
@@ -156,5 +161,183 @@ describe('cleanSheetRmLedgerUtils', () => {
 
     const byNameDesc = sortGroupedRmLedger(groups, 'rmName', 'desc');
     assert.equal(byNameDesc[0].rawMaterialCode, 'RM-00121');
+  });
+
+  it('resolves missing product code and category from master catalog lookup', () => {
+    const lookup = buildProductCatalogLookup([
+      {
+        id: 'prod-156',
+        code: 'P156',
+        name: 'Biscoff',
+        category: { id: 'cat-1', name: 'Popsicle' },
+        subcategory: { id: 'sub-1', name: 'Popsicle Mini' },
+      },
+      {
+        id: 'prod-121',
+        code: 'BG101',
+        name: 'VANILLA',
+        categoryName: 'Gallon',
+        specifications: { category: 'Standard 4L' },
+      },
+    ]);
+
+    const resolvedMissing = resolveCleanSheetProductMeta(
+      { productId: 'prod-156', productName: 'Biscoff', productCode: 'FP' },
+      lookup
+    );
+    assert.equal(resolvedMissing.productCode, 'P156');
+    assert.equal(resolvedMissing.productCategory, 'Popsicle');
+    assert.equal(resolvedMissing.productSubcategory, 'Popsicle Mini');
+    assert.equal(
+      formatProductCodeCategoryLabel(resolvedMissing),
+      'P156 • Popsicle'
+    );
+
+    const resolvedByName = resolveCleanSheetProductMeta(
+      { productName: 'VANILLA', productCode: '' },
+      lookup
+    );
+    assert.equal(resolvedByName.productCode, 'BG101');
+    assert.equal(resolvedByName.productCategory, 'Gallon');
+  });
+
+  it('builds grouped PDF Section 2 rows matching Clean Sheet hierarchy with Day accent colors & Product Code/Category', () => {
+    const enrichedRows = sampleRows.map((r) => ({
+      ...r,
+      productCode: r.usedFor === 'Cookies' ? 'BG105' : (r.usedFor === 'STRAWBERRY' ? 'BG102' : 'BG106'),
+      productCategory: 'Gallon',
+    }));
+    const groups = sortGroupedRmLedger(buildGroupedUniqueRmLedger(enrichedRows), 'rmCode', 'asc');
+    const pdfRows = buildGroupedRmPdfTableRows(groups, { canViewCost: true });
+
+    // RM-00074 (1 group header + 1 child) + RM-00121 (1 group header + 3 children) = 6 rows
+    assert.equal(pdfRows.length, 6);
+    assert.equal(pdfRows[0]._isGroupHeader, true);
+    assert.ok(pdfRows[0].rmCodeDay.includes('RM-00074'));
+    assert.ok(pdfRows[0].usedFor.includes('Cookies (BG105 • Gallon)'));
+    assert.equal(pdfRows[1]._isChildRow, true);
+    assert.deepEqual(pdfRows[1]._leftBorderColor, getDayColorTheme(1).accentRgb);
+    assert.ok(pdfRows[1].usedFor.includes('BG105 • Gallon'));
+
+    const gallonGroupIdx = pdfRows.findIndex((r) => r._isGroupHeader && r.rmCodeDay.includes('RM-00121'));
+    assert.ok(gallonGroupIdx >= 0);
+    assert.ok(pdfRows[gallonGroupIdx].rmNameLot.includes('3 Usages'));
+    assert.ok(pdfRows[gallonGroupIdx].rmNameLot.includes('2 Lots'));
+    assert.ok(pdfRows[gallonGroupIdx].usedFor.includes('3 Target Products'));
+    const day2Child = pdfRows[gallonGroupIdx + 3];
+    assert.equal(day2Child._isChildRow, true);
+    assert.deepEqual(day2Child._leftBorderColor, getDayColorTheme(2).accentRgb);
+  });
+
+  it('generates Clean Sheet PDF with grouped Section 2 RM rows and product code/category without throwing', () => {
+    const doc = exportCleanSheetPdf({
+      skipSave: true,
+      batch: { referenceNo: 'PROD20261127-0001', shortBatchCode: '271126', status: 'Completed' },
+      summary: {
+        statusText: 'COMPLETED',
+        plannedOutput: 200,
+        totalExpectedOutput: 200,
+        actualGood: 190,
+        totalRejected: 0,
+        yieldEfficiency: 95,
+        productUom: 'pcs',
+        preEvapMixVolumeMl: 10000,
+        netPostEvapMixMl: 9000,
+        totalAllocatedMixMl: 9000,
+        totalBasePreparedCost: 900,
+        totalBaseConsumedCost: 900,
+        baseCostPerMl: 0.1,
+        totalAddedRmsCost: 350.55,
+        totalMaterialCost: 1250.55,
+        directLabourCost: 100,
+        electricityCost: 0,
+        overheadCost: 0,
+        totalCost: 1350.55,
+        costPerUnit: 7.11,
+      },
+      baseRmLines: [
+        {
+          rawMaterialCode: 'RM-00001',
+          rawMaterialName: 'MILK RAW',
+          lotBatchNo: 'BATCH-MILK-001',
+          takenQty: 10,
+          uom: 'Ltr',
+          unitRate: 52,
+          totalCost: 520,
+          liquidVolumeMl: 10000,
+        },
+      ],
+      entireProductionRmLines: sampleRows.map((r) => ({
+        ...r,
+        productCode: r.usedFor === 'Cookies' ? 'BG105' : (r.usedFor === 'STRAWBERRY' ? 'BG102' : 'BG106'),
+        productCategory: 'Gallon',
+      })),
+      dayEntries: [
+        {
+          dayNo: 1,
+          dayLabel: 'Day 1',
+          productionDate: '2026-11-27T00:00:00.000Z',
+          dayBatchCode: '271126',
+          status: 'COMPLETED',
+          allocatedMixMl: 9000,
+          totalExpectedQty: 200,
+          totalOutputQty: 190,
+          totalRejectedQty: 0,
+          outputs: [
+            {
+              seq: 1,
+              productId: 'prod-cookies',
+              productName: 'Cookies',
+              productCode: 'BG105',
+              productCategory: 'Gallon',
+              uom: 'pcs',
+              allocatedBaseMl: 9000,
+              theoreticalQty: 200,
+              actualYield: 190,
+              rejectOutput: 0,
+              yieldPct: 95,
+              totalCost: 1350.55,
+              unitCost: 7.11,
+              productRms: [
+                {
+                  rawMaterialCode: 'RM-00121',
+                  rawMaterialName: 'GALLON BOX 4LTR',
+                  lotBatchNo: 'BATCH-GALLONBOX4LTR-001',
+                  takenQty: 3.5,
+                  uom: 'pcs',
+                  unitRate: 14.7,
+                  totalCost: 51.45,
+                  addToMix: false,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      yieldRows: [
+        {
+          productId: 'prod-cookies',
+          productName: 'Cookies',
+          productCode: 'BG105',
+          productCategory: 'Gallon',
+          daysLabel: 'D1',
+          mixUsedMl: 9000,
+          expectedQty: 200,
+          actualGood: 190,
+          rejectOutput: 0,
+          yieldPct: 95,
+          totalCost: 1350.55,
+          uom: 'pcs',
+        },
+      ],
+    });
+
+    assert.ok(doc);
+    assert.ok(doc.internal.getNumberOfPages() >= 1);
+    const rawPagesContent = doc.internal.pages.slice(1).map((lines) => lines.join('\n')).join('\n');
+    assert.ok(rawPagesContent.includes('RM-00121'));
+    assert.ok(rawPagesContent.includes('BG105'));
+    assert.ok(rawPagesContent.includes('Gallon'));
+    assert.ok(rawPagesContent.includes('2 Unique Materials'));
   });
 });

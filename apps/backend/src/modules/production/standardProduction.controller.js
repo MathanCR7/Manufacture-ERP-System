@@ -2161,6 +2161,9 @@ class StandardProductionController {
             pba.*,
             p.name AS product_name,
             p.code AS product_code,
+            pc.name AS category_name,
+            psc.name AS subcategory_name,
+            p.specifications AS product_specifications,
             COALESCE(puom.abbreviation, puom.name, 'pcs') AS product_unit,
             m.mould_code,
             m.mould_name,
@@ -2168,6 +2171,8 @@ class StandardProductionController {
             m.specification_status
           FROM production_batch_allocation pba
           LEFT JOIN products p ON p.id = pba.product_id
+          LEFT JOIN "ProductCategory" pc ON pc.id = p.category_id
+          LEFT JOIN product_subcategories psc ON psc.id = p.subcategory_id
           LEFT JOIN "UOM" puom ON puom.id = p.unit_id
           LEFT JOIN ice_cream_mould m ON m.id = pba.mould_id
           WHERE pba.batch_id = $1 ${dayScopeFilter}
@@ -2179,9 +2184,14 @@ class StandardProductionController {
             pba.*,
             p.name AS product_name,
             p.code AS product_code,
+            pc.name AS category_name,
+            psc.name AS subcategory_name,
+            p.specifications AS product_specifications,
             COALESCE(puom.abbreviation, puom.name, 'pcs') AS product_unit
           FROM production_batch_allocation pba
           LEFT JOIN products p ON p.id = pba.product_id
+          LEFT JOIN "ProductCategory" pc ON pc.id = p.category_id
+          LEFT JOIN product_subcategories psc ON psc.id = p.subcategory_id
           LEFT JOIN "UOM" puom ON puom.id = p.unit_id
           WHERE pba.batch_id = $1 ${dayScopeFilter}
           ORDER BY pba.seq;
@@ -2196,6 +2206,8 @@ class StandardProductionController {
           product_id: o.productId,
           product_name: o.productName,
           product_code: o.productCode || 'FP',
+          category_name: o.productCategory || o.categoryName || o.category || '',
+          subcategory_name: o.productSubcategory || o.subCategoryName || o.subCategory || '',
           product_unit: o.uom || 'pcs',
           use_mould: Boolean(o.useMould),
           mould_id: o.mouldId || null,
@@ -2227,6 +2239,9 @@ class StandardProductionController {
               pba.*,
               p.name AS product_name,
               p.code AS product_code,
+              pc.name AS category_name,
+              psc.name AS subcategory_name,
+              p.specifications AS product_specifications,
               COALESCE(puom.abbreviation, puom.name, 'pcs') AS product_unit,
               m.mould_code,
               m.mould_name,
@@ -2234,6 +2249,8 @@ class StandardProductionController {
               m.specification_status
             FROM production_batch_allocation pba
             LEFT JOIN products p ON p.id = pba.product_id
+            LEFT JOIN "ProductCategory" pc ON pc.id = p.category_id
+            LEFT JOIN product_subcategories psc ON psc.id = p.subcategory_id
             LEFT JOIN "UOM" puom ON puom.id = p.unit_id
             LEFT JOIN ice_cream_mould m ON m.id = pba.mould_id
             WHERE pba.batch_id = $1

@@ -1,5 +1,11 @@
 import { jsPDF } from 'jspdf';
-import { round2, formatIndian, toMl, formatCleanUom, formatMlWithLtr, formatQtyWithLtr } from './productionCalculation.js';
+import { round2, formatIndian, formatCleanUom, formatMlWithLtr, formatQtyWithLtr } from './productionCalculation.js';
+import {
+  buildGroupedUniqueRmLedger,
+  sortGroupedRmLedger,
+  buildGroupedRmPdfTableRows,
+  formatProductCodeCategoryLabel,
+} from './cleanSheetRmLedgerUtils.js';
 
 const INR_FMT = (val, dec = 2) => {
   const num = Number(val || 0);
@@ -69,14 +75,17 @@ export function exportCleanSheetPdf({
   summary = {},
   baseRmLines = [],
   entireProductionRmLines = [],
-  uniqueRawMaterialsSummary = [],
+  groupedRmLedger = null,
+  rmLedgerSortBy = 'rmCode',
+  rmLedgerSortDir = 'asc',
   dayEntries = [],
   yieldRows = [],
   timelineStages = [],
   productStagesMap = {},
   canViewCost = true,
   completionNotes = '',
-  labTestRequired = false
+  labTestRequired = false,
+  skipSave = false
 }) {
   const doc = new jsPDF({
     orientation: 'portrait',
@@ -422,23 +431,34 @@ export function exportCleanSheetPdf({
         drawContinuationBanner('TABLE CONTINUED');
       }
 
-      if (rIdx % 2 === 1) {
+      const customBg = !Array.isArray(r) && Array.isArray(r._rowBg) ? r._rowBg : null;
+      if (customBg) {
+        doc.setFillColor(...customBg);
+        doc.rect(MARGIN, y, CONTENT_W, rowH, 'F');
+      } else if (rIdx % 2 === 1) {
         doc.setFillColor(...COLORS.rowAlt);
         doc.rect(MARGIN, y, CONTENT_W, rowH, 'F');
       }
       doc.setDrawColor(...COLORS.border);
-      doc.setLineWidth(0.15);
+      doc.setLineWidth(!Array.isArray(r) && r._isGroupHeader ? 0.25 : 0.15);
       doc.rect(MARGIN, y, CONTENT_W, rowH, 'S');
+
+      if (!Array.isArray(r) && Array.isArray(r._leftBorderColor)) {
+        doc.setFillColor(...r._leftBorderColor);
+        doc.rect(MARGIN, y, 1.15, rowH, 'F');
+      }
 
       let cx = MARGIN;
       normCols.forEach((c, cIdx) => {
         const { lines, fontSize: cellFontSize } = wrappedCells[cIdx];
         const cellMeta = (!Array.isArray(r) && r._styles && r._styles[c.key]) || {};
-        doc.setFont('helvetica', cellMeta.bold || c.bold ? 'bold' : 'normal');
+        const isBoldCell = Boolean(cellMeta.bold || c.bold || (!Array.isArray(r) && r._isGroupHeader));
+        doc.setFont('helvetica', isBoldCell ? 'bold' : 'normal');
         doc.setFontSize(cellFontSize);
         doc.setTextColor(...(cellMeta.color || c.color || COLORS.slateDark));
 
-        const tx = c.align === 'right' ? cx + c.w - cellPadX : (c.align === 'center' ? cx + c.w / 2 : cx + cellPadX);
+        const leftPad = (cIdx === 0 && !Array.isArray(r) && Array.isArray(r._leftBorderColor)) ? cellPadX + 1.0 : cellPadX;
+        const tx = c.align === 'right' ? cx + c.w - cellPadX : (c.align === 'center' ? cx + c.w / 2 : cx + leftPad);
         lines.forEach((ln, li) => {
           doc.text(ln, tx, y + 3.8 + li * lineH, { align: c.align || 'left' });
         });
@@ -446,6 +466,7 @@ export function exportCleanSheetPdf({
         // Vertical hairline between columns
         if (cIdx > 0) {
           doc.setDrawColor(226, 232, 240);
+          doc.setLineWidth(0.15);
           doc.line(cx, y, cx, y + rowH);
         }
         cx += c.w;
@@ -458,10 +479,16 @@ export function exportCleanSheetPdf({
         drawContinuationBanner('TOTALS / CONTINUED');
       }
 
-      doc.setFillColor(...COLORS.indigoLight);
+      const useDarkFooter = options.darkFooter !== false;
+      const footFill = options.footerBg || (useDarkFooter ? COLORS.navy : COLORS.indigoLight);
+      const footBorder = useDarkFooter ? COLORS.navy : COLORS.indigo;
+      const footText = useDarkFooter ? COLORS.white : COLORS.navy;
+      const footHighlight = useDarkFooter ? [110, 231, 183] : COLORS.navy;
+
+      doc.setFillColor(...footFill);
       doc.rect(MARGIN, y, CONTENT_W, footH, 'F');
-      doc.setDrawColor(...COLORS.indigo);
-      doc.setLineWidth(0.25);
+      doc.setDrawColor(...footBorder);
+      doc.setLineWidth(0.3);
       doc.rect(MARGIN, y, CONTENT_W, footH, 'S');
 
       let cx = MARGIN;
@@ -469,14 +496,15 @@ export function exportCleanSheetPdf({
         const { lines, fontSize: cellFontSize } = footWrapped[cIdx];
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(cellFontSize);
-        doc.setTextColor(...COLORS.navy);
+        const isLastColHighlight = cIdx === normCols.length - 1 && c.align === 'right';
+        doc.setTextColor(...(isLastColHighlight ? footHighlight : footText));
         const tx = c.align === 'right' ? cx + c.w - cellPadX : (c.align === 'center' ? cx + c.w / 2 : cx + cellPadX);
         lines.forEach((ln, li) => {
           doc.text(ln, tx, y + 3.8 + li * lineH, { align: c.align || 'left' });
         });
         // Vertical divider in footer
         if (cIdx > 0) {
-          doc.setDrawColor(199, 210, 254);
+          doc.setDrawColor(...(useDarkFooter ? [51, 65, 85] : [199, 210, 254]));
           doc.setLineWidth(0.2);
           doc.line(cx, y, cx, y + footH);
         }
@@ -1068,88 +1096,118 @@ export function exportCleanSheetPdf({
     y += cardH + 3.0;
   }
 
-  // ── SECTION 2: ENTIRE RAW MATERIAL CONSUMPTION & LOT TRACEABILITY — DETAILED LEDGER (EXCLUDING BASE TANK MIX) ──
+  // ── SECTION 2: GROUPED UNIQUE RAW MATERIAL CONSUMPTION & LOT TRACEABILITY LEDGER ──
   const activeEntireRmLines = (Array.isArray(entireProductionRmLines) ? entireProductionRmLines : []).filter((r) => {
     if (r.sourceType === 'BASE') return false;
     if (/base formulation|tank mix/i.test(String(r.usedFor || r.sourceCategory || ''))) return false;
+    if (targetDayNo && Number(r.dayNo) !== Number(targetDayNo)) return false;
     return true;
   });
 
+  const pdfGroupedLedger = (Array.isArray(groupedRmLedger) && groupedRmLedger.length > 0 && !targetDayNo)
+    ? groupedRmLedger
+    : sortGroupedRmLedger(
+        buildGroupedUniqueRmLedger(activeEntireRmLines),
+        rmLedgerSortBy || 'rmCode',
+        rmLedgerSortDir || 'asc'
+      );
+
+  const flatGroupedUsageRows = pdfGroupedLedger.flatMap((g) => g.rows || []);
+  const scopedSection2Rows = flatGroupedUsageRows.length > 0 ? flatGroupedUsageRows : activeEntireRmLines;
+
   drawSectionHeading(
     '2',
-    'Entire Raw Material Consumption & Lot Traceability — Detailed Ledger',
-    `${activeEntireRmLines.length} Material Entries • Added RMs & Packaging Across All Days & Products`
+    'Entire Raw Material Consumption & Lot Traceability — Grouped Unique RM Ledger',
+    `${pdfGroupedLedger.length} Unique Material(s) • ${scopedSection2Rows.length} Lot / Product Usage Entries Across Completed Days`
   );
 
-  if (activeEntireRmLines.length > 0) {
-    // Section 2 Columns calibrated for exact 194mm width
+  if (pdfGroupedLedger.length > 0) {
+    // Section 2 Columns calibrated for exact 194mm width matching Clean Sheet UI grouped hierarchy
     const entireCols = canViewCost
       ? [
-          { key: 'day', label: 'Day / Date', width: 18 },
-          { key: 'batch', label: 'Day Batch', width: 18, bold: true },
-          { key: 'code', label: 'RM Code', width: 14 },
-          { key: 'name', label: 'Raw Material Name', width: 32, bold: true },
-          { key: 'usedFor', label: 'Used For / Product', width: 22 },
-          { key: 'lotNo', label: 'RM Lot / Batch No', width: 20, color: COLORS.indigo, bold: true },
-          { key: 'qty', label: 'Consumed Qty', width: 18, align: 'right', bold: true },
+          { key: 'rmCodeDay', label: 'RM Code / Day', width: 28, bold: true },
+          { key: 'rmNameLot', label: 'Raw Material / RM Lot No', width: 38 },
+          { key: 'usedFor', label: 'Used For / Product (Code • Cat)', width: 38 },
+          { key: 'qty', label: 'Consumed Qty', width: 20, align: 'right', bold: true },
           { key: 'expiry', label: 'Lot Expiry', width: 16, align: 'center' },
+          { key: 'materialType', label: 'Material Type', width: 20, align: 'center' },
           { key: 'rate', label: 'Unit Rate', width: 16, align: 'right' },
-          { key: 'cost', label: 'Total Cost', width: 20, align: 'right', color: COLORS.emerald, bold: true }
+          { key: 'total', label: 'Total Cost', width: 18, align: 'right', bold: true }
         ]
       : [
-          { key: 'day', label: 'Day / Date', width: 22 },
-          { key: 'batch', label: 'Day Batch', width: 24, bold: true },
-          { key: 'code', label: 'RM Code', width: 16 },
-          { key: 'name', label: 'Raw Material Name', width: 42, bold: true },
-          { key: 'usedFor', label: 'Used For / Product', width: 28 },
-          { key: 'lotNo', label: 'RM Lot / Batch No', width: 24, color: COLORS.indigo, bold: true },
-          { key: 'qty', label: 'Consumed Qty', width: 20, align: 'right', bold: true },
-          { key: 'expiry', label: 'Lot Expiry', width: 18, align: 'center' }
+          { key: 'rmCodeDay', label: 'RM Code / Day', width: 34, bold: true },
+          { key: 'rmNameLot', label: 'Raw Material / RM Lot No', width: 48 },
+          { key: 'usedFor', label: 'Used For / Product (Code • Cat)', width: 46 },
+          { key: 'qty', label: 'Consumed Qty', width: 24, align: 'right', bold: true },
+          { key: 'expiry', label: 'Lot Expiry', width: 18, align: 'center' },
+          { key: 'materialType', label: 'Material Type', width: 24, align: 'center' }
         ];
 
-    const entirePdfRows = activeEntireRmLines.map((r) => ({
-      day: `${r.dayLabel || `Day ${r.dayNo}`}\n${DATE_DMY(r.productionDate, '—')}`,
-      batch: safeText(r.dayBatchCode, '—'),
-      code: safeText(r.rawMaterialCode, 'RM'),
-      name: safeText(r.rawMaterialName),
-      usedFor: safeText(r.usedFor),
-      lotNo: safeText(r.lotBatchNo, 'BATCH-DIRECT'),
-      qty: formatQtyWithLtr(r.consumedQty, r.uom, 2),
-      expiry: DATE_DMY(r.expiryDate, 'N/A'),
-      rate: INR_FMT(r.unitRate),
-      cost: INR_FMT(r.totalCost)
+    const formatPdfExpiry = (expVal) => {
+      if (!expVal) return '-';
+      const dmy = DATE_DMY(expVal, '-');
+      const dt = new Date(expVal);
+      if (isNaN(dt.getTime())) return dmy;
+      return dt.getTime() < Date.now() ? `${dmy} (Exp)` : dmy;
+    };
+
+    const rawPdfGroupedRows = buildGroupedRmPdfTableRows(pdfGroupedLedger, {
+      canViewCost,
+      formatQty: (q, u) => formatQtyWithLtr(q, u, 2),
+      formatDate: (d) => DATE_DMY(d, '-'),
+      formatExpiry: formatPdfExpiry,
+      formatIndian: (v, dec = 2) => formatIndian(v, dec),
+      safeText,
+    });
+
+    const entirePdfRows = rawPdfGroupedRows.map((row) => ({
+      ...row,
+      rmCodeDay: safeText(row.rmCodeDay, '-'),
+      rmNameLot: safeText(row.rmNameLot, '-'),
+      usedFor: safeText(row.usedFor, '-'),
+      qty: safeText(row.qty, '0'),
+      expiry: safeText(row.expiry, '-'),
+      materialType: safeText(row.materialType, 'Raw Material'),
+      rate: safeText(row.rate, '-'),
+      total: safeText(row.total, '-'),
+      _styles: row._isGroupHeader
+        ? {
+            rmCodeDay: { color: COLORS.indigo, bold: true },
+            rmNameLot: { color: COLORS.navy, bold: true },
+            total: { color: COLORS.emerald, bold: true },
+          }
+        : {
+            rmNameLot: { color: COLORS.indigo, bold: true },
+            total: { color: COLORS.emerald, bold: true },
+          }
     }));
 
-    const totalEntireCost = round2(activeEntireRmLines.reduce((s, r) => s + Number(r.totalCost || 0), 0));
-    const totalEntireQty = round2(activeEntireRmLines.reduce((s, r) => s + Number(r.consumedQty || 0), 0));
+    const totalEntireCost = round2(scopedSection2Rows.reduce((s, r) => s + Number(r.totalCost || 0), 0));
+    const totalEntireQty = round2(scopedSection2Rows.reduce((s, r) => s + Number(r.consumedQty || 0), 0));
 
     const entireFooter = canViewCost
       ? {
-          day: 'TOTAL',
-          batch: `${activeEntireRmLines.length} Entries`,
-          code: '',
-          name: 'Grand Total Product-Specific & Packaging Materials',
-          usedFor: '',
-          lotNo: '',
+          rmCodeDay: 'TOTAL',
+          rmNameLot: `${pdfGroupedLedger.length} Unique Materials • ${scopedSection2Rows.length} Usages`,
+          usedFor: 'Grand Total Product-Specific & Packaging Materials',
           qty: `${formatIndian(totalEntireQty)}`,
           expiry: '',
+          materialType: '',
           rate: 'Grand Total:',
-          cost: INR_FMT(totalEntireCost)
+          total: INR_FMT(totalEntireCost)
         }
       : {
-          day: 'TOTAL',
-          batch: `${activeEntireRmLines.length} Entries`,
-          code: '',
-          name: 'Grand Total Product-Specific & Packaging Materials',
-          usedFor: '',
-          lotNo: '',
+          rmCodeDay: 'TOTAL',
+          rmNameLot: `${pdfGroupedLedger.length} Unique Materials • ${scopedSection2Rows.length} Usages`,
+          usedFor: 'Grand Total Product-Specific & Packaging Materials',
           qty: `${formatIndian(totalEntireQty)}`,
-          expiry: ''
+          expiry: '',
+          materialType: ''
         };
 
     drawTable(entireCols, entirePdfRows, entireFooter, {
-      fontSize: 6.7,
-      tableName: 'Section 2: Entire Raw Material Consumption & Lot Traceability Ledger'
+      fontSize: 6.5,
+      tableName: 'Section 2: Grouped Unique Raw Material Consumption & Lot Traceability Ledger'
     });
   } else {
     ensureSpace(10);
@@ -1284,7 +1342,9 @@ export function exportCleanSheetPdf({
       const stagesLine = Array.isArray(pStages) && pStages.length > 0
         ? `Stages: ${pStages.map((s, si) => `${si + 1}.${safeText(s.name)}`).join(' -> ')}`
         : '';
-      const productCell = [safeText(out.productName), batchSerialLine, stagesLine].filter(Boolean).join('\n');
+      const outMetaTag = safeText(formatProductCodeCategoryLabel(out), '');
+      const outHeading = outMetaTag ? `${safeText(out.productName)} [${outMetaTag}]` : safeText(out.productName);
+      const productCell = [outHeading, batchSerialLine, stagesLine].filter(Boolean).join('\n');
 
       const outMixMl = Number(out.allocatedBaseMl || 0);
       const outBaseCost = round2(outMixMl * baseRatePerMl);
@@ -1474,7 +1534,8 @@ export function exportCleanSheetPdf({
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(7.6);
       doc.setTextColor(...theme.headerBg);
-      const prodHeaderTitle = `#${out.seq || oIdx + 1}  ${safeText(out.productName).toUpperCase()} — RAW MATERIAL CONSUMPTION & LOT TRACEABILITY`;
+      const outHeaderMeta = safeText(formatProductCodeCategoryLabel(out), '');
+      const prodHeaderTitle = `#${out.seq || oIdx + 1}  ${safeText(out.productName).toUpperCase()}${outHeaderMeta ? ` [${outHeaderMeta}]` : ''} — RAW MATERIAL CONSUMPTION & LOT TRACEABILITY`;
       doc.text(doc.splitTextToSize(prodHeaderTitle, CONTENT_W - 6)[0] || prodHeaderTitle, MARGIN + 3, y + 4.3);
 
       doc.setFont('helvetica', 'normal');
@@ -1558,16 +1619,19 @@ export function exportCleanSheetPdf({
           { key: 'eff', label: 'Yield %', width: 16, align: 'right', bold: true }
         ];
 
-    const yPdfRows = yieldRows.map(yr => ({
-      product: `${safeText(yr.productName)} (${safeText(yr.productCode, 'FP')})`,
-      days: safeText(yr.daysLabel, '-'),
-      mix: formatMlWithLtr(yr.mixUsedMl, 0),
-      expected: formatQtyWithLtr(yr.expectedQty, safeText(yr.uom, 'pcs'), 0),
-      actual: formatQtyWithLtr(yr.actualGood, safeText(yr.uom, 'pcs'), 0),
-      reject: `${formatIndian(yr.rejectOutput, 0)}`,
-      eff: `${yr.yieldPct}%`,
-      totalCost: INR_FMT(yr.totalCost)
-    }));
+    const yPdfRows = yieldRows.map((yr) => {
+      const yrMeta = safeText(formatProductCodeCategoryLabel(yr), '');
+      return {
+        product: yrMeta ? `${safeText(yr.productName)}\n(${yrMeta})` : safeText(yr.productName),
+        days: safeText(yr.daysLabel, '-'),
+        mix: formatMlWithLtr(yr.mixUsedMl, 0),
+        expected: formatQtyWithLtr(yr.expectedQty, safeText(yr.uom, 'pcs'), 0),
+        actual: formatQtyWithLtr(yr.actualGood, safeText(yr.uom, 'pcs'), 0),
+        reject: `${formatIndian(yr.rejectOutput, 0)}`,
+        eff: `${yr.yieldPct}%`,
+        totalCost: INR_FMT(yr.totalCost)
+      };
+    });
 
     const yFooter = {
       product: 'GRAND TOTAL',
@@ -1645,14 +1709,11 @@ export function exportCleanSheetPdf({
           ? dayStaffLabour
           : Number(parentDay?.labourTotalCost ?? parentDay?.labourCost ?? summary.directLabourCost ?? 0);
 
-        let pLabour = 0;
-        if (p.labourCostOverride !== undefined && Number(p.labourCostOverride) > 0) {
-          pLabour = round2(Number(p.labourCostOverride));
-        } else if (effectiveDayLabour > 0 && dayTotalMix > 0) {
-          pLabour = round2(effectiveDayLabour * (pMix / dayTotalMix));
-        } else {
-          pLabour = Number(p.allocatedLabourCost ?? p.labourAllocatedAmt ?? 0);
-        }
+        const pLabour = (p.labourCostOverride !== undefined && Number(p.labourCostOverride) > 0)
+          ? round2(Number(p.labourCostOverride))
+          : (effectiveDayLabour > 0 && dayTotalMix > 0)
+            ? round2(effectiveDayLabour * (pMix / dayTotalMix))
+            : Number(p.allocatedLabourCost ?? p.labourAllocatedAmt ?? 0);
 
         const pEb = Number(p.allocatedEbCost ?? p.ebAllocatedAmt ?? 0);
         const pOverhead = Number(summary.totalAllocatedMixMl || 0) > 0
@@ -1661,9 +1722,10 @@ export function exportCleanSheetPdf({
         const pTotalCost = round2(pBaseCost + pAddedCost + pLabour + pEb + pOverhead);
         const pUnit = safeText(p.uom, 'pcs');
         const pUnitCost = p.actualYield > 0 ? round2(pTotalCost / p.actualYield) : 0;
+        const pMeta = safeText(formatProductCodeCategoryLabel(p), '');
 
         const pCostCols = [
-          { key: 'head', label: `Cost Component — #${p.seq || pIdx + 1} ${safeText(p.productName).toUpperCase()} (${formatIndian(p.actualYield, 0)} ${pUnit})`, width: 94, bold: true },
+          { key: 'head', label: `Cost Component — #${p.seq || pIdx + 1} ${safeText(p.productName).toUpperCase()}${pMeta ? ` [${pMeta}]` : ''} (${formatIndian(p.actualYield, 0)} ${pUnit})`, width: 94, bold: true },
           { key: 'notes', label: 'Basis / Remarks', width: 60 },
           { key: 'amount', label: 'Amount (INR)', width: 40, align: 'right', bold: true }
         ];
@@ -1677,7 +1739,7 @@ export function exportCleanSheetPdf({
         ];
 
         const pCostFooter = {
-          head: `TOTAL ${safeText(p.productName).toUpperCase()} PRODUCTION COST`,
+          head: `TOTAL ${safeText(p.productName).toUpperCase()}${pMeta ? ` (${pMeta})` : ''} PRODUCTION COST`,
           notes: `Unit Cost = ${INR_FMT(pUnitCost)} / ${pUnit}`,
           amount: INR_FMT(pTotalCost)
         };
@@ -2273,6 +2335,8 @@ export function exportCleanSheetPdf({
   const suffix = targetDayNo
     ? `Day${targetDayNo}_${DATE_DMY(filteredDays[0]?.productionDate || batch?.startDate).replace(/-/g, '')}`
     : (mode === 'datewise' ? 'DateWise' : 'CleanSheet');
-  doc.save(`${sanitizedProd}_${suffix}_Report.pdf`);
+  if (!skipSave) {
+    doc.save(`${sanitizedProd}_${suffix}_Report.pdf`);
+  }
   return doc;
 }
