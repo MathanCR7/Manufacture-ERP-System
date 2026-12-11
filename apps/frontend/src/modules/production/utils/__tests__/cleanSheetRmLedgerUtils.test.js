@@ -257,14 +257,54 @@ describe('cleanSheetRmLedgerUtils', () => {
       },
       baseRmLines: [
         {
+          rawMaterialCode: 'RM-00006',
+          rawMaterialName: 'BUTTER RAW',
+          lotBatchNo: 'BATCH-BUTTER-003',
+          takenQty: 17,
+          uom: 'kg',
+          unitRate: 460,
+          totalCost: 7820,
+          liquidVolumeMl: 17000,
+        },
+        {
           rawMaterialCode: 'RM-00001',
           rawMaterialName: 'MILK RAW',
-          lotBatchNo: 'BATCH-MILK-001',
-          takenQty: 10,
+          lotBatchNo: 'BATCH-MILKRAW-004',
+          takenQty: 240,
           uom: 'Ltr',
           unitRate: 52,
-          totalCost: 520,
-          liquidVolumeMl: 10000,
+          totalCost: 12480,
+          liquidVolumeMl: 240000,
+        },
+        {
+          rawMaterialCode: 'RM-00004',
+          rawMaterialName: 'STABLILIZER',
+          lotBatchNo: 'BATCH-STABLILIZER-001',
+          takenQty: 1.2,
+          uom: 'kg',
+          unitRate: 531,
+          totalCost: 637.2,
+          liquidVolumeMl: 1200,
+        },
+        {
+          rawMaterialCode: 'RM-00005',
+          rawMaterialName: 'SMP - SRI KRISHNA',
+          lotBatchNo: 'BATCH-SMPSRIKRISHNA-001',
+          takenQty: 20,
+          uom: 'kg',
+          unitRate: 305,
+          totalCost: 6100,
+          liquidVolumeMl: 20000,
+        },
+        {
+          rawMaterialCode: 'RM-00002',
+          rawMaterialName: 'SUGAR WHITE',
+          lotBatchNo: 'BATCH-SUGARWHITE-001',
+          takenQty: 48,
+          uom: 'kg',
+          unitRate: 51.81,
+          totalCost: 2486.88,
+          liquidVolumeMl: 48000,
         },
       ],
       entireProductionRmLines: sampleRows.map((r) => ({
@@ -339,6 +379,12 @@ describe('cleanSheetRmLedgerUtils', () => {
     assert.ok(rawPagesContent.includes('BG105'));
     assert.ok(rawPagesContent.includes('Gallon'));
     assert.ok(rawPagesContent.includes('2 Unique Materials'));
+    assert.ok(rawPagesContent.includes('FORMULATION'));
     assert.ok(rawPagesContent.includes('100.000%'));
+    assert.ok(rawPagesContent.includes('7.083%'));
+    assert.ok(rawPagesContent.includes('0.500%'));
+    assert.ok(rawPagesContent.includes('8.333%'));
+    assert.ok(rawPagesContent.includes('20.000%'));
+    assert.ok(rawPagesContent.includes('135.917%'));
   });
 });

@@ -861,21 +861,25 @@ export function exportCleanSheetPdf({
   y += 13.8;
 
   // ── SECTION 1: BASE RAW MATERIAL CONSUMPTION ──
-  drawSectionHeading('1', 'Base Raw Material Consumption & Inventory Lot Traceability', `${baseRmLines.length} Base Materials Used`);
-
   const baseFormulationStats = computeMilkRawFormulationMap(baseRmLines, {
     getQty: (l) => Number(l.takenQty || 0),
     getUom: (l) => formatCleanUom(l.uom, 'kg', l)
   });
 
+  const baseSubtitle = baseFormulationStats.hasMilkRaw
+    ? `${baseRmLines.length} Base Materials Used | Milk Raw = 100% Basis (${formatIndian(baseFormulationStats.milkRawBaseQty, 2)} kg/L) | Total: ${safeText(baseFormulationStats.totalFormatted, '-')}`
+    : `${baseRmLines.length} Base Materials Used`;
+
+  drawSectionHeading('1', 'Base Raw Material Consumption & Inventory Lot Traceability', baseSubtitle);
+
   // Section 1 Columns calibrated for exact 194mm width
   const baseCols = canViewCost
     ? [
-        { key: 'code', label: 'Code', width: 16 },
-        { key: 'name', label: 'Raw Material Name', width: 36, bold: true },
+        { key: 'code', label: 'Code', width: 15 },
+        { key: 'name', label: 'Raw Material Name', width: 35, bold: true },
         { key: 'batchNo', label: 'RM Batch / Lot No', width: 28, color: COLORS.indigo, bold: true },
         { key: 'qty', label: 'Consumed Qty', width: 21, align: 'right', bold: true },
-        { key: 'formPct', label: 'Form. %', width: 17, align: 'right', color: COLORS.indigo, bold: true },
+        { key: 'formPct', label: 'Formulation %', width: 19, align: 'right', color: COLORS.indigo, bold: true },
         { key: 'expiry', label: 'Expiry Date', width: 16, align: 'center' },
         { key: 'rate', label: 'Unit Rate', width: 16, align: 'right' },
         { key: 'cost', label: 'Total Cost', width: 21, align: 'right', color: COLORS.emerald, bold: true },
@@ -883,10 +887,10 @@ export function exportCleanSheetPdf({
       ]
     : [
         { key: 'code', label: 'Code', width: 18 },
-        { key: 'name', label: 'Raw Material Name', width: 48, bold: true },
-        { key: 'batchNo', label: 'RM Batch / Lot No', width: 40, color: COLORS.indigo, bold: true },
+        { key: 'name', label: 'Raw Material Name', width: 47, bold: true },
+        { key: 'batchNo', label: 'RM Batch / Lot No', width: 39, color: COLORS.indigo, bold: true },
         { key: 'qty', label: 'Consumed Qty', width: 25, align: 'right', bold: true },
-        { key: 'formPct', label: 'Form. %', width: 19, align: 'right', color: COLORS.indigo, bold: true },
+        { key: 'formPct', label: 'Formulation %', width: 21, align: 'right', color: COLORS.indigo, bold: true },
         { key: 'expiry', label: 'Expiry Date', width: 19, align: 'center' },
         { key: 'evap', label: 'Liquid / Evap', width: 25, align: 'right' }
       ];
