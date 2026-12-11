@@ -4,6 +4,7 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  ArrowUpRight,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -112,44 +113,75 @@ export function StatusBadge({ status }) {
 }
 
 /**
- * Clickable KPI summary card that scrolls cleanly to its backing report section.
+ * Clickable KPI summary card with accent stripe, optional icon badge, and scroll target.
  */
-export function KpiJumpCard({ title, value, subtitle, onClick, tone = 'neutral' }) {
-  const toneBorder = {
-    neutral: 'border-slate-200/90 dark:border-slate-800 hover:border-blue-400 dark:hover:border-blue-500',
-    blue: 'border-blue-200/90 dark:border-blue-900/70 hover:border-blue-500 dark:hover:border-blue-400',
-    orange: 'border-orange-200/90 dark:border-orange-900/70 hover:border-orange-500 dark:hover:border-orange-400',
-    emerald: 'border-emerald-200/90 dark:border-emerald-900/70 hover:border-emerald-500 dark:hover:border-emerald-400',
-    rose: 'border-rose-200/90 dark:border-rose-900/70 hover:border-rose-500 dark:hover:border-rose-400',
-  }[tone] || 'border-slate-200/90 dark:border-slate-800';
-
-  const toneValue = {
-    neutral: 'text-slate-900 dark:text-slate-100',
-    blue: 'text-blue-700 dark:text-blue-300',
-    orange: 'text-orange-700 dark:text-orange-300',
-    emerald: 'text-emerald-700 dark:text-emerald-300',
-    rose: 'text-rose-700 dark:text-rose-300',
-  }[tone] || 'text-slate-900 dark:text-slate-100';
+export function KpiJumpCard({ title, value, subtitle, onClick, tone = 'neutral', icon: Icon }) {
+  const toneStyles = {
+    neutral: {
+      border: 'border-slate-200/90 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600',
+      accent: 'from-slate-400 to-slate-500',
+      iconBg: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+      val: 'text-slate-900 dark:text-slate-100',
+    },
+    blue: {
+      border: 'border-blue-200/80 dark:border-blue-900/60 hover:border-blue-400 dark:hover:border-blue-500',
+      accent: 'from-blue-500 to-sky-400',
+      iconBg: 'bg-blue-50 text-blue-600 dark:bg-blue-950/80 dark:text-blue-400',
+      val: 'text-blue-700 dark:text-blue-300',
+    },
+    orange: {
+      border: 'border-orange-200/80 dark:border-orange-900/60 hover:border-orange-400 dark:hover:border-orange-500',
+      accent: 'from-orange-500 to-amber-400',
+      iconBg: 'bg-orange-50 text-orange-600 dark:bg-orange-950/80 dark:text-orange-400',
+      val: 'text-orange-700 dark:text-orange-300',
+    },
+    emerald: {
+      border: 'border-emerald-200/80 dark:border-emerald-900/60 hover:border-emerald-400 dark:hover:border-emerald-500',
+      accent: 'from-emerald-500 to-teal-400',
+      iconBg: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/80 dark:text-emerald-400',
+      val: 'text-emerald-700 dark:text-emerald-300',
+    },
+    rose: {
+      border: 'border-rose-200/80 dark:border-rose-900/60 hover:border-rose-400 dark:hover:border-rose-500',
+      accent: 'from-rose-500 to-pink-500',
+      iconBg: 'bg-rose-50 text-rose-600 dark:bg-rose-950/80 dark:text-rose-400',
+      val: 'text-rose-700 dark:text-rose-300',
+    },
+  }[tone] || {
+    border: 'border-slate-200/90 dark:border-slate-800',
+    accent: 'from-slate-400 to-slate-500',
+    iconBg: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+    val: 'text-slate-900 dark:text-slate-100',
+  };
 
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`group flex flex-col justify-between rounded-xl border bg-white p-3.5 text-left shadow-sm transition-all hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:bg-slate-900/90 ${toneBorder}`}
+      className={`group relative flex flex-col justify-between overflow-hidden rounded-xl border bg-white p-3.5 sm:p-4 text-left shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:bg-slate-900/95 ${toneStyles.border}`}
     >
-      <div className="flex items-start justify-between gap-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+      <div className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${toneStyles.accent}`} aria-hidden="true" />
+      <div className="flex items-start justify-between gap-2 pt-0.5">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
           {title}
         </span>
-        <span className="text-[11px] font-medium text-blue-600 opacity-0 transition-opacity group-hover:opacity-100 dark:text-blue-400">
-          Jump ↓
-        </span>
+        <div className="flex items-center gap-1 shrink-0">
+          {Icon ? (
+            <span className={`inline-flex h-6 w-6 items-center justify-center rounded-lg ${toneStyles.iconBg}`}>
+              <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+            </span>
+          ) : null}
+          <ArrowUpRight
+            className="h-3.5 w-3.5 text-slate-400 opacity-0 transition-opacity group-hover:text-blue-600 group-hover:opacity-100 dark:group-hover:text-blue-400"
+            aria-hidden="true"
+          />
+        </div>
       </div>
-      <div className={`mt-1.5 font-semibold tabular-nums tracking-tight text-lg sm:text-xl ${toneValue}`}>
+      <div className={`mt-2 font-extrabold tabular-nums tracking-tight text-xl sm:text-2xl ${toneStyles.val}`}>
         {value}
       </div>
       {subtitle ? (
-        <div className="mt-1 text-xs leading-snug text-slate-600 dark:text-slate-400">
+        <div className="mt-1.5 text-xs leading-snug text-slate-600 dark:text-slate-400">
           {subtitle}
         </div>
       ) : null}
@@ -158,13 +190,14 @@ export function KpiJumpCard({ title, value, subtitle, onClick, tone = 'neutral' 
 }
 
 /**
- * Reusable section card container with optional collapse toggle and smooth Top link.
+ * Full-bleed responsive section card with optional collapse toggle and smooth Top link.
  */
 export function AuditSectionCard({
   id,
   title,
   subtitle,
   badge,
+  icon: Icon,
   collapsible = false,
   isOpen = true,
   onToggle,
@@ -174,11 +207,16 @@ export function AuditSectionCard({
   return (
     <section
       id={id}
-      className="scroll-mt-20 rounded-2xl border border-slate-200/90 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900"
+      className="scroll-mt-4 w-full rounded-2xl border border-slate-200/90 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-4 py-3.5 sm:px-6 sm:py-4 dark:border-slate-800">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 bg-slate-50/60 px-4 py-3.5 rounded-t-2xl sm:px-5 sm:py-4 dark:border-slate-800 dark:bg-slate-900/80">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
+            {Icon ? (
+              <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/70 dark:text-blue-400">
+                <Icon className="h-4 w-4" aria-hidden="true" />
+              </span>
+            ) : null}
             {collapsible ? (
               <button
                 type="button"
@@ -199,7 +237,7 @@ export function AuditSectionCard({
               </h2>
             )}
             {badge ? (
-              <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+              <span className="inline-flex items-center rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-semibold tabular-nums text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
                 {badge}
               </span>
             ) : null}
@@ -214,14 +252,14 @@ export function AuditSectionCard({
           <button
             type="button"
             onClick={onBackToTop}
-            className="shrink-0 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
           >
             ↑ Top
           </button>
         ) : null}
       </div>
       {(!collapsible || isOpen) && (
-        <div className="p-4 sm:p-6">
+        <div className="p-3.5 sm:p-5">
           {children}
         </div>
       )}
@@ -321,6 +359,19 @@ export function ReportDataTable({
     return buildCsvString(headers, dataRows);
   };
 
+  const handleDownloadCsv = () => {
+    const csv = buildTableCsv();
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = csvFileName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   const handleCopyCsv = async () => {
     try {
       const csv = buildTableCsv();
@@ -337,31 +388,17 @@ export function ReportDataTable({
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      // Fallback: trigger file download if clipboard is blocked by browser context
       handleDownloadCsv();
     }
-  };
-
-  const handleDownloadCsv = () => {
-    const csv = buildTableCsv();
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = csvFileName;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
   };
 
   return (
     <div className="space-y-3">
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[220px]">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
           {showSearch && searchFields ? (
-            <div className="relative w-full sm:w-64">
+            <div className="relative w-full sm:w-64 lg:w-72">
               <Search
                 className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
                 aria-hidden="true"
@@ -385,7 +422,7 @@ export function ReportDataTable({
                 value={filterVals[f.key] || 'ALL'}
                 onChange={(e) => setFilterVals((prev) => ({ ...prev, [f.key]: e.target.value }))}
                 aria-label={f.label}
-                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                className="max-w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
               >
                 <option value="ALL">All {f.label} ({opts.length})</option>
                 {opts.map((opt) => (
@@ -410,45 +447,47 @@ export function ReportDataTable({
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
           <span className="text-xs font-medium tabular-nums text-slate-500 dark:text-slate-400">
             {processedRows.length === rows.length
               ? `${rows.length} rows`
               : `${processedRows.length} / ${rows.length} rows`}
           </span>
-          <button
-            type="button"
-            onClick={handleCopyCsv}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-          >
-            {copied ? (
-              <>
-                <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                <span>Copied</span>
-              </>
-            ) : (
-              <>
-                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Copy CSV</span>
-              </>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={handleDownloadCsv}
-            title="Download filtered rows as CSV"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-          >
-            <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">CSV</span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleCopyCsv}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            >
+              {copied ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                  <span>Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Copy CSV</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadCsv}
+              title="Download filtered rows as CSV"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">CSV</span>
+            </button>
+          </div>
         </div>
       </div>
 
       {/* Table container */}
-      <div className={`relative overflow-auto rounded-xl border border-slate-200 dark:border-slate-800 ${maxHeightClass}`}>
+      <div className={`relative w-full overflow-auto rounded-xl border border-slate-200 dark:border-slate-800 ${maxHeightClass}`}>
         <table className="w-full border-collapse text-left text-xs">
-          <thead className="sticky top-0 z-20 bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-600 shadow-[0_1px_0_0_rgba(148,163,184,0.3)] dark:bg-slate-800/95 dark:text-slate-300">
+          <thead className="sticky top-0 z-20 bg-slate-100/95 text-[11px] font-semibold uppercase tracking-wide text-slate-700 shadow-[0_1px_0_0_rgba(148,163,184,0.35)] dark:bg-slate-800/95 dark:text-slate-200">
             <tr>
               {columns.map((col, idx) => {
                 const isFirstSticky = stickyFirstCol && idx === 0;
@@ -462,7 +501,7 @@ export function ReportDataTable({
                       col.align === 'right' ? 'text-right' : 'text-left'
                     } ${
                       isFirstSticky
-                        ? 'sticky left-0 z-30 bg-slate-50 dark:bg-slate-800/95'
+                        ? 'sticky left-0 z-30 bg-slate-100 dark:bg-slate-800'
                         : ''
                     }`}
                   >
@@ -508,8 +547,8 @@ export function ReportDataTable({
                 const isDim = dimRowPredicate ? dimRowPredicate(row) : false;
                 return (
                   <tr
-                    key={row.id || row.code || row.referenceNo || rIdx}
-                    className={`transition-colors hover:bg-blue-50/50 dark:hover:bg-slate-800/60 ${
+                    key={row.id || row.code || row.referenceNo || row.module || rIdx}
+                    className={`transition-colors hover:bg-blue-50/60 dark:hover:bg-slate-800/60 ${
                       isDim ? 'opacity-55' : ''
                     }`}
                   >
@@ -549,7 +588,7 @@ export function ChartWithTableCard({
   title,
   subtitle,
   data = [],
-  layout = 'horizontal', // 'horizontal' (categories on Y axis) | 'vertical' (categories on X axis)
+  layout = 'horizontal',
   series = [],
   valueFormatter = (v) => String(v),
   xLabel = '',
@@ -585,14 +624,14 @@ export function ChartWithTableCard({
         <button
           type="button"
           onClick={() => setShowTable((v) => !v)}
-          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
         >
           <Table2 className="h-3.5 w-3.5" aria-hidden="true" />
           <span>{showTable ? 'Hide data' : 'View data'}</span>
         </button>
       </div>
 
-      <div className="h-[270px] w-full min-w-0 sm:h-[310px]">
+      <div className="h-[260px] w-full min-w-0 sm:h-[300px]">
         {data.length === 0 ? (
           <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-slate-200 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
             No chart data available
@@ -603,7 +642,7 @@ export function ChartWithTableCard({
               <BarChart
                 data={data}
                 layout="vertical"
-                margin={{ top: 6, right: 16, left: 6, bottom: 18 }}
+                margin={{ top: 6, right: 16, left: 4, bottom: 18 }}
               >
                 <CartesianGrid stroke={gridColor} strokeDasharray="3 3" horizontal={false} />
                 <XAxis
@@ -619,7 +658,7 @@ export function ChartWithTableCard({
                 <YAxis
                   type="category"
                   dataKey="name"
-                  width={136}
+                  width={132}
                   tick={{ fill: axisTickColor, fontSize: 11 }}
                   tickFormatter={truncateTick}
                 />
@@ -656,7 +695,7 @@ export function ChartWithTableCard({
             ) : (
               <BarChart
                 data={data}
-                margin={{ top: 10, right: 16, left: 8, bottom: 28 }}
+                margin={{ top: 10, right: 16, left: 6, bottom: 28 }}
               >
                 <CartesianGrid stroke={gridColor} strokeDasharray="3 3" vertical={false} />
                 <XAxis
