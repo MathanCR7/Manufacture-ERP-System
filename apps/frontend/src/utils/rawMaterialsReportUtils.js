@@ -1,6 +1,6 @@
 /**
- * Pure computation, normalization, reconciliation, sorting, and CSV helpers
- * for `/reports/rawmaterialsreports` (ERP Raw Material Complete Data & Cross-Module Audit Report).
+ * Pure computation, normalization, sorting, tax breakdown, and CSV helpers
+ * for `/reports/rawmaterialsreports`.
  */
 
 export const REPORT_CHART_COLORS = {
@@ -9,8 +9,22 @@ export const REPORT_CHART_COLORS = {
   emerald: '#10b981',
   amber: '#f59e0b',
   rose: '#ef4444',
+  indigo: '#6366f1',
+  cyan: '#06b6d4',
   slate: '#64748b',
 };
+
+export const PIE_PALETTE = [
+  '#257de0',
+  '#f47230',
+  '#10b981',
+  '#6366f1',
+  '#f59e0b',
+  '#06b6d4',
+  '#ef4444',
+  '#8b5cf6',
+  '#64748b',
+];
 
 export function toNum(val, fallback = 0) {
   const n = Number(val);
@@ -44,7 +58,22 @@ export function fmtDateISO(val) {
 }
 
 /**
- * Formats an array of row objects / matrices into RFC-4180 CSV text safely.
+ * Splits a tax-inclusive value into `{ exclTax, tax, withTax }` given a reference GST% or ratio.
+ */
+function splitTaxAmount(withTaxVal, ratioExcl = 1, gstPct = 0) {
+  const withTax = roundN(toNum(withTaxVal), 2);
+  let exclTax = withTax;
+  if (ratioExcl > 0 && ratioExcl < 1) {
+    exclTax = roundN(withTax * ratioExcl, 2);
+  } else if (gstPct > 0) {
+    exclTax = roundN(withTax / (1 + gstPct / 100), 2);
+  }
+  const tax = roundN(Math.max(0, withTax - exclTax), 2);
+  return { exclTax, tax, withTax };
+}
+
+/**
+ * Formats an array of headers and row arrays into RFC-4180 CSV text safely.
  */
 export function buildCsvString(headers = [], rows = []) {
   const escCell = (v) => {
@@ -62,19 +91,17 @@ export function buildCsvString(headers = [], rows = []) {
 }
 
 /**
- * Normalizes and cross-reconciles raw GET payloads across all 7 ERP RM endpoints
- * into the exact summary cards, rankings, Needs Attention tables, 10 chart series, and full detail tables.
+ * Normalizes and aggregates raw GET payloads across ERP RM endpoints into
+ * KPI cards (all financial amounts split into Excl. Tax, GST Tax, and Incl. Tax),
+ * Top-10 rankings, the complete RM Stock & In-Out ledger, and 9 analytics chart datasets.
  */
 export function buildRawMaterialsAuditModel({
-  execDash = {},
   invDash = {},
-  kpiData = {},
   purchaseOrders = [],
   rmStock = [],
   rmInOut = {},
   rmFefo = {},
   rmAdjustments = [],
-  rmWastes = [],
   fetchedAt = new Date().toISOString(),
 }) {
   const posRaw = Array.isArray(purchaseOrders)
@@ -91,46 +118,28 @@ export function buildRawMaterialsAuditModel({
   const adjList = Array.isArray(rmAdjustments)
     ? rmAdjustments
     : (rmAdjustments?.data || rmAdjustments?.adjustments || []);
-  const wasteList = Array.isArray(rmWastes)
-    ? rmWastes
-    : (rmWastes?.wastes || rmWastes?.data || []);
 
   const stockMap = new Map(stockRaw.map((m) => [m.id, m]));
   const ioMap = new Map(ioMats.map((m) => [m.id || m.rawMaterialId, m]));
 
-  // Derive GRN lookup & all lots (active + depleted) from PO inventoryBatches
-  const grnRefById = new Map();
+  // Derive active + depleted lot counts per RM from PO inventoryBatches
   const lotsByRmId = new Map();
   const allPoLots = [];
-
   for (const po of posRaw) {
-    for (const g of (Array.isArray(po.grnReceives) ? po.grnReceives : [])) {
-      if (g?.id && g?.referenceNo) grnRefById.set(g.id, g.referenceNo);
-    }
     for (const lot of (Array.isArray(po.inventoryBatches) ? po.inventoryBatches : [])) {
-      const rmId = lot.rawMaterialId;
-      if (rmId) {
-        if (!lotsByRmId.has(rmId)) lotsByRmId.set(rmId, []);
-        lotsByRmId.get(rmId).push(lot);
+      if (lot.rawMaterialId) {
+        if (!lotsByRmId.has(lot.rawMaterialId)) lotsByRmId.set(lot.rawMaterialId, []);
+        lotsByRmId.get(lot.rawMaterialId).push(lot);
       }
-      allPoLots.push({
-        ...lot,
-        poReferenceNo: po.referenceNo || '—',
-        supplierName: po.supplier?.name || po.supplierName || '—',
-        grnReferenceNo: lot.grn?.referenceNo || grnRefById.get(lot.grnId) || '—',
-      });
+      allPoLots.push(lot);
     }
   }
 
-  // Merge active FEFO lots + InventoryBatch lookup so counts and depleted lots match DB
   const activeLotIds = new Set(fefoBatches.map((b) => b.id));
-  const fefoById = new Map(fefoBatches.map((b) => [b.id, b]));
   const depletedLotsRaw = allPoLots.filter((l) => !activeLotIds.has(l.id) || toNum(l.netQty) <= 0);
   const totalLotCount = Math.max(allPoLots.length, fefoBatches.length + depletedLotsRaw.length);
-  const totalActiveLotsCount = fefoBatches.length;
-  const totalDepletedLotsCount = depletedLotsRaw.length;
 
-  // Build unified RM ledger rows (Section 4) combining rmStock + inOut + master lots
+  // Union of all RM IDs preserving order
   const allIds = [];
   const seenIds = new Set();
   for (const row of stockRaw) {
@@ -147,14 +156,14 @@ export function buildRawMaterialsAuditModel({
     }
   }
 
+  // Track manual adjustments to isolate pure production consumption
   const adjOutByCode = new Map();
   const adjOutById = new Map();
   let totalAdjDelta = 0;
   for (const a of adjList) {
     const qty = toNum(a.quantity);
     const isSub = String(a.type || '').toUpperCase().includes('SUB');
-    const signed = isSub ? -qty : qty;
-    totalAdjDelta += signed;
+    totalAdjDelta += isSub ? -qty : qty;
     if (isSub) {
       if (a.rawMaterialCode) {
         adjOutByCode.set(a.rawMaterialCode, (adjOutByCode.get(a.rawMaterialCode) || 0) + qty);
@@ -165,196 +174,154 @@ export function buildRawMaterialsAuditModel({
     }
   }
 
-  const ledgerRows = allIds.map((id) => {
-    const s = stockMap.get(id) || {};
-    const io = ioMap.get(id) || {};
-    const rmLots = lotsByRmId.get(id) || [];
-    const code = s.code || io.code || '—';
-    const name = s.name || io.name || 'Raw Material';
-    const category = (typeof s.category === 'string' ? s.category : s.category?.name) ||
-      (typeof io.category === 'string' ? io.category : io.category?.name) ||
-      'Uncategorised';
-    const uom = s.unit || io.uom || '—';
-    const hasAlt = Boolean(s.hasAlternateUom ?? io.hasAlternateUom);
-    const altUom = s.alternateUom || io.alternateUom || null;
-    const convFactor = toNum(s.conversionFactor ?? io.conversionFactor, 0);
-    const inQty = roundN(io.periodInQty ?? s.periodIn ?? 0, 4);
-    const outQty = roundN(io.periodOutQty ?? s.periodOut ?? 0, 4);
-    const masterStock = roundN(s.currentStock ?? io.liveStock ?? io.currentStock ?? 0, 4);
-    const ioClosing = roundN(io.currentStock ?? io.closingStock ?? masterStock, 4);
-    const lotSum = rmLots.length > 0
-      ? roundN(rmLots.reduce((acc, l) => acc + toNum(l.netQty), 0), 4)
-      : masterStock;
-    const lotCount = rmLots.length;
-    const masterRate = toNum(s.masterStandardRate ?? io.masterStandardRate ?? s.ratePerUnit ?? io.ratePerUnit ?? 0);
-    const rateWithTax = toNum(s.rateWithTax ?? io.rateWithTax ?? s.ratePerUnit ?? masterRate);
-    const valExclTax = roundN(s.valueWithoutTax ?? io.valueWithoutTax ?? 0, 2);
-    const valInclTax = roundN(s.valueWithTax ?? io.valueWithTax ?? 0, 2);
-    const masterValuation = roundN(masterStock * masterRate, 2);
-    const txnCount = toNum(io.transactionCount, 0);
-    const diffMasterVsLots = roundN(masterStock - lotSum, 4);
-    const diffMasterVsInOut = roundN(masterStock - ioClosing, 4);
-    const deltaLabel = (Math.abs(diffMasterVsLots) > 0.00005 || Math.abs(diffMasterVsInOut) > 0.00005)
-      ? `${diffMasterVsLots}/${diffMasterVsInOut}`
-      : '0';
+  const ledgerRows = allIds
+    .map((id) => {
+      const s = stockMap.get(id) || {};
+      const io = ioMap.get(id) || {};
+      const vb = io.valuationBreakdown || {};
+      const rmLots = lotsByRmId.get(id) || [];
 
-    const adjOutForRm = adjOutById.get(id) || adjOutByCode.get(code) || 0;
-    const productionUsedQty = Math.max(0, roundN(outQty - adjOutForRm, 4));
+      const code = s.code || io.code || '—';
+      const name = s.name || io.name || 'Raw Material';
+      const category =
+        (typeof s.category === 'string' ? s.category : s.category?.name) ||
+        (typeof io.category === 'string' ? io.category : io.category?.name) ||
+        'Uncategorised';
+      const uom = s.unit || io.uom || '—';
+      const hasAlt = Boolean(s.hasAlternateUom ?? io.hasAlternateUom);
+      const altUom = s.alternateUom || io.alternateUom || null;
+      const convFactor = toNum(s.conversionFactor ?? io.conversionFactor, 0);
 
-    return {
-      id,
-      code,
-      name,
-      category,
-      uom,
-      altUomLabel: hasAlt && altUom ? `${altUom} (1:${fmtQty(convFactor, 2)})` : '—',
-      inQty,
-      outQty,
-      productionUsedQty,
-      masterStock,
-      ioClosing,
-      lotSum,
-      lotCount,
-      masterRate,
-      rateWithTax,
-      valExclTax,
-      valInclTax,
-      masterValuation,
-      txnCount,
-      diffMasterVsLots,
-      diffMasterVsInOut,
-      deltaLabel,
-      alertLevel: toNum(s.alertLevel ?? io.alertLevel ?? 0),
-    };
-  }).sort((a, b) => String(a.code).localeCompare(String(b.code), undefined, { numeric: true }));
+      const inQty = roundN(io.periodInQty ?? s.periodIn ?? 0, 4);
+      const outQty = roundN(io.periodOutQty ?? s.periodOut ?? 0, 4);
+      const masterStock = roundN(s.currentStock ?? io.liveStock ?? io.currentStock ?? 0, 4);
 
-  const rmCodeById = new Map(ledgerRows.map((r) => [r.id, r.code]));
+      const rateWithoutTax = roundN(s.rateWithoutTax ?? io.rateWithoutTax ?? s.ratePerUnit ?? io.ratePerUnit ?? 0, 2);
+      const rateWithTax = roundN(s.rateWithTax ?? io.rateWithTax ?? s.ratePerUnit ?? io.ratePerUnit ?? rateWithoutTax, 2);
+      const rateTax = roundN(Math.max(0, rateWithTax - rateWithoutTax), 2);
+      const gstPercentage = toNum(s.gstPercentage ?? io.gstPercentage ?? 0);
 
-  // Normalize Purchase Orders (Section 3)
+      // Closing Stock Value Breakdown
+      const valExclTax = roundN(s.valueWithoutTax ?? io.valueWithoutTax ?? vb.closing?.withoutTax ?? 0, 2);
+      const valInclTax = roundN(s.valueWithTax ?? io.valueWithTax ?? vb.closing?.total ?? 0, 2);
+      const taxAmt = roundN(
+        s.taxValue ?? io.taxValue ?? vb.closing?.tax ?? Math.max(0, valInclTax - valExclTax),
+        2
+      );
+
+      // Fallback ratio when valuationBreakdown isn't present (e.g., compact test fixtures)
+      const ratioExcl = rateWithTax > 0 ? rateWithoutTax / rateWithTax : 1;
+
+      // Purchased (IN) Value Breakdown
+      const fallbackIn = splitTaxAmount(roundN(inQty * rateWithTax, 2), ratioExcl, gstPercentage);
+      const inValExclTax = roundN(vb.purchased?.withoutTax ?? fallbackIn.exclTax, 2);
+      const inValInclTax = roundN(vb.purchased?.total ?? fallbackIn.withTax, 2);
+      const inTaxAmt = roundN(vb.purchased?.tax ?? Math.max(0, inValInclTax - inValExclTax), 2);
+
+      // Consumed (OUT) Value Breakdown
+      const fallbackOut = splitTaxAmount(roundN(outQty * rateWithTax, 2), ratioExcl, gstPercentage);
+      const outValExclTax = roundN(vb.consumed?.withoutTax ?? fallbackOut.exclTax, 2);
+      const outValInclTax = roundN(vb.consumed?.total ?? fallbackOut.withTax, 2);
+      const outTaxAmt = roundN(vb.consumed?.tax ?? Math.max(0, outValInclTax - outValExclTax), 2);
+
+      const adjOutForRm = adjOutById.get(id) || adjOutByCode.get(code) || 0;
+      const productionUsedQty = Math.max(0, roundN(outQty - adjOutForRm, 4));
+      const prodRatio = outQty > 0 ? productionUsedQty / outQty : 1;
+      const prodValExclTax = roundN(outValExclTax * prodRatio, 2);
+      const prodTaxAmt = roundN(outTaxAmt * prodRatio, 2);
+      const prodValInclTax = roundN(outValInclTax * prodRatio, 2);
+
+      return {
+        id,
+        code,
+        name,
+        category,
+        uom,
+        altUomLabel: hasAlt && altUom ? `${altUom} (1:${fmtQty(convFactor, 2)})` : '—',
+        inQty,
+        outQty,
+        productionUsedQty,
+        masterStock,
+        lotCount: rmLots.length,
+        gstPercentage,
+        ratioExcl,
+        rateWithoutTax,
+        rateTax,
+        rateWithTax,
+        valExclTax,
+        taxAmt,
+        valInclTax,
+        inValExclTax,
+        inTaxAmt,
+        inValInclTax,
+        outValExclTax,
+        outTaxAmt,
+        outValInclTax,
+        prodValExclTax,
+        prodTaxAmt,
+        prodValInclTax,
+        txnCount: toNum(io.transactionCount, 0),
+      };
+    })
+    .sort((a, b) => String(a.code).localeCompare(String(b.code), undefined, { numeric: true }));
+
+  const rmTaxLookup = new Map(ledgerRows.map((r) => [r.id, r]));
+
+  // Normalize Purchase Orders with exact Excl. Tax, GST Tax, and Incl. Tax
   const poRows = posRaw.map((p) => {
-    const itemsArr = Array.isArray(p.items) ? p.items : [];
-    const primaryName = itemsArr.length > 1
-      ? `${itemsArr[0]?.rmName || p.name || 'Raw Material'} (+${itemsArr.length - 1} more)`
-      : (itemsArr[0]?.rmName || p.name || 'Raw Material');
-    const linesQty = itemsArr.length > 0
-      ? itemsArr.reduce((acc, it) => acc + toNum(it.quantity), 0)
-      : toNum(p.quantity);
-    const tax = toNum(p.orderTax) || (toNum(p.cgst) + toNum(p.sgst) + toNum(p.igst));
-    const subtotal = toNum(p.subtotal);
-    const grandTotal = toNum(p.grandTotal ?? p.amount);
-    const paidAmount = toNum(p.paidAmount);
+    const subtotal = roundN(toNum(p.subtotal), 2);
+    const grandTotal = roundN(toNum(p.grandTotal ?? p.amount), 2);
+    const headerTax = roundN(toNum(p.orderTax) || (toNum(p.cgst) + toNum(p.sgst) + toNum(p.igst)), 2);
+    const tax = roundN(
+      subtotal > 0 && grandTotal >= subtotal
+        ? grandTotal - subtotal
+        : headerTax,
+      2
+    );
+    const exclTax = subtotal > 0 ? subtotal : roundN(Math.max(0, grandTotal - tax), 2);
+    const paidAmount = roundN(toNum(p.paidAmount), 2);
     const balance = roundN(grandTotal - paidAmount, 2);
     const cappedPaid = roundN(Math.min(paidAmount, grandTotal), 2);
-    const grnRefs = (Array.isArray(p.grnReceives) ? p.grnReceives : [])
-      .map((g) => g.referenceNo)
-      .filter(Boolean)
-      .join(', ') || '—';
 
     return {
       id: p.id,
       referenceNo: p.referenceNo || '—',
-      createdAt: p.createdAt,
       date: fmtDateISO(p.createdAt),
       supplierName: p.supplier?.name || p.supplierName || '—',
-      description: primaryName,
-      linesQty: roundN(linesQty, 4),
-      subtotal: roundN(subtotal, 2),
-      tax: roundN(tax, 2),
-      grandTotal: roundN(grandTotal, 2),
-      paidAmount: roundN(paidAmount, 2),
+      exclTax,
+      tax,
+      grandTotal,
+      paidAmount,
       cappedPaid,
       balance,
       paymentStatus: p.paymentStatus || 'UNPAID',
-      status: p.status || 'APPROVED',
-      supplierInvoiceNo: p.supplierInvoiceNo || '—',
-      grnRefs,
     };
   });
 
-  // Normalize Active FEFO Lots & Depleted Lots (Section 5)
-  const activeLotRows = fefoBatches.map((b) => ({
-    id: b.id,
-    batchNumber: b.batchNumber || '—',
-    rmCode: b.rawMaterialCode || rmCodeById.get(b.rawMaterialId) || '—',
-    rmName: b.rawMaterialName || '—',
-    receivedQty: roundN(b.receivedQty, 4),
-    usedQty: roundN(b.usedQty, 4),
-    netQty: roundN(b.netQty, 4),
-    uom: b.uom || '—',
-    ratePerUnit: toNum(b.ratePerUnit),
-    batchValue: roundN(b.batchValue, 2),
-    expiryDate: b.expiryDate ? fmtDateISO(b.expiryDate) : '—',
-    expirySource: b.expirySource || 'BATCH',
-    expiryLabel: b.expiryDate ? `${fmtDateISO(b.expiryDate)} (${b.expirySource || 'BATCH'})` : '—',
-    daysRemaining: b.daysRemaining ?? null,
-    healthStatus: b.healthStatus || 'SAFE',
-    poReferenceNo: b.poReferenceNo || '—',
-    grnReferenceNo: b.grnReferenceNo || '—',
-    supplierName: b.supplierName || '—',
-    rawExpiryIso: b.expiryDate || null,
-  }));
-
-  const depletedLotRows = depletedLotsRaw.map((l) => ({
-    id: l.id,
-    batchNumber: l.batchNumber || '—',
-    rmCode: rmCodeById.get(l.rawMaterialId) || '—',
-    rmName: l.rawMaterialName || '—',
-    receivedQty: roundN(l.receivedQty, 4),
-    sampleQty: roundN(l.sampleQty, 4),
-    usedQty: roundN(l.usedQty, 4),
-    netQty: roundN(l.netQty, 4),
-    expiryDate: l.expiryDate ? fmtDateISO(l.expiryDate) : '—',
-    poReferenceNo: l.poReferenceNo || '—',
-    grnReferenceNo: l.grnReferenceNo || '—',
-  }));
-
-  const adjustmentRows = adjList.map((a) => ({
-    id: a.id,
-    date: fmtDateISO(a.createdAt),
-    createdAt: a.createdAt,
-    rmCode: a.rawMaterialCode || '—',
-    rmName: a.rawMaterialName || '—',
-    type: a.type || 'SUBTRACTION',
-    quantity: roundN(a.quantity, 4),
-    unit: a.unit || '—',
-    notes: a.notes || '—',
-    createdBy: a.createdBy || 'Unknown',
-  }));
-
-  const wasteRows = wasteList.map((w) => ({
-    id: w.id,
-    referenceNo: w.referenceNo || '—',
-    date: fmtDateISO(w.date || w.createdAt),
-    reason: w.reason || w.note || '—',
-    totalLoss: roundN(w.totalLoss ?? w.amount ?? 0, 2),
-    itemCount: Array.isArray(w.items) ? w.items.length : 0,
-  }));
-
-  // Aggregate summary metrics across modules
+  // Aggregate metrics (Qty + Full Tax Breakdowns)
   const totalIn = roundN(ioSummary.totalPeriodIn ?? ledgerRows.reduce((s, r) => s + r.inQty, 0), 2);
   const totalOut = roundN(ioSummary.totalPeriodOut ?? ledgerRows.reduce((s, r) => s + r.outQty, 0), 2);
   const totalCurrentStock = roundN(ioSummary.totalCurrentStock ?? ledgerRows.reduce((s, r) => s + r.masterStock, 0), 2);
+
+  // Closing Stock Tax Triplet
   const totalValInclTax = roundN(ioSummary.totalValuationWithTax ?? ledgerRows.reduce((s, r) => s + r.valInclTax, 0), 2);
   const totalValExclTax = roundN(ioSummary.totalValuationWithoutTax ?? ledgerRows.reduce((s, r) => s + r.valExclTax, 0), 2);
-  const totalTaxAmt = roundN(ioSummary.totalTaxAmount ?? (totalValInclTax - totalValExclTax), 2);
-  const masterRateTotal = roundN(
-    execDash.rmInventoryValue ?? invDash.summary?.rmTotalValue ?? ledgerRows.reduce((s, r) => s + r.masterValuation, 0),
-    2
-  );
-  const directPrismaStockSum = roundN(ledgerRows.reduce((s, r) => s + r.masterStock, 0), 4);
-  const directPrismaValuation = roundN(ledgerRows.reduce((s, r) => s + r.masterValuation, 2), 2);
-  const rmStockEndpointSum = roundN(stockRaw.reduce((s, r) => s + toNum(r.currentStock), 0), 3);
-  const rmStockValInclTax = roundN(stockRaw.reduce((s, r) => s + toNum(r.valueWithTax), 0), 2);
+  const totalTaxAmt = roundN(ioSummary.totalTaxAmount ?? Math.max(0, totalValInclTax - totalValExclTax), 2);
+
+  // Purchased (IN) Tax Triplet
+  const purchasedExclTax = roundN(ledgerRows.reduce((s, r) => s + r.inValExclTax, 0), 2);
+  const purchasedInclTax = roundN(ledgerRows.reduce((s, r) => s + r.inValInclTax, 0), 2);
+  const purchasedTax = roundN(ledgerRows.reduce((s, r) => s + r.inTaxAmt, 0), 2);
+
+  // Consumed (OUT / Production) Tax Triplet
+  const consumedExclTax = roundN(ledgerRows.reduce((s, r) => s + r.outValExclTax, 0), 2);
+  const consumedInclTax = roundN(ledgerRows.reduce((s, r) => s + r.outValInclTax, 0), 2);
+  const consumedTax = roundN(ledgerRows.reduce((s, r) => s + r.outTaxAmt, 0), 2);
 
   const inStockCount = ledgerRows.filter((r) => r.masterStock > 0).length;
   const zeroStockCount = ledgerRows.length - inStockCount;
-  const activeMovementCount = toNum(
-    ioSummary.activeMovementCount ?? ledgerRows.filter((r) => r.inQty > 0 || r.outQty > 0 || r.masterStock > 0).length
-  );
-
   const usedInProductionQty = roundN(totalOut - Math.abs(totalAdjDelta), 2);
 
-  // Count In-Out transaction types
   let txnGrnCount = 0;
   let txnProdCount = 0;
   let txnAdjCount = 0;
@@ -366,288 +333,187 @@ export function buildRawMaterialsAuditModel({
   }
   const totalTxnsCount = ioTxns.length || ledgerRows.reduce((s, r) => s + r.txnCount, 0);
 
+  // Purchase Order Financials
+  const poExclTax = roundN(poRows.reduce((s, p) => s + p.exclTax, 0), 2);
   const poTotalValue = roundN(poRows.reduce((s, p) => s + p.grandTotal, 0), 2);
+  const poTax = roundN(Math.max(0, poTotalValue - poExclTax), 2);
   const poRawPaid = roundN(poRows.reduce((s, p) => s + p.paidAmount, 0), 2);
   const poCappedPaid = roundN(poRows.reduce((s, p) => s + p.cappedPaid, 0), 2);
   const poUnpaid = roundN(poRows.reduce((s, p) => s + Math.max(0, p.balance), 0), 2);
   const poWithBalanceCount = poRows.filter((p) => p.balance > 0.01).length;
-  const overpaidPOs = poRows.filter((p) => p.paidAmount > p.grandTotal + 0.01);
-  const unpaidOrIssuePOs = poRows
-    .filter((p) => p.paymentStatus !== 'PAID' || p.paidAmount > p.grandTotal + 0.01)
-    .sort((a, b) => b.balance - a.balance);
+  const poRatio = poTotalValue > 0 ? poExclTax / poTotalValue : 1;
+  const poPaidTaxSplit = splitTaxAmount(poCappedPaid, poRatio);
+  const poUnpaidTaxSplit = splitTaxAmount(poUnpaid, poRatio);
 
-  const fefoExpiredCount = toNum(fefoSummary.totalExpiredBatches ?? activeLotRows.filter((b) => b.healthStatus === 'EXPIRED').length);
-  const fefoExpiredQty = roundN(fefoSummary.totalExpiredQty ?? 0, 2);
-  const fefoExpiredValue = roundN(fefoSummary.totalExpiredValue ?? 0, 2);
-  const fefoExpSoonCount = toNum(fefoSummary.totalExpiringSoonBatches ?? activeLotRows.filter((b) => b.healthStatus === 'EXPIRING_SOON').length);
-  const fefoExpSoonQty = roundN(fefoSummary.totalExpiringSoonQty ?? 0, 2);
-  const fefoExpSoonValue = roundN(fefoSummary.totalExpiringSoonValue ?? 0, 2);
-  const fefoSafeCount = toNum(fefoSummary.totalSafeBatches ?? activeLotRows.filter((b) => b.healthStatus === 'SAFE').length);
-  const fefoSafeQty = roundN(fefoSummary.totalSafeQty ?? 0, 3);
-  const fefoSafeValue = roundN(fefoSummary.totalSafeValue ?? 0, 2);
-  const fefoNoExpiryCount = toNum(fefoSummary.totalNoExpiryBatches ?? activeLotRows.filter((b) => b.healthStatus === 'NO_EXPIRY').length);
-  const fefoNoExpiryValue = roundN(
-    activeLotRows.filter((b) => b.healthStatus === 'NO_EXPIRY').reduce((s, b) => s + b.batchValue, 0),
-    2
-  );
-  const fefoActiveValue = roundN(fefoSummary.totalActiveValue ?? activeLotRows.reduce((s, b) => s + b.batchValue, 0), 2);
+  // Expiry Health Tax Splits
+  const lotGroups = {
+    Safe: { exclTax: 0, tax: 0, withTax: 0, count: 0 },
+    'Expiring soon': { exclTax: 0, tax: 0, withTax: 0, count: 0 },
+    Expired: { exclTax: 0, tax: 0, withTax: 0, count: 0 },
+    'No expiry': { exclTax: 0, tax: 0, withTax: 0, count: 0 },
+  };
+  for (const b of fefoBatches) {
+    const rm = rmTaxLookup.get(b.rawMaterialId);
+    const val = toNum(b.batchValue);
+    const split = splitTaxAmount(val, rm?.ratioExcl ?? 1, rm?.gstPercentage ?? 0);
+    const hs = String(b.healthStatus || 'SAFE').toUpperCase();
+    const key =
+      hs === 'EXPIRED'
+        ? 'Expired'
+        : hs === 'EXPIRING_SOON'
+          ? 'Expiring soon'
+          : hs === 'NO_EXPIRY'
+            ? 'No expiry'
+            : 'Safe';
+    lotGroups[key].exclTax = roundN(lotGroups[key].exclTax + split.exclTax, 2);
+    lotGroups[key].tax = roundN(lotGroups[key].tax + split.tax, 2);
+    lotGroups[key].withTax = roundN(lotGroups[key].withTax + split.withTax, 2);
+    lotGroups[key].count += 1;
+  }
+
+  const fefoExpiredCount = toNum(fefoSummary.totalExpiredBatches ?? lotGroups.Expired.count);
+  const fefoExpSoonCount = toNum(fefoSummary.totalExpiringSoonBatches ?? lotGroups['Expiring soon'].count);
+  const fefoExpiredValue = roundN(fefoSummary.totalExpiredValue ?? lotGroups.Expired.withTax, 2);
+  const fefoExpSoonValue = roundN(fefoSummary.totalExpiringSoonValue ?? lotGroups['Expiring soon'].withTax, 2);
   const fefoLossAtRisk = roundN(fefoSummary.totalLossAtRisk ?? (fefoExpiredValue + fefoExpSoonValue), 2);
+  const atRiskExclTax = roundN(lotGroups.Expired.exclTax + lotGroups['Expiring soon'].exclTax, 2);
+  const atRiskTax = roundN(Math.max(0, fefoLossAtRisk - atRiskExclTax), 2);
 
-  // Top 10 rankings
+  // Top 10 Rankings
   const topPurchased = [...ledgerRows]
     .filter((r) => r.inQty > 0)
-    .sort((a, b) => (b.inQty - a.inQty) || (b.valInclTax - a.valInclTax))
+    .sort((a, b) => (b.inQty - a.inQty) || (b.inValInclTax - a.inValInclTax))
     .slice(0, 10)
     .map((r, i) => ({ rank: i + 1, ...r }));
 
   const topUsedInProduction = [...ledgerRows]
     .filter((r) => r.productionUsedQty > 0)
-    .sort((a, b) => (b.productionUsedQty - a.productionUsedQty) || (b.outQty - a.outQty))
+    .sort((a, b) => (b.productionUsedQty - a.productionUsedQty) || (b.prodValInclTax - a.prodValInclTax))
     .slice(0, 10)
     .map((r, i) => ({ rank: i + 1, ...r }));
 
-  // Needs attention: Expired & expiring soon lots sorted by value desc
-  const atRiskLots = activeLotRows
-    .filter((b) => b.healthStatus === 'EXPIRED' || b.healthStatus === 'EXPIRING_SOON')
-    .sort((a, b) => b.batchValue - a.batchValue);
-
-  const zeroMasterRateInStock = ledgerRows.filter((r) => r.masterStock > 0 && r.masterRate <= 0);
-  const mismatchCount = ledgerRows.filter(
-    (r) => Math.abs(r.diffMasterVsLots) > 0.01 || Math.abs(r.diffMasterVsInOut) > 0.01
-  ).length;
-  const roundingDeltaItems = ledgerRows.filter(
-    (r) => Math.abs(r.diffMasterVsInOut) > 0 && Math.abs(r.diffMasterVsInOut) <= 0.01
-  );
-
-  // Computed insights
-  const sortedByVal = [...ledgerRows].sort((a, b) => b.valInclTax - a.valInclTax);
-  const top5Val = sortedByVal.slice(0, 5).reduce((s, r) => s + r.valInclTax, 0);
-  const top10Val = sortedByVal.slice(0, 10).reduce((s, r) => s + r.valInclTax, 0);
-  const top5SharePct = totalValInclTax > 0 ? roundN((top5Val / totalValInclTax) * 100, 1) : 0;
-  const top10SharePct = totalValInclTax > 0 ? roundN((top10Val / totalValInclTax) * 100, 1) : 0;
-  const largestRm = sortedByVal[0] || null;
-  const zeroPct = ledgerRows.length > 0 ? Math.round((zeroStockCount / ledgerRows.length) * 100) : 0;
-
-  const supplierPoMap = new Map();
-  for (const p of poRows) {
-    const cur = supplierPoMap.get(p.supplierName) || { name: p.supplierName, total: 0, paidCapped: 0, unpaid: 0 };
-    cur.total = roundN(cur.total + p.grandTotal, 2);
-    cur.paidCapped = roundN(cur.paidCapped + p.cappedPaid, 2);
-    cur.unpaid = roundN(cur.unpaid + Math.max(0, p.balance), 2);
-    supplierPoMap.set(p.supplierName, cur);
-  }
-  const suppliersSorted = [...supplierPoMap.values()].sort((a, b) => b.total - a.total);
-  const top3SupplierVal = suppliersSorted.slice(0, 3).reduce((s, x) => s + x.total, 0);
-  const top3SupplierSharePct = poTotalValue > 0 ? roundN((top3SupplierVal / poTotalValue) * 100, 1) : 0;
-  const paidPctCapped = poTotalValue > 0 ? roundN((poCappedPaid / poTotalValue) * 100, 1) : 0;
-
-  // Dynamic Cross-Module Findings
-  const nullExpiryInDbLots = allPoLots.filter(
-    (l) => !l.expiryDate && fefoById.get(l.id)?.expiryDate && toNum(l.netQty) > 0
-  );
-  const crossModuleFindings = [
-    {
-      title: `Quantity Reconciliation (${mismatchCount} Drift)`,
-      body: `Across all ${ledgerRows.length} raw materials, master stock matches the sum of InventoryBatch netQty across ${totalLotCount} lots and /rm/stock/in-out closing stock (${fmtQty(totalCurrentStock, 2)} total).${
-        roundingDeltaItems.length > 0
-          ? ` ${roundingDeltaItems.length} materials (${roundingDeltaItems.map((r) => r.code).join(', ')}) show a tiny rounding delta (≤0.0003) due to 3-decimal closing rounding vs 4-decimal master precision.`
-          : ''
-      }`,
-    },
-    {
-      title: overpaidPOs.length > 0
-        ? `Overpaid / Unpaid POs (${overpaidPOs.map((p) => `${p.referenceNo} — ${p.supplierName}`).join(', ')})`
-        : `PO Payment Balances (${poWithBalanceCount} with balance)`,
-      body: overpaidPOs.length > 0
-        ? `${overpaidPOs.map((p) => `${p.referenceNo} has grandTotal ${fmtInr(p.grandTotal)} vs paidAmount ${fmtInr(p.paidAmount)} (${fmtInr(p.paidAmount - p.grandTotal)} overpaid)`).join('; ')}. /dashboard/inventory caps credited payments at ${fmtInr(poCappedPaid)}, while /purchase-orders sums raw paidAmount (${fmtInr(poRawPaid)}). ${poWithBalanceCount} POs still have ${fmtInr(poUnpaid)} unpaid.`
-        : `Total PO value is ${fmtInr(poTotalValue)} with ${fmtInr(poCappedPaid)} paid and ${fmtInr(poUnpaid)} unpaid across ${poWithBalanceCount} POs.`,
-    },
-    {
-      title: `Valuation Difference (${fmtInr(totalValInclTax)} vs ${fmtInr(masterRateTotal)})`,
-      body: `/rm/stock and /rm/stock/in-out compute GST-inclusive FIFO/PO lot valuation (${fmtInr(totalValInclTax)} incl. ${fmtInr(totalTaxAmt)} GST; ${fmtInr(totalValExclTax)} excl. tax). /dashboard (${fmtInr(masterRateTotal)}) and /rm/stock/expiry (${fmtInr(fefoActiveValue)}) multiply by RawMaterial.ratePerUnit, which is currently ₹0 on ${zeroMasterRateInStock.length} active-stock item(s): ${zeroMasterRateInStock.map((r) => `${r.code} (${r.name}, ${fmtQty(r.masterStock)} ${r.uom})`).join(', ') || 'none'}.`,
-    },
-    {
-      title: `Expiry Date Source Divergence (${nullExpiryInDbLots.map((l) => l.batchNumber).join(', ') || 'Sync Check'})`,
-      body: nullExpiryInDbLots.length > 0
-        ? `InventoryBatch.expiryDate is NULL in DB for ${nullExpiryInDbLots.map((l) => `${l.batchNumber} (${fmtQty(l.netQty)})`).join(' and ')}. /rm/stock/expiry falls back to PO_ITEM expDate (flagging ${fefoExpSoonCount} EXPIRING_SOON lot), whereas /dashboard/inventory reads only InventoryBatch.expiryDate and reports expiring30dBatches: ${toNum(invDash.batchSummary?.expiring30dBatches)}.`
-        : 'All active batch expiry dates match between InventoryBatch and PO fallback views.',
-    },
-  ];
-
-  // Cross-module summary rows (Section 1)
-  const stock30In = toNum(invDash.summary?.stockInLast30 ?? 0);
-  const stock30Out = toNum(invDash.summary?.stockOutLast30 ?? 0);
-  const grnCount = toNum(invDash.grnSummary?.totalGrns ?? posRaw.filter((p) => (p.grnReceives || []).length > 0).length);
-  const poAllApprovedCount = poRows.filter((p) => p.status === 'APPROVED').length;
-  const returnsCount = toNum(invDash.returnsSummary?.totalCount ?? 0);
-  const kpiLowCount = toNum(kpiData?.lowStockMaterials ?? invDash.summary?.criticalCount ?? zeroStockCount);
-
-  const reconciliationRows = [
-    {
-      module: 'Direct PostgreSQL (Prisma)',
-      coverage: `${ledgerRows.length} RMs · ${totalLotCount} InventoryBatch lots · ${poRows.length} POs · ${grnCount} GRNs`,
-      stockQty: fmtQty(directPrismaStockSum, 4),
-      valuation: `${fmtInr(directPrismaValuation)} *(master rate)*`,
-      notes: `${mismatchCount} quantity mismatches (>0.01) between RawMaterial.currentStock and InventoryBatch.netQty sums`,
-    },
-    {
-      module: '/dashboard (Executive & Inventory)',
-      coverage: `${ledgerRows.length} RMs (${inStockCount} in stock / ${zeroStockCount} at 0) · ${totalLotCount} lots`,
-      stockQty: fmtQty(invDash.summary?.totalRmQty ?? directPrismaStockSum, 4),
-      valuation: `${fmtInr(masterRateTotal)} *(master rate)*`,
-      notes: `poSummary.paidAmount = ${fmtInr(invDash.poSummary?.paidAmount ?? poCappedPaid)} (caps overpayment), expiring30dBatches = ${toNum(invDash.batchSummary?.expiring30dBatches)}`,
-    },
-    {
-      module: '/purchase-orders (GET /rm/po)',
-      coverage: `${poRows.length} POs (${poAllApprovedCount} APPROVED) · ${grnCount} GRNs`,
-      stockQty: `${fmtQty(invDash.poSummary?.totalOrderedQty ?? totalIn, 2)} IN`,
-      valuation: `${fmtInr(poTotalValue)} *(Paid: ${fmtInr(poRawPaid)})*`,
-      notes: `${poWithBalanceCount} POs with unpaid balance (${fmtInr(poUnpaid)}), ${overpaidPOs.length} overpaid (${overpaidPOs.map((p) => p.referenceNo).join(', ') || 'none'})`,
-    },
-    {
-      module: '/rm/stock (GET /rm-stock)',
-      coverage: `${stockRaw.length} RMs (${inStockCount} positive stock, ${zeroStockCount} zero)`,
-      stockQty: fmtQty(rmStockEndpointSum, 3),
-      valuation: `${fmtInr(rmStockValInclTax)} *(incl. GST)*`,
-      notes: 'Matches /rm/stock/in-out valuation to the exact paise',
-    },
-    {
-      module: '/rm/stock/in-out?period=all',
-      coverage: `${ioMats.length} RMs (${activeMovementCount} w/ movement) · ${totalTxnsCount} txns`,
-      stockQty: fmtQty(totalCurrentStock, 2),
-      valuation: `${fmtInr(totalValInclTax)} *(Excl. Tax: ${fmtInr(totalValExclTax)})*`,
-      notes: `${fmtQty(totalIn, 2)} IN − ${fmtQty(totalOut, 2)} OUT = ${fmtQty(totalCurrentStock, 2)}`,
-    },
-    {
-      module: '/rm/stock/expiry (GET /rm-stock/fefo)',
-      coverage: `${totalActiveLotsCount} active lots (+ ${totalDepletedLotsCount} depleted = ${totalLotCount})`,
-      stockQty: fmtQty(activeLotRows.reduce((s, b) => s + b.netQty, 0), 4),
-      valuation: `${fmtInr(fefoActiveValue)} *(master rate)*`,
-      notes: `${fefoExpiredCount} EXPIRED (${fmtQty(fefoExpiredQty, 2)} / ${fmtInr(fefoExpiredValue)}), ${fefoExpSoonCount} EXPIRING_SOON, ${fefoSafeCount} SAFE, ${fefoNoExpiryCount} NO_EXPIRY`,
-    },
-    {
-      module: '/rm/stock-adjustment/list',
-      coverage: `${adjustmentRows.length} records`,
-      stockQty: fmtQty(totalAdjDelta, 2),
-      valuation: '—',
-      notes: adjustmentRows.map((a) => `${a.rmCode} (-${fmtQty(a.quantity)} ${a.unit})`).join(', ') || 'No adjustments',
-    },
-    {
-      module: '/waste/raw-material',
-      coverage: `${wasteRows.length} records (Returns: ${returnsCount})`,
-      stockQty: fmtQty(wasteRows.reduce((s, w) => s + w.itemCount, 0), 2),
-      valuation: fmtInr(wasteRows.reduce((s, w) => s + w.totalLoss, 0)),
-      notes: wasteRows.length === 0 ? 'No RM waste entries or Purchase Returns recorded' : `${wasteRows.length} waste records logged`,
-    },
-  ];
-
-  // 10 Analytics Chart Datasets
+  // Analytics Chart Datasets (9 interactive charts with full tax breakdown)
   const charts = {};
 
-  // 1. Valuation by source
-  charts.valuationBySource = [
-    { name: 'Master rate (Prisma)', value: directPrismaValuation },
-    { name: 'Dashboard', value: masterRateTotal },
-    { name: 'Expiry / FEFO', value: fefoActiveValue },
-    { name: 'Stock in/out (excl. tax)', value: totalValExclTax },
-    { name: 'Stock in/out (incl. tax)', value: totalValInclTax },
+  // 1. Primary Comparison Chart: Stock Lifecycle & Procurement Value Comparison (Excl Tax vs GST Tax vs Incl Tax)
+  charts.lifecycleTaxComparison = [
+    { name: 'Purchased (IN)', exclTax: purchasedExclTax, tax: purchasedTax, withTax: purchasedInclTax },
+    { name: 'Consumed (OUT)', exclTax: consumedExclTax, tax: consumedTax, withTax: consumedInclTax },
+    { name: 'Closing Stock', exclTax: totalValExclTax, tax: totalTaxAmt, withTax: totalValInclTax },
+    { name: 'PO Billed Total', exclTax: poExclTax, tax: poTax, withTax: poTotalValue },
   ];
 
-  // 2. Top 15 materials by value incl tax
-  charts.top15MaterialsByValue = sortedByVal.slice(0, 15).map((r) => ({
+  // 2. Top 12 Raw Materials by Closing Stock Value (Excl Tax, GST Tax, Incl Tax)
+  const sortedByVal = [...ledgerRows].sort((a, b) => b.valInclTax - a.valInclTax);
+  charts.topMaterialsByValue = sortedByVal.slice(0, 12).map((r) => ({
     name: `${r.code} ${r.name}`,
-    shortName: r.code,
-    fullName: `${r.code} ${r.name}`,
-    value: r.valInclTax,
+    exclTax: r.valExclTax,
+    tax: r.taxAmt,
+    withTax: r.valInclTax,
   }));
 
   // 3 & 4. By Category
   const catMap = new Map();
   for (const r of ledgerRows) {
-    const cur = catMap.get(r.category) || { name: r.category, value: 0, inStock: 0, atZero: 0 };
-    cur.value = roundN(cur.value + r.valInclTax, 2);
+    const cur = catMap.get(r.category) || {
+      name: r.category,
+      exclTax: 0,
+      tax: 0,
+      withTax: 0,
+      inStock: 0,
+      atZero: 0,
+    };
+    cur.exclTax = roundN(cur.exclTax + r.valExclTax, 2);
+    cur.tax = roundN(cur.tax + r.taxAmt, 2);
+    cur.withTax = roundN(cur.withTax + r.valInclTax, 2);
     if (r.masterStock > 0) cur.inStock += 1;
     else cur.atZero += 1;
     catMap.set(r.category, cur);
   }
-  const catList = [...catMap.values()].sort((a, b) => b.value - a.value);
-  charts.valueByCategory = catList.map((c) => ({ name: c.name, value: c.value }));
+  const catList = [...catMap.values()].sort((a, b) => b.withTax - a.withTax);
+  charts.valueByCategory = catList.map(({ name, exclTax, tax, withTax }) => ({
+    name,
+    exclTax,
+    tax,
+    withTax,
+  }));
   charts.inStockVsZeroByCategory = catList.map((c) => ({
     name: c.name,
     inStock: c.inStock,
     atZero: c.atZero,
+    total: c.inStock + c.atZero,
   }));
 
-  // 5. Lot value by expiry health
-  charts.lotValueByExpiryHealth = [
-    { name: 'Expired', value: fefoExpiredValue },
-    { name: 'Expiring soon', value: fefoExpSoonValue },
-    { name: 'Safe', value: fefoSafeValue },
-    { name: 'No expiry', value: fefoNoExpiryValue },
-  ];
-
-  // 6. Lots by days-to-expiry bucket
-  const buckets = {
-    'Expired': 0,
-    '0–30 days': 0,
-    '31–90 days': 0,
-    '91–180 days': 0,
-    '181–365 days': 0,
-    'Over 1 year': 0,
-    'No expiry date': 0,
-  };
-  for (const b of activeLotRows) {
-    if (b.healthStatus === 'NO_EXPIRY' || b.daysRemaining === null || b.daysRemaining === undefined) {
-      buckets['No expiry date'] += 1;
-    } else if (b.daysRemaining <= 0 || b.healthStatus === 'EXPIRED') {
-      buckets['Expired'] += 1;
-    } else if (b.daysRemaining <= 30) {
-      buckets['0–30 days'] += 1;
-    } else if (b.daysRemaining <= 90) {
-      buckets['31–90 days'] += 1;
-    } else if (b.daysRemaining <= 180) {
-      buckets['91–180 days'] += 1;
-    } else if (b.daysRemaining <= 365) {
-      buckets['181–365 days'] += 1;
-    } else {
-      buckets['Over 1 year'] += 1;
-    }
+  // 5. Supplier PO Spend Comparison (Top 10 — Excl Tax, GST Tax, Incl Tax, Paid/Unpaid)
+  const supplierPoMap = new Map();
+  for (const p of poRows) {
+    const cur = supplierPoMap.get(p.supplierName) || {
+      name: p.supplierName,
+      exclTax: 0,
+      tax: 0,
+      withTax: 0,
+      paidCapped: 0,
+      unpaid: 0,
+    };
+    cur.exclTax = roundN(cur.exclTax + p.exclTax, 2);
+    cur.tax = roundN(cur.tax + p.tax, 2);
+    cur.withTax = roundN(cur.withTax + p.grandTotal, 2);
+    cur.paidCapped = roundN(cur.paidCapped + p.cappedPaid, 2);
+    cur.unpaid = roundN(cur.unpaid + Math.max(0, p.balance), 2);
+    supplierPoMap.set(p.supplierName, cur);
   }
-  charts.lotsByDaysToExpiry = Object.entries(buckets).map(([name, count]) => ({ name, count }));
+  charts.poValueBySupplierTop10 = [...supplierPoMap.values()]
+    .sort((a, b) => b.withTax - a.withTax)
+    .slice(0, 10);
 
-  // 7. PO value by supplier top 10 (stacked paidCapped vs unpaid)
-  charts.poValueBySupplierTop10 = suppliersSorted.slice(0, 10).map((s) => ({
-    name: s.name,
-    paidCapped: s.paidCapped,
-    unpaid: s.unpaid,
-    total: s.total,
-  }));
-
-  // 8. PO value by month (stacked)
+  // 6. Monthly PO Spend Trend (Excl Tax, GST Tax, Incl Tax, Paid/Unpaid)
   const monthMap = new Map();
   for (const p of poRows) {
     const ym = p.date && p.date.length >= 7 ? p.date.slice(0, 7) : 'Unknown';
-    const cur = monthMap.get(ym) || { name: ym, paidCapped: 0, unpaid: 0 };
+    const cur = monthMap.get(ym) || { name: ym, exclTax: 0, tax: 0, withTax: 0, paidCapped: 0, unpaid: 0 };
+    cur.exclTax = roundN(cur.exclTax + p.exclTax, 2);
+    cur.tax = roundN(cur.tax + p.tax, 2);
+    cur.withTax = roundN(cur.withTax + p.grandTotal, 2);
     cur.paidCapped = roundN(cur.paidCapped + p.cappedPaid, 2);
     cur.unpaid = roundN(cur.unpaid + Math.max(0, p.balance), 2);
     monthMap.set(ym, cur);
   }
   charts.poValueByMonth = [...monthMap.values()].sort((a, b) => a.name.localeCompare(b.name));
 
-  // 9. POs by payment status
+  // 7. Active Lot Value by Shelf-Life Health (Excl Tax, GST Tax, Incl Tax)
+  charts.lotValueByExpiryHealth = Object.entries(lotGroups).map(([name, g]) => ({
+    name,
+    exclTax: g.exclTax,
+    tax: g.tax,
+    withTax: g.withTax,
+    count: g.count,
+  }));
+
+  // 8. Purchase Orders by Payment Status (with Excl Tax, Tax, With Tax & PO Count)
   const payStatMap = new Map();
   for (const p of poRows) {
     const label = String(p.paymentStatus || 'UNKNOWN').replace(/_/g, ' ');
-    payStatMap.set(label, (payStatMap.get(label) || 0) + 1);
+    const cur = payStatMap.get(label) || { name: label, count: 0, exclTax: 0, tax: 0, withTax: 0 };
+    cur.count += 1;
+    cur.exclTax = roundN(cur.exclTax + p.exclTax, 2);
+    cur.tax = roundN(cur.tax + p.tax, 2);
+    cur.withTax = roundN(cur.withTax + p.grandTotal, 2);
+    payStatMap.set(label, cur);
   }
-  charts.posByPaymentStatus = [...payStatMap.entries()].map(([name, count]) => ({ name, count }));
+  charts.posByPaymentStatus = [...payStatMap.values()].sort((a, b) => b.withTax - a.withTax);
 
-  // 10. Most active raw materials by transactions
+  // 9. Most Active Raw Materials (Transaction Count + Purchased Value Incl Tax)
   charts.mostActiveMaterials = [...ledgerRows]
     .filter((r) => r.txnCount > 0)
-    .sort((a, b) => (b.txnCount - a.txnCount) || (b.valInclTax - a.valInclTax))
+    .sort((a, b) => (b.txnCount - a.txnCount) || (b.inValInclTax - a.inValInclTax))
     .slice(0, 10)
-    .map((r) => ({ name: `${r.code} ${r.name}`, shortName: r.code, transactions: r.txnCount }));
+    .map((r) => ({
+      name: `${r.code} ${r.name}`,
+      transactions: r.txnCount,
+      inQty: r.inQty,
+      outQty: r.outQty,
+      withTax: r.inValInclTax,
+    }));
 
   return {
     snapshotTimestamp: fetchedAt,
@@ -656,92 +522,55 @@ export function buildRawMaterialsAuditModel({
     cards: {
       totalIn,
       grnInLotsCount: txnGrnCount || totalLotCount,
-      grnCount,
+      grnCount: toNum(invDash.grnSummary?.totalGrns ?? posRaw.filter((p) => (p.grnReceives || []).length > 0).length),
+      purchasedExclTax,
+      purchasedTax,
+      purchasedInclTax,
       totalOut,
       usedInProductionQty,
       prodTxnCount: txnProdCount,
+      consumedExclTax,
+      consumedTax,
+      consumedInclTax,
       totalCurrentStock,
       inStockCount,
       zeroStockCount,
       totalRmCount: ledgerRows.length,
-      totalValInclTax,
       totalValExclTax,
       totalTaxAmt,
-      masterRateTotal,
+      totalValInclTax,
       totalAdjDelta,
-      adjCount: adjustmentRows.length,
-      stock30In,
-      stock30Out,
+      adjCount: adjList.length,
+      stock30In: toNum(invDash.summary?.stockInLast30 ?? 0),
+      stock30Out: toNum(invDash.summary?.stockOutLast30 ?? 0),
       poCount: poRows.length,
+      poExclTax,
+      poTax,
       poTotalValue,
       poCappedPaid,
+      poPaidExclTax: poPaidTaxSplit.exclTax,
+      poPaidTax: poPaidTaxSplit.tax,
       poRawPaid,
       poUnpaid,
+      poUnpaidExclTax: poUnpaidTaxSplit.exclTax,
+      poUnpaidTax: poUnpaidTaxSplit.tax,
       poWithBalanceCount,
       totalLotCount,
-      totalActiveLotsCount,
-      totalDepletedLotsCount,
+      totalActiveLotsCount: fefoBatches.length,
+      totalDepletedLotsCount: depletedLotsRaw.length,
       fefoLossAtRisk,
+      atRiskExclTax,
+      atRiskTax,
       fefoExpiredCount,
-      fefoExpiredQty,
-      fefoExpiredValue,
       fefoExpSoonCount,
-      fefoExpSoonQty,
-      fefoExpSoonValue,
-      fefoSafeCount,
-      fefoSafeQty,
-      fefoSafeValue,
-      fefoNoExpiryCount,
-      activeMovementCount,
       totalTxnsCount,
       txnGrnCount,
       txnProdCount,
       txnAdjCount,
-      kpiLowCount,
-      execActiveBatches: toNum(execDash.activeBatches),
-      execCompletedBatches: toNum(execDash.completedBatches),
-      fpTotalValue: roundN(execDash.fpInventoryValue ?? invDash.summary?.fpTotalValue ?? 0, 2),
-      combinedInvValue: roundN(execDash.inventoryValue ?? invDash.summary?.totalInventoryValue ?? 0, 2),
-      okRmCount: toNum(invDash.summary?.okRmCount ?? inStockCount),
-      criticalCount: toNum(invDash.summary?.criticalCount ?? zeroStockCount),
-      grnExemptCount: toNum(invDash.grnSummary?.exemptCount ?? 0),
-      grnReceivedQty: roundN(invDash.grnSummary?.totalReceivedQty ?? totalIn, 2),
-      invDashExpiredCount: toNum(invDash.batchSummary?.expiredBatches ?? fefoExpiredCount),
-      invDashExp30Count: toNum(invDash.batchSummary?.expiring30dBatches ?? 0),
-      wasteCount: wasteRows.length,
-      wasteTotalLoss: roundN(wasteRows.reduce((s, w) => s + w.totalLoss, 0), 2),
-      returnsCount,
     },
-    insights: {
-      top5SharePct,
-      top10SharePct,
-      largestRmName: largestRm?.name || '—',
-      largestRmValue: largestRm?.valInclTax || 0,
-      zeroStockCount,
-      totalRmCount: ledgerRows.length,
-      zeroPct,
-      fefoExpiredValue,
-      fefoExpiredCount,
-      fefoExpSoonCount,
-      fefoExpSoonValue,
-      top3SupplierSharePct,
-      top3SuppliersText: suppliersSorted.slice(0, 3).map((s) => s.name).join(', '),
-      paidPctCapped,
-      overpaidRefsText: overpaidPOs.map((p) => p.referenceNo).join(', '),
-    },
-    crossModuleFindings,
-    reconciliationRows,
     topPurchased,
     topUsedInProduction,
     ledgerRows,
-    atRiskLots,
-    unpaidOrIssuePOs,
-    zeroMasterRateInStock,
-    poRows,
-    activeLotRows,
-    depletedLotRows,
-    adjustmentRows,
-    wasteRows,
     charts,
   };
 }

@@ -41,44 +41,12 @@ test('buildCsvString escapes quotes, commas, newlines, and nullish values', () =
   );
 });
 
-test('buildRawMaterialsAuditModel reconciles modules, rankings, POs, lots, adjustments, and charts', () => {
+test('buildRawMaterialsAuditModel computes full Excl Tax / GST Tax / Incl Tax triplets across cards, ledgers, and charts', () => {
   const model = buildRawMaterialsAuditModel({
     fetchedAt: '2026-12-11T06:00:01.634Z',
-    execDash: {
-      rmInventoryValue: 1000,
-      fpInventoryValue: 2000,
-      inventoryValue: 3000,
-      activeBatches: 1,
-      completedBatches: 5,
-    },
     invDash: {
-      summary: {
-        totalRmQty: 15.8,
-        rmTotalValue: 1000,
-        stockInLast30: 12,
-        stockOutLast30: 5,
-        okRmCount: 2,
-        criticalCount: 1,
-      },
-      poSummary: {
-        paidAmount: 28637,
-        totalOrderedQty: 25,
-      },
-      grnSummary: {
-        totalGrns: 2,
-        exemptCount: 1,
-        totalReceivedQty: 25,
-      },
-      batchSummary: {
-        expiredBatches: 1,
-        expiring30dBatches: 0,
-      },
-      returnsSummary: {
-        totalCount: 0,
-      },
-    },
-    kpiData: {
-      lowStockMaterials: 1,
+      summary: { stockInLast30: 12, stockOutLast30: 5 },
+      grnSummary: { totalGrns: 2 },
     },
     rmStock: [
       {
@@ -88,15 +56,14 @@ test('buildRawMaterialsAuditModel reconciles modules, rankings, POs, lots, adjus
         category: 'Dairy',
         unit: 'kg',
         currentStock: 10.5,
-        masterStandardRate: 95,
-        ratePerUnit: 100,
+        rateWithoutTax: 100,
         rateWithTax: 105,
+        gstPercentage: 5,
         valueWithoutTax: 1050,
         valueWithTax: 1102.5,
         hasAlternateUom: true,
         alternateUom: 'gm',
         conversionFactor: 1000,
-        alertLevel: 2,
       },
       {
         id: 'rm-2',
@@ -105,13 +72,11 @@ test('buildRawMaterialsAuditModel reconciles modules, rankings, POs, lots, adjus
         category: 'Additives',
         unit: 'kg',
         currentStock: 5.3,
-        masterStandardRate: 0,
-        ratePerUnit: 0,
-        rateWithTax: 500,
-        valueWithoutTax: 2500,
-        valueWithTax: 2950,
-        hasAlternateUom: false,
-        alertLevel: 1,
+        rateWithoutTax: 500,
+        rateWithTax: 590,
+        gstPercentage: 18,
+        valueWithoutTax: 2650,
+        valueWithTax: 3127,
       },
       {
         id: 'rm-3',
@@ -120,8 +85,9 @@ test('buildRawMaterialsAuditModel reconciles modules, rankings, POs, lots, adjus
         category: 'Additives',
         unit: 'liter',
         currentStock: 0,
-        ratePerUnit: 200,
+        rateWithoutTax: 200,
         rateWithTax: 210,
+        gstPercentage: 5,
         valueWithoutTax: 0,
         valueWithTax: 0,
       },
@@ -133,10 +99,9 @@ test('buildRawMaterialsAuditModel reconciles modules, rankings, POs, lots, adjus
         totalPeriodIn: 25,
         totalPeriodOut: 9.2,
         totalCurrentStock: 15.8,
-        totalValuationWithTax: 4052.5,
-        totalValuationWithoutTax: 3550,
-        totalTaxAmount: 502.5,
-        activeMovementCount: 3,
+        totalValuationWithTax: 4229.5,
+        totalValuationWithoutTax: 3700,
+        totalTaxAmount: 529.5,
       },
       materials: [
         {
@@ -150,8 +115,11 @@ test('buildRawMaterialsAuditModel reconciles modules, rankings, POs, lots, adjus
           currentStock: 10.5,
           liveStock: 10.5,
           transactionCount: 4,
-          valueWithoutTax: 1050,
-          valueWithTax: 1102.5,
+          valuationBreakdown: {
+            purchased: { qty: 15, withoutTax: 1500, tax: 75, total: 1575 },
+            consumed: { qty: 4.5, withoutTax: 450, tax: 22.5, total: 472.5 },
+            closing: { qty: 10.5, withoutTax: 1050, tax: 52.5, total: 1102.5 },
+          },
         },
         {
           id: 'rm-2',
@@ -164,8 +132,11 @@ test('buildRawMaterialsAuditModel reconciles modules, rankings, POs, lots, adjus
           currentStock: 5.3,
           liveStock: 5.3,
           transactionCount: 2,
-          valueWithoutTax: 2500,
-          valueWithTax: 2950,
+          valuationBreakdown: {
+            purchased: { qty: 8, withoutTax: 4000, tax: 720, total: 4720 },
+            consumed: { qty: 2.7, withoutTax: 1350, tax: 243, total: 1593 },
+            closing: { qty: 5.3, withoutTax: 2650, tax: 477, total: 3127 },
+          },
         },
         {
           id: 'rm-3',
@@ -178,8 +149,11 @@ test('buildRawMaterialsAuditModel reconciles modules, rankings, POs, lots, adjus
           currentStock: 0,
           liveStock: 0,
           transactionCount: 2,
-          valueWithoutTax: 0,
-          valueWithTax: 0,
+          valuationBreakdown: {
+            purchased: { qty: 2, withoutTax: 400, tax: 20, total: 420 },
+            consumed: { qty: 2, withoutTax: 400, tax: 20, total: 420 },
+            closing: { qty: 0, withoutTax: 0, tax: 0, total: 0 },
+          },
         },
       ],
       allTransactions: [
@@ -195,193 +169,103 @@ test('buildRawMaterialsAuditModel reconciles modules, rankings, POs, lots, adjus
         referenceNo: 'PO-000033',
         createdAt: '2026-11-30T10:00:00Z',
         supplier: { name: 'MILK RAVI' },
-        items: [{ rmName: 'BUTTER RAW', quantity: 15 }],
-        subtotal: 11885.71,
-        orderTax: 594.29,
-        grandTotal: 12480,
-        paidAmount: 24960,
+        subtotal: 1500,
+        orderTax: 75,
+        grandTotal: 1575,
+        paidAmount: 2000,
         paymentStatus: 'PAID',
-        status: 'APPROVED',
-        supplierInvoiceNo: 'INV-33',
-        grnReceives: [{ id: 'g1', referenceNo: 'GRN-000049' }],
         inventoryBatches: [
-          {
-            id: 'lot-1',
-            batchNumber: 'BATCH-BUTTER-003',
-            rawMaterialId: 'rm-1',
-            rawMaterialName: 'BUTTER RAW',
-            receivedQty: 15,
-            usedQty: 4.5,
-            netQty: 10.5,
-            expiryDate: null,
-            grnId: 'g1',
-          },
-          {
-            id: 'lot-dep',
-            batchNumber: 'BATCH-PASSION-001',
-            rawMaterialId: 'rm-3',
-            rawMaterialName: 'PASSION CRUSH',
-            receivedQty: 2,
-            sampleQty: 0,
-            usedQty: 2,
-            netQty: 0,
-            expiryDate: '2026-08-01T00:00:00Z',
-            grnId: 'g1',
-          },
+          { id: 'lot-1', rawMaterialId: 'rm-1', netQty: 10.5 },
+          { id: 'lot-dep', rawMaterialId: 'rm-3', netQty: 0 },
         ],
       },
       {
         id: 'po-2',
         referenceNo: 'PO-000019',
         createdAt: '2026-09-10T10:00:00Z',
-        supplier: { name: 'DEEPAM FOOD PRODUCTS' },
-        items: [
-          { rmName: 'STABLILIZER', quantity: 8 },
-          { rmName: 'PASSION CRUSH', quantity: 2 },
-        ],
-        subtotal: 13693.22,
-        orderTax: 2464.78,
-        grandTotal: 16158,
-        paidAmount: 16157,
+        supplier: { name: 'DEEPAM FOOD' },
+        subtotal: 4400,
+        orderTax: 0,
+        grandTotal: 5140,
+        paidAmount: 4000,
         paymentStatus: 'PARTIALLY_PAID',
-        status: 'APPROVED',
-        grnReceives: [{ id: 'g2', referenceNo: 'GRN-000020' }],
-        inventoryBatches: [
-          {
-            id: 'lot-2',
-            batchNumber: 'BATCH-STAB-001',
-            rawMaterialId: 'rm-2',
-            rawMaterialName: 'STABLILIZER',
-            receivedQty: 8,
-            usedQty: 2.7,
-            netQty: 5.3,
-            expiryDate: '2026-04-01T00:00:00Z',
-            grnId: 'g2',
-          },
-        ],
+        inventoryBatches: [{ id: 'lot-2', rawMaterialId: 'rm-2', netQty: 5.3 }],
       },
     ],
     rmFefo: {
       summary: {
         totalExpiredBatches: 1,
-        totalExpiredQty: 5.3,
-        totalExpiredValue: 2650,
+        totalExpiredValue: 3127,
         totalExpiringSoonBatches: 1,
-        totalExpiringSoonQty: 10.5,
-        totalExpiringSoonValue: 1050,
-        totalSafeBatches: 0,
-        totalSafeQty: 0,
-        totalSafeValue: 0,
-        totalNoExpiryBatches: 0,
-        totalActiveValue: 3700,
-        totalLossAtRisk: 3700,
+        totalExpiringSoonValue: 1102.5,
+        totalLossAtRisk: 4229.5,
       },
       batches: [
         {
           id: 'lot-1',
-          batchNumber: 'BATCH-BUTTER-003',
           rawMaterialId: 'rm-1',
-          rawMaterialCode: 'RM-00001',
-          rawMaterialName: 'BUTTER RAW',
-          receivedQty: 15,
-          usedQty: 4.5,
-          netQty: 10.5,
-          uom: 'kg',
-          ratePerUnit: 100,
-          batchValue: 1050,
-          expiryDate: '2027-01-08T00:00:00Z',
-          expirySource: 'PO_ITEM',
-          daysRemaining: 28,
+          batchValue: 1102.5,
           healthStatus: 'EXPIRING_SOON',
-          poReferenceNo: 'PO-000033',
-          grnReferenceNo: 'GRN-000049',
-          supplierName: 'MILK RAVI',
         },
         {
           id: 'lot-2',
-          batchNumber: 'BATCH-STAB-001',
           rawMaterialId: 'rm-2',
-          rawMaterialCode: 'RM-00002',
-          rawMaterialName: 'STABLILIZER',
-          receivedQty: 8,
-          usedQty: 2.7,
-          netQty: 5.3,
-          uom: 'kg',
-          ratePerUnit: 500,
-          batchValue: 2650,
-          expiryDate: '2026-04-01T00:00:00Z',
-          expirySource: 'BATCH',
-          daysRemaining: -254,
+          batchValue: 3127,
           healthStatus: 'EXPIRED',
-          poReferenceNo: 'PO-000019',
-          grnReferenceNo: 'GRN-000020',
-          supplierName: 'DEEPAM FOOD PRODUCTS',
         },
       ],
     },
     rmAdjustments: [
       {
         id: 'adj-1',
-        createdAt: '2026-10-01T00:00:00Z',
         rawMaterialId: 'rm-3',
         rawMaterialCode: 'RM-00003',
-        rawMaterialName: 'PASSION CRUSH',
         type: 'SUBTRACTION',
         quantity: 2,
-        unit: 'liter',
-        notes: 'Expired sample writeoff',
-        createdBy: 'Admin',
       },
     ],
-    rmWastes: [],
   });
 
-  // Cards & reconciliations
+  // Quantities & Stock Summary
   assert.equal(model.cards.totalIn, 25);
   assert.equal(model.cards.totalOut, 9.2);
   assert.equal(model.cards.totalCurrentStock, 15.8);
-  assert.equal(model.cards.usedInProductionQty, 7.2); // 9.2 OUT - 2 adjustment
-  assert.equal(model.cards.totalAdjDelta, -2);
-  assert.equal(model.cards.totalRmCount, 3);
-  assert.equal(model.cards.inStockCount, 2);
-  assert.equal(model.cards.zeroStockCount, 1);
+  assert.equal(model.cards.usedInProductionQty, 7.2);
 
-  // PO calculations (overpaid PO capped vs raw)
-  assert.equal(model.cards.poCount, 2);
-  assert.equal(model.cards.poTotalValue, 28638);
-  assert.equal(model.cards.poRawPaid, 41117);
-  assert.equal(model.cards.poCappedPaid, 28637);
-  assert.equal(model.cards.poUnpaid, 1);
-  assert.equal(model.unpaidOrIssuePOs.length, 2);
-  assert.equal(model.unpaidOrIssuePOs[0].referenceNo, 'PO-000019'); // balance 1 first
-  assert.equal(model.unpaidOrIssuePOs[1].referenceNo, 'PO-000033'); // overpaid -12480
+  // Full Excl Tax / GST Tax / Incl Tax breakdowns
+  assert.equal(model.cards.purchasedExclTax, 5900);
+  assert.equal(model.cards.purchasedTax, 815);
+  assert.equal(model.cards.purchasedInclTax, 6715);
 
-  // Lots (active vs depleted)
-  assert.equal(model.cards.totalLotCount, 3);
-  assert.equal(model.cards.totalActiveLotsCount, 2);
-  assert.equal(model.cards.totalDepletedLotsCount, 1);
-  assert.equal(model.depletedLotRows[0].batchNumber, 'BATCH-PASSION-001');
-  assert.equal(model.atRiskLots.length, 2);
+  assert.equal(model.cards.consumedExclTax, 2200);
+  assert.equal(model.cards.consumedTax, 285.5);
+  assert.equal(model.cards.consumedInclTax, 2485.5);
 
-  // Zero master rate & cross-module findings
-  assert.equal(model.zeroMasterRateInStock.length, 1);
-  assert.equal(model.zeroMasterRateInStock[0].code, 'RM-00002');
-  assert.equal(model.crossModuleFindings.length, 4);
-  assert.match(model.crossModuleFindings[3].body, /BATCH-BUTTER-003/);
+  assert.equal(model.cards.totalValExclTax, 3700);
+  assert.equal(model.cards.totalTaxAmt, 529.5);
+  assert.equal(model.cards.totalValInclTax, 4229.5);
 
-  // Rankings exclude pure adjustment RM-00003 from productionUsedQty
+  assert.equal(model.cards.poExclTax, 5900);
+  assert.equal(model.cards.poTax, 815);
+  assert.equal(model.cards.poTotalValue, 6715);
+  assert.equal(model.cards.poCappedPaid, 5575); // 1575 + 4000
+  assert.equal(model.cards.poUnpaid, 1140); // 5140 - 4000
+
+  // Rankings & Chart Series
   assert.deepEqual(
-    model.topUsedInProduction.map((r) => [r.code, r.productionUsedQty]),
+    model.topUsedInProduction.map((r) => [r.code, r.productionUsedQty, r.prodValInclTax]),
     [
-      ['RM-00001', 4.5],
-      ['RM-00002', 2.7],
+      ['RM-00001', 4.5, 472.5],
+      ['RM-00002', 2.7, 1593],
     ]
   );
 
-  // 10 charts present
-  assert.equal(model.charts.valuationBySource.length, 5);
+  assert.equal(model.charts.lifecycleTaxComparison.length, 4);
+  assert.equal(model.charts.lifecycleTaxComparison[0].withTax, 6715);
+  assert.equal(model.charts.lifecycleTaxComparison[2].exclTax, 3700);
+  assert.equal(model.charts.valueByCategory.length, 2);
   assert.equal(model.charts.poValueBySupplierTop10.length, 2);
   assert.equal(model.charts.poValueByMonth.map((m) => m.name).join(','), '2026-09,2026-11');
-  assert.equal(model.charts.lotsByDaysToExpiry.find((b) => b.name === '0–30 days').count, 1);
-  assert.equal(model.charts.lotsByDaysToExpiry.find((b) => b.name === 'Expired').count, 1);
+  assert.equal(model.charts.posByPaymentStatus.length, 2);
+  assert.equal(model.charts.mostActiveMaterials.length, 3);
 });
