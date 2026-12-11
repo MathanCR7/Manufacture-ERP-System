@@ -753,3 +753,137 @@ export function allocateAmountByMixVolume(items = [], totalAmount = 0) {
   });
 }
 
+/**
+ * Format formulation percentage to fixed decimals with '%' (default 3 decimals: e.g., 7.083%).
+ */
+export function formatFormulationPct(pct, decimals = 3, fallback = '—') {
+  if (pct === null || pct === undefined || !Number.isFinite(Number(pct))) {
+    return fallback;
+  }
+  return `${Number(pct).toFixed(decimals)}%`;
+}
+
+/**
+ * Convert a raw material quantity & UOM to canonical kg/L equivalent (assuming 1 L ≈ 1 kg)
+ * for Milk Raw = 100% formulation percentage calculations. Returns null for discrete packaging units.
+ */
+export function toCanonicalFormulationKgOrL(qty, uom) {
+  const numQty = Number(qty);
+  if (!Number.isFinite(numQty) || numQty < 0) return null;
+
+  if (uom !== undefined && uom !== null && String(uom).trim() !== '') {
+    const ml = toMl(numQty === 0 ? 1 : numQty, uom, 1.0);
+    if (ml === 0) {
+      // Discrete packaging unit (pcs/nos/box/roll/pack/unit) -> cannot compute mass/volume formulation %
+      return null;
+    }
+    return numQty === 0 ? 0 : ml / 1000;
+  }
+
+  return numQty;
+}
+
+/**
+ * Identify whether an ingredient row represents the Milk Raw base anchor (100%).
+ */
+export function isMilkRawMaterial(item = {}, { strict = false } = {}) {
+  const code = String(item?.rawMaterialCode || item?.rmCode || item?.code || '').trim().toUpperCase();
+  const name = String(item?.rawMaterialName || item?.rmName || item?.name || '').trim().toLowerCase();
+  if (code === 'RM-00001') return true;
+  if (/\bmilk\s*raw\b/i.test(name) || name === 'milk') return true;
+  if (!strict && /\bmilk\b/i.test(name) && !/(powder|smp|condensed|choco|essence|flavour)/i.test(name)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Compute single-row formulation percentage against an already resolved Milk Raw canonical quantity.
+ */
+export function calcRowFormulationPct(qty, uom, milkRawBaseQty) {
+  if (!(Number(milkRawBaseQty) > 0)) return null;
+  const canonical = toCanonicalFormulationKgOrL(qty, uom);
+  if (canonical === null) return null;
+  return (canonical / Number(milkRawBaseQty)) * 100;
+}
+
+/**
+ * Compute live Milk Raw = 100% formulation percentages across an array of ingredient rows:
+ *   Ingredient % = (Ingredient Consumed Qty / Milk Raw Qty) * 100
+ */
+export function computeMilkRawFormulationMap(rows = [], options = {}) {
+  const {
+    getQty = (r) => Number(r?.takenQty ?? r?.taken_qty ?? r?.baseRequiredQty ?? r?.requiredQty ?? r?.required_qty ?? 0),
+    getUom = (r) => r?.uom || r?.baseUom || r?.selectedUom || 'kg',
+  } = options;
+
+  const list = Array.isArray(rows) ? rows : [];
+  if (list.length === 0) {
+    return {
+      milkRawBaseQty: 0,
+      hasMilkRaw: false,
+      totalCanonicalQty: 0,
+      totalFormulationPct: null,
+      totalFormatted: '—',
+      rowResults: [],
+    };
+  }
+
+  const normalized = list.map((row) => {
+    const qty = Number(getQty(row) || 0);
+    const uom = getUom(row);
+    const canonicalQty = toCanonicalFormulationKgOrL(qty, uom);
+    return { row, canonicalQty };
+  });
+
+  const strictMilkIndices = [];
+  const looseMilkIndices = [];
+  normalized.forEach((entry, idx) => {
+    if (isMilkRawMaterial(entry.row, { strict: true })) {
+      strictMilkIndices.push(idx);
+    } else if (isMilkRawMaterial(entry.row, { strict: false })) {
+      looseMilkIndices.push(idx);
+    }
+  });
+  const anchorIndices = strictMilkIndices.length > 0 ? strictMilkIndices : looseMilkIndices;
+
+  const milkRawBaseQty = anchorIndices.reduce((sum, idx) => {
+    const q = normalized[idx].canonicalQty;
+    return sum + (q !== null && q > 0 ? q : 0);
+  }, 0);
+
+  const hasMilkRaw = milkRawBaseQty > 0;
+  let totalCanonicalQty = 0;
+
+  const anchorSet = new Set(anchorIndices);
+  const rowResults = normalized.map((entry, idx) => {
+    const isMilkAnchor = anchorSet.has(idx);
+    if (entry.canonicalQty !== null) {
+      totalCanonicalQty += entry.canonicalQty;
+    }
+    const pct = (hasMilkRaw && entry.canonicalQty !== null)
+      ? (entry.canonicalQty / milkRawBaseQty) * 100
+      : null;
+    return {
+      pct,
+      canonicalQty: entry.canonicalQty,
+      isMilkAnchor,
+      formatted: formatFormulationPct(pct),
+    };
+  });
+
+  const totalFormulationPct = hasMilkRaw
+    ? (totalCanonicalQty / milkRawBaseQty) * 100
+    : null;
+
+  return {
+    milkRawBaseQty,
+    hasMilkRaw,
+    totalCanonicalQty,
+    totalFormulationPct,
+    totalFormatted: formatFormulationPct(totalFormulationPct),
+    rowResults,
+  };
+}
+
+

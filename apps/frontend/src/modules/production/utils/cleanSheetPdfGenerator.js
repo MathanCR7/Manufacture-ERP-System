@@ -1,5 +1,14 @@
 import { jsPDF } from 'jspdf';
-import { round2, formatIndian, formatCleanUom, formatMlWithLtr, formatQtyWithLtr } from './productionCalculation.js';
+import {
+  round2,
+  formatIndian,
+  formatCleanUom,
+  formatMlWithLtr,
+  formatQtyWithLtr,
+  computeMilkRawFormulationMap,
+  calcRowFormulationPct,
+  formatFormulationPct,
+} from './productionCalculation.js';
 import {
   buildGroupedUniqueRmLedger,
   sortGroupedRmLedger,
@@ -854,38 +863,53 @@ export function exportCleanSheetPdf({
   // ── SECTION 1: BASE RAW MATERIAL CONSUMPTION ──
   drawSectionHeading('1', 'Base Raw Material Consumption & Inventory Lot Traceability', `${baseRmLines.length} Base Materials Used`);
 
+  const baseFormulationStats = computeMilkRawFormulationMap(baseRmLines, {
+    getQty: (l) => Number(l.takenQty || 0),
+    getUom: (l) => formatCleanUom(l.uom, 'kg', l)
+  });
+
   // Section 1 Columns calibrated for exact 194mm width
   const baseCols = canViewCost
     ? [
-        { key: 'code', label: 'Code', width: 17 },
-        { key: 'name', label: 'Raw Material Name', width: 39, bold: true },
-        { key: 'batchNo', label: 'RM Batch / Lot No', width: 31, color: COLORS.indigo, bold: true },
-        { key: 'qty', label: 'Consumed Qty', width: 22, align: 'right', bold: true },
-        { key: 'expiry', label: 'Expiry Date', width: 17, align: 'center' },
-        { key: 'rate', label: 'Unit Rate', width: 18, align: 'right' },
-        { key: 'cost', label: 'Total Cost', width: 23, align: 'right', color: COLORS.emerald, bold: true },
-        { key: 'evap', label: 'Liquid / Evap', width: 27, align: 'right' }
+        { key: 'code', label: 'Code', width: 16 },
+        { key: 'name', label: 'Raw Material Name', width: 36, bold: true },
+        { key: 'batchNo', label: 'RM Batch / Lot No', width: 28, color: COLORS.indigo, bold: true },
+        { key: 'qty', label: 'Consumed Qty', width: 21, align: 'right', bold: true },
+        { key: 'formPct', label: 'Form. %', width: 17, align: 'right', color: COLORS.indigo, bold: true },
+        { key: 'expiry', label: 'Expiry Date', width: 16, align: 'center' },
+        { key: 'rate', label: 'Unit Rate', width: 16, align: 'right' },
+        { key: 'cost', label: 'Total Cost', width: 21, align: 'right', color: COLORS.emerald, bold: true },
+        { key: 'evap', label: 'Liquid / Evap', width: 23, align: 'right' }
       ]
     : [
-        { key: 'code', label: 'Code', width: 19 },
-        { key: 'name', label: 'Raw Material Name', width: 52, bold: true },
-        { key: 'batchNo', label: 'RM Batch / Lot No', width: 44, color: COLORS.indigo, bold: true },
-        { key: 'qty', label: 'Consumed Qty', width: 27, align: 'right', bold: true },
-        { key: 'expiry', label: 'Expiry Date', width: 22, align: 'center' },
-        { key: 'evap', label: 'Liquid / Evap', width: 30, align: 'right' }
+        { key: 'code', label: 'Code', width: 18 },
+        { key: 'name', label: 'Raw Material Name', width: 48, bold: true },
+        { key: 'batchNo', label: 'RM Batch / Lot No', width: 40, color: COLORS.indigo, bold: true },
+        { key: 'qty', label: 'Consumed Qty', width: 25, align: 'right', bold: true },
+        { key: 'formPct', label: 'Form. %', width: 19, align: 'right', color: COLORS.indigo, bold: true },
+        { key: 'expiry', label: 'Expiry Date', width: 19, align: 'center' },
+        { key: 'evap', label: 'Liquid / Evap', width: 25, align: 'right' }
       ];
 
   const basePdfRows = [];
-  baseRmLines.forEach(line => {
+  baseRmLines.forEach((line, bIdx) => {
     const lots = Array.isArray(line.lots) && line.lots.length > 0 ? line.lots : null;
     const uomClean = formatCleanUom(line.uom, 'kg', line);
+    const rowFormInfo = baseFormulationStats.rowResults[bIdx] || { formatted: '-' };
     if (lots && lots.length > 1) {
       lots.forEach((lot, lIdx) => {
+        const lotUomClean = formatCleanUom(lot.uom || uomClean, 'kg', line);
+        const lotPctText = formatFormulationPct(
+          calcRowFormulationPct(lot.allocatedQty, lotUomClean, baseFormulationStats.milkRawBaseQty),
+          3,
+          '-'
+        );
         basePdfRows.push({
           code: lIdx === 0 ? safeText(line.rawMaterialCode, 'RM') : '  L Lot',
           name: lIdx === 0 ? safeText(line.rawMaterialName) : `Lot ${lIdx + 1} for ${safeText(line.rawMaterialName)}`,
           batchNo: safeText(lot.lotNumber, 'BATCH-DIRECT'),
-          qty: formatQtyWithLtr(lot.allocatedQty, formatCleanUom(lot.uom || uomClean, 'kg', line), 2),
+          qty: formatQtyWithLtr(lot.allocatedQty, lotUomClean, 2),
+          formPct: safeText(lotPctText, '-'),
           expiry: DATE_DMY(resolveExpiryDate(lot) || resolveExpiryDate(line), 'N/A'),
           rate: INR_FMT(lot.unitRate ?? line.unitRate),
           cost: INR_FMT(lot.totalCost ?? round2(Number(lot.allocatedQty || 0) * Number(lot.unitRate ?? line.unitRate ?? 0))),
@@ -899,6 +923,7 @@ export function exportCleanSheetPdf({
         name: safeText(line.rawMaterialName),
         batchNo: safeText(singleLot?.lotNumber || line.lotBatchNo, 'BATCH-DIRECT'),
         qty: formatQtyWithLtr(line.takenQty, uomClean, 2),
+        formPct: safeText(rowFormInfo.formatted, '-'),
         expiry: DATE_DMY(resolveExpiryDate(singleLot) || resolveExpiryDate(line), 'N/A'),
         rate: INR_FMT(line.unitRate),
         cost: INR_FMT(line.totalCost),
@@ -913,6 +938,7 @@ export function exportCleanSheetPdf({
       name: 'No base raw material consumption recorded',
       batchNo: '-',
       qty: '0',
+      formPct: '-',
       expiry: '-',
       rate: '-',
       cost: 'Rs. 0.00',
@@ -941,6 +967,7 @@ export function exportCleanSheetPdf({
         name: `${baseRmLines.length} Base Materials`,
         batchNo: '',
         qty: baseQtyPdf,
+        formPct: safeText(baseFormulationStats.totalFormatted, '-'),
         expiry: '',
         rate: 'Total Base:',
         cost: INR_FMT(totalBasePrepared),
@@ -951,6 +978,7 @@ export function exportCleanSheetPdf({
         name: `${baseRmLines.length} Base Materials`,
         batchNo: '',
         qty: baseQtyPdf,
+        formPct: safeText(baseFormulationStats.totalFormatted, '-'),
         expiry: '',
         evap: formatMlWithLtr(summary.totalBaseLiquidVolumeMl, 0)
       };

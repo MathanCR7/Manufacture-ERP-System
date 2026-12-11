@@ -339,5 +339,6 @@ describe('cleanSheetRmLedgerUtils', () => {
     assert.ok(rawPagesContent.includes('BG105'));
     assert.ok(rawPagesContent.includes('Gallon'));
     assert.ok(rawPagesContent.includes('2 Unique Materials'));
+    assert.ok(rawPagesContent.includes('100.000%'));
   });
 });

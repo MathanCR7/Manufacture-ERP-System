@@ -9,7 +9,18 @@ import {
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/axios';
 import Swal from 'sweetalert2';
-import { round2, formatIndian, toMl, formatCleanUom, formatMlWithLtr, formatQtyWithLtr, allocateAmountByMixVolume } from '../utils/productionCalculation';
+import {
+  round2,
+  formatIndian,
+  toMl,
+  formatCleanUom,
+  formatMlWithLtr,
+  formatQtyWithLtr,
+  allocateAmountByMixVolume,
+  computeMilkRawFormulationMap,
+  calcRowFormulationPct,
+  formatFormulationPct
+} from '../utils/productionCalculation';
 import { exportCleanSheetPdf } from '../utils/cleanSheetPdfGenerator';
 import {
   getDayColorTheme,
@@ -539,6 +550,13 @@ export default function ProductionCleanReportView({
   );
   const totalBaseLiquidVolumeMl = useMemo(
     () => round2(baseRmLines.reduce((s, l) => s + Number(l.liquidVolumeMl || 0), 0)),
+    [baseRmLines]
+  );
+  const baseFormulationStats = useMemo(
+    () => computeMilkRawFormulationMap(baseRmLines, {
+      getQty: (l) => Number(l.takenQty || 0),
+      getUom: (l) => formatCleanUom(l.uom, 'kg', l)
+    }),
     [baseRmLines]
   );
 
@@ -2165,6 +2183,7 @@ export default function ProductionCleanReportView({
                   <th className="py-2.5 px-3">Raw Material Name</th>
                   <th className="py-2.5 px-3 font-mono">RM Batch / Lot No</th>
                   <th className="py-2.5 px-3 text-right">Consumed Qty</th>
+                  <th className="py-2.5 px-3 text-right" title="Ingredient % based on Milk Raw = 100% (1 L ≈ 1 kg)">Formulation %</th>
                   <th className="py-2.5 px-3 text-center">Expiry Date</th>
                   {canViewCost && <th className="py-2.5 px-3 text-right">Unit Rate</th>}
                   {canViewCost && <th className="py-2.5 px-3 text-right">Total Cost</th>}
@@ -2174,7 +2193,7 @@ export default function ProductionCleanReportView({
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800 font-mono">
                 {baseRmLines.length === 0 ? (
                   <tr>
-                    <td colSpan={canViewCost ? 8 : 6} className="py-4 px-3 text-center font-sans text-slate-400">
+                    <td colSpan={canViewCost ? 9 : 7} className="py-4 px-3 text-center font-sans text-slate-400">
                       No base raw materials recorded yet.
                     </td>
                   </tr>
@@ -2184,10 +2203,15 @@ export default function ProductionCleanReportView({
                     const lots = Array.isArray(line.lots) && line.lots.length > 0 ? line.lots : null;
                     const liquidMl = Number(line.liquidVolumeMl || 0);
                     const evaporates = Boolean(line.evaporates);
+                    const rowFormInfo = baseFormulationStats.rowResults[idx] || { pct: null, isMilkAnchor: false, formatted: '—' };
 
                     if (lots && lots.length > 1) {
                       return lots.map((lot, lIdx) => {
                         const expInfo = getExpiryBadge(lot.expiryDate || line.expiryDate);
+                        const lotUomClean = formatCleanUom(lot.uom || uomClean, 'kg', line);
+                        const lotPctText = formatFormulationPct(
+                          calcRowFormulationPct(lot.allocatedQty, lotUomClean, baseFormulationStats.milkRawBaseQty)
+                        );
                         return (
                           <tr key={`base-rm-${idx}-lot-${lIdx}`} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40">
                             <td className="py-2 px-3 text-slate-500 font-bold">{lIdx === 0 ? (line.rawMaterialCode || 'RM') : '↳ Lot'}</td>
@@ -2196,7 +2220,15 @@ export default function ProductionCleanReportView({
                             </td>
                             <td className="py-2 px-3 font-black text-indigo-600 dark:text-indigo-400">{lot.lotNumber}</td>
                             <td className="py-2 px-3 text-right font-bold text-slate-900 dark:text-white">
-                              {formatQtyWithLtr(lot.allocatedQty, formatCleanUom(lot.uom || uomClean, 'kg', line), 2)}
+                              {formatQtyWithLtr(lot.allocatedQty, lotUomClean, 2)}
+                            </td>
+                            <td className="py-2 px-3 text-right font-bold">
+                              <span className={rowFormInfo.isMilkAnchor
+                                ? 'px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-black'
+                                : 'text-slate-700 dark:text-slate-300'
+                              }>
+                                {lotPctText}
+                              </span>
                             </td>
                             <td className={`py-2 px-3 text-center ${expInfo.cls}`}>{expInfo.label}</td>
                             {canViewCost && (
@@ -2224,6 +2256,14 @@ export default function ProductionCleanReportView({
                         <td className="py-2.5 px-3 font-sans font-extrabold text-slate-900 dark:text-white">{line.rawMaterialName}</td>
                         <td className="py-2.5 px-3 font-black text-indigo-600 dark:text-indigo-400">{singleLot?.lotNumber || line.lotBatchNo || 'BATCH-DIRECT'}</td>
                         <td className="py-2.5 px-3 text-right font-bold text-slate-900 dark:text-white">{formatQtyWithLtr(line.takenQty, uomClean, 2)}</td>
+                        <td className="py-2.5 px-3 text-right font-bold">
+                          <span className={rowFormInfo.isMilkAnchor
+                            ? 'px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-black'
+                            : 'text-indigo-700 dark:text-indigo-300'
+                          }>
+                            {rowFormInfo.formatted}
+                          </span>
+                        </td>
                         <td className={`py-2.5 px-3 text-center ${expInfo.cls}`}>{expInfo.label}</td>
                         {canViewCost && (
                           <td className="py-2.5 px-3 text-right text-slate-700 dark:text-slate-300">
@@ -2251,6 +2291,9 @@ export default function ProductionCleanReportView({
                   </td>
                   <td className="py-3 px-3 text-right font-black text-white text-xs sm:text-[13px] tabular-nums">
                     <div>{baseUomEntries.length === 1 ? formatQtyWithLtr(totalBaseTakenQty, baseUomEntries[0][0], 2) : formatIndian(totalBaseTakenQty)}</div>
+                  </td>
+                  <td className="py-3 px-3 text-right font-black text-indigo-300 text-xs sm:text-[13px] tabular-nums">
+                    {baseFormulationStats.totalFormatted}
                   </td>
                   <td className="py-3 px-3 text-center font-bold text-slate-300">—</td>
                   {canViewCost && (

@@ -13,6 +13,7 @@ import useAuthStore from '@/app/store/authStore';
 import Swal from 'sweetalert2';
 import ProductionLotAllocationModal from './ProductionLotAllocationModal';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
+import { computeMilkRawFormulationMap } from '../utils/productionCalculation';
 
 // Helper: Format date as dd-mm-yyyy
 const formatDateDMY = (dateVal) => {
@@ -559,6 +560,30 @@ export default function BatchAllocationGrid({
   const selectedDescText = getDescriptionText(selectedRmToAdd);
   const selectedBaseUomClean = selectedRmToAdd?.unitId || selectedRmToAdd?.consumptionUnit || 'liter';
 
+  // Live Milk Raw = 100% Formulation Percentage across all recipe lines
+  const formulationStats = useMemo(() => (
+    computeMilkRawFormulationMap(rawMaterials, {
+      getQty: (row) => Number(row?.baseRequiredQty !== undefined ? row.baseRequiredQty : (row?.requiredQty || 0)),
+      getUom: (row) => {
+        const master =
+          (row?.rmId && mastersMap.byId.get(String(row.rmId).toLowerCase())) ||
+          (row?.id && mastersMap.byId.get(String(row.id).toLowerCase())) ||
+          (row?.rmCode && mastersMap.byCode.get(String(row.rmCode).trim().toUpperCase())) ||
+          (row?.rmName && mastersMap.byName.get(String(row.rmName).trim().toLowerCase())) ||
+          null;
+        const rawBase = master?.unitId || master?.consumptionUnit || row?.baseUom || row?.selectedUom || 'kg';
+        const isUuid = (v) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(v || ''));
+        const cleanBase = (!rawBase || isUuid(rawBase))
+          ? (row?.selectedUom && !isUuid(row.selectedUom) ? row.selectedUom : 'kg')
+          : rawBase;
+        if (row?.baseRequiredQty === undefined && row?.activeEntryMode === 'ALT' && (master?.alternateUom || row?.alternateUom)) {
+          return master?.alternateUom || row.alternateUom;
+        }
+        return cleanBase;
+      },
+    })
+  ), [rawMaterials, mastersMap]);
+
   return (
     <div className="space-y-4">
 
@@ -658,6 +683,12 @@ export default function BatchAllocationGrid({
                 <div>Required Qty</div>
                 <div className="text-[8px] text-amber-600 dark:text-amber-400 font-mono font-bold lowercase tracking-normal">
                   (Single Pcs Consumption)
+                </div>
+              </th>
+              <th className="py-2.5 px-3 w-28 text-right" title="Ingredient % = (Ingredient Qty / Milk Raw Qty) x 100">
+                <div>Formulation %</div>
+                <div className="text-[8px] text-indigo-600 dark:text-indigo-400 font-mono font-bold lowercase tracking-normal">
+                  (Milk Raw = 100%)
                 </div>
               </th>
               <th className="py-2.5 px-3 w-36 text-center">UOM / Alternate</th>
@@ -805,6 +836,25 @@ export default function BatchAllocationGrid({
                         </span>
                       </div>
                     </div>
+                  </td>
+
+                  {/* Live Formulation % (Milk Raw = 100%) */}
+                  <td className="py-2.5 px-3 text-right font-mono">
+                    {(() => {
+                      const formInfo = formulationStats.rowResults[index] || { isMilkAnchor: false, formatted: '—' };
+                      return (
+                        <span
+                          className={`inline-block font-bold text-xs px-2 py-0.5 rounded-lg border ${
+                            formInfo.isMilkAnchor
+                              ? 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/70 dark:text-indigo-300 dark:border-indigo-800 font-black'
+                              : 'bg-slate-50 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'
+                          }`}
+                          title="Ingredient % = (Ingredient Qty / Milk Raw Qty) x 100"
+                        >
+                          {formInfo.formatted}
+                        </span>
+                      );
+                    })()}
                   </td>
 
                   {/* UOM Dropdown (Only if Alternate UOM enabled) - NO DIALOG BOX */}
@@ -1093,12 +1143,20 @@ export default function BatchAllocationGrid({
                 </div>
               </div>
 
-              {/* Consumption Ratio Badge */}
-              <div className="flex items-center justify-between text-[10px] font-mono bg-slate-50 dark:bg-slate-850 p-2 rounded-xl">
-                <span className="text-slate-400">Single Pcs Consumption:</span>
-                <span className="font-bold text-amber-700 dark:text-amber-400">
-                  {(Number(plannedOutputQty) > 0 ? (baseQty / Number(plannedOutputQty)) : 0).toFixed(4)} {baseUomClean} / {outputUom || 'pc'}
-                </span>
+              {/* Consumption Ratio & Formulation % Badge */}
+              <div className="grid grid-cols-2 gap-2 text-[10px] font-mono bg-slate-50 dark:bg-slate-850 p-2 rounded-xl">
+                <div>
+                  <span className="text-slate-400 block">Single Pcs Consumption:</span>
+                  <span className="font-bold text-amber-700 dark:text-amber-400">
+                    {(Number(plannedOutputQty) > 0 ? (baseQty / Number(plannedOutputQty)) : 0).toFixed(4)} {baseUomClean} / {outputUom || 'pc'}
+                  </span>
+                </div>
+                <div className="text-right">
+                  <span className="text-slate-400 block">Formulation % (Milk=100%):</span>
+                  <span className={`font-black ${formulationStats.rowResults[index]?.isMilkAnchor ? 'text-indigo-700 dark:text-indigo-300' : 'text-slate-800 dark:text-slate-100'}`}>
+                    {formulationStats.rowResults[index]?.formatted || '—'}
+                  </span>
+                </div>
               </div>
 
               {/* Costing (if allowed) */}

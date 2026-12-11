@@ -27,7 +27,8 @@ import {
   resolveCategoryName,
   resolveSubcategoryName,
   isPackagingMaterial,
-  allocateAmountByMixVolume
+  allocateAmountByMixVolume,
+  computeMilkRawFormulationMap
 } from '../utils/productionCalculation';
 import {
   formatDateToDDMMYY,
@@ -2081,6 +2082,41 @@ export default function ProductionFloorCockpitModal({
       evaporationApplied
     });
   }, [rmRows, evaporationPct, mergeStage, evaporationApplied]);
+
+  // Live Milk Raw = 100% formulation percentages for Step 1 Base Mix & Step 2 Side Panel
+  const step1FormulationStats = useMemo(() => {
+    const srcLines = liveEvaporationResult?.lines || [];
+    const stats = computeMilkRawFormulationMap(srcLines, {
+      getQty: (line) => {
+        const master = findMaster(line);
+        const altUom = formatCleanUom(master?.alternateUom || line?.alternateUom || '', '', master || line);
+        const isAlt = Boolean((master?.hasAlternateUom || line?.hasAlternateUom) && altUom && (line?.activeEntryMode === 'ALT' || String(line?.uom || '').toLowerCase() === altUom.toLowerCase()));
+        const taken = Number(line?.takenQty || 0);
+        const req = Number(line?.requiredQty || 0);
+        if (taken > 0) {
+          return (isAlt && Number(line?.baseTakenQty) > 0) ? Number(line.baseTakenQty) : taken;
+        }
+        return (isAlt && Number(line?.baseRequiredQty) > 0) ? Number(line.baseRequiredQty) : req;
+      },
+      getUom: (line) => {
+        const master = findMaster(line);
+        const rawBase = master?.unitId || master?.consumptionUnit || line?.baseUom || line?.selectedUom || line?.uom || 'kg';
+        const baseUom = formatCleanUom(rawBase, 'kg', master || line);
+        const altUom = formatCleanUom(master?.alternateUom || line?.alternateUom || '', '', master || line);
+        const isAlt = Boolean((master?.hasAlternateUom || line?.hasAlternateUom) && altUom && (line?.activeEntryMode === 'ALT' || String(line?.uom || '').toLowerCase() === altUom.toLowerCase()));
+        const taken = Number(line?.takenQty || 0);
+        if (taken > 0) {
+          return (isAlt && Number(line?.baseTakenQty) > 0) ? baseUom : formatCleanUom(line?.uom, baseUom, master || line);
+        }
+        return (isAlt && Number(line?.baseRequiredQty) > 0) ? baseUom : formatCleanUom(line?.uom, baseUom, master || line);
+      }
+    });
+    const rowMap = new Map();
+    srcLines.forEach((line, idx) => {
+      rowMap.set(line, stats.rowResults[idx] || { pct: null, isMilkAnchor: false, formatted: '—' });
+    });
+    return { ...stats, rowMap };
+  }, [liveEvaporationResult, findMaster]);
 
   // When in read-only / view mode, filter to only the raw materials that were actually used
   const displayedRmRows = useMemo(() => {
@@ -7045,6 +7081,13 @@ export default function ProductionFloorCockpitModal({
                               <span className="text-slate-400">Avail in Batch:</span>
                               <span className="font-black text-slate-800 dark:text-slate-100">{formatIndian(displayAvailable)} {cleanUom}</span>
                             </div>
+
+                            <div className="col-span-2 sm:col-span-3 flex items-center justify-between bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200/60 dark:border-indigo-900/50 rounded px-2 py-1 font-mono text-[10px]">
+                              <span className="text-indigo-700 dark:text-indigo-300 font-semibold">Formulation % (Milk Raw = 100%):</span>
+                              <span className="font-black text-indigo-800 dark:text-indigo-200">
+                                {step1FormulationStats.rowMap.get(line)?.formatted || '—'}
+                              </span>
+                            </div>
                           </div>
 
                           {/* Stock & Cost Strip */}
@@ -7082,6 +7125,7 @@ export default function ProductionFloorCockpitModal({
                           <th className="py-1.5 px-2 text-right w-20" title="Allocated batch quantity available in production">Avail in Batch</th>
                           <th className="py-1.5 px-2 text-right w-20">Required</th>
                           <th className="py-1.5 px-2 text-right w-24 bg-amber-500/10">Taken (Used)</th>
+                          <th className="py-1.5 px-2 text-right w-24 text-indigo-700 dark:text-indigo-300" title="Ingredient % = (Consumed Qty / Milk Raw Qty) x 100">Form. %</th>
                           <th className="py-1.5 px-2 text-right w-24" title="Remaining quantity from allocated batch in this production (Available - Taken)">Rem in Prod</th>
                           <th className="py-1.5 px-2 text-right w-28" title="Remaining stock in warehouse after this batch allocation (Warehouse Stock - Taken)">Rem Warehouse Stock</th>
                           {canViewCost && <th className="py-1.5 px-2 text-right w-20" title="Live PO Unit Rate from allocated lot">Rate (₹)</th>}
@@ -7336,6 +7380,25 @@ export default function ProductionFloorCockpitModal({
                                     <span>Exceeds Avail</span>
                                   </div>
                                 )}
+                              </td>
+
+                              {/* Live Formulation % (Milk Raw = 100%) */}
+                              <td className="py-1 px-2 text-right font-mono text-[10.5px] whitespace-nowrap">
+                                {(() => {
+                                  const formInfo = step1FormulationStats.rowMap.get(line) || { isMilkAnchor: false, formatted: '—' };
+                                  return (
+                                    <span
+                                      className={`inline-block font-bold px-1.5 py-0.5 rounded border ${
+                                        formInfo.isMilkAnchor
+                                          ? 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/70 dark:text-indigo-300 dark:border-indigo-800 font-black'
+                                          : 'bg-slate-50 text-slate-700 border-slate-200 dark:bg-slate-800/80 dark:text-slate-200 dark:border-slate-700'
+                                      }`}
+                                      title="Ingredient % = (Taken Qty / Milk Raw Qty) x 100"
+                                    >
+                                      {formInfo.formatted}
+                                    </span>
+                                  );
+                                })()}
                               </td>
 
                               {/* Remaining in Current Production (Available in Batch - Taken) */}
@@ -7684,6 +7747,13 @@ export default function ProductionFloorCockpitModal({
                             </div>
 
                             {/* Remaining in Current Production directly above Remaining in Warehouse Stock */}
+                            <div className="flex items-center justify-between text-[10px] pt-0.5 border-t border-slate-100 dark:border-slate-800">
+                              <span className="text-slate-500 font-medium">Formulation % (Milk=100%):</span>
+                              <span className="font-mono font-black text-indigo-600 dark:text-indigo-400">
+                                {step1FormulationStats.rowMap.get(line)?.formatted || '—'}
+                              </span>
+                            </div>
+
                             <div className="flex items-center justify-between text-[10px] pt-0.5 border-t border-slate-100 dark:border-slate-800">
                               <span className="text-slate-500 font-medium">Rem in Current Production:</span>
                               <span className="font-mono font-black text-amber-600 dark:text-amber-400">
