@@ -31,6 +31,12 @@ import useCompanyStore from '@/app/store/companyStore';
 import QuickAddSupplierModal from '@/components/forms/QuickAddSupplierModal';
 import GstCalculationModal, { calculateGstBreakdown } from '@/modules/purchase/components/GstCalculationModal';
 import PaymentFieldsSection, { ImagePreviewModal, resolvePaymentImageUrl, PAYMENT_MODES } from '@/modules/purchase/components/PaymentFieldsSection';
+import {
+  DEFAULT_EXPENSE_OPTIONAL_COLUMNS,
+  collectExpenseAttachments,
+  getExpenseTotalFileCount,
+  compareExpensesByField,
+} from '../utils/expenseListUtils';
 
 // Helper to construct fully qualified static file URL
 const getFileUrl = (url) => {
@@ -1473,6 +1479,44 @@ export default function ExpensesPage() {
   const [viewingAttachmentsExpense, setViewingAttachmentsExpense] = useState(null);
   const [isUploadingAttachments, setIsUploadingAttachments] = useState(false);
 
+  // Optional Table Columns (Taxable, GST, Charges) & Unified Attachments Gallery
+  const [optionalCols, setOptionalCols] = useState(() => {
+    try {
+      const saved = localStorage.getItem('erp_expenses_optional_cols');
+      if (saved) {
+        return { ...DEFAULT_EXPENSE_OPTIONAL_COLUMNS, ...JSON.parse(saved) };
+      }
+    } catch {
+      // Ignore storage error cleanly
+    }
+    return { ...DEFAULT_EXPENSE_OPTIONAL_COLUMNS };
+  });
+  const [columnsMenuOpen, setColumnsMenuOpen] = useState(false);
+  const columnsMenuRef = useRef(null);
+  const [allAttachmentsModalOpen, setAllAttachmentsModalOpen] = useState(false);
+  const [allAttSearch, setAllAttSearch] = useState('');
+  const [allAttFilter, setAllAttFilter] = useState('ALL');
+  const [allAttViewMode, setAllAttViewMode] = useState('grid');
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('erp_expenses_optional_cols', JSON.stringify(optionalCols));
+    } catch {
+      // Ignore storage error cleanly
+    }
+  }, [optionalCols]);
+
+  useEffect(() => {
+    if (!columnsMenuOpen) return undefined;
+    const handleOutside = (e) => {
+      if (columnsMenuRef.current && !columnsMenuRef.current.contains(e.target)) {
+        setColumnsMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [columnsMenuOpen]);
+
   // Active Row Selection & Section Refs for Per-Expense Charges & Payment
   const [activeBatchRowIdx, setActiveBatchRowIdx] = useState(0);
   const chargesSectionRef = useRef(null);
@@ -2429,71 +2473,53 @@ export default function ExpensesPage() {
       Number(e.discountAmount || 0)
     );
 
-    list.sort((a, b) => {
-      let valA;
-      let valB;
-
-      switch (sortBy) {
-        case 'date':
-          valA = new Date(a.date).getTime() || 0;
-          valB = new Date(b.date).getTime() || 0;
-          break;
-        case 'expenseNumber':
-          valA = (a.expenseNumber || '').toLowerCase();
-          valB = (b.expenseNumber || '').toLowerCase();
-          break;
-        case 'category':
-          valA = (a.category || '').toLowerCase();
-          valB = (b.category || '').toLowerCase();
-          break;
-        case 'title':
-          valA = (a.title || '').toLowerCase();
-          valB = (b.title || '').toLowerCase();
-          break;
-        case 'supplierName':
-          valA = (a.supplierName || (a.isSupplierExpense ? '' : 'internal')).toLowerCase();
-          valB = (b.supplierName || (b.isSupplierExpense ? '' : 'internal')).toLowerCase();
-          break;
-        case 'taxableAmount':
-          valA = Number(a.taxableAmount || a.amount || 0);
-          valB = Number(b.taxableAmount || b.amount || 0);
-          break;
-        case 'gstTax':
-          valA = getGstTotal(a);
-          valB = getGstTotal(b);
-          break;
-        case 'charges':
-          valA = getChargesTotal(a);
-          valB = getChargesTotal(b);
-          break;
-        case 'amount':
-          valA = Number(a.totalAmount || a.amount || 0);
-          valB = Number(b.totalAmount || b.amount || 0);
-          break;
-        case 'paidAmount':
-          valA = getPaidVal(a);
-          valB = getPaidVal(b);
-          break;
-        case 'paymentStatus':
-          valA = (a.paymentStatus || 'PAID').toLowerCase();
-          valB = (b.paymentStatus || 'PAID').toLowerCase();
-          break;
-        case 'attachments':
-          valA = Array.isArray(a.attachments) ? a.attachments.length : 0;
-          valB = Array.isArray(b.attachments) ? b.attachments.length : 0;
-          break;
-        default:
-          valA = (a[sortBy] || '').toString().toLowerCase();
-          valB = (b[sortBy] || '').toString().toLowerCase();
-          break;
-      }
-
-      if (valA < valB) return sortOrder === 'asc' ? -1 : 1;
-      if (valA > valB) return sortOrder === 'asc' ? 1 : -1;
-      return 0;
-    });
+    list.sort((a, b) =>
+      compareExpensesByField(a, b, {
+        sortBy,
+        sortOrder,
+        getGstTotal,
+        getPaidVal,
+        getChargesTotal,
+      })
+    );
     return list;
   }, [filteredExpenses, sortBy, sortOrder]);
+
+  const getCategoryMetaRef = getCategoryMeta;
+  const allExpenseAttachments = useMemo(
+    () => collectExpenseAttachments(sortedExpenses, getCategoryMetaRef),
+    [sortedExpenses, getCategoryMetaRef]
+  );
+
+  const hasAnyOptionalCol = optionalCols.taxable || optionalCols.gst || optionalCols.charges;
+
+  const toggleAllOptionalCols = () => {
+    const nextState = !hasAnyOptionalCol;
+    setOptionalCols({ taxable: nextState, gst: nextState, charges: nextState });
+  };
+
+  const toggleSingleOptionalCol = (key) => {
+    setOptionalCols(prev => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const desktopTableColWidths = useMemo(() => {
+    const weights = [
+      { key: 'checkbox', w: 3 },
+      { key: 'expDate', w: 9.5 },
+      { key: 'category', w: 11 },
+      { key: 'title', w: 17 },
+      { key: 'supplier', w: 13.5 },
+      ...(optionalCols.taxable ? [{ key: 'taxable', w: 7.5 }] : []),
+      ...(optionalCols.gst ? [{ key: 'gst', w: 7.5 }] : []),
+      ...(optionalCols.charges ? [{ key: 'charges', w: 8 }] : []),
+      { key: 'total', w: 9.5 },
+      { key: 'payment', w: 11.5 },
+      { key: 'files', w: 5.5 },
+      { key: 'actions', w: 7 },
+    ];
+    const sum = weights.reduce((acc, item) => acc + item.w, 0);
+    return weights.map(item => `${((item.w / sum) * 100).toFixed(2)}%`);
+  }, [optionalCols]);
 
   const handleSortToggle = (field) => {
     setCurrentPage(1);
@@ -2824,50 +2850,50 @@ export default function ExpensesPage() {
         </div>
       </div>
 
-      {/* KPI Cards - Filter-Synced, Clickable & Compact */}
-      <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-        {/* Card 1: Total Spend (Click to show all expenses) */}
+      {/* KPI Cards - Zero Dead Space, Balanced & Clickable */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
+        {/* Card 1: Total Spend */}
         <button
           type="button"
           onClick={resetAllFilters}
           title={hasActiveFilters ? 'Click to reset all filters and view all expenses' : 'Showing all expenses'}
-          className={`text-left group relative overflow-hidden min-w-0 rounded-xl border bg-gradient-to-br from-white via-white to-indigo-50/50 dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/30 p-2.5 shadow-xs hover:shadow-sm transition-all cursor-pointer ${
+          className={`text-left group relative overflow-hidden min-w-0 rounded-xl border bg-gradient-to-br from-white via-white to-indigo-50/50 dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/30 px-2.5 py-2 shadow-xs hover:shadow-sm transition-all cursor-pointer flex flex-col justify-between gap-1 ${
             !hasActiveFilters
               ? 'border-indigo-400 dark:border-indigo-600 ring-1 ring-indigo-500/20'
               : 'border-indigo-200/70 dark:border-indigo-900/60 hover:border-indigo-400'
           }`}
         >
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[9.5px] font-extrabold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider truncate">
-                  {hasActiveFilters ? 'Filtered Spend' : 'Total Expenses'}
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-[9.5px] font-extrabold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider truncate">
+                {hasActiveFilters ? 'Filtered Spend' : 'Total Expenses'}
+              </span>
+              {hasActiveFilters && (
+                <span className="text-[8.5px] font-bold px-1.5 py-0.2 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 shrink-0">
+                  Show All
                 </span>
-                {hasActiveFilters && (
-                  <span className="text-[8.5px] font-bold px-1.5 py-0.2 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 shrink-0">
-                    Show All
-                  </span>
-                )}
-              </div>
-              <div className="text-sm sm:text-base font-black font-mono text-slate-900 dark:text-white leading-tight mt-0.5 truncate">
-                ₹{filteredAnalytics.totalSpend.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </div>
-              <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 mt-0.5 text-[9.5px] text-slate-500 dark:text-slate-400">
-                <span className="font-semibold text-slate-700 dark:text-slate-300">{filteredExpenses.length} entries</span>
-                <span>•</span>
-                <span className="font-mono">Avg ₹{filteredAnalytics.avgExpense.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>
-                {hasActiveFilters && summary?.monthly != null && (
-                  <span className="text-slate-400 hidden sm:inline">• Month ₹{Number(summary.monthly).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>
-                )}
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="text-[9.5px] font-bold px-1.5 py-0.2 rounded-full bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800">
+                {filteredExpenses.length} entries
+              </span>
+              <div className="w-6 h-6 rounded-lg bg-indigo-100/80 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                <Layers className="w-3.5 h-3.5" />
               </div>
             </div>
-            <div className="w-7 h-7 rounded-lg bg-indigo-100/80 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-              <Layers className="w-3.5 h-3.5" />
+          </div>
+          <div className="flex items-baseline justify-between gap-2 min-w-0">
+            <div className="text-sm sm:text-[15px] font-black font-mono text-slate-900 dark:text-white leading-tight truncate">
+              ₹{filteredAnalytics.totalSpend.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </div>
+            <div className="text-[9.5px] text-slate-500 dark:text-slate-400 font-mono shrink-0">
+              Avg ₹{filteredAnalytics.avgExpense.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
             </div>
           </div>
         </button>
 
-        {/* Card 2: Taxable & GST ITC (Click to filter GST expenses) */}
+        {/* Card 2: Taxable & GST ITC */}
         <button
           type="button"
           onClick={() => {
@@ -2875,42 +2901,43 @@ export default function ExpensesPage() {
             setCurrentPage(1);
           }}
           title={gstTypeFilter === 'WITH_GST' ? 'Click to show all expenses' : 'Click to show GST taxable expenses only'}
-          className={`text-left group relative overflow-hidden min-w-0 rounded-xl border bg-gradient-to-br from-white via-white to-emerald-50/50 dark:from-slate-900 dark:via-slate-900 dark:to-emerald-950/30 p-2.5 shadow-xs hover:shadow-sm transition-all cursor-pointer ${
+          className={`text-left group relative overflow-hidden min-w-0 rounded-xl border bg-gradient-to-br from-white via-white to-emerald-50/50 dark:from-slate-900 dark:via-slate-900 dark:to-emerald-950/30 px-2.5 py-2 shadow-xs hover:shadow-sm transition-all cursor-pointer flex flex-col justify-between gap-1 ${
             gstTypeFilter === 'WITH_GST'
               ? 'border-emerald-500 dark:border-emerald-500 ring-1 ring-emerald-500/25'
               : 'border-emerald-200/70 dark:border-emerald-900/60 hover:border-emerald-400'
           }`}
         >
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[9.5px] font-extrabold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider truncate">
-                  Taxable &amp; GST Input
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-[9.5px] font-extrabold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider truncate">
+                Taxable &amp; GST Input
+              </span>
+              {gstTypeFilter === 'WITH_GST' && (
+                <span className="text-[8.5px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-600 text-white shrink-0">
+                  Active
                 </span>
-                {gstTypeFilter === 'WITH_GST' && (
-                  <span className="text-[8.5px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-600 text-white shrink-0">
-                    Active
-                  </span>
-                )}
-              </div>
-              <div className="text-sm sm:text-base font-black font-mono text-emerald-700 dark:text-emerald-400 leading-tight mt-0.5 truncate">
-                ₹{filteredAnalytics.gstTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </div>
-              <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 mt-0.5 text-[9.5px] text-slate-500 dark:text-slate-400">
-                <span className="font-mono">Base: ₹{filteredAnalytics.taxableTotal.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>
-                <span>•</span>
-                <span className="font-mono text-emerald-600 dark:text-emerald-400">
-                  {filteredAnalytics.igstTotal > 0 ? `IGST ₹${filteredAnalytics.igstTotal.toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : 'CGST+SGST'}
-                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="text-[9.5px] font-mono font-bold px-1.5 py-0.2 rounded-full bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800">
+                {filteredAnalytics.igstTotal > 0 ? `IGST ₹${filteredAnalytics.igstTotal.toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : 'CGST+SGST'}
+              </span>
+              <div className="w-6 h-6 rounded-lg bg-emerald-100/80 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                <Percent className="w-3.5 h-3.5" />
               </div>
             </div>
-            <div className="w-7 h-7 rounded-lg bg-emerald-100/80 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-              <Percent className="w-3.5 h-3.5" />
+          </div>
+          <div className="flex items-baseline justify-between gap-2 min-w-0">
+            <div className="text-sm sm:text-[15px] font-black font-mono text-emerald-700 dark:text-emerald-400 leading-tight truncate">
+              ₹{filteredAnalytics.gstTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </div>
+            <div className="text-[9.5px] font-mono text-slate-500 dark:text-slate-400 shrink-0">
+              Base ₹{filteredAnalytics.taxableTotal.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
             </div>
           </div>
         </button>
 
-        {/* Card 3: Settled vs Balance Due (Click to filter Due / Paid expenses) */}
+        {/* Card 3: Settled vs Balance Due */}
         <div
           role="button"
           tabIndex={0}
@@ -2932,73 +2959,73 @@ export default function ExpensesPage() {
             }
           }}
           title={filteredAnalytics.totalDue > 0 ? 'Click to filter Balance Due (Unpaid / Partial) expenses' : 'Click to filter Paid expenses'}
-          className={`group relative overflow-hidden min-w-0 rounded-xl border bg-gradient-to-br from-white via-white to-cyan-50/50 dark:from-slate-900 dark:via-slate-900 dark:to-cyan-950/30 p-2.5 shadow-xs hover:shadow-sm transition-all cursor-pointer ${
+          className={`group relative overflow-hidden min-w-0 rounded-xl border bg-gradient-to-br from-white via-white to-cyan-50/50 dark:from-slate-900 dark:via-slate-900 dark:to-cyan-950/30 px-2.5 py-2 shadow-xs hover:shadow-sm transition-all cursor-pointer flex flex-col justify-between gap-1 ${
             ['DUE', 'PAID', 'PARTIALLY_PAID', 'UNPAID'].includes(paymentStatusFilter)
               ? 'border-cyan-500 dark:border-cyan-500 ring-1 ring-cyan-500/25'
               : 'border-cyan-200/70 dark:border-cyan-900/60 hover:border-cyan-400'
           }`}
         >
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[9.5px] font-extrabold text-cyan-700 dark:text-cyan-400 uppercase tracking-wider truncate">
-                  Settled vs Balance Due
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-[9.5px] font-extrabold text-cyan-700 dark:text-cyan-400 uppercase tracking-wider truncate">
+                Settled vs Balance Due
+              </span>
+              {['DUE', 'PAID', 'PARTIALLY_PAID', 'UNPAID'].includes(paymentStatusFilter) && (
+                <span className="text-[8.5px] font-bold px-1.5 py-0.2 rounded-full bg-cyan-600 text-white shrink-0">
+                  {paymentStatusFilter === 'DUE' ? 'Due' : paymentStatusFilter}
                 </span>
-                {['DUE', 'PAID', 'PARTIALLY_PAID', 'UNPAID'].includes(paymentStatusFilter) && (
-                  <span className="text-[8.5px] font-bold px-1.5 py-0.2 rounded-full bg-cyan-600 text-white shrink-0">
-                    {paymentStatusFilter === 'DUE' ? 'Due' : paymentStatusFilter}
-                  </span>
-                )}
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="text-[9.5px] font-mono font-bold px-1.5 py-0.2 rounded-full bg-cyan-50 dark:bg-cyan-950/70 text-cyan-700 dark:text-cyan-300 border border-cyan-200/70 dark:border-cyan-800">
+                {filteredAnalytics.settlementPct}% Paid
+              </span>
+              <div className="w-6 h-6 rounded-lg bg-cyan-100/80 dark:bg-cyan-950 text-cyan-600 dark:text-cyan-400 flex items-center justify-center">
+                <Wallet className="w-3.5 h-3.5" />
               </div>
-              <div className="flex items-baseline gap-1.5 mt-0.5 flex-wrap">
+            </div>
+          </div>
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setPaymentStatusFilter(prev => (prev === 'PAID' ? 'ALL' : 'PAID'));
+                setCurrentPage(1);
+              }}
+              title="Filter Paid expenses"
+              className="text-sm sm:text-[15px] font-black font-mono text-slate-900 dark:text-white leading-tight truncate hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors"
+            >
+              ₹{filteredAnalytics.totalPaid.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <div className="w-12 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden hidden sm:block">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-cyan-500 to-emerald-500 transition-all duration-500"
+                  style={{ width: `${filteredAnalytics.settlementPct}%` }}
+                />
+              </div>
+              {filteredAnalytics.totalDue > 0 ? (
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    setPaymentStatusFilter(prev => (prev === 'PAID' ? 'ALL' : 'PAID'));
+                    setPaymentStatusFilter(prev => (prev === 'DUE' ? 'ALL' : 'DUE'));
                     setCurrentPage(1);
                   }}
-                  title="Filter Paid expenses"
-                  className="text-sm sm:text-base font-black font-mono text-slate-900 dark:text-white leading-tight truncate hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors"
+                  title="Filter Balance Due expenses"
+                  className="text-[10px] font-mono font-bold text-amber-600 dark:text-amber-400 hover:underline"
                 >
-                  ₹{filteredAnalytics.totalPaid.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                  Due ₹{filteredAnalytics.totalDue.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
                 </button>
-                {filteredAnalytics.totalDue > 0 ? (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setPaymentStatusFilter(prev => (prev === 'DUE' ? 'ALL' : 'DUE'));
-                      setCurrentPage(1);
-                    }}
-                    title="Filter Balance Due expenses"
-                    className="text-[10.5px] font-mono font-bold text-amber-600 dark:text-amber-400 hover:underline"
-                  >
-                    Due ₹{filteredAnalytics.totalDue.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-                  </button>
-                ) : (
-                  <span className="text-[9.5px] font-bold text-emerald-600 dark:text-emerald-400">100% Settled</span>
-                )}
-              </div>
-              <div className="mt-1 flex items-center gap-2">
-                <div className="flex-1 h-1 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-cyan-500 to-emerald-500 transition-all duration-500"
-                    style={{ width: `${filteredAnalytics.settlementPct}%` }}
-                  />
-                </div>
-                <span className="text-[9.5px] font-mono font-bold text-slate-500 dark:text-slate-400 shrink-0">
-                  {filteredAnalytics.settlementPct}%
-                </span>
-              </div>
-            </div>
-            <div className="w-7 h-7 rounded-lg bg-cyan-100/80 dark:bg-cyan-950 text-cyan-600 dark:text-cyan-400 flex items-center justify-center shrink-0">
-              <Wallet className="w-3.5 h-3.5" />
+              ) : (
+                <span className="text-[9.5px] font-bold text-emerald-600 dark:text-emerald-400">100% Settled</span>
+              )}
             </div>
           </div>
         </div>
 
-        {/* Card 4: Top Cost Center & Vendor Mix (Click to filter by Top Cost Center) */}
+        {/* Card 4: Top Cost Center & Vendor Mix */}
         {(() => {
           const topCat = filteredAnalytics.categoryBreakdown[0];
           const isTopCatFiltered = Boolean(topCat?.rawCategory && selectedCategories.length === 1 && selectedCategories[0] === topCat.rawCategory);
@@ -3012,37 +3039,38 @@ export default function ExpensesPage() {
                 setCurrentPage(1);
               }}
               title={topCat ? (isTopCatFiltered ? `Click to clear ${topCat.name} filter` : `Click to show only ${topCat.name} expenses`) : 'No categories'}
-              className={`text-left group relative overflow-hidden min-w-0 rounded-xl border bg-gradient-to-br from-white via-white to-amber-50/50 dark:from-slate-900 dark:via-slate-900 dark:to-amber-950/30 p-2.5 shadow-xs hover:shadow-sm transition-all disabled:opacity-70 disabled:cursor-default cursor-pointer ${
+              className={`text-left group relative overflow-hidden min-w-0 rounded-xl border bg-gradient-to-br from-white via-white to-amber-50/50 dark:from-slate-900 dark:via-slate-900 dark:to-amber-950/30 px-2.5 py-2 shadow-xs hover:shadow-sm transition-all disabled:opacity-70 disabled:cursor-default cursor-pointer flex flex-col justify-between gap-1 ${
                 isTopCatFiltered
                   ? 'border-amber-500 dark:border-amber-500 ring-1 ring-amber-500/25'
                   : 'border-amber-200/70 dark:border-amber-900/60 hover:border-amber-400'
               }`}
             >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[9.5px] font-extrabold text-amber-600 dark:text-amber-400 uppercase tracking-wider truncate">
-                      Top Cost Center
+              <div className="flex items-center justify-between gap-2 min-w-0">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="text-[9.5px] font-extrabold text-amber-600 dark:text-amber-400 uppercase tracking-wider truncate">
+                    Top Cost Center
+                  </span>
+                  {isTopCatFiltered && (
+                    <span className="text-[8.5px] font-bold px-1.5 py-0.2 rounded-full bg-amber-600 text-white shrink-0">
+                      Active
                     </span>
-                    {isTopCatFiltered && (
-                      <span className="text-[8.5px] font-bold px-1.5 py-0.2 rounded-full bg-amber-600 text-white shrink-0">
-                        Active
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-white leading-tight mt-0.5 truncate" title={topCat?.name || 'None'}>
-                    {topCat?.name || 'None'}
-                  </div>
-                  <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 mt-0.5 text-[9.5px] text-slate-500 dark:text-slate-400">
-                    <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
-                      {topCat ? `${topCat.pct}% share` : '0% share'}
-                    </span>
-                    <span>•</span>
-                    <span>Vendor {filteredAnalytics.supplierCount} / Int {filteredAnalytics.internalCount}</span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-[9.5px] font-mono font-bold px-1.5 py-0.2 rounded-full bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800">
+                    {topCat ? `${topCat.pct}% share` : '0% share'}
+                  </span>
+                  <div className="w-6 h-6 rounded-lg bg-amber-100/80 dark:bg-amber-950 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                    <Building2 className="w-3.5 h-3.5" />
                   </div>
                 </div>
-                <div className="w-7 h-7 rounded-lg bg-amber-100/80 dark:bg-amber-950 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-                  <Building2 className="w-3.5 h-3.5" />
+              </div>
+              <div className="flex items-baseline justify-between gap-2 min-w-0">
+                <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-white leading-tight truncate flex-1" title={topCat?.name || 'None'}>
+                  {topCat?.name || 'None'}
+                </div>
+                <div className="text-[9.5px] text-slate-500 dark:text-slate-400 font-semibold shrink-0">
+                  Vendor {filteredAnalytics.supplierCount} / Int {filteredAnalytics.internalCount}
                 </div>
               </div>
             </button>
@@ -3051,12 +3079,12 @@ export default function ExpensesPage() {
       </div>
 
       {/* Filter & Control Toolbar */}
-      <div className="p-2 sm:p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-2 text-xs min-w-0 max-w-full overflow-x-hidden">
+      <div className="px-2.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-2 text-xs min-w-0 max-w-full">
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2">
           {/* Primary Search & Category Filter */}
           <div className="flex flex-1 flex-col sm:flex-row items-stretch sm:items-center gap-2 min-w-0">
-            <div className="relative flex-1 lg:max-w-sm min-w-0">
-              <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <div className="relative flex-1 min-w-0 sm:min-w-[220px] lg:max-w-md">
+              <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
               <Input
                 value={searchTerm}
                 onChange={(e) => {
@@ -3437,8 +3465,82 @@ export default function ExpensesPage() {
               })}
             </div>
 
-            {/* Table Sort Selector & Rows Per Page */}
+            {/* Table Columns Toggle, Unified Files View, Sort & Rows Per Page */}
             <div className="flex items-center flex-wrap gap-1.5 justify-between sm:justify-end shrink-0">
+              {/* Total Attachments in One View */}
+              <button
+                type="button"
+                onClick={() => setAllAttachmentsModalOpen(true)}
+                className="h-7 px-2 rounded-lg border border-indigo-200 dark:border-indigo-800/80 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-[10.5px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                title="View all expense bills & payment proof attachments in one consolidated gallery"
+              >
+                <Paperclip className="w-3 h-3" />
+                <span>All Files</span>
+                <span className="px-1 py-0.2 rounded-full bg-indigo-600 text-white text-[9px] font-mono">
+                  {allExpenseAttachments.length}
+                </span>
+              </button>
+
+              {/* Optional Tax / GST / Charges Columns Toggle & Picker */}
+              <div className="relative" ref={columnsMenuRef}>
+                <div className="flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 overflow-hidden h-7">
+                  <button
+                    type="button"
+                    onClick={toggleAllOptionalCols}
+                    className={`px-2 h-full text-[10.5px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                      hasAnyOptionalCol
+                        ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                    }`}
+                    title={hasAnyOptionalCol ? 'Hide Taxable, GST & Charges columns' : 'Show Taxable, GST & Charges columns'}
+                  >
+                    <Eye className="w-3 h-3" />
+                    <span>Tax / GST Cols: {hasAnyOptionalCol ? 'On' : 'Off'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setColumnsMenuOpen(prev => !prev)}
+                    className="px-1.5 h-full border-l border-slate-200 dark:border-slate-700 text-slate-500 hover:text-indigo-600 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                    title="Choose optional columns (Taxable, GST, Charges)"
+                  >
+                    <ChevronDown className="w-3 h-3" />
+                  </button>
+                </div>
+
+                {columnsMenuOpen && (
+                  <div className="absolute right-0 mt-1 w-48 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl z-40 p-2 space-y-1 text-xs">
+                    <div className="flex items-center justify-between px-1 pb-1 border-b border-slate-100 dark:border-slate-800">
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Optional Columns</span>
+                      <button
+                        type="button"
+                        onClick={toggleAllOptionalCols}
+                        className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                      >
+                        {hasAnyOptionalCol ? 'Hide All' : 'Show All'}
+                      </button>
+                    </div>
+                    {[
+                      { key: 'taxable', label: 'Taxable Base (₹)' },
+                      { key: 'gst', label: 'GST Tax Breakdown' },
+                      { key: 'charges', label: 'Extra Charges' },
+                    ].map(colOpt => (
+                      <label
+                        key={colOpt.key}
+                        className="flex items-center gap-2 px-1.5 py-1 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={Boolean(optionalCols[colOpt.key])}
+                          onChange={() => toggleSingleOptionalCol(colOpt.key)}
+                          className="rounded text-indigo-600 focus:ring-indigo-500 w-3.5 h-3.5 cursor-pointer"
+                        />
+                        <span>{colOpt.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               <div className="flex items-center border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden h-7 bg-white dark:bg-slate-900 max-w-full">
                 <span className="px-1.5 text-[9.5px] font-bold text-slate-400 uppercase border-r border-slate-200 dark:border-slate-700">Sort</span>
                 <select
@@ -3538,7 +3640,7 @@ export default function ExpensesPage() {
                   {paginatedExpenses.map((exp) => {
                     const isSelected = selectedExpenseIds.includes(exp.id);
                     const catMeta = getCategoryMeta(exp.category);
-                    const attachmentsCount = Array.isArray(exp.attachments) ? exp.attachments.length : 0;
+                    const attachmentsCount = getExpenseTotalFileCount(exp);
                     const hasSupplier = Boolean(exp.isSupplierExpense || exp.supplierId || exp.supplierName);
                     const gstRate = Number(exp.gstPercentage || 0);
                     const totalTax = Number(exp.cgstAmount || 0) + Number(exp.sgstAmount || 0) + Number(exp.igstAmount || 0);
@@ -3594,7 +3696,6 @@ export default function ExpensesPage() {
                                 <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold border max-w-full truncate ${catMeta.bg}`}>
                                   <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: catMeta.color }} />
                                   <span className="truncate">{catMeta.label}</span>
-                                  {exp.expenseCategory?.code && <span className="font-mono opacity-75 shrink-0">({exp.expenseCategory.code})</span>}
                                 </span>
                               </div>
                             </div>
@@ -3691,29 +3792,38 @@ export default function ExpensesPage() {
                           )}
                         </div>
 
-                        {/* 3-Col Financials: Taxable / GST / Total */}
-                        <div className="grid grid-cols-3 gap-1">
-                          <div className="min-w-0 rounded-lg bg-slate-50 dark:bg-slate-800/70 px-1.5 py-1">
-                            <span className="text-[8.5px] font-bold uppercase text-slate-400 block truncate">Taxable</span>
-                            <span className="font-mono font-semibold text-slate-700 dark:text-slate-300 text-[10px] truncate block">
-                              ₹{Number(exp.taxableAmount || exp.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                            </span>
+                        {/* Financials: Optional Taxable / GST + Total */}
+                        {hasAnyOptionalCol ? (
+                          <div className="grid grid-cols-3 gap-1">
+                            <div className="min-w-0 rounded-lg bg-slate-50 dark:bg-slate-800/70 px-1.5 py-1">
+                              <span className="text-[8.5px] font-bold uppercase text-slate-400 block truncate">Taxable</span>
+                              <span className="font-mono font-semibold text-slate-700 dark:text-slate-300 text-[10px] truncate block">
+                                ₹{Number(exp.taxableAmount || exp.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </span>
+                            </div>
+                            <div className="min-w-0 rounded-lg bg-slate-50 dark:bg-slate-800/70 px-1.5 py-1">
+                              <span className="text-[8.5px] font-bold uppercase text-slate-400 block truncate">
+                                {gstRate > 0 ? (exp.isInterState ? `IGST ${gstRate}%` : `GST ${gstRate}%`) : 'GST'}
+                              </span>
+                              <span className="font-mono font-semibold text-indigo-600 dark:text-indigo-400 text-[10px] truncate block">
+                                {gstRate > 0 || totalTax > 0 ? `+₹${totalTax.toFixed(2)}` : '0%'}
+                              </span>
+                            </div>
+                            <div className="min-w-0 rounded-lg bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/50 px-1.5 py-1 text-right">
+                              <span className="text-[8.5px] font-bold uppercase text-indigo-600 dark:text-indigo-400 block truncate">Total</span>
+                              <span className="font-mono font-black text-slate-900 dark:text-white text-[10px] truncate block">
+                                ₹{totalExp.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </span>
+                            </div>
                           </div>
-                          <div className="min-w-0 rounded-lg bg-slate-50 dark:bg-slate-800/70 px-1.5 py-1">
-                            <span className="text-[8.5px] font-bold uppercase text-slate-400 block truncate">
-                              {gstRate > 0 ? (exp.isInterState ? `IGST ${gstRate}%` : `GST ${gstRate}%`) : 'GST'}
-                            </span>
-                            <span className="font-mono font-semibold text-indigo-600 dark:text-indigo-400 text-[10px] truncate block">
-                              {gstRate > 0 || totalTax > 0 ? `+₹${totalTax.toFixed(2)}` : '0%'}
-                            </span>
-                          </div>
-                          <div className="min-w-0 rounded-lg bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/50 px-1.5 py-1 text-right">
-                            <span className="text-[8.5px] font-bold uppercase text-indigo-600 dark:text-indigo-400 block truncate">Total</span>
-                            <span className="font-mono font-black text-slate-900 dark:text-white text-[10px] truncate block">
+                        ) : (
+                          <div className="flex items-center justify-between rounded-lg bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/50 px-2 py-1">
+                            <span className="text-[9px] font-bold uppercase text-indigo-600 dark:text-indigo-400">Grand Total</span>
+                            <span className="font-mono font-black text-slate-900 dark:text-white text-[11px]">
                               ₹{totalExp.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </span>
                           </div>
-                        </div>
+                        )}
 
                         {/* Bottom Bar: Payment Status + Mode + Proof + Attachments */}
                         <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800/70 min-w-0">
@@ -3777,26 +3887,18 @@ export default function ExpensesPage() {
               <div className="hidden lg:block w-full overflow-hidden">
                 <Table containerClassName="none" className="w-full table-fixed text-[10.5px] border-collapse">
                 <colgroup>
-                  <col style={{ width: '2.5%' }} />
-                  <col style={{ width: '9%' }} />
-                  <col style={{ width: '9%' }} />
-                  <col style={{ width: '13.5%' }} />
-                  <col style={{ width: '12%' }} />
-                  <col style={{ width: '7.5%' }} />
-                  <col style={{ width: '7.5%' }} />
-                  <col style={{ width: '7.5%' }} />
-                  <col style={{ width: '8%' }} />
-                  <col style={{ width: '11%' }} />
-                  <col style={{ width: '5%' }} />
-                  <col style={{ width: '7.5%' }} />
+                  {desktopTableColWidths.map((w, colIdx) => (
+                    <col key={colIdx} style={{ width: w }} />
+                  ))}
                 </colgroup>
                 <TableHeader className="bg-slate-50/90 dark:bg-slate-950/80 text-[9.5px] font-bold text-slate-500 uppercase tracking-tight">
                   <TableRow className="border-b border-slate-100 dark:border-slate-800">
-                    <TableHead className="h-8 px-0.5 py-1.5 text-center">
+                    <TableHead className="h-8 px-1.5 py-1.5 text-center align-middle">
                       <button
                         type="button"
                         onClick={handleToggleSelectAll}
-                        className="text-slate-400 hover:text-indigo-600"
+                        className="inline-flex items-center justify-center w-5 h-5 rounded text-slate-400 hover:text-indigo-600 mx-auto"
+                        title="Select All"
                       >
                         {filteredExpenses.length > 0 && filteredExpenses.every(exp => selectedExpenseIds.includes(exp.id)) ? (
                           <CheckSquare className="w-3.5 h-3.5 text-indigo-600" />
@@ -3806,7 +3908,7 @@ export default function ExpensesPage() {
                       </button>
                     </TableHead>
 
-                    <TableHead className="h-8 px-1 font-bold text-slate-600 dark:text-slate-300 py-1.5 select-none">
+                    <TableHead className="h-8 px-1.5 font-bold text-slate-600 dark:text-slate-300 py-1.5 select-none align-middle text-left">
                       <div className="flex items-center gap-0.5 min-w-0 truncate">
                         <button
                           type="button"
@@ -3832,7 +3934,7 @@ export default function ExpensesPage() {
 
                     <TableHead
                       onClick={() => handleSortToggle('category')}
-                      className={`h-8 px-1 font-bold py-1.5 cursor-pointer select-none hover:text-indigo-600 ${sortBy === 'category' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-300'}`}
+                      className={`h-8 px-1.5 font-bold py-1.5 cursor-pointer select-none hover:text-indigo-600 align-middle ${sortBy === 'category' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-300'}`}
                     >
                       <div className="flex items-center gap-0.5 min-w-0">
                         <span className="truncate">Category</span>
@@ -3842,7 +3944,7 @@ export default function ExpensesPage() {
 
                     <TableHead
                       onClick={() => handleSortToggle('title')}
-                      className={`h-8 px-1 font-bold py-1.5 cursor-pointer select-none hover:text-indigo-600 ${sortBy === 'title' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-300'}`}
+                      className={`h-8 px-1.5 font-bold py-1.5 cursor-pointer select-none hover:text-indigo-600 align-middle ${sortBy === 'title' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-300'}`}
                     >
                       <div className="flex items-center gap-0.5 min-w-0">
                         <span className="truncate">Title &amp; Details</span>
@@ -3852,7 +3954,7 @@ export default function ExpensesPage() {
 
                     <TableHead
                       onClick={() => handleSortToggle('supplierName')}
-                      className={`h-8 px-1 font-bold py-1.5 cursor-pointer select-none hover:text-indigo-600 ${sortBy === 'supplierName' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-300'}`}
+                      className={`h-8 px-1.5 font-bold py-1.5 cursor-pointer select-none hover:text-indigo-600 align-middle ${sortBy === 'supplierName' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-300'}`}
                     >
                       <div className="flex items-center gap-0.5 min-w-0">
                         <span className="truncate">Supplier / Inv</span>
@@ -3860,39 +3962,45 @@ export default function ExpensesPage() {
                       </div>
                     </TableHead>
 
-                    <TableHead
-                      onClick={() => handleSortToggle('taxableAmount')}
-                      className={`h-8 px-1 text-right font-bold py-1.5 cursor-pointer select-none hover:text-indigo-600 ${sortBy === 'taxableAmount' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-300'}`}
-                    >
-                      <div className="flex items-center justify-end gap-0.5 min-w-0">
-                        <span className="truncate">Taxable</span>
-                        {renderSortIcon('taxableAmount')}
-                      </div>
-                    </TableHead>
+                    {optionalCols.taxable && (
+                      <TableHead
+                        onClick={() => handleSortToggle('taxableAmount')}
+                        className={`h-8 px-1 text-right font-bold py-1.5 cursor-pointer select-none hover:text-indigo-600 align-middle ${sortBy === 'taxableAmount' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-300'}`}
+                      >
+                        <div className="flex items-center justify-end gap-0.5 min-w-0">
+                          <span className="truncate">Taxable</span>
+                          {renderSortIcon('taxableAmount')}
+                        </div>
+                      </TableHead>
+                    )}
 
-                    <TableHead
-                      onClick={() => handleSortToggle('gstTax')}
-                      className={`h-8 px-0.5 text-center font-bold py-1.5 cursor-pointer select-none hover:text-indigo-600 ${sortBy === 'gstTax' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-300'}`}
-                    >
-                      <div className="flex items-center justify-center gap-0.5 min-w-0">
-                        <span className="truncate">GST</span>
-                        {renderSortIcon('gstTax')}
-                      </div>
-                    </TableHead>
+                    {optionalCols.gst && (
+                      <TableHead
+                        onClick={() => handleSortToggle('gstTax')}
+                        className={`h-8 px-0.5 text-center font-bold py-1.5 cursor-pointer select-none hover:text-indigo-600 align-middle ${sortBy === 'gstTax' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-300'}`}
+                      >
+                        <div className="flex items-center justify-center gap-0.5 min-w-0">
+                          <span className="truncate">GST</span>
+                          {renderSortIcon('gstTax')}
+                        </div>
+                      </TableHead>
+                    )}
 
-                    <TableHead
-                      onClick={() => handleSortToggle('charges')}
-                      className={`h-8 px-1 font-bold py-1.5 cursor-pointer select-none hover:text-indigo-600 ${sortBy === 'charges' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-300'}`}
-                    >
-                      <div className="flex items-center gap-0.5 min-w-0">
-                        <span className="truncate">Charges</span>
-                        {renderSortIcon('charges')}
-                      </div>
-                    </TableHead>
+                    {optionalCols.charges && (
+                      <TableHead
+                        onClick={() => handleSortToggle('charges')}
+                        className={`h-8 px-1 font-bold py-1.5 cursor-pointer select-none hover:text-indigo-600 align-middle ${sortBy === 'charges' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-300'}`}
+                      >
+                        <div className="flex items-center gap-0.5 min-w-0">
+                          <span className="truncate">Charges</span>
+                          {renderSortIcon('charges')}
+                        </div>
+                      </TableHead>
+                    )}
 
                     <TableHead
                       onClick={() => handleSortToggle('amount')}
-                      className={`h-8 px-1 text-right font-bold py-1.5 cursor-pointer select-none hover:text-indigo-600 ${sortBy === 'amount' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-300'}`}
+                      className={`h-8 px-1.5 text-right font-bold py-1.5 cursor-pointer select-none hover:text-indigo-600 align-middle ${sortBy === 'amount' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-300'}`}
                     >
                       <div className="flex items-center justify-end gap-0.5 min-w-0">
                         <span className="truncate">Total (₹)</span>
@@ -3902,7 +4010,7 @@ export default function ExpensesPage() {
 
                     <TableHead
                       onClick={() => handleSortToggle('paymentStatus')}
-                      className={`h-8 px-0.5 text-center font-bold py-1.5 cursor-pointer select-none hover:text-indigo-600 ${sortBy === 'paymentStatus' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-300'}`}
+                      className={`h-8 px-1 text-center font-bold py-1.5 cursor-pointer select-none hover:text-indigo-600 align-middle ${sortBy === 'paymentStatus' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-300'}`}
                     >
                       <div className="flex items-center justify-center gap-0.5 min-w-0">
                         <span className="truncate">Payment</span>
@@ -3911,16 +4019,32 @@ export default function ExpensesPage() {
                     </TableHead>
 
                     <TableHead
-                      onClick={() => handleSortToggle('attachments')}
-                      className={`h-8 px-0.5 text-center font-bold py-1.5 cursor-pointer select-none hover:text-indigo-600 ${sortBy === 'attachments' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-300'}`}
+                      className={`h-8 px-0.5 text-center font-bold py-1.5 select-none align-middle ${sortBy === 'attachments' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-300'}`}
                     >
                       <div className="flex items-center justify-center gap-0.5 min-w-0">
-                        <span className="truncate">Files</span>
-                        {renderSortIcon('attachments')}
+                        <button
+                          type="button"
+                          onClick={() => setAllAttachmentsModalOpen(true)}
+                          className="inline-flex items-center gap-0.5 hover:text-indigo-600 cursor-pointer"
+                          title="Open All Expense Attachments in One View"
+                        >
+                          <span className="truncate">Files</span>
+                          <span className="px-1 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-[8.5px] font-mono">
+                            {allExpenseAttachments.length}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSortToggle('attachments')}
+                          className="hover:text-indigo-600 cursor-pointer"
+                          title="Sort by attachment count"
+                        >
+                          {renderSortIcon('attachments')}
+                        </button>
                       </div>
                     </TableHead>
 
-                    <TableHead className="h-8 px-1 pr-2 text-center font-bold text-slate-600 dark:text-slate-300 py-1.5">
+                    <TableHead className="h-8 px-1 pr-2 text-center font-bold text-slate-600 dark:text-slate-300 py-1.5 align-middle">
                       <span className="truncate block">Actions</span>
                     </TableHead>
                   </TableRow>
@@ -3930,7 +4054,7 @@ export default function ExpensesPage() {
                   {paginatedExpenses.map((exp) => {
                     const isSelected = selectedExpenseIds.includes(exp.id);
                     const catMeta = getCategoryMeta(exp.category);
-                    const attachmentsCount = Array.isArray(exp.attachments) ? exp.attachments.length : 0;
+                    const attachmentsCount = getExpenseTotalFileCount(exp);
                     const hasSupplier = Boolean(exp.isSupplierExpense || exp.supplierId || exp.supplierName);
                     const gstRate = Number(exp.gstPercentage || 0);
                     const totalTax = Number(exp.cgstAmount || 0) + Number(exp.sgstAmount || 0) + Number(exp.igstAmount || 0);
@@ -3952,32 +4076,32 @@ export default function ExpensesPage() {
                             : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/30'
                         }`}
                       >
-                        <TableCell className="text-center px-0.5 py-1">
+                        <TableCell className="text-center px-1.5 py-1.5 align-middle">
                           <button
                             type="button"
                             onClick={() => handleToggleSelectRow(exp.id)}
-                            className="text-slate-400 hover:text-indigo-600"
+                            className="inline-flex items-center justify-center w-5 h-5 rounded text-slate-400 hover:text-indigo-600 mx-auto"
                           >
                             {isSelected ? (
-                              <CheckSquare className="w-3 h-3 text-indigo-600" />
+                              <CheckSquare className="w-3.5 h-3.5 text-indigo-600" />
                             ) : (
-                              <Square className="w-3 h-3" />
+                              <Square className="w-3.5 h-3.5" />
                             )}
                           </button>
                         </TableCell>
 
                         {/* Expense # & Date */}
-                        <TableCell className="px-1 py-1 min-w-0">
-                          <div className="space-y-0.5 leading-none min-w-0">
+                        <TableCell className="px-1.5 py-1.5 min-w-0 align-middle text-left">
+                          <div className="flex flex-col items-start gap-0.5 leading-none min-w-0">
                             <button
                               type="button"
                               onClick={() => setViewingExpense(exp)}
                               title={exp.expenseNumber || 'View Expense'}
-                              className="inline-block max-w-full truncate font-mono font-bold text-[8.5px] xl:text-[9px] text-indigo-600 dark:text-indigo-400 px-1 py-0.5 rounded bg-indigo-50/80 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/80 hover:underline"
+                              className="inline-block max-w-full truncate font-mono font-bold text-[8.5px] xl:text-[9px] text-indigo-600 dark:text-indigo-400 px-1 py-0.5 rounded bg-indigo-50/80 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/80 hover:underline text-left"
                             >
                               {exp.expenseNumber || 'EXP-—'}
                             </button>
-                            <div className="font-semibold text-slate-600 dark:text-slate-400 text-[8.5px] xl:text-[9px] leading-tight truncate">
+                            <div className="font-semibold text-slate-600 dark:text-slate-400 text-[8.5px] xl:text-[9px] leading-tight truncate pl-0.5">
                               {new Date(exp.date).toLocaleDateString('en-IN', {
                                 day: '2-digit',
                                 month: 'short',
@@ -3987,23 +4111,16 @@ export default function ExpensesPage() {
                           </div>
                         </TableCell>
 
-                        {/* Category */}
-                        <TableCell className="px-1 py-1 min-w-0">
-                          <div className="space-y-0.5 min-w-0">
-                            <span className={`inline-flex items-center gap-1 px-1 py-0.5 rounded-full text-[8.5px] font-bold border max-w-full truncate leading-none ${catMeta.bg}`} title={catMeta.label}>
-                              <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: catMeta.color }} />
-                              <span className="truncate">{catMeta.label}</span>
-                            </span>
-                            {exp.expenseCategory?.code && (
-                              <div className="text-[8px] font-mono text-slate-400 pl-0.5 truncate">
-                                {exp.expenseCategory.code}
-                              </div>
-                            )}
-                          </div>
+                        {/* Category (Category Code removed cleanly) */}
+                        <TableCell className="px-1.5 py-1.5 min-w-0 align-middle">
+                          <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[8.5px] font-bold border max-w-full truncate leading-none ${catMeta.bg}`} title={catMeta.label}>
+                            <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: catMeta.color }} />
+                            <span className="truncate">{catMeta.label}</span>
+                          </span>
                         </TableCell>
 
                         {/* Title, SAC, User & Notes */}
-                        <TableCell className="px-1 py-1 min-w-0">
+                        <TableCell className="px-1.5 py-1.5 min-w-0 align-middle">
                           <div className="font-bold text-slate-900 dark:text-slate-100 truncate text-[10px] uppercase leading-tight" title={exp.title}>
                             {exp.title}
                           </div>
@@ -4017,7 +4134,7 @@ export default function ExpensesPage() {
                         </TableCell>
 
                         {/* Supplier / Vendor */}
-                        <TableCell className="px-1 py-1 min-w-0">
+                        <TableCell className="px-1.5 py-1.5 min-w-0 align-middle">
                           {hasSupplier ? (
                             <div className="space-y-0.5 leading-none min-w-0">
                               <div className="font-bold text-slate-900 dark:text-white flex items-center gap-0.5 truncate text-[9.5px]" title={exp.supplierName || ''}>
@@ -4047,73 +4164,79 @@ export default function ExpensesPage() {
                           )}
                         </TableCell>
 
-                        {/* Taxable */}
-                        <TableCell
-                          className="px-1 py-1 text-right font-mono text-slate-700 dark:text-slate-300 text-[9.5px] xl:text-[10px] leading-tight truncate"
-                          title={`₹${Number(exp.taxableAmount || exp.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-                        >
-                          ₹{Number(exp.taxableAmount || exp.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </TableCell>
+                        {/* Optional: Taxable */}
+                        {optionalCols.taxable && (
+                          <TableCell
+                            className="px-1 py-1.5 text-right font-mono text-slate-700 dark:text-slate-300 text-[9.5px] xl:text-[10px] leading-tight truncate align-middle"
+                            title={`₹${Number(exp.taxableAmount || exp.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                          >
+                            ₹{Number(exp.taxableAmount || exp.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </TableCell>
+                        )}
 
-                        {/* GST Breakdown */}
-                        <TableCell className="px-0.5 py-1 text-center min-w-0">
-                          {gstRate > 0 || totalTax > 0 ? (
-                            <div className="space-y-0.5 leading-none min-w-0">
-                              <span
-                                title={gstRate > 0 ? (exp.isInterState ? `IGST ${gstRate}%` : `CGST+SGST ${gstRate}%`) : (exp.isInterState ? 'IGST (Chg)' : 'GST (Chg)')}
-                                className={`inline-flex items-center px-1 py-0.2 rounded text-[7.5px] font-bold max-w-full truncate ${
-                                  exp.isInterState
-                                    ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
-                                    : 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800'
-                                }`}
-                              >
-                                {gstRate > 0
-                                  ? (exp.isInterState ? `IGST ${gstRate}%` : `C+S ${gstRate}%`)
-                                  : (exp.isInterState ? 'IGST' : 'GST')}
-                              </span>
-                              <div className="text-[8.5px] font-mono text-slate-500 mt-0.5 truncate">
-                                +₹{totalTax.toFixed(2)}
-                              </div>
-                            </div>
-                          ) : (
-                            <span className="text-[8.5px] text-slate-400 font-mono leading-none truncate block">0%</span>
-                          )}
-                        </TableCell>
-
-                        {/* Charges & Discount */}
-                        <TableCell className="px-1 py-1 min-w-0 overflow-hidden">
-                          {chargeBadges.length === 0 && roundOffVal === 0 ? (
-                            <span className="text-[9.5px] text-slate-300 dark:text-slate-600 leading-none">—</span>
-                          ) : (
-                            <div className="flex flex-wrap gap-0.5 max-w-full">
-                              {chargeBadges.map((b) => (
+                        {/* Optional: GST Breakdown */}
+                        {optionalCols.gst && (
+                          <TableCell className="px-0.5 py-1.5 text-center min-w-0 align-middle">
+                            {gstRate > 0 || totalTax > 0 ? (
+                              <div className="space-y-0.5 leading-none min-w-0">
                                 <span
-                                  key={b.key}
-                                  className={`inline-flex items-center gap-0.5 px-1 py-0.2 rounded text-[7.5px] font-bold border font-mono max-w-full truncate ${b.tone}`}
+                                  title={gstRate > 0 ? (exp.isInterState ? `IGST ${gstRate}%` : `CGST+SGST ${gstRate}%`) : (exp.isInterState ? 'IGST (Chg)' : 'GST (Chg)')}
+                                  className={`inline-flex items-center px-1 py-0.2 rounded text-[7.5px] font-bold max-w-full truncate ${
+                                    exp.isInterState
+                                      ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
+                                      : 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800'
+                                  }`}
                                 >
-                                  <span className="truncate">{b.label}</span>
-                                  {b.gst && <span className="text-indigo-600 dark:text-indigo-400 shrink-0">{b.gst}</span>}
+                                  {gstRate > 0
+                                    ? (exp.isInterState ? `IGST ${gstRate}%` : `C+S ${gstRate}%`)
+                                    : (exp.isInterState ? 'IGST' : 'GST')}
                                 </span>
-                              ))}
-                              {roundOffVal !== 0 && (
-                                <span className="inline-flex items-center px-1 py-0.2 rounded text-[7.5px] font-bold border font-mono bg-slate-50 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700 max-w-full truncate">
-                                  Rnd {roundOffVal > 0 ? `+${roundOffVal}` : roundOffVal}
-                                </span>
-                              )}
-                            </div>
-                          )}
-                        </TableCell>
+                                <div className="text-[8.5px] font-mono text-slate-500 mt-0.5 truncate">
+                                  +₹{totalTax.toFixed(2)}
+                                </div>
+                              </div>
+                            ) : (
+                              <span className="text-[8.5px] text-slate-400 font-mono leading-none truncate block">0%</span>
+                            )}
+                          </TableCell>
+                        )}
+
+                        {/* Optional: Charges & Discount */}
+                        {optionalCols.charges && (
+                          <TableCell className="px-1 py-1.5 min-w-0 overflow-hidden align-middle">
+                            {chargeBadges.length === 0 && roundOffVal === 0 ? (
+                              <span className="text-[9.5px] text-slate-300 dark:text-slate-600 leading-none">—</span>
+                            ) : (
+                              <div className="flex flex-wrap gap-0.5 max-w-full">
+                                {chargeBadges.map((b) => (
+                                  <span
+                                    key={b.key}
+                                    className={`inline-flex items-center gap-0.5 px-1 py-0.2 rounded text-[7.5px] font-bold border font-mono max-w-full truncate ${b.tone}`}
+                                  >
+                                    <span className="truncate">{b.label}</span>
+                                    {b.gst && <span className="text-indigo-600 dark:text-indigo-400 shrink-0">{b.gst}</span>}
+                                  </span>
+                                ))}
+                                {roundOffVal !== 0 && (
+                                  <span className="inline-flex items-center px-1 py-0.2 rounded text-[7.5px] font-bold border font-mono bg-slate-50 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700 max-w-full truncate">
+                                    Rnd {roundOffVal > 0 ? `+${roundOffVal}` : roundOffVal}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </TableCell>
+                        )}
 
                         {/* Grand Total */}
                         <TableCell
-                          className="px-1 py-1 text-right font-bold font-mono text-slate-900 dark:text-white text-[10px] xl:text-[10.5px] leading-tight truncate"
+                          className="px-1.5 py-1.5 text-right font-bold font-mono text-slate-900 dark:text-white text-[10px] xl:text-[10.5px] leading-tight truncate align-middle"
                           title={`₹${totalExp.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                         >
                           ₹{totalExp.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </TableCell>
 
                         {/* Payment Status, Mode & Ref */}
-                        <TableCell className="px-0.5 py-1 text-center min-w-0">
+                        <TableCell className="px-1 py-1.5 text-center min-w-0 align-middle">
                           <div className="space-y-0.5 flex flex-col items-center leading-none min-w-0">
                             <div className="flex items-center justify-center gap-0.5 flex-wrap max-w-full">
                               <span className={`inline-flex items-center px-1 py-0.2 rounded-full text-[7.5px] font-bold border uppercase tracking-wider ${
@@ -4157,15 +4280,16 @@ export default function ExpensesPage() {
                         </TableCell>
 
                         {/* Attachments */}
-                        <TableCell className="px-0.5 py-1 text-center">
+                        <TableCell className="px-0.5 py-1.5 text-center align-middle">
                           <button
                             type="button"
                             onClick={() => setViewingAttachmentsExpense(exp)}
-                            className={`inline-flex items-center gap-0.5 px-1 py-0.5 rounded-full text-[8.5px] font-bold border transition-colors leading-none ${
+                            className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[8.5px] font-bold border transition-colors leading-none ${
                               attachmentsCount > 0
                                 ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100'
                                 : 'bg-slate-50 dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-700 hover:text-indigo-600'
                             }`}
+                            title={attachmentsCount > 0 ? `View ${attachmentsCount} attachment(s)` : 'No attachments'}
                           >
                             <Paperclip className="w-2.5 h-2.5" />
                             <span>{attachmentsCount}</span>
@@ -4173,7 +4297,7 @@ export default function ExpensesPage() {
                         </TableCell>
 
                         {/* Actions */}
-                        <TableCell className="px-1 pr-2 py-1 text-center">
+                        <TableCell className="px-1 pr-2 py-1.5 text-center align-middle">
                           <div className="inline-flex items-center justify-center gap-0.5">
                             <button
                               type="button"
@@ -4207,20 +4331,35 @@ export default function ExpensesPage() {
                 </TableBody>
                 <tfoot className="bg-indigo-50/50 dark:bg-indigo-950/20 border-t-2 border-indigo-100 dark:border-indigo-900/50 text-[9.5px] xl:text-[10px] font-bold">
                   <tr>
-                    <td colSpan={5} className="px-2 py-1.5 text-slate-600 dark:text-slate-300 uppercase tracking-wider truncate">
-                      Filtered Total ({sortedExpenses.length} record{sortedExpenses.length === 1 ? '' : 's'})
+                    <td colSpan={5} className="px-2 py-1.5 text-slate-600 dark:text-slate-300 truncate">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="uppercase tracking-wider">
+                          Filtered Total ({sortedExpenses.length} record{sortedExpenses.length === 1 ? '' : 's'})
+                        </span>
+                        {!hasAnyOptionalCol && (
+                          <span className="font-mono text-[9px] text-slate-500 dark:text-slate-400">
+                            Base ₹{filteredAnalytics.taxableTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} • GST +₹{filteredAnalytics.gstTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </span>
+                        )}
+                      </div>
                     </td>
-                    <td className="px-1 py-1.5 text-right font-mono text-slate-800 dark:text-slate-200 truncate">
-                      ₹{filteredAnalytics.taxableTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </td>
-                    <td className="px-0.5 py-1.5 text-center font-mono text-indigo-600 dark:text-indigo-400 truncate">
-                      +₹{filteredAnalytics.gstTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </td>
-                    <td className="px-1 py-1.5 font-mono text-[8.5px] text-slate-500 truncate">
-                      {filteredAnalytics.totalExtraCharges > 0 ? `+₹${filteredAnalytics.totalExtraCharges.toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : '—'}
-                      {filteredAnalytics.totalDiscount > 0 ? ` / -₹${filteredAnalytics.totalDiscount.toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : ''}
-                    </td>
-                    <td className="px-1 py-1.5 text-right font-mono font-black text-indigo-700 dark:text-indigo-300 truncate">
+                    {optionalCols.taxable && (
+                      <td className="px-1 py-1.5 text-right font-mono text-slate-800 dark:text-slate-200 truncate">
+                        ₹{filteredAnalytics.taxableTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+                    )}
+                    {optionalCols.gst && (
+                      <td className="px-0.5 py-1.5 text-center font-mono text-indigo-600 dark:text-indigo-400 truncate">
+                        +₹{filteredAnalytics.gstTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+                    )}
+                    {optionalCols.charges && (
+                      <td className="px-1 py-1.5 font-mono text-[8.5px] text-slate-500 truncate">
+                        {filteredAnalytics.totalExtraCharges > 0 ? `+₹${filteredAnalytics.totalExtraCharges.toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : '—'}
+                        {filteredAnalytics.totalDiscount > 0 ? ` / -₹${filteredAnalytics.totalDiscount.toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : ''}
+                      </td>
+                    )}
+                    <td className="px-1.5 py-1.5 text-right font-mono font-black text-indigo-700 dark:text-indigo-300 truncate">
                       ₹{filteredAnalytics.totalSpend.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </td>
                     <td colSpan={3} className="px-1.5 py-1.5 text-center font-mono text-[9.5px] truncate">
@@ -4228,6 +4367,13 @@ export default function ExpensesPage() {
                       {filteredAnalytics.totalDue > 0 && (
                         <span className="text-amber-600 dark:text-amber-400 ml-1.5">Due ₹{filteredAnalytics.totalDue.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => setAllAttachmentsModalOpen(true)}
+                        className="ml-2 text-[9px] text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                      >
+                        • {allExpenseAttachments.length} Files
+                      </button>
                     </td>
                   </tr>
                 </tfoot>
@@ -5967,13 +6113,36 @@ export default function ExpensesPage() {
             </div>
 
             <div className="flex-1 overflow-y-auto space-y-2 max-h-72">
-              {(!viewingAttachmentsExpense.attachments || viewingAttachmentsExpense.attachments.length === 0) ? (
+              {viewingAttachmentsExpense.paymentImage && (
+                <div className="p-3 rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/40 dark:bg-emerald-950/30 flex items-center justify-between gap-3 shadow-2xs">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <ImageIcon className="w-5 h-5 text-emerald-600 shrink-0" />
+                    <div className="min-w-0">
+                      <span className="font-bold text-xs text-slate-900 dark:text-white truncate block">
+                        Payment Proof Receipt ({viewingAttachmentsExpense.expenseNumber || 'EXP'})
+                      </span>
+                      <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-semibold">Payment Attachment</span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handlePreviewAttachment({ url: viewingAttachmentsExpense.paymentImage, name: `Payment Receipt - ${viewingAttachmentsExpense.expenseNumber || viewingAttachmentsExpense.title}` })}
+                      className="h-7 px-2.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 inline-flex items-center gap-1"
+                    >
+                      <Eye className="w-3.5 h-3.5" /> View
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {(!viewingAttachmentsExpense.attachments || viewingAttachmentsExpense.attachments.length === 0) && !viewingAttachmentsExpense.paymentImage ? (
                 <div className="text-center py-8 text-slate-400">
                   <Paperclip className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-700 mb-1" />
                   <p className="text-xs font-semibold">No attachments yet</p>
                 </div>
               ) : (
-                viewingAttachmentsExpense.attachments.map((file, idx) => {
+                (viewingAttachmentsExpense.attachments || []).map((file, idx) => {
                   const fullUrl = getFileUrl(file.url);
                   return (
                     <div
@@ -6011,7 +6180,17 @@ export default function ExpensesPage() {
               )}
             </div>
 
-            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => {
+                  setViewingAttachmentsExpense(null);
+                  setAllAttachmentsModalOpen(true);
+                }}
+                className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+              >
+                View All Expense Attachments ({allExpenseAttachments.length}) →
+              </button>
               <Button
                 type="button"
                 variant="outline"
@@ -6530,6 +6709,285 @@ export default function ExpensesPage() {
             showCustomToast('Supplier Added', `${newSupplier.name} registered and selected.`, 'success');
           }}
         />
+      )}
+
+      {/* =========================================================================
+          TOTAL EXPENSE ATTACHMENTS IN ONE VIEW (Unified Bills & Payment Proofs Modal)
+          ========================================================================= */}
+      {allAttachmentsModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/60 backdrop-blur-xs">
+          <div className="bg-white dark:bg-slate-950 rounded-2xl max-w-5xl w-full border border-slate-200 dark:border-slate-800 shadow-2xl max-h-[90vh] flex flex-col overflow-hidden">
+            {/* Modal Header */}
+            <div className="px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 bg-gradient-to-r from-indigo-50/80 via-slate-50 to-white dark:from-indigo-950/40 dark:via-slate-900 dark:to-slate-950 flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="p-1.5 rounded-lg bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300">
+                    <Paperclip className="w-4 h-4" />
+                  </span>
+                  <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
+                    All Expense Attachments in One View
+                  </h2>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300">
+                    {allExpenseAttachments.length} File{allExpenseAttachments.length === 1 ? '' : 's'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Consolidated gallery of all supporting expense bills, invoices &amp; payment receipts for the active expense ledger.
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setAllAttViewMode('grid')}
+                    className={`px-2 py-1 rounded text-[10px] font-bold cursor-pointer ${
+                      allAttViewMode === 'grid' ? 'bg-indigo-600 text-white' : 'text-slate-500'
+                    }`}
+                  >
+                    Grid
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAllAttViewMode('list')}
+                    className={`px-2 py-1 rounded text-[10px] font-bold cursor-pointer ${
+                      allAttViewMode === 'list' ? 'bg-indigo-600 text-white' : 'text-slate-500'
+                    }`}
+                  >
+                    List
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAllAttachmentsModalOpen(false)}
+                  className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 dark:hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Search & Filter Row */}
+            <div className="px-4 py-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {[
+                  { id: 'ALL', label: `All (${allExpenseAttachments.length})` },
+                  { id: 'ATTACHMENT', label: 'Bills & Supporting Docs' },
+                  { id: 'PAYMENT_PROOF', label: 'Payment Proofs' },
+                  { id: 'PDF', label: 'PDF Only' },
+                  { id: 'IMAGE', label: 'Images Only' },
+                ].map(tab => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setAllAttFilter(tab.id)}
+                    className={`px-2.5 py-1 rounded-lg text-[10.5px] font-bold transition-colors cursor-pointer ${
+                      allAttFilter === tab.id
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+              <div className="relative sm:w-64">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Input
+                  value={allAttSearch}
+                  onChange={(e) => setAllAttSearch(e.target.value)}
+                  placeholder="Search Exp#, title, filename, vendor..."
+                  className="h-8 pl-8 pr-2 text-xs bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 rounded-lg"
+                />
+              </div>
+            </div>
+
+            {/* Body */}
+            <div className="flex-1 overflow-y-auto p-3 sm:p-4 bg-slate-50/40 dark:bg-slate-950">
+              {(() => {
+                const q = allAttSearch.trim().toLowerCase();
+                const visibleAtts = allExpenseAttachments.filter(att => {
+                  if (allAttFilter === 'ATTACHMENT' && att.sourceType !== 'ATTACHMENT') return false;
+                  if (allAttFilter === 'PAYMENT_PROOF' && att.sourceType !== 'PAYMENT_PROOF') return false;
+                  if (allAttFilter === 'PDF' && !att.isPdf) return false;
+                  if (allAttFilter === 'IMAGE' && att.isPdf) return false;
+                  if (!q) return true;
+                  return [att.name, att.expenseNumber, att.expenseTitle, att.categoryLabel, att.supplierName, att.invoiceNo]
+                    .filter(Boolean)
+                    .join(' ')
+                    .toLowerCase()
+                    .includes(q);
+                });
+
+                if (visibleAtts.length === 0) {
+                  return (
+                    <div className="py-14 text-center text-slate-400 text-xs">
+                      <Paperclip className="w-9 h-9 mx-auto mb-2 opacity-30" />
+                      <p className="font-semibold text-slate-600 dark:text-slate-300">No expense attachments found</p>
+                      <p className="mt-1">Upload supporting receipts or payment proofs on any expense to see them consolidated here.</p>
+                    </div>
+                  );
+                }
+
+                if (allAttViewMode === 'grid') {
+                  return (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                      {visibleAtts.map(att => {
+                        const fullUrl = getFileUrl(att.url);
+                        return (
+                          <div
+                            key={att.key}
+                            className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-2xs flex flex-col justify-between"
+                          >
+                            <div
+                              onClick={() => handlePreviewAttachment(att.rawFile)}
+                              className="h-32 bg-slate-100 dark:bg-slate-950 relative flex items-center justify-center cursor-pointer overflow-hidden group"
+                            >
+                              {att.isPdf ? (
+                                <div className="flex flex-col items-center gap-1 text-rose-500">
+                                  <FileText className="w-9 h-9" />
+                                  <span className="text-[10px] font-black uppercase tracking-wider">PDF Document</span>
+                                </div>
+                              ) : (
+                                <img
+                                  src={att.sourceType === 'PAYMENT_PROOF' ? resolvePaymentImageUrl(att.url) : fullUrl}
+                                  alt={att.name}
+                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                                />
+                              )}
+                              <span className={`absolute top-2 left-2 px-1.5 py-0.5 rounded text-[9px] font-black uppercase shadow-xs ${
+                                att.sourceType === 'PAYMENT_PROOF'
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'bg-indigo-600 text-white'
+                              }`}>
+                                {att.sourceLabel}
+                              </span>
+                            </div>
+                            <div className="p-2.5 space-y-1.5">
+                              <div className="flex items-center justify-between gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const targetExp = expenses.find(e => e.id === att.expenseId);
+                                    if (targetExp) {
+                                      setAllAttachmentsModalOpen(false);
+                                      setViewingExpense(targetExp);
+                                    }
+                                  }}
+                                  className="font-mono font-bold text-[10px] text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                                >
+                                  {att.expenseNumber}
+                                </button>
+                                <span className="font-mono font-bold text-[10.5px] text-slate-900 dark:text-white">
+                                  ₹{att.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                </span>
+                              </div>
+                              <div className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate" title={att.name}>
+                                {att.name}
+                              </div>
+                              <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate" title={att.expenseTitle}>
+                                {att.categoryLabel} • {att.expenseTitle}
+                              </div>
+                              <div className="flex items-center justify-between pt-1.5 border-t border-slate-100 dark:border-slate-800">
+                                <span className="text-[9.5px] font-mono text-slate-400">
+                                  {att.uploadedAt ? new Date(att.uploadedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' }) : '—'}
+                                </span>
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => handlePreviewAttachment(att.rawFile)}
+                                    className="h-6 px-2 rounded bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Eye className="w-3 h-3" /> View
+                                  </button>
+                                  <a
+                                    href={att.sourceType === 'PAYMENT_PROOF' ? resolvePaymentImageUrl(att.url) : fullUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="h-6 px-1.5 rounded border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center"
+                                    title="Open in New Tab"
+                                  >
+                                    <ExternalLink className="w-3 h-3" />
+                                  </a>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="space-y-1.5">
+                    {visibleAtts.map(att => {
+                      const fullUrl = att.sourceType === 'PAYMENT_PROOF' ? resolvePaymentImageUrl(att.url) : getFileUrl(att.url);
+                      return (
+                        <div
+                          key={att.key}
+                          className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-2"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            {att.isPdf ? (
+                              <FileText className="w-5 h-5 text-rose-500 shrink-0" />
+                            ) : (
+                              <ImageIcon className="w-5 h-5 text-indigo-500 shrink-0" />
+                            )}
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold uppercase ${
+                                  att.sourceType === 'PAYMENT_PROOF'
+                                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                    : 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300'
+                                }`}>
+                                  {att.sourceLabel}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const targetExp = expenses.find(e => e.id === att.expenseId);
+                                    if (targetExp) {
+                                      setAllAttachmentsModalOpen(false);
+                                      setViewingExpense(targetExp);
+                                    }
+                                  }}
+                                  className="font-mono font-bold text-xs text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                                >
+                                  {att.expenseNumber}
+                                </button>
+                                <span className="font-bold text-xs text-slate-900 dark:text-white truncate">{att.name}</span>
+                              </div>
+                              <div className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate">
+                                {att.categoryLabel} • {att.expenseTitle} • {att.supplierName} • ₹{att.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handlePreviewAttachment(att.rawFile)}
+                              className="h-7 px-2.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Eye className="w-3.5 h-3.5" /> View
+                            </button>
+                            <a
+                              href={fullUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="h-7 px-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
+        </div>
       )}
 
       {/* =========================================================================

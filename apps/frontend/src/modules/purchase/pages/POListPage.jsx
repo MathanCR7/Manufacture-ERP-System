@@ -8,17 +8,24 @@ import { format } from 'date-fns';
 import Swal from 'sweetalert2';
 import {
   Plus, Search, Eye, Edit, Trash2, ChevronRight, ChevronDown,
-  CheckCircle2, Clock, Package, TrendingUp, FileText,
+  CheckCircle2, Package, TrendingUp, FileText,
   RotateCcw, X, ArrowUpDown, ArrowUp, ArrowDown,
   Image as ImageIcon, Printer, Download, Paperclip, FileCheck,
-  FileSpreadsheet, CheckSquare
+  FileSpreadsheet, CheckSquare, AlertCircle
 } from 'lucide-react';
 import { 
   UpdatePaymentSettlementModal, 
   PaymentSettlementDetailsModal 
 } from '../components/PaymentSettlementManager';
 import { SupplierInvoiceModal } from '../components/SupplierInvoiceManager';
-import { ImagePreviewModal } from '../components/PaymentFieldsSection';
+import { ImagePreviewModal, resolvePaymentImageUrl } from '../components/PaymentFieldsSection';
+import { parseInvoiceFiles, downloadInvoiceFile } from '../utils/supplierInvoiceUtils';
+import {
+  formatFullINR,
+  computePoFinancialBreakdown,
+  extractPoAttachmentMeta,
+  computePoCollectionSummary
+} from '../utils/poListUtils';
 import { exportPurchaseOrderToExcel } from '../utils/poExportPrintUtils';
 import { generatePurchaseOrderPDF } from '../utils/purchaseOrderPdfGenerator';
 import POExportModal from '../components/POExportModal';
@@ -116,25 +123,55 @@ function StatusAdvanceButton({ po }) {
   );
 }
 
-function StatCard({ icon: Icon, label, value, borderClass, bgClass, iconColorClass, isLoading, onClick }) {
+function StatCard({
+  icon: Icon,
+  label,
+  value,
+  subtitle,
+  badgeText,
+  badgeClass,
+  borderClass,
+  bgClass,
+  iconColorClass,
+  activeRingClass = '',
+  isLoading,
+  onClick
+}) {
   return (
     <div 
       onClick={onClick}
       role={onClick ? 'button' : undefined}
       tabIndex={onClick ? 0 : undefined}
-      className={`bg-white dark:bg-slate-900 rounded-lg border p-2 shadow-2xs flex items-center gap-2 transition-all duration-200 select-none min-w-0 ${
+      onKeyDown={onClick ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } } : undefined}
+      className={`bg-white dark:bg-slate-900 rounded-xl border p-2.5 shadow-2xs flex flex-col justify-between gap-1 transition-all duration-200 select-none min-w-0 ${
         onClick ? 'cursor-pointer hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98]' : ''
-      } ${borderClass}`}
+      } ${borderClass} ${activeRingClass}`}
     >
-      <div className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 ${bgClass}`}>
-        <Icon className={`w-3.5 h-3.5 ${iconColorClass}`} />
+      <div className="flex items-start justify-between gap-2 min-w-0">
+        <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+          <p className="text-[9.5px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">{label}</p>
+          {badgeText && (
+            <span className={`text-[8.5px] font-extrabold px-1.5 py-0.2 rounded-full border shrink-0 ${badgeClass || 'bg-slate-100 text-slate-700 border-slate-200'}`}>
+              {badgeText}
+            </span>
+          )}
+        </div>
+        <div className={`w-6.5 h-6.5 rounded-lg flex items-center justify-center shrink-0 ${bgClass}`}>
+          <Icon className={`w-3.5 h-3.5 ${iconColorClass}`} />
+        </div>
       </div>
-      <div className="space-y-0 min-w-0 flex-1">
-        <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider truncate">{label}</p>
+      <div className="min-w-0">
         {isLoading ? (
-          <Skeleton className="h-4 w-14 rounded mt-0.5" />
+          <Skeleton className="h-5 w-24 rounded mt-0.5" />
         ) : (
-          <p className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-slate-100 font-mono tracking-tight leading-tight truncate">{value}</p>
+          <p className="text-sm sm:text-[15px] font-black text-slate-900 dark:text-slate-100 font-mono tracking-tight leading-tight truncate" title={String(value)}>
+            {value}
+          </p>
+        )}
+        {!isLoading && subtitle && (
+          <p className="text-[9.5px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5 leading-snug break-words" title={typeof subtitle === 'string' ? subtitle : undefined}>
+            {subtitle}
+          </p>
         )}
       </div>
     </div>
@@ -207,7 +244,7 @@ export default function POListPage() {
     : (initialUrlStatus && initialUrlStatus !== 'ALL' ? initialUrlStatus : 'ALL');
 
   const initialPaymentParam = (searchParams.get('paymentStatus') || searchParams.get('payment') || '').toUpperCase();
-  const defaultPaymentFilter = ['PAID', 'PARTIALLY_PAID', 'UNPAID'].includes(initialPaymentParam)
+  const defaultPaymentFilter = ['PAID', 'PARTIALLY_PAID', 'UNPAID', 'DUE'].includes(initialPaymentParam)
     ? initialPaymentParam
     : 'ALL';
   const initialSearchParam = searchParams.get('search') || '';
@@ -235,6 +272,9 @@ export default function POListPage() {
   const [summaryModalPO, setSummaryModalPO] = useState(null);
   const [previewImage, setPreviewImage] = useState(null);
   const [invoiceModalPO, setInvoiceModalPO] = useState(null);
+  const [attachmentsGalleryOpen, setAttachmentsGalleryOpen] = useState(false);
+  const [attGallerySearch, setAttGallerySearch] = useState('');
+  const [attGalleryFilter, setAttGalleryFilter] = useState('ALL');
 
   // Row Selection State & Export Modal State (null = All POs selected by default)
   const [selectedPoIds, setSelectedPoIds] = useState(null);
@@ -317,10 +357,12 @@ export default function POListPage() {
 
   const augmentedPos = useMemo(() => {
     return (pos || []).map(po => {
-      const total = Number(po.grandTotal && Number(po.grandTotal) > 0 ? po.grandTotal : po.amount || 0);
-      const paid = Number(po.paidAmount !== undefined && po.paidAmount !== null ? po.paidAmount : (po.paymentStatus === 'PAID' ? total : 0));
-      const due = Math.max(0, total - paid);
+      const fin = computePoFinancialBreakdown(po);
+      const total = fin.total;
+      const paid = fin.paid;
+      const due = fin.due;
       const pStatus = po.paymentStatus || (paid >= total && total > 0 ? 'PAID' : paid > 0 ? 'PARTIALLY_PAID' : 'UNPAID');
+      const attMeta = extractPoAttachmentMeta(po, parseInvoiceFiles);
 
       // Check if Lab Exempt or already approved by lab test
       const isExempt = 
@@ -341,7 +383,12 @@ export default function POListPage() {
         totalAmount: total,
         paidAmount: paid,
         dueAmount: due,
-        paymentStatus: pStatus
+        basicAmount: fin.basic,
+        taxAmount: fin.tax,
+        chargesAmount: fin.otherAndRound,
+        financialBreakdown: fin,
+        paymentStatus: pStatus,
+        ...attMeta
       };
     });
   }, [pos]);
@@ -561,7 +608,11 @@ export default function POListPage() {
       const matchesStatus = statusFilter === 'ALL' || 
         po.status === statusFilter ||
         ((statusFilter === 'PENDING' || statusFilter === 'DRAFT') && (po.status === 'PENDING' || po.status === 'DRAFT'));
-      const matchesPayment = paymentFilter === 'ALL' || po.paymentStatus === paymentFilter;
+      const matchesPayment =
+        paymentFilter === 'ALL' ||
+        (paymentFilter === 'DUE'
+          ? (po.dueAmount > 0.01 || po.paymentStatus === 'UNPAID' || po.paymentStatus === 'PARTIALLY_PAID')
+          : po.paymentStatus === paymentFilter);
 
       // Date Range Filter (Using Invoice Date by default or PO Creation Date)
       let matchesDate = true;
@@ -667,9 +718,95 @@ export default function POListPage() {
     setIsExportModalOpen(true);
   };
 
-  const totalAmount = augmentedPos.reduce((s, p) => s + Number(p.totalAmount || 0), 0);
-  const totalPaid = augmentedPos.reduce((s, p) => s + Number(p.paidAmount || 0), 0);
-  const pendingCount = augmentedPos.filter(p => p.status === 'PENDING' || p.status === 'DRAFT').length;
+  // KPI scope reflects search/status/date filters while letting user toggle Paid/Due cards smoothly
+  const kpiScopePOs = useMemo(() => {
+    if (!searchTerm.trim() && statusFilter === 'ALL' && period === 'all') {
+      return augmentedPos;
+    }
+    return augmentedPos.filter(po => {
+      const matchesSearch = !searchTerm.trim() || fuzzyMatch([
+        po.referenceNo,
+        po.rmId,
+        po.name,
+        po.supplierName || po.supplier?.name,
+        po.supplierInvoiceNo,
+        po.supplierInvoiceDate ? format(new Date(po.supplierInvoiceDate), 'dd-MM-yyyy') : '',
+        po.ewayBillNo,
+        po.vehicleNumber,
+        po.paymentMode,
+        po.paymentRef,
+        po.paymentNotes,
+        ...(Array.isArray(po.items) ? po.items.map((it) => it.name || it.materialName) : []),
+      ], searchTerm);
+
+      const matchesStatus = statusFilter === 'ALL' ||
+        po.status === statusFilter ||
+        ((statusFilter === 'PENDING' || statusFilter === 'DRAFT') && (po.status === 'PENDING' || po.status === 'DRAFT'));
+
+      let matchesDate = true;
+      if (period !== 'all') {
+        const targetDate = dateBasis === 'po_date' ? po.createdAt : po.supplierInvoiceDate;
+        matchesDate = isDateInPeriod(targetDate);
+      }
+
+      return matchesSearch && matchesStatus && matchesDate;
+    });
+  }, [augmentedPos, searchTerm, statusFilter, period, dateBasis, isDateInPeriod]);
+
+  const kpiSummary = useMemo(() => computePoCollectionSummary(kpiScopePOs), [kpiScopePOs]);
+  const pageTotals = useMemo(() => computePoCollectionSummary(paginatedPOs), [paginatedPOs]);
+  const totalAmount = kpiSummary.total;
+  const totalPaid = kpiSummary.paid;
+  const totalDue = kpiSummary.due;
+  const settledPercent = totalAmount > 0 ? Math.min(100, Math.round((totalPaid / totalAmount) * 100)) : 100;
+
+  // Consolidated PO attachments (Supplier Invoices + Payment Proofs) across current PO list
+  const consolidatedAttachments = useMemo(() => {
+    const list = [];
+    sortedPOs.forEach(po => {
+      const poBase = {
+        poId: po.id,
+        poRef: po.referenceNo || 'PO',
+        supplierName: po.supplierName || po.supplier?.name || 'Supplier',
+        invoiceNo: po.supplierInvoiceNo || null,
+        invoiceDate: po.supplierInvoiceDate || null,
+        poTotal: po.totalAmount,
+        dueAmount: po.dueAmount,
+        paymentStatus: po.paymentStatus,
+        po,
+      };
+      (po.invoiceFiles || []).forEach((file, idx) => {
+        const ts = file.uploadedAt || po.attachmentUpdatedAt || po.updatedAt || po.createdAt;
+        list.push({
+          ...poBase,
+          key: `${po.id}-inv-${file.id || idx}`,
+          kind: 'SUPPLIER_INVOICE',
+          kindLabel: 'Supplier Invoice',
+          fileName: file.name || `Invoice_${po.referenceNo}`,
+          url: file.url || file.dataUrl || '',
+          isPdf: String(file.type || file.name || file.url || '').toLowerCase().includes('pdf'),
+          updatedAt: ts,
+          isFallbackTs: Boolean(!file.uploadedAt && po.attachmentIsFallback),
+          rawFile: file,
+        });
+      });
+      (po.paymentProofUrls || []).forEach((pUrl, idx) => {
+        list.push({
+          ...poBase,
+          key: `${po.id}-proof-${idx}`,
+          kind: 'PAYMENT_PROOF',
+          kindLabel: 'Payment Proof',
+          fileName: `Payment_Receipt_${po.referenceNo}${idx > 0 ? `_${idx + 1}` : ''}`,
+          url: pUrl,
+          isPdf: String(pUrl).toLowerCase().split('?')[0].endsWith('.pdf'),
+          updatedAt: po.paymentDate || po.updatedAt || po.createdAt,
+          isFallbackTs: !po.paymentDate,
+          rawFile: { url: pUrl, name: `Payment_Receipt_${po.referenceNo}` },
+        });
+      });
+    });
+    return list;
+  }, [sortedPOs]);
 
   const isFilterActive = searchTerm !== '' || statusFilter !== 'ALL' || paymentFilter !== 'ALL' || sortBy !== 'recent' || period !== 'all' || dateBasis !== 'invoice_date';
 
@@ -792,6 +929,16 @@ export default function POListPage() {
     }
   };
 
+  const formatAttachmentTs = (isoVal, pattern = 'dd-MM-yy, hh:mm a') => {
+    if (!isoVal) return '';
+    try {
+      const d = new Date(isoVal);
+      return isNaN(d.getTime()) ? '' : format(d, pattern);
+    } catch {
+      return '';
+    }
+  };
+
   return (
     <div className="w-full max-w-full overflow-x-hidden px-1.5 sm:px-2.5 py-1.5 space-y-1.5 mx-auto transition-all duration-200">
       <DashboardBackButton />
@@ -820,6 +967,20 @@ export default function POListPage() {
         </div>
 
         <div className="flex items-center gap-1 flex-wrap self-start sm:self-auto w-full sm:w-auto justify-start sm:justify-end">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setAttachmentsGalleryOpen(true)}
+            className="h-7 px-2 bg-white dark:bg-slate-900 border-emerald-200 dark:border-emerald-800/80 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 rounded-lg text-[10.5px] sm:text-xs font-semibold shadow-3xs transition-all cursor-pointer inline-flex items-center gap-1 shrink-0 active:scale-95"
+            title="View all PO supplier invoice attachments & updated timestamps in one view"
+          >
+            <Paperclip className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+            <span>Attachments</span>
+            <span className="px-1 py-0.2 rounded-full bg-emerald-100 dark:bg-emerald-900/70 text-[9px] font-mono font-bold">
+              {consolidatedAttachments.length}
+            </span>
+          </Button>
+
           {/* Select All Button near Add Purchase */}
           {isSelectionMode ? (
             <Button
@@ -916,14 +1077,18 @@ export default function POListPage() {
       </div>
 
       {/* Stat Cards Grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
         <StatCard 
           icon={Package} 
           label="Total POs" 
-          value={augmentedPos.length} 
-          borderClass="border-slate-200/70 dark:border-slate-800" 
+          value={kpiSummary.count}
+          badgeText={kpiSummary.pendingDraftCount > 0 ? `${kpiSummary.pendingDraftCount} Draft` : `${kpiSummary.posWithAttachment} Att.`}
+          badgeClass="bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800"
+          subtitle={`${kpiSummary.paidCount} Paid • ${kpiSummary.dueCount} Due Invoice${kpiSummary.dueCount === 1 ? '' : 's'} • ${kpiSummary.totalAttachmentFiles} Files`}
+          borderClass="border-slate-200/80 dark:border-slate-800" 
           bgClass="bg-indigo-50/80 dark:bg-indigo-950/30" 
-          iconColorClass="text-indigo-600 dark:text-indigo-400" 
+          iconColorClass="text-indigo-600 dark:text-indigo-400"
+          activeRingClass={statusFilter === 'ALL' && paymentFilter === 'ALL' ? 'ring-1 ring-indigo-500/25 border-indigo-300 dark:border-indigo-700' : ''}
           isLoading={isLoading}
           onClick={() => {
             setStatusFilter('ALL');
@@ -932,25 +1097,33 @@ export default function POListPage() {
           }}
         />
         <StatCard 
-          icon={Clock} 
-          label="Pending / Draft" 
-          value={pendingCount} 
-          borderClass="border-slate-200/70 dark:border-slate-800" 
-          bgClass="bg-amber-50/80 dark:bg-amber-950/30" 
-          iconColorClass="text-amber-600 dark:text-amber-400" 
+          icon={AlertCircle} 
+          label="Due Invoices" 
+          value={formatFullINR(totalDue)}
+          badgeText={`${kpiSummary.dueCount} ${kpiSummary.dueCount === 1 ? 'Invoice' : 'Invoices'} Due`}
+          badgeClass="bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800"
+          subtitle={`${kpiSummary.unpaidCount} Unpaid • ${kpiSummary.partialCount} Partial${kpiSummary.pendingDraftCount > 0 ? ` • ${kpiSummary.pendingDraftCount} Draft` : ''}`}
+          borderClass="border-rose-200/80 dark:border-rose-900/60" 
+          bgClass="bg-rose-50/80 dark:bg-rose-950/30" 
+          iconColorClass="text-rose-600 dark:text-rose-400"
+          activeRingClass={paymentFilter === 'DUE' || paymentFilter === 'UNPAID' || paymentFilter === 'PARTIALLY_PAID' ? 'ring-2 ring-rose-500/35 border-rose-400 dark:border-rose-600' : ''}
           isLoading={isLoading}
           onClick={() => {
-            setStatusFilter(prev => (prev === 'PENDING' || prev === 'DRAFT') ? 'ALL' : 'PENDING');
+            setPaymentFilter(prev => prev === 'DUE' ? 'ALL' : 'DUE');
             setCurrentPage(1);
           }}
         />
         <StatCard 
           icon={CheckCircle2} 
           label="Total Paid" 
-          value={`₹${(totalPaid/1000).toFixed(1)}K`} 
-          borderClass="border-slate-200/70 dark:border-slate-800" 
+          value={formatFullINR(totalPaid)}
+          badgeText={`${settledPercent}% Settled`}
+          badgeClass="bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800"
+          subtitle={`${kpiSummary.paidCount} Paid Invoice${kpiSummary.paidCount === 1 ? '' : 's'}${kpiSummary.partialCount > 0 ? ` + ${kpiSummary.partialCount} Partial` : ''}`}
+          borderClass="border-emerald-200/80 dark:border-emerald-900/60" 
           bgClass="bg-emerald-50/80 dark:bg-emerald-950/30" 
-          iconColorClass="text-emerald-600 dark:text-emerald-400" 
+          iconColorClass="text-emerald-600 dark:text-emerald-400"
+          activeRingClass={paymentFilter === 'PAID' ? 'ring-2 ring-emerald-500/35 border-emerald-400 dark:border-emerald-600' : ''}
           isLoading={isLoading}
           onClick={() => {
             setPaymentFilter(prev => prev === 'PAID' ? 'ALL' : 'PAID');
@@ -960,8 +1133,18 @@ export default function POListPage() {
         <StatCard 
           icon={TrendingUp} 
           label="Total Value" 
-          value={`₹${(totalAmount/1000).toFixed(1)}K`} 
-          borderClass="border-slate-200/70 dark:border-slate-800" 
+          value={formatFullINR(totalAmount)}
+          badgeText="Basic + Tax = Total"
+          badgeClass="bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/60 dark:text-purple-300 dark:border-purple-800"
+          subtitle={
+            <span className="font-mono text-[9.5px] leading-snug block">
+              Basic {formatFullINR(kpiSummary.basic)} + Tax {formatFullINR(kpiSummary.tax)}
+              {Math.abs(kpiSummary.otherAndRound) >= 0.01 ? ` + Chg/Rnd ${formatFullINR(kpiSummary.otherAndRound)}` : ''}
+              {' '}={' '}
+              <strong className="text-slate-800 dark:text-slate-100">{formatFullINR(totalAmount)}</strong>
+            </span>
+          }
+          borderClass="border-purple-200/80 dark:border-purple-900/60" 
           bgClass="bg-purple-50/80 dark:bg-purple-950/30" 
           iconColorClass="text-purple-600 dark:text-purple-400" 
           isLoading={isLoading}
@@ -1065,8 +1248,9 @@ export default function POListPage() {
                   className="w-full h-7.5 pl-2 pr-6 text-[11px] font-medium border border-slate-200 dark:border-slate-700/80 rounded-lg bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1.5 focus:ring-indigo-500/30 focus:border-indigo-500 appearance-none cursor-pointer transition-all shadow-3xs hover:border-slate-300 dark:hover:border-slate-600 truncate"
                 >
                   <option value="ALL">Payment: All</option>
+                  <option value="DUE">Due (Unpaid + Partial)</option>
                   <option value="PAID">Paid Only</option>
-                  <option value="PARTIALLY_PAID">Partial</option>
+                  <option value="PARTIALLY_PAID">Partial Only</option>
                   <option value="UNPAID">Unpaid Only</option>
                 </select>
                 <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-400 pointer-events-none" />
@@ -1285,14 +1469,18 @@ export default function POListPage() {
                             setInvoiceModalPO(po);
                           }}
                           className={`h-6.5 px-1.5 text-[11px] font-semibold rounded-md cursor-pointer inline-flex items-center gap-1 ${
-                            po.supplierInvoiceFile
+                            po.invoiceFileCount > 0
                               ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800'
                               : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                           }`}
-                          title="Supplier Invoice"
+                          title={po.invoiceFileCount > 0 ? `${po.invoiceFileCount} Attachment(s) • Updated: ${formatAttachmentTs(po.attachmentUpdatedAt)}` : 'Supplier Invoice'}
                         >
-                          {po.supplierInvoiceFile ? <FileCheck className="w-3 h-3 text-emerald-600" /> : <Paperclip className="w-3 h-3 text-slate-500" />}
-                          <span>Invoice</span>
+                          {po.invoiceFileCount > 0 ? <FileCheck className="w-3 h-3 text-emerald-600" /> : <Paperclip className="w-3 h-3 text-slate-500" />}
+                          <span>
+                            {po.invoiceFileCount > 0
+                              ? `Inv (${po.invoiceFileCount})${po.attachmentUpdatedAt ? ` • ${formatAttachmentTs(po.attachmentUpdatedAt, 'dd MMM')}` : ''}`
+                              : 'Invoice'}
+                          </span>
                         </Button>
                       </div>
 
@@ -1622,14 +1810,27 @@ export default function POListPage() {
                           </span>
                         </TableCell>
 
-                        {/* 3. Supplier Invoice Date (Right after Date) */}
+                        {/* 3. Supplier Invoice Date & Attachment Updated Timestamp */}
                         <TableCell 
                           className="py-1 px-1 text-[9.5px] xl:text-[10px] font-mono font-medium min-w-0"
-                          title={`Supplier Invoice Date: ${formatSupplierInvoiceDate(po.supplierInvoiceDate)}`}
+                          title={`Supplier Invoice Date: ${formatSupplierInvoiceDate(po.supplierInvoiceDate)}${po.attachmentUpdatedAt ? ` | Att Updated: ${formatAttachmentTs(po.attachmentUpdatedAt)}` : ''}`}
                         >
                           <span className={`truncate block ${po.supplierInvoiceDate ? 'text-slate-700 dark:text-slate-300 font-semibold' : 'text-slate-400 dark:text-slate-500'}`}>
                             {po.supplierInvoiceDate ? format(new Date(po.supplierInvoiceDate), 'dd-MM-yy') : '—'}
                           </span>
+                          {po.invoiceFileCount > 0 && po.attachmentUpdatedAt && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setInvoiceModalPO(po);
+                              }}
+                              className="text-[7.5px] font-mono text-emerald-600 dark:text-emerald-400 hover:underline truncate block max-w-full text-left mt-0.5 cursor-pointer"
+                              title={`Attachment Updated On: ${formatAttachmentTs(po.attachmentUpdatedAt)}`}
+                            >
+                              Att: {formatAttachmentTs(po.attachmentUpdatedAt, 'dd-MM-yy')}
+                            </button>
+                          )}
                         </TableCell>
 
                         {/* 4. PO Reference */}
@@ -1755,17 +1956,21 @@ export default function POListPage() {
                                 e.stopPropagation();
                                 setInvoiceModalPO(po);
                               }}
-                              className={`h-5 w-5 rounded transition-colors cursor-pointer shrink-0 relative ${
-                                po.supplierInvoiceFile
-                                  ? 'text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50'
+                              className={`h-5 px-1 min-w-5 rounded transition-colors cursor-pointer shrink-0 relative inline-flex items-center gap-0.5 ${
+                                po.invoiceFileCount > 0
+                                  ? 'text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
                                   : 'text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50'
                               }`}
-                              title={po.supplierInvoiceFile ? `Supplier Invoice Attached (${po.supplierInvoiceNo || 'File'}) - Click to View/Update` : 'Attach Supplier Invoice (PDF/Image)'}
+                              title={
+                                po.invoiceFileCount > 0
+                                  ? `${po.invoiceFileCount} Attachment(s) (${po.supplierInvoiceNo || po.referenceNo}) • Updated on: ${formatAttachmentTs(po.attachmentUpdatedAt) || 'N/A'} — Click to View/Update`
+                                  : 'Attach Supplier Invoice (PDF/Image)'
+                              }
                             >
-                              {po.supplierInvoiceFile ? (
+                              {po.invoiceFileCount > 0 ? (
                                 <>
-                                  <FileCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                                  <span className="absolute top-0.5 right-0.5 w-1 h-1 bg-emerald-500 rounded-full" />
+                                  <FileCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                  <span className="text-[8px] font-mono font-bold leading-none">{po.invoiceFileCount}</span>
                                 </>
                               ) : (
                                 <Paperclip className="w-3 h-3" />
@@ -1881,8 +2086,62 @@ export default function POListPage() {
                   })
                 )}
               </TableBody>
+              {paginatedPOs.length > 0 && (
+                <tfoot className="bg-slate-50/90 dark:bg-slate-950/60 border-t-2 border-indigo-200/80 dark:border-indigo-900/50 text-[9.5px] xl:text-[10px] font-bold">
+                  <tr>
+                    <td colSpan={isSelectionMode ? 7 : 6} className="py-1.5 px-2 text-slate-700 dark:text-slate-200">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="uppercase tracking-wider font-extrabold text-indigo-700 dark:text-indigo-300">
+                          Page {currentPage} Total ({pageTotals.count} {pageTotals.count === 1 ? 'PO' : 'POs'})
+                        </span>
+                        <span className="font-mono text-[9.5px] text-slate-600 dark:text-slate-400">
+                          Basic {formatFullINR(pageTotals.basic)} + Tax {formatFullINR(pageTotals.tax)}
+                          {Math.abs(pageTotals.otherAndRound) >= 0.01 ? ` + Chg/Rnd ${formatFullINR(pageTotals.otherAndRound)}` : ''}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="py-1.5 px-1 text-right font-mono font-black text-slate-900 dark:text-white truncate">
+                      {formatFullINR(pageTotals.total)}
+                    </td>
+                    <td className="py-1.5 px-1 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400 truncate">
+                      {formatFullINR(pageTotals.paid)}
+                    </td>
+                    <td className="py-1.5 px-1 text-right font-mono font-black text-rose-600 dark:text-rose-400 truncate">
+                      {formatFullINR(pageTotals.due)}
+                    </td>
+                    <td className="py-1.5 px-1 text-center text-[9px] font-extrabold text-slate-600 dark:text-slate-300 truncate">
+                      {pageTotals.dueCount > 0 ? `${pageTotals.dueCount} Due Inv` : 'All Paid'}
+                    </td>
+                    <td className="py-1.5 px-1 pr-2 text-center text-[9px] font-mono text-emerald-600 dark:text-emerald-400 truncate">
+                      {pageTotals.totalAttachmentFiles > 0 ? `${pageTotals.totalAttachmentFiles} Att.` : '—'}
+                    </td>
+                  </tr>
+                </tfoot>
+              )}
             </Table>
           </div>
+
+          {/* Page-Wise Total Summary Bar (Visible across Mobile, Tablet & Desktop) + Pagination Footer */}
+          {paginatedPOs.length > 0 && (
+            <div className="px-2.5 py-1.5 border-t border-slate-200 dark:border-slate-800 bg-indigo-50/40 dark:bg-indigo-950/20 flex flex-wrap items-center justify-between gap-2 text-[10px] font-semibold">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-slate-600 dark:text-slate-300">
+                <span className="font-extrabold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                  Page {currentPage} Total ({pageTotals.count} POs):
+                </span>
+                <span className="font-mono text-slate-700 dark:text-slate-200">
+                  Basic <strong>{formatFullINR(pageTotals.basic)}</strong> + Tax <strong>{formatFullINR(pageTotals.tax)}</strong> = <strong className="text-slate-900 dark:text-white">{formatFullINR(pageTotals.total)}</strong>
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono">
+                <span className="text-emerald-600 dark:text-emerald-400">
+                  Paid: <strong>{formatFullINR(pageTotals.paid)}</strong>
+                </span>
+                <span className="text-rose-600 dark:text-rose-400">
+                  Due: <strong>{formatFullINR(pageTotals.due)}</strong> ({pageTotals.dueCount} {pageTotals.dueCount === 1 ? 'Inv' : 'Invs'})
+                </span>
+              </div>
+            </div>
+          )}
 
           {/* Pagination Footer */}
           <div className="px-2.5 py-1.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 flex flex-col sm:flex-row justify-between items-center gap-1.5 text-[10.5px] text-slate-500 dark:text-slate-400">
@@ -1990,6 +2249,182 @@ export default function POListPage() {
           selectedPOs={selectedPOsList}
           defaultFormat={exportModalFormat}
         />
+      )}
+
+      {/* Consolidated All PO Attachments & Updated Timestamps Modal */}
+      {attachmentsGalleryOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/60 backdrop-blur-xs">
+          <div className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-5xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+            <div className="px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="p-1.5 rounded-lg bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                    <Paperclip className="w-4 h-4" />
+                  </span>
+                  <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
+                    All PO Attachments &amp; Updated Timestamps
+                  </h2>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                    {consolidatedAttachments.length} Total Files
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Consolidated view of Supplier Invoices &amp; Payment Receipts with latest attachment update timestamps.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAttachmentsGalleryOpen(false)}
+                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 dark:hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="px-4 py-2 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 bg-white dark:bg-slate-950">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {[
+                  { id: 'ALL', label: `All (${consolidatedAttachments.length})` },
+                  { id: 'SUPPLIER_INVOICE', label: 'Supplier Invoices' },
+                  { id: 'PAYMENT_PROOF', label: 'Payment Proofs' },
+                ].map(tab => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setAttGalleryFilter(tab.id)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                      attGalleryFilter === tab.id
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+              <div className="relative sm:w-64">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={attGallerySearch}
+                  onChange={(e) => setAttGallerySearch(e.target.value)}
+                  placeholder="Search PO, supplier, invoice, file..."
+                  className="w-full h-8 pl-8 pr-2.5 text-xs rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900"
+                />
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-2">
+              {(() => {
+                const q = attGallerySearch.trim().toLowerCase();
+                const visibleFiles = consolidatedAttachments.filter(item => {
+                  if (attGalleryFilter !== 'ALL' && item.kind !== attGalleryFilter) return false;
+                  if (!q) return true;
+                  return [item.poRef, item.supplierName, item.invoiceNo, item.fileName, item.kindLabel]
+                    .filter(Boolean)
+                    .join(' ')
+                    .toLowerCase()
+                    .includes(q);
+                });
+                if (visibleFiles.length === 0) {
+                  return (
+                    <div className="py-12 text-center text-slate-400 text-xs">
+                      <Paperclip className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                      No attachments match your filter.
+                    </div>
+                  );
+                }
+                return visibleFiles.map(item => (
+                  <div
+                    key={item.key}
+                    className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className={`px-1.5 py-0.2 rounded text-[9px] font-black uppercase ${
+                          item.kind === 'SUPPLIER_INVOICE'
+                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                            : 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300'
+                        }`}>
+                          {item.kindLabel}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAttachmentsGalleryOpen(false);
+                            navigate(`/purchase-orders/${item.poId}`);
+                          }}
+                          className="font-mono font-bold text-xs text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                        >
+                          {item.poRef}
+                        </button>
+                        <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 truncate">
+                          • {item.supplierName}
+                        </span>
+                        {item.invoiceNo && (
+                          <span className="font-mono text-[10px] px-1.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                            Inv #{item.invoiceNo}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10.5px] text-slate-500 dark:text-slate-400">
+                        <span className="font-semibold text-slate-800 dark:text-slate-200 truncate max-w-sm" title={item.fileName}>
+                          {item.fileName}
+                        </span>
+                        <span className="font-mono text-emerald-700 dark:text-emerald-400 font-semibold">
+                          Updated on: {formatAttachmentTs(item.updatedAt) || 'N/A'}
+                        </span>
+                        <span className="font-mono">
+                          PO Value: {formatFullINR(item.poTotal)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          if (item.kind === 'PAYMENT_PROOF') {
+                            setPreviewImage({
+                              src: resolvePaymentImageUrl(item.url),
+                              title: `${item.poRef} - Payment Proof`,
+                            });
+                          } else {
+                            setInvoiceModalPO(item.po);
+                          }
+                        }}
+                        className="h-7 px-2.5 text-[11px] font-bold text-indigo-600 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800 cursor-pointer"
+                      >
+                        <Eye className="w-3 h-3 mr-1" />
+                        {item.kind === 'SUPPLIER_INVOICE' ? 'Open Invoice' : 'Preview'}
+                      </Button>
+                      {item.url && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            if (item.kind === 'SUPPLIER_INVOICE') {
+                              downloadInvoiceFile(item.rawFile, item.poRef);
+                            } else {
+                              window.open(resolvePaymentImageUrl(item.url), '_blank', 'noopener,noreferrer');
+                            }
+                          }}
+                          className="h-7 px-2 text-[11px] font-semibold border-slate-200 dark:border-slate-700 cursor-pointer"
+                          title="Download / Open File"
+                        >
+                          <Download className="w-3 h-3" />
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ));
+              })()}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

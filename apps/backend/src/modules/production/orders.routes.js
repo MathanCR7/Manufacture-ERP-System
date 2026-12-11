@@ -14,6 +14,8 @@ const multer = require('multer');
 const { saveOrderAttachmentToDisk, saveOrderAttachmentBufferToDisk, UPLOADS_DIR } = require('../../utils/paymentFileStorage');
 const { emitActivityNotification, emitModuleEvent } = require('../../utils/auditAndNotify');
 const { ensureCustomerOrderSourceColumn } = require('../../database/migrations/ensure_customer_portal_schema');
+const { readDeletedOrderAuditRecords } = require('../../utils/salesDeleteAuditFile');
+const { checkOrderDeleteEligibility, deleteQuotationOrSalesOrder } = require('./services/salesOrderDelete.service');
 
 const uploadAttachment = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024 } });
 
@@ -682,6 +684,20 @@ router.get('/next-invoice-number', authenticateToken, async (req, res, next) => 
       month: chosenResult.month,
       prefix: chosenResult.prefix,
       sequenceNo: chosenResult.sequenceNo
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/orders/deleted-audit - List deleted Quotations & Sales Orders from the audit file
+router.get('/deleted-audit', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR', 'SALES_TEAM', 'PURCHASE_ACCOUNTANT']), async (req, res, next) => {
+  try {
+    const { limit = 200, type = 'ALL', search = '' } = req.query || {};
+    const result = await readDeletedOrderAuditRecords({ limit, type, search });
+    res.json({
+      success: true,
+      ...result,
     });
   } catch (error) {
     next(error);
@@ -3440,57 +3456,34 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
   }
 });
 
-// DELETE /api/orders/:id - Soft Delete Order and restore stock movements
-router.delete('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER']), async (req, res, next) => {
+// GET /api/orders/:id/delete-check - Preflight conflict & stock impact check before deleting Quotation or Sales Order
+router.get('/:id/delete-check', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SALES_TEAM', 'PURCHASE_ACCOUNTANT']), async (req, res, next) => {
   try {
-    const id = req.params.id;
-    const check = await checkOrderImmutability(id);
-    if (check.isLocked) {
-      return res.status(403).json({ error: check.reason, isLocked: true });
-    }
-
-    await prisma.$transaction(async (tx) => {
-      // Find order
-      const order = await tx.customerOrder.findUnique({
-        where: { id },
-        include: { items: true }
-      });
-      if (!order) throw new Error('Order not found');
-
-      // Soft delete order
-      await tx.customerOrder.update({
-        where: { id },
-        data: { deletedAt: new Date() }
-      });
-
-      // Restore/Delete stock movements to perfectly manage stock!
-      await tx.productStockMovement.deleteMany({
-        where: { orderId: id }
-      });
-
-      // Trigger alerts to update system of stock restore
-      for (const item of order.items) {
-        await notificationService.checkProductStockAlerts(item.productId, tx);
-      }
-    });
-
-    await emitModuleEvent({
-      req,
-      action: 'DELETE_ORDER',
-      tableName: 'customer_orders',
-      recordId: id,
-      oldValue: { deleted: false },
-      newValue: { deleted: true },
-      notificationType: 'SALES_ORDER_DELETED',
-      referenceType: 'SALES_ORDER',
-      referenceId: id,
-      message: `Order ${id} deleted and stock movements restored.`,
-      metadata: { orderId: id },
-    });
-
-    res.json({ message: 'Order deleted successfully and stock movements updated' });
+    const check = await checkOrderDeleteEligibility(req.params.id);
+    return res.json(check);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    next(error);
+  }
+});
+
+// DELETE /api/orders/:id - Soft Delete Quotation / Sales Order (strictly blocks Invoices & conflicts, logs to audit file, updates stock)
+router.delete('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SALES_TEAM', 'PURCHASE_ACCOUNTANT']), async (req, res) => {
+  try {
+    const result = await deleteQuotationOrSalesOrder({
+      orderId: req.params.id,
+      reason: req.body?.reason || req.query?.reason || '',
+      user: req.user,
+      ipAddress: req.ip || '127.0.0.1',
+      req,
+    });
+    res.json(result);
+  } catch (error) {
+    const statusCode = error?.statusCode || 500;
+    res.status(statusCode).json({
+      error: error.message,
+      code: error.code || null,
+      conflicts: Array.isArray(error.conflicts) ? error.conflicts : [],
+    });
   }
 });
 

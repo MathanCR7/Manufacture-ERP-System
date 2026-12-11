@@ -3893,7 +3893,8 @@ exports.updatePOSupplierInvoice = async (req, res, next) => {
         let fileType = item.type || (fileUrl && fileUrl.toLowerCase().includes('.pdf') ? 'application/pdf' : 'image/jpeg');
         let fileSize = item.size || 'Attached file';
         const idVal = item.id || `file_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-        const uploadedAtVal = item.uploadedAt || new Date().toISOString();
+        const isRenamed = Boolean(fileUrl && item.isRenamed && fileName);
+        const uploadedAtVal = isRenamed ? new Date().toISOString() : (item.uploadedAt || new Date().toISOString());
 
         // If file has a new base64 payload, save to disk in dedicated PO folder: uploads/invoices/{cleanRef}/
         if (item.dataUrl && typeof item.dataUrl === 'string' && item.dataUrl.startsWith('data:')) {
@@ -3906,7 +3907,7 @@ exports.updatePOSupplierInvoice = async (req, res, next) => {
               fileType = 'image/jpeg';
             }
           }
-        } else if (fileUrl && item.isRenamed && fileName) {
+        } else if (isRenamed) {
           // File was renamed by user on disk
           const renamedUrl = renameInvoiceFileOnDisk(fileUrl, fileName, cleanRef);
           if (renamedUrl) fileUrl = renamedUrl;
@@ -3919,7 +3920,8 @@ exports.updatePOSupplierInvoice = async (req, res, next) => {
             url: fileUrl,
             size: fileSize,
             type: fileType,
-            uploadedAt: uploadedAtVal
+            uploadedAt: uploadedAtVal,
+            updatedAt: uploadedAtVal
           });
         }
       }

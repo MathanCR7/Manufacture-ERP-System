@@ -713,8 +713,9 @@ export function SupplierInvoiceModal({ po, isOpen = true, onClose, onUpdated }) 
   const handleRename = (fileId, newName) => {
     if (!newName || !newName.trim()) return;
     const sanitized = newName.trim().replace(/[^a-zA-Z0-9._-]/g, '_');
+    const nowIso = new Date().toISOString();
     setFilesList((prev) =>
-      prev.map((f) => (f.id === fileId ? { ...f, name: sanitized, isRenamed: true } : f))
+      prev.map((f) => (f.id === fileId ? { ...f, name: sanitized, isRenamed: true, uploadedAt: nowIso } : f))
     );
   };
 
@@ -1076,11 +1077,16 @@ function InvoiceDocumentRow({ fileItem, isPdf, onView, onDownload, onRename, onR
             </div>
           )}
 
-          <div className="flex items-center gap-2 text-[10px] text-slate-400 mt-0.5">
+          <div className="flex items-center flex-wrap gap-2 text-[10px] text-slate-400 mt-0.5">
             <span className={`px-1.5 py-0.2 rounded font-bold uppercase ${isPdf ? 'bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300' : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300'}`}>
               {isPdf ? 'PDF' : 'IMAGE'}
             </span>
             <span>• {fileItem.size || 'Attached'}</span>
+            {fileItem.uploadedAt && (
+              <span className="text-slate-600 dark:text-slate-300 font-mono">
+                • Updated: {new Date(fileItem.uploadedAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })}
+              </span>
+            )}
             {fileItem.isNew ? (
               <span className="text-amber-600 dark:text-amber-400 font-semibold">• Ready to Save</span>
             ) : (

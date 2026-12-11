@@ -6,6 +6,7 @@ import {
   getActiveSalesListOrders,
   computeSalesTabCounts,
   hasConversionHistory,
+  canDeleteSalesDocument,
 } from '../salesListFlowUtils.js';
 
 const openQuote = {
@@ -115,4 +116,32 @@ test('hasConversionHistory flags converted Sales Orders and Invoices while keepi
   assert.equal(hasConversionHistory(deliveredButNotInvoicedSO), false);
   assert.equal(hasConversionHistory(convertedSalesOrder), true);
   assert.equal(hasConversionHistory(convertedInvoice), true);
+});
+
+test('canDeleteSalesDocument allows open Quotations and Sales Orders only, never Invoices or POS', () => {
+  const posBill = { id: 'pos-1', docNo: 'POS001', type: 'POS', status: 'Delivered' };
+  const standaloneInvoice = { id: 'inv-1', docNo: 'INV001', type: 'Invoice', status: 'Delivered' };
+  const waitingSO = {
+    id: 'so-wait',
+    docNo: 'SO0004',
+    type: 'Sales Order',
+    status: 'Waiting for Production',
+    documentChain: [{ id: 'so-wait', docNo: 'SO0004', type: 'Sales Order' }],
+  };
+
+  assert.equal(canDeleteSalesDocument(openQuote), true);
+  assert.equal(canDeleteSalesDocument(convertedSalesOrder), true);
+  assert.equal(canDeleteSalesDocument(waitingSO), true);
+
+  // Never allowed for Invoices or POS
+  assert.equal(canDeleteSalesDocument(convertedInvoice), false);
+  assert.equal(canDeleteSalesDocument(standaloneInvoice), false);
+  assert.equal(canDeleteSalesDocument(posBill), false);
+
+  // Blocked for converted / invoiced / delivered or read-only users
+  assert.equal(canDeleteSalesDocument(convertedQuote), false);
+  assert.equal(canDeleteSalesDocument(invoicedSalesOrder), false);
+  assert.equal(canDeleteSalesDocument(deliveredButNotInvoicedSO), false);
+  assert.equal(canDeleteSalesDocument(openQuote, { isReadOnly: true }), false);
+  assert.equal(canDeleteSalesDocument(null), false);
 });

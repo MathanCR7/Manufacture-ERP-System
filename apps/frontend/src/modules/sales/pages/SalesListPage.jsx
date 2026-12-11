@@ -27,7 +27,8 @@ import {
   getActiveSalesListOrders,
   computeSalesTabCounts,
   isSalesOrderConvertedToInvoice,
-  hasConversionHistory
+  hasConversionHistory,
+  canDeleteSalesDocument
 } from '@/modules/sales/utils/salesListFlowUtils';
 
 // Official WhatsApp SVG Logo Icon
@@ -74,6 +75,13 @@ export default function SalesListPage() {
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [convertingOrderId, setConvertingOrderId] = useState(null);
+  const [deletingOrderId, setDeletingOrderId] = useState(null);
+  const [deletedAuditModalOpen, setDeletedAuditModalOpen] = useState(false);
+  const [deletedAuditRecords, setDeletedAuditRecords] = useState([]);
+  const [deletedAuditMeta, setDeletedAuditMeta] = useState({ total: 0, auditFilePath: '' });
+  const [loadingDeletedAudit, setLoadingDeletedAudit] = useState(false);
+  const [deletedAuditFilter, setDeletedAuditFilter] = useState('ALL');
+  const [deletedAuditSearch, setDeletedAuditSearch] = useState('');
   
   // Document Flow & Grouping State
   const [flowModalState, setFlowModalState] = useState({ isOpen: false, orderId: null, docNo: '', order: null });
@@ -949,6 +957,178 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
     }
   };
 
+  const escapeAuditHtml = (val) =>
+    String(val ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+  const fetchDeletedAudit = async ({ type = deletedAuditFilter, search = deletedAuditSearch } = {}) => {
+    setLoadingDeletedAudit(true);
+    try {
+      const res = await api.get('/orders/deleted-audit', {
+        params: { limit: 200, type, search }
+      });
+      setDeletedAuditRecords(Array.isArray(res.data?.records) ? res.data.records : []);
+      setDeletedAuditMeta({
+        total: Number(res.data?.total || 0),
+        auditFilePath: res.data?.auditFilePath || 'apps/backend/audit/deleted-sales-orders.jsonl'
+      });
+    } catch (err) {
+      console.error('Failed to load deleted sales audit:', err);
+      Swal.fire({
+        icon: 'error',
+        title: 'Audit Load Failed',
+        text: err?.response?.data?.error || err.message,
+        confirmButtonColor: '#4f46e5'
+      });
+    } finally {
+      setLoadingDeletedAudit(false);
+    }
+  };
+
+  const openDeletedAuditModal = () => {
+    setDeletedAuditModalOpen(true);
+    fetchDeletedAudit({ type: deletedAuditFilter, search: deletedAuditSearch });
+  };
+
+  const handleDeleteOrder = async (order) => {
+    if (!order || deletingOrderId || isReadOnly) return;
+
+    const normType = String(order.type || '').trim().toUpperCase();
+    if (normType !== 'QUOTATION' && normType !== 'SALES ORDER' && normType !== 'SALES_ORDER') {
+      Swal.fire({
+        icon: 'error',
+        title: 'Delete Not Permitted',
+        text: 'Tax Invoices and Retail POS bills are immutable and cannot be deleted. Delete is restricted strictly to Quotations and Sales Orders.',
+        confirmButtonColor: '#4f46e5'
+      });
+      return;
+    }
+
+    if (!canDeleteSalesDocument(order, { isReadOnly })) {
+      Swal.fire({
+        icon: 'warning',
+        title: 'Delete Blocked (Conflict)',
+        text: `Converted Quotations and Invoiced / Delivered Sales Orders (#${order.docNo || order.referenceNo}) cannot be deleted.`,
+        confirmButtonColor: '#4f46e5'
+      });
+      return;
+    }
+
+    const showConflictDialog = (title, message, conflicts = []) => {
+      const listHtml = Array.isArray(conflicts) && conflicts.length > 0
+        ? `<ul class="mt-2.5 text-left text-xs text-rose-700 dark:text-rose-300 space-y-1 bg-rose-50 dark:bg-rose-950/40 p-3 rounded-xl border border-rose-200 dark:border-rose-900 list-disc pl-6">${conflicts.map(c => `<li>${escapeAuditHtml(c)}</li>`).join('')}</ul>`
+        : '';
+      return Swal.fire({
+        icon: 'warning',
+        title: title || 'Delete Blocked (Conflict)',
+        html: `<div class="text-xs text-slate-600 dark:text-slate-300">
+          <p class="font-semibold">${escapeAuditHtml(message || 'Cannot delete this document due to active ERP dependencies.')}</p>
+          ${listHtml}
+        </div>`,
+        confirmButtonColor: '#4f46e5'
+      });
+    };
+
+    setDeletingOrderId(order.id);
+    try {
+      const checkRes = await api.get(`/orders/${order.id}/delete-check`);
+      const checkData = checkRes.data || {};
+      if (!checkData.allowed) {
+        await showConflictDialog(
+          checkData.statusCode === 403 ? 'Delete Not Permitted' : 'Delete Conflict Detected',
+          checkData.reason,
+          checkData.conflicts
+        );
+        return;
+      }
+
+      const checkOrder = checkData.order || order;
+      const stockImpact = checkData.stockImpact || { waitingQtyRemoved: 0, reservedQtyReleased: 0, affectedProducts: [] };
+      const affected = Array.isArray(stockImpact.affectedProducts) ? stockImpact.affectedProducts : [];
+      const docLabel = checkOrder.docNo || order.docNo || order.referenceNo;
+      const customerLabel = checkOrder.customerName || order.customerName || 'Customer';
+      const grandTotalNum = Number(checkOrder.grandTotal ?? order.grandTotal ?? 0);
+
+      const impactRowsHtml = affected.length > 0
+        ? `<div class="mt-2.5 text-left bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl p-2.5">
+            <div class="text-[11px] font-bold text-amber-800 dark:text-amber-300 mb-1">
+              Product Stock & Waiting List Reflection (${affected.length} SKU${affected.length > 1 ? 's' : ''}):
+            </div>
+            <div class="text-[10.5px] text-amber-700 dark:text-amber-200 mb-1.5">
+              Waiting List Removed: <strong>${Number(stockImpact.waitingQtyRemoved || 0)}</strong> · Reserved Stock Released: <strong>${Number(stockImpact.reservedQtyReleased || 0)}</strong>
+            </div>
+            <ul class="space-y-0.5 text-[10.5px] text-slate-700 dark:text-slate-300 max-h-28 overflow-y-auto">
+              ${affected.slice(0, 8).map(p => `<li>• <span class="font-mono font-bold">${escapeAuditHtml(p.productCode || 'SKU')}</span> ${escapeAuditHtml(p.productName)}: −${Number(p.waitingQtyRemoved || 0)} ${escapeAuditHtml(p.uom || 'pcs')}${Number(p.reservedQtyReleased || 0) > 0 ? ` (Release ${Number(p.reservedQtyReleased)} reserved)` : ''}</li>`).join('')}
+              ${affected.length > 8 ? `<li class="text-slate-500 italic">+ ${affected.length - 8} more item(s)</li>` : ''}
+            </ul>
+          </div>`
+        : `<div class="mt-2 text-[11px] text-slate-500">All conflict checks passed. Deletion will be permanently written to the audit file and DB AuditLog.</div>`;
+
+      const confirm = await Swal.fire({
+        title: `Delete ${order.type}?`,
+        html: `<div class="text-xs text-slate-600 dark:text-slate-300">
+          <div>Document <strong class="font-mono text-slate-900 dark:text-white">${escapeAuditHtml(docLabel)}</strong> (${escapeAuditHtml(customerLabel)}) · Total <strong>₹${grandTotalNum.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong></div>
+          ${impactRowsHtml}
+        </div>`,
+        icon: 'warning',
+        input: 'textarea',
+        inputLabel: 'Deletion Reason (logged to Audit File & Audit Log)',
+        inputPlaceholder: 'Enter reason for deleting this quotation or sales order (optional)...',
+        showCancelButton: true,
+        confirmButtonText: `Delete ${order.type === 'Quotation' ? 'Quotation' : 'Sales Order'}`,
+        confirmButtonColor: '#e11d48',
+        cancelButtonColor: '#64748b'
+      });
+
+      if (!confirm.isConfirmed) return;
+
+      const delRes = await api.delete(`/orders/${order.id}`, {
+        data: { reason: confirm.value || '' }
+      });
+
+      await fetchSales();
+      if (selectedOrder?.id === order.id || orderIdParam === order.id) {
+        setSelectedOrder(null);
+        setSearchParams({});
+      }
+      if (deletedAuditModalOpen) {
+        fetchDeletedAudit();
+      }
+
+      Swal.fire({
+        icon: 'success',
+        title: `${order.type} Deleted`,
+        html: `<div class="text-xs text-slate-600 dark:text-slate-300 space-y-1">
+          <p>${escapeAuditHtml(delRes.data?.message || `${docLabel} deleted and Waiting List / IN-OUT product stock updated.`)}</p>
+          <p class="text-[10.5px] font-mono text-slate-500">Audit ID: ${escapeAuditHtml(delRes.data?.auditRecord?.auditId || 'Recorded')}</p>
+        </div>`,
+        confirmButtonColor: '#4f46e5'
+      });
+    } catch (err) {
+      console.error('Delete order failed:', err);
+      const errData = err?.response?.data;
+      if (Array.isArray(errData?.conflicts) && errData.conflicts.length > 0) {
+        await showConflictDialog(
+          err?.response?.status === 403 ? 'Delete Not Permitted' : 'Delete Conflict Detected',
+          errData.error || errData.reason,
+          errData.conflicts
+        );
+      } else {
+        Swal.fire({
+          icon: 'error',
+          title: 'Delete Failed',
+          text: errData?.error || err.message,
+          confirmButtonColor: '#4f46e5'
+        });
+      }
+    } finally {
+      setDeletingOrderId(null);
+    }
+  };
+
   // Save updates made to the selected order in the Detailed Studio
   const handleSaveOrderUpdates = async () => {
     if (!selectedOrder) return;
@@ -1359,6 +1539,24 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
             </Button>
 
             {/* Conditional Action: View Mode (Edit buttons) vs Edit Mode (Save & Cancel buttons) */}
+            {!isEditing && !isOrderLocked && canDeleteSalesDocument(selectedOrder, { isReadOnly }) && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={deletingOrderId === selectedOrder.id}
+                onClick={() => handleDeleteOrder(selectedOrder)}
+                className="border-rose-200 dark:border-rose-800 bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 dark:text-rose-400 text-xs font-bold rounded-xl h-9 px-3 cursor-pointer flex items-center gap-1.5"
+                title={`Delete ${selectedOrder.type} (Audit logged & updates IN/OUT product stock)`}
+              >
+                {deletingOrderId === selectedOrder.id ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="w-3.5 h-3.5" />
+                )}
+                <span>Delete {selectedOrder.type === 'Quotation' ? 'Quotation' : 'Order'}</span>
+              </Button>
+            )}
+
             {!isEditing ? (
               isOrderLocked ? (
                 <div
@@ -4019,6 +4217,22 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
             <ArrowRight className={iconCls} />
           </button>
         )}
+
+        {canDeleteSalesDocument(order, { isReadOnly }) && (
+          <button
+            type="button"
+            disabled={deletingOrderId === order.id}
+            onClick={() => handleDeleteOrder(order)}
+            className={`${iconBtnSize} rounded-md flex items-center justify-center bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 dark:text-rose-400 border border-rose-200 dark:border-rose-800 transition-transform active:scale-95 cursor-pointer disabled:opacity-50`}
+            title={`Delete ${order.type} (Audit logged & updates IN/OUT stock)`}
+          >
+            {deletingOrderId === order.id ? (
+              <Loader2 className={`${iconCls} animate-spin`} />
+            ) : (
+              <Trash2 className={iconCls} />
+            )}
+          </button>
+        )}
       </div>
     );
   };
@@ -4214,6 +4428,15 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
         </div>
 
         <div className="grid grid-cols-2 sm:flex sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto justify-end shrink-0">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={openDeletedAuditModal}
+            className="col-span-2 sm:col-span-1 border-rose-200 dark:border-rose-800/70 bg-rose-50/70 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/30 dark:hover:bg-rose-900/50 dark:text-rose-300 font-bold text-[11px] h-8 px-2.5 sm:px-3 rounded-xl shadow-xs flex items-center justify-center gap-1.5 cursor-pointer"
+            title="View Deleted Quotations & Sales Orders Audit File"
+          >
+            <History className="w-3.5 h-3.5 shrink-0" /> Deleted Audit
+          </Button>
           <Button
             onClick={() => navigate('/sales/billing')}
             className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] h-8 px-2.5 sm:px-3 rounded-xl shadow-sm flex items-center justify-center gap-1.5 cursor-pointer"
@@ -4570,6 +4793,211 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
         product={priceHistoryModalProduct}
         onClose={() => setPriceHistoryModalProduct(null)}
       />
+
+      {/* Deleted Quotations & Sales Orders Audit File Viewer Modal */}
+      {deletedAuditModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-2 sm:p-4">
+          <div className="w-full max-w-5xl max-h-[90vh] flex flex-col bg-white dark:bg-slate-950 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+            {/* Modal Header */}
+            <div className="px-4 sm:px-6 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-gradient-to-r from-rose-50/80 via-slate-50 to-white dark:from-rose-950/30 dark:via-slate-900 dark:to-slate-950 flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="p-1.5 rounded-lg bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+                    <ShieldAlert className="w-4 h-4" />
+                  </span>
+                  <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
+                    Deleted Quotations & Sales Orders Audit Trail
+                  </h2>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                    {deletedAuditMeta.total} Record{deletedAuditMeta.total === 1 ? '' : 's'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                  Audit File: <span className="font-mono text-slate-700 dark:text-slate-300">{deletedAuditMeta.auditFilePath || 'apps/backend/audit/deleted-sales-orders.jsonl'}</span>
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => fetchDeletedAudit({ type: deletedAuditFilter, search: deletedAuditSearch })}
+                  disabled={loadingDeletedAudit}
+                  className="h-8 px-2.5 text-xs font-bold rounded-lg border-slate-200 dark:border-slate-800 cursor-pointer"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 mr-1 ${loadingDeletedAudit ? 'animate-spin' : ''}`} />
+                  Refresh
+                </Button>
+                <button
+                  type="button"
+                  onClick={() => setDeletedAuditModalOpen(false)}
+                  className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 dark:hover:text-white cursor-pointer"
+                  aria-label="Close deleted audit modal"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Filter & Search Bar */}
+            <div className="px-4 sm:px-6 py-2.5 border-b border-slate-100 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-900/50 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {['ALL', 'Quotation', 'Sales Order'].map((t) => {
+                  const active = deletedAuditFilter === t;
+                  return (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => {
+                        setDeletedAuditFilter(t);
+                        fetchDeletedAudit({ type: t, search: deletedAuditSearch });
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-rose-600 text-white shadow-xs'
+                          : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {t === 'ALL' ? 'All Deleted Docs' : `${t}s`}
+                    </button>
+                  );
+                })}
+              </div>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  fetchDeletedAudit({ type: deletedAuditFilter, search: deletedAuditSearch });
+                }}
+                className="flex items-center gap-1.5 flex-1 sm:max-w-xs"
+              >
+                <div className="relative flex-1">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Input
+                    value={deletedAuditSearch}
+                    onChange={(e) => setDeletedAuditSearch(e.target.value)}
+                    placeholder="Search doc no, customer, user..."
+                    className="h-8 pl-8 pr-2 text-xs bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 rounded-lg"
+                  />
+                </div>
+                <Button type="submit" size="sm" className="h-8 px-2.5 text-xs font-bold bg-slate-800 hover:bg-slate-900 dark:bg-indigo-600 dark:hover:bg-indigo-700 text-white rounded-lg cursor-pointer">
+                  Filter
+                </Button>
+              </form>
+            </div>
+
+            {/* Records Body */}
+            <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 bg-slate-50/40 dark:bg-slate-950">
+              {loadingDeletedAudit ? (
+                <div className="py-14 flex flex-col items-center justify-center text-slate-400 gap-2">
+                  <Loader2 className="w-6 h-6 animate-spin text-rose-500" />
+                  <span className="text-xs font-semibold">Reading deleted-sales-orders audit file...</span>
+                </div>
+              ) : deletedAuditRecords.length === 0 ? (
+                <div className="py-14 flex flex-col items-center justify-center text-center text-slate-400 gap-2">
+                  <CheckCircle2 className="w-8 h-8 text-emerald-500/70" />
+                  <div className="text-sm font-bold text-slate-700 dark:text-slate-300">No Deleted Quotations or Sales Orders Found</div>
+                  <p className="text-xs max-w-md">
+                    Whenever an eligible Quotation or Sales Order is deleted, a complete immutable snapshot, stock impact summary, and operator trail are recorded here and in the disk audit file.
+                  </p>
+                </div>
+              ) : (
+                deletedAuditRecords.map((rec) => {
+                  const snap = rec.recordSnapshot || {};
+                  const snapItems = Array.isArray(snap.items) ? snap.items : [];
+                  const impact = rec.stockImpact || {};
+                  const isQuoteDoc = String(rec.documentType || snap.type || '').toUpperCase() === 'QUOTATION';
+                  return (
+                    <div
+                      key={rec.auditId || `${rec.orderId}-${rec.deletedAtIso}`}
+                      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-3.5 space-y-2.5 shadow-2xs"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase ${
+                              isQuoteDoc
+                                ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300'
+                                : 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300'
+                            }`}>
+                              {rec.documentType || snap.type || 'Sales Order'}
+                            </span>
+                            <span className="font-mono font-black text-xs sm:text-sm text-slate-900 dark:text-white">
+                              {rec.docNo || snap.docNo || rec.referenceNo}
+                            </span>
+                            <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 truncate">
+                              • {rec.customerName || snap.customerName || 'Customer'}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-slate-500 dark:text-slate-400">
+                            <span className="flex items-center gap-1">
+                              <Clock className="w-3 h-3" /> {rec.deletedAtIst || rec.deletedAtIso}
+                            </span>
+                            <span>
+                              Deleted By: <strong className="text-slate-700 dark:text-slate-200">{rec.deletedBy?.name || 'Admin'}</strong> ({rec.deletedBy?.role || 'USER'})
+                            </span>
+                            <span className="font-mono">IP: {rec.ipAddress || '—'}</span>
+                            <span className="font-mono text-slate-400">{rec.auditId}</span>
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <div className="font-mono font-black text-sm text-slate-900 dark:text-white">
+                            ₹{Number(rec.grandTotal ?? snap.grandTotal ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          </div>
+                          <div className="flex items-center justify-end gap-1.5 mt-1 flex-wrap">
+                            <span className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-[10px] font-bold">
+                              Waiting Removed: {Number(impact.waitingQtyRemoved || 0)}
+                            </span>
+                            {Number(impact.reservedQtyReleased || 0) > 0 && (
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-bold">
+                                Stock Released: {Number(impact.reservedQtyReleased || 0)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {rec.reason && (
+                        <div className="text-[11px] bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200/80 dark:border-rose-900/60 text-rose-800 dark:text-rose-200 px-2.5 py-1.5 rounded-lg">
+                          <strong>Reason:</strong> {rec.reason}
+                        </div>
+                      )}
+
+                      {snapItems.length > 0 && (
+                        <div className="overflow-x-auto border border-slate-100 dark:border-slate-800 rounded-lg">
+                          <table className="w-full text-left text-[11px]">
+                            <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400">
+                              <tr>
+                                <th className="px-2.5 py-1.5 font-bold">Code / Item</th>
+                                <th className="px-2.5 py-1.5 font-bold text-right">Ordered Qty</th>
+                                <th className="px-2.5 py-1.5 font-bold text-right">Reserved Released</th>
+                                <th className="px-2.5 py-1.5 font-bold text-right">Rate</th>
+                                <th className="px-2.5 py-1.5 font-bold text-right">Subtotal</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                              {snapItems.map((it, idx) => (
+                                <tr key={it.id || idx} className="text-slate-700 dark:text-slate-300">
+                                  <td className="px-2.5 py-1">
+                                    {it.productCode ? <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 mr-1.5">{it.productCode}</span> : null}
+                                    <span>{it.productName || 'Item'}</span>
+                                  </td>
+                                  <td className="px-2.5 py-1 text-right font-mono">{Number(it.quantity || 0)} {it.uomName || 'pcs'}</td>
+                                  <td className="px-2.5 py-1 text-right font-mono">{Number(it.reservedQty || 0)}</td>
+                                  <td className="px-2.5 py-1 text-right font-mono">₹{Number(it.unitPrice || 0).toFixed(2)}</td>
+                                  <td className="px-2.5 py-1 text-right font-mono font-semibold">₹{Number(it.subtotal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

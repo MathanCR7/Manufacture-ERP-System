@@ -79,3 +79,29 @@ export function hasConversionHistory(order) {
   if (order.sourceOrderId || order.parentDoc || order.sourceOrder) return true;
   return false;
 }
+
+/**
+ * Delete eligibility guard for /sales/list UI:
+ * - Allowed ONLY for Quotations and Sales Orders (NEVER for Invoices or POS bills)
+ * - Blocked when Supervisor read-only or when already converted / invoiced / delivered
+ */
+export function canDeleteSalesDocument(order, { isReadOnly = false } = {}) {
+  if (!order || isReadOnly) return false;
+  const normType = String(order.type || '').trim().toUpperCase();
+  if (normType !== 'QUOTATION' && normType !== 'SALES ORDER' && normType !== 'SALES_ORDER') {
+    return false;
+  }
+  if (normType === 'QUOTATION') {
+    return !isQuotationConvertedToSO(order);
+  }
+  const normStatus = String(order.status || '').trim().toUpperCase();
+  if (
+    isSalesOrderConvertedToInvoice(order) ||
+    order.isInvoicedOrder ||
+    normStatus === 'DELIVERED' ||
+    normStatus === 'INVOICED'
+  ) {
+    return false;
+  }
+  return true;
+}

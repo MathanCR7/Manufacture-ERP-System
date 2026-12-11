@@ -457,6 +457,7 @@ class ReportsController {
       const orderItems = await prisma.customerOrderItem.findMany({
         where: {
           order: {
+            deletedAt: null,
             createdAt: {
               gte: rangeStart,
               lte: rangeEnd
@@ -1092,6 +1093,7 @@ class ReportsController {
       const orderItems = await prisma.customerOrderItem.findMany({
         where: {
           order: {
+            deletedAt: null,
             createdAt: {
               gte: rangeStart,
               lte: rangeEnd

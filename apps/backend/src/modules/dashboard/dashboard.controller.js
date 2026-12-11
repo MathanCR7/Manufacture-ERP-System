@@ -188,7 +188,11 @@ class DashboardController {
 
       // Top products by orders
       const topProductOrders = await prisma.customerOrderItem.groupBy({
-        by: ['productId'], _sum: { quantity: true, subtotal: true }, orderBy: { _sum: { subtotal: 'desc' } }, take: 5
+        by: ['productId'],
+        where: { order: { deletedAt: null } },
+        _sum: { quantity: true, subtotal: true },
+        orderBy: { _sum: { subtotal: 'desc' } },
+        take: 5
       });
       const topProductIds = topProductOrders.map(x => x.productId).filter(Boolean);
       const topProductData = topProductIds.length > 0 ? await prisma.finishedProduct.findMany({ where: { id: { in: topProductIds } }, select: { id: true, name: true } }) : [];
