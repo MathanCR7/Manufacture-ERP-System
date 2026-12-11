@@ -2160,27 +2160,33 @@ export default function ProductionCleanReportView({
                   })
                 )}
               </tbody>
-              <tfoot className="bg-slate-50 dark:bg-slate-800 font-bold text-slate-900 dark:text-white border-t border-slate-200 dark:border-slate-700 font-mono">
-                <tr className="divide-x divide-slate-200 dark:divide-slate-700">
-                  <td colSpan={3} className="py-2.5 px-3 font-sans uppercase">
+              <tfoot className="bg-slate-900 dark:bg-slate-950 text-white font-black border-t-2 border-slate-900 dark:border-slate-700 font-mono text-xs">
+                <tr className="divide-x divide-slate-700/80">
+                  <td colSpan={3} className="py-3 px-3 font-sans uppercase font-black tracking-wider text-indigo-300 text-xs">
                     TOTAL: {baseRmLines.length} Base Materials
                   </td>
-                  <td className="py-2.5 px-3 text-right font-black text-slate-900 dark:text-white">
+                  <td className="py-3 px-3 text-right font-black text-white text-xs sm:text-[13px] tabular-nums">
                     <div>{baseUomEntries.length === 1 ? formatQtyWithLtr(totalBaseTakenQty, baseUomEntries[0][0], 2) : formatIndian(totalBaseTakenQty)}</div>
                   </td>
-                  <td className="py-2.5 px-3 text-center text-slate-400">—</td>
+                  <td className="py-3 px-3 text-center font-bold text-slate-300">—</td>
                   {canViewCost && (
-                    <td className="py-2.5 px-3 text-right">
-                      <div>Total Base:</div>
+                    <td className="py-3 px-3 text-right font-black text-slate-100">
+                      <div className="font-sans uppercase tracking-wide text-[11px]">Total Base:</div>
                       {baseTaxSummary.baseTaxAmount > 0 && (
-                        <div className="text-[9px] font-sans font-semibold text-emerald-600 dark:text-emerald-400">
+                        <div className="text-[10px] font-sans font-bold text-emerald-300">
                           Incl. ₹{formatIndian(baseTaxSummary.baseTaxAmount)} GST
                         </div>
                       )}
                     </td>
                   )}
-                  {canViewCost && <td className="py-2.5 px-3 text-right text-emerald-600 dark:text-emerald-400 font-black">₹{formatIndian(totalBaseConsumedCost)}</td>}
-                  <td className="py-2.5 px-3 text-right text-blue-600 dark:text-blue-400 font-black">{formatMlWithLtr(totalBaseLiquidVolumeMl, 0)}</td>
+                  {canViewCost && (
+                    <td className="py-3 px-3 text-right text-emerald-300 font-black text-sm tabular-nums">
+                      ₹{formatIndian(totalBaseConsumedCost)}
+                    </td>
+                  )}
+                  <td className="py-3 px-3 text-right text-sky-300 font-black text-xs sm:text-[13px] tabular-nums">
+                    {formatMlWithLtr(totalBaseLiquidVolumeMl, 0)}
+                  </td>
                 </tr>
               </tfoot>
             </table>
@@ -2666,31 +2672,31 @@ export default function ProductionCleanReportView({
                     })
                   )}
                 </tbody>
-                <tfoot className="bg-slate-50 dark:bg-slate-800/90 font-bold text-slate-900 dark:text-white border-t-2 border-slate-300 dark:border-slate-700 font-mono text-[11px]">
-                  <tr className="divide-x divide-slate-200 dark:divide-slate-700">
-                    <td colSpan={3} className="py-2.5 px-3 font-sans uppercase">
+                <tfoot className="bg-slate-900 dark:bg-slate-950 font-black text-white border-t-2 border-slate-900 dark:border-slate-700 font-mono text-xs">
+                  <tr className="divide-x divide-slate-700/80">
+                    <td colSpan={3} className="py-3 px-3 font-sans uppercase">
                       <div className="flex items-center justify-between flex-wrap gap-2">
-                        <span className="text-xs font-black">
+                        <span className="text-xs font-black tracking-wider text-emerald-300">
                           TOTAL: {groupedRmLedger.length} Unique Raw Materials • {filteredEntireRmLines.length} Lot / Product Usages
                         </span>
-                        <span className="text-[10px] text-slate-500 font-normal">
+                        <span className="text-[10.5px] text-slate-300 font-bold">
                           Added RMs: {filteredEntireRmLines.filter(r => r.isMix).length} • Packaging: {filteredEntireRmLines.filter(r => !r.isMix).length}
                         </span>
                       </div>
                     </td>
-                    <td className="py-2.5 px-3 text-right font-black text-slate-900 dark:text-white whitespace-nowrap">
+                    <td className="py-3 px-3 text-right font-black text-white text-xs sm:text-[13px] whitespace-nowrap tabular-nums">
                       {formatIndian(filteredEntireRmLines.reduce((s, r) => s + Number(r.consumedQty || 0), 0), 2)}
                     </td>
-                    <td colSpan={2} className="py-2.5 px-3 text-center text-slate-500 font-sans text-[10.5px]">
+                    <td colSpan={2} className="py-3 px-3 text-center text-slate-200 font-sans font-bold text-[11px]">
                       {filteredEntireRmLines.length} Lots Traced
                     </td>
                     {canViewCost && (
-                      <td className="py-2.5 px-3 text-right font-sans uppercase text-[10px] text-slate-500">
+                      <td className="py-3 px-3 text-right font-sans font-black uppercase tracking-wide text-[11px] text-slate-200">
                         Grand Total RM Cost:
                       </td>
                     )}
                     {canViewCost && (
-                      <td className="py-2.5 px-3 text-right text-emerald-600 dark:text-emerald-400 font-black text-xs whitespace-nowrap">
+                      <td className="py-3 px-3 text-right text-emerald-300 font-black text-sm whitespace-nowrap tabular-nums">
                         ₹{formatIndian(filteredEntireRmLines.reduce((s, r) => s + Number(r.totalCost || 0), 0), 2)}
                       </td>
                     )}
@@ -2874,27 +2880,27 @@ export default function ProductionCleanReportView({
                                 );
                               })}
                             </tbody>
-                            <tfoot className="bg-slate-50 dark:bg-slate-800/80 font-bold border-t border-slate-200 dark:border-slate-700">
-                              <tr>
-                                <td colSpan={3} className="py-2 px-2.5 font-sans uppercase text-[10px] text-slate-700 dark:text-slate-200">
+                            <tfoot className="bg-slate-900 dark:bg-slate-950 text-white font-black border-t-2 border-slate-900 dark:border-slate-700 text-xs">
+                              <tr className="divide-x divide-slate-700/80">
+                                <td colSpan={3} className="py-2.5 px-2.5 font-sans uppercase font-black tracking-wider text-indigo-300 text-[11px]">
                                   TOTAL Day {d.dayNo} Output Total
                                 </td>
-                                <td className="py-2 px-2.5 text-right text-purple-700 dark:text-purple-400">
+                                <td className="py-2.5 px-2.5 text-right text-purple-300 font-black tabular-nums">
                                   <div>{formatMlWithLtr(d.allocatedMixMl, 0)}</div>
                                   {canViewCost && (
-                                    <div className="text-[10px] text-slate-500 font-normal">
+                                    <div className="text-[10px] text-slate-300 font-bold">
                                       (₹{formatIndian(dayBaseCost)})
                                     </div>
                                   )}
                                 </td>
-                                <td className="py-2 px-2.5 text-right">{formatIndian(d.totalExpectedQty, 0)}</td>
-                                <td className="py-2 px-2.5 text-right text-emerald-700 dark:text-emerald-400 font-black">{formatIndian(d.totalOutputQty, 0)}</td>
-                                <td className="py-2 px-2.5 text-right text-rose-600">{formatIndian(d.totalRejectedQty, 0)}</td>
-                                <td className="py-2 px-2.5 text-right">
+                                <td className="py-2.5 px-2.5 text-right font-black text-slate-100 tabular-nums">{formatIndian(d.totalExpectedQty, 0)}</td>
+                                <td className="py-2.5 px-2.5 text-right text-emerald-300 font-black text-[13px] tabular-nums">{formatIndian(d.totalOutputQty, 0)}</td>
+                                <td className="py-2.5 px-2.5 text-right text-rose-300 font-black tabular-nums">{formatIndian(d.totalRejectedQty, 0)}</td>
+                                <td className="py-2.5 px-2.5 text-right font-black text-white tabular-nums">
                                   {d.totalExpectedQty > 0 ? `${round2((d.totalOutputQty / d.totalExpectedQty) * 100)}%` : '—'}
                                 </td>
                                 {canViewCost && (
-                                  <td className="py-2 px-2.5 text-right font-black text-slate-900 dark:text-white">
+                                  <td className="py-2.5 px-2.5 text-right font-black text-emerald-300 text-sm tabular-nums">
                                     ₹{formatIndian(d.outputs.reduce((s, o) => s + Number(o.totalCost || 0), 0))}
                                   </td>
                                 )}
@@ -3053,18 +3059,18 @@ export default function ProductionCleanReportView({
                                         })}
                                       </tbody>
                                       {canViewCost && (
-                                        <tfoot className={`${theme.footBg} font-bold border-t border-slate-200 dark:border-slate-800`}>
-                                          <tr>
-                                            <td colSpan={3} className="py-2 px-3 font-sans uppercase text-[10px] text-slate-700 dark:text-slate-300">
+                                        <tfoot className="bg-slate-900 dark:bg-slate-950 text-white font-black border-t-2 border-slate-900 dark:border-slate-700 text-xs">
+                                          <tr className="divide-x divide-slate-700/80">
+                                            <td colSpan={3} className="py-2.5 px-3 font-sans uppercase font-black tracking-wide text-slate-100 text-[11px]">
                                               Total Direct Materials Consumed — {out.productName}
                                             </td>
-                                            <td colSpan={3} className="py-2 px-3 text-[10.5px] font-sans text-slate-600 dark:text-slate-400">
-                                              Base Mix: <strong>₹{formatIndian(outBaseCost)}</strong> + Added RMs: <strong>₹{formatIndian(addedCost)}</strong>
+                                            <td colSpan={3} className="py-2.5 px-3 text-[11px] font-sans font-bold text-slate-200">
+                                              Base Mix: <strong className="text-sky-300 font-black">₹{formatIndian(outBaseCost)}</strong> + Added RMs: <strong className="text-purple-300 font-black">₹{formatIndian(addedCost)}</strong>
                                             </td>
-                                            <td className="py-2 px-3 text-right text-[10px] font-sans text-slate-500">
+                                            <td className="py-2.5 px-3 text-right text-[11px] font-mono font-black text-sky-300 whitespace-nowrap tabular-nums">
                                               ₹{formatIndian(matUnitCost)} / {out.uom}
                                             </td>
-                                            <td className="py-2 px-3 text-right font-black text-emerald-600 dark:text-emerald-400 text-xs">
+                                            <td className="py-2.5 px-3 text-right font-black text-emerald-300 text-sm whitespace-nowrap tabular-nums">
                                               ₹{formatIndian(totalMatCost)}
                                             </td>
                                           </tr>
@@ -3180,6 +3186,51 @@ export default function ProductionCleanReportView({
                     </tr>
                   ))}
                 </tbody>
+                <tfoot className="bg-slate-900 dark:bg-slate-950 text-white font-black border-t-2 border-slate-900 dark:border-slate-700 font-mono text-xs">
+                  {(() => {
+                    const totMix = consolidatedYieldRows.reduce((s, r) => s + Number(r.mixUsedMl || 0), 0);
+                    const totExp = consolidatedYieldRows.reduce((s, r) => s + Number(r.expectedQty || 0), 0);
+                    const totAct = consolidatedYieldRows.reduce((s, r) => s + Number(r.actualGood || 0), 0);
+                    const totRej = consolidatedYieldRows.reduce((s, r) => s + Number(r.rejectOutput || 0), 0);
+                    const totVar = round2(totAct - totExp);
+                    const totVal = round2(consolidatedYieldRows.reduce((s, r) => s + Number(r.totalCost || 0), 0));
+                    return (
+                      <tr className="divide-x divide-slate-700/80">
+                        <td colSpan={2} className="py-3 px-3 font-sans uppercase font-black tracking-wider text-purple-300">
+                          TOTAL: {consolidatedYieldRows.length} Products
+                        </td>
+                        <td className="py-3 px-3 text-right font-black text-purple-300 tabular-nums">
+                          {formatMlWithLtr(totMix, 0)}
+                        </td>
+                        <td className="py-3 px-3 text-right font-black text-slate-100 tabular-nums">
+                          {formatIndian(totExp, 0)} {productUom}
+                        </td>
+                        <td className="py-3 px-3 text-right font-black text-emerald-300 text-[13px] tabular-nums">
+                          {formatIndian(totAct, 0)} {productUom}
+                        </td>
+                        <td className="py-3 px-3 text-right font-black text-rose-300 tabular-nums">
+                          {formatIndian(totRej, 0)}
+                        </td>
+                        <td className={`py-3 px-3 text-right font-black tabular-nums ${totVar >= 0 ? 'text-emerald-300' : 'text-amber-300'}`}>
+                          {totVar >= 0 ? `+${formatIndian(totVar, 0)}` : formatIndian(totVar, 0)}
+                        </td>
+                        <td className="py-3 px-3 text-right font-black text-white tabular-nums">
+                          {yieldEfficiency}%
+                        </td>
+                        {canViewCost && (
+                          <td className="py-3 px-3 text-right font-black text-white text-[13px] tabular-nums">
+                            ₹{formatIndian(totVal)}
+                          </td>
+                        )}
+                        {canViewCost && (
+                          <td className="py-3 px-3 text-right font-black text-emerald-300 text-sm tabular-nums">
+                            ₹{formatIndian(costPerUnit)}
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })()}
+                </tfoot>
               </table>
             </div>
           )}
@@ -3450,15 +3501,15 @@ export default function ProductionCleanReportView({
                             </td>
                           </tr>
                         </tbody>
-                        <tfoot className={`${theme.footBg} font-bold border-t border-slate-200 dark:border-slate-800`}>
-                          <tr>
-                            <td colSpan={2} className="py-2 px-3 font-sans uppercase text-[10px] text-slate-800 dark:text-slate-100">
+                        <tfoot className="bg-slate-900 dark:bg-slate-950 text-white font-black border-t-2 border-slate-900 dark:border-slate-700 text-xs">
+                          <tr className="divide-x divide-slate-700/80">
+                            <td colSpan={2} className="py-2.5 px-3 font-sans uppercase font-black text-[11px] text-slate-100">
                               Total Cost — {out.productName}
-                              <span className="block font-normal text-[10px] text-emerald-600 dark:text-emerald-400">
-                                Unit Cost = <strong>₹{formatIndian(finalUnitCost)}</strong> / {out.uom}
+                              <span className="block font-bold text-[10.5px] text-emerald-300 mt-0.5">
+                                Unit Cost = <strong className="text-white font-black">₹{formatIndian(finalUnitCost)}</strong> / {out.uom}
                               </span>
                             </td>
-                            <td className="py-2 px-3 text-right font-black text-emerald-600 dark:text-emerald-400 text-xs">
+                            <td className="py-2.5 px-3 text-right font-black text-emerald-300 text-sm tabular-nums whitespace-nowrap">
                               ₹{formatIndian(finalTotalCost)}
                             </td>
                           </tr>
