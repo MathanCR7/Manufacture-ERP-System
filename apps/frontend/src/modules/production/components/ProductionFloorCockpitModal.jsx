@@ -26,7 +26,8 @@ import {
   formatCleanUom,
   resolveCategoryName,
   resolveSubcategoryName,
-  isPackagingMaterial
+  isPackagingMaterial,
+  allocateAmountByMixVolume
 } from '../utils/productionCalculation';
 import {
   formatDateToDDMMYY,
@@ -934,6 +935,7 @@ export default function ProductionFloorCockpitModal({
   const [ebEndReading, setEbEndReading] = useState('');
   const [ebRatePerUnit, setEbRatePerUnit] = useState(8.5);
   const [productLabourMap, setProductLabourMap] = useState({}); // { [productId]: number }
+  const [hasManualProductLabour, setHasManualProductLabour] = useState(false);
   const [selectedProductStageTab, setSelectedProductStageTab] = useState('ALL');
   const [productStagesMap, setProductStagesMap] = useState({}); // { [productId]: stages[] }
   const [staffLabourDetails, setStaffLabourDetails] = useState({}); // { [userKey]: { ratePerHour, hours, minutes, amount } }
@@ -1959,6 +1961,7 @@ export default function ProductionFloorCockpitModal({
         }
       }
 
+      setHasManualProductLabour(false);
       if (activeDayRec && Array.isArray(activeDayRec.outputs) && activeDayRec.outputs.length > 0) {
         const nextLabMap = {};
         activeDayRec.outputs.forEach(o => {
@@ -2298,31 +2301,25 @@ export default function ProductionFloorCockpitModal({
 
   // Synchronize product labour map when total labourCost or activeAllocs change
   useEffect(() => {
-    if (!activeAllocs || activeAllocs.length === 0) return;
+    if (!activeAllocs || activeAllocs.length === 0 || hasManualProductLabour) return;
     setProductLabourMap(prev => {
-      const keys = Object.keys(prev);
-      const totalAllocated = Object.values(prev).reduce((s, v) => s + (Number(v) || 0), 0);
-      if (keys.length > 0 && totalAllocated > 0 && Math.abs(totalAllocated - labourCost) < 0.01) {
-        return prev;
-      }
-      const totalPieces = activeAllocs.reduce((s, a) => s + Number(a.goodPieces || a.goodUnits || a.plannedQty || 1), 0);
+      const shares = allocateAmountByMixVolume(activeAllocs, labourCost);
       const nextMap = {};
-      let remaining = labourCost;
       activeAllocs.forEach((a, idx) => {
         const pId = a.productId || `p_${a.seq || idx}`;
-        const pcs = Number(a.goodPieces || a.goodUnits || a.plannedQty || 1);
-        if (idx === activeAllocs.length - 1) {
-          nextMap[pId] = Math.max(0, Math.round(remaining * 100) / 100);
-        } else {
-          const share = totalPieces > 0 ? (pcs / totalPieces) : (1 / activeAllocs.length);
-          const pVal = Math.round((labourCost * share) * 100) / 100;
-          nextMap[pId] = pVal;
-          remaining -= pVal;
-        }
+        nextMap[pId] = shares[idx] ?? 0;
       });
+      const prevKeys = Object.keys(prev);
+      const nextKeys = Object.keys(nextMap);
+      if (
+        prevKeys.length === nextKeys.length &&
+        nextKeys.every((k) => Math.abs((Number(prev[k]) || 0) - (Number(nextMap[k]) || 0)) < 0.005)
+      ) {
+        return prev;
+      }
       return nextMap;
     });
-  }, [labourCost, activeAllocs]);
+  }, [labourCost, activeAllocs, hasManualProductLabour]);
 
   // Automatically sync packaging quantities (sticks, covers, pouches) to match live pieces yield
   useEffect(() => {
@@ -2368,6 +2365,7 @@ export default function ProductionFloorCockpitModal({
 
   const handleProductLabourChange = (productId, val) => {
     const num = Math.max(0, Number(val) || 0);
+    setHasManualProductLabour(true);
     setProductLabourMap(prev => {
       const next = { ...prev, [productId]: num };
       const newTotal = Object.values(next).reduce((s, v) => s + (Number(v) || 0), 0);
@@ -2378,22 +2376,14 @@ export default function ProductionFloorCockpitModal({
 
   const handleTotalLabourChange = (val) => {
     const num = Math.max(0, Number(val) || 0);
+    setHasManualProductLabour(false);
     setLabourCost(num);
     if (activeAllocs && activeAllocs.length > 0) {
-      const totalPieces = activeAllocs.reduce((s, a) => s + Number(a.goodPieces || a.goodUnits || a.plannedQty || 1), 0);
+      const shares = allocateAmountByMixVolume(activeAllocs, num);
       const nextMap = {};
-      let remaining = num;
       activeAllocs.forEach((a, idx) => {
         const pId = a.productId || `p_${a.seq || idx}`;
-        const pcs = Number(a.goodPieces || a.goodUnits || a.plannedQty || 1);
-        if (idx === activeAllocs.length - 1) {
-          nextMap[pId] = Math.max(0, Math.round(remaining * 100) / 100);
-        } else {
-          const share = totalPieces > 0 ? (pcs / totalPieces) : (1 / activeAllocs.length);
-          const pVal = Math.round((num * share) * 100) / 100;
-          nextMap[pId] = pVal;
-          remaining -= pVal;
-        }
+        nextMap[pId] = shares[idx] ?? 0;
       });
       setProductLabourMap(nextMap);
     }
@@ -5447,6 +5437,7 @@ export default function ProductionFloorCockpitModal({
       setSelectedProductStageTab('ALL');
       setProductYields([]);
       setProductLabourMap({});
+      setHasManualProductLabour(false);
       const chosenAssigned = Array.isArray(started.assignedUsers) ? started.assignedUsers : chosenUsers;
       const initStaffMap = {};
       let autoLabourSum = 0;
@@ -5575,7 +5566,9 @@ export default function ProductionFloorCockpitModal({
           ? Number(a.actualYield)
           : fallbackGood;
         const pId = a.productId || `p_${a.seq || idx}`;
-        const pLabourAmt = productLabourMap[pId] !== undefined ? Number(productLabourMap[pId]) : undefined;
+        const pLabourAmt = hasManualProductLabour && productLabourMap[pId] !== undefined
+          ? Number(productLabourMap[pId])
+          : undefined;
         return {
           seq: a.seq || idx + 1,
           productId: a.productId,
@@ -5607,7 +5600,9 @@ export default function ProductionFloorCockpitModal({
 
       const productYieldsPayload = allocPayload.map((a, idx) => {
         const pId = a.productId || `p_${a.seq || idx}`;
-        const pLabourAmt = productLabourMap[pId] !== undefined ? Number(productLabourMap[pId]) : undefined;
+        const pLabourAmt = hasManualProductLabour && productLabourMap[pId] !== undefined
+          ? Number(productLabourMap[pId])
+          : undefined;
         return {
           seq: a.seq || idx + 1,
           productId: a.productId,
@@ -5807,7 +5802,9 @@ export default function ProductionFloorCockpitModal({
           calculatedYield: Number(p.calculatedYield || 0),
           actualGoodOutput: Number(p.actualGoodOutput || 0),
           rejectOutput: Number(p.rejectOutput || 0),
-          labourCost: Number(productLabourMap[p.productId] || 0),
+          labourCost: hasManualProductLabour && productLabourMap[p.productId] !== undefined
+            ? Number(productLabourMap[p.productId])
+            : undefined,
           productBatchNo:
             p.productBatchNo ||
             allocations.find(a => a.productId === p.productId)?.productBatchNo ||
@@ -10403,8 +10400,10 @@ export default function ProductionFloorCockpitModal({
                       const totMl = bMl + addedMl;
                       const assignedBase = bMl * baseCostPerMl;
                       const assignedRm = prms.reduce((s, r) => s + (Number(r.totalCost) > 0 ? Number(r.totalCost) : (Number(r.takenQty ?? r.qty ?? 0) * Number(r.unitRate || 0))), 0);
-                      const pLabour = Number((productLabourMap[a.productId] ?? (labourCost * (totMl > 0 ? (totMl / (availableMixMl || 1)) : (1 / (activeAllocs.length || 1))))) || 0);
-                      const pElectricity = Number(electricityCost * (totMl > 0 ? (totMl / (availableMixMl || 1)) : (1 / (activeAllocs.length || 1))) || 0);
+                      const dayTotalBaseMixMl = activeAllocs.reduce((s, x) => s + Number(x.allocatedBaseMl || x.mixUsedMl || 0), 0);
+                      const mixShare = dayTotalBaseMixMl > 0 ? (bMl / dayTotalBaseMixMl) : (1 / (activeAllocs.length || 1));
+                      const pLabour = Number((productLabourMap[a.productId] ?? round2(labourCost * mixShare)) || 0);
+                      const pElectricity = Number(round2(electricityCost * mixShare) || 0);
                       const totProdCost = assignedBase + assignedRm + pLabour + pElectricity;
 
                       let outQty;
@@ -10569,8 +10568,10 @@ export default function ProductionFloorCockpitModal({
 
                           const assignedBase = bMl * baseCostPerMl;
                           const assignedRm = prms.reduce((s, r) => s + (Number(r.totalCost) > 0 ? Number(r.totalCost) : (Number(r.takenQty ?? r.qty ?? 0) * Number(r.unitRate || 0))), 0);
-                          const pLabour = Number((productLabourMap[a.productId] ?? (labourCost * (totMl > 0 ? (totMl / (availableMixMl || 1)) : (1 / (activeAllocs.length || 1))))) || 0);
-                          const pElectricity = Number(electricityCost * (totMl > 0 ? (totMl / (availableMixMl || 1)) : (1 / (activeAllocs.length || 1))) || 0);
+                          const dayTotalBaseMixMl = activeAllocs.reduce((s, x) => s + Number(x.allocatedBaseMl || x.mixUsedMl || 0), 0);
+                          const mixShare = dayTotalBaseMixMl > 0 ? (bMl / dayTotalBaseMixMl) : (1 / (activeAllocs.length || 1));
+                          const pLabour = Number((productLabourMap[a.productId] ?? round2(labourCost * mixShare)) || 0);
+                          const pElectricity = Number(round2(electricityCost * mixShare) || 0);
                           const totProdCost = assignedBase + assignedRm + pLabour + pElectricity;
 
                           let outQty;

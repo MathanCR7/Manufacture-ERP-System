@@ -538,4 +538,63 @@ describe('Standard Production & RM Stock Sync Guards', () => {
     expect(executedSql.some(e => e.sql.includes('DELETE FROM production_batch_days d') && e.params[1] === 2)).toBe(true);
     expect(executedSql.some(e => e.sql.includes("SET status = 'Completed'") && e.sql.includes('is_finalized = TRUE'))).toBe(true);
   });
+
+  test('calculateDayProductCosting allocates labour, EB, and overhead by base mix volume (not output pcs) with remainder absorption', () => {
+    const { calculateDayProductCosting, round2 } = require('../../src/modules/production/utils/productionCalculation');
+
+    // Mixed Day: large 4L Gallon runs (few units, high mix volume) + Popsicle Mini (126 pcs, 2,000 ml)
+    const outputs = [
+      { productId: 'G-CHOC', allocatedBaseMl: 237080, productTotalMixMl: 245000, actualYield: 60, baseRmCost: 23841.61, productRmCost: 11700.00 },
+      { productId: 'P156', allocatedBaseMl: 2000, productTotalMixMl: 2150, actualYield: 126, baseRmCost: 201.13, productRmCost: 131.22 }
+    ];
+    const costing = calculateDayProductCosting({
+      outputs,
+      totalBaseRmCost: 24042.74,
+      netPostEvapMixMl: 239080,
+      preEvapMixMl: 250000,
+      ebTotalCost: 120,
+      labourTotalCost: 2500,
+      overheadAmt: 100
+    });
+
+    const p156 = costing.outputs.find(o => o.productId === 'P156');
+    // Share = 2000 / 239080 (~0.8365%), so labour is ~₹20.91 (NOT ₹334.07 from piece-count share 126/186)
+    expect(p156.allocatedLabourCost).toBeLessThan(25);
+    expect(p156.allocatedEbCost).toBe(1.00);
+    expect(p156.allocatedOverheadCost).toBe(0.84);
+    expect(p156.unitCost).toBeCloseTo(2.82, 2);
+
+    // Without EB/Overhead, P156 matches ₹2.80/pc
+    const costingNoExtra = calculateDayProductCosting({
+      outputs,
+      totalBaseRmCost: 24042.74,
+      netPostEvapMixMl: 239080,
+      preEvapMixMl: 250000,
+      ebTotalCost: 0,
+      labourTotalCost: 2500,
+      overheadAmt: 0
+    });
+    expect(costingNoExtra.outputs.find(o => o.productId === 'P156').unitCost).toBe(2.80);
+
+    // Sum of all output totals matches dayGrandTotal to exact paisa; trailing 0-mix row stays 0
+    const threeWay = calculateDayProductCosting({
+      outputs: [
+        { productId: 'A', allocatedBaseMl: 1000, actualYield: 10, baseRmCost: 100, productRmCost: 0 },
+        { productId: 'B', allocatedBaseMl: 1000, actualYield: 20, baseRmCost: 100, productRmCost: 0 },
+        { productId: 'C', allocatedBaseMl: 1000, actualYield: 30, baseRmCost: 100, productRmCost: 0 },
+        { productId: 'Z', allocatedBaseMl: 0, actualYield: 0, baseRmCost: 0, productRmCost: 0 }
+      ],
+      totalBaseRmCost: 300,
+      netPostEvapMixMl: 3000,
+      ebTotalCost: 100,
+      labourTotalCost: 100,
+      overheadAmt: 50
+    });
+    expect(threeWay.outputs[2].allocatedLabourCost).toBe(33.34);
+    expect(threeWay.outputs[2].allocatedEbCost).toBe(33.34);
+    expect(threeWay.outputs[2].allocatedOverheadCost).toBe(16.66);
+    expect(threeWay.outputs[3].totalCost).toBe(0);
+    const sumTotalCost = round2(threeWay.outputs.reduce((s, o) => s + o.totalCost, 0));
+    expect(sumTotalCost).toBe(threeWay.dayGrandTotal);
+  });
 });

@@ -715,3 +715,41 @@ export function formatQtyWithLtr(qtyVal, uom = 'pcs', dec = 2) {
   return `${formatIndian(num, dec)} ${cleanUom}`.trim();
 }
 
+/**
+ * Allocates a monetary total across output items proportionally by allocated base-mix ml,
+ * absorbing 2-decimal rounding remainder onto the last positive-mix item (or final item).
+ */
+export function allocateAmountByMixVolume(items = [], totalAmount = 0) {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  const roundedTotal = round2(Number(totalAmount || 0));
+  if (roundedTotal <= 0) return items.map(() => 0);
+
+  const mixes = items.map(item =>
+    Math.max(0, Number(item?.allocatedBaseMl ?? item?.mixUsedMl ?? item?.baseMixUsedMl ?? 0))
+  );
+  const totalMix = mixes.reduce((sum, mix) => sum + mix, 0);
+
+  let lastPositiveIdx = -1;
+  if (totalMix > 0) {
+    for (let i = mixes.length - 1; i >= 0; i -= 1) {
+      if (mixes[i] > 0) {
+        lastPositiveIdx = i;
+        break;
+      }
+    }
+  }
+  const targetLastIdx = lastPositiveIdx >= 0 ? lastPositiveIdx : items.length - 1;
+
+  let remaining = roundedTotal;
+  return items.map((_, idx) => {
+    if (totalMix > 0 && mixes[idx] <= 0) return 0;
+    if (idx === targetLastIdx) {
+      return Math.max(0, round2(remaining));
+    }
+    const share = totalMix > 0 ? (mixes[idx] / totalMix) : (1 / items.length);
+    const val = round2(roundedTotal * share);
+    remaining -= val;
+    return val;
+  });
+}
+

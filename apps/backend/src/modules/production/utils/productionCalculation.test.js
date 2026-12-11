@@ -272,4 +272,22 @@ it('absorbs 100% of pre-evaporation RM spend (Rs. 6043.25) across post-evaporati
   assert.ok(res.baseCostPerMl > res.preEvapCostPerMl);
 });
 
+it('allocates day labour and EB by base mix volume with rounding remainder absorbed on last positive row', () => {
+  const res = calculateDayProductCosting({
+    outputs: [
+      { productId: 'G1', allocatedBaseMl: 237080, actualYield: 60, baseRmCost: 23841.61, productRmCost: 11700.00 },
+      { productId: 'P156', allocatedBaseMl: 2000, actualYield: 126, baseRmCost: 201.13, productRmCost: 131.22 }
+    ],
+    totalBaseRmCost: 24042.74,
+    netPostEvapMixMl: 239080,
+    ebTotalCost: 0,
+    labourTotalCost: 2500
+  });
+  const p156 = res.outputs.find(o => o.productId === 'P156');
+  assert.ok(p156.allocatedLabourCost < 25, `Expected ~₹20.91 mix share, got ${p156.allocatedLabourCost}`);
+  assert.strictEqual(p156.unitCost, 2.8);
+  const sumTot = round2(res.outputs.reduce((s, o) => s + o.totalCost, 0));
+  assert.strictEqual(sumTot, res.dayGrandTotal);
+});
+
 console.log(`\n🎉 ALL ${passedCount}/${totalCount} UNIT TESTS PASSED SUCCESSFULLY!`);

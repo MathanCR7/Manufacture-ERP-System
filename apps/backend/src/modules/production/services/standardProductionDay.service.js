@@ -1822,7 +1822,8 @@ async function completeDayRun({
       netPostEvapMixMl,
       preEvapMixMl,
       ebTotalCost: ebVal,
-      labourTotalCost: labourVal
+      labourTotalCost: labourVal,
+      overheadAmt: overheadVal
     });
 
     const dayId = existingDayRows?.[0]?.id || randomUUID();
@@ -1895,7 +1896,7 @@ async function completeDayRun({
       JSON.stringify(Array.isArray(timelineStages) ? timelineStages : []),
       JSON.stringify(productStagesMap && typeof productStagesMap === 'object' ? productStagesMap : {}),
       Number(ebStartReading || 0), Number(ebEndReading || 0), Number(ebUnitsKwh || 0), Number(ebRatePerUnit || 8.5), round2(ebVal),
-      round2(labourVal), round2(overheadVal), costing.dayBaseRmCost, costing.dayProductRmCost, round2(costing.dayGrandTotal + overheadVal),
+      round2(labourVal), round2(overheadVal), costing.dayBaseRmCost, costing.dayProductRmCost, costing.dayGrandTotal,
       !labTestRequired, notes || `Day ${targetDayNo} execution completed by ${operatorName}`,
       operatorName, assignedUsersJson
     );
@@ -2391,10 +2392,11 @@ async function updateCompletedDayCosts({
       totalBaseRmCost,
       netPostEvapMixMl,
       ebTotalCost: nextEbCost,
-      labourTotalCost: nextLabourCost
+      labourTotalCost: nextLabourCost,
+      overheadAmt: nextOverhead
     });
 
-    const newDayGrandTotal = round2(recalculated.dayGrandTotal + nextOverhead);
+    const newDayGrandTotal = recalculated.dayGrandTotal;
 
     await tx.$executeRawUnsafe(`
       UPDATE production_batch_days
@@ -2832,7 +2834,8 @@ async function updateCompletedDayRun({
       netPostEvapMixMl,
       preEvapMixMl,
       ebTotalCost: nextEbCost,
-      labourTotalCost: nextLabourCost
+      labourTotalCost: nextLabourCost,
+      overheadAmt: nextOverhead
     });
 
     const totalDayWasteMl = round2(costing.outputs.reduce((s, o) => s + Number(o.wasteMl || 0), 0));
@@ -2876,7 +2879,7 @@ async function updateCompletedDayRun({
       nextTimelineJson, nextProdStagesJson,
       nextEbStart, nextEbEnd, nextEbUnits, nextEbRate, round2(nextEbCost),
       round2(nextLabourCost), round2(nextOverhead), costing.dayBaseRmCost, costing.dayProductRmCost,
-      round2(costing.dayGrandTotal + nextOverhead),
+      costing.dayGrandTotal,
       notes !== undefined ? String(notes ?? '') : null,
       nextAssignedUsersJson
     );

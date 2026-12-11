@@ -500,13 +500,55 @@ function calculateAllocations({
  * Splits EB electricity cost proportionally by mix/product weight unless explicit overrides exist,
  * and honours explicit per-product labour overrides with proportional fallback.
  */
+/**
+ * Allocates a monetary pool across output rows proportionally by weight, absorbing any
+ * 2-decimal rounding delta onto the last positive-weight row (or final row).
+ */
+function allocatePoolByWeight(outputs = [], totalAmount = 0, getWeight = () => 0) {
+  if (!Array.isArray(outputs) || outputs.length === 0) return [];
+  const roundedTotal = round2(Number(totalAmount || 0));
+  if (roundedTotal <= 0) return outputs.map(() => 0);
+
+  const weights = outputs.map((item) => Math.max(0, Number(getWeight(item) || 0)));
+  const totalWeight = weights.reduce((sum, w) => sum + w, 0);
+
+  let targetLastIdx = outputs.length - 1;
+  if (totalWeight > 0) {
+    for (let i = weights.length - 1; i >= 0; i -= 1) {
+      if (weights[i] > 0) {
+        targetLastIdx = i;
+        break;
+      }
+    }
+  }
+
+  let remaining = roundedTotal;
+  return outputs.map((_, idx) => {
+    if (totalWeight > 0 && weights[idx] <= 0) return 0;
+    if (idx === targetLastIdx) {
+      return Math.max(0, round2(remaining));
+    }
+    const share = totalWeight > 0 ? (weights[idx] / totalWeight) : (1 / outputs.length);
+    const val = round2(roundedTotal * share);
+    remaining = round2(remaining - val);
+    return val;
+  });
+}
+
+/**
+ * Calculates per-product cost attribution for a single execution day.
+ * Supports multi-day pooling: when only part of the batch base mix is used in Day N,
+ * each product absorbs ONLY its fractional share of Base Mix RM cost + 100% of its Product-specific RM cost
+ * + its proportional share (by base mix volume) of Day N Electricity, Direct Labour, and Overhead.
+ */
 function calculateDayProductCosting({
   outputs = [],
   totalBaseRmCost = 0,
   netPostEvapMixMl = 0,
   preEvapMixMl = 0,
   ebTotalCost = 0,
-  labourTotalCost = 0
+  labourTotalCost = 0,
+  overheadAmt = 0
 }) {
   // Post-evaporation pool costing: total pre-evaporation RM spend is concentrated into the surviving netPostEvapMixMl
   // so 100% of spent base material cost reconciles across finished outputs instead of losing the evaporated fraction.
@@ -521,20 +563,21 @@ function calculateDayProductCosting({
   const totalDayBaseMl = outputs.reduce((s, o) => s + Number(o.allocatedBaseMl || o.mixUsedMl || 0), 0);
   const totalProductRmCost = outputs.reduce((s, o) => s + Number(o.productRmCost || 0), 0);
   const totalDayMixWithRms = outputs.reduce((s, o) => s + Number(o.productTotalMixMl || o.allocatedBaseMl || 0), 0);
+  const getMixWeight = (o) => (totalDayBaseMl > 0
+    ? Number(o.allocatedBaseMl || o.mixUsedMl || 0)
+    : Number(o.productTotalMixMl || o.allocatedBaseMl || 0));
 
-  const explicitLabourSum = outputs.reduce((s, o) => {
-    const val = o.labourCostOverride;
-    return s + (val !== undefined && val !== null && val !== '' ? Number(val) : 0);
-  }, 0);
   const hasExplicitLabour = outputs.some(o => (
     o.labourCostOverride !== undefined && o.labourCostOverride !== null && o.labourCostOverride !== '' && Number(o.labourCostOverride) > 0
   ));
 
+  const ebShares = allocatePoolByWeight(outputs, ebTotalCost, getMixWeight);
+  const overheadShares = allocatePoolByWeight(outputs, overheadAmt, getMixWeight);
+  const proportionalLabourShares = allocatePoolByWeight(outputs, labourTotalCost, getMixWeight);
+
   const totalDayYield = outputs.reduce((s, o) => s + Number(o.actualYield ?? o.goodPieces ?? 0), 0);
 
   let dayBaseRmCost = 0;
-  let dayEbAllocated = 0;
-  let dayLabourAllocated = 0;
 
   const isFullPoolAllocated = totalBasePoolMl > 0 && Math.abs(totalDayBaseMl - totalBasePoolMl) <= 1.0;
 
@@ -542,9 +585,9 @@ function calculateDayProductCosting({
     const allocBaseMl = Number(o.allocatedBaseMl || o.mixUsedMl || 0);
     const totalMixMlForProd = Number(o.productTotalMixMl || allocBaseMl);
     const shareOfPostEvap = totalBasePoolMl > 0 ? (allocBaseMl / totalBasePoolMl) : (outputs.length > 0 ? 1 / outputs.length : 0);
-    const shareOfDayMix = totalDayMixWithRms > 0
-      ? (totalMixMlForProd / totalDayMixWithRms)
-      : (totalDayBaseMl > 0 ? (allocBaseMl / totalDayBaseMl) : (outputs.length > 0 ? 1 / outputs.length : 0));
+    const shareOfDayMix = totalDayBaseMl > 0
+      ? (allocBaseMl / totalDayBaseMl)
+      : (totalDayMixWithRms > 0 ? (totalMixMlForProd / totalDayMixWithRms) : (outputs.length > 0 ? 1 / outputs.length : 0));
 
     let baseRmCost = round2(Number(o.baseRmCost !== undefined ? o.baseRmCost : (totalBaseSpent * shareOfPostEvap)));
     // Absorb sub-paisa rounding delta onto final output when 100% of post-evap tank is allocated in a single day
@@ -552,23 +595,24 @@ function calculateDayProductCosting({
       baseRmCost = Math.max(0, round2(totalBaseSpent - dayBaseRmCost));
     }
     const prodRmCost = round2(Number(o.productRmCost || 0));
-    const ebShare = round2(Number(ebTotalCost || 0) * shareOfDayMix);
+    const ebShare = ebShares[idx] ?? 0;
+    const overheadShare = overheadShares[idx] ?? 0;
 
     let labourShare = 0;
     const rawOverride = o.labourCostOverride;
     if (hasExplicitLabour && rawOverride !== undefined && rawOverride !== null && rawOverride !== '' && Number(rawOverride) > 0) {
       labourShare = round2(Number(rawOverride));
-    } else {
+    } else if (hasExplicitLabour) {
       labourShare = round2(Number(labourTotalCost || 0) * shareOfDayMix);
+    } else {
+      labourShare = proportionalLabourShares[idx] ?? 0;
     }
 
-    const totalCost = round2(baseRmCost + prodRmCost + ebShare + labourShare);
+    const totalCost = round2(baseRmCost + prodRmCost + ebShare + labourShare + overheadShare);
     const qty = Number(o.actualYield ?? o.goodPieces ?? 0);
     const unitCost = qty > 0 ? round2(totalCost / qty) : 0;
 
     dayBaseRmCost = round2(dayBaseRmCost + baseRmCost);
-    dayEbAllocated = round2(dayEbAllocated + ebShare);
-    dayLabourAllocated = round2(dayLabourAllocated + labourShare);
 
     return {
       ...o,
@@ -576,18 +620,20 @@ function calculateDayProductCosting({
       productRmCost: prodRmCost,
       allocatedEbCost: ebShare,
       allocatedLabourCost: labourShare,
+      allocatedOverheadCost: overheadShare,
       totalCost,
       unitCost
     };
   });
 
-  const dayGrandTotal = round2(dayBaseRmCost + totalProductRmCost + Number(ebTotalCost || 0) + Number(labourTotalCost || 0));
+  const dayGrandTotal = round2(dayBaseRmCost + totalProductRmCost + Number(ebTotalCost || 0) + Number(labourTotalCost || 0) + Number(overheadAmt || 0));
 
   return {
     dayBaseRmCost: round2(dayBaseRmCost),
     dayProductRmCost: round2(totalProductRmCost),
     dayEbTotalCost: round2(Number(ebTotalCost || 0)),
     dayLabourTotalCost: round2(Number(labourTotalCost || 0)),
+    dayOverheadAmt: round2(Number(overheadAmt || 0)),
     dayGrandTotal,
     dayTotalYield: round2(totalDayYield),
     baseCostPerMl: Number(postEvapCostPerMl.toFixed(6)),

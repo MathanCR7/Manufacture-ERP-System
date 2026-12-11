@@ -8,7 +8,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/axios';
 import Swal from 'sweetalert2';
-import { round2, formatIndian, toMl, formatCleanUom, formatMlWithLtr, formatQtyWithLtr } from '../utils/productionCalculation';
+import { round2, formatIndian, toMl, formatCleanUom, formatMlWithLtr, formatQtyWithLtr, allocateAmountByMixVolume } from '../utils/productionCalculation';
 import { exportCleanSheetPdf } from '../utils/cleanSheetPdfGenerator';
 import { usePrintScope, triggerScopedPrint } from '@/utils/printTarget';
 import { fuzzyMatch } from '@/utils/fuzzySearch';
@@ -236,8 +236,10 @@ export default function ProductionCleanReportView({
       ebTotalCost: Number(dayObj.ebTotalCost || 0),
       labourTotalCost: Number(dayObj.labourTotalCost || 0),
       overheadAmt: Number(dayObj.overheadAmt || 0),
+      hasCustomProductLabour: false,
       outputs: (Array.isArray(dayObj.outputs) ? dayObj.outputs : []).map(o => ({
         ...o,
+        allocatedBaseMl: Number(o.allocatedBaseMl || 0),
         labourAllocatedAmt: Number(o.allocatedLabourCost ?? o.labourAllocatedAmt ?? 0)
       }))
     });
@@ -247,10 +249,13 @@ export default function ProductionCleanReportView({
     if (!standaloneEditDay?.dayId || !batch?.id) return;
     try {
       setSavingStandaloneEdit(true);
-      const outputLabourOverrides = {};
-      (standaloneEditDay.outputs || []).forEach(o => {
-        if (o.productId) outputLabourOverrides[o.productId] = Number(o.labourAllocatedAmt || 0);
-      });
+      let outputLabourOverrides;
+      if (standaloneEditDay.hasCustomProductLabour) {
+        outputLabourOverrides = {};
+        (standaloneEditDay.outputs || []).forEach(o => {
+          if (o.productId) outputLabourOverrides[o.productId] = Number(o.labourAllocatedAmt || 0);
+        });
+      }
       await api.put(`/production/standard/${batch.id}/days/${standaloneEditDay.dayId}/costs`, {
         ebStartReading: standaloneEditDay.ebStartReading !== '' ? Number(standaloneEditDay.ebStartReading) : null,
         ebEndReading: standaloneEditDay.ebEndReading !== '' ? Number(standaloneEditDay.ebEndReading) : null,
@@ -3372,15 +3377,12 @@ export default function ProductionCleanReportView({
                     const nextLab = parseFloat(e.target.value) || 0;
                     setStandaloneEditDay(p => {
                       const outs = p.outputs || [];
-                      const totQty = outs.reduce((s, o) => s + Number(o.actualYield || 0), 0);
-                      let rem = nextLab;
-                      const updOuts = outs.map((o, idx) => {
-                        const share = totQty > 0 ? Number(o.actualYield || 0) / totQty : (1 / Math.max(1, outs.length));
-                        const val = idx === outs.length - 1 ? Math.max(0, round2(rem)) : round2(nextLab * share);
-                        rem -= val;
-                        return { ...o, labourAllocatedAmt: val };
-                      });
-                      return { ...p, labourTotalCost: nextLab, outputs: updOuts };
+                      const shares = allocateAmountByMixVolume(outs, nextLab);
+                      const updOuts = outs.map((o, idx) => ({
+                        ...o,
+                        labourAllocatedAmt: shares[idx] ?? 0
+                      }));
+                      return { ...p, labourTotalCost: nextLab, hasCustomProductLabour: false, outputs: updOuts };
                     });
                   }}
                   className="w-full h-9 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-950 px-2.5 font-mono font-bold text-sm text-indigo-700 dark:text-indigo-300"
@@ -3407,7 +3409,7 @@ export default function ProductionCleanReportView({
                         setStandaloneEditDay(p => {
                           const updOuts = p.outputs.map((item, idx) => idx === oi ? { ...item, labourAllocatedAmt: val } : item);
                           const sumLab = round2(updOuts.reduce((s, item) => s + Number(item.labourAllocatedAmt || 0), 0));
-                          return { ...p, labourTotalCost: sumLab, outputs: updOuts };
+                          return { ...p, labourTotalCost: sumLab, hasCustomProductLabour: true, outputs: updOuts };
                         });
                       }}
                       className="w-24 h-8 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 text-right font-mono font-bold"
