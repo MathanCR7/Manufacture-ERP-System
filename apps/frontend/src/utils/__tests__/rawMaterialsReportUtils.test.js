@@ -5,6 +5,7 @@ import {
   roundN,
   fmtQty,
   fmtInr,
+  fmtSignedInr,
   fmtDateISO,
   buildCsvString,
   buildRawMaterialsAuditModel,
@@ -21,6 +22,9 @@ test('formatting and numeric helpers handle edge cases cleanly', () => {
   assert.equal(fmtQty(96326.05, 2), '96,326.05');
   assert.equal(fmtInr(423131.95), '₹4,23,131.95');
   assert.equal(fmtInr(-12480), '−₹12,480.00');
+  assert.equal(fmtSignedInr(0.32), '+₹0.32');
+  assert.equal(fmtSignedInr(-0.45), '−₹0.45');
+  assert.equal(fmtSignedInr(0), '₹0.00');
 
   assert.equal(fmtDateISO('2026-12-11T06:00:01.634Z'), '2026-12-11');
   assert.equal(fmtDateISO(null), '—');
@@ -225,6 +229,17 @@ test('buildRawMaterialsAuditModel computes full Excl Tax / GST Tax / Incl Tax tr
         quantity: 2,
       },
     ],
+    rmCategories: [
+      { id: 'cat-1', name: 'Dairy' },
+      { id: 'cat-2', name: 'Additives' },
+      { id: 'cat-3', name: 'Packing Items' },
+    ],
+    setupRawMaterials: [
+      { id: 'rm-1', code: 'RM-00001' },
+      { id: 'rm-2', code: 'RM-00002' },
+      { id: 'rm-3', code: 'RM-00003' },
+      { id: 'rm-4', code: 'RM-00004' },
+    ],
   });
 
   // Quantities & Stock Summary
@@ -232,6 +247,8 @@ test('buildRawMaterialsAuditModel computes full Excl Tax / GST Tax / Incl Tax tr
   assert.equal(model.cards.totalOut, 9.2);
   assert.equal(model.cards.totalCurrentStock, 15.8);
   assert.equal(model.cards.usedInProductionQty, 7.2);
+  assert.equal(model.cards.rmCategoryCount, 3);
+  assert.equal(model.cards.setupRawMaterialCount, 4);
 
   // Full Excl Tax / GST Tax / Incl Tax breakdowns
   assert.equal(model.cards.purchasedExclTax, 5900);
@@ -249,6 +266,8 @@ test('buildRawMaterialsAuditModel computes full Excl Tax / GST Tax / Incl Tax tr
   assert.equal(model.cards.poExclTax, 5900);
   assert.equal(model.cards.poTax, 815);
   assert.equal(model.cards.poOtherCharges, 50);
+  assert.equal(model.cards.poRoundOff, 0);
+  assert.equal(model.cards.poGrandRounding, 0);
   assert.equal(model.cards.poTotalValue, 6765);
   assert.equal(model.cards.poVsInDiff, 50);
   assert.equal(model.cards.poCappedPaid, 5575); // 1575 + 4000
@@ -266,10 +285,87 @@ test('buildRawMaterialsAuditModel computes full Excl Tax / GST Tax / Incl Tax tr
   assert.equal(model.charts.lifecycleTaxComparison.length, 4);
   assert.equal(model.charts.lifecycleTaxComparison[0].withTax, 6715);
   assert.equal(model.charts.lifecycleTaxComparison[2].exclTax, 3700);
+  assert.equal(model.charts.lifecycleTaxComparison[3].otherCharges, 50);
+  assert.equal(model.charts.lifecycleTaxComparison[3].roundOff, 0);
   assert.equal(model.charts.lifecycleTaxComparison[3].withTax, 6765);
   assert.equal(model.charts.valueByCategory.length, 2);
   assert.equal(model.charts.poValueBySupplierTop10.length, 2);
   assert.equal(model.charts.poValueByMonth.map((m) => m.name).join(','), '2026-09,2026-11');
   assert.equal(model.charts.posByPaymentStatus.length, 2);
   assert.equal(model.charts.mostActiveMaterials.length, 3);
+});
+
+test('buildRawMaterialsAuditModel isolates PO otherCharges, GST header diff, whole-rupee rounding, and fallback category counts', () => {
+  const model = buildRawMaterialsAuditModel({
+    rmStock: [
+      { id: 'rm-1', code: 'RM-00001', name: 'GALLON BOX 4LTR', category: 'Packing Items', unit: 'pcs', currentStock: 10 },
+      { id: 'rm-2', code: 'RM-00002', name: 'SUGAR WHITE', category: 'Pre Mix Ingredients', unit: 'kg', currentStock: 0 },
+    ],
+    rmInOut: {
+      summary: { totalPeriodIn: 20, totalPeriodOut: 10, totalCurrentStock: 10 },
+      materials: [
+        {
+          id: 'rm-1',
+          code: 'RM-00001',
+          name: 'GALLON BOX 4LTR',
+          category: 'Packing Items',
+          uom: 'pcs',
+          periodInQty: 10,
+          periodOutQty: 0,
+          valuationBreakdown: {
+            purchased: { withoutTax: 5600, tax: 280, total: 5880 },
+            consumed: { withoutTax: 0, tax: 0, total: 0 },
+            closing: { withoutTax: 5600, tax: 280, total: 5880 },
+          },
+        },
+        {
+          id: 'rm-2',
+          code: 'RM-00002',
+          name: 'SUGAR WHITE',
+          category: 'Pre Mix Ingredients',
+          uom: 'kg',
+          periodInQty: 10,
+          periodOutQty: 10,
+          valuationBreakdown: {
+            purchased: { withoutTax: 1000.40, tax: 50.02, total: 1050.42 },
+            consumed: { withoutTax: 1000.40, tax: 50.02, total: 1050.42 },
+            closing: { withoutTax: 0, tax: 0, total: 0 },
+          },
+        },
+      ],
+    },
+    purchaseOrders: [
+      {
+        id: 'po-9',
+        referenceNo: 'PO-000009',
+        subtotal: 5600,
+        cgst: 140,
+        sgst: 140,
+        otherCharges: 79,
+        grandTotal: 5959,
+        paidAmount: 5959,
+        paymentStatus: 'PAID',
+      },
+      {
+        id: 'po-10',
+        referenceNo: 'PO-000010',
+        subtotal: 1000.40,
+        cgst: 25.00,
+        sgst: 25.00,
+        otherCharges: 0,
+        grandTotal: 1050,
+        paidAmount: 0,
+        paymentStatus: 'UNPAID',
+      },
+    ],
+  });
+
+  assert.equal(model.cards.rmCategoryCount, 2);
+  assert.equal(model.cards.setupRawMaterialCount, 2);
+  assert.equal(model.cards.poExclTax, 6600.4);
+  assert.equal(model.cards.poTax, 330);
+  assert.equal(model.cards.poOtherCharges, 79);
+  assert.equal(model.cards.poRoundOff, -0.4);
+  assert.equal(model.cards.poGrandRounding, -0.42);
+  assert.equal(model.cards.poVsInDiff, 78.58);
 });

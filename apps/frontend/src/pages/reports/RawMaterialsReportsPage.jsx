@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   ArrowDownCircle,
   ArrowUpCircle,
+  ArrowUpRight,
   BarChart2,
   BarChart3,
   Boxes,
@@ -17,6 +18,7 @@ import {
   PieChart as PieIcon,
   ShieldAlert,
   ShoppingCart,
+  Tag,
   TrendingUp,
 } from 'lucide-react';
 import { api } from '@/lib/axios';
@@ -26,6 +28,7 @@ import {
   fmtDateISO,
   fmtInr,
   fmtQty,
+  fmtSignedInr,
   REPORT_CHART_COLORS,
 } from '@/utils/rawMaterialsReportUtils';
 import {
@@ -181,6 +184,8 @@ export default function RawMaterialsReportsPage() {
         { key: 'rmInOut', url: '/rm-stock/in-out', params: { period: 'all' } },
         { key: 'rmFefo', url: '/rm-stock/fefo', params: { status: 'ALL' } },
         { key: 'rmAdjustments', url: '/rm-stock-adjustment' },
+        { key: 'rmCategories', url: '/item-setup/rm-category' },
+        { key: 'setupRawMaterials', url: '/item-setup/raw-material' },
       ];
 
       const settled = await Promise.allSettled(
@@ -430,6 +435,56 @@ export default function RawMaterialsReportsPage() {
 
   const c = model?.cards || {};
   const triggerAllCharts = (type) => setGlobalChartSwitch((prev) => ({ type, seq: prev.seq + 1 }));
+  const quickSetupTiles = [
+    {
+      label: 'RM Categories',
+      value: `${c.rmCategoryCount || 0} total`,
+      to: '/setup/rm-category',
+      Icon: Tag,
+      iconCls: 'text-indigo-500',
+      hoverCls: 'hover:bg-indigo-50/50 dark:hover:bg-slate-800',
+    },
+    {
+      label: 'Raw Materials',
+      value: `${c.setupRawMaterialCount || c.totalRmCount || 0} RMs`,
+      to: '/setup/raw-material',
+      Icon: Boxes,
+      iconCls: 'text-blue-500',
+      hoverCls: 'hover:bg-blue-50/50 dark:hover:bg-slate-800',
+    },
+    {
+      label: 'Active / Zero',
+      value: `${c.inStockCount} / ${c.zeroStockCount}`,
+      to: '/rm/stock',
+      Icon: Database,
+      iconCls: 'text-emerald-500',
+      hoverCls: 'hover:bg-emerald-50/50 dark:hover:bg-slate-800',
+    },
+    {
+      label: 'Lots (Act / Dep)',
+      value: `${c.totalLotCount} (${c.totalActiveLotsCount}/${c.totalDepletedLotsCount})`,
+      to: '/rm/stock/expiry',
+      Icon: Layers,
+      iconCls: 'text-violet-500',
+      hoverCls: 'hover:bg-violet-50/50 dark:hover:bg-slate-800',
+    },
+    {
+      label: '30d IN / OUT',
+      value: `+${fmtQty(c.stock30In, 1)} / −${fmtQty(c.stock30Out, 1)}`,
+      to: '/rm/stock/in-out',
+      Icon: Activity,
+      iconCls: 'text-sky-500',
+      hoverCls: 'hover:bg-sky-50/50 dark:hover:bg-slate-800',
+    },
+    {
+      label: 'Transactions',
+      value: `${c.totalTxnsCount} events`,
+      to: '/rm/stock/in-out?period=all',
+      Icon: TrendingUp,
+      iconCls: 'text-orange-500',
+      hoverCls: 'hover:bg-orange-50/50 dark:hover:bg-slate-800',
+    },
+  ];
 
   return (
     <div
@@ -557,7 +612,7 @@ export default function RawMaterialsReportsPage() {
                 title="Current Closing Stock"
                 primaryValue={fmtQty(c.totalCurrentStock, 2)}
                 primaryLabel="live qty"
-                subText={`${c.inStockCount} in stock · ${c.zeroStockCount} at zero`}
+                subText={`${c.setupRawMaterialCount || c.totalRmCount} RMs · ${c.rmCategoryCount || 0} cats · ${c.inStockCount} in stock`}
                 exclTax={c.totalValExclTax}
                 taxAmt={c.totalTaxAmt}
                 withTax={c.totalValInclTax}
@@ -573,7 +628,7 @@ export default function RawMaterialsReportsPage() {
                 primaryLabel="incl. tax"
                 subText={
                   Math.abs(c.poVsInDiff || 0) > 0.01
-                    ? `Items ${fmtInr(c.purchasedInclTax)} + Other ${fmtInr(c.poOtherCharges)} + Round ${fmtInr(c.poRoundOff)}`
+                    ? `${c.poCount || 0} POs · ${c.poWithBalanceCount} w/ unpaid · Diff ${fmtSignedInr(c.poVsInDiff)}`
                     : `${c.poCount || 0} POs · ${c.poWithBalanceCount} w/ unpaid balance`
                 }
                 exclTax={c.poExclTax}
@@ -583,6 +638,26 @@ export default function RawMaterialsReportsPage() {
                 tone="indigo"
                 icon={ShoppingCart}
                 redirectLabel="All POs"
+                extraItems={[
+                  {
+                    label: 'Other Charges',
+                    value: fmtInr(c.poOtherCharges),
+                    valueCls: 'text-indigo-700 dark:text-indigo-300',
+                    hint: 'Additional PO freight / other charges included in grand total',
+                  },
+                  {
+                    label: 'Round Off',
+                    value: fmtSignedInr(c.poRoundOff),
+                    valueCls: 'text-amber-700 dark:text-amber-300',
+                    hint: `PO net rounding (${fmtSignedInr(c.poGrandRounding)}) + GST header/line diff`,
+                  },
+                  {
+                    label: 'Items + GST',
+                    value: fmtInr(c.purchasedInclTax),
+                    valueCls: 'text-blue-700 dark:text-blue-300',
+                    hint: 'Purchased Stock (IN) valuation excl. PO other charges & rounding',
+                  },
+                ]}
                 onClick={() => navigate('/purchase-orders')}
               />
             </div>
@@ -632,58 +707,26 @@ export default function RawMaterialsReportsPage() {
               />
 
               <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-slate-200/90 bg-slate-50/70 p-2 dark:border-slate-800 dark:bg-slate-800/40">
-                <button
-                  type="button"
-                  onClick={() => navigate('/rm/stock/in-out')}
-                  className="rounded-lg bg-white p-2 text-left shadow-2xs transition-all hover:border-blue-300 hover:bg-blue-50/40 dark:bg-slate-900 dark:hover:bg-slate-800"
-                >
-                  <div className="flex items-center gap-1 text-[9px] font-bold uppercase text-slate-400">
-                    <Activity className="h-3 w-3 text-blue-500" aria-hidden="true" />
-                    <span>30d IN / OUT</span>
-                  </div>
-                  <div className="mt-0.5 text-[11px] font-extrabold tabular-nums text-slate-800 dark:text-slate-100">
-                    +{fmtQty(c.stock30In, 1)} / −{fmtQty(c.stock30Out, 1)}
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate('/rm/stock/expiry')}
-                  className="rounded-lg bg-white p-2 text-left shadow-2xs transition-all hover:bg-indigo-50/40 dark:bg-slate-900 dark:hover:bg-slate-800"
-                >
-                  <div className="flex items-center gap-1 text-[9px] font-bold uppercase text-slate-400">
-                    <Layers className="h-3 w-3 text-indigo-500" aria-hidden="true" />
-                    <span>Lots (Act / Dep)</span>
-                  </div>
-                  <div className="mt-0.5 text-[11px] font-extrabold tabular-nums text-slate-800 dark:text-slate-100">
-                    {c.totalLotCount} ({c.totalActiveLotsCount} / {c.totalDepletedLotsCount})
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate('/rm/stock')}
-                  className="rounded-lg bg-white p-2 text-left shadow-2xs transition-all hover:bg-emerald-50/40 dark:bg-slate-900 dark:hover:bg-slate-800"
-                >
-                  <div className="flex items-center gap-1 text-[9px] font-bold uppercase text-slate-400">
-                    <Boxes className="h-3 w-3 text-emerald-500" aria-hidden="true" />
-                    <span>Active / Zero</span>
-                  </div>
-                  <div className="mt-0.5 text-[11px] font-extrabold tabular-nums text-slate-800 dark:text-slate-100">
-                    {c.inStockCount} / {c.zeroStockCount} RMs
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate('/rm/stock/in-out?period=all')}
-                  className="rounded-lg bg-white p-2 text-left shadow-2xs transition-all hover:bg-orange-50/40 dark:bg-slate-900 dark:hover:bg-slate-800"
-                >
-                  <div className="flex items-center gap-1 text-[9px] font-bold uppercase text-slate-400">
-                    <TrendingUp className="h-3 w-3 text-orange-500" aria-hidden="true" />
-                    <span>Transactions</span>
-                  </div>
-                  <div className="mt-0.5 text-[11px] font-extrabold tabular-nums text-slate-800 dark:text-slate-100">
-                    {c.totalTxnsCount} events
-                  </div>
-                </button>
+                {quickSetupTiles.map(({ label, value, to, Icon: TileIcon, iconCls, hoverCls }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    title={`Open ${to}`}
+                    onClick={() => navigate(to)}
+                    className={`group rounded-lg border border-slate-100 bg-white px-2 py-1.5 text-left shadow-2xs transition-all dark:border-slate-800/80 dark:bg-slate-900 ${hoverCls}`}
+                  >
+                    <div className="flex items-center justify-between gap-1 text-[9px] font-bold uppercase text-slate-400">
+                      <span className="flex items-center gap-1 truncate">
+                        <TileIcon className={`h-3 w-3 shrink-0 ${iconCls}`} aria-hidden="true" />
+                        <span className="truncate">{label}</span>
+                      </span>
+                      <ArrowUpRight className="h-2.5 w-2.5 shrink-0 opacity-60 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-blue-600" aria-hidden="true" />
+                    </div>
+                    <div className="mt-0.5 truncate text-[11px] font-extrabold tabular-nums text-slate-800 dark:text-slate-100">
+                      {value}
+                    </div>
+                  </button>
+                ))}
               </div>
             </div>
           </div>
@@ -821,7 +864,7 @@ export default function RawMaterialsReportsPage() {
             <ChartWithTableCard
               className="lg:col-span-2"
               title="1. Stock Lifecycle Tax Comparison (Without Tax · GST · With Tax)"
-              subtitle="Purchased (IN), Consumed (OUT), Closing Stock, and PO Billed Total compared side-by-side."
+              subtitle="Purchased (IN), Consumed (OUT), Closing Stock, and PO Billed Total (incl. Other Charges & Round Off) compared side-by-side."
               data={model?.charts?.lifecycleTaxComparison || []}
               layout="vertical"
               globalSwitch={globalChartSwitch}
@@ -836,6 +879,8 @@ export default function RawMaterialsReportsPage() {
                 { key: 'name', header: 'Stage' },
                 { key: 'exclTax', header: 'Without Tax', align: 'right', render: (r) => fmtInr(r.exclTax) },
                 { key: 'tax', header: 'Tax (GST)', align: 'right', render: (r) => fmtInr(r.tax) },
+                { key: 'otherCharges', header: 'Other Charges', align: 'right', render: (r) => fmtInr(r.otherCharges) },
+                { key: 'roundOff', header: 'Round Off', align: 'right', render: (r) => fmtSignedInr(r.roundOff) },
                 { key: 'withTax', header: 'With Tax', align: 'right', render: (r) => fmtInr(r.withTax) },
               ]}
               isDark={isDark}

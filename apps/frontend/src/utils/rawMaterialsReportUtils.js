@@ -50,6 +50,12 @@ export function fmtInr(val, decimals = 2) {
   return n < 0 ? `−₹${abs}` : `₹${abs}`;
 }
 
+export function fmtSignedInr(val, decimals = 2) {
+  const n = toNum(val);
+  if (Math.abs(n) < 10 ** -(decimals + 1)) return fmtInr(0, decimals);
+  return n > 0 ? `+${fmtInr(n, decimals)}` : fmtInr(n, decimals);
+}
+
 export function fmtDateISO(val) {
   if (!val) return '—';
   const d = new Date(val);
@@ -102,6 +108,8 @@ export function buildRawMaterialsAuditModel({
   rmInOut = {},
   rmFefo = {},
   rmAdjustments = [],
+  rmCategories = [],
+  setupRawMaterials = [],
   fetchedAt = new Date().toISOString(),
 }) {
   const posRaw = Array.isArray(purchaseOrders)
@@ -118,6 +126,12 @@ export function buildRawMaterialsAuditModel({
   const adjList = Array.isArray(rmAdjustments)
     ? rmAdjustments
     : (rmAdjustments?.data || rmAdjustments?.adjustments || []);
+  const catsRaw = Array.isArray(rmCategories)
+    ? rmCategories
+    : (rmCategories?.data || rmCategories?.categories || []);
+  const setupRmsRaw = Array.isArray(setupRawMaterials)
+    ? setupRawMaterials
+    : (setupRawMaterials?.data || setupRawMaterials?.materials || setupRawMaterials?.rawMaterials || []);
 
   const stockMap = new Map(stockRaw.map((m) => [m.id, m]));
   const ioMap = new Map(ioMats.map((m) => [m.id || m.rawMaterialId, m]));
@@ -346,6 +360,7 @@ export function buildRawMaterialsAuditModel({
   const poTotalValue = roundN(poRows.reduce((s, p) => s + p.grandTotal, 0), 2);
   const poRoundOff = roundN(poTotalValue - (poExclTax + poTax + poOtherCharges), 2);
   const poVsInDiff = roundN(poTotalValue - purchasedInclTax, 2);
+  const poGrandRounding = roundN(poTotalValue - purchasedInclTax - poOtherCharges, 2);
   const poRawPaid = roundN(poRows.reduce((s, p) => s + p.paidAmount, 0), 2);
   const poCappedPaid = roundN(poRows.reduce((s, p) => s + p.cappedPaid, 0), 2);
   const poUnpaid = roundN(poRows.reduce((s, p) => s + Math.max(0, p.balance), 0), 2);
@@ -406,10 +421,10 @@ export function buildRawMaterialsAuditModel({
 
   // 1. Primary Comparison Chart: Stock Lifecycle & Procurement Value Comparison (Excl Tax vs GST Tax vs Incl Tax)
   charts.lifecycleTaxComparison = [
-    { name: 'Purchased (IN)', exclTax: purchasedExclTax, tax: purchasedTax, withTax: purchasedInclTax },
-    { name: 'Consumed (OUT)', exclTax: consumedExclTax, tax: consumedTax, withTax: consumedInclTax },
-    { name: 'Closing Stock', exclTax: totalValExclTax, tax: totalTaxAmt, withTax: totalValInclTax },
-    { name: 'PO Billed Total', exclTax: poExclTax, tax: poTax, withTax: poTotalValue },
+    { name: 'Purchased (IN)', exclTax: purchasedExclTax, tax: purchasedTax, otherCharges: 0, roundOff: 0, withTax: purchasedInclTax },
+    { name: 'Consumed (OUT)', exclTax: consumedExclTax, tax: consumedTax, otherCharges: 0, roundOff: 0, withTax: consumedInclTax },
+    { name: 'Closing Stock', exclTax: totalValExclTax, tax: totalTaxAmt, otherCharges: 0, roundOff: 0, withTax: totalValInclTax },
+    { name: 'PO Billed Total', exclTax: poExclTax, tax: poTax, otherCharges: poOtherCharges, roundOff: poRoundOff, withTax: poTotalValue },
   ];
 
   // 2. Top 12 Raw Materials by Closing Stock Value (Excl Tax, GST Tax, Incl Tax)
@@ -524,6 +539,11 @@ export function buildRawMaterialsAuditModel({
       withTax: r.inValInclTax,
     }));
 
+  const rmCategoryCount = catsRaw.length > 0
+    ? catsRaw.length
+    : new Set(ledgerRows.map((r) => r.category).filter((cat) => cat && cat !== 'Uncategorised')).size;
+  const setupRawMaterialCount = setupRmsRaw.length > 0 ? setupRmsRaw.length : ledgerRows.length;
+
   return {
     snapshotTimestamp: fetchedAt,
     periodLabel: rmInOut?.periodLabel || 'All Time',
@@ -545,6 +565,8 @@ export function buildRawMaterialsAuditModel({
       inStockCount,
       zeroStockCount,
       totalRmCount: ledgerRows.length,
+      rmCategoryCount,
+      setupRawMaterialCount,
       totalValExclTax,
       totalTaxAmt,
       totalValInclTax,
@@ -558,6 +580,7 @@ export function buildRawMaterialsAuditModel({
       poOtherCharges,
       poRoundOff,
       poVsInDiff,
+      poGrandRounding,
       poTotalValue,
       poCappedPaid,
       poPaidExclTax: poPaidTaxSplit.exclTax,

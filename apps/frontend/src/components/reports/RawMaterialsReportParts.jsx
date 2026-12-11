@@ -46,6 +46,7 @@ export function TaxBreakdownKpiCard({
   tone = 'blue',
   icon: Icon,
   redirectLabel = null,
+  extraItems = [],
   onClick,
 }) {
   const toneCfg = {
@@ -167,6 +168,35 @@ export function TaxBreakdownKpiCard({
           </div>
         </div>
       </div>
+
+      {extraItems.length > 0 ? (
+        <div
+          className={`mt-1.5 grid gap-1 rounded-lg border border-slate-100 bg-slate-50/60 px-2 py-1 dark:border-slate-800 dark:bg-slate-800/40 ${
+            extraItems.length === 2 ? 'grid-cols-2' : 'grid-cols-3'
+          }`}
+        >
+          {extraItems.map((item, idx) => (
+            <div
+              key={item.label}
+              className={`min-w-0 ${
+                idx > 0 ? 'border-l border-slate-200/80 pl-1.5 dark:border-slate-700/80' : ''
+              }`}
+            >
+              <div className="truncate text-[8px] font-semibold uppercase text-slate-400 dark:text-slate-500">
+                {item.label}
+              </div>
+              <div
+                className={`truncate text-[10px] font-bold tabular-nums ${
+                  item.valueCls || 'text-slate-700 dark:text-slate-200'
+                }`}
+                title={item.hint || `${item.label}: ${item.value}`}
+              >
+                {item.value}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
     </button>
   );
 }
