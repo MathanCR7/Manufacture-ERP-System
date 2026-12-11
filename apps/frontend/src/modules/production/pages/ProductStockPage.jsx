@@ -164,7 +164,10 @@ export default function ProductStockPage() {
   const [searchTerm, setSearchTerm] = useState(() => searchParams.get('search') || '');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [subcategoryFilter, setSubcategoryFilter] = useState('ALL');
-  const [movementFilter, setMovementFilter] = useState('ALL'); // ALL | IN_ONLY | OUT_ONLY | WAITING_LIST | AVAILABLE | WITH_MOVEMENT | LOW_CRITICAL | SHORTFALL
+  const [movementFilter, setMovementFilter] = useState(() => {
+    const mov = searchParams.get('movement');
+    return MOVEMENT_FILTER_OPTIONS.some((o) => o.value === mov) ? mov : 'ALL';
+  }); // ALL | IN_ONLY | OUT_ONLY | WAITING_LIST | AVAILABLE | WITH_MOVEMENT | LOW_CRITICAL | SHORTFALL
   const [sortBy, setSortBy] = useState('code_asc');
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(DEFAULT_ITEMS_PER_PAGE);
@@ -174,6 +177,7 @@ export default function ProductStockPage() {
   const [showQueryModal, setShowQueryModal] = useState(false);
   const [selectedProductForHistory, setSelectedProductForHistory] = useState(null);
   const [showProductDrawer, setShowProductDrawer] = useState(false);
+  const [drawerDismissedKey, setDrawerDismissedKey] = useState('');
   const [activeCellModal, setActiveCellModal] = useState(null);
 
   // Fetch Unified Finished Product IN-OUT + Yellow Waiting List Ledger
@@ -204,6 +208,24 @@ export default function ProductStockPage() {
   const allTransactions = useMemo(() => ledgerResponse?.allTransactions || [], [ledgerResponse]);
   const summary = useMemo(() => ledgerResponse?.summary || {}, [ledgerResponse]);
   const periodInfo = PERIOD_LABELS[period] || PERIOD_LABELS.all;
+
+  // Derived deep-link Product History Drawer state (avoids synchronous setState inside useEffect)
+  const deepLinkHistoryKey = useMemo(() => {
+    const targetId = searchParams.get('productId');
+    const targetCode = searchParams.get('code');
+    const shouldOpen = searchParams.get('openHistory') === 'true';
+    return shouldOpen && (targetId || targetCode) ? `${targetId || ''}:${targetCode || ''}` : '';
+  }, [searchParams]);
+
+  const urlHistoryProduct = useMemo(() => {
+    if (!deepLinkHistoryKey || drawerDismissedKey === deepLinkHistoryKey || products.length === 0) return null;
+    const targetId = searchParams.get('productId');
+    const targetCode = searchParams.get('code');
+    return products.find((p) => (targetId && p.id === targetId) || (targetCode && p.code === targetCode)) || null;
+  }, [deepLinkHistoryKey, drawerDismissedKey, products, searchParams]);
+
+  const effectiveHistoryProduct = selectedProductForHistory || urlHistoryProduct;
+  const effectiveShowDrawer = showProductDrawer || Boolean(urlHistoryProduct);
 
   // Live Company Profile for Executive PDF branding
   const { data: taxSettings } = useQuery({
@@ -1780,11 +1802,12 @@ export default function ProductStockPage() {
       />
 
       <ProductHistoryDrawer
-        productId={selectedProductForHistory?.id}
-        isOpen={showProductDrawer}
+        productId={effectiveHistoryProduct?.id}
+        isOpen={effectiveShowDrawer}
         onClose={() => {
           setShowProductDrawer(false);
           setSelectedProductForHistory(null);
+          if (deepLinkHistoryKey) setDrawerDismissedKey(deepLinkHistoryKey);
         }}
       />
     </div>

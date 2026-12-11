@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import Swal from 'sweetalert2';
@@ -376,9 +377,12 @@ function formatDate(dateString) {
 export default function ProductCategoryListPage() {
   const user = useAuthStore(s => s.user);
   const canEdit = ['MAIN_MASTER', 'SUPERVISOR', 'LAB_ASSISTANT'].includes(user?.role);
+  const [searchParams] = useSearchParams();
 
   const [view, setView] = useState('list'); // list | add | edit
-  const [activeCategoryTab, setActiveCategoryTab] = useState('categories'); // 'categories' | 'subcategories'
+  const [activeCategoryTab, setActiveCategoryTab] = useState(() =>
+    searchParams.get('tab') === 'subcategories' ? 'subcategories' : 'categories'
+  ); // 'categories' | 'subcategories'
   const [editId, setEditId] = useState(null);
 
   const [searchTerm, setSearchTerm] = useState('');

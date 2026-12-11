@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -595,6 +595,7 @@ export function ChartWithTableCard({
   isDark = false,
   className = '',
 }) {
+  const chartUid = useId().replace(/:/g, '');
   const [localType, setLocalType] = useState(defaultType);
   const [lastSeq, setLastSeq] = useState(globalSwitch?.seq ?? 0);
   const [showTable, setShowTable] = useState(false);
@@ -696,7 +697,7 @@ export function ChartWithTableCard({
               {series.map((s, idx) => {
                 const c = s.color || (idx === 0 ? REPORT_CHART_COLORS.blue : REPORT_CHART_COLORS.orange);
                 return (
-                  <linearGradient key={s.key} id={`grad-${s.key}-${idx}`} x1="0" y1="0" x2="0" y2="1">
+                  <linearGradient key={s.key} id={`grad-${chartUid}-${s.key}-${idx}`} x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor={c} stopOpacity={0.32} />
                     <stop offset="95%" stopColor={c} stopOpacity={0.03} />
                   </linearGradient>
@@ -735,7 +736,7 @@ export function ChartWithTableCard({
                   name={s.label}
                   stroke={c}
                   strokeWidth={2}
-                  fill={`url(#grad-${s.key}-${idx})`}
+                  fill={`url(#grad-${chartUid}-${s.key}-${idx})`}
                   isAnimationActive={false}
                 />
               );

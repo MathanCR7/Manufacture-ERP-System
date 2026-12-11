@@ -3,6 +3,7 @@ const { resolveDateRange } = require('../../utils/dateRangePresets');
 const { resolveUsageQtyToBase } = require('../../utils/rmUomNormalize');
 const { ensureCustomerOrderSourceColumn } = require('../../database/migrations/ensure_customer_portal_schema');
 const { filterAndRankFuzzy } = require('../../utils/smartFuzzyMatch');
+const { buildProductAuditReport } = require('./services/productAuditReport.service');
 
 class ReportsController {
   // ============================================================================
@@ -293,113 +294,16 @@ class ReportsController {
   // ============================================================================
   // 3. PRODUCT STOCK REPORT
   // ============================================================================
+  // 3. PRODUCT STOCK & COMPLETE FINISHED PRODUCT AUDIT REPORT
+  // ============================================================================
   async getProductStockReport(req, res, next) {
     try {
-      const { categoryId, stockStatus, search, page = 1, pageSize = 20 } = req.query;
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
 
-      const whereClause = {
-        deletedAt: null
-      };
-
-      if (categoryId && categoryId !== 'All') {
-        whereClause.categoryId = categoryId;
-      }
-
-      const rawProducts = await prisma.finishedProduct.findMany({
-        where: whereClause,
-        include: {
-          category: true,
-          unit: true,
-          stockLevels: true
-        },
-        orderBy: { name: 'asc' }
-      });
-
-      const products = search && search.trim()
-        ? filterAndRankFuzzy(rawProducts, search, (p) => [
-            p.name,
-            p.code,
-            p.category?.name,
-            p.hsnCode
-          ])
-        : rawProducts;
-
-      const enriched = products.map(p => {
-        const currentStock = Number(p.currentStock || 0);
-        const alertLevel = Number(p.alertLevel || 0);
-        const totalCost = Number(p.totalCost || 0);
-        const salePrice = Number(p.salePrice || 0);
-        const stockLevel = (p.stockLevels && p.stockLevels[0]) || null;
-        const reorderPoint = stockLevel ? Number(stockLevel.reorderPoint || 0) : alertLevel;
-        const maxLevel = stockLevel ? Number(stockLevel.maxLevel || 0) : 0;
-
-        let healthStatus = 'In Stock';
-        if (currentStock === 0) {
-          healthStatus = 'Out of Stock';
-        } else if (currentStock <= alertLevel) {
-          healthStatus = 'Low Stock';
-        } else if (maxLevel > 0 && currentStock > maxLevel) {
-          healthStatus = 'Overstocked';
-        }
-
-        const stockValueAtCost = currentStock * totalCost;
-        const stockValueAtSale = currentStock * salePrice;
-        const reorderQty = Math.max(0, reorderPoint - currentStock);
-
-        return {
-          ...p,
-          currentStock,
-          alertLevel,
-          totalCost,
-          salePrice,
-          stockValueAtCost: Number(stockValueAtCost.toFixed(2)),
-          stockValueAtSale: Number(stockValueAtSale.toFixed(2)),
-          healthStatus,
-          reorderQty: Number(reorderQty.toFixed(2))
-        };
-      });
-
-      // Filter by stockStatus if requested
-      const filtered = stockStatus && stockStatus !== 'All'
-        ? enriched.filter(p => p.healthStatus === stockStatus)
-        : enriched;
-
-      let totalInventoryCostValue = 0;
-      let totalPotentialSalesValue = 0;
-      let lowStockCount = 0;
-      let outOfStockCount = 0;
-      let inStockCount = 0;
-
-      for (const p of enriched) {
-        totalInventoryCostValue += p.stockValueAtCost;
-        totalPotentialSalesValue += p.stockValueAtSale;
-        if (p.healthStatus === 'Low Stock') lowStockCount++;
-        if (p.healthStatus === 'Out of Stock') outOfStockCount++;
-        if (p.healthStatus === 'In Stock') inStockCount++;
-      }
-
-      const pNum = Math.max(1, parseInt(page, 10) || 1);
-      const ps = Math.max(1, Math.min(100, parseInt(pageSize, 10) || 20));
-      const totalRecords = filtered.length;
-      const paginatedData = filtered.slice((pNum - 1) * ps, pNum * ps);
-
-      res.json({
-        data: paginatedData,
-        aggregates: {
-          totalProducts: enriched.length,
-          totalInventoryCostValue: totalInventoryCostValue.toFixed(2),
-          totalPotentialSalesValue: totalPotentialSalesValue.toFixed(2),
-          lowStockCount,
-          outOfStockCount,
-          inStockCount
-        },
-        pagination: {
-          page: pNum,
-          pageSize: ps,
-          totalRecords,
-          totalPages: Math.ceil(totalRecords / ps)
-        }
-      });
+      const report = await buildProductAuditReport(prisma);
+      res.json(report);
     } catch (err) {
       next(err);
     }

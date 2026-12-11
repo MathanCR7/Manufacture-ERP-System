@@ -48,16 +48,27 @@ export default function SalesListPage() {
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState(null);
   const [searchTerm, setSearchTerm] = useState(() => searchParams.get('search') || '');
+  const [typeFilter, setTypeFilter] = useState(() => {
+    const t = searchParams.get('type');
+    return t && ['ALL', 'Invoice', 'POS', 'Sales Order', 'Waiting for Production', 'Quotation'].includes(t) ? t : 'ALL';
+  });
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState(() => (searchParams.get('paymentStatus') || 'ALL').toUpperCase());
 
-  // Synchronize URL search parameter into searchTerm
+  // Synchronize URL parameters into filters
   useEffect(() => {
     const q = searchParams.get('search');
     if (q !== null && q !== undefined) {
       setSearchTerm(q);
     }
+    const t = searchParams.get('type');
+    if (t && ['ALL', 'Invoice', 'POS', 'Sales Order', 'Waiting for Production', 'Quotation'].includes(t)) {
+      setTypeFilter(t);
+    }
+    const ps = searchParams.get('paymentStatus');
+    if (ps) {
+      setPaymentStatusFilter(ps.toUpperCase());
+    }
   }, [searchParams]);
-  const [typeFilter, setTypeFilter] = useState('ALL');
-  const [paymentStatusFilter, setPaymentStatusFilter] = useState('ALL');
   const [sortBy, setSortBy] = useState('date_desc');
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
