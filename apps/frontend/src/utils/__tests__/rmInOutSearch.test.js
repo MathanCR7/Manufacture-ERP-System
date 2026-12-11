@@ -7,6 +7,10 @@ import {
   getMaterialSearchableTargets,
   getTransactionSearchableTargets,
 } from '../fuzzySearch.js';
+import {
+  scoreFuzzyMatch as smartScoreFuzzyMatch,
+  filterAndRankFuzzy as smartFilterAndRankFuzzy,
+} from '../smartFuzzyMatch.js';
 
 const sampleMaterials = [
   {
@@ -223,4 +227,50 @@ test('fuzzyMatch, scoreFuzzyMatch, and fuzzyFilterAndSort handle typos, space-le
   assert.ok(exactRes.score > typoRes.score);
   assert.equal(missRes.matched, false);
   assert.equal(missRes.score, 0);
+});
+
+test('fuzzy logic applies only to letters: strict numeric codes (p187), letter-fuzzy + digit-strict (ps81 -> p1781), and pure text fuzzy', () => {
+  const catalog = [
+    { code: 'P107', name: 'Semiya Rose Milk', category: 'Popsicle' },
+    { code: 'P117', name: 'Blueberry', category: 'Popsicle' },
+    { code: 'K117', name: 'Kulfi Blueberry', category: 'Kulfi' },
+    { code: 'P127', name: 'Kiwi', category: 'Popsicle' },
+    { code: 'P157', name: 'Brownie Choco', category: 'Popsicle' },
+    { code: 'P186', name: 'Vanilla Special', category: 'Popsicle' },
+    { code: 'P187', name: 'Special Biscoff', category: 'Popsicle' },
+    { code: 'P-0187', name: 'Popsicle Promo', category: 'Popsicle' },
+    { code: 'P1781', name: 'Classic Treat', category: 'Popsicle' },
+    { code: 'P1782', name: 'Other Treat', category: 'Popsicle' },
+    { code: 'K1781', name: 'Kulfi Treat', category: 'Kulfi' },
+    { code: 'P11', name: '7Up Mint', category: 'Soda' },
+    { code: 'RM-00078', name: 'Chocolate Dark Cover', category: 'Raw Material' },
+  ];
+
+  const matchCodes = (query) =>
+    fuzzyFilterAndSort(catalog, query, (item) => [item.code, item.name, item.category]).map((item) => item.code);
+
+  // p187 must match ONLY exact 187 items (no digit edit distance onto 107/117/127/157/186)
+  assert.deepEqual(matchCodes('p187'), ['P187', 'P-0187']);
+  assert.deepEqual(matchCodes('187'), ['P187', 'P-0187']);
+
+  // ps81 must match P1781 (81 exact + 'ps' letter-fuzzy onto 'p') while rejecting 1782 and K1781
+  assert.deepEqual(matchCodes('ps81'), ['P1781']);
+  assert.deepEqual(matchCodes('ps 81'), ['P1781']);
+
+  // p117 must NOT leak onto K117 or P107/P127/P11
+  assert.deepEqual(matchCodes('p117'), ['P117']);
+
+  // Zero-padded code equivalence & pure-letter fuzzy still intact
+  assert.deepEqual(matchCodes('rm78'), ['RM-00078']);
+  assert.deepEqual(matchCodes('chcolte'), ['RM-00078']);
+  assert.deepEqual(matchCodes('blubrry'), ['P117', 'K117']);
+
+  // smartFuzzyMatch frontend wrapper must behave identically
+  const smartP187 = smartFilterAndRankFuzzy(catalog, 'p187', (i) => [i.code, i.name, i.category]).map((i) => i.code);
+  const smartPs81 = smartFilterAndRankFuzzy(catalog, 'ps81', (i) => [i.code, i.name, i.category]).map((i) => i.code);
+  assert.deepEqual(smartP187, ['P187', 'P-0187']);
+  assert.deepEqual(smartPs81, ['P1781']);
+  assert.equal(smartScoreFuzzyMatch('p187', ['P107']).matched, false);
+  assert.equal(smartScoreFuzzyMatch('ps81', ['P1781']).matched, true);
+  assert.equal(smartScoreFuzzyMatch('p117', ['K117']).matched, false);
 });

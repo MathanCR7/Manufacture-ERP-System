@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label';
 import useAuthStore from '@/app/store/authStore';
 import Swal from 'sweetalert2';
 import ProductionLotAllocationModal from './ProductionLotAllocationModal';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 // Helper: Format date as dd-mm-yyyy
 const formatDateDMY = (dateVal) => {
@@ -135,15 +136,14 @@ export default function BatchAllocationGrid({
   const [addRmRate, setAddRmRate] = useState('');
 
   const filteredMastersToAdd = useMemo(() => {
-    if (!addRmSearchTerm.trim()) return itemSetupMasters || [];
-    const q = addRmSearchTerm.toLowerCase();
-    return (itemSetupMasters || []).filter(m => {
-      const name = String(m.name || '').toLowerCase();
-      const code = String(m.code || '').toLowerCase();
-      const cat = getCategoryName(m).toLowerCase();
-      const desc = getDescriptionText(m).toLowerCase();
-      return name.includes(q) || code.includes(q) || cat.includes(q) || desc.includes(q);
-    });
+    const masters = itemSetupMasters || [];
+    if (!addRmSearchTerm.trim()) return masters;
+    return fuzzyFilterAndSort(masters, addRmSearchTerm, (m) => [
+      m.name,
+      m.code,
+      getCategoryName(m),
+      getDescriptionText(m)
+    ]);
   }, [itemSetupMasters, addRmSearchTerm]);
 
   const handleSelectRmMaster = (master) => {

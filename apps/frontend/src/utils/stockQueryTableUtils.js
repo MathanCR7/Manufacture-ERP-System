@@ -1,6 +1,7 @@
 /**
  * Shared sorting, filtering, display, and deep-link helpers for RM & Product Stock Query modals.
  */
+import { fuzzyMatch } from './fuzzySearch';
 
 export const formatShortName = (name, maxChars = 8, fallback = 'Unknown') => {
   const raw = String(name || fallback).trim();
@@ -36,9 +37,7 @@ export const nextSortState = (prev, key, defaultDir = 'asc') => {
 };
 
 export const matchesSearchQuery = (query, fields) => {
-  const q = String(query || '').trim().toLowerCase();
-  if (!q) return true;
-  return fields.some((f) => String(f ?? '').toLowerCase().includes(q));
+  return fuzzyMatch(fields, query);
 };
 
 export const isProductionBatchCompleted = (status) => {

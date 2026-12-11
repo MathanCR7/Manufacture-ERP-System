@@ -6,6 +6,7 @@ import {
   Calendar as CalendarIcon, Database, Info, Wrench
 } from 'lucide-react';
 import { api } from '@/lib/axios';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 import Swal from 'sweetalert2';
 import * as XLSX from 'xlsx';
 
@@ -125,14 +126,8 @@ export default function InventoryHealthCheckPage() {
       if (healthFilter !== 'ALL' && health.type !== healthFilter) return false;
       if (!matchesDateRange(b.expiryDate || b.mfgDate || b.createdAt)) return false;
 
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase();
-        const batchNo = (b.batchNumber || '').toLowerCase();
-        const name = (b.rawMaterialName || '').toLowerCase();
-        const mfgBatch = (b.mfgBatchNo || '').toLowerCase();
-        const loc = (b.storageLocation || '').toLowerCase();
-        const supplier = (b.po?.supplier?.name || '').toLowerCase();
-        if (!batchNo.includes(q) && !name.includes(q) && !mfgBatch.includes(q) && !loc.includes(q) && !supplier.includes(q)) {
+      if (searchQuery && searchQuery.trim()) {
+        if (!fuzzyMatch([b.batchNumber, b.rawMaterialName, b.mfgBatchNo, b.storageLocation, b.po?.supplier?.name], searchQuery)) {
           return false;
         }
       }
@@ -158,12 +153,8 @@ export default function InventoryHealthCheckPage() {
       if (healthFilter === 'HEALTHY' && health.type !== 'HEALTHY') return false;
       if (healthFilter === 'EXPIRED' || healthFilter === 'EXPIRING_SOON') return false;
 
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase();
-        const code = (m.code || '').toLowerCase();
-        const name = (m.name || '').toLowerCase();
-        const cat = (m.category?.name || '').toLowerCase();
-        if (!code.includes(q) && !name.includes(q) && !cat.includes(q)) return false;
+      if (searchQuery && searchQuery.trim()) {
+        if (!fuzzyMatch([m.code, m.name, m.category?.name], searchQuery)) return false;
       }
       return true;
     }).sort((a, b) => {
@@ -180,14 +171,8 @@ export default function InventoryHealthCheckPage() {
       if (healthFilter !== 'ALL' && health.type !== healthFilter) return false;
       if (!matchesDateRange(b.expiryDate || b.mfd || b.startDate)) return false;
 
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase();
-        const batchNo = (b.batchNo || b.referenceNo || '').toLowerCase();
-        const pName = (b.product?.name || '').toLowerCase();
-        const pCode = (b.product?.code || '').toLowerCase();
-        const line = (b.machineLine || '').toLowerCase();
-        const status = (b.status || '').toLowerCase();
-        if (!batchNo.includes(q) && !pName.includes(q) && !pCode.includes(q) && !line.includes(q) && !status.includes(q)) {
+      if (searchQuery && searchQuery.trim()) {
+        if (!fuzzyMatch([b.batchNo, b.referenceNo, b.product?.name, b.product?.code, b.machineLine, b.status], searchQuery)) {
           return false;
         }
       }
@@ -213,13 +198,8 @@ export default function InventoryHealthCheckPage() {
       if (healthFilter === 'HEALTHY' && health.type !== 'HEALTHY') return false;
       if (healthFilter === 'EXPIRED' || healthFilter === 'EXPIRING_SOON') return false;
 
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase();
-        const code = (p.code || '').toLowerCase();
-        const name = (p.name || '').toLowerCase();
-        const sku = (p.sku || '').toLowerCase();
-        const cat = (p.category?.name || '').toLowerCase();
-        if (!code.includes(q) && !name.includes(q) && !sku.includes(q) && !cat.includes(q)) return false;
+      if (searchQuery && searchQuery.trim()) {
+        if (!fuzzyMatch([p.code, p.name, p.sku, p.category?.name], searchQuery)) return false;
       }
       return true;
     }).sort((a, b) => {
@@ -232,13 +212,8 @@ export default function InventoryHealthCheckPage() {
   // 3. Filtered Machine / Assets
   const filteredAssets = useMemo(() => {
     return (data.machineAssets.assetMasters || []).filter(a => {
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase();
-        const name = (a.assetName || '').toLowerCase();
-        const cat = (a.category || '').toLowerCase();
-        const hsn = (a.hsnCode || '').toLowerCase();
-        const specs = (a.specifications || '').toLowerCase();
-        if (!name.includes(q) && !cat.includes(q) && !hsn.includes(q) && !specs.includes(q)) return false;
+      if (searchQuery && searchQuery.trim()) {
+        if (!fuzzyMatch([a.assetName, a.category, a.hsnCode, a.specifications], searchQuery)) return false;
       }
       return true;
     });
@@ -247,12 +222,8 @@ export default function InventoryHealthCheckPage() {
   // 4. Filtered Other Items
   const filteredOtherItems = useMemo(() => {
     return (data.otherItems.items || []).filter(item => {
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase();
-        const code = (item.code || '').toLowerCase();
-        const name = (item.name || '').toLowerCase();
-        const cat = (item.category || '').toLowerCase();
-        if (!code.includes(q) && !name.includes(q) && !cat.includes(q)) return false;
+      if (searchQuery && searchQuery.trim()) {
+        if (!fuzzyMatch([item.code, item.name, item.category], searchQuery)) return false;
       }
       return true;
     });

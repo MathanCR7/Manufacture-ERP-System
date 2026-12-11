@@ -31,6 +31,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Pagination } from '@/components/ui/Pagination';
 import SearchSelect from '@/components/ui/SearchSelect';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 const UNIT_TYPES = [
   'Liter',
@@ -106,20 +107,14 @@ export default function BulkStorageUnitMasterListPage() {
 
   // Filtered units
   const filteredUnits = useMemo(() => {
-    return bulkUnits.filter(u => {
-      if (searchTerm.trim()) {
-        const q = searchTerm.toLowerCase();
-        const code = (u.unitCode || '').toLowerCase();
-        const name = (u.unitName || '').toLowerCase();
-        const type = (u.unitType || '').toLowerCase();
-        const mat = (u.material || '').toLowerCase();
-        const desc = (u.description || '').toLowerCase();
-        if (!code.includes(q) && !name.includes(q) && !type.includes(q) && !mat.includes(q) && !desc.includes(q)) {
-          return false;
-        }
-      }
-      return true;
-    });
+    if (!searchTerm.trim()) return bulkUnits;
+    return fuzzyFilterAndSort(bulkUnits, searchTerm, (u) => [
+      u.unitCode,
+      u.unitName,
+      u.unitType,
+      u.material,
+      u.description
+    ]);
   }, [bulkUnits, searchTerm]);
 
   // Pagination

@@ -97,8 +97,17 @@ export const matchProductSearch = (index, query) => {
     return { matched: true, score: 550 };
   }
 
-  // 7. Space-less full query match across concatenated fields
-  if (compactQ && index.combinedCompact.includes(compactQ)) {
+  // 7. Space-less full query match (pure-letter queries may span fields; numeric queries stay field-scoped)
+  const qHasDigits = /\d/.test(compactQ);
+  if (compactQ && (
+    (!qHasDigits && index.combinedCompact.includes(compactQ)) ||
+    index.codeCompact.includes(compactQ) ||
+    index.nameCompact.includes(compactQ) ||
+    index.catCompact.includes(compactQ) ||
+    index.baseCatCompact.includes(compactQ) ||
+    index.subcatCompact.includes(compactQ) ||
+    index.unitCompact.includes(compactQ)
+  )) {
     return { matched: true, score: 500 };
   }
 
@@ -110,11 +119,12 @@ export const matchProductSearch = (index, query) => {
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i];
       const tokenCompact = token.replace(/[^a-z0-9]/g, '');
+      const tokHasDigits = /\d/.test(tokenCompact);
 
-      const tokenMatched = 
+      const tokenMatched =
         index.combined.includes(token) ||
         (tokenCompact && (
-          index.combinedCompact.includes(tokenCompact) ||
+          (!tokHasDigits && index.combinedCompact.includes(tokenCompact)) ||
           index.codeCompact.includes(tokenCompact) ||
           index.nameCompact.includes(tokenCompact) ||
           index.catCompact.includes(tokenCompact) ||

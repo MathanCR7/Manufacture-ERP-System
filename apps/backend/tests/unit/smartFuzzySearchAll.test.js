@@ -97,4 +97,30 @@ describe('smartFuzzyMatch & Global ERP Search', () => {
     expect(payload.success).toBe(true);
     expect(Array.isArray(payload.results)).toBe(true);
   });
+
+  test('applies fuzzy logic only to letters: p187 rejects P107/P117, ps81 matches P1781, text-only stays fuzzy', () => {
+    const items = [
+      { code: 'P107', name: 'Semiya Rose Milk' },
+      { code: 'P117', name: 'Blueberry' },
+      { code: 'K117', name: 'Kulfi Blueberry' },
+      { code: 'P157', name: 'Brownie Choco' },
+      { code: 'P186', name: 'Mango Blast' },
+      { code: 'P187', name: 'Special Biscoff' },
+      { code: 'P1781', name: 'Classic Treat' },
+      { code: 'P1782', name: 'Classic Other' },
+      { code: 'K1781', name: 'Kulfi Treat' },
+      { code: 'P11', name: '7Up Soda' },
+    ];
+
+    const byQuery = (q) => filterAndRankFuzzy(items, q, (x) => [x.code, x.name]).map((x) => x.code);
+
+    expect(byQuery('p187')).toEqual(['P187']);
+    expect(byQuery('187')).toEqual(['P187']);
+    expect(byQuery('ps81')).toEqual(['P1781']);
+    expect(byQuery('ps 81')).toEqual(['P1781']);
+    expect(byQuery('p117')).toEqual(['P117']);
+    expect(byQuery('bluberry')).toEqual(['P117', 'K117']);
+    expect(scoreFuzzyMatch('p187', ['P107']).matched).toBe(false);
+    expect(scoreFuzzyMatch('ps81', ['P1781']).matched).toBe(true);
+  });
 });

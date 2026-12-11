@@ -21,47 +21,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { formatCleanUom } from '../utils/productionCalculation';
-import { fuzzyMatch } from '@/utils/fuzzySearch';
-
-// ── FAST LEVENSHTEIN DISTANCE FOR SPELLING MISTAKES ──
-function levenshteinDistance(a, b) {
-  if (a === b) return 0;
-  if (!a.length) return b.length;
-  if (!b.length) return a.length;
-  const matrix = [];
-  for (let i = 0; i <= b.length; i++) matrix[i] = [i];
-  for (let j = 0; j <= a.length; j++) matrix[0][j] = j;
-
-  for (let i = 1; i <= b.length; i++) {
-    for (let j = 1; j <= a.length; j++) {
-      if (b.charAt(i - 1) === a.charAt(j - 1)) {
-        matrix[i][j] = matrix[i - 1][j - 1];
-      } else {
-        matrix[i][j] = Math.min(
-          matrix[i - 1][j - 1] + 1, // substitution
-          Math.min(matrix[i][j - 1] + 1, matrix[i - 1][j] + 1) // insertion / deletion
-        );
-      }
-    }
-  }
-  return matrix[b.length][a.length];
-}
-
-// Check if token matches target word with typo tolerance
-function tokenMatchesFuzzy(targetWord, token) {
-  if (!targetWord || !token) return false;
-  const tw = targetWord.toLowerCase();
-  const tk = token.toLowerCase();
-  if (tw.includes(tk)) return true;
-  if (tk.length < 3) return false;
-
-  const maxDist = tk.length >= 6 ? 2 : 1;
-  // If target word is similar in length, compare directly
-  if (Math.abs(tw.length - tk.length) <= maxDist) {
-    if (levenshteinDistance(tw, tk) <= maxDist) return true;
-  }
-  return false;
-}
+import { fuzzyMatch, scoreFuzzyMatch } from '@/utils/fuzzySearch';
 
 // ── INDEX CREATORS FOR INSTANT MULTI-FIELD SPACE-AGNOSTIC MATCHING ──
 function indexProduct(p) {
@@ -166,44 +126,17 @@ function matchIndex(idx, query) {
   if (idx.name.includes(rawQ) || (compactQ && idx.nameCompact.includes(compactQ))) {
     return { matched: true, score: 650 };
   }
-  // 7. Combined compact (ignoring spaces: "kulfistick" matches "Kulfi Stick", "refinedsugar" matches "Refined Sugar")
-  if (compactQ && idx.combinedCompact.includes(compactQ)) {
+  // 7. Combined compact (ignoring spaces ONLY for pure-letter text like "kulfistick")
+  if (compactQ && !/\d/.test(compactQ) && idx.combinedCompact.includes(compactQ)) {
     return { matched: true, score: 600 };
   }
-  // 8. Multi-token & Typo tolerance
-  const tokens = rawQ.split(/[\s,+/•\-]+/).filter(Boolean);
-  if (tokens.length > 0) {
-    let allTokensMatched = true;
-    let scoreSum = 0;
-
-    for (const token of tokens) {
-      const tokenCompact = token.replace(/[^a-z0-9]/g, '');
-      let tokenMatch = false;
-
-      // Exact token substring
-      if (idx.combined.includes(token) || (tokenCompact && idx.combinedCompact.includes(tokenCompact))) {
-        tokenMatch = true;
-        scoreSum += 100;
-      } else {
-        // Typo tolerance check against each individual word in product / RM
-        for (const w of idx.words) {
-          if (tokenMatchesFuzzy(w, token)) {
-            tokenMatch = true;
-            scoreSum += 70;
-            break;
-          }
-        }
-      }
-
-      if (!tokenMatch) {
-        allTokensMatched = false;
-        break;
-      }
-    }
-
-    if (allTokensMatched) {
-      return { matched: true, score: 400 + scoreSum };
-    }
+  // 8. Multi-token & shared letter-only typo tolerance / strict numeric matching
+  const fuzzyRes = scoreFuzzyMatch(
+    [idx.code, idx.name, idx.cat, ...idx.words],
+    query
+  );
+  if (fuzzyRes.matched) {
+    return { matched: true, score: 400 + fuzzyRes.score };
   }
 
   return { matched: false, score: 0 };

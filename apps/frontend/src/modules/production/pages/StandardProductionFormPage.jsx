@@ -21,6 +21,7 @@ import { getProductionMasters, peekProductionMasters } from '../services/product
 import { getProductionDraft, saveProductionDraft, flushProductionDraft, clearProductionDraft } from '../services/productionDraftStore';
 import { formatCleanUom, resolveCategoryName, resolveSubcategoryName } from '../utils/productionCalculation';
 import { formatDateToDDMMYY } from '../utils/batchNumberUtil';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import Swal from 'sweetalert2';
 
 const isUuid = (val) => typeof val === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
@@ -327,13 +328,19 @@ export default function StandardProductionFormPage() {
   // Search filtered sales orders by SO# / DocNo, Customer Name, Phone #, or Total Quantity
   const filteredSalesOrders = useMemo(() => {
     if (!soSearchQuery.trim()) return ordersNeedingProduction;
-    const q = soSearchQuery.toLowerCase().trim();
-    return ordersNeedingProduction.filter(so => {
-      const docNo = (so.docNo || so.referenceNo || '').toLowerCase();
-      const custName = (so.customer?.name || so.customerName || '').toLowerCase();
-      const phone = (so.customer?.phone || so.customer?.mobile || so.customerMobile || so.customerPhone || '').toLowerCase();
+    return fuzzyFilterAndSort(ordersNeedingProduction, soSearchQuery, (so) => {
       const totalQty = String((so.items || []).reduce((sum, it) => sum + Number(it.quantity || 0), 0));
-      return docNo.includes(q) || custName.includes(q) || phone.includes(q) || totalQty.includes(q);
+      return [
+        so.docNo,
+        so.referenceNo,
+        so.customer?.name,
+        so.customerName,
+        so.customer?.phone,
+        so.customer?.mobile,
+        so.customerMobile,
+        so.customerPhone,
+        totalQty
+      ];
     });
   }, [ordersNeedingProduction, soSearchQuery]);
 

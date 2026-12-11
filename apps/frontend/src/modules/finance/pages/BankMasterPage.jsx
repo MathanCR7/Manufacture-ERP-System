@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/axios';
 import { formatINRBank } from '../components/bank-statement/bankStatementHelpers';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 
 const ACCOUNT_TYPES = [
   { id: 'BANK', label: 'Bank Account' },
@@ -80,14 +81,13 @@ export default function BankMasterPage() {
   }, [loadData]);
 
   const filteredAccounts = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = search.trim();
     return accounts.filter((a) => {
       if (statusFilter === 'ACTIVE' && !a.is_active) return false;
       if (statusFilter === 'INACTIVE' && a.is_active) return false;
       if (typeFilter !== 'ALL' && a.account_type !== typeFilter) return false;
-      if (q) {
-        const hay = `${a.account_name} ${a.bank_name || ''} ${a.account_number || ''} ${a.ifsc_code || ''} ${a.branch_name || ''}`.toLowerCase();
-        if (!hay.includes(q)) return false;
+      if (q && !fuzzyMatch([a.account_name, a.bank_name, a.account_number, a.ifsc_code, a.branch_name], q)) {
+        return false;
       }
       return true;
     });

@@ -29,6 +29,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Pagination } from '@/components/ui/Pagination';
 import SearchSelect from '@/components/ui/SearchSelect';
+import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 const MOULD_CATEGORIES = [
   '2000 Series',
@@ -205,20 +206,14 @@ export default function MouldMasterListPage() {
 
   // Filtered moulds
   const filteredMoulds = useMemo(() => {
-    return moulds.filter(m => {
-      if (searchTerm.trim()) {
-        const q = searchTerm.toLowerCase();
-        const code = (m.mouldCode || '').toLowerCase();
-        const name = (m.mouldName || '').toLowerCase();
-        const model = (m.modelNumber || '').toLowerCase();
-        const supplier = (m.supplierName || '').toLowerCase();
-        const mat = (m.material || '').toLowerCase();
-        if (!code.includes(q) && !name.includes(q) && !model.includes(q) && !supplier.includes(q) && !mat.includes(q)) {
-          return false;
-        }
-      }
-      return true;
-    });
+    if (!searchTerm.trim()) return moulds;
+    return fuzzyFilterAndSort(moulds, searchTerm, (m) => [
+      m.mouldCode,
+      m.mouldName,
+      m.modelNumber,
+      m.supplierName,
+      m.material
+    ]);
   }, [moulds, searchTerm]);
 
   // Pagination

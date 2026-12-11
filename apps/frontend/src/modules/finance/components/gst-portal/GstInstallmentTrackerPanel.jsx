@@ -5,6 +5,7 @@ import {
   Search, ChevronDown, ChevronRight, ExternalLink, Info, ShieldAlert
 } from 'lucide-react';
 import { formatINRBank, formatBankDisplayDate } from '../bank-statement/bankStatementHelpers';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 
 /**
  * Displays Partial & Installment Payment Schedules alongside Invoice GST Status
@@ -37,9 +38,9 @@ export default function GstInstallmentTrackerPanel({ installmentTracker }) {
       if (filterMode === 'PURCHASE' && r.categoryGroup !== 'PURCHASE') return false;
       if (filterMode === 'SALES' && r.categoryGroup !== 'SALES') return false;
       if (search.trim()) {
-        const q = search.trim().toLowerCase();
-        const blob = `${r.invoiceNo} ${r.voucherNo} ${r.partyName} ${r.partyGstin} ${r.paymentStatus}`.toLowerCase();
-        if (!blob.includes(q)) return false;
+        if (!fuzzyMatch([r.invoiceNo, r.voucherNo, r.partyName, r.partyGstin, r.paymentStatus], search)) {
+          return false;
+        }
       }
       return true;
     });

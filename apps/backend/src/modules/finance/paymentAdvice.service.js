@@ -1,6 +1,7 @@
 const prisma = require('../../database/prisma');
 const { getIndianFinYear } = require('./gstLedger.service');
 const { emitModuleEvent } = require('../../utils/auditAndNotify');
+const { filterAndRankFuzzy } = require('../../utils/smartFuzzyMatch');
 const { ensurePaymentAdviceSchema } = require('../../database/migrations/ensure_payment_advice_schema');
 
 async function ensureAdviceTablesReady() {
@@ -458,8 +459,13 @@ async function listUnifiedAdviceParties(search = '') {
     return a.name.localeCompare(b.name);
   });
   if (search && String(search).trim()) {
-    const q = String(search).trim().toLowerCase();
-    list = list.filter((p) => `${p.name} ${p.email} ${p.phone} ${p.gstin} ${(p.billRefs || []).join(' ')}`.toLowerCase().includes(q));
+    list = filterAndRankFuzzy(list, search, (p) => [
+      p.name,
+      p.email,
+      p.phone,
+      p.gstin,
+      ...(p.billRefs || [])
+    ]);
   }
   return list;
 }

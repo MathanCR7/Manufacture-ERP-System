@@ -4,6 +4,7 @@ import {
   Clock, ShieldAlert, Loader2, ArrowLeftRight
 } from 'lucide-react';
 import { formatINRBank, formatBankDisplayDate } from '../bank-statement/bankStatementHelpers';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 
 /**
  * Right Slide-Over SAP/Tally Manual GSTR-2B Reconciliation Drawer.
@@ -38,12 +39,12 @@ export default function GstManualMatchDrawer({
     const partyLower = String(targetRow.partyName || '').toLowerCase();
     const gstinUpper = String(targetRow.supplierGstin || '').toUpperCase();
     const booksGst = Number(targetRow.booksTotalGst || 0);
-    const q = candidateSearch.trim().toLowerCase();
+    const q = candidateSearch.trim();
 
     return [...portalCandidates]
       .filter((p) => {
         if (!q) return true;
-        return `${p.invoiceNo} ${p.supplierName} ${p.supplierGstin} ${p.totalTax} ${p.returnPeriod}`.toLowerCase().includes(q);
+        return fuzzyMatch([p.invoiceNo, p.supplierName, p.supplierGstin, p.totalTax, p.returnPeriod], q);
       })
       .sort((a, b) => {
         // Score closeness: same GSTIN, unmatched first, same supplier words, close tax amount
@@ -64,7 +65,7 @@ export default function GstManualMatchDrawer({
   // Ranked candidate ERP Book rows (when starting from Portal-Only 2B row)
   const rankedBookCandidates = useMemo(() => {
     if (!isPortalSideStart || !targetRow) return [];
-    const q = candidateSearch.trim().toLowerCase();
+    const q = candidateSearch.trim();
     const portalGst = Number(targetRow.gstr2bTotalGst || 0);
     const gstinUpper = String(targetRow.portalGstin || '').toUpperCase();
 
@@ -72,7 +73,7 @@ export default function GstManualMatchDrawer({
       .filter((r) => r.sourceType !== 'GSTR2B_PORTAL_ONLY')
       .filter((r) => {
         if (!q) return true;
-        return `${r.invoiceNo} ${r.voucherNo} ${r.partyName} ${r.supplierGstin} ${r.booksTotalGst}`.toLowerCase().includes(q);
+        return fuzzyMatch([r.invoiceNo, r.voucherNo, r.partyName, r.supplierGstin, r.booksTotalGst], q);
       })
       .sort((a, b) => {
         const score = (r) => {

@@ -3,6 +3,7 @@ import {
   Landmark, BookOpenCheck, ShieldCheck, Plus, Trash2, Search, CheckCircle2
 } from 'lucide-react';
 import { formatINRBank, formatBankDisplayDate } from '../bank-statement/bankStatementHelpers';
+import { fuzzyMatch } from '@/utils/fuzzySearch';
 
 /**
  * Displays:
@@ -44,8 +45,7 @@ export default function GstLedgersAndJournalsPanel({
 
   const filteredVoucherJournals = voucherJournals.filter((jv) => {
     if (!jvSearch.trim()) return true;
-    const q = jvSearch.trim().toLowerCase();
-    return `${jv.voucherNo} ${jv.invoiceNo} ${jv.partyName} ${jv.type}`.toLowerCase().includes(q);
+    return fuzzyMatch([jv.voucherNo, jv.invoiceNo, jv.partyName, jv.type], jvSearch);
   });
 
   const handleSaveChallan = async (e) => {
