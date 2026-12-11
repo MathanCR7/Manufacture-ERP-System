@@ -752,6 +752,8 @@ export default function RawMaterialsReportsPage() {
               <ReportDataTable
                 rows={model?.topPurchased || []}
                 columns={topPurchasedCols}
+                searchFields={(r) => [r.code, r.name, r.category, r.uom]}
+                searchPlaceholder="Search purchased raw material..."
                 stickyFirstCol
                 onRowClick={openMaterialById}
                 initialSortKey="rank"
@@ -770,6 +772,8 @@ export default function RawMaterialsReportsPage() {
               <ReportDataTable
                 rows={model?.topUsedInProduction || []}
                 columns={topUsedCols}
+                searchFields={(r) => [r.code, r.name, r.category, r.uom]}
+                searchPlaceholder="Search production raw material..."
                 stickyFirstCol
                 onRowClick={openMaterialById}
                 initialSortKey="rank"

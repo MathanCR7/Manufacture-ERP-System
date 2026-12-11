@@ -1330,6 +1330,8 @@ export default function ProductStockReportPage() {
                 { key: 'notes', header: 'Notes' },
                 { key: 'createdBy', header: 'By' },
               ]}
+              searchFields={(r) => [r.code, r.name, r.type, r.notes, r.createdBy]}
+              searchPlaceholder="Search product adjustment..."
               onRowClick={openProductHistory}
               emptyMessage="Zero manual finished product stock adjustments recorded (/products/stock-adjustment/list)."
               csvFileName="product-stock-adjustments.csv"
@@ -1354,6 +1356,8 @@ export default function ProductStockReportPage() {
                         { key: 'quantity', header: 'Qty', align: 'right' },
                         { key: 'date', header: 'Date', render: (r) => fmtDateISO(r.date) },
                       ]}
+                      searchFields={(r) => [r.referenceNo, r.code, r.name]}
+                      searchPlaceholder="Search product wastage..."
                       csvFileName="product-wastage.csv"
                     />
                   </div>
@@ -1383,6 +1387,8 @@ export default function ProductStockReportPage() {
                         { key: 'customerName', header: 'Customer' },
                         { key: 'totalAmount', header: 'Amount', align: 'right', render: (r) => fmtInr(r.totalAmount) },
                       ]}
+                      searchFields={(r) => [r.returnNo, r.orderNo, r.customerName]}
+                      searchPlaceholder="Search sales return..."
                       csvFileName="sales-returns.csv"
                     />
                   </div>

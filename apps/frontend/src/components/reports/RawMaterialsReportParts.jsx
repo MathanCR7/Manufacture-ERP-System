@@ -12,6 +12,7 @@ import {
   Search,
   Table2,
   TrendingUp,
+  X,
 } from 'lucide-react';
 import {
   Area,
@@ -28,8 +29,15 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import Pagination from '@/components/ui/Pagination';
 import { fuzzyMatch } from '@/utils/fuzzySearch';
 import { buildCsvString, PIE_PALETTE, REPORT_CHART_COLORS } from '@/utils/rawMaterialsReportUtils';
+import {
+  DEFAULT_REPORT_PAGE_SIZE,
+  REPORT_PAGE_SIZE_OPTIONS,
+  extractDefaultSearchValues,
+  paginateReportRows,
+} from '@/utils/reportTablePagination';
 
 /**
  * Compact clickable KPI card featuring Without Tax, GST Tax, and With Tax breakdown.
@@ -266,12 +274,80 @@ export function AuditSectionCard({
  * Full-width responsive data table without vertical clipping boxes or excess cell spacing.
  * Supports fuzzy search, dropdown filters, hide-zero-stock toggle, sorting, and CSV export.
  */
+function TableSearchInput({ value, onChange, placeholder = 'Search table...', className = 'w-full sm:w-60' }) {
+  return (
+    <div className={`relative ${className}`}>
+      <Search
+        className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+        aria-hidden="true"
+      />
+      <input
+        type="text"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        className="w-full rounded-lg border border-slate-200 bg-white py-1 pl-7 pr-6 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+      />
+      {value ? (
+        <button
+          type="button"
+          onClick={() => onChange('')}
+          aria-label="Clear search"
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+        >
+          <X className="h-3 w-3" aria-hidden="true" />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+function TablePaginationBar({ pagination, pageSize, onPageChange, onPageSizeChange }) {
+  if (!pagination?.showPagination) return null;
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-slate-200/90 bg-slate-50/75 px-2.5 py-1.5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900/70">
+      <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+        <span>Rows / page:</span>
+        <select
+          value={String(pageSize)}
+          onChange={(e) => {
+            const val = e.target.value;
+            onPageSizeChange(val === 'ALL' ? 'ALL' : Number(val));
+          }}
+          aria-label="Rows per page"
+          className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-slate-800 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+        >
+          {REPORT_PAGE_SIZE_OPTIONS.map((opt) => (
+            <option key={opt} value={String(opt)}>
+              {opt === 'ALL' ? `All (${pagination.totalRecords})` : opt}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <Pagination
+        currentPage={pagination.currentPage}
+        totalPages={pagination.totalPages}
+        totalRecords={pagination.totalRecords}
+        pageSize={pagination.effectivePageSize}
+        onPageChange={onPageChange}
+        className="p-0"
+      />
+    </div>
+  );
+}
+
+/**
+ * Full-width responsive data table without vertical clipping boxes or excess cell spacing.
+ * Supports fuzzy search, dropdown filters, hide-zero-stock toggle, sorting, >15-row pagination, and CSV export.
+ */
 export function ReportDataTable({
   rows = [],
   columns = [],
-  searchFields,
+  searchFields = null,
   searchPlaceholder = 'Search code, name, category...',
-  forceSearch = false,
+  forceSearch = true,
   filters = [],
   hideZeroPredicate = null,
   hideZeroLabel = 'Hide zero stock',
@@ -279,6 +355,8 @@ export function ReportDataTable({
   dimRowPredicate = null,
   initialSortKey = null,
   initialSortDir = 'asc',
+  defaultPageSize = DEFAULT_REPORT_PAGE_SIZE,
+  paginationThreshold = DEFAULT_REPORT_PAGE_SIZE,
   stickyFirstCol = false,
   extraCsvColumns = [],
   onRowClick = null,
@@ -290,9 +368,11 @@ export function ReportDataTable({
   const [hideZero, setHideZero] = useState(defaultHideZero);
   const [sortKey, setSortKey] = useState(initialSortKey);
   const [sortDir, setSortDir] = useState(initialSortDir);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(defaultPageSize);
   const [copied, setCopied] = useState(false);
 
-  const showSearch = forceSearch || rows.length > 8;
+  const showSearch = forceSearch && (rows.length > 0 || search.trim().length > 0);
 
   const processedRows = useMemo(() => {
     let list = Array.isArray(rows) ? [...rows] : [];
@@ -309,8 +389,11 @@ export function ReportDataTable({
     }
 
     const q = search.trim();
-    if (q && searchFields) {
-      list = list.filter((r) => fuzzyMatch(searchFields(r), q));
+    if (q) {
+      list = list.filter((r) => {
+        const fields = searchFields ? searchFields(r) : extractDefaultSearchValues(r, columns);
+        return fuzzyMatch(fields, q);
+      });
     }
 
     if (sortKey) {
@@ -333,6 +416,16 @@ export function ReportDataTable({
     return list;
   }, [rows, hideZero, hideZeroPredicate, filters, filterVals, search, searchFields, sortKey, sortDir, columns]);
 
+  const pagination = useMemo(
+    () => paginateReportRows(processedRows, { page, pageSize, threshold: paginationThreshold }),
+    [processedRows, page, pageSize, paginationThreshold]
+  );
+
+  const handleSearchChange = (val) => {
+    setSearch(val);
+    setPage(1);
+  };
+
   const handleSort = (key) => {
     if (sortKey === key) {
       setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
@@ -341,6 +434,7 @@ export function ReportDataTable({
       setSortKey(key);
       setSortDir(col?.align === 'right' ? 'desc' : 'asc');
     }
+    setPage(1);
   };
 
   const buildTableCsv = () => {
@@ -393,21 +487,13 @@ export function ReportDataTable({
     <div className="space-y-2">
       <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-1.5 flex-1 min-w-0">
-          {showSearch && searchFields ? (
-            <div className="relative w-full sm:w-56">
-              <Search
-                className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={searchPlaceholder}
-                aria-label={searchPlaceholder}
-                className="w-full rounded-lg border border-slate-200 bg-white py-1 pl-7 pr-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-              />
-            </div>
+          {showSearch ? (
+            <TableSearchInput
+              value={search}
+              onChange={handleSearchChange}
+              placeholder={searchPlaceholder}
+              className="w-full sm:w-60"
+            />
           ) : null}
 
           {filters.map((f) => {
@@ -416,7 +502,10 @@ export function ReportDataTable({
               <select
                 key={f.key}
                 value={filterVals[f.key] || 'ALL'}
-                onChange={(e) => setFilterVals((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                onChange={(e) => {
+                  setFilterVals((prev) => ({ ...prev, [f.key]: e.target.value }));
+                  setPage(1);
+                }}
                 aria-label={f.label}
                 className="max-w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
               >
@@ -435,7 +524,10 @@ export function ReportDataTable({
               <input
                 type="checkbox"
                 checked={hideZero}
-                onChange={(e) => setHideZero(e.target.checked)}
+                onChange={(e) => {
+                  setHideZero(e.target.checked);
+                  setPage(1);
+                }}
                 className="h-3 w-3 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
               />
               <span>{hideZeroLabel}</span>
@@ -529,7 +621,7 @@ export function ReportDataTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 bg-white dark:divide-slate-800/80 dark:bg-slate-900">
-            {processedRows.length === 0 ? (
+            {pagination.visibleRows.length === 0 ? (
               <tr>
                 <td
                   colSpan={columns.length}
@@ -539,11 +631,11 @@ export function ReportDataTable({
                 </td>
               </tr>
             ) : (
-              processedRows.map((row, rIdx) => {
+              pagination.visibleRows.map((row, rIdx) => {
                 const isDim = dimRowPredicate ? dimRowPredicate(row) : false;
                 return (
                   <tr
-                    key={row.id || row.code || row.referenceNo || rIdx}
+                    key={row.id || row.code || row.referenceNo || `${pagination.currentPage}-${rIdx}`}
                     onClick={onRowClick ? () => onRowClick(row) : undefined}
                     className={`transition-colors hover:bg-blue-50/70 dark:hover:bg-slate-800/70 ${
                       onRowClick ? 'cursor-pointer' : ''
@@ -574,6 +666,16 @@ export function ReportDataTable({
           </tbody>
         </table>
       </div>
+
+      <TablePaginationBar
+        pagination={pagination}
+        pageSize={pageSize}
+        onPageChange={setPage}
+        onPageSizeChange={(nextSize) => {
+          setPageSize(nextSize);
+          setPage(1);
+        }}
+      />
     </div>
   );
 }
@@ -599,11 +701,25 @@ export function ChartWithTableCard({
   const [localType, setLocalType] = useState(defaultType);
   const [lastSeq, setLastSeq] = useState(globalSwitch?.seq ?? 0);
   const [showTable, setShowTable] = useState(false);
+  const [tableSearch, setTableSearch] = useState('');
+  const [tablePage, setTablePage] = useState(1);
+  const [tablePageSize, setTablePageSize] = useState(DEFAULT_REPORT_PAGE_SIZE);
 
   if (globalSwitch?.type && globalSwitch.seq !== lastSeq) {
     setLastSeq(globalSwitch.seq);
     setLocalType(globalSwitch.type);
   }
+
+  const filteredTableData = useMemo(() => {
+    const q = tableSearch.trim();
+    if (!q) return data;
+    return data.filter((row) => fuzzyMatch(extractDefaultSearchValues(row, tableColumns), q));
+  }, [data, tableColumns, tableSearch]);
+
+  const tablePagination = useMemo(
+    () => paginateReportRows(filteredTableData, { page: tablePage, pageSize: tablePageSize }),
+    [filteredTableData, tablePage, tablePageSize]
+  );
 
   const chartType = localType;
   const activePieKey = pieKey || series[series.length - 1]?.key || 'withTax';
@@ -901,32 +1017,71 @@ export function ChartWithTableCard({
       </div>
 
       {showTable && tableColumns.length > 0 ? (
-        <div className="mt-2 overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
-          <table className="w-full border-collapse text-left text-[11px]">
-            <thead className="bg-slate-50 text-[10px] font-semibold uppercase text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-              <tr>
-                {tableColumns.map((c) => (
-                  <th key={c.key} className={`px-2 py-1 ${c.align === 'right' ? 'text-right' : ''}`}>
-                    {c.header}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {data.map((row, idx) => (
-                <tr key={row.name || idx} className="dark:text-slate-300">
+        <div className="mt-2 space-y-2">
+          {data.length > 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <TableSearchInput
+                value={tableSearch}
+                onChange={(v) => {
+                  setTableSearch(v);
+                  setTablePage(1);
+                }}
+                placeholder="Search chart data..."
+                className="w-full sm:w-52"
+              />
+              <span className="text-[10px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
+                {filteredTableData.length === data.length
+                  ? `${data.length} rows`
+                  : `${filteredTableData.length} / ${data.length} rows`}
+              </span>
+            </div>
+          ) : null}
+
+          <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+            <table className="w-full border-collapse text-left text-[11px]">
+              <thead className="bg-slate-50 text-[10px] font-semibold uppercase text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                <tr>
                   {tableColumns.map((c) => (
-                    <td
-                      key={c.key}
-                      className={`px-2 py-1 ${c.align === 'right' ? 'text-right tabular-nums whitespace-nowrap' : ''}`}
-                    >
-                      {c.render ? c.render(row) : (row[c.key] ?? '—')}
-                    </td>
+                    <th key={c.key} className={`px-2 py-1 ${c.align === 'right' ? 'text-right' : ''}`}>
+                      {c.header}
+                    </th>
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {tablePagination.visibleRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={tableColumns.length} className="px-2 py-3 text-center text-[11px] text-slate-400">
+                      No matching records found.
+                    </td>
+                  </tr>
+                ) : (
+                  tablePagination.visibleRows.map((row, idx) => (
+                    <tr key={row.name || idx} className="dark:text-slate-300">
+                      {tableColumns.map((c) => (
+                        <td
+                          key={c.key}
+                          className={`px-2 py-1 ${c.align === 'right' ? 'text-right tabular-nums whitespace-nowrap' : ''}`}
+                        >
+                          {c.render ? c.render(row) : (row[c.key] ?? '—')}
+                        </td>
+                      ))}
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <TablePaginationBar
+            pagination={tablePagination}
+            pageSize={tablePageSize}
+            onPageChange={setTablePage}
+            onPageSizeChange={(nextSize) => {
+              setTablePageSize(nextSize);
+              setTablePage(1);
+            }}
+          />
         </div>
       ) : null}
     </div>
