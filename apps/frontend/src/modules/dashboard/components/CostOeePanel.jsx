@@ -1,22 +1,18 @@
-import React from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Zap, Calculator, TrendingDown, ArrowUpRight } from 'lucide-react';
+import { Zap, Calculator } from 'lucide-react';
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import FioriCard from './FioriCard';
 import FioriStatusPill from './FioriStatusPill';
-import { FioriSkeleton, FioriEmptyState, FioriErrorRetry } from './FioriStateHandlers';
+import { FioriSkeleton, FioriErrorRetry } from './FioriStateHandlers';
 
 export default function CostOeePanel({
   costData = {},
   oeeData = {},
   scrapData = [],
   isLoading,
-  isError,
   error,
   onRetry,
   updatedAt
 }) {
-  const navigate = useNavigate();
 
   const safeScrapData = Array.isArray(scrapData)
     ? scrapData
@@ -26,10 +22,20 @@ export default function CostOeePanel({
     ? scrapData.trend
     : [];
 
-  const oee = oeeData?.oee ?? 79.8;
-  const avail = oeeData?.availability ?? 92.4;
-  const perf = oeeData?.performance ?? 88.0;
-  const qual = oeeData?.quality ?? 98.2;
+  const oee = oeeData?.oee ?? 0;
+  const avail = oeeData?.availability ?? 0;
+  const perf = oeeData?.performance ?? 0;
+  const qual = oeeData?.quality ?? 0;
+
+  const actualCostUnit = Number(costData?.totalCostPerUnit ?? 0);
+  const standardCostUnit = Number(costData?.standardCostPerUnit ?? 0);
+  const varianceUnit = Number(costData?.variance ?? 0);
+  const rawMatCost = Number(costData?.rawMaterial ?? 0);
+  const elecCost = Number(costData?.electricity ?? 0);
+  const labourCost = Number(costData?.directLabour ?? 0);
+  const packCost = Number(costData?.packaging ?? 0);
+  const totalComp = rawMatCost + elecCost + labourCost + packCost;
+  const pctShare = (v) => (totalComp > 0 ? Math.round((v / totalComp) * 100) : 0);
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
@@ -53,16 +59,16 @@ export default function CostOeePanel({
                 <div>
                   <div className="text-[10px] font-bold text-slate-400 uppercase">Actual Cost / Unit</div>
                   <div className="text-xl sm:text-2xl font-mono font-black text-slate-900 dark:text-slate-100">
-                    ₹{costData.totalCostPerUnit?.toFixed(2) || '54.00'}
+                    ₹{actualCostUnit.toFixed(2)}
                   </div>
                 </div>
                 <div className="text-left min-[380px]:text-right">
                   <div className="text-[10px] font-bold text-slate-400 uppercase">Standard BOM Target</div>
                   <div className="text-sm font-mono font-bold text-slate-600 dark:text-slate-300">
-                    ₹{costData.standardCostPerUnit?.toFixed(2) || '52.00'}
+                    ₹{standardCostUnit.toFixed(2)}
                   </div>
                   <div className="text-[10.5px] font-bold text-amber-600 dark:text-amber-400">
-                    Variance: +₹{costData.variance?.toFixed(2) || '2.00'}
+                    Variance: {varianceUnit >= 0 ? '+' : '-'}₹{Math.abs(varianceUnit).toFixed(2)}
                   </div>
                 </div>
               </div>
@@ -74,25 +80,25 @@ export default function CostOeePanel({
                   <div className="p-2 rounded bg-slate-50 dark:bg-slate-800/30 border border-slate-100 dark:border-slate-800">
                     <span className="text-[10px] text-slate-400">Raw Material:</span>
                     <div className="font-mono font-bold text-slate-800 dark:text-slate-200">
-                      ₹{costData.rawMaterial?.toFixed(2) || '34.50'} (64%)
+                      ₹{rawMatCost.toFixed(2)} ({pctShare(rawMatCost)}%)
                     </div>
                   </div>
                   <div className="p-2 rounded bg-slate-50 dark:bg-slate-800/30 border border-slate-100 dark:border-slate-800">
                     <span className="text-[10px] text-slate-400">Electricity (EB):</span>
                     <div className="font-mono font-bold text-slate-800 dark:text-slate-200">
-                      ₹{costData.electricity?.toFixed(2) || '4.80'} (9%)
+                      ₹{elecCost.toFixed(2)} ({pctShare(elecCost)}%)
                     </div>
                   </div>
                   <div className="p-2 rounded bg-slate-50 dark:bg-slate-800/30 border border-slate-100 dark:border-slate-800">
                     <span className="text-[10px] text-slate-400">Direct Labour:</span>
                     <div className="font-mono font-bold text-slate-800 dark:text-slate-200">
-                      ₹{costData.directLabour?.toFixed(2) || '6.20'} (11%)
+                      ₹{labourCost.toFixed(2)} ({pctShare(labourCost)}%)
                     </div>
                   </div>
                   <div className="p-2 rounded bg-slate-50 dark:bg-slate-800/30 border border-slate-100 dark:border-slate-800">
                     <span className="text-[10px] text-slate-400">Packaging Film:</span>
                     <div className="font-mono font-bold text-slate-800 dark:text-slate-200">
-                      ₹{costData.packaging?.toFixed(2) || '8.50'} (16%)
+                      ₹{packCost.toFixed(2)} ({pctShare(packCost)}%)
                     </div>
                   </div>
                 </div>

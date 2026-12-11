@@ -1,14 +1,12 @@
-import React, { useState, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import {
   Factory,
-  BarChart3,
   AlertTriangle,
   ShieldCheck,
   Truck,
   FileCheck2,
-  Users,
   IndianRupee,
   Package,
   Layers,
@@ -18,7 +16,6 @@ import {
   Building2,
   Search,
   X,
-  ExternalLink,
   ChevronRight,
   Sparkles,
   ShoppingBag,
@@ -37,9 +34,8 @@ const formatRupees = (val) => {
   return `₹${num.toLocaleString('en-IN')}`;
 };
 
-export default function KpiBand({ data, isLoading, onRefresh }) {
+export default function KpiBand({ data, isLoading }) {
   const navigate = useNavigate();
-  const kpis = data?.kpis || {};
   const enterprise = data?.enterpriseMetrics || {};
   const op = data?.operationalMetrics || {};
 
@@ -80,8 +76,8 @@ export default function KpiBand({ data, isLoading, onRefresh }) {
     {
       id: 'total-raw-materials',
       title: 'Total Raw Materials',
-      value: `${rm.totalCount ?? 156} Items`,
-      sub: `${rm.categoryCount ?? 15} Categories Total`,
+      value: `${rm.totalCount ?? 0} Items`,
+      sub: `${rm.categoryCount ?? 0} Categories Total`,
       pill: { status: 'Stock Monitored', type: 'good' },
       icon: Package,
       route: '/rm/stock'
@@ -90,9 +86,9 @@ export default function KpiBand({ data, isLoading, onRefresh }) {
     {
       id: 'total-products',
       title: 'Total Products',
-      value: `${fg.totalCount ?? 210} Products`,
-      sub: `${fg.mainCategoryCount ?? 10} Main Categories`,
-      extraSub: `${fg.subCategoryCount ?? 20} Sub-Categories`,
+      value: `${fg.totalCount ?? 0} Products`,
+      sub: `${fg.mainCategoryCount ?? 0} Main Categories`,
+      extraSub: `${fg.subCategoryCount ?? 0} Sub-Categories`,
       pill: { status: 'Active Catalog', type: 'good' },
       icon: Layers,
       route: '/products/stock'
@@ -101,10 +97,10 @@ export default function KpiBand({ data, isLoading, onRefresh }) {
     {
       id: 'total-purchase-orders',
       title: 'Purchase Orders',
-      value: `${po.totalCount ?? 32} Total POs`,
-      sub: `Paid: ${formatRupees(po.paidAmount || 429698)} • Unpaid: ${formatRupees(po.unpaidAmount || 62060)}`,
-      extraSub: `Draft: ${po.draftCount ?? 0} • Ordered: ${po.orderedCount ?? 0} • Approved: ${po.approvedCount ?? 32}`,
-      pill: { status: `${po.approvedCount ?? 32} Approved`, type: 'good' },
+      value: `${po.totalCount ?? 0} Total POs`,
+      sub: `Paid: ${formatRupees(po.paidAmount ?? 0)} • Unpaid: ${formatRupees(po.unpaidAmount ?? 0)}`,
+      extraSub: `Draft: ${po.draftCount ?? 0} • Ordered: ${po.orderedCount ?? 0} • Approved: ${po.approvedCount ?? 0}`,
+      pill: { status: `${po.approvedCount ?? 0} Approved`, type: 'good' },
       icon: ShoppingCart,
       route: '/purchase-orders'
     },
@@ -112,10 +108,10 @@ export default function KpiBand({ data, isLoading, onRefresh }) {
     {
       id: 'total-staff',
       title: 'Total Staff',
-      value: `${staff.totalCount ?? 10} Staff`,
-      sub: `M: ${staff.maleCount ?? 6} • F: ${staff.femaleCount ?? 4} • O: ${staff.othersCount ?? 0}`,
-      extraSub: `Active: ${staff.activeCount ?? 10} • Inactive: ${staff.inactiveCount ?? 0}`,
-      pill: { status: `${staff.activeCount ?? 10} Active`, type: 'good' },
+      value: `${staff.totalCount ?? 0} Staff`,
+      sub: `M: ${staff.maleCount ?? 0} • F: ${staff.femaleCount ?? 0} • O: ${staff.othersCount ?? 0}`,
+      extraSub: `Active: ${staff.activeCount ?? 0} • Inactive: ${staff.inactiveCount ?? 0}`,
+      pill: { status: `${staff.activeCount ?? 0} Active`, type: 'good' },
       icon: UserCheck,
       route: '/admin/users'
     },
@@ -123,10 +119,13 @@ export default function KpiBand({ data, isLoading, onRefresh }) {
     {
       id: 'total-production',
       title: 'Production Batches',
-      value: `${prod.totalCount ?? 2} Batches`,
-      sub: `Draft: ${prod.draftCount ?? 0} • In-Progress: ${prod.inProgressCount ?? 2}`,
+      value: `${prod.totalCount ?? 0} Batches`,
+      sub: `Draft: ${prod.draftCount ?? 0} • In-Progress: ${prod.inProgressCount ?? 0}`,
       extraSub: `Completed: ${prod.completedCount ?? 0}`,
-      pill: { status: `${prod.inProgressCount ?? 2} Running`, type: 'in-progress' },
+      pill: {
+        status: `${prod.inProgressCount ?? 0} Running`,
+        type: (prod.inProgressCount ?? 0) > 0 ? 'in-progress' : 'good'
+      },
       icon: Factory,
       route: '/production/standard'
     },
@@ -134,12 +133,12 @@ export default function KpiBand({ data, isLoading, onRefresh }) {
     {
       id: 'total-assets',
       title: 'Total Assets',
-      value: `${asset.totalCount ?? 1} Asset${(asset.totalCount ?? 1) === 1 ? '' : 's'}`,
+      value: `${asset.totalCount ?? 0} Asset${(asset.totalCount ?? 0) === 1 ? '' : 's'}`,
       sub: asset.categories?.length > 0
         ? asset.categories.map(c => `${c.category} (${c.count})`).join(', ')
-        : 'Office Equipment (1)',
-      extraSub: `Accepted: ${asset.acceptedCount ?? 1} • Decom: ${asset.decommissionedCount ?? 0}`,
-      pill: { status: `${asset.acceptedCount ?? 1} Accepted`, type: 'good' },
+        : 'No asset categories',
+      extraSub: `Accepted: ${asset.acceptedCount ?? 0} • Decom: ${asset.decommissionedCount ?? 0}`,
+      pill: { status: `${asset.acceptedCount ?? 0} Accepted`, type: 'good' },
       icon: Cpu,
       route: '/asset-management'
     },
@@ -147,10 +146,10 @@ export default function KpiBand({ data, isLoading, onRefresh }) {
     {
       id: 'customer-list',
       title: 'Customers & Orders',
-      value: `${cust.totalCount ?? (cust.allCustomers?.length || 5)} Customers`,
+      value: `${cust.totalCount ?? (cust.allCustomers?.length || 0)} Customers`,
       sub: cust.topCustomers?.length > 0
         ? `Top: ${cust.topCustomers.slice(0, 2).map(c => `${c.customerName.split(' ')[0]} (${c.orderCount})`).join(' • ')}`
-        : 'Top: GK (2) • QUOTE (1)',
+        : 'No customer orders recorded',
       extraSub: 'Click to view Orders & IDs',
       pill: { status: 'View Directory', type: 'in-progress' },
       icon: Building2,
@@ -161,10 +160,10 @@ export default function KpiBand({ data, isLoading, onRefresh }) {
     {
       id: 'supplier-list',
       title: 'Suppliers & POs',
-      value: `${supp.totalCount ?? (supp.allSuppliers?.length || 87)} Suppliers`,
+      value: `${supp.totalCount ?? (supp.allSuppliers?.length || 0)} Suppliers`,
       sub: supp.topSuppliers?.length > 0
         ? `Top: ${supp.topSuppliers.slice(0, 2).map(s => `${s.name.split(' ')[0]} (${s.poCount} POs)`).join(' • ')}`
-        : 'Top: SICGIL (4) • DEEPAM (2)',
+        : 'No supplier POs recorded',
       extraSub: 'Click to view POs & Numbers',
       pill: { status: 'View Directory', type: 'in-progress' },
       icon: Truck,
@@ -215,12 +214,12 @@ export default function KpiBand({ data, isLoading, onRefresh }) {
     {
       id: 'rm-low-stock',
       title: 'RM Low Stock',
-      value: `${(lowStock.totalAtRisk ?? lowStock.critical ?? 74)} Items Low`,
+      value: `${(lowStock.totalAtRisk ?? lowStock.critical ?? 0)} Items Low`,
       sub: `Reorder: ${formatRupees(lowStock.reorderAmount || 0)}`,
-      extraSub: `${lowStock.critical ?? 74} Critical • ${lowStock.low ?? 0} Low Stock`,
+      extraSub: `${lowStock.critical ?? 0} Critical • ${lowStock.low ?? 0} Low Stock`,
       pill: {
-        status: `${lowStock.totalAtRisk ?? 74} Critical`,
-        type: 'critical'
+        status: `${lowStock.totalAtRisk ?? 0} Critical`,
+        type: (lowStock.totalAtRisk ?? 0) > 0 ? 'critical' : 'good'
       },
       icon: AlertTriangle,
       route: '/rm/stock/low'
@@ -231,9 +230,9 @@ export default function KpiBand({ data, isLoading, onRefresh }) {
       title: 'Revenue & Sales',
       value: formatRupees(sales.invoicedRevenue || 0),
       sub: `Sales: ${formatRupees(sales.totalSales || 0)} = Net: ${formatRupees(sales.netSales || 0)} + Tax: ${formatRupees(sales.taxSales || 0)}`,
-      extraSub: `Total: ${sales.totalCount ?? 7} • QT: ${sales.quotationCount ?? 4} • SO: ${sales.salesOrderCount ?? 3} • Inv: ${sales.invoiceCount ?? 0} • POS: ${sales.posCount ?? 0}`,
+      extraSub: `Total: ${sales.totalCount ?? 0} • QT: ${sales.quotationCount ?? 0} • SO: ${sales.salesOrderCount ?? 0} • Inv: ${sales.invoiceCount ?? 0} • POS: ${sales.posCount ?? 0}`,
       pill: {
-        status: `${sales.quotationCount ?? 4} QT • ${sales.salesOrderCount ?? 3} SO`,
+        status: `${sales.quotationCount ?? 0} QT • ${sales.salesOrderCount ?? 0} SO`,
         type: 'good'
       },
       icon: IndianRupee,
@@ -380,30 +379,43 @@ export default function KpiBand({ data, isLoading, onRefresh }) {
 
         {/* Subtitles & Status Bottom Row */}
         <div className="mt-1 space-y-0.5">
-          <div
-            className="text-[10px] text-slate-500 dark:text-slate-400 font-medium line-clamp-2 lg:line-clamp-none lg:truncate"
-            title={typeof tile.sub === 'string' ? tile.sub : ''}
-          >
-            {typeof tile.sub === 'object' && tile.sub !== null ? '' : (tile.sub || '')}
-          </div>
-          {tile.extraSub && (
-            <div
-              className="text-[9.5px] text-slate-400 dark:text-slate-500 font-mono line-clamp-2 lg:line-clamp-none lg:truncate"
-              title={typeof tile.extraSub === 'string' ? tile.extraSub : ''}
-            >
-              {tile.extraSub}
-            </div>
+          {isLoading ? (
+            <>
+              <div className="h-3 w-3/4 bg-slate-100 dark:bg-slate-800 rounded animate-pulse" />
+              <div className="h-2.5 w-1/2 bg-slate-100 dark:bg-slate-800/70 rounded animate-pulse mt-1" />
+              <div className="flex items-center justify-between pt-1">
+                <div className="h-2.5 w-8 bg-slate-100 dark:bg-slate-800 rounded animate-pulse" />
+                <div className="h-4 w-16 bg-slate-100 dark:bg-slate-800 rounded-full animate-pulse" />
+              </div>
+            </>
+          ) : (
+            <>
+              <div
+                className="text-[10px] text-slate-500 dark:text-slate-400 font-medium line-clamp-2 lg:line-clamp-none lg:truncate"
+                title={typeof tile.sub === 'string' ? tile.sub : ''}
+              >
+                {typeof tile.sub === 'object' && tile.sub !== null ? '' : (tile.sub || '')}
+              </div>
+              {tile.extraSub && (
+                <div
+                  className="text-[9.5px] text-slate-400 dark:text-slate-500 font-mono line-clamp-2 lg:line-clamp-none lg:truncate"
+                  title={typeof tile.extraSub === 'string' ? tile.extraSub : ''}
+                >
+                  {tile.extraSub}
+                </div>
+              )}
+              <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-1 pt-0.5">
+                <span className="text-[9px] text-slate-400 dark:text-slate-500 font-mono shrink-0">
+                  {tile.badgeText || (tile.isModal ? 'Traceability' : 'Live')}
+                </span>
+                <FioriStatusPill
+                  status={typeof tile.pill?.status === 'object' ? 'Active' : (tile.pill?.status || 'Active')}
+                  type={tile.pill?.type || 'neutral'}
+                  size="xs"
+                />
+              </div>
+            </>
           )}
-          <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-1 pt-0.5">
-            <span className="text-[9px] text-slate-400 dark:text-slate-500 font-mono shrink-0">
-              {tile.badgeText || (tile.isModal ? 'Traceability' : 'Live')}
-            </span>
-            <FioriStatusPill
-              status={typeof tile.pill?.status === 'object' ? 'Active' : (tile.pill?.status || 'Active')}
-              type={tile.pill?.type || 'neutral'}
-              size="xs"
-            />
-          </div>
         </div>
       </div>
     );

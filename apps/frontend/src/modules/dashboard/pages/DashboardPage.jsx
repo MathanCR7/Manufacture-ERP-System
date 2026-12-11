@@ -1,17 +1,9 @@
-import React, { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  RotateCw,
-  Clock,
-  Users,
   Package,
   Snowflake,
-  ShieldAlert,
   ArrowRight,
-  Maximize2,
-  Minimize2,
-  Factory,
-  Layers,
   ShoppingBag,
   ArrowDownUp
 } from 'lucide-react';
@@ -53,6 +45,7 @@ import {
   useActivityFeed,
   useShiftNotes
 } from '../hooks/useFactoryDashboard';
+import { resolveDashboardHeroMetrics } from '../utils/dashboardHeroMetrics';
 
 export default function DashboardPage() {
   const navigate = useNavigate();
@@ -161,59 +154,6 @@ export default function DashboardPage() {
     };
   }, []);
 
-  const toggleFullscreen = async () => {
-    try {
-      const isCurrentlyFs = !!(
-        document.fullscreenElement ||
-        document.webkitFullscreenElement ||
-        document.mozFullScreenElement ||
-        document.msFullscreenElement
-      );
-
-      if (!isCurrentlyFs) {
-        const el = containerRef.current || document.documentElement;
-        if (el.requestFullscreen) {
-          await el.requestFullscreen();
-        } else if (el.webkitRequestFullscreen) {
-          await el.webkitRequestFullscreen();
-        } else if (el.msRequestFullscreen) {
-          await el.msRequestFullscreen();
-        } else {
-          setIsFullscreen(true);
-        }
-      } else {
-        if (document.exitFullscreen) {
-          await document.exitFullscreen();
-        } else if (document.webkitExitFullscreen) {
-          await document.webkitExitFullscreen();
-        } else if (document.msExitFullscreen) {
-          await document.msExitFullscreen();
-        } else {
-          setIsFullscreen(false);
-        }
-      }
-    } catch (err) {
-      console.warn('Fullscreen toggle failed, using CSS fallback:', err);
-      setIsFullscreen((prev) => !prev);
-    }
-  };
-
-  // Live Auto-Refresh timestamp tracking
-  const [lastSyncTime, setLastSyncTime] = useState(() => new Date());
-
-  useEffect(() => {
-    if (overviewQuery.dataUpdatedAt) {
-      setLastSyncTime(new Date(overviewQuery.dataUpdatedAt));
-    }
-  }, [overviewQuery.dataUpdatedAt]);
-
-  const formattedSyncTime = lastSyncTime.toLocaleTimeString('en-IN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false
-  });
-
   // Silent Background Data Refresh (Updates React Query cache only, never reloads webpage)
   const handleSilentDataRefresh = () => {
     overviewQuery.refetch();
@@ -237,14 +177,14 @@ export default function DashboardPage() {
     shiftNotesQuery.refetch();
   };
 
-  const isRefreshing =
-    overviewQuery.isFetching ||
-    activeBatchesQuery.isFetching ||
-    pipelineQuery.isFetching;
-
   const overviewData = overviewQuery.data || {};
-  const rmData = rmHealthQuery.data || {};
-  const fgData = finishedGoodsQuery.data || {};
+  const rmData = rmHealthQuery.data;
+  const fgData = finishedGoodsQuery.data;
+  const isRmHeroLoading = rmHealthQuery.isLoading && !rmData;
+  const isFgHeroLoading = finishedGoodsQuery.isLoading && !fgData;
+  const isRmHeroError = rmHealthQuery.isError && !rmData;
+  const isFgHeroError = finishedGoodsQuery.isError && !fgData;
+  const heroMetrics = resolveDashboardHeroMetrics(rmData, fgData, overviewData);
 
   return (
     <div
@@ -257,9 +197,9 @@ export default function DashboardPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-3" aria-label="Inventory Stock and Movement Overview">
         {/* Card 1: All Raw Materials Available Quantity */}
         <div
-          onClick={() => navigate('/rm/stock')}
+          onClick={() => (isRmHeroError ? rmHealthQuery.refetch() : navigate('/rm/stock'))}
           className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-[#0A6ED1] dark:hover:border-blue-500 rounded-lg p-3 sm:p-3.5 shadow-2xs hover:shadow-sm transition-all duration-200 cursor-pointer flex items-center justify-between gap-2 group min-w-0"
-          title="Click to view Raw Materials Stock Registry (/rm/stock)"
+          title={isRmHeroError ? 'Click to retry loading RM stock' : 'Click to view Raw Materials Stock Registry (/rm/stock)'}
         >
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <div className="p-2.5 rounded-lg bg-blue-50 text-[#0A6ED1] dark:bg-blue-950 dark:text-blue-300 shrink-0">
@@ -269,13 +209,29 @@ export default function DashboardPage() {
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 truncate">
                 All Raw Materials Available Quantity
               </div>
-              <div className="text-lg sm:text-xl font-mono font-black text-slate-900 dark:text-slate-100 break-words lg:truncate">
-                {(rmData.totalAvailableStock ?? rmData.totalRmStockQty)?.toLocaleString('en-IN', { minimumFractionDigits: 1, maximumFractionDigits: 2 }) || '92,935.4'}{' '}
-                <span className="text-[11px] font-normal text-slate-500 font-sans">units/kg</span>
-              </div>
-              <div className="text-[10.5px] text-[#107E3E] font-semibold mt-0.5 leading-snug lg:truncate">
-                Valuation: ₹{(rmData.totalRmValuation ? (rmData.totalRmValuation / 100000).toFixed(2) + ' Lakhs' : '4.85 Lakhs')} • {rmData.totalRawMaterials || 156} Catalog Items
-              </div>
+              {isRmHeroLoading ? (
+                <div className="space-y-1.5 mt-1" aria-label="Loading raw material stock">
+                  <div className="h-6 w-32 bg-slate-200 dark:bg-slate-800 rounded animate-pulse" />
+                  <div className="h-3.5 w-44 bg-slate-100 dark:bg-slate-800/70 rounded animate-pulse" />
+                </div>
+              ) : isRmHeroError ? (
+                <>
+                  <div className="text-lg sm:text-xl font-mono font-black text-rose-600 dark:text-rose-400">--</div>
+                  <div className="text-[10.5px] text-rose-600 dark:text-rose-400 font-semibold mt-0.5">
+                    Unable to load live stock • Click to retry
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="text-lg sm:text-xl font-mono font-black text-slate-900 dark:text-slate-100 break-words lg:truncate">
+                    {heroMetrics.rmAvailableQty.toLocaleString('en-IN', { minimumFractionDigits: 1, maximumFractionDigits: 2 })}{' '}
+                    <span className="text-[11px] font-normal text-slate-500 font-sans">units/kg</span>
+                  </div>
+                  <div className="text-[10.5px] text-[#107E3E] font-semibold mt-0.5 leading-snug lg:truncate">
+                    Valuation: ₹{heroMetrics.rmValuationLakhs} Lakhs • {heroMetrics.rmCatalogCount} Catalog Items
+                  </div>
+                </>
+              )}
             </div>
           </div>
           <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-[#0A6ED1] group-hover:translate-x-1 transition-all shrink-0" />
@@ -283,9 +239,9 @@ export default function DashboardPage() {
 
         {/* Card 2: Total Raw Materials Lifetime Stock & Movement */}
         <div
-          onClick={() => navigate('/rm/stock/in-out?period=all')}
+          onClick={() => (isRmHeroError ? rmHealthQuery.refetch() : navigate('/rm/stock/in-out?period=all'))}
           className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-500 dark:hover:border-indigo-400 rounded-lg p-3 sm:p-3.5 shadow-2xs hover:shadow-sm transition-all duration-200 cursor-pointer flex items-center justify-between gap-2 group min-w-0"
-          title="Click to open All-Time Raw Material In/Out History (/rm/stock/in-out?period=all)"
+          title={isRmHeroError ? 'Click to retry loading RM movement' : 'Click to open All-Time Raw Material In/Out History (/rm/stock/in-out?period=all)'}
         >
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <div className="p-2.5 rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-300 shrink-0">
@@ -295,18 +251,34 @@ export default function DashboardPage() {
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 truncate">
                 Total Raw Materials Movement
               </div>
-              <div className="text-lg sm:text-xl font-mono font-black text-slate-900 dark:text-slate-100 flex items-baseline gap-1.5 flex-wrap">
-                <span>
-                  {(rmData.totalStockEver ?? rmData.totalCurrentStock ?? 94482.05)?.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
-                  <span className="text-[11px] font-normal text-slate-500 font-sans">total stock</span>
-                </span>
-                <span className="text-[11.5px] sm:text-xs font-bold text-slate-600 dark:text-slate-300 font-sans lg:whitespace-nowrap">
-                  (₹{(rmData.totalPoAmount || (overviewData.enterpriseMetrics?.purchaseOrders ? (Number(overviewData.enterpriseMetrics.purchaseOrders.paidAmount || 0) + Number(overviewData.enterpriseMetrics.purchaseOrders.unpaidAmount || 0)) : 491758)).toLocaleString('en-IN')} total amount)
-                </span>
-              </div>
-              <div className="text-[10.5px] text-slate-600 dark:text-slate-400 mt-0.5 leading-snug lg:truncate font-medium">
-                In: <strong className="text-[#107E3E] font-mono font-bold">{(rmData.totalPeriodIn ?? 94488.05).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> • Out: <strong className="text-rose-600 font-mono font-bold">{(rmData.totalPeriodOut ?? 6).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> • WIP: <strong className="text-amber-600 font-mono font-bold">{(rmData.totalInProgressStock ?? 1586.65).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
-              </div>
+              {isRmHeroLoading ? (
+                <div className="space-y-1.5 mt-1" aria-label="Loading raw material movement">
+                  <div className="h-6 w-40 bg-slate-200 dark:bg-slate-800 rounded animate-pulse" />
+                  <div className="h-3.5 w-48 bg-slate-100 dark:bg-slate-800/70 rounded animate-pulse" />
+                </div>
+              ) : isRmHeroError ? (
+                <>
+                  <div className="text-lg sm:text-xl font-mono font-black text-rose-600 dark:text-rose-400">--</div>
+                  <div className="text-[10.5px] text-rose-600 dark:text-rose-400 font-semibold mt-0.5">
+                    Unable to load movement • Click to retry
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="text-lg sm:text-xl font-mono font-black text-slate-900 dark:text-slate-100 flex items-baseline gap-1.5 flex-wrap">
+                    <span>
+                      {heroMetrics.rmTotalStock.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
+                      <span className="text-[11px] font-normal text-slate-500 font-sans">total stock</span>
+                    </span>
+                    <span className="text-[11.5px] sm:text-xs font-bold text-slate-600 dark:text-slate-300 font-sans lg:whitespace-nowrap">
+                      (₹{heroMetrics.rmTotalPoAmount.toLocaleString('en-IN')} total amount)
+                    </span>
+                  </div>
+                  <div className="text-[10.5px] text-slate-600 dark:text-slate-400 mt-0.5 leading-snug lg:truncate font-medium">
+                    In: <strong className="text-[#107E3E] font-mono font-bold">{heroMetrics.rmPeriodIn.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> • Out: <strong className="text-rose-600 font-mono font-bold">{heroMetrics.rmPeriodOut.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> • WIP: <strong className="text-amber-600 font-mono font-bold">{heroMetrics.rmInProgress.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+                  </div>
+                </>
+              )}
             </div>
           </div>
           <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-indigo-600 group-hover:translate-x-1 transition-all shrink-0" />
@@ -314,9 +286,9 @@ export default function DashboardPage() {
 
         {/* Card 3: Total End Product Available Stock */}
         <div
-          onClick={() => navigate('/products/stock')}
+          onClick={() => (isFgHeroError ? finishedGoodsQuery.refetch() : navigate('/products/stock'))}
           className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-[#107E3E] dark:hover:border-emerald-500 rounded-lg p-3 sm:p-3.5 shadow-2xs hover:shadow-sm transition-all duration-200 cursor-pointer flex items-center justify-between gap-2 group min-w-0"
-          title="Click to open End Products Stock Inventory (/products/stock)"
+          title={isFgHeroError ? 'Click to retry loading product stock' : 'Click to open End Products Stock Inventory (/products/stock)'}
         >
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <div className="p-2.5 rounded-lg bg-emerald-50 text-[#107E3E] dark:bg-emerald-950 dark:text-emerald-300 shrink-0">
@@ -326,13 +298,29 @@ export default function DashboardPage() {
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 truncate">
                 Total End Product Available Stock
               </div>
-              <div className="text-lg sm:text-xl font-mono font-black text-slate-900 dark:text-slate-100 break-words lg:truncate">
-                {(fgData.totalFinishedGoodsStock !== undefined && fgData.totalFinishedGoodsStock !== null) ? Number(fgData.totalFinishedGoodsStock).toLocaleString('en-IN') : '35'}{' '}
-                <span className="text-[11px] font-normal text-slate-500 font-sans">pcs/tubs</span>
-              </div>
-              <div className="text-[10.5px] text-[#0A6ED1] font-semibold mt-0.5 leading-snug lg:truncate">
-                ≈ {fgData.coldRoomCartons || 2} Cold Room Cartons • {fgData.directToStockCount || 1} Direct Stock / {fgData.qcHoldCount || 0} QC Hold
-              </div>
+              {isFgHeroLoading ? (
+                <div className="space-y-1.5 mt-1" aria-label="Loading finished product stock">
+                  <div className="h-6 w-28 bg-slate-200 dark:bg-slate-800 rounded animate-pulse" />
+                  <div className="h-3.5 w-44 bg-slate-100 dark:bg-slate-800/70 rounded animate-pulse" />
+                </div>
+              ) : isFgHeroError ? (
+                <>
+                  <div className="text-lg sm:text-xl font-mono font-black text-rose-600 dark:text-rose-400">--</div>
+                  <div className="text-[10.5px] text-rose-600 dark:text-rose-400 font-semibold mt-0.5">
+                    Unable to load product stock • Click to retry
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="text-lg sm:text-xl font-mono font-black text-slate-900 dark:text-slate-100 break-words lg:truncate">
+                    {heroMetrics.fgAvailableStock.toLocaleString('en-IN')}{' '}
+                    <span className="text-[11px] font-normal text-slate-500 font-sans">pcs/tubs</span>
+                  </div>
+                  <div className="text-[10.5px] text-[#0A6ED1] font-semibold mt-0.5 leading-snug lg:truncate">
+                    ≈ {heroMetrics.fgColdRoomCartons} Cold Room Cartons • {heroMetrics.fgDirectToStockCount} Direct Stock / {heroMetrics.fgQcHoldCount} QC Hold
+                  </div>
+                </>
+              )}
             </div>
           </div>
           <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-[#107E3E] group-hover:translate-x-1 transition-all shrink-0" />
@@ -340,9 +328,9 @@ export default function DashboardPage() {
 
         {/* Card 4: Total End Product Output & Distribution (Produced, Sales, Returns) */}
         <div
-          onClick={() => navigate('/products/stock')}
+          onClick={() => (isFgHeroError ? finishedGoodsQuery.refetch() : navigate('/products/stock'))}
           className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-amber-500 dark:hover:border-amber-400 rounded-lg p-3 sm:p-3.5 shadow-2xs hover:shadow-sm transition-all duration-200 cursor-pointer flex items-center justify-between gap-2 group min-w-0"
-          title="Click to view End Products Output & Movement (/products/stock)"
+          title={isFgHeroError ? 'Click to retry loading product output' : 'Click to view End Products Output & Movement (/products/stock)'}
         >
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <div className="p-2.5 rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-300 shrink-0">
@@ -352,13 +340,29 @@ export default function DashboardPage() {
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 truncate">
                 Total End Product Output & Sales
               </div>
-              <div className="text-lg sm:text-xl font-mono font-black text-slate-900 dark:text-slate-100 break-words lg:truncate">
-                {(fgData.totalProduced || 4000)?.toLocaleString('en-IN')}{' '}
-                <span className="text-[11px] font-normal text-slate-500 font-sans">pcs output</span>
-              </div>
-              <div className="text-[10.5px] text-slate-600 dark:text-slate-400 mt-0.5 leading-snug lg:truncate font-medium">
-                Produced: <strong className="text-[#107E3E] font-mono font-bold">{(fgData.totalProduced ?? 4000).toLocaleString('en-IN')}</strong> • Sales: <strong className="text-[#0A6ED1] font-mono font-bold">{(fgData.totalSales ?? 595).toLocaleString('en-IN')}</strong> • Returns: <strong className="text-rose-600 font-mono font-bold">{(fgData.totalReturns ?? 0).toLocaleString('en-IN')}</strong>
-              </div>
+              {isFgHeroLoading ? (
+                <div className="space-y-1.5 mt-1" aria-label="Loading finished product output">
+                  <div className="h-6 w-28 bg-slate-200 dark:bg-slate-800 rounded animate-pulse" />
+                  <div className="h-3.5 w-48 bg-slate-100 dark:bg-slate-800/70 rounded animate-pulse" />
+                </div>
+              ) : isFgHeroError ? (
+                <>
+                  <div className="text-lg sm:text-xl font-mono font-black text-rose-600 dark:text-rose-400">--</div>
+                  <div className="text-[10.5px] text-rose-600 dark:text-rose-400 font-semibold mt-0.5">
+                    Unable to load output • Click to retry
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="text-lg sm:text-xl font-mono font-black text-slate-900 dark:text-slate-100 break-words lg:truncate">
+                    {heroMetrics.fgProduced.toLocaleString('en-IN')}{' '}
+                    <span className="text-[11px] font-normal text-slate-500 font-sans">pcs output</span>
+                  </div>
+                  <div className="text-[10.5px] text-slate-600 dark:text-slate-400 mt-0.5 leading-snug lg:truncate font-medium">
+                    Produced: <strong className="text-[#107E3E] font-mono font-bold">{heroMetrics.fgProduced.toLocaleString('en-IN')}</strong> • Sales: <strong className="text-[#0A6ED1] font-mono font-bold">{heroMetrics.fgSales.toLocaleString('en-IN')}</strong> • Returns: <strong className="text-rose-600 font-mono font-bold">{heroMetrics.fgReturns.toLocaleString('en-IN')}</strong>
+                  </div>
+                </>
+              )}
             </div>
           </div>
           <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-amber-500 group-hover:translate-x-1 transition-all shrink-0" />

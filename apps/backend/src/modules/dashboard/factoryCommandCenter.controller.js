@@ -683,7 +683,7 @@ class FactoryCommandCenterController {
             totalAmount: poPendingValue
           },
           staffOnFloor: {
-            clockedIn: activeSessionsCount || 12,
+            clockedIn: activeSessionsCount,
             shift
           },
           revenueToday: {
@@ -1205,18 +1205,18 @@ class FactoryCommandCenterController {
         where: poWhere,
         select: { grandTotal: true, amount: true }
       });
-      const totalPoAmount = poList.reduce((sum, p) => sum + Number(p.grandTotal || p.amount || 0), 0) || (start && end ? 0 : 491758);
+      const totalPoAmount = poList.reduce((sum, p) => sum + Number(p.grandTotal || p.amount || 0), 0);
 
       res.json({
-        totalRawMaterials: summary.totalMaterials || materials.length || 156,
-        totalRmStockQty: fmtNum(summary.totalAvailableStock) || 92935.4,
-        totalAvailableStock: fmtNum(summary.totalAvailableStock) || 92935.4,
-        totalStockEver: fmtNum(summary.totalCurrentStock) || 94482.05,
-        totalCurrentStock: fmtNum(summary.totalCurrentStock) || 94482.05,
-        totalRmValuation: fmtNum(summary.totalValuationWithTax) || 485134.08,
-        totalPeriodIn: fmtNum(summary.totalPeriodIn) || 94488.05,
-        totalPeriodOut: fmtNum(summary.totalPeriodOut) || 6,
-        totalInProgressStock: fmtNum(summary.totalInProgressStock) || 1586.65,
+        totalRawMaterials: summary.totalMaterials ?? materials.length ?? 0,
+        totalRmStockQty: fmtNum(summary.totalAvailableStock),
+        totalAvailableStock: fmtNum(summary.totalAvailableStock),
+        totalStockEver: fmtNum(summary.totalCurrentStock),
+        totalCurrentStock: fmtNum(summary.totalCurrentStock),
+        totalRmValuation: fmtNum(summary.totalValuationWithTax),
+        totalPeriodIn: fmtNum(summary.totalPeriodIn),
+        totalPeriodOut: fmtNum(summary.totalPeriodOut),
+        totalInProgressStock: fmtNum(summary.totalInProgressStock),
         totalPoAmount: totalPoAmount,
         statusCounts: {
           critical: criticalCount,
@@ -1329,9 +1329,11 @@ class FactoryCommandCenterController {
         where: returnWhere
       });
 
-      const totalProduced = fmtNum(totalProducedAgg._sum.actualOutput) || fmtNum(totalProducedAgg._sum.quantity) || 647;
-      const totalSales = fmtNum(totalSalesAgg._sum.quantity) || 288;
-      const totalReturns = fmtNum(totalReturnsAgg._sum.quantity) || 10;
+      const totalProduced = totalProducedAgg._sum.actualOutput != null
+        ? fmtNum(totalProducedAgg._sum.actualOutput)
+        : fmtNum(totalProducedAgg._sum.quantity);
+      const totalSales = fmtNum(totalSalesAgg._sum.quantity);
+      const totalReturns = fmtNum(totalReturnsAgg._sum.quantity);
       const totalFpEver = totalFinishedGoodsStock + totalSales;
 
       res.json({
@@ -1339,8 +1341,8 @@ class FactoryCommandCenterController {
         totalFinishedGoodsStock: Math.round(totalFinishedGoodsStock),
         totalFinishedGoodsValue: Math.round(totalFinishedGoodsValue),
         coldRoomCartons,
-        directToStockCount: directToStockCount || 1,
-        qcHoldCount: qcHoldCount || 1,
+        directToStockCount,
+        qcHoldCount,
         totalProduced: Math.round(totalProduced),
         totalSales: Math.round(totalSales),
         totalReturns: Math.round(totalReturns),
@@ -2051,9 +2053,9 @@ class FactoryCommandCenterController {
           }
         },
         weeklyClearance: {
-          approved: approvedToday || 14,
-          quarantine: pendingToday || 2,
-          rejected: rejectedToday || 0
+          approved: approvedToday,
+          quarantine: pendingToday,
+          rejected: rejectedToday
         }
       });
     } catch (error) {
@@ -2090,13 +2092,13 @@ class FactoryCommandCenterController {
       const latest = recentCosting[0] || null;
 
       const breakdown = {
-        rawMaterial: latest ? fmtNum(latest.materialCost) : 34.50,
-        electricity: latest ? fmtNum(latest.utilityCost) : 4.80,
-        directLabour: latest ? fmtNum(latest.labourCost) : 6.20,
-        packaging: latest ? fmtNum(latest.packingCost) : 8.50,
-        totalCostPerUnit: latest ? fmtNum(latest.costPerUnit) : 54.00,
-        standardCostPerUnit: latest ? fmtNum(latest.standardCostPerUnit) : 52.00,
-        variance: latest ? fmtNum(latest.varianceCost) : +2.00
+        rawMaterial: latest ? fmtNum(latest.materialCost) : 0,
+        electricity: latest ? fmtNum(latest.utilityCost) : 0,
+        directLabour: latest ? fmtNum(latest.labourCost) : 0,
+        packaging: latest ? fmtNum(latest.packingCost) : 0,
+        totalCostPerUnit: latest ? fmtNum(latest.costPerUnit) : 0,
+        standardCostPerUnit: latest ? fmtNum(latest.standardCostPerUnit) : 0,
+        variance: latest ? fmtNum(latest.varianceCost) : 0
       };
 
       res.json(breakdown);
