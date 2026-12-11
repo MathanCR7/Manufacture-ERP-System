@@ -206,15 +206,21 @@ export default function POListPage() {
     ? 'PENDING'
     : (initialUrlStatus && initialUrlStatus !== 'ALL' ? initialUrlStatus : 'ALL');
 
+  const initialPaymentParam = (searchParams.get('paymentStatus') || searchParams.get('payment') || '').toUpperCase();
+  const defaultPaymentFilter = ['PAID', 'PARTIALLY_PAID', 'UNPAID'].includes(initialPaymentParam)
+    ? initialPaymentParam
+    : 'ALL';
+  const initialSearchParam = searchParams.get('search') || '';
+
   // URL query params initialization for Date Filter
   const initialPeriod = searchParams.get('period') || 'all';
   const initialStartDate = searchParams.get('startDate') || '';
   const initialEndDate = searchParams.get('endDate') || '';
   const initialDateBasis = searchParams.get('dateBasis') || 'invoice_date';
 
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useState(initialSearchParam);
   const [statusFilter, setStatusFilter] = useState(defaultStatus);
-  const [paymentFilter, setPaymentFilter] = useState('ALL');
+  const [paymentFilter, setPaymentFilter] = useState(defaultPaymentFilter);
   const [sortBy, setSortBy] = useState('recent');
 
   // Time Period & Date Range Filter State
@@ -682,6 +688,8 @@ export default function POListPage() {
     setSearchParams(prev => {
       const next = new URLSearchParams(prev);
       next.delete('status');
+      next.delete('paymentStatus');
+      next.delete('search');
       next.delete('period');
       next.delete('startDate');
       next.delete('endDate');
@@ -690,7 +698,7 @@ export default function POListPage() {
     }, { replace: true });
   };
 
-  // Sync statusFilter and date filter changes with URL query string
+  // Sync statusFilter, paymentFilter, search and date filter changes with URL query string
   useEffect(() => {
     setSearchParams(prev => {
       const next = new URLSearchParams(prev);
@@ -698,6 +706,18 @@ export default function POListPage() {
         next.set('status', statusFilter);
       } else {
         next.delete('status');
+      }
+
+      if (paymentFilter && paymentFilter !== 'ALL') {
+        next.set('paymentStatus', paymentFilter);
+      } else {
+        next.delete('paymentStatus');
+      }
+
+      if (searchTerm && searchTerm.trim()) {
+        next.set('search', searchTerm.trim());
+      } else {
+        next.delete('search');
       }
 
       if (period && period !== 'all') {
@@ -729,7 +749,7 @@ export default function POListPage() {
       }
       return prev;
     }, { replace: true });
-  }, [statusFilter, period, appliedCustomStart, appliedCustomEnd, dateBasis, setSearchParams]);
+  }, [statusFilter, paymentFilter, searchTerm, period, appliedCustomStart, appliedCustomEnd, dateBasis, setSearchParams]);
 
   // Header quick sort toggles
   const handleToggleSortDate = () => {

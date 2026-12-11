@@ -267,18 +267,22 @@ export function buildRawMaterialsAuditModel({
 
   const rmTaxLookup = new Map(ledgerRows.map((r) => [r.id, r]));
 
-  // Normalize Purchase Orders with exact Excl. Tax, GST Tax, and Incl. Tax
+  // Normalize Purchase Orders with exact Excl. Tax, GST Tax, Other Charges, and Incl. Tax
   const poRows = posRaw.map((p) => {
     const subtotal = roundN(toNum(p.subtotal), 2);
     const grandTotal = roundN(toNum(p.grandTotal ?? p.amount), 2);
+    const otherCharges = roundN(toNum(p.otherCharges) + toNum(p.shipping) - toNum(p.discount), 2);
     const headerTax = roundN(toNum(p.orderTax) || (toNum(p.cgst) + toNum(p.sgst) + toNum(p.igst)), 2);
     const tax = roundN(
-      subtotal > 0 && grandTotal >= subtotal
-        ? grandTotal - subtotal
-        : headerTax,
+      headerTax > 0
+        ? headerTax
+        : (subtotal > 0 && grandTotal >= subtotal + otherCharges
+            ? grandTotal - subtotal - otherCharges
+            : 0),
       2
     );
-    const exclTax = subtotal > 0 ? subtotal : roundN(Math.max(0, grandTotal - tax), 2);
+    const exclTax = subtotal > 0 ? subtotal : roundN(Math.max(0, grandTotal - tax - otherCharges), 2);
+    const roundOff = roundN(grandTotal - (exclTax + tax + otherCharges), 2);
     const paidAmount = roundN(toNum(p.paidAmount), 2);
     const balance = roundN(grandTotal - paidAmount, 2);
     const cappedPaid = roundN(Math.min(paidAmount, grandTotal), 2);
@@ -290,6 +294,8 @@ export function buildRawMaterialsAuditModel({
       supplierName: p.supplier?.name || p.supplierName || '—',
       exclTax,
       tax,
+      otherCharges,
+      roundOff,
       grandTotal,
       paidAmount,
       cappedPaid,
@@ -333,10 +339,13 @@ export function buildRawMaterialsAuditModel({
   }
   const totalTxnsCount = ioTxns.length || ledgerRows.reduce((s, r) => s + r.txnCount, 0);
 
-  // Purchase Order Financials
+  // Purchase Order Financials (separating item subtotal, GST tax, otherCharges & roundOff)
   const poExclTax = roundN(poRows.reduce((s, p) => s + p.exclTax, 0), 2);
+  const poTax = roundN(poRows.reduce((s, p) => s + p.tax, 0), 2);
+  const poOtherCharges = roundN(poRows.reduce((s, p) => s + p.otherCharges, 0), 2);
   const poTotalValue = roundN(poRows.reduce((s, p) => s + p.grandTotal, 0), 2);
-  const poTax = roundN(Math.max(0, poTotalValue - poExclTax), 2);
+  const poRoundOff = roundN(poTotalValue - (poExclTax + poTax + poOtherCharges), 2);
+  const poVsInDiff = roundN(poTotalValue - purchasedInclTax, 2);
   const poRawPaid = roundN(poRows.reduce((s, p) => s + p.paidAmount, 0), 2);
   const poCappedPaid = roundN(poRows.reduce((s, p) => s + p.cappedPaid, 0), 2);
   const poUnpaid = roundN(poRows.reduce((s, p) => s + Math.max(0, p.balance), 0), 2);
@@ -546,6 +555,9 @@ export function buildRawMaterialsAuditModel({
       poCount: poRows.length,
       poExclTax,
       poTax,
+      poOtherCharges,
+      poRoundOff,
+      poVsInDiff,
       poTotalValue,
       poCappedPaid,
       poPaidExclTax: poPaidTaxSplit.exclTax,

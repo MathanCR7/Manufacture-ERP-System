@@ -45,6 +45,7 @@ export function TaxBreakdownKpiCard({
   fmtInrFn,
   tone = 'blue',
   icon: Icon,
+  redirectLabel = null,
   onClick,
 }) {
   const toneCfg = {
@@ -119,16 +120,23 @@ export function TaxBreakdownKpiCard({
             </div>
           ) : null}
         </div>
-        <div className="flex items-center gap-0.5 shrink-0">
-          {Icon ? (
-            <span className={`inline-flex h-6 w-6 items-center justify-center rounded-lg ${toneCfg.iconBg}`}>
-              <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+        <div className="flex flex-col items-end gap-1 shrink-0">
+          <div className="flex items-center gap-0.5">
+            {Icon ? (
+              <span className={`inline-flex h-6 w-6 items-center justify-center rounded-lg ${toneCfg.iconBg}`}>
+                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
+            ) : null}
+            <ArrowUpRight
+              className="h-3.5 w-3.5 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-blue-600"
+              aria-hidden="true"
+            />
+          </div>
+          {redirectLabel ? (
+            <span className="hidden sm:inline rounded-full bg-slate-100 px-1.5 py-0.5 text-[9px] font-semibold text-slate-500 transition-colors group-hover:bg-blue-50 group-hover:text-blue-700 dark:bg-slate-800 dark:text-slate-400 dark:group-hover:bg-blue-950/60 dark:group-hover:text-blue-300">
+              {redirectLabel}
             </span>
           ) : null}
-          <ArrowUpRight
-            className="h-3 w-3 text-slate-400 opacity-0 transition-opacity group-hover:text-blue-600 group-hover:opacity-100"
-            aria-hidden="true"
-          />
         </div>
       </div>
 
@@ -243,6 +251,7 @@ export function ReportDataTable({
   initialSortDir = 'asc',
   stickyFirstCol = false,
   extraCsvColumns = [],
+  onRowClick = null,
   csvFileName = 'raw-materials-report.csv',
   emptyMessage = 'No matching records found.',
 }) {
@@ -505,9 +514,10 @@ export function ReportDataTable({
                 return (
                   <tr
                     key={row.id || row.code || row.referenceNo || rIdx}
-                    className={`transition-colors hover:bg-blue-50/60 dark:hover:bg-slate-800/60 ${
-                      isDim ? 'opacity-55' : ''
-                    }`}
+                    onClick={onRowClick ? () => onRowClick(row) : undefined}
+                    className={`transition-colors hover:bg-blue-50/70 dark:hover:bg-slate-800/70 ${
+                      onRowClick ? 'cursor-pointer' : ''
+                    } ${isDim ? 'opacity-55' : ''}`}
                   >
                     {columns.map((col, idx) => {
                       const isFirstSticky = stickyFirstCol && idx === 0;

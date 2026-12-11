@@ -185,8 +185,9 @@ test('buildRawMaterialsAuditModel computes full Excl Tax / GST Tax / Incl Tax tr
         createdAt: '2026-09-10T10:00:00Z',
         supplier: { name: 'DEEPAM FOOD' },
         subtotal: 4400,
-        orderTax: 0,
-        grandTotal: 5140,
+        orderTax: 740,
+        otherCharges: 50,
+        grandTotal: 5190,
         paidAmount: 4000,
         paymentStatus: 'PARTIALLY_PAID',
         inventoryBatches: [{ id: 'lot-2', rawMaterialId: 'rm-2', netQty: 5.3 }],
@@ -247,9 +248,11 @@ test('buildRawMaterialsAuditModel computes full Excl Tax / GST Tax / Incl Tax tr
 
   assert.equal(model.cards.poExclTax, 5900);
   assert.equal(model.cards.poTax, 815);
-  assert.equal(model.cards.poTotalValue, 6715);
+  assert.equal(model.cards.poOtherCharges, 50);
+  assert.equal(model.cards.poTotalValue, 6765);
+  assert.equal(model.cards.poVsInDiff, 50);
   assert.equal(model.cards.poCappedPaid, 5575); // 1575 + 4000
-  assert.equal(model.cards.poUnpaid, 1140); // 5140 - 4000
+  assert.equal(model.cards.poUnpaid, 1190); // 5190 - 4000
 
   // Rankings & Chart Series
   assert.deepEqual(
@@ -263,6 +266,7 @@ test('buildRawMaterialsAuditModel computes full Excl Tax / GST Tax / Incl Tax tr
   assert.equal(model.charts.lifecycleTaxComparison.length, 4);
   assert.equal(model.charts.lifecycleTaxComparison[0].withTax, 6715);
   assert.equal(model.charts.lifecycleTaxComparison[2].exclTax, 3700);
+  assert.equal(model.charts.lifecycleTaxComparison[3].withTax, 6765);
   assert.equal(model.charts.valueByCategory.length, 2);
   assert.equal(model.charts.poValueBySupplierTop10.length, 2);
   assert.equal(model.charts.poValueByMonth.map((m) => m.name).join(','), '2026-09,2026-11');

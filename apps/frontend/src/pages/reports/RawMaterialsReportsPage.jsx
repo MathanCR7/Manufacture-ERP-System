@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Activity,
   AlertTriangle,
@@ -97,9 +98,22 @@ function formatInrAxis(v, compact = false) {
 }
 
 export default function RawMaterialsReportsPage() {
+  const navigate = useNavigate();
   const companyName = useCompanyStore((s) => s.company?.companyName) || 'VITTA INDUSTRIES';
   const topRef = useRef(null);
   const isDark = useGlobalDarkMode();
+
+  const openMaterialById = useCallback(
+    (row) => {
+      if (!row?.id && !row?.code) return;
+      const params = new URLSearchParams();
+      if (row.id) params.set('materialId', row.id);
+      if (row.code && row.code !== '—') params.set('code', row.code);
+      params.set('openHistory', 'true');
+      navigate(`/rm/stock?${params.toString()}`);
+    },
+    [navigate]
+  );
 
   const [loading, setLoading] = useState(true);
   const [loadErrors, setLoadErrors] = useState([]);
@@ -505,7 +519,7 @@ export default function RawMaterialsReportsPage() {
         <AuditSectionCard
           id="summary"
           title="Stock, Purchasing & Tax Summary"
-          subtitle="All amounts display Without Tax, Tax (GST), and With Tax totals."
+          subtitle="All amounts show Without Tax, Tax (GST), and With Tax. Click any card to open its filtered ERP screen."
           badge={`${c.totalRmCount || 0} materials`}
           icon={IndianRupee}
         >
@@ -522,7 +536,8 @@ export default function RawMaterialsReportsPage() {
                 fmtInrFn={fmtInr}
                 tone="blue"
                 icon={ArrowDownCircle}
-                onClick={() => scrollToSection('s4')}
+                redirectLabel="In-Out IN"
+                onClick={() => navigate('/rm/stock/in-out?period=all&movement=IN_ONLY')}
               />
               <TaxBreakdownKpiCard
                 title="Consumed & Production (OUT)"
@@ -535,7 +550,8 @@ export default function RawMaterialsReportsPage() {
                 fmtInrFn={fmtInr}
                 tone="orange"
                 icon={ArrowUpCircle}
-                onClick={() => scrollToSection('rankings')}
+                redirectLabel="In-Out OUT"
+                onClick={() => navigate('/rm/stock/in-out?period=all&movement=OUT_ONLY')}
               />
               <TaxBreakdownKpiCard
                 title="Current Closing Stock"
@@ -548,20 +564,26 @@ export default function RawMaterialsReportsPage() {
                 fmtInrFn={fmtInr}
                 tone="emerald"
                 icon={Boxes}
-                onClick={() => scrollToSection('s4')}
+                redirectLabel="RM Stock"
+                onClick={() => navigate('/rm/stock')}
               />
               <TaxBreakdownKpiCard
                 title={`Purchase Orders (${c.poCount || 0} POs)`}
                 primaryValue={fmtInr(c.poTotalValue)}
                 primaryLabel="incl. tax"
-                subText={`${c.poCount || 0} POs · ${c.poWithBalanceCount} w/ unpaid balance`}
+                subText={
+                  Math.abs(c.poVsInDiff || 0) > 0.01
+                    ? `Items ${fmtInr(c.purchasedInclTax)} + Other ${fmtInr(c.poOtherCharges)} + Round ${fmtInr(c.poRoundOff)}`
+                    : `${c.poCount || 0} POs · ${c.poWithBalanceCount} w/ unpaid balance`
+                }
                 exclTax={c.poExclTax}
                 taxAmt={c.poTax}
                 withTax={c.poTotalValue}
                 fmtInrFn={fmtInr}
                 tone="indigo"
                 icon={ShoppingCart}
-                onClick={() => scrollToSection('charts')}
+                redirectLabel="All POs"
+                onClick={() => navigate('/purchase-orders')}
               />
             </div>
 
@@ -577,37 +599,44 @@ export default function RawMaterialsReportsPage() {
                 fmtInrFn={fmtInr}
                 tone="emerald"
                 icon={CreditCard}
-                onClick={() => scrollToSection('charts')}
+                redirectLabel="Paid POs"
+                onClick={() => navigate('/purchase-orders?paymentStatus=PAID')}
               />
               <TaxBreakdownKpiCard
                 title="PO Unpaid Balance"
                 primaryValue={fmtInr(c.poUnpaid)}
                 primaryLabel={`${c.poWithBalanceCount || 0} POs`}
-                subText="Outstanding vendor payables"
+                subText="Click to view Unpaid POs"
                 exclTax={c.poUnpaidExclTax}
                 taxAmt={c.poUnpaidTax}
                 withTax={c.poUnpaid}
                 fmtInrFn={fmtInr}
                 tone={c.poUnpaid > 0 ? 'orange' : 'emerald'}
                 icon={CreditCard}
-                onClick={() => scrollToSection('charts')}
+                redirectLabel="Unpaid POs"
+                onClick={() => navigate('/purchase-orders?paymentStatus=UNPAID')}
               />
               <TaxBreakdownKpiCard
                 title="Expired & Expiring Stock"
                 primaryValue={fmtInr(c.fefoLossAtRisk)}
                 primaryLabel={`${c.fefoExpiredCount || 0} exp · ${c.fefoExpSoonCount || 0} soon`}
-                subText="Active shelf-life value at risk"
+                subText="Click to inspect FEFO shelf-life"
                 exclTax={c.atRiskExclTax}
                 taxAmt={c.atRiskTax}
                 withTax={c.fefoLossAtRisk}
                 fmtInrFn={fmtInr}
                 tone={c.fefoLossAtRisk > 0 ? 'rose' : 'emerald'}
                 icon={ShieldAlert}
-                onClick={() => scrollToSection('charts')}
+                redirectLabel="FEFO Lots"
+                onClick={() => navigate('/rm/stock/expiry')}
               />
 
               <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-slate-200/90 bg-slate-50/70 p-2 dark:border-slate-800 dark:bg-slate-800/40">
-                <div className="rounded-lg bg-white p-2 shadow-2xs dark:bg-slate-900">
+                <button
+                  type="button"
+                  onClick={() => navigate('/rm/stock/in-out')}
+                  className="rounded-lg bg-white p-2 text-left shadow-2xs transition-all hover:border-blue-300 hover:bg-blue-50/40 dark:bg-slate-900 dark:hover:bg-slate-800"
+                >
                   <div className="flex items-center gap-1 text-[9px] font-bold uppercase text-slate-400">
                     <Activity className="h-3 w-3 text-blue-500" aria-hidden="true" />
                     <span>30d IN / OUT</span>
@@ -615,8 +644,12 @@ export default function RawMaterialsReportsPage() {
                   <div className="mt-0.5 text-[11px] font-extrabold tabular-nums text-slate-800 dark:text-slate-100">
                     +{fmtQty(c.stock30In, 1)} / −{fmtQty(c.stock30Out, 1)}
                   </div>
-                </div>
-                <div className="rounded-lg bg-white p-2 shadow-2xs dark:bg-slate-900">
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/rm/stock/expiry')}
+                  className="rounded-lg bg-white p-2 text-left shadow-2xs transition-all hover:bg-indigo-50/40 dark:bg-slate-900 dark:hover:bg-slate-800"
+                >
                   <div className="flex items-center gap-1 text-[9px] font-bold uppercase text-slate-400">
                     <Layers className="h-3 w-3 text-indigo-500" aria-hidden="true" />
                     <span>Lots (Act / Dep)</span>
@@ -624,8 +657,12 @@ export default function RawMaterialsReportsPage() {
                   <div className="mt-0.5 text-[11px] font-extrabold tabular-nums text-slate-800 dark:text-slate-100">
                     {c.totalLotCount} ({c.totalActiveLotsCount} / {c.totalDepletedLotsCount})
                   </div>
-                </div>
-                <div className="rounded-lg bg-white p-2 shadow-2xs dark:bg-slate-900">
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/rm/stock')}
+                  className="rounded-lg bg-white p-2 text-left shadow-2xs transition-all hover:bg-emerald-50/40 dark:bg-slate-900 dark:hover:bg-slate-800"
+                >
                   <div className="flex items-center gap-1 text-[9px] font-bold uppercase text-slate-400">
                     <Boxes className="h-3 w-3 text-emerald-500" aria-hidden="true" />
                     <span>Active / Zero</span>
@@ -633,8 +670,12 @@ export default function RawMaterialsReportsPage() {
                   <div className="mt-0.5 text-[11px] font-extrabold tabular-nums text-slate-800 dark:text-slate-100">
                     {c.inStockCount} / {c.zeroStockCount} RMs
                   </div>
-                </div>
-                <div className="rounded-lg bg-white p-2 shadow-2xs dark:bg-slate-900">
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/rm/stock/in-out?period=all')}
+                  className="rounded-lg bg-white p-2 text-left shadow-2xs transition-all hover:bg-orange-50/40 dark:bg-slate-900 dark:hover:bg-slate-800"
+                >
                   <div className="flex items-center gap-1 text-[9px] font-bold uppercase text-slate-400">
                     <TrendingUp className="h-3 w-3 text-orange-500" aria-hidden="true" />
                     <span>Transactions</span>
@@ -642,7 +683,7 @@ export default function RawMaterialsReportsPage() {
                   <div className="mt-0.5 text-[11px] font-extrabold tabular-nums text-slate-800 dark:text-slate-100">
                     {c.totalTxnsCount} events
                   </div>
-                </div>
+                </button>
               </div>
             </div>
           </div>
@@ -652,7 +693,7 @@ export default function RawMaterialsReportsPage() {
         <AuditSectionCard
           id="rankings"
           title="Most Purchased & Most Used in Production (Top 10)"
-          subtitle="Full-width rankings displaying all 10 rows with Without Tax, Tax (GST), and With Tax amounts."
+          subtitle="Click any material row to inspect its RM Stock lot & audit drawer by ID."
           badge="Top 10"
           icon={TrendingUp}
           onBackToTop={() => scrollToSection('top')}
@@ -669,6 +710,7 @@ export default function RawMaterialsReportsPage() {
                 rows={model?.topPurchased || []}
                 columns={topPurchasedCols}
                 stickyFirstCol
+                onRowClick={openMaterialById}
                 initialSortKey="rank"
                 initialSortDir="asc"
                 csvFileName="top-10-most-purchased-rm.csv"
@@ -686,6 +728,7 @@ export default function RawMaterialsReportsPage() {
                 rows={model?.topUsedInProduction || []}
                 columns={topUsedCols}
                 stickyFirstCol
+                onRowClick={openMaterialById}
                 initialSortKey="rank"
                 initialSortDir="asc"
                 csvFileName="top-10-most-used-production-rm.csv"
@@ -698,7 +741,7 @@ export default function RawMaterialsReportsPage() {
         <AuditSectionCard
           id="s4"
           title="Complete Raw Material Stock & All-Time IN-OUT Ledger"
-          subtitle="Full-width inventory ledger showing quantities, unit rates, IN values, and closing stock values (Without Tax, GST Tax, With Tax)."
+          subtitle="Click any material row to open its full stock & transaction audit by ID."
           badge={`${c.totalRmCount || 0} items`}
           icon={FileSpreadsheet}
           onBackToTop={() => scrollToSection('top')}
@@ -726,6 +769,7 @@ export default function RawMaterialsReportsPage() {
             searchPlaceholder="Search RM code, name, category..."
             forceSearch
             stickyFirstCol
+            onRowClick={openMaterialById}
             filters={[
               { key: 'category', label: 'Categories', options: categories, getValue: (r) => r.category },
             ]}
