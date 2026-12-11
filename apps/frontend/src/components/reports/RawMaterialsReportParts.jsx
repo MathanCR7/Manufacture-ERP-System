@@ -32,7 +32,7 @@ import { fuzzyMatch } from '@/utils/fuzzySearch';
 import { buildCsvString, PIE_PALETTE, REPORT_CHART_COLORS } from '@/utils/rawMaterialsReportUtils';
 
 /**
- * Compact clickable KPI card featuring Without Tax, GST Tax, and With Tax amount breakdown.
+ * Compact clickable KPI card featuring Without Tax, GST Tax, and With Tax breakdown.
  */
 export function TaxBreakdownKpiCard({
   title,
@@ -95,55 +95,55 @@ export function TaxBreakdownKpiCard({
     <button
       type="button"
       onClick={onClick}
-      className={`group relative flex flex-col justify-between overflow-hidden rounded-xl border bg-white p-3.5 text-left shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:bg-slate-900/95 ${toneCfg.border}`}
+      className={`group relative flex flex-col justify-between overflow-hidden rounded-xl border bg-white p-2.5 sm:p-3 text-left shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:bg-slate-900/95 ${toneCfg.border}`}
     >
-      <div className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${toneCfg.stripe}`} aria-hidden="true" />
-      <div className="flex items-start justify-between gap-2 pt-0.5">
+      <div className={`absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r ${toneCfg.stripe}`} aria-hidden="true" />
+      <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             {title}
           </div>
-          <div className="mt-1 flex flex-wrap items-baseline gap-1.5">
-            <span className={`text-xl font-extrabold tabular-nums tracking-tight sm:text-2xl ${toneCfg.primary}`}>
+          <div className="mt-0.5 flex flex-wrap items-baseline gap-1.5">
+            <span className={`text-lg font-extrabold tabular-nums tracking-tight sm:text-xl ${toneCfg.primary}`}>
               {primaryValue}
             </span>
             {primaryLabel ? (
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
                 {primaryLabel}
               </span>
             ) : null}
           </div>
           {subText ? (
-            <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+            <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
               {subText}
             </div>
           ) : null}
         </div>
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-0.5 shrink-0">
           {Icon ? (
-            <span className={`inline-flex h-7 w-7 items-center justify-center rounded-lg ${toneCfg.iconBg}`}>
+            <span className={`inline-flex h-6 w-6 items-center justify-center rounded-lg ${toneCfg.iconBg}`}>
               <Icon className="h-3.5 w-3.5" aria-hidden="true" />
             </span>
           ) : null}
           <ArrowUpRight
-            className="h-3.5 w-3.5 text-slate-400 opacity-0 transition-opacity group-hover:text-blue-600 group-hover:opacity-100"
+            className="h-3 w-3 text-slate-400 opacity-0 transition-opacity group-hover:text-blue-600 group-hover:opacity-100"
             aria-hidden="true"
           />
         </div>
       </div>
 
-      {/* Mandatory Excl Tax / GST Tax / With Tax Strip */}
-      <div className="mt-2.5 grid grid-cols-3 gap-1.5 rounded-lg border border-slate-100 bg-slate-50/90 px-2 py-1.5 dark:border-slate-800 dark:bg-slate-800/60">
+      {/* Compact Without Tax / Tax (GST) / With Tax Strip */}
+      <div className="mt-2 grid grid-cols-3 gap-1 rounded-lg border border-slate-100 bg-slate-50/90 px-2 py-1 dark:border-slate-800 dark:bg-slate-800/60">
         <div className="min-w-0">
-          <div className="text-[9px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+          <div className="text-[9px] font-semibold uppercase text-slate-400 dark:text-slate-500">
             Without Tax
           </div>
           <div className="truncate text-[11px] font-bold tabular-nums text-slate-700 dark:text-slate-200">
             {fmtInrFn(exclTax)}
           </div>
         </div>
-        <div className="min-w-0 border-x border-slate-200/80 px-1.5 dark:border-slate-700/80">
-          <div className="text-[9px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+        <div className="min-w-0 border-x border-slate-200/80 px-1 dark:border-slate-700/80">
+          <div className="text-[9px] font-semibold uppercase text-slate-400 dark:text-slate-500">
             Tax (GST)
           </div>
           <div className="truncate text-[11px] font-bold tabular-nums text-amber-700 dark:text-amber-300">
@@ -151,7 +151,7 @@ export function TaxBreakdownKpiCard({
           </div>
         </div>
         <div className="min-w-0 pl-0.5">
-          <div className="text-[9px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+          <div className="text-[9px] font-semibold uppercase text-slate-400 dark:text-slate-500">
             With Tax
           </div>
           <div className={`truncate text-[11px] font-extrabold tabular-nums ${toneCfg.withTaxCls}`}>
@@ -164,7 +164,7 @@ export function TaxBreakdownKpiCard({
 }
 
 /**
- * Compact full-bleed responsive section container.
+ * Compact full-bleed responsive section container with zero wasted margin/padding.
  */
 export function AuditSectionCard({
   id,
@@ -179,45 +179,45 @@ export function AuditSectionCard({
   return (
     <section
       id={id}
-      className="scroll-mt-16 w-full rounded-2xl border border-slate-200/90 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900"
+      className="scroll-mt-14 w-full rounded-xl border border-slate-200/90 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-100 bg-slate-50/70 px-3.5 py-2.5 rounded-t-2xl sm:px-5 sm:py-3 dark:border-slate-800 dark:bg-slate-900/90">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-3 py-2 rounded-t-xl sm:px-4 sm:py-2.5 dark:border-slate-800 dark:bg-slate-900/90">
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             {Icon ? (
-              <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-blue-50 text-blue-600 dark:bg-blue-950/70 dark:text-blue-400">
+              <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-blue-50 text-blue-600 dark:bg-blue-950/70 dark:text-blue-400">
                 <Icon className="h-3.5 w-3.5" aria-hidden="true" />
               </span>
             ) : null}
-            <h2 className="text-sm font-bold tracking-tight text-slate-900 sm:text-base dark:text-slate-100">
+            <h2 className="text-xs font-bold tracking-tight text-slate-900 sm:text-sm dark:text-slate-100">
               {title}
             </h2>
             {badge ? (
-              <span className="inline-flex items-center rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+              <span className="inline-flex items-center rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold tabular-nums text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
                 {badge}
               </span>
             ) : null}
+            {subtitle ? (
+              <span className="hidden md:inline text-[11px] text-slate-500 dark:text-slate-400">
+                · {subtitle}
+              </span>
+            ) : null}
           </div>
-          {subtitle ? (
-            <p className="mt-0.5 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
-              {subtitle}
-            </p>
-          ) : null}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           {headerRight}
           {onBackToTop ? (
             <button
               type="button"
               onClick={onBackToTop}
-              className="shrink-0 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+              className="shrink-0 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
             >
               ↑ Top
             </button>
           ) : null}
         </div>
       </div>
-      <div className="p-3 sm:p-4">
+      <div className="p-2.5 sm:p-3.5">
         {children}
       </div>
     </section>
@@ -225,8 +225,8 @@ export function AuditSectionCard({
 }
 
 /**
- * Reusable interactive data table with fuzzy search, dropdown filters,
- * hide-zero-stock toggle, multi-column sorting, sticky header/first column, and CSV export.
+ * Full-width responsive data table without vertical clipping boxes or excess cell spacing.
+ * Supports fuzzy search, dropdown filters, hide-zero-stock toggle, sorting, and CSV export.
  */
 export function ReportDataTable({
   rows = [],
@@ -242,7 +242,7 @@ export function ReportDataTable({
   initialSortKey = null,
   initialSortDir = 'asc',
   stickyFirstCol = false,
-  maxHeightClass = 'max-h-[480px]',
+  extraCsvColumns = [],
   csvFileName = 'raw-materials-report.csv',
   emptyMessage = 'No matching records found.',
 }) {
@@ -305,9 +305,10 @@ export function ReportDataTable({
   };
 
   const buildTableCsv = () => {
-    const headers = columns.map((c) => c.header);
+    const csvCols = extraCsvColumns.length > 0 ? extraCsvColumns : columns;
+    const headers = csvCols.map((c) => c.header);
     const dataRows = processedRows.map((row) =>
-      columns.map((c) => {
+      csvCols.map((c) => {
         if (c.csvValue) return c.csvValue(row);
         if (c.sortValue) return c.sortValue(row);
         return row[c.key] ?? '';
@@ -350,13 +351,13 @@ export function ReportDataTable({
   };
 
   return (
-    <div className="space-y-2.5">
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+    <div className="space-y-2">
+      <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-1.5 flex-1 min-w-0">
           {showSearch && searchFields ? (
-            <div className="relative w-full sm:w-64">
+            <div className="relative w-full sm:w-56">
               <Search
-                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+                className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
                 aria-hidden="true"
               />
               <input
@@ -365,7 +366,7 @@ export function ReportDataTable({
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={searchPlaceholder}
                 aria-label={searchPlaceholder}
-                className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="w-full rounded-lg border border-slate-200 bg-white py-1 pl-7 pr-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>
           ) : null}
@@ -378,7 +379,7 @@ export function ReportDataTable({
                 value={filterVals[f.key] || 'ALL'}
                 onChange={(e) => setFilterVals((prev) => ({ ...prev, [f.key]: e.target.value }))}
                 aria-label={f.label}
-                className="max-w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                className="max-w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
               >
                 <option value="ALL">All {f.label} ({opts.length})</option>
                 {opts.map((opt) => (
@@ -391,12 +392,12 @@ export function ReportDataTable({
           })}
 
           {hideZeroPredicate ? (
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 select-none dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-700 select-none dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200">
               <input
                 type="checkbox"
                 checked={hideZero}
                 onChange={(e) => setHideZero(e.target.checked)}
-                className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                className="h-3 w-3 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
               />
               <span>{hideZeroLabel}</span>
             </label>
@@ -409,11 +410,11 @@ export function ReportDataTable({
               ? `${rows.length} rows`
               : `${processedRows.length} / ${rows.length} rows`}
           </span>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={handleCopyCsv}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               {copied ? (
                 <>
@@ -431,7 +432,7 @@ export function ReportDataTable({
               type="button"
               onClick={handleDownloadCsv}
               title="Download filtered rows as CSV"
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               <Download className="h-3 w-3" aria-hidden="true" />
               <span>CSV</span>
@@ -440,9 +441,10 @@ export function ReportDataTable({
         </div>
       </div>
 
-      <div className={`relative w-full overflow-auto rounded-xl border border-slate-200 dark:border-slate-800 ${maxHeightClass}`}>
-        <table className="w-full border-collapse text-left text-xs">
-          <thead className="sticky top-0 z-20 bg-slate-100/95 text-[11px] font-semibold uppercase tracking-wide text-slate-700 shadow-[0_1px_0_0_rgba(148,163,184,0.35)] dark:bg-slate-800/95 dark:text-slate-200">
+      {/* Horizontal-responsive only on small viewports; zero inner vertical trap */}
+      <div className="w-full overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+        <table className="w-full border-collapse text-left text-[11px] leading-tight">
+          <thead className="bg-slate-100/95 text-[10px] font-semibold uppercase tracking-wide text-slate-700 border-b border-slate-200 dark:bg-slate-800/95 dark:text-slate-200 dark:border-slate-700">
             <tr>
               {columns.map((col, idx) => {
                 const isFirstSticky = stickyFirstCol && idx === 0;
@@ -452,11 +454,11 @@ export function ReportDataTable({
                   <th
                     key={col.key}
                     scope="col"
-                    className={`whitespace-nowrap px-2.5 py-2 ${
+                    className={`whitespace-nowrap px-2 py-2 ${
                       col.align === 'right' ? 'text-right' : 'text-left'
                     } ${
                       isFirstSticky
-                        ? 'sticky left-0 z-30 bg-slate-100 dark:bg-slate-800'
+                        ? 'sticky left-0 z-10 bg-slate-100 dark:bg-slate-800'
                         : ''
                     }`}
                   >
@@ -464,7 +466,7 @@ export function ReportDataTable({
                       <button
                         type="button"
                         onClick={() => handleSort(col.key)}
-                        className={`inline-flex items-center gap-1 font-semibold hover:text-blue-600 dark:hover:text-blue-400 ${
+                        className={`inline-flex items-center gap-0.5 font-semibold hover:text-blue-600 dark:hover:text-blue-400 ${
                           col.align === 'right' ? 'flex-row-reverse' : ''
                         }`}
                       >
@@ -476,7 +478,7 @@ export function ReportDataTable({
                             <ArrowDown className="h-3 w-3 text-blue-600 dark:text-blue-400" aria-hidden="true" />
                           )
                         ) : (
-                          <ArrowUpDown className="h-3 w-3 opacity-35" aria-hidden="true" />
+                          <ArrowUpDown className="h-2.5 w-2.5 opacity-35" aria-hidden="true" />
                         )}
                       </button>
                     ) : (
@@ -492,7 +494,7 @@ export function ReportDataTable({
               <tr>
                 <td
                   colSpan={columns.length}
-                  className="px-4 py-6 text-center text-sm text-slate-500 dark:text-slate-400"
+                  className="px-3 py-5 text-center text-xs text-slate-500 dark:text-slate-400"
                 >
                   {emptyMessage}
                 </td>
@@ -513,11 +515,11 @@ export function ReportDataTable({
                       return (
                         <td
                           key={col.key}
-                          className={`px-2.5 py-1.5 align-top ${
+                          className={`px-2 py-1.5 align-middle ${
                             col.align === 'right' ? 'text-right tabular-nums whitespace-nowrap' : ''
                           } ${col.nowrap ? 'whitespace-nowrap' : ''} ${
                             isFirstSticky
-                              ? 'sticky left-0 z-10 bg-white font-semibold text-slate-900 shadow-[1px_0_0_0_rgba(148,163,184,0.2)] dark:bg-slate-900 dark:text-slate-100'
+                              ? 'sticky left-0 z-10 bg-white font-semibold text-slate-900 shadow-[1px_0_0_0_rgba(148,163,184,0.18)] dark:bg-slate-900 dark:text-slate-100'
                               : 'text-slate-700 dark:text-slate-300'
                           }`}
                         >
@@ -537,8 +539,7 @@ export function ReportDataTable({
 }
 
 /**
- * Interactive 3-Mode Chart Card supporting Bar, Area/Line, and Pie/Donut views with toggle buttons
- * plus a collapsible exact-values table showing Without Tax / GST Tax / With Tax breakdowns.
+ * Interactive 3-Mode Chart Card (Bar | Area | Pie) with compact footprint and collapsible Data table.
  */
 export function ChartWithTableCard({
   title,
@@ -626,18 +627,15 @@ export function ChartWithTableCard({
                 return [`${valueFormatter(value, false)} (${pct}%)`, name];
               }}
             />
-            <Legend
-              wrapperStyle={{ fontSize: '11px' }}
-              formatter={(val) => truncateTick(val)}
-            />
+            <Legend wrapperStyle={{ fontSize: '11px' }} formatter={(val) => truncateTick(val)} />
             <Pie
               data={pieData}
               dataKey="value"
               nameKey="name"
               cx="50%"
               cy="46%"
-              innerRadius="46%"
-              outerRadius="76%"
+              innerRadius="44%"
+              outerRadius="74%"
               paddingAngle={2}
               isAnimationActive={false}
             >
@@ -653,7 +651,7 @@ export function ChartWithTableCard({
     if (chartType === 'area') {
       return (
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={data} margin={{ top: 8, right: 14, left: 4, bottom: 26 }}>
+          <AreaChart data={data} margin={{ top: 6, right: 12, left: 2, bottom: 22 }}>
             <defs>
               {series.map((s, idx) => {
                 const c = s.color || (idx === 0 ? REPORT_CHART_COLORS.blue : REPORT_CHART_COLORS.orange);
@@ -671,9 +669,9 @@ export function ChartWithTableCard({
               tick={{ fill: axisTickColor, fontSize: 10 }}
               tickFormatter={truncateTick}
               interval={0}
-              angle={data.length > 4 ? -18 : 0}
+              angle={data.length > 4 ? -16 : 0}
               textAnchor={data.length > 4 ? 'end' : 'middle'}
-              height={data.length > 4 ? 44 : 26}
+              height={data.length > 4 ? 38 : 24}
             />
             <YAxis tick={{ fill: axisTickColor, fontSize: 10 }} tickFormatter={(v) => valueFormatter(v, true)} />
             <Tooltip
@@ -707,11 +705,10 @@ export function ChartWithTableCard({
       );
     }
 
-    // Default Bar view (horizontal or vertical)
     return (
       <ResponsiveContainer width="100%" height="100%">
         {layout === 'horizontal' ? (
-          <BarChart data={data} layout="vertical" margin={{ top: 4, right: 14, left: 2, bottom: 8 }}>
+          <BarChart data={data} layout="vertical" margin={{ top: 4, right: 12, left: 2, bottom: 6 }}>
             <CartesianGrid stroke={gridColor} strokeDasharray="3 3" horizontal={false} />
             <XAxis
               type="number"
@@ -721,7 +718,7 @@ export function ChartWithTableCard({
             <YAxis
               type="category"
               dataKey="name"
-              width={118}
+              width={112}
               tick={{ fill: axisTickColor, fontSize: 10 }}
               tickFormatter={truncateTick}
             />
@@ -756,16 +753,16 @@ export function ChartWithTableCard({
             ))}
           </BarChart>
         ) : (
-          <BarChart data={data} margin={{ top: 8, right: 14, left: 4, bottom: 26 }}>
+          <BarChart data={data} margin={{ top: 6, right: 12, left: 2, bottom: 22 }}>
             <CartesianGrid stroke={gridColor} strokeDasharray="3 3" vertical={false} />
             <XAxis
               dataKey="name"
               tick={{ fill: axisTickColor, fontSize: 10 }}
               tickFormatter={truncateTick}
               interval={0}
-              angle={data.length > 4 ? -16 : 0}
+              angle={data.length > 4 ? -15 : 0}
               textAnchor={data.length > 4 ? 'end' : 'middle'}
-              height={data.length > 4 ? 42 : 26}
+              height={data.length > 4 ? 38 : 24}
             />
             <YAxis tick={{ fill: axisTickColor, fontSize: 10 }} tickFormatter={(v) => valueFormatter(v, true)} />
             <Tooltip
@@ -804,20 +801,19 @@ export function ChartWithTableCard({
   };
 
   return (
-    <div className={`flex flex-col rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-4 ${className}`}>
-      <div className="mb-2.5 flex flex-wrap items-start justify-between gap-2">
+    <div className={`flex flex-col rounded-xl border border-slate-200/90 bg-white p-3 shadow-xs dark:border-slate-800 dark:bg-slate-900 ${className}`}>
+      <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <h3 className="text-xs font-bold tracking-tight text-slate-900 sm:text-sm dark:text-slate-100">
             {title}
           </h3>
           {subtitle ? (
-            <p className="mt-0.5 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+            <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400">
               {subtitle}
             </p>
           ) : null}
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-          {/* 3-Type Toggle (Bar | Area | Pie) */}
+        <div className="flex flex-wrap items-center gap-1 shrink-0">
           <div
             role="group"
             aria-label={`Chart type for ${title}`}
@@ -831,14 +827,14 @@ export function ChartWithTableCard({
                   type="button"
                   onClick={() => setLocalType(key)}
                   aria-pressed={active}
-                  className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-all ${
+                  className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold transition-all ${
                     active
-                      ? 'bg-blue-600 text-white shadow-xs'
+                      ? 'bg-blue-600 text-white shadow-2xs'
                       : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
                   }`}
                 >
                   <BtnIcon className="h-3 w-3" aria-hidden="true" />
-                  <span className="hidden xs:inline sm:inline">{label}</span>
+                  <span>{label}</span>
                 </button>
               );
             })}
@@ -847,7 +843,7 @@ export function ChartWithTableCard({
           <button
             type="button"
             onClick={() => setShowTable((v) => !v)}
-            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition-colors ${
+            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
               showTable
                 ? 'border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
                 : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
@@ -859,17 +855,17 @@ export function ChartWithTableCard({
         </div>
       </div>
 
-      <div className="h-[240px] w-full min-w-0 sm:h-[265px]">
+      <div className="h-[210px] w-full min-w-0 sm:h-[235px]">
         {renderChart()}
       </div>
 
       {showTable && tableColumns.length > 0 ? (
-        <div className="mt-2.5 overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+        <div className="mt-2 overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
           <table className="w-full border-collapse text-left text-[11px]">
             <thead className="bg-slate-50 text-[10px] font-semibold uppercase text-slate-600 dark:bg-slate-800 dark:text-slate-300">
               <tr>
                 {tableColumns.map((c) => (
-                  <th key={c.key} className={`px-2 py-1.5 ${c.align === 'right' ? 'text-right' : ''}`}>
+                  <th key={c.key} className={`px-2 py-1 ${c.align === 'right' ? 'text-right' : ''}`}>
                     {c.header}
                   </th>
                 ))}
@@ -881,7 +877,7 @@ export function ChartWithTableCard({
                   {tableColumns.map((c) => (
                     <td
                       key={c.key}
-                      className={`px-2 py-1.5 ${c.align === 'right' ? 'text-right tabular-nums whitespace-nowrap' : ''}`}
+                      className={`px-2 py-1 ${c.align === 'right' ? 'text-right tabular-nums whitespace-nowrap' : ''}`}
                     >
                       {c.render ? c.render(row) : (row[c.key] ?? '—')}
                     </td>

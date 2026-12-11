@@ -147,7 +147,7 @@ export default function RawMaterialsReportsPage() {
           markVisitedAndActivate(visible[0].target.id);
         }
       },
-      { threshold: [0.18, 0.45], rootMargin: '-12% 0px -55% 0px' }
+      { threshold: [0.15, 0.45], rootMargin: '-10% 0px -55% 0px' }
     );
     for (const s of NAV_SECTIONS) {
       const el = document.getElementById(s.id);
@@ -209,12 +209,41 @@ export default function RawMaterialsReportsPage() {
 
   const topPurchasedCols = useMemo(
     () => [
-      { key: 'rank', header: '#', sortValue: (r) => r.rank, render: (r) => <span className="font-semibold text-slate-500">{r.rank}</span> },
-      { key: 'code', header: 'Code', nowrap: true, render: (r) => <span className="font-mono font-semibold">{r.code}</span> },
-      { key: 'name', header: 'Raw Material', render: (r) => <span className="font-medium text-slate-900 dark:text-slate-100">{r.name}</span> },
-      { key: 'uom', header: 'UOM', nowrap: true },
-      { key: 'inQty', header: 'Purchased (IN)', align: 'right', sortValue: (r) => r.inQty, render: (r) => <span className="font-semibold text-blue-700 dark:text-blue-300">{fmtQty(r.inQty, 4)}</span> },
-      { key: 'masterStock', header: 'Current Stock', align: 'right', sortValue: (r) => r.masterStock, render: (r) => fmtQty(r.masterStock, 4) },
+      { key: 'rank', header: '#', nowrap: true, sortValue: (r) => r.rank, render: (r) => <span className="font-semibold text-slate-400">{r.rank}</span> },
+      { key: 'code', header: 'Code', nowrap: true, render: (r) => <span className="font-mono font-semibold text-slate-800 dark:text-slate-100">{r.code}</span> },
+      {
+        key: 'name',
+        header: 'Raw Material',
+        render: (r) => (
+          <div className="max-w-[260px] truncate font-medium text-slate-900 dark:text-slate-100" title={`${r.name} (${r.category})`}>
+            {r.name}
+          </div>
+        ),
+      },
+      {
+        key: 'inQty',
+        header: 'Purchased (IN)',
+        align: 'right',
+        sortValue: (r) => r.inQty,
+        render: (r) => (
+          <span className="font-semibold text-blue-700 dark:text-blue-300">
+            {fmtQty(r.inQty, 4)} <span className="text-[10px] font-normal text-slate-400">{r.uom}</span>
+          </span>
+        ),
+        csvValue: (r) => `${r.inQty} ${r.uom}`,
+      },
+      {
+        key: 'masterStock',
+        header: 'Current Stock',
+        align: 'right',
+        sortValue: (r) => r.masterStock,
+        render: (r) => (
+          <span>
+            {fmtQty(r.masterStock, 4)} <span className="text-[10px] text-slate-400">{r.uom}</span>
+          </span>
+        ),
+        csvValue: (r) => `${r.masterStock} ${r.uom}`,
+      },
       { key: 'inValExclTax', header: 'Without Tax', align: 'right', sortValue: (r) => r.inValExclTax, render: (r) => fmtInr(r.inValExclTax) },
       { key: 'inTaxAmt', header: 'Tax (GST)', align: 'right', sortValue: (r) => r.inTaxAmt, render: (r) => <span className="text-amber-700 dark:text-amber-300">{fmtInr(r.inTaxAmt)}</span> },
       { key: 'inValInclTax', header: 'With Tax', align: 'right', sortValue: (r) => r.inValInclTax, render: (r) => <span className="font-bold text-slate-900 dark:text-white">{fmtInr(r.inValInclTax)}</span> },
@@ -224,12 +253,41 @@ export default function RawMaterialsReportsPage() {
 
   const topUsedCols = useMemo(
     () => [
-      { key: 'rank', header: '#', sortValue: (r) => r.rank, render: (r) => <span className="font-semibold text-slate-500">{r.rank}</span> },
-      { key: 'code', header: 'Code', nowrap: true, render: (r) => <span className="font-mono font-semibold">{r.code}</span> },
-      { key: 'name', header: 'Raw Material', render: (r) => <span className="font-medium text-slate-900 dark:text-slate-100">{r.name}</span> },
-      { key: 'uom', header: 'UOM', nowrap: true },
-      { key: 'productionUsedQty', header: 'Prod Used', align: 'right', sortValue: (r) => r.productionUsedQty, render: (r) => <span className="font-semibold text-orange-700 dark:text-orange-300">{fmtQty(r.productionUsedQty, 4)}</span> },
-      { key: 'masterStock', header: 'Current Stock', align: 'right', sortValue: (r) => r.masterStock, render: (r) => fmtQty(r.masterStock, 4) },
+      { key: 'rank', header: '#', nowrap: true, sortValue: (r) => r.rank, render: (r) => <span className="font-semibold text-slate-400">{r.rank}</span> },
+      { key: 'code', header: 'Code', nowrap: true, render: (r) => <span className="font-mono font-semibold text-slate-800 dark:text-slate-100">{r.code}</span> },
+      {
+        key: 'name',
+        header: 'Raw Material',
+        render: (r) => (
+          <div className="max-w-[260px] truncate font-medium text-slate-900 dark:text-slate-100" title={`${r.name} (${r.category})`}>
+            {r.name}
+          </div>
+        ),
+      },
+      {
+        key: 'productionUsedQty',
+        header: 'Prod Used',
+        align: 'right',
+        sortValue: (r) => r.productionUsedQty,
+        render: (r) => (
+          <span className="font-semibold text-orange-700 dark:text-orange-300">
+            {fmtQty(r.productionUsedQty, 4)} <span className="text-[10px] font-normal text-slate-400">{r.uom}</span>
+          </span>
+        ),
+        csvValue: (r) => `${r.productionUsedQty} ${r.uom}`,
+      },
+      {
+        key: 'masterStock',
+        header: 'Current Stock',
+        align: 'right',
+        sortValue: (r) => r.masterStock,
+        render: (r) => (
+          <span>
+            {fmtQty(r.masterStock, 4)} <span className="text-[10px] text-slate-400">{r.uom}</span>
+          </span>
+        ),
+        csvValue: (r) => `${r.masterStock} ${r.uom}`,
+      },
       { key: 'prodValExclTax', header: 'Without Tax', align: 'right', sortValue: (r) => r.prodValExclTax, render: (r) => fmtInr(r.prodValExclTax) },
       { key: 'prodTaxAmt', header: 'Tax (GST)', align: 'right', sortValue: (r) => r.prodTaxAmt, render: (r) => <span className="text-amber-700 dark:text-amber-300">{fmtInr(r.prodTaxAmt)}</span> },
       { key: 'prodValInclTax', header: 'With Tax', align: 'right', sortValue: (r) => r.prodValInclTax, render: (r) => <span className="font-bold text-slate-900 dark:text-white">{fmtInr(r.prodValInclTax)}</span> },
@@ -237,15 +295,38 @@ export default function RawMaterialsReportsPage() {
     []
   );
 
+  // Streamlined 11-column desktop layout (fits screen cleanly with zero overflow while preserving all CSV fields)
   const ledgerCols = useMemo(
     () => [
-      { key: 'code', header: 'Code', nowrap: true, render: (r) => <span className="font-mono text-xs font-semibold">{r.code}</span> },
-      { key: 'name', header: 'Raw Material', render: (r) => <span className="font-medium text-slate-900 dark:text-slate-100">{r.name}</span> },
-      { key: 'category', header: 'Category', nowrap: true },
-      { key: 'uom', header: 'UOM', nowrap: true },
-      { key: 'altUomLabel', header: 'Alt UOM', nowrap: true },
-      { key: 'inQty', header: 'IN Qty', align: 'right', sortValue: (r) => r.inQty, render: (r) => fmtQty(r.inQty, 4) },
-      { key: 'outQty', header: 'OUT Qty', align: 'right', sortValue: (r) => r.outQty, render: (r) => fmtQty(r.outQty, 4) },
+      { key: 'code', header: 'Code', nowrap: true, render: (r) => <span className="font-mono font-semibold">{r.code}</span> },
+      {
+        key: 'name',
+        header: 'Raw Material',
+        render: (r) => (
+          <div className="min-w-[150px] max-w-[220px]">
+            <div className="truncate font-semibold text-slate-900 dark:text-slate-100" title={r.name}>
+              {r.name}
+            </div>
+            <div className="truncate text-[10px] text-slate-400">
+              {r.category} · {r.uom}{r.altUomLabel !== '—' ? ` · ${r.altUomLabel}` : ''}
+            </div>
+          </div>
+        ),
+      },
+      {
+        key: 'inQty',
+        header: 'IN Qty',
+        align: 'right',
+        sortValue: (r) => r.inQty,
+        render: (r) => fmtQty(r.inQty, 4),
+      },
+      {
+        key: 'outQty',
+        header: 'OUT Qty',
+        align: 'right',
+        sortValue: (r) => r.outQty,
+        render: (r) => fmtQty(r.outQty, 4),
+      },
       {
         key: 'masterStock',
         header: 'Closing Stock',
@@ -257,13 +338,35 @@ export default function RawMaterialsReportsPage() {
           </span>
         ),
       },
-      { key: 'rateWithoutTax', header: 'Rate Excl. Tax', align: 'right', sortValue: (r) => r.rateWithoutTax, render: (r) => fmtInr(r.rateWithoutTax) },
-      { key: 'rateTax', header: 'Rate Tax', align: 'right', sortValue: (r) => r.rateTax, render: (r) => <span className="text-amber-700 dark:text-amber-300">{fmtInr(r.rateTax)}</span> },
-      { key: 'rateWithTax', header: 'Rate With Tax', align: 'right', sortValue: (r) => r.rateWithTax, render: (r) => fmtInr(r.rateWithTax) },
-      { key: 'inValExclTax', header: 'IN Excl. Tax', align: 'right', sortValue: (r) => r.inValExclTax, render: (r) => fmtInr(r.inValExclTax) },
-      { key: 'inTaxAmt', header: 'IN Tax', align: 'right', sortValue: (r) => r.inTaxAmt, render: (r) => <span className="text-amber-700 dark:text-amber-300">{fmtInr(r.inTaxAmt)}</span> },
-      { key: 'inValInclTax', header: 'IN With Tax', align: 'right', sortValue: (r) => r.inValInclTax, render: (r) => fmtInr(r.inValInclTax) },
-      { key: 'valExclTax', header: 'Stock Excl. Tax', align: 'right', sortValue: (r) => r.valExclTax, render: (r) => fmtInr(r.valExclTax) },
+      {
+        key: 'rateWithTax',
+        header: 'Rate (Excl / Tax / Incl)',
+        align: 'right',
+        sortValue: (r) => r.rateWithTax,
+        render: (r) => (
+          <div className="leading-tight">
+            <div className="font-semibold text-slate-800 dark:text-slate-200">{fmtInr(r.rateWithTax)}</div>
+            <div className="text-[10px] text-slate-400">
+              {fmtInr(r.rateWithoutTax)} + {fmtInr(r.rateTax)}
+            </div>
+          </div>
+        ),
+      },
+      {
+        key: 'inValInclTax',
+        header: 'IN Amt (Excl / Tax / Incl)',
+        align: 'right',
+        sortValue: (r) => r.inValInclTax,
+        render: (r) => (
+          <div className="leading-tight">
+            <div className="font-semibold text-blue-700 dark:text-blue-300">{fmtInr(r.inValInclTax)}</div>
+            <div className="text-[10px] text-slate-400">
+              {fmtInr(r.inValExclTax)} + {fmtInr(r.inTaxAmt)}
+            </div>
+          </div>
+        ),
+      },
+      { key: 'valExclTax', header: 'Stock Without Tax', align: 'right', sortValue: (r) => r.valExclTax, render: (r) => fmtInr(r.valExclTax) },
       { key: 'taxAmt', header: 'Stock Tax', align: 'right', sortValue: (r) => r.taxAmt, render: (r) => <span className="text-amber-700 dark:text-amber-300">{fmtInr(r.taxAmt)}</span> },
       { key: 'valInclTax', header: 'Stock With Tax', align: 'right', sortValue: (r) => r.valInclTax, render: (r) => <span className="font-bold text-slate-900 dark:text-white">{fmtInr(r.valInclTax)}</span> },
       { key: 'txnCount', header: 'Txns', align: 'right', sortValue: (r) => r.txnCount },
@@ -271,17 +374,41 @@ export default function RawMaterialsReportsPage() {
     []
   );
 
+  const ledgerCsvCols = useMemo(
+    () => [
+      { key: 'code', header: 'Code' },
+      { key: 'name', header: 'Raw Material' },
+      { key: 'category', header: 'Category' },
+      { key: 'uom', header: 'UOM' },
+      { key: 'altUomLabel', header: 'Alt UOM' },
+      { key: 'inQty', header: 'IN Qty' },
+      { key: 'outQty', header: 'OUT Qty' },
+      { key: 'masterStock', header: 'Closing Stock' },
+      { key: 'rateWithoutTax', header: 'Rate Without Tax' },
+      { key: 'rateTax', header: 'Rate Tax' },
+      { key: 'rateWithTax', header: 'Rate With Tax' },
+      { key: 'inValExclTax', header: 'IN Without Tax' },
+      { key: 'inTaxAmt', header: 'IN Tax' },
+      { key: 'inValInclTax', header: 'IN With Tax' },
+      { key: 'valExclTax', header: 'Stock Without Tax' },
+      { key: 'taxAmt', header: 'Stock Tax' },
+      { key: 'valInclTax', header: 'Stock With Tax' },
+      { key: 'txnCount', header: 'Txns' },
+    ],
+    []
+  );
+
   if (loading && !model) {
     return (
-      <div className="w-full min-h-full bg-slate-50 px-3 py-3 sm:px-5 sm:py-4 dark:bg-slate-950">
-        <div className="w-full space-y-4">
-          <div className="h-24 animate-pulse rounded-2xl bg-slate-200 dark:bg-slate-800" />
+      <div className="w-full min-h-full bg-slate-50 px-2.5 py-2.5 sm:px-4 sm:py-3 dark:bg-slate-950">
+        <div className="w-full space-y-3">
+          <div className="h-20 animate-pulse rounded-xl bg-slate-200 dark:bg-slate-800" />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {Array.from({ length: 8 }).map((_, i) => (
-              <div key={i} className="h-32 animate-pulse rounded-xl bg-slate-200 dark:bg-slate-800" />
+              <div key={i} className="h-28 animate-pulse rounded-xl bg-slate-200 dark:bg-slate-800" />
             ))}
           </div>
-          <div className="h-96 animate-pulse rounded-2xl bg-slate-200 dark:bg-slate-800" />
+          <div className="h-80 animate-pulse rounded-xl bg-slate-200 dark:bg-slate-800" />
         </div>
       </div>
     );
@@ -296,16 +423,16 @@ export default function RawMaterialsReportsPage() {
       id="top"
       className="w-full min-h-full bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100"
     >
-      <div className="w-full space-y-4 px-3 py-3 sm:px-5 sm:py-4">
-        {/* Compact Full-Width Header Banner with Visited + Active Color-Coded Navigation */}
-        <header className="sticky top-0 z-30 overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 p-3 shadow-sm backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 sm:px-5 sm:py-3.5">
+      <div className="w-full space-y-3 px-2.5 py-2.5 sm:px-4 sm:py-3">
+        {/* Compact Full-Width Header with Visited + Active Color-Coded Navigation */}
+        <header className="sticky top-0 z-30 overflow-hidden rounded-xl border border-slate-200/90 bg-white/95 px-3 py-2.5 shadow-xs backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 sm:px-4">
           <div
-            className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-blue-600 via-indigo-500 to-orange-500"
+            className="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-blue-600 via-indigo-500 to-orange-500"
             aria-hidden="true"
           />
-          <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-sm">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-xs">
                 <Database className="h-4 w-4" aria-hidden="true" />
               </div>
               <div className="min-w-0">
@@ -315,19 +442,15 @@ export default function RawMaterialsReportsPage() {
                     <span>{companyName}</span>
                   </span>
                   <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                    {model?.periodLabel} ({model?.periodDateRange})
-                  </span>
-                  <span className="hidden sm:inline-flex rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                    {fmtDateISO(model?.snapshotTimestamp)}
+                    {model?.periodLabel} · {fmtDateISO(model?.snapshotTimestamp)}
                   </span>
                 </div>
-                <h1 className="truncate text-base font-extrabold tracking-tight text-slate-900 sm:text-lg dark:text-white">
+                <h1 className="truncate text-sm font-extrabold tracking-tight text-slate-900 sm:text-base dark:text-white">
                   Raw Materials Valuation, Tax &amp; Stock Movement Report
                 </h1>
               </div>
             </div>
 
-            {/* Color-Coded Interactive Nav Pills (changes color when active & marks visited sections) */}
             <nav
               aria-label="Report sections"
               className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap lg:pb-0"
@@ -345,7 +468,7 @@ export default function RawMaterialsReportsPage() {
                     type="button"
                     onClick={() => scrollToSection(nav.id)}
                     aria-current={isActive ? 'location' : undefined}
-                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all duration-150 ${
+                    className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-all duration-150 ${
                       isActive
                         ? nav.activeCls
                         : isVisited
@@ -370,9 +493,9 @@ export default function RawMaterialsReportsPage() {
           {loadErrors.length > 0 && (
             <div
               role="alert"
-              className="mt-2.5 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200"
+              className="mt-2 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200"
             >
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span className="truncate">{loadErrors.join(' | ')}</span>
             </div>
           )}
@@ -382,18 +505,17 @@ export default function RawMaterialsReportsPage() {
         <AuditSectionCard
           id="summary"
           title="Stock, Purchasing & Tax Summary"
-          subtitle="All monetary KPIs display Without Tax, GST Tax, and With Tax totals side-by-side. Click any card to jump to details."
+          subtitle="All amounts display Without Tax, Tax (GST), and With Tax totals."
           badge={`${c.totalRmCount || 0} materials`}
           icon={IndianRupee}
         >
-          <div className="space-y-3">
-            {/* Row 1: Primary 4 Lifecycle Cards */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="space-y-2.5">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
               <TaxBreakdownKpiCard
                 title="Purchased Stock (IN)"
                 primaryValue={fmtQty(c.totalIn, 2)}
                 primaryLabel="total qty"
-                subText={`${c.grnInLotsCount} inward lots · ${c.grnCount} GRNs`}
+                subText={`${c.grnInLotsCount} lots · ${c.grnCount} GRNs`}
                 exclTax={c.purchasedExclTax}
                 taxAmt={c.purchasedTax}
                 withTax={c.purchasedInclTax}
@@ -406,7 +528,7 @@ export default function RawMaterialsReportsPage() {
                 title="Consumed & Production (OUT)"
                 primaryValue={fmtQty(c.totalOut, 2)}
                 primaryLabel="total qty"
-                subText={`Production ${fmtQty(c.usedInProductionQty, 2)} (${c.prodTxnCount} txns)`}
+                subText={`Prod ${fmtQty(c.usedInProductionQty, 2)} · ${c.prodTxnCount} txns`}
                 exclTax={c.consumedExclTax}
                 taxAmt={c.consumedTax}
                 withTax={c.consumedInclTax}
@@ -432,7 +554,7 @@ export default function RawMaterialsReportsPage() {
                 title={`Purchase Orders (${c.poCount || 0} POs)`}
                 primaryValue={fmtInr(c.poTotalValue)}
                 primaryLabel="incl. tax"
-                subText={`${c.poCount || 0} POs · ${c.poWithBalanceCount} with unpaid balance`}
+                subText={`${c.poCount || 0} POs · ${c.poWithBalanceCount} w/ unpaid balance`}
                 exclTax={c.poExclTax}
                 taxAmt={c.poTax}
                 withTax={c.poTotalValue}
@@ -443,8 +565,7 @@ export default function RawMaterialsReportsPage() {
               />
             </div>
 
-            {/* Row 2: Secondary Payment, Expiry Tax & Quick Movement Strip */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
               <TaxBreakdownKpiCard
                 title="PO Paid Amount (Capped)"
                 primaryValue={fmtInr(c.poCappedPaid)}
@@ -485,42 +606,41 @@ export default function RawMaterialsReportsPage() {
                 onClick={() => scrollToSection('charts')}
               />
 
-              {/* Compact 4-Tile Operational Snapshot Card */}
-              <div className="grid grid-cols-2 gap-2 rounded-xl border border-slate-200/90 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-800/40">
+              <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-slate-200/90 bg-slate-50/70 p-2 dark:border-slate-800 dark:bg-slate-800/40">
                 <div className="rounded-lg bg-white p-2 shadow-2xs dark:bg-slate-900">
-                  <div className="flex items-center gap-1 text-[10px] font-bold uppercase text-slate-400">
+                  <div className="flex items-center gap-1 text-[9px] font-bold uppercase text-slate-400">
                     <Activity className="h-3 w-3 text-blue-500" aria-hidden="true" />
                     <span>30d IN / OUT</span>
                   </div>
-                  <div className="mt-0.5 text-xs font-extrabold tabular-nums text-slate-800 dark:text-slate-100">
+                  <div className="mt-0.5 text-[11px] font-extrabold tabular-nums text-slate-800 dark:text-slate-100">
                     +{fmtQty(c.stock30In, 1)} / −{fmtQty(c.stock30Out, 1)}
                   </div>
                 </div>
                 <div className="rounded-lg bg-white p-2 shadow-2xs dark:bg-slate-900">
-                  <div className="flex items-center gap-1 text-[10px] font-bold uppercase text-slate-400">
+                  <div className="flex items-center gap-1 text-[9px] font-bold uppercase text-slate-400">
                     <Layers className="h-3 w-3 text-indigo-500" aria-hidden="true" />
-                    <span>Inventory Lots</span>
+                    <span>Lots (Act / Dep)</span>
                   </div>
-                  <div className="mt-0.5 text-xs font-extrabold tabular-nums text-slate-800 dark:text-slate-100">
-                    {c.totalLotCount} ({c.totalActiveLotsCount} act / {c.totalDepletedLotsCount} dep)
+                  <div className="mt-0.5 text-[11px] font-extrabold tabular-nums text-slate-800 dark:text-slate-100">
+                    {c.totalLotCount} ({c.totalActiveLotsCount} / {c.totalDepletedLotsCount})
                   </div>
                 </div>
                 <div className="rounded-lg bg-white p-2 shadow-2xs dark:bg-slate-900">
-                  <div className="flex items-center gap-1 text-[10px] font-bold uppercase text-slate-400">
+                  <div className="flex items-center gap-1 text-[9px] font-bold uppercase text-slate-400">
                     <Boxes className="h-3 w-3 text-emerald-500" aria-hidden="true" />
-                    <span>Materials</span>
+                    <span>Active / Zero</span>
                   </div>
-                  <div className="mt-0.5 text-xs font-extrabold tabular-nums text-slate-800 dark:text-slate-100">
-                    {c.inStockCount} active · {c.zeroStockCount} zero
+                  <div className="mt-0.5 text-[11px] font-extrabold tabular-nums text-slate-800 dark:text-slate-100">
+                    {c.inStockCount} / {c.zeroStockCount} RMs
                   </div>
                 </div>
                 <div className="rounded-lg bg-white p-2 shadow-2xs dark:bg-slate-900">
-                  <div className="flex items-center gap-1 text-[10px] font-bold uppercase text-slate-400">
+                  <div className="flex items-center gap-1 text-[9px] font-bold uppercase text-slate-400">
                     <TrendingUp className="h-3 w-3 text-orange-500" aria-hidden="true" />
                     <span>Transactions</span>
                   </div>
-                  <div className="mt-0.5 text-xs font-extrabold tabular-nums text-slate-800 dark:text-slate-100">
-                    {c.totalTxnsCount} total events
+                  <div className="mt-0.5 text-[11px] font-extrabold tabular-nums text-slate-800 dark:text-slate-100">
+                    {c.totalTxnsCount} events
                   </div>
                 </div>
               </div>
@@ -528,21 +648,21 @@ export default function RawMaterialsReportsPage() {
           </div>
         </AuditSectionCard>
 
-        {/* TOP 10 MOST PURCHASED & MOST USED */}
+        {/* TOP 10 MOST PURCHASED & MOST USED — FULL WIDTH STACKED SO ZERO OVERFLOW CLIPPING */}
         <AuditSectionCard
           id="rankings"
           title="Most Purchased & Most Used in Production (Top 10)"
-          subtitle="Ranked in primary material units, each displaying Without Tax, Tax (GST), and With Tax valuations."
+          subtitle="Full-width rankings displaying all 10 rows with Without Tax, Tax (GST), and With Tax amounts."
           badge="Top 10"
           icon={TrendingUp}
           onBackToTop={() => scrollToSection('top')}
         >
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <TrendingUp className="h-4 w-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+          <div className="grid grid-cols-1 gap-4">
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-1.5">
+                <TrendingUp className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
                 <h3 className="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
-                  Most Purchased Stock (By IN Qty)
+                  Most Purchased Stock (Top 10 by IN Quantity)
                 </h3>
               </div>
               <ReportDataTable
@@ -551,16 +671,15 @@ export default function RawMaterialsReportsPage() {
                 stickyFirstCol
                 initialSortKey="rank"
                 initialSortDir="asc"
-                maxHeightClass="max-h-[380px]"
                 csvFileName="top-10-most-purchased-rm.csv"
               />
             </div>
 
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <Layers className="h-4 w-4 text-orange-600 dark:text-orange-400" aria-hidden="true" />
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-1.5">
+                <Layers className="h-3.5 w-3.5 text-orange-600 dark:text-orange-400" aria-hidden="true" />
                 <h3 className="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
-                  Most Used in Production (By Consumed Qty)
+                  Most Used in Production (Top 10 by Consumed Quantity)
                 </h3>
               </div>
               <ReportDataTable
@@ -569,7 +688,6 @@ export default function RawMaterialsReportsPage() {
                 stickyFirstCol
                 initialSortKey="rank"
                 initialSortDir="asc"
-                maxHeightClass="max-h-[380px]"
                 csvFileName="top-10-most-used-production-rm.csv"
               />
             </div>
@@ -580,12 +698,12 @@ export default function RawMaterialsReportsPage() {
         <AuditSectionCard
           id="s4"
           title="Complete Raw Material Stock & All-Time IN-OUT Ledger"
-          subtitle="Full searchable inventory table displaying unit rates and stock values split into Without Tax, Tax (GST), and With Tax."
+          subtitle="Full-width inventory ledger showing quantities, unit rates, IN values, and closing stock values (Without Tax, GST Tax, With Tax)."
           badge={`${c.totalRmCount || 0} items`}
           icon={FileSpreadsheet}
           onBackToTop={() => scrollToSection('top')}
         >
-          <div className="mb-3 flex flex-wrap gap-1.5 text-[11px]">
+          <div className="mb-2.5 flex flex-wrap gap-1.5 text-[11px]">
             {[
               `Purchased Excl: ${fmtInr(c.purchasedExclTax)} · Tax: ${fmtInr(c.purchasedTax)} · With Tax: ${fmtInr(c.purchasedInclTax)}`,
               `Consumed Excl: ${fmtInr(c.consumedExclTax)} · Tax: ${fmtInr(c.consumedTax)} · With Tax: ${fmtInr(c.consumedInclTax)}`,
@@ -593,7 +711,7 @@ export default function RawMaterialsReportsPage() {
             ].map((pill) => (
               <span
                 key={pill}
-                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 font-semibold tabular-nums text-slate-700 dark:border-slate-800 dark:bg-slate-800/70 dark:text-slate-300"
+                className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-semibold tabular-nums text-slate-700 dark:border-slate-800 dark:bg-slate-800/70 dark:text-slate-300"
               >
                 {pill}
               </span>
@@ -603,6 +721,7 @@ export default function RawMaterialsReportsPage() {
           <ReportDataTable
             rows={model?.ledgerRows || []}
             columns={ledgerCols}
+            extraCsvColumns={ledgerCsvCols}
             searchFields={(r) => [r.code, r.name, r.category, r.uom, r.altUomLabel]}
             searchPlaceholder="Search RM code, name, category..."
             forceSearch
@@ -615,7 +734,6 @@ export default function RawMaterialsReportsPage() {
             dimRowPredicate={(r) => r.masterStock <= 0}
             initialSortKey="code"
             initialSortDir="asc"
-            maxHeightClass="max-h-[540px]"
             csvFileName="complete-rm-stock-tax-ledger.csv"
           />
         </AuditSectionCard>
@@ -624,14 +742,14 @@ export default function RawMaterialsReportsPage() {
         <AuditSectionCard
           id="charts"
           title="Comparison & Visual Analytics (Bar · Area · Pie)"
-          subtitle="Toggle individual charts or switch all charts at once between Bar comparison, Area trend, and Pie/Donut distribution."
+          subtitle="Toggle any chart individually or switch all charts together between Bar, Area, and Pie."
           badge="9 charts"
           icon={BarChart3}
           onBackToTop={() => scrollToSection('top')}
           headerRight={
-            <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-800">
-              <span className="hidden sm:inline px-2 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                All Charts:
+            <div className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-800">
+              <span className="hidden sm:inline px-1.5 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                All:
               </span>
               {[
                 { type: 'bar', label: 'Bar', Icon: BarChart2 },
@@ -642,9 +760,9 @@ export default function RawMaterialsReportsPage() {
                   key={type}
                   type="button"
                   onClick={() => triggerAllCharts(type)}
-                  className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold transition-colors ${
                     globalChartSwitch.type === type && globalChartSwitch.seq > 0
-                      ? 'bg-blue-600 text-white shadow-xs'
+                      ? 'bg-blue-600 text-white shadow-2xs'
                       : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700'
                   }`}
                 >
@@ -655,12 +773,11 @@ export default function RawMaterialsReportsPage() {
             </div>
           }
         >
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {/* 1. Full Lifecycle Comparison Chart */}
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             <ChartWithTableCard
               className="lg:col-span-2"
               title="1. Stock Lifecycle Tax Comparison (Without Tax · GST · With Tax)"
-              subtitle="Side-by-side financial comparison across Purchased (IN), Consumed (OUT), Closing Stock, and PO Billed."
+              subtitle="Purchased (IN), Consumed (OUT), Closing Stock, and PO Billed Total compared side-by-side."
               data={model?.charts?.lifecycleTaxComparison || []}
               layout="vertical"
               globalSwitch={globalChartSwitch}
@@ -680,7 +797,6 @@ export default function RawMaterialsReportsPage() {
               isDark={isDark}
             />
 
-            {/* 2. Active Lot Shelf-Life Value Breakdown */}
             <ChartWithTableCard
               title="2. Shelf-Life Lot Value Breakdown"
               subtitle="Without Tax, GST Tax & With Tax across expiry health groups."
@@ -704,7 +820,6 @@ export default function RawMaterialsReportsPage() {
               isDark={isDark}
             />
 
-            {/* 3. Top 12 Raw Materials by Value (Tax Comparison) */}
             <ChartWithTableCard
               title="3. Top 12 Raw Materials Stock Value"
               subtitle="Compares Without Tax, GST Tax, and With Tax per material."
@@ -727,7 +842,6 @@ export default function RawMaterialsReportsPage() {
               isDark={isDark}
             />
 
-            {/* 4. Stock Value by Category (Tax Comparison) */}
             <ChartWithTableCard
               title="4. Stock Value by Category"
               subtitle="Category holdings split by Without Tax, GST Tax, and With Tax."
@@ -750,7 +864,6 @@ export default function RawMaterialsReportsPage() {
               isDark={isDark}
             />
 
-            {/* 5. Materials In Stock vs Zero Stock by Category */}
             <ChartWithTableCard
               title="5. Active vs Zero Stock Count by Category"
               subtitle="SKU availability distribution across raw material categories."
@@ -772,7 +885,6 @@ export default function RawMaterialsReportsPage() {
               isDark={isDark}
             />
 
-            {/* 6. PO Value by Supplier Top 10 (Tax Comparison) */}
             <ChartWithTableCard
               title="6. Top 10 Suppliers PO Spend Comparison"
               subtitle="Vendor billing Without Tax, GST Tax & With Tax totals."
@@ -796,7 +908,6 @@ export default function RawMaterialsReportsPage() {
               isDark={isDark}
             />
 
-            {/* 7. Monthly PO Spend Trend */}
             <ChartWithTableCard
               title="7. Monthly Purchase Order Trend"
               subtitle="Monthly Without Tax, GST Tax, and With Tax spend."
@@ -820,7 +931,6 @@ export default function RawMaterialsReportsPage() {
               isDark={isDark}
             />
 
-            {/* 8. PO Payment Status Breakdown */}
             <ChartWithTableCard
               title="8. Purchase Orders by Payment Status"
               subtitle="Value Without Tax, GST Tax & With Tax per payment status."
@@ -844,7 +954,6 @@ export default function RawMaterialsReportsPage() {
               isDark={isDark}
             />
 
-            {/* 9. Most Active Raw Materials by Transaction Count */}
             <ChartWithTableCard
               title="9. Most Active Raw Materials (Txns)"
               subtitle="Materials with highest combined GRN & production movement events."
