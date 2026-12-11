@@ -145,7 +145,7 @@ const GstFilingPage = lazy(() => import('@/modules/finance/pages/GstFilingPage')
 const GstRateLedgerPage = lazy(() => import('@/modules/finance/pages/GstRateLedgerPage'));
 
 // Reports & Analytics Module Pages
-const RMConsumptionReportPage = lazy(() => import('@/pages/reports/RMConsumptionReportPage'));
+const RawMaterialsReportsPage = lazy(() => import('@/pages/reports/RawMaterialsReportsPage'));
 const ProductionBatchReportPage = lazy(() => import('@/pages/reports/ProductionBatchReportPage'));
 const ProductStockReportPage = lazy(() => import('@/pages/reports/ProductStockReportPage'));
 const SalesSummaryReportPage = lazy(() => import('@/pages/reports/SalesSummaryReportPage'));
@@ -584,7 +584,7 @@ const AppRouter = () => {
 
             {/* Reports & Analytics (Standard: Admin, Supervisor, Purchase Accountant) */}
             <Route element={<RoleGuard allowedRoles={['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT']} />}>
-              <Route path="/reports/rm-consumption" element={<RMConsumptionReportPage />} />
+              <Route path="/reports/rawmaterialsreports" element={<RawMaterialsReportsPage />} />
               <Route path="/reports/production-batches" element={<ProductionBatchReportPage />} />
               <Route path="/reports/product-stock" element={<ProductStockReportPage />} />
               <Route path="/reports/sales-summary" element={<SalesSummaryReportPage />} />

@@ -874,7 +874,7 @@ const MENU_GROUPS = [
     icon: FileText,
     roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'],
     items: [
-      { name: '🌾 RM Consumption', path: '/reports/rm-consumption', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'] },
+      { name: '🌾 Raw Materials Reports', path: '/reports/rawmaterialsreports', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'] },
       { name: '⚙️ Production Batches', path: '/reports/production-batches', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'] },
       { name: '📦 Product Stock', path: '/reports/product-stock', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'] },
       { name: '💰 Sales Summary', path: '/reports/sales-summary', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'] },
