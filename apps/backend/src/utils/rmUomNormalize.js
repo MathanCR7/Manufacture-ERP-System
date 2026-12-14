@@ -332,8 +332,9 @@ function enrichProductRmWithMaster(prm, master = null) {
         alternateUomQty: master.alternateUomQty ?? master.alternate_uom_qty
       }
     : prm;
+  const masterRatioFactor = master ? extractConfiguredGtOneFactor(metaForFactor) : 0;
   const liveFactor = hasAlt
-    ? (extractConfiguredGtOneFactor(metaForFactor, prm.conversionFactor) || 1)
+    ? (masterRatioFactor || extractConfiguredGtOneFactor(metaForFactor, prm.conversionFactor) || 1)
     : 1;
 
   const liveBaseRate = (master && master.ratePerUnit !== undefined && master.ratePerUnit !== null)
@@ -378,11 +379,23 @@ function enrichProductRmWithMaster(prm, master = null) {
 
   let effectiveUnitRate = Number(prm.unitRate ?? prm.rate ?? liveBaseRate ?? 0);
   let effectiveAltRate = prm.altRate !== undefined && prm.altRate !== null ? Number(prm.altRate) : null;
+  const trustedLotBaseRate = (lotBlendedBaseRate > 0 && (liveBaseRate <= 0 || lotBlendedBaseRate >= liveBaseRate * 0.25))
+    ? lotBlendedBaseRate
+    : 0;
+  const effectiveBaseRef = trustedLotBaseRate > 0 ? trustedLotBaseRate : liveBaseRate;
   const expectedAltRate = rel.factor > 1
     ? (rel.direction === 'multiply'
-        ? Number((liveBaseRate * rel.factor).toFixed(4))
-        : Number((liveBaseRate / rel.factor).toFixed(4)))
-    : liveBaseRate;
+        ? Number((effectiveBaseRef * rel.factor).toFixed(4))
+        : Number((effectiveBaseRef / rel.factor).toFixed(4)))
+    : effectiveBaseRef;
+
+  const priorFactor = extractConfiguredGtOneFactor(prm) || 1;
+  const priorBaseRef = Number(prm.baseRatePerUnit || prm.baseRate || effectiveBaseRef || 0);
+  const oldDerivedAltRate = (priorFactor > 1 && priorBaseRef > 0)
+    ? (rel.direction === 'multiply'
+        ? Number((priorBaseRef * priorFactor).toFixed(4))
+        : Number((priorBaseRef / priorFactor).toFixed(4)))
+    : 0;
 
   let finalIsAltEntry = isAltEntry;
   if (master !== null && !hasAlt && isAltEntry && rel.factor > 1) {
@@ -392,15 +405,24 @@ function enrichProductRmWithMaster(prm, master = null) {
     takenQty = Number(baseTakenQty.toFixed(6));
     finalIsAltEntry = false;
     finalFactor = 1;
-    effectiveUnitRate = lotBlendedBaseRate > 0
-      ? lotBlendedBaseRate
+    effectiveUnitRate = trustedLotBaseRate > 0
+      ? trustedLotBaseRate
       : (rel.direction === 'divide' && effectiveUnitRate > 0 && effectiveUnitRate < (liveBaseRate || Number.MAX_VALUE) / 2
           ? Number((effectiveUnitRate * rel.factor).toFixed(4))
           : (liveBaseRate > 0 ? liveBaseRate : effectiveUnitRate));
     effectiveAltRate = effectiveUnitRate;
-  } else if (finalIsAltEntry && rel.factor > 1 && liveBaseRate > 0) {
+  } else if (finalIsAltEntry && rel.factor > 1 && effectiveBaseRef > 0) {
     // Repair legacy saved rows where unitRate was accidentally left at full Base rate (e.g. ₹295 instead of ₹0.4917/pcs)
-    if (effectiveUnitRate <= 0 || (rel.direction === 'divide' && Math.abs(effectiveUnitRate - liveBaseRate) <= Math.max(0.05, liveBaseRate * 0.02) && liveBaseRate > expectedAltRate * 1.5)) {
+    // and resync when live master conversion factor changes while rate tracks the prior derived rate.
+    const looksUnscaledBaseRate = rel.direction === 'divide'
+      && Math.abs(effectiveUnitRate - effectiveBaseRef) <= Math.max(0.05, effectiveBaseRef * 0.05)
+      && effectiveBaseRef > expectedAltRate * 1.5;
+    const factorChangedOnMasterRate = master !== null
+      && priorFactor > 1
+      && Math.abs(rel.factor - priorFactor) > 0.01
+      && oldDerivedAltRate > 0
+      && Math.abs(effectiveUnitRate - oldDerivedAltRate) <= Math.max(0.02, oldDerivedAltRate * 0.05);
+    if (effectiveUnitRate <= 0 || looksUnscaledBaseRate || factorChangedOnMasterRate) {
       effectiveUnitRate = expectedAltRate;
     }
     effectiveAltRate = expectedAltRate;

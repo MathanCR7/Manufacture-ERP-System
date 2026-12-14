@@ -1222,10 +1222,38 @@ export default function ProductionFloorCockpitModal({
       const draft = getProductionDraft();
       const draftRms = Array.isArray(draft?.rawMaterials) ? draft.rawMaterials : [];
 
+      const findCatalogMasterForStep1 = (rmId, rmCode, rmName) => {
+        if (!Array.isArray(liveRmCatalog) || liveRmCatalog.length === 0) return null;
+        return liveRmCatalog.find(rc =>
+          (rmId && rc.id === rmId) ||
+          (rmCode && rc.code && String(rc.code).toLowerCase() === String(rmCode).toLowerCase()) ||
+          (rmName && rc.name && String(rc.name).toLowerCase() === String(rmName).toLowerCase())
+        ) || null;
+      };
+
+      const resolveLiveStep1UomFields = (master, fallbackObj = {}) => {
+        const masterBase = master
+          ? (master.unit?.abbreviation || master.unit?.name || master.uom || (!/^[0-9a-fA-F-]{32,36}$/.test(String(master.unitId || '')) ? master.unitId : '') || master.consumptionUnit)
+          : null;
+        const baseUom = masterBase || fallbackObj.unitId || fallbackObj.unit_id || fallbackObj.baseUom || 'kg';
+        const hasAlt = master
+          ? Boolean(master.hasAlternateUom && master.alternateUom)
+          : Boolean(fallbackObj.has_alternate_uom ?? fallbackObj.hasAlternateUom);
+        const altUom = hasAlt ? (master?.alternateUom || fallbackObj.alternate_uom || fallbackObj.alternateUom || null) : null;
+        const bQty = Number(master?.baseUomQty ?? fallbackObj.base_uom_qty ?? fallbackObj.baseUomQty ?? 1) || 1;
+        const aQty = Number(master?.alternateUomQty ?? fallbackObj.alternate_uom_qty ?? fallbackObj.alternateUomQty ?? 1) || 1;
+        const rawFactor = Number(master?.conversionFactor ?? fallbackObj.conversion_factor ?? fallbackObj.conversionFactor ?? 0);
+        const ratioFactor = (bQty > 0 && aQty > 0 && (aQty / bQty) > 1) ? (aQty / bQty) : 0;
+        const factor = hasAlt ? (ratioFactor || (rawFactor > 1 ? rawFactor : 1)) : 1;
+        return { baseUom, hasAlt, altUom, bQty, aQty, factor };
+      };
+
       let initialRows = [];
       if (serverRmLines.length > 0) {
         initialRows = serverRmLines.map(line => {
           const rmId = line.raw_material_id || line.rmId;
+          const catalogMaster = findCatalogMasterForStep1(rmId, line.raw_material_code || line.rmCode, line.raw_material_name || line.rmName);
+          const liveUomMeta = resolveLiveStep1UomFields(catalogMaster, line);
           const matchDraft = draftRms.find(d => 
             (d.rawMaterialId && d.rawMaterialId === rmId) || 
             (d.rmId && d.rmId === rmId) ||
@@ -1264,11 +1292,11 @@ export default function ProductionFloorCockpitModal({
           }
 
           const normStep1 = normalizeStep1LoadedUomAndQtys({
-            rawUom: (line.uom && !/^[0-9a-fA-F-]{32,36}$/.test(line.uom)) ? line.uom : (line.unitId || line.unit_id || 'kg'),
-            masterBaseUom: line.unitId || line.unit_id || 'kg',
-            hasAlt: Boolean(line.has_alternate_uom || line.hasAlternateUom),
-            altUom: line.alternate_uom || line.alternateUom,
-            factor: Number(line.conversion_factor || line.conversionFactor || 1),
+            rawUom: (line.uom && !/^[0-9a-fA-F-]{32,36}$/.test(line.uom)) ? line.uom : liveUomMeta.baseUom,
+            masterBaseUom: liveUomMeta.baseUom,
+            hasAlt: liveUomMeta.hasAlt,
+            altUom: liveUomMeta.altUom,
+            factor: liveUomMeta.factor,
             allocSum,
             reqQty,
             takenQty,
@@ -1279,11 +1307,13 @@ export default function ProductionFloorCockpitModal({
             rawMaterialId: rmId,
             rawMaterialName: line.raw_material_name || line.rmName || 'Raw Material',
             rawMaterialCode: line.raw_material_code || line.rmCode || 'RM',
-            uom: formatCleanUom(normStep1.resolvedUom, 'kg', line),
-            hasAlternateUom: Boolean(line.has_alternate_uom),
-            alternateUom: line.alternate_uom,
-            conversionFactor: Number(line.conversion_factor || 1),
-            consumptionUnit: line.consumption_unit,
+            uom: formatCleanUom(normStep1.resolvedUom, 'kg', catalogMaster || line),
+            hasAlternateUom: liveUomMeta.hasAlt,
+            alternateUom: liveUomMeta.altUom,
+            baseUomQty: liveUomMeta.bQty,
+            alternateUomQty: liveUomMeta.aQty,
+            conversionFactor: liveUomMeta.factor,
+            consumptionUnit: catalogMaster?.consumptionUnit || line.consumption_unit,
             density: Number(line.density || 1.0),
             availableQty,
             warehouseStock: rawStock,
@@ -1359,12 +1389,14 @@ export default function ProductionFloorCockpitModal({
             if (totQty > 0) unitRate = Number((totAmt / totQty).toFixed(4));
           }
 
+          const catalogMaster = findCatalogMasterForStep1(rmId, u.rawMaterial?.code, name);
+          const liveUomMeta = resolveLiveStep1UomFields(catalogMaster, u.rawMaterial || u);
           const normUsage = normalizeStep1LoadedUomAndQtys({
-            rawUom: u.rawMaterial?.unitId || u.selectedUom || u.unit,
-            masterBaseUom: u.rawMaterial?.unitId || 'kg',
-            hasAlt: Boolean(u.rawMaterial?.hasAlternateUom),
-            altUom: u.rawMaterial?.alternateUom,
-            factor: Number(u.rawMaterial?.conversionFactor || 1),
+            rawUom: liveUomMeta.baseUom || u.selectedUom || u.unit,
+            masterBaseUom: liveUomMeta.baseUom,
+            hasAlt: liveUomMeta.hasAlt,
+            altUom: liveUomMeta.altUom,
+            factor: liveUomMeta.factor,
             allocSum,
             reqQty,
             takenQty,
@@ -1375,11 +1407,13 @@ export default function ProductionFloorCockpitModal({
             rawMaterialId: rmId,
             rawMaterialName: name,
             rawMaterialCode: u.rawMaterial?.code || 'RM',
-            uom: formatCleanUom(normUsage.resolvedUom || u.rawMaterial?.consumptionUnit, 'kg', u.rawMaterial),
-            hasAlternateUom: Boolean(u.rawMaterial?.hasAlternateUom),
-            alternateUom: u.rawMaterial?.alternateUom,
-            conversionFactor: Number(u.rawMaterial?.conversionFactor || 1),
-            consumptionUnit: u.rawMaterial?.consumptionUnit,
+            uom: formatCleanUom(normUsage.resolvedUom || catalogMaster?.consumptionUnit || u.rawMaterial?.consumptionUnit, 'kg', catalogMaster || u.rawMaterial),
+            hasAlternateUom: liveUomMeta.hasAlt,
+            alternateUom: liveUomMeta.altUom,
+            baseUomQty: liveUomMeta.bQty,
+            alternateUomQty: liveUomMeta.aQty,
+            conversionFactor: liveUomMeta.factor,
+            consumptionUnit: catalogMaster?.consumptionUnit || u.rawMaterial?.consumptionUnit,
             density: 1.0,
             availableQty,
             warehouseStock: rawStock,
@@ -1436,12 +1470,14 @@ export default function ProductionFloorCockpitModal({
             takenQty = reqQty;
           }
 
+          const catalogMaster = findCatalogMasterForStep1(rmId, rm.rmCode || rm.rawMaterialCode, name);
+          const liveUomMeta = resolveLiveStep1UomFields(catalogMaster, rm);
           const normRaw = normalizeStep1LoadedUomAndQtys({
-            rawUom: rm.unitId || rm.baseUom || rm.selectedUom || rm.uom,
-            masterBaseUom: rm.unitId || rm.baseUom || 'kg',
-            hasAlt: Boolean(rm.hasAlternateUom),
-            altUom: rm.alternateUom,
-            factor: Number(rm.conversionFactor || 1),
+            rawUom: liveUomMeta.baseUom || rm.selectedUom || rm.uom,
+            masterBaseUom: liveUomMeta.baseUom,
+            hasAlt: liveUomMeta.hasAlt,
+            altUom: liveUomMeta.altUom,
+            factor: liveUomMeta.factor,
             allocSum,
             reqQty,
             takenQty,
@@ -1452,11 +1488,13 @@ export default function ProductionFloorCockpitModal({
             rawMaterialId: rmId,
             rawMaterialName: name,
             rawMaterialCode: rm.rmCode || rm.rawMaterialCode || 'RM',
-            uom: formatCleanUom(normRaw.resolvedUom, 'kg', rm),
-            hasAlternateUom: Boolean(rm.hasAlternateUom),
-            alternateUom: rm.alternateUom,
-            conversionFactor: Number(rm.conversionFactor || 1),
-            consumptionUnit: rm.consumptionUnit,
+            uom: formatCleanUom(normRaw.resolvedUom, 'kg', catalogMaster || rm),
+            hasAlternateUom: liveUomMeta.hasAlt,
+            alternateUom: liveUomMeta.altUom,
+            baseUomQty: liveUomMeta.bQty,
+            alternateUomQty: liveUomMeta.aQty,
+            conversionFactor: liveUomMeta.factor,
+            consumptionUnit: catalogMaster?.consumptionUnit || rm.consumptionUnit,
             density: 1.0,
             availableQty,
             warehouseStock: rawStock,
@@ -2835,15 +2873,24 @@ export default function ProductionFloorCockpitModal({
           targetPrm.altTakenQty = totalAllocatedAlt;
 
           const master = findMaster(targetPrm);
-          const masterBaseUom = master?.unitId || targetPrm.primaryUom || 'kg';
-          const masterAltUom = master?.alternateUom || targetPrm.alternateUom || null;
+          const scaleMeta = getPrmScaleMeta(targetPrm, master);
+          const masterBaseUom = scaleMeta.baseUom || 'kg';
+          const masterAltUom = scaleMeta.hasAlt ? scaleMeta.altUom : null;
 
-          if (activeUomMode === 'ALT') {
+          targetPrm.primaryUom = masterBaseUom;
+          targetPrm.unitId = masterBaseUom;
+          targetPrm.hasAlternateUom = scaleMeta.hasAlt;
+          targetPrm.alternateUom = masterAltUom;
+          targetPrm.conversionFactor = scaleMeta.factor;
+          targetPrm.baseUomQty = scaleMeta.baseUomQty;
+          targetPrm.alternateUomQty = scaleMeta.alternateUomQty;
+
+          if (activeUomMode === 'ALT' && masterAltUom) {
             targetPrm.activeEntryMode = 'ALT';
             targetPrm.takenQty = totalAllocatedAlt;
             targetPrm.qty = totalAllocatedAlt;
             targetPrm.requiredQty = totalAllocatedAlt;
-            targetPrm.uom = masterAltUom || targetPrm.alternateUom || targetPrm.uom;
+            targetPrm.uom = masterAltUom;
             targetPrm.unitRate = blendedAltRate > 0 ? blendedAltRate : targetPrm.unitRate;
             targetPrm.altRate = blendedAltRate;
             targetPrm.baseRate = blendedBaseRate;
@@ -2856,7 +2903,7 @@ export default function ProductionFloorCockpitModal({
             targetPrm.takenQty = totalAllocatedBase;
             targetPrm.qty = totalAllocatedBase;
             targetPrm.requiredQty = totalAllocatedBase;
-            targetPrm.uom = masterBaseUom || targetPrm.primaryUom || targetPrm.uom;
+            targetPrm.uom = masterBaseUom;
             targetPrm.unitRate = blendedBaseRate > 0 ? blendedBaseRate : targetPrm.unitRate;
             targetPrm.baseRate = blendedBaseRate;
             targetPrm.altRate = blendedAltRate;
@@ -3680,7 +3727,7 @@ export default function ProductionFloorCockpitModal({
     if (mixLimit > 0) return mixLimit;
     if (trayLimit > 0) return trayLimit;
     if (Number(alloc.goodPieces) > 0) return Number(alloc.goodPieces);
-    return cav > 0 ? cav : 1;
+    return 0;
   };
 
   const syncPackagingQuantities = (productRms, pieces) => {
@@ -4042,7 +4089,7 @@ export default function ProductionFloorCockpitModal({
             wasteMl: Number(liveAllocationsResult.allocations.find(la => la.productId === a.productId)?.wasteMl ?? a.wasteMl ?? 0),
             goodPieces: Number(a.actualYield !== undefined && a.actualYield !== null && a.actualYield !== '' && Number(a.actualYield) >= 0
               ? a.actualYield
-              : (liveAllocationsResult.allocations.find(la => la.productId === a.productId)?.goodPieces ?? a.goodPieces ?? 0)),
+              : ((liveAllocationsResult.allocations.find(la => (Number(la.seq) === Number(a.seq) && la.productId === a.productId) || la.productId === a.productId))?.goodPieces ?? a.goodPieces ?? 0)),
             actualYield: (a.actualYield !== undefined && a.actualYield !== null && a.actualYield !== '') ? Number(a.actualYield) : null,
             productBatchNo: a.productBatchNo || buildProductBatchNo(dayBatchCode, a.productName, dayProductionDate),
             productRms: Array.isArray(a.productRms) ? a.productRms : []
@@ -4927,7 +4974,12 @@ export default function ProductionFloorCockpitModal({
       }
 
       if (!requireYieldWhenMix) return;
-      const calcRow = liveAllocationsResult?.allocations?.[idx] || liveAllocationsResult?.allocations?.find(la => la.productId === a.productId) || {};
+      const calcRow = (
+        liveAllocationsResult?.allocations?.find(la => Number(la.seq) === Number(seqNo) && la.productId === a.productId) ||
+        liveAllocationsResult?.allocations?.[idx] ||
+        liveAllocationsResult?.allocations?.find(la => la.productId === a.productId) ||
+        {}
+      );
       const fallbackCalcYield = Number(calcRow.goodPieces ?? a.goodPieces ?? 0);
       const matchedY = yieldsArr
         ? (yieldsArr.find(y => (y.seq !== undefined && Number(y.seq) === Number(seqNo)) || y.productId === a.productId) || yieldsArr[idx])
@@ -5019,7 +5071,7 @@ export default function ProductionFloorCockpitModal({
           wasteMl: Number(liveAllocationsResult.allocations.find(la => la.productId === a.productId)?.wasteMl ?? a.wasteMl ?? 0),
           goodPieces: Number(a.actualYield !== undefined && a.actualYield !== null && a.actualYield !== '' && Number(a.actualYield) >= 0
             ? a.actualYield
-            : (liveAllocationsResult.allocations.find(la => la.productId === a.productId)?.goodPieces ?? a.goodPieces ?? 0)),
+            : ((liveAllocationsResult.allocations.find(la => (Number(la.seq) === Number(a.seq) && la.productId === a.productId) || la.productId === a.productId))?.goodPieces ?? a.goodPieces ?? 0)),
           actualYield: (a.actualYield !== undefined && a.actualYield !== null && a.actualYield !== '') ? Number(a.actualYield) : null,
           productBatchNo: a.productBatchNo || buildProductBatchNo(dayBatchCode, a.productName, dayProductionDate),
           productRms: Array.isArray(a.productRms) ? a.productRms : []
@@ -10533,28 +10585,33 @@ export default function ProductionFloorCockpitModal({
                             <div>
                               <span className="text-[9.5px] font-bold text-emerald-700 dark:text-emerald-400 uppercase block mb-0.5">Good Output ({dispUnit})</span>
                               {isEditingCompletedDay && !isViewMode ? (
-                                <Input
-                                  type="number"
-                                  min="0.01"
-                                  step="any"
-                                  value={
-                                    origAlloc.actualYield !== undefined && origAlloc.actualYield !== null
-                                      ? (Number(origAlloc.actualYield) === 0 ? '' : origAlloc.actualYield)
-                                      : (outQty === 0 ? '' : outQty)
-                                  }
-                                  placeholder="0"
-                                  onFocus={(e) => e.target.select()}
-                                  onChange={(e) => {
-                                    const clean = e.target.value.replace(/^0+(?=\d)/, '');
-                                    const v = clean === '' ? 0 : parseFloat(clean);
-                                    handleUpdateAllocation(aIdx, 'actualYield', Number.isNaN(v) ? 0 : v);
-                                  }}
-                                  className={`h-7 w-full text-right font-mono font-black text-xs px-2 bg-white dark:bg-slate-900 ${
-                                    (Number(origAlloc.allocatedBaseMl || origAlloc.mixUsedMl || 0) > 0 && Number(origAlloc.actualYield ?? outQty) <= 0)
-                                      ? 'border-rose-500 text-rose-600 ring-1 ring-rose-400'
-                                      : 'border-emerald-400'
-                                  }`}
-                                />
+                                <>
+                                  <Input
+                                    type="number"
+                                    min="0.01"
+                                    step="any"
+                                    value={
+                                      origAlloc.actualYield !== undefined && origAlloc.actualYield !== null
+                                        ? (Number(origAlloc.actualYield) === 0 ? '' : origAlloc.actualYield)
+                                        : (outQty === 0 ? '' : outQty)
+                                    }
+                                    placeholder="0"
+                                    onFocus={(e) => e.target.select()}
+                                    onChange={(e) => {
+                                      const clean = e.target.value.replace(/^0+(?=\d)/, '');
+                                      const v = clean === '' ? 0 : parseFloat(clean);
+                                      handleUpdateAllocation(aIdx, 'actualYield', Number.isNaN(v) ? 0 : v);
+                                    }}
+                                    className={`h-7 w-full text-right font-mono font-black text-xs px-2 bg-white dark:bg-slate-900 ${
+                                      (Number(origAlloc.allocatedBaseMl || origAlloc.mixUsedMl || 0) > 0 && Number(origAlloc.actualYield ?? outQty) <= 0)
+                                        ? 'border-rose-500 text-rose-600 ring-1 ring-rose-400'
+                                        : 'border-emerald-400'
+                                    }`}
+                                  />
+                                  {(Number(origAlloc.allocatedBaseMl || origAlloc.mixUsedMl || 0) > 0 && Number(origAlloc.actualYield ?? outQty) <= 0) && (
+                                    <span className="text-[9px] font-bold text-rose-600 mt-0.5 block">Actual yield must be &gt; 0</span>
+                                  )}
+                                </>
                               ) : (
                                 <span className="font-mono font-black text-emerald-600 dark:text-emerald-400">{outQty} {dispUnit}</span>
                               )}
@@ -10709,30 +10766,35 @@ export default function ProductionFloorCockpitModal({
                               <td className="py-1 px-2 text-right font-mono font-bold text-purple-700 dark:text-purple-300">{formatIndian(totMl)} ml</td>
                               <td className="py-1 px-2 text-right font-mono font-black text-emerald-600 dark:text-emerald-400">
                                 {isEditingCompletedDay && !isViewMode ? (
-                                  <div className="flex items-center justify-end gap-1">
-                                    <Input
-                                      type="number"
-                                      min="0.01"
-                                      step="any"
-                                      value={
-                                        origAlloc.actualYield !== undefined && origAlloc.actualYield !== null
-                                          ? (Number(origAlloc.actualYield) === 0 ? '' : origAlloc.actualYield)
-                                          : (outQty === 0 ? '' : outQty)
-                                      }
-                                      placeholder="0"
-                                      onFocus={(e) => e.target.select()}
-                                      onChange={(e) => {
-                                        const clean = e.target.value.replace(/^0+(?=\d)/, '');
-                                        const v = clean === '' ? 0 : parseFloat(clean);
-                                        handleUpdateAllocation(aIdx, 'actualYield', Number.isNaN(v) ? 0 : v);
-                                      }}
-                                      className={`h-6 w-20 text-right font-mono font-black text-[11px] px-1 bg-white dark:bg-slate-900 ${
-                                        (Number(origAlloc.allocatedBaseMl || origAlloc.mixUsedMl || 0) > 0 && Number(origAlloc.actualYield ?? outQty) <= 0)
-                                          ? 'border-rose-500 text-rose-600 ring-1 ring-rose-400'
-                                          : 'border-emerald-400'
-                                      }`}
-                                    />
-                                    <span className="text-[9.5px] text-slate-500">{isM ? prodUom : bUom}</span>
+                                  <div className="flex flex-col items-end">
+                                    <div className="flex items-center justify-end gap-1">
+                                      <Input
+                                        type="number"
+                                        min="0.01"
+                                        step="any"
+                                        value={
+                                          origAlloc.actualYield !== undefined && origAlloc.actualYield !== null
+                                            ? (Number(origAlloc.actualYield) === 0 ? '' : origAlloc.actualYield)
+                                            : (outQty === 0 ? '' : outQty)
+                                        }
+                                        placeholder="0"
+                                        onFocus={(e) => e.target.select()}
+                                        onChange={(e) => {
+                                          const clean = e.target.value.replace(/^0+(?=\d)/, '');
+                                          const v = clean === '' ? 0 : parseFloat(clean);
+                                          handleUpdateAllocation(aIdx, 'actualYield', Number.isNaN(v) ? 0 : v);
+                                        }}
+                                        className={`h-6 w-20 text-right font-mono font-black text-[11px] px-1 bg-white dark:bg-slate-900 ${
+                                          (Number(origAlloc.allocatedBaseMl || origAlloc.mixUsedMl || 0) > 0 && Number(origAlloc.actualYield ?? outQty) <= 0)
+                                            ? 'border-rose-500 text-rose-600 ring-1 ring-rose-400'
+                                            : 'border-emerald-400'
+                                        }`}
+                                      />
+                                      <span className="text-[9.5px] text-slate-500">{isM ? prodUom : bUom}</span>
+                                    </div>
+                                    {(Number(origAlloc.allocatedBaseMl || origAlloc.mixUsedMl || 0) > 0 && Number(origAlloc.actualYield ?? outQty) <= 0) && (
+                                      <span className="text-[8.5px] font-bold text-rose-600 mt-0.5">Actual yield must be &gt; 0</span>
+                                    )}
                                   </div>
                                 ) : (
                                   <span>{outQty} {isM ? prodUom : bUom}</span>

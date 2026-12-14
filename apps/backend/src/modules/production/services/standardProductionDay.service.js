@@ -24,9 +24,10 @@ const {
 async function loadLiveRmMasterMap(db) {
   const map = new Map();
   try {
-    const rows = (prisma?.rawMaterial && typeof prisma.rawMaterial.findMany === 'function')
-      ? await prisma.rawMaterial.findMany({ include: { uoms: true } })
-      : await db.$queryRawUnsafe(`
+    const targetDb = db || prisma;
+    const rows = (targetDb?.rawMaterial && typeof targetDb.rawMaterial.findMany === 'function')
+      ? await targetDb.rawMaterial.findMany({ include: { uoms: true } })
+      : await targetDb.$queryRawUnsafe(`
           SELECT
             id, code, name, "ratePerUnit",
             "unitId", "consumptionUnit",
@@ -45,7 +46,7 @@ async function loadLiveRmMasterMap(db) {
 function enrichPrmListWithMasterMap(prms, rmMasterMap) {
   if (!Array.isArray(prms) || prms.length === 0) return Array.isArray(prms) ? prms : [];
   return prms.map(prm => {
-    const master = rmMasterMap.get(String(prm?.rawMaterialId || ''))
+    const master = rmMasterMap.get(String(prm?.rawMaterialId || prm?.rmId || ''))
       || rmMasterMap.get(`code:${String(prm?.rawMaterialCode || prm?.rmCode || '').trim().toLowerCase()}`)
       || null;
     return master ? enrichProductRmWithMaster(prm, master) : prm;
@@ -3309,6 +3310,8 @@ async function updateDayMetadata({
 
 module.exports = {
   ensureMultiDaySchema,
+  loadLiveRmMasterMap,
+  enrichPrmListWithMasterMap,
   normalizeAssignedUsers,
   resolveNetPostEvapMixMl,
   resolvePreEvapMixMl,

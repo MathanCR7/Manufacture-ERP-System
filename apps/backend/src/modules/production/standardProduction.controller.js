@@ -28,7 +28,9 @@ const {
   updateCompletedDayCosts,
   updateCompletedDayRun,
   updateDayMetadata,
-  reconcileRmAndLotDeltas
+  reconcileRmAndLotDeltas,
+  loadLiveRmMasterMap,
+  enrichPrmListWithMasterMap
 } = require('./services/standardProductionDay.service');
 const {
   resolveProductRmBaseQty,
@@ -1537,11 +1539,18 @@ class StandardProductionController {
           throw conflictErr;
         }
 
+        // Enrich every allocation's productRms against live RawMaterial UOM / Alt UOM master before persisting
+        const liveRmMasterMap = await loadLiveRmMasterMap(tx);
+        const enrichedInputAllocations = (allocations || []).map(a => ({
+          ...a,
+          productRms: enrichPrmListWithMasterMap(a.productRms, liveRmMasterMap)
+        }));
+
         // Run sequential allocation calculation against carry-forward mix pool
         const computed = calculateAllocations({
           availableMixMl,
           previousDaysAllocatedMl,
-          allocations
+          allocations: enrichedInputAllocations
         });
 
         const hasZeroYieldErr = (computed.errors || []).some(e => e.type === 'ZERO_ACTUAL_YIELD');
@@ -1885,6 +1894,8 @@ class StandardProductionController {
               rm."unitId" AS unit_id,
               rm."hasAlternateUom" AS has_alternate_uom,
               rm."alternateUom" AS alternate_uom,
+              rm."alternateUomQty" AS alternate_uom_qty,
+              rm."baseUomQty" AS base_uom_qty,
               rm."conversionFactor" AS conversion_factor,
               rm."consumptionUnit" AS consumption_unit,
               1.0000 AS master_density,
