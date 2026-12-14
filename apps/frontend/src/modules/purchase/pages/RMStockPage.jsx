@@ -29,6 +29,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Pagination } from '@/components/ui/Pagination';
 import RMHistoryDrawer from '@/modules/purchase/components/RMHistoryDrawer';
 import RMStockQueryModal from '@/modules/purchase/components/RMStockQueryModal';
+import { computeRmStockPageTotals, formatPageQty, formatFullINR } from '@/modules/purchase/utils/rmStockTotalsUtils';
 
 export default function RMStockPage() {
   const [searchParams] = useSearchParams();
@@ -419,6 +420,8 @@ export default function RMStockPage() {
     const startIndex = (currentPage - 1) * itemsPerPage;
     return sortedAndFiltered.slice(startIndex, startIndex + itemsPerPage);
   }, [sortedAndFiltered, currentPage, itemsPerPage]);
+
+  const pageTotals = useMemo(() => computeRmStockPageTotals(paginatedStock), [paginatedStock]);
 
   // Header quick sort toggle helpers
   const handleToggleSortCode = () => {
@@ -1570,8 +1573,86 @@ export default function RMStockPage() {
                   })
                 )}
               </TableBody>
+              {paginatedStock.length > 0 && (
+                <tfoot className="bg-slate-50/90 dark:bg-slate-950/60 border-t-2 border-indigo-200/80 dark:border-indigo-900/50 text-[10px] font-bold">
+                  <tr>
+                    <td colSpan={4} className="py-1.5 px-3 text-slate-700 dark:text-slate-200">
+                      <span className="uppercase tracking-wider font-extrabold text-indigo-700 dark:text-indigo-300">
+                        Page {currentPage} Total ({pageTotals.count} {pageTotals.count === 1 ? 'Item' : 'Items'})
+                      </span>
+                    </td>
+                    <td className="py-1.5 px-3 font-mono font-black text-slate-900 dark:text-white whitespace-nowrap">
+                      {formatPageQty(pageTotals.totalQty)}
+                    </td>
+                    <td className="py-1.5 px-3 font-mono whitespace-nowrap">
+                      <div className="font-black text-emerald-700 dark:text-emerald-300">
+                        {formatPageQty(pageTotals.availableQty)}
+                      </div>
+                      {pageTotals.wipQty > 0 && (
+                        <div className="text-[9.5px] font-semibold text-amber-600 dark:text-amber-400">
+                          WIP: {formatPageQty(pageTotals.wipQty)}
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-1.5 px-3 text-right font-mono text-[9.5px] text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                      {taxViewMode === 'without_tax' ? (
+                        <span>
+                          Tax {formatFullINR(pageTotals.taxValue)} • Incl. {formatFullINR(pageTotals.valueWithTax)}
+                        </span>
+                      ) : (
+                        <span>
+                          Base {formatFullINR(pageTotals.valueWithoutTax)} + GST <span className="text-emerald-600 dark:text-emerald-400">{formatFullINR(pageTotals.taxValue)}</span>
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-1.5 px-3 text-right font-mono font-black text-slate-900 dark:text-white whitespace-nowrap">
+                      <div>
+                        {formatFullINR(taxViewMode === 'without_tax' ? pageTotals.valueWithoutTax : pageTotals.valueWithTax)}
+                      </div>
+                      {pageTotals.wipQty > 0 && (
+                        <div className="text-[9.5px] font-bold text-emerald-700 dark:text-emerald-300">
+                          Avl: {formatFullINR(taxViewMode === 'without_tax' ? pageTotals.availableValueWithoutTax : pageTotals.availableValueWithTax)}
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-1.5 px-2.5 text-center text-[9.5px] font-extrabold whitespace-nowrap">
+                      <span className={pageTotals.lowStockCount > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}>
+                        {pageTotals.lowStockCount > 0 ? `${pageTotals.lowStockCount} Low/Out` : 'All Optimal'}
+                      </span>
+                    </td>
+                  </tr>
+                </tfoot>
+              )}
             </Table>
           </div>
+
+          {/* Page-Wise Total Summary Bar (Visible across Mobile, Tablet & Desktop) */}
+          {paginatedStock.length > 0 && (
+            <div className="px-3 py-1.5 border-t border-slate-200 dark:border-slate-800 bg-indigo-50/40 dark:bg-indigo-950/20 flex flex-wrap items-center justify-between gap-2 text-[10px] font-semibold">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-600 dark:text-slate-300">
+                <span className="font-extrabold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                  Page {currentPage} Total ({pageTotals.count} {pageTotals.count === 1 ? 'Item' : 'Items'}):
+                </span>
+                <span className="font-mono text-slate-800 dark:text-slate-100">
+                  Total Qty <strong>{formatPageQty(pageTotals.totalQty)}</strong>
+                </span>
+                <span className="font-mono text-emerald-700 dark:text-emerald-400">
+                  Avl <strong>{formatPageQty(pageTotals.availableQty)}</strong>
+                </span>
+                {pageTotals.wipQty > 0 && (
+                  <span className="font-mono text-amber-600 dark:text-amber-400">
+                    WIP <strong>{formatPageQty(pageTotals.wipQty)}</strong>
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-slate-700 dark:text-slate-200">
+                <span>
+                  Base <strong>{formatFullINR(pageTotals.valueWithoutTax)}</strong> + GST <strong className="text-emerald-600 dark:text-emerald-400">{formatFullINR(pageTotals.taxValue)}</strong> ={' '}
+                  <strong className="text-slate-900 dark:text-white">{formatFullINR(pageTotals.valueWithTax)}</strong>
+                </span>
+              </div>
+            </div>
+          )}
 
           {/* Pagination matching /setup/raw-material */}
           <div className="px-3 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 flex flex-col sm:flex-row justify-between items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">

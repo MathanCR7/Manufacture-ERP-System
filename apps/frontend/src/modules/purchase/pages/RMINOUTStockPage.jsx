@@ -5,6 +5,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/axios';
 import { fuzzyMatch, getMaterialSearchableTargets, getTransactionSearchableTargets } from '@/utils/fuzzySearch';
 import {
+  computeRmInOutMaterialPageTotals,
+  computeRmMatrixDatePageTotals,
+  computeRmTransactionStreamPageTotals,
+  formatPageQty,
+  formatFullINR,
+} from '@/modules/purchase/utils/rmStockTotalsUtils';
+import {
   Package,
   Search,
   AlertTriangle,
@@ -1729,36 +1736,39 @@ export default function RMINOUTStockPage() {
   }, [filteredTransactions, currentPage, itemsPerPage, isFullscreen]);
 
   // Shared pagination bar — hidden in Full Screen so all entries display directly without "Per page: 10"
-  const renderPaginationBar = (totalPagesCount, totalRecordsCount) => {
+  const renderPaginationBar = (totalPagesCount, totalRecordsCount, pageSummaryNode = null) => {
     if (isFullscreen) return null;
     return (
-      <div className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-2 px-3 flex flex-col sm:flex-row items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 text-xs text-slate-500">
-          <span className="font-medium text-[11px]">Per page:</span>
-          <select
-            value={itemsPerPage}
-            onChange={(e) => {
-              setItemsPerPage(Number(e.target.value));
-              setCurrentPage(1);
-            }}
-            className="h-7 px-2 text-xs font-semibold rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer"
-          >
-            <option value={10}>10</option>
-            <option value={15}>15</option>
-            <option value={25}>25</option>
-            <option value={50}>50</option>
-            <option value={100}>100</option>
-          </select>
-        </div>
+      <div className="shrink-0">
+        {pageSummaryNode}
+        <div className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-2 px-3 flex flex-col sm:flex-row items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs text-slate-500">
+            <span className="font-medium text-[11px]">Per page:</span>
+            <select
+              value={itemsPerPage}
+              onChange={(e) => {
+                setItemsPerPage(Number(e.target.value));
+                setCurrentPage(1);
+              }}
+              className="h-7 px-2 text-xs font-semibold rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer"
+            >
+              <option value={10}>10</option>
+              <option value={15}>15</option>
+              <option value={25}>25</option>
+              <option value={50}>50</option>
+              <option value={100}>100</option>
+            </select>
+          </div>
 
-        <div className="flex-1 w-full sm:w-auto">
-          <Pagination
-            currentPage={currentPage}
-            totalPages={totalPagesCount}
-            totalRecords={totalRecordsCount}
-            pageSize={itemsPerPage}
-            onPageChange={(page) => setCurrentPage(page)}
-          />
+          <div className="flex-1 w-full sm:w-auto">
+            <Pagination
+              currentPage={currentPage}
+              totalPages={totalPagesCount}
+              totalRecords={totalRecordsCount}
+              pageSize={itemsPerPage}
+              onPageChange={(page) => setCurrentPage(page)}
+            />
+          </div>
         </div>
       </div>
     );
@@ -1985,6 +1995,82 @@ export default function RMINOUTStockPage() {
       matrixData: finalData
     };
   }, [filteredMaterials, unifiedAllTransactions, movementFilter]);
+
+  const materialPageTotals = useMemo(
+    () => computeRmInOutMaterialPageTotals(paginatedMaterials),
+    [paginatedMaterials]
+  );
+
+  const matrixDatePageTotals = useMemo(
+    () => computeRmMatrixDatePageTotals(paginatedMaterials, matrixData, matrixDates, movementFilter),
+    [paginatedMaterials, matrixData, matrixDates, movementFilter]
+  );
+
+  const streamPageTotals = useMemo(
+    () => computeRmTransactionStreamPageTotals(paginatedTransactions),
+    [paginatedTransactions]
+  );
+
+  const materialPaginationSummaryNode = paginatedMaterials.length > 0 ? (
+    <div className="px-3 py-1.5 border-t border-slate-200 dark:border-slate-800 bg-indigo-50/40 dark:bg-indigo-950/20 flex flex-wrap items-center justify-between gap-2 text-[10px] font-semibold">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-slate-600 dark:text-slate-300">
+        <span className="font-extrabold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+          Page {currentPage} Total ({materialPageTotals.count} {materialPageTotals.count === 1 ? 'Item' : 'Items'}):
+        </span>
+        <span className="font-mono text-slate-800 dark:text-slate-100">
+          Stock <strong>{formatPageQty(materialPageTotals.totalQty)}</strong>
+        </span>
+        <span className="font-mono text-emerald-700 dark:text-emerald-400">
+          Avl <strong>{formatPageQty(materialPageTotals.availableQty)}</strong>
+        </span>
+        {materialPageTotals.wipQty > 0 && (
+          <span className="font-mono text-amber-600 dark:text-amber-400">
+            WIP <strong>{formatPageQty(materialPageTotals.wipQty)}</strong>
+          </span>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono">
+        <span className="text-emerald-600 dark:text-emerald-400">
+          IN <strong>+{formatPageQty(materialPageTotals.inQty)}</strong>
+        </span>
+        <span className="text-rose-600 dark:text-rose-400">
+          OUT <strong>-{formatPageQty(materialPageTotals.outQty)}</strong>
+        </span>
+        <span className={materialPageTotals.netQty >= 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}>
+          Net <strong>{materialPageTotals.netQty > 0 ? '+' : ''}{formatPageQty(materialPageTotals.netQty)}</strong>
+        </span>
+        <span className="text-slate-900 dark:text-white">
+          Val <strong>{formatFullINR(materialPageTotals.valuation)}</strong>
+        </span>
+      </div>
+    </div>
+  ) : null;
+
+  const streamPaginationSummaryNode = paginatedTransactions.length > 0 ? (
+    <div className="px-3 py-1.5 border-t border-slate-200 dark:border-slate-800 bg-indigo-50/40 dark:bg-indigo-950/20 flex flex-wrap items-center justify-between gap-2 text-[10px] font-semibold">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-slate-600 dark:text-slate-300">
+        <span className="font-extrabold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+          Page {currentPage} Total ({streamPageTotals.count} {streamPageTotals.count === 1 ? 'Txn' : 'Txns'}):
+        </span>
+        <span className="font-mono text-emerald-600 dark:text-emerald-400">
+          IN <strong>+{formatPageQty(streamPageTotals.inQty)}</strong> ({streamPageTotals.inCount})
+        </span>
+        <span className="font-mono text-rose-600 dark:text-rose-400">
+          OUT <strong>-{formatPageQty(streamPageTotals.outQty)}</strong> ({streamPageTotals.outCount})
+        </span>
+        {streamPageTotals.wipQty > 0 && (
+          <span className="font-mono text-amber-600 dark:text-amber-400">
+            WIP <strong>{formatPageQty(streamPageTotals.wipQty)}</strong> ({streamPageTotals.wipCount})
+          </span>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-slate-900 dark:text-white">
+        <span>
+          Amount: <strong>{formatFullINR(streamPageTotals.totalAmount)}</strong>
+        </span>
+      </div>
+    </div>
+  ) : null;
 
   const formatDateTime = (dateStr) => {
     if (!dateStr) return '—';
@@ -3775,6 +3861,45 @@ export default function RMINOUTStockPage() {
                   })
                 )}
               </TableBody>
+              {!isAnyLoading && paginatedMaterials.length > 0 && (
+                <tfoot className="bg-slate-50/95 dark:bg-slate-950/80 border-t-2 border-indigo-200/80 dark:border-indigo-900/50 text-[10px] font-bold">
+                  <tr>
+                    <td colSpan={4} className="py-1.5 px-2 text-slate-700 dark:text-slate-200">
+                      <span className="uppercase tracking-wider font-extrabold text-indigo-700 dark:text-indigo-300">
+                        Page {currentPage} Total ({materialPageTotals.count} {materialPageTotals.count === 1 ? 'Item' : 'Items'})
+                      </span>
+                    </td>
+                    <td className="py-1.5 px-1.5 text-right font-mono">
+                      <div className="font-black text-slate-900 dark:text-white">
+                        {formatPageQty(materialPageTotals.totalQty)}
+                      </div>
+                      {materialPageTotals.wipQty > 0 && (
+                        <div className="text-[9px] font-semibold text-amber-600 dark:text-amber-400">
+                          WIP {formatPageQty(materialPageTotals.wipQty)} • Avl {formatPageQty(materialPageTotals.availableQty)}
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-1.5 px-1.5 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                      +{formatPageQty(materialPageTotals.inQty)}
+                    </td>
+                    <td className="py-1.5 px-1.5 text-right font-mono font-bold text-rose-600 dark:text-rose-400">
+                      -{formatPageQty(materialPageTotals.outQty)}
+                    </td>
+                    <td className={`py-1.5 px-1.5 text-right font-mono font-bold ${materialPageTotals.netQty >= 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}`}>
+                      {materialPageTotals.netQty > 0 ? '+' : ''}{formatPageQty(materialPageTotals.netQty)}
+                    </td>
+                    <td className="py-1.5 px-1.5 text-right font-mono font-black text-slate-900 dark:text-white">
+                      {formatFullINR(materialPageTotals.valuation)}
+                    </td>
+                    <td className="py-1.5 px-1.5 text-center text-[9.5px] font-bold">
+                      <span className={materialPageTotals.rejectedCount > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}>
+                        {materialPageTotals.rejectedCount > 0 ? `${materialPageTotals.rejectedCount} Rejected` : 'All Passed'}
+                      </span>
+                    </td>
+                    <td className="py-1.5 px-1.5 text-center text-slate-400">—</td>
+                  </tr>
+                </tfoot>
+              )}
             </Table>
           </div>
 
@@ -4060,7 +4185,7 @@ export default function RMINOUTStockPage() {
           </div>
 
           {/* Pagination Controls with Page Size Dropdown (Hidden in Full Screen) */}
-          {renderPaginationBar(totalMaterialPages, filteredMaterials.length)}
+          {renderPaginationBar(totalMaterialPages, filteredMaterials.length, materialPaginationSummaryNode)}
         </Card>
       ) : (
         /* MODE 2: DATE-WISE LEDGER & MOVEMENT MATRIX (WITH MATRIX & STREAM SUB-MODES) */
@@ -4664,6 +4789,74 @@ export default function RMINOUTStockPage() {
                       })
                     )}
                   </TableBody>
+                  {!isAnyLoading && paginatedMaterials.length > 0 && (
+                    <tfoot className="bg-slate-50/95 dark:bg-slate-950/90 border-t-2 border-indigo-200/80 dark:border-indigo-900/50 text-[10px] font-bold">
+                      <tr>
+                        <td
+                          colSpan={4}
+                          className="sticky left-0 z-20 bg-slate-100 dark:bg-slate-950 border-r-2 border-slate-300 dark:border-slate-700 shadow-[4px_0_6px_-2px_rgba(0,0,0,0.1)] py-1.5 px-2 text-slate-700 dark:text-slate-200"
+                        >
+                          <span className="uppercase tracking-wider font-extrabold text-indigo-700 dark:text-indigo-300">
+                            Page {currentPage} Total ({materialPageTotals.count})
+                          </span>
+                        </td>
+                        <td className="text-right font-mono font-black text-slate-900 dark:text-white py-1.5 px-1">
+                          {formatPageQty(materialPageTotals.totalQty)}
+                        </td>
+                        <td className="text-right font-mono font-bold text-emerald-700 dark:text-emerald-400 py-1.5 px-1">
+                          {formatPageQty(materialPageTotals.availableQty)}
+                        </td>
+                        <td className="text-right font-mono font-bold text-amber-700 dark:text-amber-300 py-1.5 px-1">
+                          {materialPageTotals.wipQty > 0 ? formatPageQty(materialPageTotals.wipQty) : '0'}
+                        </td>
+                        <td className="text-right font-mono font-bold text-emerald-600 dark:text-emerald-400 py-1.5 px-1">
+                          +{formatPageQty(materialPageTotals.inQty)}
+                        </td>
+                        <td className="text-right font-mono font-bold text-rose-600 dark:text-rose-400 py-1.5 px-1">
+                          -{formatPageQty(materialPageTotals.outQty)}
+                        </td>
+                        <td className="text-right font-mono font-black text-slate-900 dark:text-white border-r border-slate-200 dark:border-slate-700 py-1.5 px-1">
+                          {formatFullINR(materialPageTotals.valuation, 0)}
+                        </td>
+                        {matrixDates.length === 0 ? (
+                          <td className="text-center text-slate-400 py-1 px-1 text-[10px]">—</td>
+                        ) : (
+                          matrixDates.map((dateStr) => {
+                            const dt = matrixDatePageTotals[dateStr] || { inQty: 0, outQty: 0, wipQty: 0 };
+                            const hasAny = dt.inQty > 0 || dt.outQty > 0 || dt.wipQty > 0;
+                            return (
+                              <td
+                                key={dateStr}
+                                className="text-center font-mono py-1 px-0.5 border-r border-slate-200/80 dark:border-slate-800 align-middle text-[9px] leading-tight"
+                              >
+                                {!hasAny ? (
+                                  <span className="text-slate-300 dark:text-slate-700 font-normal">—</span>
+                                ) : (
+                                  <div className="flex flex-col items-center gap-0.2">
+                                    {dt.inQty > 0 && (
+                                      <span className="text-emerald-700 dark:text-emerald-400 font-bold">
+                                        +{formatPageQty(dt.inQty, 1)}
+                                      </span>
+                                    )}
+                                    {dt.outQty > 0 && (
+                                      <span className="text-rose-600 dark:text-rose-400 font-bold">
+                                        -{formatPageQty(dt.outQty, 1)}
+                                      </span>
+                                    )}
+                                    {dt.wipQty > 0 && (
+                                      <span className="text-amber-700 dark:text-amber-300 font-bold">
+                                        {formatPageQty(dt.wipQty, 1)}W
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                              </td>
+                            );
+                          })
+                        )}
+                      </tr>
+                    </tfoot>
+                  )}
                 </Table>
               </div>
 
@@ -4886,7 +5079,7 @@ export default function RMINOUTStockPage() {
               </div>
 
               {/* Pagination Controls with Page Size Dropdown for Matrix (Hidden in Full Screen) */}
-              {renderPaginationBar(totalMaterialPages, filteredMaterials.length)}
+              {renderPaginationBar(totalMaterialPages, filteredMaterials.length, materialPaginationSummaryNode)}
             </Card>
           ) : (
             /* SUB-MODE B: CHRONOLOGICAL DETAILED TRANSACTION STREAM */
@@ -5288,6 +5481,44 @@ export default function RMINOUTStockPage() {
                       })
                     )}
                   </TableBody>
+                  {!isAnyLoading && paginatedTransactions.length > 0 && (
+                    <tfoot className="bg-slate-50/95 dark:bg-slate-950/80 border-t-2 border-indigo-200/80 dark:border-indigo-900/50 text-[10px] font-bold">
+                      <tr>
+                        <td colSpan={8} className="py-1.5 px-2.5 text-slate-700 dark:text-slate-200">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="uppercase tracking-wider font-extrabold text-indigo-700 dark:text-indigo-300">
+                              Page {currentPage} Total ({streamPageTotals.count} {streamPageTotals.count === 1 ? 'Txn' : 'Txns'})
+                            </span>
+                            <span className="font-mono text-[9.5px] text-slate-500 dark:text-slate-400">
+                              IN {streamPageTotals.inCount} • OUT {streamPageTotals.outCount}
+                              {streamPageTotals.wipCount > 0 ? ` • WIP ${streamPageTotals.wipCount}` : ''}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="py-1.5 px-2 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                          {streamPageTotals.inQty > 0 ? `+${formatPageQty(streamPageTotals.inQty, 4)}` : '—'}
+                        </td>
+                        <td className="py-1.5 px-2 text-right font-mono font-bold text-rose-600 dark:text-rose-400">
+                          <div>{streamPageTotals.outQty > 0 ? `-${formatPageQty(streamPageTotals.outQty, 4)}` : '—'}</div>
+                          {streamPageTotals.wipQty > 0 && (
+                            <div className="text-[9px] text-amber-700 dark:text-amber-300">
+                              WIP {formatPageQty(streamPageTotals.wipQty, 4)}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-1.5 px-2 text-right font-mono text-[9.5px] text-slate-400">—</td>
+                        <td className="py-1.5 px-2 text-right font-mono font-black text-slate-900 dark:text-white">
+                          {formatFullINR(streamPageTotals.totalAmount)}
+                        </td>
+                        <td className="py-1.5 px-2 text-center text-[9.5px]">
+                          <span className={streamPageTotals.rejectedCount > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}>
+                            {streamPageTotals.rejectedCount > 0 ? `${streamPageTotals.rejectedCount} Rejected` : 'All Passed'}
+                          </span>
+                        </td>
+                        <td className="py-1.5 px-2 text-slate-400">—</td>
+                      </tr>
+                    </tfoot>
+                  )}
                 </Table>
               </div>
 
@@ -5460,7 +5691,7 @@ export default function RMINOUTStockPage() {
               </div>
 
               {/* Pagination Controls with Page Size Dropdown for Stream (Hidden in Full Screen) */}
-              {renderPaginationBar(totalTransactionPages, filteredTransactions.length)}
+              {renderPaginationBar(totalTransactionPages, filteredTransactions.length, streamPaginationSummaryNode)}
             </Card>
           )}
         </div>

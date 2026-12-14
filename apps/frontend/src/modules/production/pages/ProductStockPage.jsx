@@ -1289,71 +1289,34 @@ export default function ProductStockPage() {
                               <TableCell
                                 key={dStr}
                                 onClick={() => setActiveCellModal({ product: prod, dateStr: dStr, cell })}
+                                title={`Click to view ${cell.transactions.length} document${cell.transactions.length === 1 ? '' : 's'} & batch details on ${dStr}`}
                                 className={`text-center font-mono border-r border-slate-100 dark:border-slate-800/80 px-1 py-1 align-middle cursor-pointer transition-colors ${
                                   hasCellWait ? 'bg-yellow-50/90 dark:bg-yellow-950/30 hover:bg-yellow-100/80' : 'hover:bg-slate-100/70 dark:hover:bg-slate-800/70'
                                 }`}
                               >
                                 <div className="flex flex-col items-center gap-0.5">
                                   {hasIn && (
-                                    <div className="w-full inline-flex flex-col items-center px-1 py-0.2 rounded bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800">
+                                    <div className="w-full inline-flex items-center justify-center px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800">
                                       <span className="font-bold text-emerald-700 dark:text-emerald-300 text-[9.5px] leading-tight">
                                         +{formatQty(cell.inQty)}
                                       </span>
-                                      {cell.inDocs[0]?.docNo && (
-                                        <span className="text-[7.5px] text-emerald-700/80 dark:text-emerald-400 truncate max-w-[82px]">
-                                          #{cell.inDocs[0].docNo}
-                                        </span>
-                                      )}
                                     </div>
                                   )}
 
                                   {hasOut && (
-                                    <div className="w-full inline-flex flex-col items-center px-1 py-0.2 rounded bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800">
+                                    <div className="w-full inline-flex items-center justify-center px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800">
                                       <span className="font-bold text-rose-700 dark:text-rose-300 text-[9.5px] leading-tight">
                                         -{formatQty(cell.outQty)}
                                       </span>
-                                      {cell.invoiceDocs.slice(0, 2).map((inv, invIdx) => (
-                                        <button
-                                          key={invIdx}
-                                          type="button"
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            handleNavigateSales(inv.orderId, inv.docNo);
-                                          }}
-                                          className="text-[7.5px] font-bold text-rose-700 dark:text-rose-300 hover:underline truncate max-w-[82px] cursor-pointer"
-                                          title={`Converted Invoice: ${inv.docNo} (${inv.partyName})`}
-                                        >
-                                          #{inv.docNo}
-                                        </button>
-                                      ))}
                                     </div>
                                   )}
 
                                   {hasCellWait && (
-                                    <div className="w-full flex flex-col items-center gap-0.5 rounded bg-yellow-100 dark:bg-yellow-950/85 border border-yellow-400 dark:border-yellow-600 px-1 py-0.5 shadow-2xs">
-                                      <span className="inline-flex items-center gap-0.5 font-black text-yellow-950 dark:text-yellow-200 text-[9px] leading-tight">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-yellow-500 animate-pulse shrink-0" />
-                                        <span>{formatQty(cell.waitingQty)} WAIT</span>
+                                    <div className="w-full inline-flex items-center justify-center gap-1 rounded bg-yellow-100 dark:bg-yellow-950/85 border border-yellow-400 dark:border-yellow-600 px-1.5 py-0.5 shadow-2xs">
+                                      <span className="w-1.5 h-1.5 rounded-full bg-yellow-500 animate-pulse shrink-0" />
+                                      <span className="font-black text-yellow-950 dark:text-yellow-200 text-[9px] leading-tight">
+                                        {formatQty(cell.waitingQty)} WAIT
                                       </span>
-                                      {cell.waitingDocs.slice(0, 2).map((wd, wIdx) => (
-                                        <button
-                                          key={wIdx}
-                                          type="button"
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            handleNavigateSales(wd.orderId, wd.docNo);
-                                          }}
-                                          className="w-full px-1 py-0.2 rounded bg-yellow-300/90 hover:bg-yellow-400 text-yellow-950 dark:bg-yellow-800 dark:text-yellow-100 font-mono font-extrabold text-[7.5px] leading-tight truncate border border-yellow-500/70 cursor-pointer"
-                                          title={`${wd.orderType} #${wd.docNo} (${wd.partyName}) — Waiting to convert to Invoice`}
-                                        >
-                                          {wd.stageBadge}: {wd.docNo}
-                                        </button>
-                                      ))}
-                                      {cell.waitingDocs.length > 2 && (
-                                        <span className="text-[7.5px] font-bold text-yellow-900 dark:text-yellow-300">
-                                          +{cell.waitingDocs.length - 2} more
-                                        </span>
-                                      )}
                                     </div>
                                   )}
                                 </div>
@@ -1448,21 +1411,27 @@ export default function ProductStockPage() {
                       </div>
                     </div>
 
-                    {/* Pending Quotation / Sales Order Badges */}
+                    {/* Pending Quotation / Sales Order Summary Trigger (Click to View Docs) */}
                     {hasWait && Array.isArray(prod.waitingOrders) && prod.waitingOrders.length > 0 && (
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        {prod.waitingOrders.slice(0, 4).map((w, wIdx) => (
-                          <button
-                            key={wIdx}
-                            type="button"
-                            onClick={() => handleNavigateSales(w.orderId, w.docNo)}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-yellow-100 hover:bg-yellow-200 text-yellow-950 border border-yellow-400 font-mono text-[10px] font-bold cursor-pointer"
-                          >
-                            <span>🟡 {w.stageBadge}: {w.docNo}</span>
-                            <span className="opacity-80">({formatQty(w.qty)})</span>
-                            <ExternalLink className="w-2.5 h-2.5" />
-                          </button>
-                        ))}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const firstWaitDate = activeDates.find((dStr) => matrixData[prod.id]?.[dStr]?.waitingQty > 0);
+                            if (firstWaitDate) {
+                              setActiveCellModal({ product: prod, dateStr: firstWaitDate, cell: matrixData[prod.id][firstWaitDate] });
+                            } else {
+                              handleOpenQuery(prod.id);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-yellow-100 hover:bg-yellow-200 text-yellow-950 border border-yellow-400 text-[10px] font-bold cursor-pointer"
+                          title="Tap to view Waiting Quotation / Sales Order documents"
+                        >
+                          <span>
+                            🟡 {prod.waitingOrders.length} Waiting {prod.waitingOrders.length === 1 ? 'Doc' : 'Docs'} ({formatQty(prod.waitingQty)})
+                          </span>
+                          <ExternalLink className="w-2.5 h-2.5" />
+                        </button>
                       </div>
                     )}
 
