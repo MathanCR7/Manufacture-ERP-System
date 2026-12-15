@@ -154,7 +154,7 @@ export default function BatchLabelModal({
         </div>
 
         {/* Printable Label Container */}
-        <div className="p-6 overflow-y-auto flex-1 flex flex-col items-center">
+        <div className="p-3.5 sm:p-6 overflow-y-auto flex-1 flex flex-col items-center">
           {/* Cancelled Alert Banner */}
           {isCancelled && (
             <div className="w-full mb-4 p-3.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 rounded-2xl flex items-start gap-3 text-rose-800 dark:text-rose-300">
@@ -225,19 +225,19 @@ export default function BatchLabelModal({
               </div>
 
               {/* Barcode Visual & Batch Details */}
-              <div className="grid grid-cols-12 gap-3 items-center py-2 border-b-2 border-slate-900">
-                <div className="col-span-8 space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px]">
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center py-2 border-b-2 border-slate-900">
+                <div className="sm:col-span-8 space-y-1.5 min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
                     <span className="font-bold text-slate-600 uppercase text-[10px]">Batch Number:</span>
-                    <span className="font-mono font-black text-xs px-2 py-0.5 bg-slate-100 rounded">
+                    <span className="font-mono font-black text-xs px-2 py-0.5 bg-slate-100 rounded break-all">
                       {labelData.batchNo}
                     </span>
                   </div>
 
                   {labelData.serialNo && (
-                    <div className="flex items-center justify-between text-[11px]">
+                    <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
                       <span className="font-bold text-slate-600 uppercase text-[10px]">Product Serial No:</span>
-                      <span className="font-mono font-black text-[11px] px-2 py-0.5 bg-indigo-50 text-indigo-800 rounded border border-indigo-200">
+                      <span className="font-mono font-black text-[11px] px-2 py-0.5 bg-indigo-50 text-indigo-800 rounded border border-indigo-200 break-all">
                         {labelData.serialNo}
                       </span>
                     </div>
@@ -266,7 +266,7 @@ export default function BatchLabelModal({
                 </div>
 
                 {/* QR Code Dynamic Scannable Representation */}
-                <div className="col-span-4 flex flex-col items-center justify-center border-l-2 border-slate-900 pl-3">
+                <div className="sm:col-span-4 flex flex-col items-center justify-center border-t-2 sm:border-t-0 sm:border-l-2 border-slate-900 pt-3 sm:pt-0 sm:pl-3">
                   <div className="p-1.5 bg-white rounded-lg border border-slate-300 shadow-2xs flex items-center justify-center w-20 h-20">
                     {qrDataUrl ? (
                       <img
@@ -312,11 +312,11 @@ export default function BatchLabelModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex justify-end gap-2">
+        <div className="p-3 sm:p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex flex-col-reverse sm:flex-row justify-end gap-2">
           <Button
             variant="outline"
             onClick={onClose}
-            className="rounded-xl text-xs h-9 cursor-pointer"
+            className="w-full sm:w-auto rounded-xl text-xs h-9 cursor-pointer"
           >
             Close
           </Button>
@@ -324,7 +324,7 @@ export default function BatchLabelModal({
             onClick={handlePrint}
             disabled={!labelData || isCancelled}
             title={isCancelled ? 'Printing is disabled for cancelled production runs' : 'Print GS1 Batch Label'}
-            className={`rounded-xl font-bold text-xs h-9 flex items-center gap-1.5 shadow-sm transition-all ${
+            className={`w-full sm:w-auto rounded-xl font-bold text-xs h-9 flex items-center justify-center gap-1.5 shadow-sm transition-all ${
               isCancelled
                 ? 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-600 cursor-not-allowed opacity-60'
                 : 'bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer'

@@ -575,7 +575,7 @@ export default function StandardProductionListPage() {
   };
 
   return (
-    <div className="w-full px-2 sm:px-3 lg:px-4 py-2.5 space-y-2.5 max-w-[1700px] mx-auto text-slate-800 dark:text-slate-100">
+    <div className="w-full px-2 sm:px-3 lg:px-4 py-2.5 space-y-2.5 max-w-[1700px] mx-auto text-slate-800 dark:text-slate-100 overflow-x-hidden">
       
       {/* ── HEADER (Compact & Stylish) ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white dark:bg-slate-900 px-3.5 py-2.5 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
@@ -654,14 +654,14 @@ export default function StandardProductionListPage() {
             {canViewCosting ? (
               <>
                 <p className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider truncate">Planned Total Cost</p>
-                <h3 className="text-base sm:text-xl lg:text-2xl font-black text-indigo-600 dark:text-indigo-400 mt-0.5 font-mono break-all">
+                <h3 className="text-sm sm:text-xl lg:text-2xl font-black text-indigo-600 dark:text-indigo-400 mt-0.5 font-mono truncate">
                   ₹{formatCurrency(batches.reduce((s, b) => s + (b.totalCost || 0), 0))}
                 </h3>
               </>
             ) : (
               <>
                 <p className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider truncate">Total Units</p>
-                <h3 className="text-base sm:text-xl lg:text-2xl font-black text-indigo-600 dark:text-indigo-400 mt-0.5 font-mono break-all">
+                <h3 className="text-sm sm:text-xl lg:text-2xl font-black text-indigo-600 dark:text-indigo-400 mt-0.5 font-mono truncate">
                   {batches.reduce((s, b) => s + (Number(b.quantity) || 0), 0).toLocaleString()} Nos
                 </h3>
               </>
@@ -751,10 +751,10 @@ export default function StandardProductionListPage() {
             </div>
 
             {/* Filter Dropdowns & Reset Controls */}
-            <div className="flex items-center gap-2 flex-wrap w-full lg:w-auto justify-start lg:justify-end">
+            <div className="grid grid-cols-2 sm:flex sm:items-center sm:flex-wrap gap-2 w-full lg:w-auto justify-start lg:justify-end">
               
               {/* Status Filter */}
-              <div className="relative flex-1 sm:flex-none min-w-[125px] flex items-center">
+              <div className="relative min-w-0 sm:flex-none sm:min-w-[125px] flex items-center">
                 <select
                   value={statusFilter}
                   onChange={(e) => {
@@ -778,7 +778,7 @@ export default function StandardProductionListPage() {
               </div>
 
               {/* Base Master Filter */}
-              <div className="relative flex-1 sm:flex-none min-w-[140px] flex items-center">
+              <div className="relative min-w-0 sm:flex-none sm:min-w-[140px] flex items-center">
                 <select
                   value={baseFilter}
                   onChange={(e) => {
@@ -799,7 +799,7 @@ export default function StandardProductionListPage() {
               </div>
 
               {/* Shift Filter */}
-              <div className="relative flex-1 sm:flex-none min-w-[115px] flex items-center">
+              <div className="relative min-w-0 sm:flex-none sm:min-w-[115px] flex items-center">
                 <select
                   value={shiftFilter}
                   onChange={(e) => {
@@ -821,7 +821,7 @@ export default function StandardProductionListPage() {
               </div>
 
               {/* Date Preset Filter */}
-              <div className="relative flex-1 sm:flex-none min-w-[115px] flex items-center">
+              <div className="relative min-w-0 sm:flex-none sm:min-w-[115px] flex items-center">
                 <select
                   value={datePreset}
                   onChange={(e) => {
@@ -846,7 +846,7 @@ export default function StandardProductionListPage() {
                 type="button"
                 onClick={handleResetFilters}
                 title="Reset All Filters and Search"
-                className="w-full sm:w-auto h-9 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-950 hover:bg-slate-50 text-slate-600 hover:text-slate-900 dark:hover:text-slate-100 flex items-center justify-center gap-1.5 font-semibold text-xs shadow-3xs cursor-pointer transition-all hover:border-slate-300"
+                className="col-span-2 sm:col-span-1 w-full sm:w-auto h-9 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-950 hover:bg-slate-50 text-slate-600 hover:text-slate-900 dark:hover:text-slate-100 flex items-center justify-center gap-1.5 font-semibold text-xs shadow-3xs cursor-pointer transition-all hover:border-slate-300"
               >
                 <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
                 <span>Reset</span>
@@ -855,14 +855,14 @@ export default function StandardProductionListPage() {
           </div>
 
           {/* ── MOBILE & TABLET BATCH CARDS (< lg) ── */}
-          <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+          <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800 md:divide-y-0 md:p-3 md:grid md:grid-cols-2 md:gap-3 text-xs">
             {loading ? (
-              <div className="py-10 text-center text-slate-400">
+              <div className="col-span-full py-10 text-center text-slate-400">
                 <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-1.5 text-indigo-500" />
                 <span className="text-xs">Loading standard production batches...</span>
               </div>
             ) : paginatedBatches.length === 0 ? (
-              <div className="py-10 px-4 text-center text-slate-400">
+              <div className="col-span-full py-10 px-4 text-center text-slate-400">
                 <div className="flex flex-col items-center justify-center gap-1">
                   <Package className="w-6 h-6 text-slate-300 dark:text-slate-600" />
                   <span className="font-semibold text-slate-600 dark:text-slate-400 text-xs">No standard production batches found matching criteria.</span>
@@ -878,7 +878,7 @@ export default function StandardProductionListPage() {
               </div>
             ) : (
               <>
-                <div className="px-3.5 py-2 bg-slate-50/70 dark:bg-slate-950/40 flex items-center justify-between text-[11px] font-bold text-slate-500">
+                <div className="col-span-full px-3.5 py-2 md:rounded-xl md:border md:border-slate-200/80 md:dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-slate-500">
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
                       type="checkbox"
@@ -888,6 +888,24 @@ export default function StandardProductionListPage() {
                     />
                     <span>Select all on page ({paginatedBatches.length})</span>
                   </label>
+                  <select
+                    value={sortBy}
+                    onChange={(e) => {
+                      setSortBy(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    className="h-7 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                    aria-label="Sort standard production batches"
+                  >
+                    <option value="date_desc">Sort: Newest Date</option>
+                    <option value="date_asc">Sort: Oldest Date</option>
+                    <option value="batch_asc">Sort: Batch # (A-Z)</option>
+                    <option value="batch_desc">Sort: Batch # (Z-A)</option>
+                    <option value="base_asc">Sort: Base (A-Z)</option>
+                    <option value="status_asc">Sort: Status</option>
+                    {canViewCosting && <option value="cost_desc">Sort: Highest Cost</option>}
+                    {canViewCosting && <option value="cost_asc">Sort: Lowest Cost</option>}
+                  </select>
                 </div>
                 {paginatedBatches.map((b) => {
                   const batchAnalysis = analyzeProductionBatchNumber(b.referenceNo || b.batchNo, b.startDate || b.createdAt);
@@ -898,8 +916,8 @@ export default function StandardProductionListPage() {
                   return (
                     <div
                       key={b.id}
-                      className={`p-3.5 space-y-2.5 transition-colors ${
-                        isSelected ? 'bg-indigo-50/50 dark:bg-indigo-950/30' : 'bg-white dark:bg-slate-900'
+                      className={`p-3.5 space-y-2.5 transition-colors md:rounded-xl md:border md:border-slate-200/80 md:dark:border-slate-800 ${
+                        isSelected ? 'bg-indigo-50/50 dark:bg-indigo-950/30 md:border-indigo-300' : 'bg-white dark:bg-slate-900'
                       }`}
                     >
                       {/* Top row: Checkbox, Batch No & Status */}
@@ -1517,7 +1535,7 @@ export default function StandardProductionListPage() {
             </div>
 
             {totalPages > 1 && (
-              <div className="flex justify-center scale-90 sm:scale-95 origin-center">
+              <div className="flex justify-center scale-90 sm:scale-95 origin-center max-w-full overflow-x-auto">
                 <Pagination 
                   currentPage={currentPage} 
                   totalPages={totalPages} 

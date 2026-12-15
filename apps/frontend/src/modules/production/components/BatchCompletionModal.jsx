@@ -482,15 +482,15 @@ export default function BatchCompletionModal({
               </div>
 
               <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden divide-y divide-slate-100 dark:divide-slate-800">
-                <div className="bg-slate-50 dark:bg-slate-950 p-2.5 grid grid-cols-12 font-bold text-[10px] text-slate-500 uppercase tracking-wider">
+                <div className="bg-slate-50 dark:bg-slate-950 p-2.5 hidden sm:grid sm:grid-cols-12 font-bold text-[10px] text-slate-500 uppercase tracking-wider">
                   <span className="col-span-5">Raw Material</span>
                   <span className="col-span-3 text-right">Standard BOM</span>
                   <span className="col-span-4 text-right">Actual Consumed</span>
                 </div>
 
                 {actualRmUsages.map((rm, idx) => (
-                  <div key={idx} className="p-2.5 grid grid-cols-12 items-center gap-2 hover:bg-slate-50/50 dark:hover:bg-slate-800/40">
-                    <div className="col-span-5 min-w-0 pr-1">
+                  <div key={idx} className="p-2.5 grid grid-cols-1 sm:grid-cols-12 items-stretch sm:items-center gap-2 hover:bg-slate-50/50 dark:hover:bg-slate-800/40">
+                    <div className="sm:col-span-5 min-w-0 pr-1">
                       <span className="font-bold text-slate-800 dark:text-slate-200 block truncate">
                         {rm.name}
                       </span>
@@ -499,7 +499,8 @@ export default function BatchCompletionModal({
                       )}
                     </div>
 
-                    <div className="col-span-3 text-right font-mono text-slate-600 dark:text-slate-400 text-[11px]">
+                    <div className="sm:col-span-3 flex sm:block items-center justify-between text-left sm:text-right font-mono text-slate-600 dark:text-slate-400 text-[11px]">
+                      <span className="sm:hidden text-[9px] uppercase font-sans font-bold text-slate-400">Standard BOM:</span>
                       {rm.hasAlt && rm.altUom ? (
                         <div>
                           <div className="font-bold text-slate-700 dark:text-slate-300">
@@ -518,8 +519,8 @@ export default function BatchCompletionModal({
                       )}
                     </div>
 
-                    <div className="col-span-4 flex flex-col items-end gap-1">
-                      <div className="flex items-center justify-end gap-1.5">
+                    <div className="sm:col-span-4 flex flex-col items-stretch sm:items-end gap-1">
+                      <div className="flex items-center justify-between sm:justify-end gap-1.5 w-full sm:w-auto">
                         <input
                           type="number"
                           min="0"
@@ -527,7 +528,7 @@ export default function BatchCompletionModal({
                           required
                           value={rm.inputValue}
                           onChange={(e) => handleInputChange(idx, e.target.value)}
-                          className="w-24 px-2 py-1 font-mono font-bold text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-right text-slate-800 dark:text-white"
+                          className="flex-1 sm:flex-none w-full sm:w-24 min-w-0 px-2 py-1 font-mono font-bold text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-right text-slate-800 dark:text-white"
                         />
 
                         {rm.hasAlt && rm.altUom ? (

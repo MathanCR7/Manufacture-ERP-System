@@ -1225,6 +1225,31 @@ html:not(.dark) .pos-header-wrapper:not(.pos-header--dark) {
 }
 
 /* Under 480px: Prevent primary header crowding on narrow phones (320px-480px) */
+@media (max-width: 640px) {
+  .pos-profile-dropdown,
+  .pos-alerts-dropdown {
+    position: fixed;
+    top: auto;
+    left: 0.75rem;
+    right: 0.75rem;
+    width: auto;
+    max-width: 420px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .pos-customer-pill {
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  .pos-customer-pill__name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
 @media (max-width: 480px) {
   .pos-header__primary-row {
     grid-template-columns: 1fr;
