@@ -436,7 +436,7 @@ export default function ProductStockPage() {
   };
 
   return (
-    <div className="w-full max-w-full flex-1 min-h-0 px-2 sm:px-3 py-2 flex flex-col gap-2">
+    <div className="w-full max-w-full overflow-x-clip lg:flex-1 lg:min-h-0 px-2 sm:px-3 py-2 flex flex-col gap-2">
 
       {/* ── KPI EXECUTIVE RIBBON (2 cols mobile -> 4 cols tablet -> 8 cols desktop) ── */}
       <div className="grid grid-cols-2 sm:grid-cols-4 2xl:grid-cols-8 gap-1.5 sm:gap-2 shrink-0">
@@ -527,7 +527,7 @@ export default function ProductStockPage() {
             <span className="font-bold uppercase tracking-wider truncate">TOT STK</span>
             <Package className="w-3 h-3 text-blue-500 shrink-0" />
           </div>
-          <div className="text-sm font-black text-slate-900 dark:text-white font-mono my-0.5 tabular-nums">
+          <div className="text-sm font-black text-slate-900 dark:text-white font-mono my-0.5 tabular-nums truncate">
             {formatQty(summary.totalCurrentStock)}
           </div>
           <div className="text-[9px] text-slate-500 flex items-center justify-between gap-1">
@@ -561,7 +561,7 @@ export default function ProductStockPage() {
             </span>
             <Clock className="w-3 h-3 text-yellow-700 shrink-0" />
           </div>
-          <div className="text-sm font-black text-yellow-900 dark:text-yellow-100 font-mono my-0.5 tabular-nums">
+          <div className="text-sm font-black text-yellow-900 dark:text-yellow-100 font-mono my-0.5 tabular-nums truncate">
             {formatQty(summary.totalWaitingQty)}
           </div>
           <div className="text-[9px] text-yellow-900/80 dark:text-yellow-300/80 flex items-center justify-between gap-1">
@@ -589,7 +589,7 @@ export default function ProductStockPage() {
             <span className="font-bold uppercase tracking-wider truncate">AVL STK (Net)</span>
             <CheckCircle2 className="w-3 h-3 shrink-0" />
           </div>
-          <div className="text-sm font-black text-emerald-700 dark:text-emerald-300 font-mono my-0.5 tabular-nums">
+          <div className="text-sm font-black text-emerald-700 dark:text-emerald-300 font-mono my-0.5 tabular-nums truncate">
             {formatQty(summary.totalAvailableStock)}
           </div>
           <div className="text-[9px] text-emerald-700/80 dark:text-emerald-400/80 flex items-center justify-between gap-1">
@@ -616,7 +616,7 @@ export default function ProductStockPage() {
             <span className="font-bold uppercase tracking-wider truncate">IN STK</span>
             <ArrowDownLeft className="w-3 h-3 shrink-0" />
           </div>
-          <div className="text-sm font-black text-emerald-700 dark:text-emerald-300 font-mono my-0.5 tabular-nums">
+          <div className="text-sm font-black text-emerald-700 dark:text-emerald-300 font-mono my-0.5 tabular-nums truncate">
             +{formatQty(summary.totalPeriodIn)}
           </div>
           <div className="text-[9px] text-slate-500 flex items-center justify-between gap-1">
@@ -645,7 +645,7 @@ export default function ProductStockPage() {
             <span className="font-bold uppercase tracking-wider truncate">OUT (Invoice)</span>
             <ArrowUpRight className="w-3 h-3 shrink-0" />
           </div>
-          <div className="text-sm font-black text-rose-700 dark:text-rose-300 font-mono my-0.5 tabular-nums">
+          <div className="text-sm font-black text-rose-700 dark:text-rose-300 font-mono my-0.5 tabular-nums truncate">
             -{formatQty(summary.totalPeriodOut)}
           </div>
           <div className="text-[9px] text-slate-500 flex items-center justify-between gap-1">
@@ -660,10 +660,10 @@ export default function ProductStockPage() {
       </div>
 
       {/* ── INTERACTIVE MOVEMENT BREAKDOWN BAR ── */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-1.5 shadow-2xs space-y-1">
-        <div className="flex items-center justify-between text-[10px] font-semibold text-slate-700 dark:text-slate-300">
-          <div className="flex items-center gap-1.5">
-            <BarChart3 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-1.5 shadow-2xs space-y-1 shrink-0">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px] font-semibold text-slate-700 dark:text-slate-300">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <BarChart3 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <span>Interactive Movement Breakdown (Click to filter):</span>
           </div>
           {movementFilter !== 'ALL' && (
@@ -747,7 +747,7 @@ export default function ProductStockPage() {
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2 sm:p-2.5 shadow-2xs space-y-2 shrink-0">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2">
           {/* 1. Fuzzy Search */}
-          <div className="relative">
+          <div className="relative min-w-0">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
             <input
               type="text"
@@ -774,7 +774,7 @@ export default function ProductStockPage() {
           </div>
 
           {/* 2. Period Selector */}
-          <div className="relative flex items-center">
+          <div className="relative flex items-center min-w-0">
             <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
             <select
               value={period}
@@ -794,7 +794,7 @@ export default function ProductStockPage() {
           </div>
 
           {/* 3. Category Searchable Filter (Fuzzy Logic) */}
-          <div className="relative flex items-center">
+          <div className="relative flex items-center min-w-0">
             <Layers className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 z-10 pointer-events-none" />
             <SearchSelect
               value={categoryFilter}
@@ -815,7 +815,7 @@ export default function ProductStockPage() {
           </div>
 
           {/* 4. Subcategory Searchable Filter (Fuzzy Logic) */}
-          <div className="relative flex items-center">
+          <div className="relative flex items-center min-w-0">
             <Tag className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 z-10 pointer-events-none" />
             <SearchSelect
               value={activeSubcategory}
@@ -835,7 +835,7 @@ export default function ProductStockPage() {
           </div>
 
           {/* 5. Movement / Stage Filter */}
-          <div className="relative flex items-center">
+          <div className="relative flex items-center min-w-0">
             <Filter
               className={`w-3.5 h-3.5 absolute left-2.5 pointer-events-none ${
                 activeLegendPill
@@ -866,7 +866,7 @@ export default function ProductStockPage() {
           </div>
 
           {/* 6. Sort Order */}
-          <div className="relative flex items-center">
+          <div className="relative flex items-center min-w-0">
             <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
             <select
               value={sortBy}
@@ -902,16 +902,16 @@ export default function ProductStockPage() {
               type="date"
               value={customStart}
               onChange={(e) => setCustomStart(e.target.value)}
-              className="h-8 px-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+              className="h-8 px-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex-1 sm:flex-initial min-w-[130px]"
             />
             <span className="text-slate-400">to</span>
             <input
               type="date"
               value={customEnd}
               onChange={(e) => setCustomEnd(e.target.value)}
-              className="h-8 px-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+              className="h-8 px-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex-1 sm:flex-initial min-w-[130px]"
             />
-            <Button size="sm" onClick={applyCustomDates} className="h-8 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">
+            <Button size="sm" onClick={applyCustomDates} className="h-8 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer w-full sm:w-auto">
               Apply Dates
             </Button>
           </div>
@@ -1032,7 +1032,7 @@ export default function ProductStockPage() {
             variant="outline"
             size="sm"
             onClick={handleExportMatrixExcel}
-            className="h-6 px-2 text-[10.5px] text-emerald-700 dark:text-emerald-300 border-emerald-300 font-bold cursor-pointer"
+            className="h-7 sm:h-6 px-2.5 sm:px-2 text-[10.5px] text-emerald-700 dark:text-emerald-300 border-emerald-300 font-bold cursor-pointer"
           >
             <FileSpreadsheet className="w-3 h-3 mr-1" /> Excel
           </Button>
@@ -1040,7 +1040,7 @@ export default function ProductStockPage() {
             variant="outline"
             size="sm"
             onClick={handleExportPdf}
-            className="h-6 px-2 text-[10.5px] text-indigo-700 dark:text-indigo-300 border-indigo-300 font-bold cursor-pointer"
+            className="h-7 sm:h-6 px-2.5 sm:px-2 text-[10.5px] text-indigo-700 dark:text-indigo-300 border-indigo-300 font-bold cursor-pointer"
           >
             <FileText className="w-3 h-3 mr-1" /> PDF
           </Button>
@@ -1060,10 +1060,10 @@ export default function ProductStockPage() {
         /* ══════════════════════════════════════════════════════════════════
            VIEW A: DATE-WISE MOVEMENT MATRIX (EXACT RM-IN-OUT STYLE)
            ══════════════════════════════════════════════════════════════════ */
-        <Card className="border-slate-200 dark:border-slate-800 shadow-2xs bg-white dark:bg-slate-900 overflow-hidden py-0 gap-0 flex-1 min-h-0 flex flex-col">
+        <Card className="border-slate-200 dark:border-slate-800 shadow-2xs bg-white dark:bg-slate-900 overflow-hidden py-0 gap-0 lg:flex-1 lg:min-h-0 flex flex-col">
           {/* Desktop Matrix Table (>= lg, or Tablet when table toggle active) */}
           <div
-            className={`${tabletViewMode === 'table' ? 'block' : 'hidden lg:block'} flex-1 min-h-0 overflow-auto relative`}
+            className={`${tabletViewMode === 'table' ? 'block h-[65vh] min-h-[360px] lg:h-auto lg:min-h-0' : 'hidden lg:block lg:min-h-0'} flex-1 overflow-auto relative`}
           >
             <Table containerClassName="none" className="border-separate border-spacing-0 w-full">
               <TableHeader className="sticky top-0 z-30 bg-slate-100 dark:bg-slate-950 shadow-xs">
@@ -1333,11 +1333,11 @@ export default function ProductStockPage() {
           </div>
 
           {/* Mobile & Tablet Cards View (< lg, unless Tablet Table active) */}
-          <div className={`${tabletViewMode === 'table' ? 'hidden' : 'lg:hidden'} divide-y divide-slate-200 dark:divide-slate-800 flex-1 min-h-0 overflow-y-auto`}>
+          <div className={`${tabletViewMode === 'table' ? 'hidden' : 'lg:hidden'} divide-y divide-slate-200 dark:divide-slate-800 md:divide-y-0 md:grid md:grid-cols-2 md:gap-3 md:p-3`}>
             {isLoading ? (
-              <div className="p-8 text-center text-slate-400 text-xs">Loading finished product ledger...</div>
+              <div className="p-8 text-center text-slate-400 text-xs md:col-span-2">Loading finished product ledger...</div>
             ) : paginatedProducts.length === 0 ? (
-              <div className="p-8 text-center text-slate-400 text-xs">No products found matching active filters.</div>
+              <div className="p-8 text-center text-slate-400 text-xs md:col-span-2">No products found matching active filters.</div>
             ) : (
               paginatedProducts.map((prod) => {
                 const hasWait = Number(prod.waitingQty || 0) > 0;
@@ -1346,8 +1346,8 @@ export default function ProductStockPage() {
                 return (
                   <div
                     key={prod.id}
-                    className={`p-3 sm:p-4 space-y-2.5 ${
-                      hasWait ? 'bg-yellow-50/50 dark:bg-yellow-950/20 border-l-4 border-l-yellow-400' : 'bg-white dark:bg-slate-900'
+                    className={`p-3 sm:p-4 space-y-2.5 md:rounded-xl md:border ${
+                      hasWait ? 'bg-yellow-50/50 dark:bg-yellow-950/20 border-l-4 border-l-yellow-400 md:border-yellow-400' : 'bg-white dark:bg-slate-900 md:border-slate-200 dark:md:border-slate-800'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -1372,7 +1372,7 @@ export default function ProductStockPage() {
                         <button
                           type="button"
                           onClick={() => handleOpenQuery(prod.id)}
-                          className="text-left font-bold text-sm text-slate-900 dark:text-white hover:underline cursor-pointer mt-0.5 block"
+                          className="text-left font-bold text-sm text-slate-900 dark:text-white hover:underline cursor-pointer mt-0.5 block break-words"
                         >
                           {prod.name}
                         </button>
@@ -1388,26 +1388,26 @@ export default function ProductStockPage() {
                     </div>
 
                     {/* 5-Metric Strip */}
-                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700 text-[11px] font-mono">
-                      <div>
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700 text-[11px] font-mono">
+                      <div className="min-w-0">
                         <span className="text-[9px] font-sans text-slate-400 block">IN (+)</span>
-                        <strong className="text-emerald-600 dark:text-emerald-400">+{formatQty(prod.periodInQty)}</strong>
+                        <strong className="text-emerald-600 dark:text-emerald-400 truncate block">+{formatQty(prod.periodInQty)}</strong>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <span className="text-[9px] font-sans text-slate-400 block">OUT (INV)</span>
-                        <strong className="text-rose-600 dark:text-rose-400">-{formatQty(prod.periodOutQty)}</strong>
+                        <strong className="text-rose-600 dark:text-rose-400 truncate block">-{formatQty(prod.periodOutQty)}</strong>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <span className="text-[9px] font-sans text-slate-400 block">🟡 WAITING</span>
-                        <strong className="text-yellow-800 dark:text-yellow-300">{formatQty(prod.waitingQty)}</strong>
+                        <strong className="text-yellow-800 dark:text-yellow-300 truncate block">{formatQty(prod.waitingQty)}</strong>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <span className="text-[9px] font-sans text-slate-400 block">Price</span>
-                        <span>₹{Number(prod.salePrice || 0).toFixed(0)}</span>
+                        <span className="truncate block">₹{Number(prod.salePrice || 0).toFixed(0)}</span>
                       </div>
-                      <div>
+                      <div className="min-w-0 col-span-2 sm:col-span-1">
                         <span className="text-[9px] font-sans text-slate-400 block">Value</span>
-                        <strong className="text-slate-900 dark:text-white">₹{Number(prod.valuation || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</strong>
+                        <strong className="text-slate-900 dark:text-white truncate block">₹{Number(prod.valuation || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</strong>
                       </div>
                     </div>
 
@@ -1437,7 +1437,7 @@ export default function ProductStockPage() {
 
                     {/* Date Movement Chips */}
                     {activeDates.length > 0 && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
                         {activeDates.map((dStr) => {
                           const c = matrixData[prod.id]?.[dStr];
                           if (!c) return null;
@@ -1478,11 +1478,11 @@ export default function ProductStockPage() {
                       </div>
                     )}
 
-                    <div className="flex items-center justify-end gap-2 pt-1">
-                      <Button size="sm" onClick={() => handleOpenQuery(prod.id)} className="h-8 px-3 text-xs bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer">
+                    <div className="flex flex-wrap sm:flex-nowrap items-center justify-end gap-2 pt-1">
+                      <Button size="sm" onClick={() => handleOpenQuery(prod.id)} className="h-8 px-3 text-xs bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer flex-1 sm:flex-initial justify-center">
                         <Eye className="w-3.5 h-3.5 mr-1" /> View Query
                       </Button>
-                      <Button size="sm" variant="outline" onClick={() => handleOpenLedgerDrawer(prod)} className="h-8 px-3 text-xs font-bold cursor-pointer">
+                      <Button size="sm" variant="outline" onClick={() => handleOpenLedgerDrawer(prod)} className="h-8 px-3 text-xs font-bold cursor-pointer flex-1 sm:flex-initial justify-center">
                         <History className="w-3.5 h-3.5 mr-1" /> Ledger
                       </Button>
                     </div>
@@ -1496,65 +1496,79 @@ export default function ProductStockPage() {
         /* ══════════════════════════════════════════════════════════════════
            VIEW B: PRODUCT MASTER SUMMARY (INVENTORY + WAITING + INVOICE OUT)
            ══════════════════════════════════════════════════════════════════ */
-        <Card className="border-slate-200 dark:border-slate-800 shadow-2xs bg-white dark:bg-slate-900 overflow-hidden py-0 gap-0 flex-1 min-h-0 flex flex-col">
+        <Card className="border-slate-200 dark:border-slate-800 shadow-2xs bg-white dark:bg-slate-900 overflow-hidden py-0 gap-0 lg:flex-1 lg:min-h-0 flex flex-col">
           {/* Mobile/Tablet Cards (< lg) */}
-          <div className="lg:hidden divide-y divide-slate-200 dark:divide-slate-800 flex-1 min-h-0 overflow-y-auto">
-            {paginatedProducts.map((prod) => (
-              <div key={prod.id} className="p-3.5 space-y-2 text-xs">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">{prod.code}</span>
-                      <span className="px-2 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-[10px]">{prod.category}</span>
-                      <span
-                        className={`px-1.5 py-0.2 rounded text-[9.5px] font-bold ${
-                          prod.status === 'OK'
-                            ? 'bg-emerald-100 text-emerald-700'
-                            : prod.status === 'Low'
-                            ? 'bg-amber-100 text-amber-700'
-                            : 'bg-rose-100 text-rose-700'
-                        }`}
-                      >
-                        {prod.status === 'OK' ? 'Optimal' : prod.status}
-                      </span>
+          <div className="lg:hidden divide-y divide-slate-200 dark:divide-slate-800 md:divide-y-0 md:grid md:grid-cols-2 md:gap-3 md:p-3">
+            {isLoading ? (
+              <div className="p-8 text-center text-slate-400 text-xs md:col-span-2">Loading finished product ledger...</div>
+            ) : paginatedProducts.length === 0 ? (
+              <div className="p-8 text-center text-slate-400 text-xs md:col-span-2">No products found matching active filters.</div>
+            ) : (
+              paginatedProducts.map((prod) => {
+                const hasWait = Number(prod.waitingQty || 0) > 0;
+                return (
+                  <div
+                    key={prod.id}
+                    className={`p-3.5 space-y-2 text-xs md:rounded-xl md:border ${
+                      hasWait ? 'bg-yellow-50/50 dark:bg-yellow-950/20 border-l-4 border-l-yellow-400 md:border-yellow-400' : 'bg-white dark:bg-slate-900 md:border-slate-200 dark:md:border-slate-800'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">{prod.code}</span>
+                          <span className="px-2 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-[10px]">{prod.category}</span>
+                          <span
+                            className={`px-1.5 py-0.2 rounded text-[9.5px] font-bold ${
+                              prod.status === 'OK'
+                                ? 'bg-emerald-100 text-emerald-700'
+                                : prod.status === 'Low'
+                                ? 'bg-amber-100 text-amber-700'
+                                : 'bg-rose-100 text-rose-700'
+                            }`}
+                          >
+                            {prod.status === 'OK' ? 'Optimal' : prod.status}
+                          </span>
+                        </div>
+                        <h3 className="font-bold text-sm text-slate-900 dark:text-white mt-0.5 break-words">{prod.name}</h3>
+                      </div>
+                      <div className="text-right font-mono shrink-0">
+                        <div className="font-black text-slate-900 dark:text-white">
+                          {formatQty(prod.currentStock)} {prod.uom}
+                        </div>
+                        <div className="text-[10px] text-slate-500">Min: {prod.minLevel} / R: {prod.reorderPoint}</div>
+                      </div>
                     </div>
-                    <h3 className="font-bold text-sm text-slate-900 dark:text-white mt-0.5">{prod.name}</h3>
-                  </div>
-                  <div className="text-right font-mono">
-                    <div className="font-black text-slate-900 dark:text-white">
-                      {formatQty(prod.currentStock)} {prod.uom}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 font-mono text-[11px]">
+                      <div className="min-w-0">
+                        <span className="text-[9px] text-slate-400 block font-sans">AVL</span>
+                        <strong className="text-emerald-600 truncate block">{formatQty(prod.availableStock)}</strong>
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-[9px] text-slate-400 block font-sans">WAIT (QT/SO)</span>
+                        <strong className="text-yellow-800 dark:text-yellow-300 truncate block">{formatQty(prod.waitingQty)}</strong>
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-[9px] text-slate-400 block font-sans">OUT (INV)</span>
+                        <strong className="text-rose-600 truncate block">-{formatQty(prod.periodOutQty)}</strong>
+                      </div>
+                      <div className="sm:text-right min-w-0">
+                        <span className="text-[9px] text-slate-400 block font-sans">Valuation</span>
+                        <strong className="truncate block">₹{Number(prod.valuation || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</strong>
+                      </div>
                     </div>
-                    <div className="text-[10px] text-slate-500">Min: {prod.minLevel} / R: {prod.reorderPoint}</div>
+                    <div className="flex flex-wrap sm:flex-nowrap justify-end gap-2">
+                      <Button size="sm" onClick={() => handleOpenQuery(prod.id)} className="h-8 px-3 bg-indigo-600 text-white text-xs font-bold cursor-pointer flex-1 sm:flex-initial justify-center">
+                        <Eye className="w-3.5 h-3.5 mr-1" /> View Query
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => handleOpenLedgerDrawer(prod)} className="h-8 px-3 text-xs font-bold cursor-pointer flex-1 sm:flex-initial justify-center">
+                        <History className="w-3.5 h-3.5 mr-1" /> Ledger
+                      </Button>
+                    </div>
                   </div>
-                </div>
-                <div className="grid grid-cols-4 gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 font-mono text-[11px]">
-                  <div>
-                    <span className="text-[9px] text-slate-400 block font-sans">AVL</span>
-                    <strong className="text-emerald-600">{formatQty(prod.availableStock)}</strong>
-                  </div>
-                  <div>
-                    <span className="text-[9px] text-slate-400 block font-sans">WAIT (QT/SO)</span>
-                    <strong className="text-yellow-800 dark:text-yellow-300">{formatQty(prod.waitingQty)}</strong>
-                  </div>
-                  <div>
-                    <span className="text-[9px] text-slate-400 block font-sans">OUT (INV)</span>
-                    <strong className="text-rose-600">-{formatQty(prod.periodOutQty)}</strong>
-                  </div>
-                  <div className="text-right">
-                    <span className="text-[9px] text-slate-400 block font-sans">Valuation</span>
-                    <strong>₹{Number(prod.valuation || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</strong>
-                  </div>
-                </div>
-                <div className="flex justify-end gap-2">
-                  <Button size="sm" onClick={() => handleOpenQuery(prod.id)} className="h-8 px-3 bg-indigo-600 text-white text-xs font-bold cursor-pointer">
-                    <Eye className="w-3.5 h-3.5 mr-1" /> View Query
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={() => handleOpenLedgerDrawer(prod)} className="h-8 px-3 text-xs font-bold cursor-pointer">
-                    <History className="w-3.5 h-3.5 mr-1" /> Ledger
-                  </Button>
-                </div>
-              </div>
-            ))}
+                );
+              })
+            )}
           </div>
 
           {/* Desktop Table (>= lg) */}
@@ -1719,7 +1733,7 @@ export default function ProductStockPage() {
             <strong className="text-slate-700 dark:text-slate-200">{Math.min(safePage * effectivePageSize, filteredProducts.length)}</strong> of{' '}
             <strong className="text-slate-700 dark:text-slate-200">{filteredProducts.length}</strong> products
           </div>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center justify-center sm:justify-end gap-3 w-full sm:w-auto">
             <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
               <span className="font-medium">Per page:</span>
               <select
@@ -1740,7 +1754,9 @@ export default function ProductStockPage() {
               </select>
             </div>
             {totalPages > 1 && (
-              <Pagination currentPage={safePage} totalPages={totalPages} onPageChange={setCurrentPage} />
+              <div className="max-w-full overflow-x-auto">
+                <Pagination currentPage={safePage} totalPages={totalPages} onPageChange={setCurrentPage} />
+              </div>
             )}
           </div>
         </div>

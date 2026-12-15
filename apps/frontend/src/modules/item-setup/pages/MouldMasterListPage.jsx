@@ -544,7 +544,7 @@ export default function MouldMasterListPage() {
   };
 
   return (
-    <div className="p-3 sm:p-6 space-y-4 sm:space-y-5 max-w-7xl mx-auto font-['Plus_Jakarta_Sans',sans-serif]">
+    <div className="p-3 sm:p-6 space-y-4 sm:space-y-5 max-w-7xl mx-auto overflow-x-clip font-['Plus_Jakarta_Sans',sans-serif]">
       {/* ── TOP HEADER ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 pb-2.5 sm:pb-2 border-b border-slate-200 dark:border-slate-800">
         <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0">
@@ -590,14 +590,14 @@ export default function MouldMasterListPage() {
       </div>
 
       {/* ── METRIC STATS CARDS ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-4 gap-2.5 sm:gap-4">
         <div className="p-2.5 sm:p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-3xs flex items-center gap-2.5 sm:gap-3 min-w-0">
           <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
             <Box className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
           <div className="min-w-0">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block truncate">Total Moulds</span>
-            <span className="text-base sm:text-lg font-black text-slate-900 dark:text-white font-mono">{metrics.total}</span>
+            <span className="text-base sm:text-lg font-black text-slate-900 dark:text-white font-mono truncate block">{metrics.total}</span>
           </div>
         </div>
 
@@ -607,7 +607,7 @@ export default function MouldMasterListPage() {
           </div>
           <div className="min-w-0">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block truncate">Active Status</span>
-            <span className="text-base sm:text-lg font-black text-emerald-600 dark:text-emerald-400 font-mono">{metrics.active}</span>
+            <span className="text-base sm:text-lg font-black text-emerald-600 dark:text-emerald-400 font-mono truncate block">{metrics.active}</span>
           </div>
         </div>
 
@@ -617,7 +617,7 @@ export default function MouldMasterListPage() {
           </div>
           <div className="min-w-0">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block truncate">Verified Specs</span>
-            <span className="text-base sm:text-lg font-black text-amber-600 dark:text-amber-400 font-mono">{metrics.verified}</span>
+            <span className="text-base sm:text-lg font-black text-amber-600 dark:text-amber-400 font-mono truncate block">{metrics.verified}</span>
           </div>
         </div>
 
@@ -627,7 +627,7 @@ export default function MouldMasterListPage() {
           </div>
           <div className="min-w-0">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block truncate">Plant Tray Sets</span>
-            <span className="text-base sm:text-lg font-black text-purple-600 dark:text-purple-400 font-mono">{metrics.totalSets}</span>
+            <span className="text-base sm:text-lg font-black text-purple-600 dark:text-purple-400 font-mono truncate block">{metrics.totalSets}</span>
           </div>
         </div>
       </div>
@@ -724,14 +724,14 @@ export default function MouldMasterListPage() {
       {/* ── MOULDS TABLE LIST & MOBILE CARDS ── */}
       <Card className="border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-3xs rounded-2xl overflow-hidden">
         {/* Mobile & Tablet Card List (< lg) */}
-        <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800/60 text-xs">
+        <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800/60 md:divide-y-0 md:grid md:grid-cols-2 md:gap-3 md:p-3 text-xs">
           {isLoading ? (
-            <div className="py-12 px-4 text-center text-slate-400">
+            <div className="py-12 px-4 text-center text-slate-400 md:col-span-2">
               <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-indigo-500" />
               <span>Loading mould masters...</span>
             </div>
           ) : paginatedMoulds.length === 0 ? (
-            <div className="py-12 px-4 text-center text-slate-400">
+            <div className="py-12 px-4 text-center text-slate-400 md:col-span-2">
               <AlertCircle className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
               <p className="font-bold text-slate-700 dark:text-slate-300">No Moulds Found</p>
               <p className="text-[11px] text-slate-400 mt-0.5">Try resetting search filters or click &quot;+ Add New Mould&quot;.</p>
@@ -747,7 +747,7 @@ export default function MouldMasterListPage() {
                 : (typeof m.linkedRawMaterials === 'string' ? JSON.parse(m.linkedRawMaterials || '[]') : []);
 
               return (
-                <div key={m.id} className="p-3.5 sm:p-4 space-y-2.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+                <div key={m.id} className="p-3.5 sm:p-4 space-y-2.5 md:rounded-xl md:border md:border-slate-200 dark:md:border-slate-800 md:bg-slate-50/30 dark:md:bg-slate-900/60 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-start gap-2.5 min-w-0 flex-1">
                       <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200/80 dark:border-indigo-800 flex items-center justify-center font-bold text-xs shrink-0">
@@ -847,9 +847,9 @@ export default function MouldMasterListPage() {
                         {rms.map((rm, idx) => (
                           <div
                             key={idx}
-                            className="flex items-center justify-between gap-1.5 px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px]"
+                            className="flex items-center justify-between gap-1.5 px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] min-w-0"
                           >
-                            <span className="font-bold text-slate-700 dark:text-slate-300 truncate" title={rm.name || rm.rmName}>
+                            <span className="font-bold text-slate-700 dark:text-slate-300 truncate min-w-0 flex-1" title={rm.name || rm.rmName}>
                               {rm.role ? `[${rm.role}] ` : ''}{rm.name || rm.rmName}
                             </span>
                             <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 shrink-0">
@@ -1055,10 +1055,10 @@ export default function MouldMasterListPage() {
         {/* ── PAGINATION CONTROLS ── */}
         <div className="px-3 sm:px-4 py-2 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row justify-between items-center gap-2 text-xs text-slate-500">
           <div className="text-center sm:text-left">
-            Showing <strong className="text-slate-800 dark:text-slate-200">{(currentPage - 1) * itemsPerPage + 1}</strong> to <strong className="text-slate-800 dark:text-slate-200">{Math.min(currentPage * itemsPerPage, filteredMoulds.length)}</strong> of <strong className="text-slate-800 dark:text-slate-200">{filteredMoulds.length}</strong> moulds
+            Showing <strong className="text-slate-800 dark:text-slate-200">{filteredMoulds.length === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1}</strong> to <strong className="text-slate-800 dark:text-slate-200">{Math.min(currentPage * itemsPerPage, filteredMoulds.length)}</strong> of <strong className="text-slate-800 dark:text-slate-200">{filteredMoulds.length}</strong> moulds
           </div>
           {totalPages > 1 && (
-            <div className="scale-90 sm:scale-95 w-full sm:w-auto flex justify-center overflow-x-auto max-w-full">
+            <div className="sm:scale-95 w-full sm:w-auto flex justify-center overflow-x-auto max-w-full">
               <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} />
             </div>
           )}
@@ -1069,7 +1069,7 @@ export default function MouldMasterListPage() {
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5 bg-slate-900/70 backdrop-blur-xs animate-in fade-in duration-150">
           <div 
-            className="w-full max-w-3xl max-h-[92vh] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden"
+            className="w-full max-w-3xl max-h-[92vh] max-h-[92dvh] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden"
             role="dialog"
             aria-modal="true"
           >
@@ -1133,7 +1133,7 @@ export default function MouldMasterListPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {/* Category */}
-                <div>
+                <div className="min-w-0">
                   <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
                     Category
                   </label>
@@ -1162,7 +1162,7 @@ export default function MouldMasterListPage() {
                 </div>
 
                 {/* Specification Status */}
-                <div>
+                <div className="min-w-0">
                   <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
                     Specification Status
                   </label>
@@ -1249,7 +1249,7 @@ export default function MouldMasterListPage() {
 
               {/* Manufacturing & Hardware details */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
+                <div className="min-w-0">
                   <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
                     Material
                   </label>
@@ -1341,7 +1341,7 @@ export default function MouldMasterListPage() {
                         >
                           <div className="grid grid-cols-2 sm:grid-cols-12 gap-2 items-center">
                             {/* Select RM */}
-                            <div className="col-span-2 sm:col-span-5">
+                            <div className="col-span-2 sm:col-span-5 min-w-0">
                               <label className="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">Raw Material</label>
                               <SearchSelect
                                 size="sm"
@@ -1364,7 +1364,7 @@ export default function MouldMasterListPage() {
                             </div>
 
                             {/* Role */}
-                            <div className="col-span-2 sm:col-span-3">
+                            <div className="col-span-2 sm:col-span-3 min-w-0">
                               <label className="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">Role / Purpose</label>
                               <SearchSelect
                                 size="sm"
@@ -1377,7 +1377,7 @@ export default function MouldMasterListPage() {
                             </div>
 
                             {/* Quantity */}
-                            <div className="col-span-1 sm:col-span-2">
+                            <div className="col-span-1 sm:col-span-2 min-w-0">
                               <label className="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">Qty / Output</label>
                               <Input
                                 type="number"
@@ -1393,8 +1393,8 @@ export default function MouldMasterListPage() {
                             </div>
 
                             {/* Selectable Base / Alternate UOM & Remove */}
-                            <div className="col-span-1 sm:col-span-2 flex items-end justify-between sm:grid sm:grid-cols-3 sm:gap-1">
-                              <div className="sm:col-span-2">
+                            <div className="col-span-1 sm:col-span-2 flex items-end gap-1.5 sm:grid sm:grid-cols-3 sm:gap-1 min-w-0">
+                              <div className="flex-1 min-w-0 sm:col-span-2">
                                 <label className="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">Unit</label>
                                 {uomMeta.options.length > 1 ? (
                                   <select
@@ -1410,12 +1410,12 @@ export default function MouldMasterListPage() {
                                     ))}
                                   </select>
                                 ) : (
-                                  <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 block text-center pt-1.5 text-xs uppercase">
+                                  <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 block text-center pt-1.5 text-xs uppercase truncate">
                                     {currentUom}
                                   </span>
                                 )}
                               </div>
-                              <div className="text-right pt-3.5">
+                              <div className="shrink-0 sm:text-right pb-0.5 sm:pb-0 sm:pt-3.5">
                                 <button
                                   type="button"
                                   onClick={() => handleRemoveLinkedRm(idx)}

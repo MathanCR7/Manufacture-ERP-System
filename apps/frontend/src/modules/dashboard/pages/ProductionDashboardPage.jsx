@@ -45,6 +45,7 @@ import FioriStatusPill from '../components/FioriStatusPill';
 import AttentionStrip from '../components/AttentionStrip';
 import { Pagination } from '@/components/ui/Pagination';
 import { formatIndian, formatMlWithLtr, formatQtyWithLtr } from '@/modules/production/utils/productionCalculation';
+import { useIsCompactScreen } from '@/hooks/useIsCompactScreen';
 
 const TT = {
   contentStyle: { background: '#0f172a', border: '1px solid #334155', borderRadius: 10, fontSize: 12 },
@@ -175,6 +176,7 @@ function KpiTile({ title, value, sub, extraSub, pill, icon: Icon, accent = '#4f4
 }
 
 export default function ProductionDashboardPage() {
+  const isCompact = useIsCompactScreen();
   const navigate = useNavigate();
   const { user } = useAuthStore();
   const role = String(user?.role || '').toUpperCase();
@@ -396,7 +398,7 @@ export default function ProductionDashboardPage() {
   return (
     <div
       ref={containerRef}
-      className="min-h-screen w-full max-w-full overflow-x-hidden bg-[#F3F5F7] dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors p-2.5 sm:p-4 md:p-5 lg:p-6 space-y-3 sm:space-y-3.5"
+      className="min-h-screen w-full max-w-full overflow-x-clip bg-[#F3F5F7] dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors p-2.5 sm:p-4 md:p-5 lg:p-6 space-y-3 sm:space-y-3.5"
     >
       {/* ── 1. PROMINENT PRODUCTION SUMMARY STRIP (4 BALANCED CARDS MATCHING OVERALL /dashboard) ── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-3" aria-label="Production Summary Overview">
@@ -551,29 +553,29 @@ export default function ProductionDashboardPage() {
           </div>
 
           {period === 'custom' && (
-            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs w-full sm:w-auto">
               <input
                 type="date"
                 value={customRange.startDate}
                 onChange={(e) => setCustomRange((p) => ({ ...p, startDate: e.target.value }))}
-                className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
+                className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] min-w-0 flex-1 sm:flex-initial"
               />
               <span className="text-slate-400">to</span>
               <input
                 type="date"
                 value={customRange.endDate}
                 onChange={(e) => setCustomRange((p) => ({ ...p, endDate: e.target.value }))}
-                className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
+                className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] min-w-0 flex-1 sm:flex-initial"
               />
             </div>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
           <select
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
-            className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+            className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer min-w-0 max-w-full"
             aria-label="Filter by production type"
           >
             {TYPE_FILTERS.map((t) => (
@@ -648,7 +650,7 @@ export default function ProductionDashboardPage() {
               <span>Checked live database: No production batches have been created yet.</span>
             )}
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {hasAnyDbData && (
               <button
                 type="button"
@@ -809,7 +811,7 @@ export default function ProductionDashboardPage() {
                             >
                               {b.referenceNo}
                             </button>
-                            <div className="flex items-center gap-1">
+                            <div className="flex flex-wrap items-center gap-1">
                               <span className="px-1.5 py-0.5 rounded font-mono text-[9.5px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950 dark:text-indigo-300 dark:border-indigo-800">
                                 {b.completedDays}/{b.totalDays} Days • {b.dayBatchCode}
                               </span>
@@ -905,7 +907,7 @@ export default function ProductionDashboardPage() {
             updatedAt={lastUpdated}
           >
             <div className="flex-1 flex flex-col justify-between space-y-4">
-              <div className="flex justify-around items-center py-2">
+              <div className="flex flex-wrap sm:flex-nowrap justify-around items-center gap-2 py-2">
                 <OeeRing value={d.availability || 0} color="#4f46e5" label="Availability" />
                 <OeeRing value={d.performance || 0} color="#10b981" label="Performance" />
                 <OeeRing value={d.quality || 0} color="#f59e0b" label="Quality" />
@@ -929,7 +931,7 @@ export default function ProductionDashboardPage() {
                     <div
                       key={st}
                       onClick={() => navigate('/production/standard')}
-                      className="p-2 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700 hover:border-[#0A6ED1] flex items-center justify-between cursor-pointer transition-colors"
+                      className="p-2 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700 hover:border-[#0A6ED1] flex items-center justify-between cursor-pointer transition-colors min-w-0"
                     >
                       <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 truncate">{st}</span>
                       <span className="text-sm font-mono font-black text-slate-900 dark:text-white">{cnt}</span>
@@ -955,7 +957,7 @@ export default function ProductionDashboardPage() {
             redirectRoute={yieldForecastRoute}
             updatedAt={lastUpdated}
             action={
-              <div className="inline-flex flex-wrap items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              <div className="inline-flex flex-wrap items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 max-w-full">
                 {[
                   { id: 'yield', label: 'Planned vs Yield' },
                   { id: 'mix', label: 'Mix Flow (Ltr)' },
@@ -985,18 +987,34 @@ export default function ProductionDashboardPage() {
             ) : (
               <div className="h-64 sm:h-72 w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <ComposedChart data={comparativeChartConfig.data} margin={{ top: 10, right: 8, bottom: 0, left: -12 }}>
+                  <ComposedChart
+                    data={comparativeChartConfig.data}
+                    margin={isCompact ? { top: 10, right: 0, bottom: 0, left: -16 } : { top: 10, right: 8, bottom: 0, left: -12 }}
+                  >
                     <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                     <XAxis
                       dataKey={comparativeChartConfig.xKey}
-                      tick={{ fill: '#94a3b8', fontSize: 10 }}
+                      tick={{ fill: '#94a3b8', fontSize: isCompact ? 9 : 10 }}
                       axisLine={false}
                       tickLine={false}
                       interval="preserveStartEnd"
                     />
-                    <YAxis yAxisId="left" tick={{ fill: '#94a3b8', fontSize: 10 }} axisLine={false} tickLine={false} />
+                    <YAxis
+                      yAxisId="left"
+                      width={isCompact ? 34 : 60}
+                      tick={{ fill: '#94a3b8', fontSize: isCompact ? 9 : 10 }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
                     {comparativeChartConfig.line && (
-                      <YAxis yAxisId="right" orientation="right" tick={{ fill: '#94a3b8', fontSize: 10 }} axisLine={false} tickLine={false} />
+                      <YAxis
+                        yAxisId="right"
+                        orientation="right"
+                        width={isCompact ? 32 : 60}
+                        tick={{ fill: '#94a3b8', fontSize: isCompact ? 9 : 10 }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
                     )}
                     <Tooltip
                       {...TT}
@@ -1007,7 +1025,7 @@ export default function ProductionDashboardPage() {
                         return formatIndian(val, 1);
                       }}
                     />
-                    <Legend wrapperStyle={{ fontSize: 11 }} />
+                    <Legend wrapperStyle={{ fontSize: isCompact ? 10 : 11 }} />
                     {comparativeChartConfig.bars.map((b) => (
                       <Bar
                         key={b.key}
@@ -1079,8 +1097,8 @@ export default function ProductionDashboardPage() {
                     const tot = pieChartData.reduce((s, x) => s + Number(x.value || 0), 0) || 1;
                     const pct = ((item.value / tot) * 100).toFixed(1);
                     return (
-                      <div key={`leg-${idx}`} className="flex items-center justify-between gap-2 p-1.5 rounded bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-                        <span className="flex items-center gap-1.5 truncate font-semibold text-slate-700 dark:text-slate-200">
+                      <div key={`leg-${idx}`} className="flex items-center justify-between gap-2 p-1.5 rounded bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 min-w-0">
+                        <span className="flex items-center gap-1.5 min-w-0 flex-1 font-semibold text-slate-700 dark:text-slate-200">
                           <span className="w-2.5 h-2.5 rounded-xs shrink-0" style={{ backgroundColor: item.color || PIE_PALETTE[idx % PIE_PALETTE.length] }} />
                           <span className="truncate">{item.name}</span>
                         </span>
@@ -1110,46 +1128,77 @@ export default function ProductionDashboardPage() {
             {(!d.topProducts || d.topProducts.length === 0) ? (
               <div className="py-10 text-center text-xs text-slate-400">No finished goods output logged yet.</div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase text-slate-500">
-                      <th className="py-2 px-2">Product SKU</th>
-                      <th className="py-2 px-2 text-right">Runs</th>
-                      <th className="py-2 px-2 text-right">Mix Used</th>
-                      <th className="py-2 px-2 text-right">Good Yield</th>
-                      <th className="py-2 px-2 text-right">Yield %</th>
-                      {canViewCost && <th className="py-2 px-2 text-right">Avg Cost/u</th>}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono text-[11px]">
-                    {d.topProducts.map((p, idx) => (
-                      <tr
-                        key={`top-prod-${idx}`}
-                        onClick={() => navigate('/products/stock')}
-                        className="hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer"
-                      >
-                        <td className="py-2 px-2 font-sans font-bold text-slate-900 dark:text-white max-w-[170px] truncate" title={p.productName}>
+              <>
+                {/* Mobile Stacked Cards (< md) */}
+                <div className="md:hidden space-y-2">
+                  {d.topProducts.map((p, idx) => (
+                    <div
+                      key={`mob-top-prod-${idx}`}
+                      onClick={() => navigate('/products/stock')}
+                      className="p-2.5 rounded-lg border border-slate-200/80 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 hover:border-[#0A6ED1] cursor-pointer space-y-1.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-900 dark:text-white break-words min-w-0 flex-1">
                           {p.productName}
-                        </td>
-                        <td className="py-2 px-2 text-right text-slate-500">{p.outputLines}</td>
-                        <td className="py-2 px-2 text-right text-indigo-600 dark:text-indigo-400 font-bold">
-                          {formatMlWithLtr(p.allocatedBaseMl, 0)}
-                        </td>
-                        <td className="py-2 px-2 text-right font-black text-emerald-600 dark:text-emerald-400">
-                          {formatQtyWithLtr(p.actualYield, p.uom, 0)}
-                        </td>
-                        <td className="py-2 px-2 text-right font-bold">{p.yieldPct}%</td>
+                        </span>
+                        <span className="text-[10.5px] font-mono font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+                          {p.yieldPct}% Yield
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5 text-[10.5px] font-mono text-slate-600 dark:text-slate-300">
+                        <div>Runs: <strong className="text-slate-800 dark:text-slate-200">{p.outputLines}</strong></div>
+                        <div className="text-right">Mix: <strong className="text-indigo-600 dark:text-indigo-400">{formatMlWithLtr(p.allocatedBaseMl, 0)}</strong></div>
+                        <div>Good: <strong className="text-emerald-600 dark:text-emerald-400">{formatQtyWithLtr(p.actualYield, p.uom, 0)}</strong></div>
                         {canViewCost && (
-                          <td className="py-2 px-2 text-right font-bold text-slate-900 dark:text-white">
-                            {formatRs(p.avgUnitCost)}
-                          </td>
+                          <div className="text-right">Avg: <strong className="text-slate-900 dark:text-white">{formatRs(p.avgUnitCost)}/u</strong></div>
                         )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Tablet & Desktop Table (>= md) */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase text-slate-500">
+                        <th className="py-2 px-2">Product SKU</th>
+                        <th className="py-2 px-2 text-right">Runs</th>
+                        <th className="py-2 px-2 text-right">Mix Used</th>
+                        <th className="py-2 px-2 text-right">Good Yield</th>
+                        <th className="py-2 px-2 text-right">Yield %</th>
+                        {canViewCost && <th className="py-2 px-2 text-right">Avg Cost/u</th>}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono text-[11px]">
+                      {d.topProducts.map((p, idx) => (
+                        <tr
+                          key={`top-prod-${idx}`}
+                          onClick={() => navigate('/products/stock')}
+                          className="hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer"
+                        >
+                          <td className="py-2 px-2 font-sans font-bold text-slate-900 dark:text-white max-w-[170px] truncate" title={p.productName}>
+                            {p.productName}
+                          </td>
+                          <td className="py-2 px-2 text-right text-slate-500">{p.outputLines}</td>
+                          <td className="py-2 px-2 text-right text-indigo-600 dark:text-indigo-400 font-bold">
+                            {formatMlWithLtr(p.allocatedBaseMl, 0)}
+                          </td>
+                          <td className="py-2 px-2 text-right font-black text-emerald-600 dark:text-emerald-400">
+                            {formatQtyWithLtr(p.actualYield, p.uom, 0)}
+                          </td>
+                          <td className="py-2 px-2 text-right font-bold">{p.yieldPct}%</td>
+                          {canViewCost && (
+                            <td className="py-2 px-2 text-right font-bold text-slate-900 dark:text-white">
+                              {formatRs(p.avgUnitCost)}
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </FioriCard>
         </div>
@@ -1163,9 +1212,9 @@ export default function ProductionDashboardPage() {
             updatedAt={lastUpdated}
           >
             <div className="space-y-4">
-              {/* Formulation Base Summary Table */}
+              {/* Formulation Base Summary */}
               <div>
-                <div className="flex items-center justify-between mb-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Formulation Bases Executed</span>
                   <button
                     type="button"
@@ -1175,7 +1224,33 @@ export default function ProductionDashboardPage() {
                     Open Base Master →
                   </button>
                 </div>
-                <div className="overflow-x-auto">
+
+                {/* Mobile Stacked Cards (< md) */}
+                <div className="md:hidden space-y-2">
+                  {(d.baseUtilization || []).map((b, bi) => (
+                    <div
+                      key={`mob-base-u-${bi}`}
+                      onClick={() => navigate(baseMasterRoute)}
+                      className="p-2.5 rounded-lg border border-slate-200/80 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 hover:border-[#0A6ED1] cursor-pointer space-y-1.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-900 dark:text-white break-words min-w-0 flex-1">{b.baseName}</span>
+                        <span className="text-[10px] font-mono text-slate-500 shrink-0">{b.batchCount} batches</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5 text-[10.5px] font-mono text-slate-600 dark:text-slate-300">
+                        <div>Post-Evap: <strong className="text-amber-700 dark:text-amber-400">{formatMlWithLtr(b.postEvapMl, 0)}</strong></div>
+                        <div className="text-right">Output: <strong className="text-emerald-600">{formatIndian(b.goodQty, 0)}</strong></div>
+                        {canViewCost && <div className="col-span-2">Total Cost: <strong className="text-slate-900 dark:text-white">{formatRs(b.totalCost)}</strong></div>}
+                      </div>
+                    </div>
+                  ))}
+                  {(!d.baseUtilization || d.baseUtilization.length === 0) && (
+                    <div className="py-4 text-center text-xs text-slate-400">No formulation base data</div>
+                  )}
+                </div>
+
+                {/* Tablet & Desktop Table (>= md) */}
+                <div className="hidden md:block overflow-x-auto">
                   <table className="w-full text-left text-xs border-collapse">
                     <thead>
                       <tr className="border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase text-slate-500">
@@ -1218,15 +1293,15 @@ export default function ProductionDashboardPage() {
                     <div
                       key={`mould-u-${mi}`}
                       onClick={() => navigate(mouldsRoute)}
-                      className="p-2 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 hover:border-[#0A6ED1] cursor-pointer transition-colors"
+                      className="p-2 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 hover:border-[#0A6ED1] cursor-pointer transition-colors min-w-0"
                     >
                       <div className="text-[10px] font-mono font-black text-indigo-600 dark:text-indigo-400 truncate">{m.mouldCode}</div>
                       <div className="text-[11px] font-bold text-slate-800 dark:text-slate-200 truncate">{m.mouldName}</div>
-                      <div className="text-[10px] text-slate-500 font-mono mt-0.5">{m.runsCount} runs • {formatIndian(m.totalPieces, 0)} pcs</div>
+                      <div className="text-[10px] text-slate-500 font-mono mt-0.5 truncate">{m.runsCount} runs • {formatIndian(m.totalPieces, 0)} pcs</div>
                     </div>
                   ))}
                   {(!d.mouldUsage || d.mouldUsage.length === 0) && (
-                    <div className="col-span-4 text-center text-xs text-slate-400 py-2">All outputs in bulk mode or no mould logs yet</div>
+                    <div className="col-span-2 sm:col-span-4 text-center text-xs text-slate-400 py-2">All outputs in bulk mode or no mould logs yet</div>
                   )}
                 </div>
               </div>
@@ -1244,7 +1319,7 @@ export default function ProductionDashboardPage() {
         updatedAt={lastUpdated}
         stretch={false}
         action={
-          <div className="relative w-40 sm:w-64">
+          <div className="relative w-52 sm:w-64 max-w-full">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -1266,53 +1341,59 @@ export default function ProductionDashboardPage() {
           </button>
         }
       >
-        {/* Mobile Stacked Cards (< md) for zero horizontal cramping on phones */}
-        <div className="md:hidden space-y-2.5">
-          {paginatedBatches.map((b) => (
-            <div key={`mob-batch-${b.id}`} className="p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 space-y-2 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => navigate(`/production/standard?cockpitBatchId=${b.id}`)}
-                  className="font-mono font-black text-[#0A6ED1] dark:text-blue-400 hover:underline cursor-pointer"
-                >
-                  {b.referenceNo}
-                </button>
-                <FioriStatusPill status={b.status} type={getStatusPillType(b.status)} size="xs" />
+        {/* Mobile & Tablet Stacked Cards (< lg) */}
+        <div className="lg:hidden grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          {loading && paginatedBatches.length === 0 ? (
+            Array.from({ length: 2 }).map((_, idx) => (
+              <div key={`mob-skel-${idx}`} className="h-36 rounded-lg bg-slate-100 dark:bg-slate-800 animate-pulse" />
+            ))
+          ) : (
+            paginatedBatches.map((b) => (
+              <div key={`mob-batch-${b.id}`} className="p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 space-y-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/production/standard?cockpitBatchId=${b.id}`)}
+                    className="font-mono font-black text-[#0A6ED1] dark:text-blue-400 hover:underline cursor-pointer text-left"
+                  >
+                    {b.referenceNo}
+                  </button>
+                  <FioriStatusPill status={b.status} type={getStatusPillType(b.status)} size="xs" />
+                </div>
+                <div className="font-bold text-slate-900 dark:text-white break-words">{b.baseName} • {b.productName}</div>
+                <div className="grid grid-cols-2 gap-1.5 text-[11px] font-mono text-slate-600 dark:text-slate-300">
+                  <div>Days: <strong>{b.completedDays}/{b.totalDays}</strong></div>
+                  <div>Start: <strong>{formatDateDMY(b.startDate)}</strong></div>
+                  <div>Alloc: <strong>{formatMlWithLtr(b.allocatedMixMl, 0)}</strong></div>
+                  <div>Good: <strong className="text-emerald-600">{formatIndian(b.partiallyDoneQty, 0)} ({b.yieldEfficiencyPct}%)</strong></div>
+                  {canViewCost && <div className="col-span-2">Cost: <strong>{formatRs(b.totalCost)}</strong> ({formatRs(b.costPerUnit)}/u)</div>}
+                </div>
+                <div className="flex gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/production/standard?cockpitBatchId=${b.id}`)}
+                    className="flex-1 py-1.5 rounded bg-indigo-600 text-white text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <Sliders className="w-3 h-3" /> Cockpit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/production/standard?reportBatchId=${b.id}`)}
+                    className="flex-1 py-1.5 rounded bg-emerald-600 text-white text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <FileText className="w-3 h-3" /> Clean Sheet / PDF
+                  </button>
+                </div>
               </div>
-              <div className="font-bold text-slate-900 dark:text-white">{b.baseName} • {b.productName}</div>
-              <div className="grid grid-cols-2 gap-1.5 text-[11px] font-mono text-slate-600 dark:text-slate-300">
-                <div>Days: <strong>{b.completedDays}/{b.totalDays}</strong></div>
-                <div>Start: <strong>{formatDateDMY(b.startDate)}</strong></div>
-                <div>Alloc: <strong>{formatMlWithLtr(b.allocatedMixMl, 0)}</strong></div>
-                <div>Good: <strong className="text-emerald-600">{formatIndian(b.partiallyDoneQty, 0)} ({b.yieldEfficiencyPct}%)</strong></div>
-                {canViewCost && <div className="col-span-2">Cost: <strong>{formatRs(b.totalCost)}</strong> ({formatRs(b.costPerUnit)}/u)</div>}
-              </div>
-              <div className="flex gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => navigate(`/production/standard?cockpitBatchId=${b.id}`)}
-                  className="flex-1 py-1.5 rounded bg-indigo-600 text-white text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
-                >
-                  <Sliders className="w-3 h-3" /> Cockpit
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate(`/production/standard?reportBatchId=${b.id}`)}
-                  className="flex-1 py-1.5 rounded bg-emerald-600 text-white text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
-                >
-                  <FileText className="w-3 h-3" /> Clean Sheet / PDF
-                </button>
-              </div>
-            </div>
-          ))}
+            ))
+          )}
           {!loading && filteredBatches.length === 0 && (
-            <div className="py-8 text-center text-xs text-slate-400">No production batches found.</div>
+            <div className="md:col-span-2 py-8 text-center text-xs text-slate-400">No production batches found.</div>
           )}
         </div>
 
-        {/* Tablet & Desktop Full Structured Table (>= md) */}
-        <div className="hidden md:block overflow-x-auto">
+        {/* Desktop Full Structured Table (>= lg) */}
+        <div className="hidden lg:block overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase tracking-wider text-slate-500">
@@ -1411,7 +1492,7 @@ export default function ProductionDashboardPage() {
         </div>
 
         {/* Ledger Pagination (5 records per page) */}
-        <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+        <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-800 max-w-full overflow-x-auto">
           <Pagination
             currentPage={safeLedgerPage}
             totalPages={ledgerTotalPages}
