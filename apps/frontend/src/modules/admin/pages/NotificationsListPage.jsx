@@ -24,7 +24,8 @@ import {
   Globe,
   Users,
   Settings,
-  ShieldCheck
+  ShieldCheck,
+  X
 } from 'lucide-react';
 import { fuzzyMatch } from '@/utils/fuzzySearch';
 import { api } from '@/lib/axios';
@@ -257,24 +258,24 @@ const NotificationsListPage = () => {
   const isAllSelected = visibleUnreadNotifs.length > 0 && visibleUnreadNotifs.every(n => selectedIds.includes(n.id));
 
   return (
-    <div className="w-full max-w-full px-4 sm:px-6 lg:px-8 py-5 space-y-4 mx-auto transition-all duration-300 text-xs">
+    <div className="w-full max-w-full overflow-x-clip px-3 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-4 mx-auto transition-all duration-300 text-xs">
       {/* Header section */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-3 border-b border-slate-205 dark:border-slate-800">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center">
+        <div className="min-w-0">
+          <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center">
             <Bell className="w-5.5 h-5.5 mr-2 text-indigo-650 shrink-0" />
-            Notification Audit Center
+            <span className="truncate">Notification Audit Center</span>
           </h1>
           <p className="text-xs text-slate-500 mt-0.5 font-medium">
             Monitor background system notifications, inventory stock levels, and quality checks.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
           {notifications.some(n => !n.seenAt) && (
             <button
               onClick={handleMarkAllAsRead}
-              className="px-4 py-2 bg-indigo-50 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-900/30 hover:bg-indigo-100 dark:hover:bg-indigo-900/20 rounded-xl text-xs font-bold transition focus:outline-none cursor-pointer h-9"
+              className="flex-1 sm:flex-none justify-center px-3.5 sm:px-4 py-2 bg-indigo-50 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-900/30 hover:bg-indigo-100 dark:hover:bg-indigo-900/20 rounded-xl text-xs font-bold transition focus:outline-none cursor-pointer h-9 whitespace-nowrap"
             >
               Mark all as read
             </button>
@@ -283,9 +284,9 @@ const NotificationsListPage = () => {
           {selectedIds.length > 0 && (
             <button
               onClick={handleMarkSelectedAsRead}
-              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-md transition flex items-center gap-1.5 animate-in slide-in-from-right-3 focus:outline-none cursor-pointer h-9"
+              className="flex-1 sm:flex-none justify-center px-3.5 sm:px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-md transition flex items-center gap-1.5 animate-in slide-in-from-right-3 focus:outline-none cursor-pointer h-9 whitespace-nowrap"
             >
-              <Check className="w-4 h-4" />
+              <Check className="w-4 h-4 shrink-0" />
               Mark selected ({selectedIds.length})
             </button>
           )}
@@ -293,73 +294,85 @@ const NotificationsListPage = () => {
       </div>
 
       {/* Filter and search controls */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-205 dark:border-slate-805 rounded-2xl p-4 shadow-xs space-y-4">
-        <div className="flex flex-col md:flex-row gap-3">
+      <div className="bg-white dark:bg-slate-900 border border-slate-205 dark:border-slate-805 rounded-2xl p-3 sm:p-4 shadow-xs space-y-3 sm:space-y-4">
+        <div className="flex flex-col lg:flex-row gap-2.5 sm:gap-3">
           
           {/* Search bar */}
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-404" />
+          <div className="relative flex-1 min-w-0">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-404 pointer-events-none" />
             <input
               type="text"
               placeholder="Search notifications by message content or type..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-black dark:text-white focus:outline-none focus:ring-1 focus:ring-indigo-500 transition duration-150 h-9 font-semibold"
+              className="w-full pl-10 pr-8 py-2 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-black dark:text-white focus:outline-none focus:ring-1 focus:ring-indigo-500 transition duration-150 h-9 font-semibold"
             />
-          </div>
-
-          {/* Status filters */}
-          <div className="flex bg-slate-50 dark:bg-slate-950 p-1 rounded-xl border border-slate-200/60 dark:border-slate-800 shrink-0 h-9 items-center">
-            {['ALL', 'UNREAD', 'READ'].map((status) => (
+            {searchTerm && (
               <button
-                key={status}
-                onClick={() => setStatusFilter(status)}
-                className={`px-4 py-1 rounded-lg text-[10px] font-extrabold uppercase tracking-wider transition cursor-pointer ${
-                  statusFilter === status
-                    ? 'bg-white dark:bg-slate-800 text-indigo-650 dark:text-indigo-400 shadow-sm border dark:border-slate-700/50'
-                    : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-350'
-                }`}
+                type="button"
+                onClick={() => setSearchTerm('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
               >
-                {status}
+                <X className="w-3.5 h-3.5" />
               </button>
-            ))}
+            )}
           </div>
 
-          {/* Custom Category dropdown */}
-          <div className="relative shrink-0" id="category-dropdown-container">
-            <button
-              onClick={() => setIsCategoryOpen(!isCategoryOpen)}
-              className="w-full md:w-auto flex items-center justify-between gap-3.5 px-4 py-2 bg-slate-950 dark:bg-black hover:bg-slate-900 dark:hover:bg-slate-950 text-white border border-slate-900 dark:border-neutral-900 rounded-xl text-[10px] font-extrabold uppercase tracking-wider transition duration-150 focus:outline-none min-w-[200px] h-9 cursor-pointer"
-            >
-              <div className="flex items-center gap-2">
-                {(categories.find(c => c.value === typeFilter) || categories[0]).icon}
-                <span>{(categories.find(c => c.value === typeFilter) || categories[0]).label}</span>
-              </div>
-              <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${isCategoryOpen ? 'rotate-180' : ''}`} />
-            </button>
-            
-            {isCategoryOpen && (
-              <div className="absolute right-0 md:left-0 mt-2 w-[220px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl z-50 py-1.5 animate-in fade-in slide-in-from-top-2 duration-150">
-                {categories.map((cat) => (
-                  <button
-                    key={cat.value}
-                    onClick={() => {
-                      setTypeFilter(cat.value);
-                      setIsCategoryOpen(false);
-                      setPage(1);
-                    }}
-                    className={`w-full text-left flex items-center gap-2.5 px-4 py-2 text-xs font-semibold hover:bg-indigo-50/50 dark:hover:bg-slate-800 transition-colors cursor-pointer border-none bg-transparent ${
-                      typeFilter === cat.value
-                        ? 'text-indigo-650 dark:text-indigo-400 bg-indigo-50/20 dark:bg-indigo-950/10 font-bold'
-                        : 'text-slate-600 dark:text-slate-350 font-medium'
-                    }`}
-                  >
-                    {cat.icon}
-                    <span>{cat.label}</span>
-                  </button>
-                ))}
-              </div>
-            )}
+          <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3 lg:contents">
+            {/* Status filters */}
+            <div className="flex w-full sm:w-auto bg-slate-50 dark:bg-slate-950 p-1 rounded-xl border border-slate-200/60 dark:border-slate-800 shrink-0 h-9 items-center">
+              {['ALL', 'UNREAD', 'READ'].map((status) => (
+                <button
+                  key={status}
+                  onClick={() => setStatusFilter(status)}
+                  className={`flex-1 sm:flex-none px-3 sm:px-4 py-1 rounded-lg text-[10px] font-extrabold uppercase tracking-wider transition cursor-pointer text-center ${
+                    statusFilter === status
+                      ? 'bg-white dark:bg-slate-800 text-indigo-650 dark:text-indigo-400 shadow-sm border dark:border-slate-700/50'
+                      : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-350'
+                  }`}
+                >
+                  {status}
+                </button>
+              ))}
+            </div>
+
+            {/* Custom Category dropdown */}
+            <div className="relative flex-1 sm:flex-none shrink-0" id="category-dropdown-container">
+              <button
+                onClick={() => setIsCategoryOpen(!isCategoryOpen)}
+                className="w-full lg:w-auto flex items-center justify-between gap-3.5 px-4 py-2 bg-slate-950 dark:bg-black hover:bg-slate-900 dark:hover:bg-slate-950 text-white border border-slate-900 dark:border-neutral-900 rounded-xl text-[10px] font-extrabold uppercase tracking-wider transition duration-150 focus:outline-none sm:min-w-[200px] h-9 cursor-pointer"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  {(categories.find(c => c.value === typeFilter) || categories[0]).icon}
+                  <span className="truncate">{(categories.find(c => c.value === typeFilter) || categories[0]).label}</span>
+                </div>
+                <ChevronDown className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${isCategoryOpen ? 'rotate-180' : ''}`} />
+              </button>
+              
+              {isCategoryOpen && (
+                <div className="absolute left-0 right-0 sm:right-auto md:left-0 mt-2 w-full sm:w-[220px] max-h-[60vh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl z-50 py-1.5 animate-in fade-in slide-in-from-top-2 duration-150">
+                  {categories.map((cat) => (
+                    <button
+                      key={cat.value}
+                      onClick={() => {
+                        setTypeFilter(cat.value);
+                        setIsCategoryOpen(false);
+                        setPage(1);
+                      }}
+                      className={`w-full text-left flex items-center gap-2.5 px-4 py-2 text-xs font-semibold hover:bg-indigo-50/50 dark:hover:bg-slate-800 transition-colors cursor-pointer border-none bg-transparent ${
+                        typeFilter === cat.value
+                          ? 'text-indigo-650 dark:text-indigo-400 bg-indigo-50/20 dark:bg-indigo-950/10 font-bold'
+                          : 'text-slate-600 dark:text-slate-350 font-medium'
+                      }`}
+                    >
+                      {cat.icon}
+                      <span>{cat.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -367,7 +380,7 @@ const NotificationsListPage = () => {
       {/* Main notifications table card */}
       <div className="bg-white dark:bg-slate-900 border border-slate-205 dark:border-slate-805 rounded-2xl shadow-xs overflow-hidden flex flex-col text-xs">
         {filteredNotifications.length > 0 && (
-          <div className="px-5 py-3 bg-slate-50/50 dark:bg-slate-950/20 border-b border-slate-100 dark:border-slate-800 flex items-center gap-3">
+          <div className="px-3.5 sm:px-5 py-2.5 sm:py-3 bg-slate-50/50 dark:bg-slate-950/20 border-b border-slate-100 dark:border-slate-800 flex items-center gap-3">
             <button
               onClick={() => toggleSelectAll(filteredNotifications)}
               className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition focus:outline-none cursor-pointer"
@@ -408,13 +421,13 @@ const NotificationsListPage = () => {
               return (
                 <div 
                   key={notif.id}
-                  className={`p-4 transition-all duration-200 flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-850 last:border-none relative group ${
+                  className={`p-3 sm:p-4 transition-all duration-200 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 border-b border-slate-100 dark:border-slate-850 last:border-none relative group ${
                     isUnread 
-                      ? 'bg-indigo-50/15 dark:bg-indigo-955/5 border-l-[3.5px] border-l-indigo-650 dark:border-l-indigo-500 pl-3.5' 
-                      : 'pl-4'
+                      ? 'bg-indigo-50/15 dark:bg-indigo-955/5 border-l-[3.5px] border-l-indigo-650 dark:border-l-indigo-500 pl-3 sm:pl-3.5' 
+                      : 'pl-3 sm:pl-4'
                   } ${isLabMuted ? 'opacity-55' : ''}`}
                 >
-                  <div className="flex items-start gap-3.5 flex-1">
+                  <div className="flex items-start gap-2.5 sm:gap-3.5 flex-1 min-w-0">
                     
                     {/* Checkbox for unread */}
                     {isUnread ? (
@@ -429,7 +442,7 @@ const NotificationsListPage = () => {
                         )}
                       </button>
                     ) : (
-                      <div className="w-5 h-5 shrink-0" />
+                      <div className="hidden sm:block w-5 h-5 shrink-0" />
                     )}
 
                     {/* Icon container */}
@@ -438,9 +451,9 @@ const NotificationsListPage = () => {
                     </div>
 
                     {/* Message detail */}
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className={`inline-block text-[9px] font-extrabold px-2 py-0.5 rounded-lg border shrink-0 ${PhaseColors[notif.type] || 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border-slate-250 dark:border-slate-700'}`}>
+                    <div className="space-y-1 min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                        <span className={`inline-block text-[9px] font-extrabold px-2 py-0.5 rounded-lg border shrink-0 max-w-full truncate ${PhaseColors[notif.type] || 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border-slate-250 dark:border-slate-700'}`}>
                           {notif.type.replace(/_/g, ' ')}
                         </span>
                         
@@ -449,28 +462,28 @@ const NotificationsListPage = () => {
                         </span>
                       </div>
                       
-                      <p className="text-slate-800 dark:text-slate-200 text-xs leading-relaxed max-w-3xl font-medium">
+                      <p className="text-slate-800 dark:text-slate-200 text-xs leading-relaxed max-w-3xl font-medium break-words">
                         {notif.message}
                       </p>
                       
                       {/* Seen receipt log */}
                       {notif.seenAt && notif.userSeenBy && (
-                        <div className="flex items-center gap-1 text-[9px] text-slate-450 dark:text-slate-400 pt-0.5 font-bold">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                          <span>Seen by {notif.userSeenBy.name} ({notif.userSeenBy.role.replace('_', ' ')}) at {new Date(notif.seenAt).toLocaleString()}</span>
+                        <div className="flex items-start sm:items-center gap-1 text-[9px] text-slate-450 dark:text-slate-400 pt-0.5 font-bold">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.2 sm:mt-0" />
+                          <span className="break-words">Seen by {notif.userSeenBy.name} ({notif.userSeenBy.role.replace('_', ' ')}) at {new Date(notif.seenAt).toLocaleString()}</span>
                         </div>
                       )}
                     </div>
                   </div>
 
                   {/* Actions column */}
-                  <div className="flex items-center gap-1.5 self-end md:self-auto pl-9 md:pl-0 shrink-0">
+                  <div className="flex flex-wrap items-center justify-end gap-1.5 self-stretch sm:self-end md:self-auto pl-0 sm:pl-9 md:pl-0 shrink-0">
                     
                     {/* Mark as read button */}
                     {isUnread && (
                       <button
                         onClick={() => handleMarkAsRead(notif.id)}
-                        className="px-3 py-1.5 text-xs font-bold text-slate-650 dark:text-slate-400 hover:text-indigo-650 dark:hover:text-indigo-400 hover:bg-indigo-50/50 dark:hover:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-indigo-150 dark:hover:border-indigo-900/40 transition focus:outline-none cursor-pointer"
+                        className="px-3 py-1.5 text-xs font-bold text-slate-650 dark:text-slate-400 hover:text-indigo-650 dark:hover:text-indigo-400 hover:bg-indigo-50/50 dark:hover:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-indigo-150 dark:hover:border-indigo-900/40 transition focus:outline-none cursor-pointer whitespace-nowrap"
                       >
                         Mark as read
                       </button>
@@ -479,10 +492,10 @@ const NotificationsListPage = () => {
                     {/* Context link (PO, GRN, etc) */}
                     <button
                       onClick={() => handleNavigateToContext(notif)}
-                      className="px-3 py-1.5 text-xs font-bold bg-indigo-50 dark:bg-indigo-955/20 text-indigo-700 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 rounded-lg border border-indigo-100/45 dark:border-indigo-900/20 transition flex items-center gap-1.5 focus:outline-none cursor-pointer h-8"
+                      className="px-3 py-1.5 text-xs font-bold bg-indigo-50 dark:bg-indigo-955/20 text-indigo-700 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 rounded-lg border border-indigo-100/45 dark:border-indigo-900/20 transition flex items-center gap-1.5 focus:outline-none cursor-pointer h-8 whitespace-nowrap"
                     >
                       View Details
-                      <ArrowRight className="w-3.5 h-3.5" />
+                      <ArrowRight className="w-3.5 h-3.5 shrink-0" />
                     </button>
                   </div>
 
@@ -494,12 +507,12 @@ const NotificationsListPage = () => {
 
         {/* Reusable Pagination footer */}
         {totalPages > 1 && (
-          <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/20 dark:bg-slate-900/20 flex flex-col sm:flex-row justify-between items-center gap-3">
-            <div className="text-[11px] text-slate-555 dark:text-slate-400 font-medium order-2 sm:order-1">
+          <div className="px-3 sm:px-4 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/20 dark:bg-slate-900/20 flex flex-col sm:flex-row justify-between items-center gap-2.5 sm:gap-3">
+            <div className="text-[11px] text-slate-555 dark:text-slate-400 font-medium order-2 sm:order-1 text-center sm:text-left">
               Showing page {page} of {totalPages} ({totalItems} total alerts)
             </div>
 
-            <div className="order-1 sm:order-2">
+            <div className="order-1 sm:order-2 w-full sm:w-auto max-w-full overflow-x-auto flex justify-center">
               <Pagination 
                 currentPage={page} 
                 totalPages={totalPages} 

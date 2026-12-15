@@ -348,7 +348,7 @@ export default function BulkStorageUnitMasterListPage() {
   };
 
   return (
-    <div className="p-3 sm:p-6 space-y-4 sm:space-y-5 max-w-7xl mx-auto font-['Plus_Jakarta_Sans',sans-serif]">
+    <div className="p-3 sm:p-6 space-y-4 sm:space-y-5 max-w-7xl mx-auto overflow-x-clip font-['Plus_Jakarta_Sans',sans-serif]">
       {/* ── TOP HEADER ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 pb-2.5 sm:pb-2 border-b border-slate-200 dark:border-slate-800">
         <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0">
@@ -394,14 +394,14 @@ export default function BulkStorageUnitMasterListPage() {
       </div>
 
       {/* ── METRIC STATS CARDS ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
         <div className="p-2.5 sm:p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-3xs flex items-center gap-2.5 sm:gap-3 min-w-0">
           <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
             <span className="text-sm sm:text-base">🛢️</span>
           </div>
           <div className="min-w-0">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block truncate">Total Units</span>
-            <span className="text-base sm:text-lg font-black text-slate-900 dark:text-white font-mono">{metrics.total}</span>
+            <span className="text-base sm:text-lg font-black text-slate-900 dark:text-white font-mono truncate block">{metrics.total}</span>
           </div>
         </div>
 
@@ -411,7 +411,7 @@ export default function BulkStorageUnitMasterListPage() {
           </div>
           <div className="min-w-0">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block truncate">Active Status</span>
-            <span className="text-base sm:text-lg font-black text-indigo-600 dark:text-indigo-400 font-mono">{metrics.active}</span>
+            <span className="text-base sm:text-lg font-black text-indigo-600 dark:text-indigo-400 font-mono truncate block">{metrics.active}</span>
           </div>
         </div>
 
@@ -421,7 +421,7 @@ export default function BulkStorageUnitMasterListPage() {
           </div>
           <div className="min-w-0">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block truncate">Avg Std Waste %</span>
-            <span className="text-base sm:text-lg font-black text-amber-600 dark:text-amber-400 font-mono">{metrics.avgWaste}%</span>
+            <span className="text-base sm:text-lg font-black text-amber-600 dark:text-amber-400 font-mono truncate block">{metrics.avgWaste}%</span>
           </div>
         </div>
 
@@ -431,7 +431,7 @@ export default function BulkStorageUnitMasterListPage() {
           </div>
           <div className="min-w-0">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block truncate">Total Volume</span>
-            <span className="text-base sm:text-lg font-black text-purple-600 dark:text-purple-400 font-mono">{metrics.totalCapL} L</span>
+            <span className="text-base sm:text-lg font-black text-purple-600 dark:text-purple-400 font-mono truncate block">{metrics.totalCapL} L</span>
           </div>
         </div>
       </div>
@@ -511,14 +511,14 @@ export default function BulkStorageUnitMasterListPage() {
       {/* ── UNITS TABLE LIST & MOBILE CARDS ── */}
       <Card className="border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-3xs rounded-2xl overflow-hidden">
         {/* Mobile & Tablet Card List (< lg) */}
-        <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800/60 text-xs">
+        <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800/60 md:divide-y-0 md:grid md:grid-cols-2 md:gap-3 md:p-3 text-xs">
           {isLoading ? (
-            <div className="py-12 px-4 text-center text-slate-400">
+            <div className="md:col-span-2 py-12 px-4 text-center text-slate-400">
               <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-emerald-500" />
               <span>Loading bulk storage units...</span>
             </div>
           ) : paginatedUnits.length === 0 ? (
-            <div className="py-12 px-4 text-center text-slate-400">
+            <div className="md:col-span-2 py-12 px-4 text-center text-slate-400">
               <AlertCircle className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
               <p className="font-bold text-slate-700 dark:text-slate-300">No Bulk Storage Units Found</p>
               <p className="text-[11px] text-slate-400 mt-0.5">Try resetting search filters or click &quot;+ Add Storage Unit&quot;.</p>
@@ -535,7 +535,7 @@ export default function BulkStorageUnitMasterListPage() {
                 : (typeof u.linkedRawMaterials === 'string' ? JSON.parse(u.linkedRawMaterials || '[]') : []);
 
               return (
-                <div key={u.id} className="p-3.5 sm:p-4 space-y-2.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+                <div key={u.id} className="p-3.5 sm:p-4 md:rounded-xl md:border md:border-slate-200/80 md:dark:border-slate-800 md:bg-slate-50/40 md:dark:bg-slate-900/60 space-y-2.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-start gap-2.5 min-w-0 flex-1">
                       <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-800 flex items-center justify-center font-bold text-xs shrink-0">
@@ -612,7 +612,7 @@ export default function BulkStorageUnitMasterListPage() {
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                    <div className="flex-1 min-w-0">
+                    <div className="flex-1 min-w-[200px]">
                       <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Linked Packaging Materials</span>
                       {rms.length > 0 ? (
                         <div className="flex flex-col gap-1">
@@ -829,10 +829,10 @@ export default function BulkStorageUnitMasterListPage() {
         {/* ── PAGINATION CONTROLS ── */}
         <div className="px-3 sm:px-4 py-2 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row justify-between items-center gap-2 text-xs text-slate-500">
           <div className="text-center sm:text-left">
-            Showing <strong className="text-slate-800 dark:text-slate-200">{(currentPage - 1) * itemsPerPage + 1}</strong> to <strong className="text-slate-800 dark:text-slate-200">{Math.min(currentPage * itemsPerPage, filteredUnits.length)}</strong> of <strong className="text-slate-800 dark:text-slate-200">{filteredUnits.length}</strong> storage units
+            Showing <strong className="text-slate-800 dark:text-slate-200">{filteredUnits.length === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1}</strong> to <strong className="text-slate-800 dark:text-slate-200">{Math.min(currentPage * itemsPerPage, filteredUnits.length)}</strong> of <strong className="text-slate-800 dark:text-slate-200">{filteredUnits.length}</strong> storage units
           </div>
           {totalPages > 1 && (
-            <div className="scale-90 sm:scale-95 w-full sm:w-auto flex justify-center overflow-x-auto max-w-full">
+            <div className="sm:scale-95 w-full sm:w-auto flex justify-center overflow-x-auto max-w-full">
               <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} />
             </div>
           )}
