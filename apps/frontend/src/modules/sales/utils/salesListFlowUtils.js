@@ -70,7 +70,10 @@ export function computeSalesTabCounts(activeOrders = []) {
       (o.type === 'Sales Order' && !isSalesOrderConvertedToInvoice(o))
   ).length;
   const quotations = list.filter((o) => o.type === 'Quotation').length;
-  return { all, pos, invoices, salesOrders, needProduction, quotations };
+  const sampleOrders = list.filter(
+    (o) => o.type === 'Sample Order' || o.orderMode === 'SAMPLE' || Boolean(o.isSample)
+  ).length;
+  return { all, pos, invoices, salesOrders, needProduction, quotations, sampleOrders };
 }
 
 export function hasConversionHistory(order) {

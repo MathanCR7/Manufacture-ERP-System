@@ -13,7 +13,7 @@ import {
   ExternalLink, ChevronRight, Minimize2, Maximize2, LayoutGrid, Table,
   Camera, Image as ImageIcon, Paperclip, UploadCloud,
   Mail, Send, Share2, MessageSquare, TrendingUp,
-  Landmark, Wallet, FileSpreadsheet, Copy, Calculator
+  Landmark, Wallet, FileSpreadsheet, Copy, Calculator, Gift
 } from 'lucide-react';
 import SearchSelect from '@/components/ui/SearchSelect';
 import QuickAddCustomerModal from '@/components/forms/QuickAddCustomerModal';
@@ -520,9 +520,19 @@ export default function SalesOrderPage() {
     }));
   }, []);
 
+  // Enterprise Sales Fulfillment Modes: 'QUOTATION' | 'STANDARD' | 'INVOICE' | 'SAMPLE'
+  const [orderMode, setOrderMode] = useState(
+    modeParam === 'SAMPLE' ? 'SAMPLE' : (modeParam === 'INVOICE' || convertFromId ? 'INVOICE' : (modeParam === 'QUOTATION' ? 'QUOTATION' : 'STANDARD'))
+  );
+  const isSampleMode = orderMode === 'SAMPLE';
+
   const totalTableWidth = useMemo(() => {
-    return Object.values(colWidths).reduce((sum, w) => sum + (Number(w) || 0), 0);
-  }, [colWidths]);
+    const sampleHiddenCols = new Set(['packing', 'salePrice', 'discount', 'taxCode', 'total']);
+    return Object.entries(colWidths).reduce((sum, [key, w]) => {
+      if (isSampleMode && sampleHiddenCols.has(key)) return sum;
+      return sum + (Number(w) || 0);
+    }, 0);
+  }, [colWidths, isSampleMode]);
 
   const renderTh = (colKey, label, align = 'left', tooltip = null) => {
     const width = colWidths[colKey] || DEFAULT_SAP_DOC_COL_WIDTHS[colKey];
@@ -561,11 +571,6 @@ export default function SalesOrderPage() {
 
   // Active Tab: 'contents' | 'logistics' | 'accounting' | 'tax' | 'attachments'
   const [activeTab, setActiveTab] = useState('contents');
-
-  // Enterprise Sales Fulfillment Modes: 'QUOTATION' (Price Quote, 0 Stock Effect) | 'STANDARD' (Commitment & Stock Reservation, Back-Orders Allowed) | 'INVOICE' (Atomic Stock Deduction at Posting)
-  const [orderMode, setOrderMode] = useState(
-    modeParam === 'INVOICE' || convertFromId ? 'INVOICE' : (modeParam === 'QUOTATION' ? 'QUOTATION' : 'STANDARD')
-  );
 
   // Converted Quotation lifecycle detection
   const isConvertedQuote = orderMode === 'QUOTATION' && (
@@ -1022,9 +1027,10 @@ export default function SalesOrderPage() {
   });
 
   // Prefix mapper based on Commercial Order Fulfillment Mode:
-  // 'STANDARD' -> SO, 'INVOICE' -> INV, 'QUOTATION' -> QT
+  // 'STANDARD' -> SO, 'INVOICE' -> INV, 'QUOTATION' -> QT, 'SAMPLE' -> SMP
   const getPrefixForMode = useCallback((mode) => {
     switch (mode) {
+      case 'SAMPLE': return 'SMP';
       case 'INVOICE': return 'INV';
       case 'QUOTATION': return 'QT';
       case 'STANDARD':
@@ -1041,6 +1047,7 @@ export default function SalesOrderPage() {
       return;
     }
     const prefix = getPrefixForMode(mode);
+    setDocNo(prev => (prev && prev.toUpperCase().startsWith(prefix)) ? prev : '');
     api.get('/orders/next-invoice-number', { params: { prefix } })
       .then(res => {
         if (res.data?.receiptNumber) {
@@ -1379,11 +1386,11 @@ export default function SalesOrderPage() {
   const computedLines = useMemo(() => {
     return lines.map(line => {
       const qty = Number(line.quantity) || 0;
-      const price = Number(line.unitPrice) || 0;
-      const discPct = Number(line.discountPercent) || 0;
-      const gross = qty * price;
-      const discAmt = gross * (discPct / 100);
-      const lineTotal = Math.max(0, gross - discAmt);
+      const price = isSampleMode ? 0 : (Number(line.unitPrice) || 0);
+      const discPct = isSampleMode ? 0 : (Number(line.discountPercent) || 0);
+      const gross = isSampleMode ? 0 : (qty * price);
+      const discAmt = isSampleMode ? 0 : (gross * (discPct / 100));
+      const lineTotal = isSampleMode ? 0 : Math.max(0, gross - discAmt);
       
       const isRM = line.itemType === 'RAW_MATERIAL' || (Boolean(line.rawMaterialId) && !line.productId);
       const matchedProd = line.productId ? productMap.get(line.productId) : null;
@@ -1410,15 +1417,21 @@ export default function SalesOrderPage() {
       let isSufficient = true;
 
       if (isRM) {
-        // Raw Materials are purchased/resale items; they NEVER go to production
-        reservedQty = Math.min(qty, freeStock);
-        shortfallQty = 0;
-        isSufficient = true;
+        if (orderMode === 'SAMPLE') {
+          reservedQty = Math.min(qty, onHand);
+          shortfallQty = Math.max(0, qty - onHand);
+          isSufficient = onHand >= qty;
+        } else {
+          // Raw Materials are purchased/resale items; they NEVER go to production
+          reservedQty = Math.min(qty, freeStock);
+          shortfallQty = 0;
+          isSufficient = true;
+        }
       } else if (orderMode === 'QUOTATION') {
         reservedQty = 0;
         shortfallQty = 0;
         isSufficient = true;
-      } else if (orderMode === 'INVOICE') {
+      } else if (orderMode === 'INVOICE' || orderMode === 'SAMPLE') {
         // If converted from an order, order's own reservation is available for this invoice
         reservedQty = Math.min(qty, availableForInvoice);
         shortfallQty = Math.max(0, qty - availableForInvoice);
@@ -1469,9 +1482,11 @@ export default function SalesOrderPage() {
     return activeLines.reduce((sum, l) => sum + (Number(l.quantity) || 0), 0);
   }, [activeLines]);
 
-  // Aggregate Stock Shortage & Deficit Breakdown (Only Manufactured Products go to production)
+  // Aggregate Stock Shortage & Deficit Breakdown (Only Manufactured Products go to production, except Sample Orders validate RM too)
   const stockDeficitSummary = useMemo(() => {
-    const productLines = activeLines.filter(l => !l.rawMaterialId && l.itemType !== 'RAW_MATERIAL');
+    const productLines = isSampleMode
+      ? activeLines
+      : activeLines.filter(l => !l.rawMaterialId && l.itemType !== 'RAW_MATERIAL');
     const shortageLines = productLines.filter(l => !l.isSufficient && (l.shortfallQty > 0 || l.deficit > 0));
     const totalDeficitQty = shortageLines.reduce((sum, l) => sum + (l.deficit || l.shortfallQty || 0), 0);
     const totalStockAllocated = productLines.reduce((sum, l) => sum + (l.allocatedFromStock || l.reservedQty || 0), 0);
@@ -1488,6 +1503,39 @@ export default function SalesOrderPage() {
 
   // Financial Summary Computations (Integrated with precise GST Engine)
   const financials = useMemo(() => {
+    if (orderMode === 'SAMPLE') {
+      return {
+        totalProductAmount: 0,
+        totalBeforeDiscount: 0,
+        lineDiscountTotal: 0,
+        productLineDiscountTotal: 0,
+        docDiscAmt: 0,
+        discountPercent: 0,
+        taxableSubtotal: 0,
+        netTaxableSubtotal: 0,
+        totalProductAndCharges: 0,
+        productAndChargesLabel: 'Free Sample (No Charge)',
+        activeCharges: [],
+        totalChargesAmount: 0,
+        totalTaxableCharges: 0,
+        effectiveTaxRate: 0,
+        cgst: 0,
+        sgst: 0,
+        igst: 0,
+        totalTax: 0,
+        rawTotal: 0,
+        roundOff: 0,
+        grandTotal: 0,
+        balanceDue: 0,
+        amountInWords: 'Zero Rupees Only (Free Sample)',
+        packingChargesDisplay: 0,
+        freightDisplay: 0,
+        loadingChargesDisplay: 0,
+        otherChargesDisplay: 0,
+        gstCalcResult: null,
+        gstSlabs: []
+      };
+    }
     // Only non-packing line items (Products and Raw Materials) belong to Total Product Amount
     const nonPackingLines = computedLines.filter(l => (l.productId || l.rawMaterialId) && !l.isPackingCharge);
     const totalProductAmount = nonPackingLines.reduce((sum, l) => sum + (l.lineGross || 0), 0);
@@ -1635,7 +1683,8 @@ export default function SalesOrderPage() {
     sellerStateCode, placeOfSupply, selectedCustomer, taxRegNo,
     isInterState,
     isRoundingEnabled,
-    advancePaid
+    advancePaid,
+    orderMode
   ]);
 
   // Base total for calculating charges percentage (Excludes packing charges to prevent circular compounding)
@@ -2048,10 +2097,10 @@ export default function SalesOrderPage() {
         baseCategory: getProductBaseCategory(product),
         subcategory: getProductSubcategory(product),
         unitOfSale: getProductUnitOfSale(product),
-        unitPrice: price,
+        unitPrice: isSampleMode ? 0 : price,
         discountPercent: 0,
-        taxCode: taxCd,
-        gstRate: gstPct,
+        taxCode: isSampleMode ? 'EXEMPT' : taxCd,
+        gstRate: isSampleMode ? 0 : gstPct,
         stock: liveStock,
         rawProduct: product,
         rawMaterial: null,
@@ -2072,18 +2121,20 @@ export default function SalesOrderPage() {
 
     setStatusMessage({
       type: 'ready',
-      text: `✔ Added "${getProductName(product)}" (${getProductSystemCode(product)}) @ ₹${price.toFixed(2)} • Live Stock: ${liveStock}`
+      text: isSampleMode
+        ? `✔ Added Sample Item "${getProductName(product)}" (${getProductSystemCode(product)}) • Live Stock: ${liveStock}`
+        : `✔ Added "${getProductName(product)}" (${getProductSystemCode(product)}) @ ₹${price.toFixed(2)} • Live Stock: ${liveStock}`
     });
   };
 
   // Select Raw Material for resale / packing item in a specific line
   const handleSelectRawMaterialForLine = (lineId, rm, asPacking = false) => {
     if (isDocumentLocked || !rm) return;
-    const price = Number(rm.ratePerUnit || 0);
-    const gstPct = 18;
-    const taxCd = isInterState ? 'IGST18' : 'SCG18';
+    const price = isSampleMode ? 0 : Number(rm.ratePerUnit || 0);
+    const gstPct = isSampleMode ? 0 : 18;
+    const taxCd = isSampleMode ? 'EXEMPT' : (isInterState ? 'IGST18' : 'SCG18');
     const liveStock = Number(rm.currentStock || 0);
-    const isPack = asPacking || (rm.category?.name || '').toUpperCase().includes('PACKING') || (rm.name || '').toUpperCase().includes('BOX') || (rm.name || '').toUpperCase().includes('ICE');
+    const isPack = isSampleMode ? false : (asPacking || (rm.category?.name || '').toUpperCase().includes('PACKING') || (rm.name || '').toUpperCase().includes('BOX') || (rm.name || '').toUpperCase().includes('ICE'));
 
     setLines(prev => {
       let mapped = prev.map(l => {
@@ -2423,7 +2474,7 @@ export default function SalesOrderPage() {
       setDocNo(ord.docNo || ord.referenceNo || '');
       setDocSeries(ord.documentSeries || 'Primary');
       setDocStatus(ord.status || 'Open');
-      setOrderMode(ord.orderMode === 'NEED_PLANNING' ? 'STANDARD' : (ord.orderMode || (ord.type === 'Invoice' ? 'INVOICE' : (ord.type === 'Quotation' ? 'QUOTATION' : 'STANDARD'))));
+      setOrderMode((ord.isSample || ord.type === 'Sample Order' || ord.orderMode === 'SAMPLE') ? 'SAMPLE' : (ord.orderMode === 'NEED_PLANNING' ? 'STANDARD' : (ord.orderMode || (ord.type === 'Invoice' ? 'INVOICE' : (ord.type === 'Quotation' ? 'QUOTATION' : 'STANDARD')))));
       setCustomerId(ord.customerId || '');
       setSelectedCustomer(ord.customer || null);
       setCustomerRefNo(ord.customerRefNo || ord.referenceNo || '');
@@ -2777,7 +2828,7 @@ export default function SalesOrderPage() {
         shipToAddress: ord.deliveryAddress || '',
         billToAddress: ord.billToAddress || ord.customer?.billingAddress || '',
         docSeries: ord.documentSeries || 'Primary',
-        orderMode: (ord.orderMode === 'NEED_PLANNING' ? 'STANDARD' : (ord.orderMode || (ord.type === 'Invoice' ? 'INVOICE' : (ord.type === 'Quotation' ? 'QUOTATION' : 'STANDARD')))),
+        orderMode: ((ord.isSample || ord.type === 'Sample Order' || ord.orderMode === 'SAMPLE') ? 'SAMPLE' : (ord.orderMode === 'NEED_PLANNING' ? 'STANDARD' : (ord.orderMode || (ord.type === 'Invoice' ? 'INVOICE' : (ord.type === 'Quotation' ? 'QUOTATION' : 'STANDARD'))))),
         docStatus: ord.status || 'Open',
         postingDate: loadedPostingDate,
         deliveryDate: loadedDeliveryDate,
@@ -3295,12 +3346,15 @@ export default function SalesOrderPage() {
         return;
       }
 
-      const isInvoice = variables?.orderMode === 'INVOICE' || variables?.type === 'Invoice';
-      const isQuotation = variables?.orderMode === 'QUOTATION' || variables?.type === 'Quotation';
+      const isSample = variables?.orderMode === 'SAMPLE' || variables?.type === 'Sample Order' || Boolean(variables?.isSample);
+      const isInvoice = !isSample && (variables?.orderMode === 'INVOICE' || variables?.type === 'Invoice');
+      const isQuotation = !isSample && (variables?.orderMode === 'QUOTATION' || variables?.type === 'Quotation');
       const hasShortages = stockDeficitSummary.hasShortages;
 
       Swal.fire({
-        title: isInvoice
+        title: isSample
+          ? 'Sample Order Issued!'
+          : isInvoice
           ? 'Tax Invoice Generated!'
           : (isQuotation 
             ? 'Quotation Created!' 
@@ -3313,8 +3367,8 @@ export default function SalesOrderPage() {
             </div>
             <div class="flex justify-between border-b pb-1">
               <span class="text-slate-500">Document Mode:</span>
-              <span class="font-bold ${isInvoice ? 'text-blue-600' : isQuotation ? 'text-purple-600' : 'text-emerald-600'}">
-                ${isInvoice ? '🔵 Invoice (Stock Deducted)' : isQuotation ? '🟣 Quotation (No Stock Effect)' : (hasShortages ? '⚠️ Standard Order (Shortage Queued)' : '🟢 Standard Order (100% In-Stock Reserved)')}
+              <span class="font-bold ${isSample ? 'text-teal-600' : isInvoice ? 'text-blue-600' : isQuotation ? 'text-purple-600' : 'text-emerald-600'}">
+                ${isSample ? '🎁 Sample Order (Free Issue • Stock Deducted)' : isInvoice ? '🔵 Invoice (Stock Deducted)' : isQuotation ? '🟣 Quotation (No Stock Effect)' : (hasShortages ? '⚠️ Standard Order (Shortage Queued)' : '🟢 Standard Order (100% In-Stock Reserved)')}
               </span>
             </div>
             <div class="flex justify-between border-b pb-1">
@@ -3325,30 +3379,37 @@ export default function SalesOrderPage() {
               <span class="text-slate-500">Total Items:</span>
               <span class="font-bold">${activeLines.length} Lines</span>
             </div>
+            ${isSample ? `
+              <div class="bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800 rounded p-2 text-xs text-teal-800 dark:text-teal-200 font-medium">
+                🎁 Free Sample Order posted. Warehouse stock ledger has been reduced without billing/GST/accounting entries.
+              </div>
+            ` : ''}
             ${isInvoice ? `
               <div class="bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 rounded p-2 text-xs text-blue-800 dark:text-blue-200 font-medium">
                 📄 Official GST Tax Invoice posted. Warehouse stock ledger has been atomically updated.
               </div>
             ` : ''}
-            ${!isInvoice && !isQuotation && hasShortages ? `
+            ${!isSample && !isInvoice && !isQuotation && hasShortages ? `
               <div class="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded p-2 text-xs text-amber-800 dark:text-amber-200 font-medium">
                 ⚙️ Status: <strong>Shortage (Production Required)</strong>. Deficit items have been queued in the Centralized Production Requirement list.
               </div>
             ` : ''}
-            ${!isInvoice && !isQuotation && !hasShortages ? `
+            ${!isSample && !isInvoice && !isQuotation && !hasShortages ? `
               <div class="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded p-2 text-xs text-emerald-800 dark:text-emerald-200 font-medium">
                 ✓ Free stock has been reserved for this customer order. Ready to invoice and dispatch.
               </div>
             ` : ''}
-            <div class="flex justify-between pt-1">
-              <span class="font-bold text-slate-700">Total Payment Due:</span>
-              <span class="font-bold text-emerald-600 text-base">₹${financials.grandTotal.toLocaleString('en-IN')}</span>
-            </div>
+            ${!isSample ? `
+              <div class="flex justify-between pt-1">
+                <span class="font-bold text-slate-700">Total Payment Due:</span>
+                <span class="font-bold text-emerald-600 text-base">₹${financials.grandTotal.toLocaleString('en-IN')}</span>
+              </div>
+            ` : ''}
           </div>
         `,
         icon: 'success',
         showCancelButton: true,
-        showDenyButton: !isInvoice && !isQuotation && hasShortages,
+        showDenyButton: !isSample && !isInvoice && !isQuotation && hasShortages,
         confirmButtonText: 'Create Another Order',
         denyButtonText: '📋 View Production Requirements',
         cancelButtonText: 'Close',
@@ -3458,9 +3519,9 @@ export default function SalesOrderPage() {
           itemType: l.itemType || (l.rawMaterialId ? 'RAW_MATERIAL' : 'PRODUCT'),
           isPackingCharge: Boolean(l.isPackingCharge),
           quantity: Number(l.quantity || 1),
-          unitPrice: Number(l.unitPrice || 0),
-          discountPercent: Number(l.discountPercent || 0),
-          gstRate: Number(l.gstRate || 5)
+          unitPrice: isSampleMode ? 0 : Number(l.unitPrice || 0),
+          discountPercent: isSampleMode ? 0 : Number(l.discountPercent || 0),
+          gstRate: isSampleMode ? 0 : Number(l.gstRate || 5)
         })).sort((a, b) => ((a.productId || a.rawMaterialId || '')).localeCompare(b.productId || b.rawMaterialId || ''))
       });
 
@@ -3482,26 +3543,27 @@ export default function SalesOrderPage() {
       }
     }
 
-    // Commercial Rule: INVOICE Mode requires 100% available warehouse stock!
+    // Commercial Rule: INVOICE & SAMPLE Modes require 100% available warehouse stock!
     // Standard Orders accept customer commitments with back-orders and never block.
-    if (orderMode === 'INVOICE' && stockDeficitSummary.hasShortages) {
+    if ((orderMode === 'INVOICE' || orderMode === 'SAMPLE') && stockDeficitSummary.hasShortages) {
+      const modeTitle = orderMode === 'SAMPLE' ? 'Sample Order' : 'Invoice';
       setStatusMessage({
         type: 'error',
-        text: `✖ Cannot post Invoice: Insufficient stock for ${stockDeficitSummary.shortageLines.map(l => l.itemDescription).join(', ')}.`
+        text: `✖ Cannot post ${modeTitle}: Insufficient stock for ${stockDeficitSummary.shortageLines.map(l => l.itemDescription).join(', ')}.`
       });
       Swal.fire({
         icon: 'error',
-        title: 'Invoice Posting Blocked: Insufficient Stock',
+        title: `${modeTitle} Posting Blocked: Insufficient Stock`,
         html: `
           <div class="text-left text-xs space-y-2">
             <p class="text-slate-600 dark:text-slate-300">
-              Tax Invoices require physical goods in warehouse stock before posting and dispatch. <strong>Stock cannot be deducted twice or go negative.</strong>
+              ${orderMode === 'SAMPLE' ? 'Sample Orders' : 'Tax Invoices'} require physical goods in warehouse stock before posting and dispatch. <strong>Stock cannot be deducted twice or go negative.</strong>
             </p>
             <div class="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded p-2.5 text-rose-900 dark:text-rose-200 font-mono text-[11px] space-y-1">
               ${stockDeficitSummary.shortageLines.map(l => `<div>• <strong>${l.itemDescription}</strong> (${l.systemCode}): Required <strong>${l.quantity}</strong>, Available <strong>${l.stock}</strong> (Short: <span class="text-rose-600 font-bold">-${l.deficit} ${l.unitOfSale}</span>)</div>`).join('')}
             </div>
             <p class="text-slate-700 dark:text-slate-300 font-semibold pt-1">
-              Please adjust quantities to match available stock, or save as a Standard Order to route shortages to the Production Requirement list.
+              Please adjust quantities to match available stock before posting.
             </p>
           </div>
         `,
@@ -3511,25 +3573,31 @@ export default function SalesOrderPage() {
       return;
     }
 
-    const isInvoice = orderMode === 'INVOICE';
-    const isQuotation = orderMode === 'QUOTATION';
+    const isSample = orderMode === 'SAMPLE';
+    const isInvoice = !isSample && orderMode === 'INVOICE';
+    const isQuotation = !isSample && orderMode === 'QUOTATION';
     const effectiveType = editOrderId && loadedOrderData?.type
       ? loadedOrderData.type
-      : (isInvoice ? 'Invoice' : (isQuotation ? 'Quotation' : 'Sales Order'));
+      : (isSample ? 'Sample Order' : (isInvoice ? 'Invoice' : (isQuotation ? 'Quotation' : 'Sales Order')));
     const normalizedPostingYmd = parseDMYtoYMD(postingDate);
     const normalizedDeliveryYmd = parseDMYtoYMD(deliveryDate);
     const normalizedDocumentYmd = parseDMYtoYMD(documentDate) || normalizedPostingYmd;
 
-    const cleanDocNo = (docNo && docNo !== 'NaN' && !String(docNo).includes('NaN') && docNo !== 'Assigned on posting') ? docNo : undefined;
+    const expectedPrefix = getPrefixForMode(orderMode);
+    const trimmedDocNo = docNo ? String(docNo).trim() : '';
+    const cleanDocNo = (trimmedDocNo && trimmedDocNo !== 'NaN' && !trimmedDocNo.includes('NaN') && trimmedDocNo !== 'Assigned on posting' && trimmedDocNo.toUpperCase().startsWith(expectedPrefix))
+      ? trimmedDocNo
+      : undefined;
 
     const payload = {
       docNo: cleanDocNo,
-      documentSeries: docSeries,
-      sourceOrderId: sourceOrderId || convertFromId || undefined,
+      documentSeries: isSample ? 'SMP' : docSeries,
+      sourceOrderId: isSample ? undefined : (sourceOrderId || convertFromId || undefined),
       type: effectiveType,
       orderMode: orderMode,
+      isSample: isSample,
       orderSource: portalOrderId ? 'CUSTOMER_PORTAL' : undefined,
-      status: isInvoice ? 'Delivered' : (isQuotation ? 'Quotation' : (stockDeficitSummary.hasShortages ? 'Shortage (Production Required)' : 'Ready to Invoice')),
+      status: (isInvoice || isSample) ? 'Delivered' : (isQuotation ? 'Quotation' : (stockDeficitSummary.hasShortages ? 'Shortage (Production Required)' : 'Ready to Invoice')),
       skipStockDeduction: false,
       customerId: customerId,
       customerName: selectedCustomer?.name,
@@ -3555,15 +3623,15 @@ export default function SalesOrderPage() {
           ? bankTransferDetails
           : (paymentMethod.includes('UPI') ? upiDetails : (paymentMethod.includes('Card') ? cardDetails : cashDetails));
         const attJson = attachments.length > 0 ? `[[ATTACHMENT:${JSON.stringify(attachments)}]]` : '';
-        const payJson = activePaymentDetails ? `[[PAYMENT_DETAILS:${JSON.stringify(activePaymentDetails)}]]` : '';
+        const payJson = !isSample && activePaymentDetails ? `[[PAYMENT_DETAILS:${JSON.stringify(activePaymentDetails)}]]` : '';
         const termsJson = orderTerms ? `[[TERMS_AND_CONDITIONS:${encodeURIComponent(orderTerms)}]]` : '';
-        const ancillaryTaxCodesJson = `[[ANCILLARY_TAX_CODES:${JSON.stringify({
+        const ancillaryTaxCodesJson = isSample ? '' : `[[ANCILLARY_TAX_CODES:${JSON.stringify({
           freightTaxCode,
           loadingTaxCode,
           packingTaxCode,
           otherTaxCode
         })}]]`;
-        const chargePercentagesJson = `[[CHARGE_PERCENTAGES:${JSON.stringify({
+        const chargePercentagesJson = isSample ? '' : `[[CHARGE_PERCENTAGES:${JSON.stringify({
           freightPercent: Number(freightPercent) || 0,
           loadingPercent: Number(loadingPercent) || 0,
           packingPercent: Number(packingPercent) || 0,
@@ -3586,54 +3654,54 @@ export default function SalesOrderPage() {
       vehicleNo: vehicleNo,
       lrNo: lrNo,
       ewayBillNo: ewayBillNo,
-      paymentTerms: String(paymentTerms).toUpperCase() === 'PAID' ? 'PAID' : paymentTerms,
-      paymentMethod: paymentMethod,
-      paymentMode: paymentMethod,
-      paymentStatus: String(paymentTerms).toUpperCase() === 'PAID' ? 'PAID' : (Number(advancePaid) > 0 ? 'PARTIAL' : 'PENDING'),
-      paymentDetails: paymentMethod.includes('Bank')
+      paymentTerms: isSample ? 'Free Sample' : (String(paymentTerms).toUpperCase() === 'PAID' ? 'PAID' : paymentTerms),
+      paymentMethod: isSample ? null : paymentMethod,
+      paymentMode: isSample ? null : paymentMethod,
+      paymentStatus: isSample ? 'NOT_APPLICABLE' : (String(paymentTerms).toUpperCase() === 'PAID' ? 'PAID' : (Number(advancePaid) > 0 ? 'PARTIAL' : 'PENDING')),
+      paymentDetails: isSample ? undefined : (paymentMethod.includes('Bank')
         ? bankTransferDetails
-        : (paymentMethod.includes('UPI') ? upiDetails : (paymentMethod.includes('Card') ? cardDetails : cashDetails)),
+        : (paymentMethod.includes('UPI') ? upiDetails : (paymentMethod.includes('Card') ? cardDetails : cashDetails))),
       termsAndConditions: orderTerms,
-      amountPaid: Number(advancePaid) || 0,
+      amountPaid: isSample ? 0 : (Number(advancePaid) || 0),
       placeOfSupply: isInterState ? (placeOfSupply || '29') : sellerStateCode,
       sellerStateCode: sellerStateCode,
       buyerStateCode: isInterState ? (placeOfSupply || '29') : sellerStateCode,
-      taxType: isInterState ? 'INTER_STATE' : 'INTRA_STATE',
-      totalSubtotal: financials.taxableSubtotal,
-      discountPercent: Number(discountPercent) || 0,
-      discountValue: financials.docDiscAmt,
-      invoiceDiscount: financials.docDiscAmt,
-      freight: Number(freight) || 0,
-      freightPercent: Number(freightPercent) || 0,
-      freightTaxCode: freightTaxCode,
-      freightGst: getTaxRateFromCode(freightTaxCode) > 0,
-      loadingCharges: Number(loadingCharges) || 0,
-      loadingPercent: Number(loadingPercent) || 0,
-      loadingTaxCode: loadingTaxCode,
-      loadingGst: getTaxRateFromCode(loadingTaxCode) > 0,
-      packingCharges: Number(packingCharges) || 0,
-      packingPercent: Number(packingPercent) || 0,
-      packingTaxCode: packingTaxCode,
-      packingGst: getTaxRateFromCode(packingTaxCode) > 0,
-      otherCharges: Number(otherCharges) || 0,
-      otherPercent: Number(otherPercent) || 0,
-      otherTaxCode: otherTaxCode,
-      otherGst: getTaxRateFromCode(otherTaxCode) > 0,
-      collectTax: true,
-      cgst: financials.cgst,
-      sgst: financials.sgst,
-      igst: financials.igst,
-      totalTax: financials.totalTax,
-      roundOff: financials.roundOff,
-      grandTotal: financials.grandTotal,
-      gstSlabs: financials.gstSlabs,
+      taxType: isSample ? null : (isInterState ? 'INTER_STATE' : 'INTRA_STATE'),
+      totalSubtotal: isSample ? 0 : financials.taxableSubtotal,
+      discountPercent: isSample ? 0 : (Number(discountPercent) || 0),
+      discountValue: isSample ? 0 : financials.docDiscAmt,
+      invoiceDiscount: isSample ? 0 : financials.docDiscAmt,
+      freight: isSample ? 0 : (Number(freight) || 0),
+      freightPercent: isSample ? 0 : (Number(freightPercent) || 0),
+      freightTaxCode: isSample ? 'EXEMPT' : freightTaxCode,
+      freightGst: isSample ? false : (getTaxRateFromCode(freightTaxCode) > 0),
+      loadingCharges: isSample ? 0 : (Number(loadingCharges) || 0),
+      loadingPercent: isSample ? 0 : (Number(loadingPercent) || 0),
+      loadingTaxCode: isSample ? 'EXEMPT' : loadingTaxCode,
+      loadingGst: isSample ? false : (getTaxRateFromCode(loadingTaxCode) > 0),
+      packingCharges: isSample ? 0 : (Number(packingCharges) || 0),
+      packingPercent: isSample ? 0 : (Number(packingPercent) || 0),
+      packingTaxCode: isSample ? 'EXEMPT' : packingTaxCode,
+      packingGst: isSample ? false : (getTaxRateFromCode(packingTaxCode) > 0),
+      otherCharges: isSample ? 0 : (Number(otherCharges) || 0),
+      otherPercent: isSample ? 0 : (Number(otherPercent) || 0),
+      otherTaxCode: isSample ? 'EXEMPT' : otherTaxCode,
+      otherGst: isSample ? false : (getTaxRateFromCode(otherTaxCode) > 0),
+      collectTax: !isSample,
+      cgst: isSample ? 0 : financials.cgst,
+      sgst: isSample ? 0 : financials.sgst,
+      igst: isSample ? 0 : financials.igst,
+      totalTax: isSample ? 0 : financials.totalTax,
+      roundOff: isSample ? 0 : financials.roundOff,
+      grandTotal: isSample ? 0 : financials.grandTotal,
+      gstSlabs: isSample ? [] : financials.gstSlabs,
       items: activeLines.map(l => ({
         productId: l.productId || undefined,
         rawMaterialId: l.rawMaterialId || undefined,
         itemType: l.itemType || (l.rawMaterialId ? 'RAW_MATERIAL' : 'PRODUCT'),
-        isPackingCharge: Boolean(l.isPackingCharge),
+        isPackingCharge: isSample ? false : Boolean(l.isPackingCharge),
         batchAllocationsData: l.batchAllocations || [],
-        sourceOrderItemId: l.sourceOrderItemId || undefined,
+        sourceOrderItemId: isSample ? undefined : (l.sourceOrderItemId || undefined),
         productCode: l.systemCode || (l.rawMaterialId ? (l.rawMaterial?.code || l.rawMaterial?.sku) : (l.rawProduct?.code || l.rawProduct?.sku)) || '',
         systemCode: l.systemCode || (l.rawMaterialId ? (l.rawMaterial?.code || l.rawMaterial?.sku) : (l.rawProduct?.code || l.rawProduct?.sku)) || '',
         category: l.category || (l.rawMaterialId ? (l.rawMaterial?.category?.name || l.rawMaterial?.category) : (l.rawProduct?.category?.name || l.rawProduct?.categoryName)) || '',
@@ -3641,11 +3709,11 @@ export default function SalesOrderPage() {
         productName: l.itemDescription,
         hsnCode: (l.rawMaterialId ? (l.rawMaterial?.hsnCode || '392310') : (l.rawProduct?.hsnCode || l.rawProduct?.specifications?.hsnCode)) || '21050000',
         quantity: Number(l.quantity),
-        unitPrice: Number(l.unitPrice),
-        discountPercent: Number(l.discountPercent) || 0,
-        discount: Number(l.lineDiscount) || 0,
-        gstRate: Number(l.gstRate) || (l.rawMaterialId ? 18 : 5),
-        subtotal: Number(l.lineTotal),
+        unitPrice: isSample ? 0 : Number(l.unitPrice),
+        discountPercent: isSample ? 0 : (Number(l.discountPercent) || 0),
+        discount: isSample ? 0 : (Number(l.lineDiscount) || 0),
+        gstRate: isSample ? 0 : (Number(l.gstRate) || (l.rawMaterialId ? 18 : 5)),
+        subtotal: isSample ? 0 : Number(l.lineTotal),
         uomName: l.unitOfSale,
         deliveryDate: parseDMYtoYMD(deliveryDate) || new Date().toISOString().split('T')[0]
       }))
@@ -3859,8 +3927,10 @@ export default function SalesOrderPage() {
 
     const orderData = orderPayload || {
       docNo: docNo,
-      referenceNo: (docNo && (docNo.startsWith('SO-') || docNo.startsWith('INV-') || docNo.startsWith('QT-'))) ? docNo : `SO-${docNo}`,
-      type: orderMode === 'INVOICE' ? 'Invoice' : (orderMode === 'QUOTATION' ? 'Quotation' : 'Sales Order'),
+      referenceNo: (docNo && (docNo.startsWith('SO-') || docNo.startsWith('INV-') || docNo.startsWith('QT-') || docNo.startsWith('SMP'))) ? docNo : `SO-${docNo}`,
+      type: isSampleMode ? 'Sample Order' : (orderMode === 'INVOICE' ? 'Invoice' : (orderMode === 'QUOTATION' ? 'Quotation' : 'Sales Order')),
+      orderMode,
+      isSample: isSampleMode,
       createdAt: parseDMYtoYMD(postingDate),
       postingDate: parseDMYtoYMD(postingDate),
       documentDate: parseDMYtoYMD(documentDate),
@@ -3975,8 +4045,10 @@ export default function SalesOrderPage() {
     const orderData = orderPayload || {
       id: editOrderId,
       docNo: docNo,
-      referenceNo: (docNo && (docNo.startsWith('SO-') || docNo.startsWith('INV-') || docNo.startsWith('QT-'))) ? docNo : `SO-${docNo}`,
-      type: orderMode === 'INVOICE' ? 'Invoice' : (orderMode === 'QUOTATION' ? 'Quotation' : 'Sales Order'),
+      referenceNo: (docNo && (docNo.startsWith('SO-') || docNo.startsWith('INV-') || docNo.startsWith('QT-') || docNo.startsWith('SMP'))) ? docNo : `${getPrefixForMode(orderMode)}-${docNo}`,
+      type: isSampleMode ? 'Sample Order' : (orderMode === 'INVOICE' ? 'Invoice' : (orderMode === 'QUOTATION' ? 'Quotation' : 'Sales Order')),
+      orderMode,
+      isSample: isSampleMode,
       createdAt: parseDMYtoYMD(postingDate),
       postingDate: parseDMYtoYMD(postingDate),
       documentDate: parseDMYtoYMD(documentDate),
@@ -3984,7 +4056,7 @@ export default function SalesOrderPage() {
       customer: selectedCustomer || {
         name: 'Valued Customer',
         address: shipToAddress || billToAddress,
-        gstin: taxRegNo,
+        gstin: isSampleMode ? '' : taxRegNo,
         phone: contactPerson
       },
       customerName: selectedCustomer?.name,
@@ -3995,7 +4067,7 @@ export default function SalesOrderPage() {
       buyerStateCode: isInterState ? (placeOfSupply || '29') : sellerStateCode,
       sellerStateCode: sellerStateCode,
       placeOfSupply: placeOfSupply,
-      taxType: isInterState ? 'INTER_STATE' : 'INTRA_STATE',
+      taxType: isSampleMode ? 'EXEMPT' : (isInterState ? 'INTER_STATE' : 'INTRA_STATE'),
       shippingMethod: shippingMethod,
       transporterName: transporterName,
       vehicleNo: vehicleNo,
@@ -4004,20 +4076,20 @@ export default function SalesOrderPage() {
       salesEmployee: salesEmployee,
       owner: owner,
       customerRefNo: customerRefNo,
-      paymentTerms: isPaid ? 'PAID' : paymentTerms,
-      paymentStatus: isPaid ? 'PAID' : (Number(advancePaid) > 0 ? 'PARTIAL' : 'PENDING'),
-      paymentMethod: paymentMethod,
-      paymentMode: paymentMethod,
-      paymentDetails: activePaymentDetails,
+      paymentTerms: isSampleMode ? 'Free Sample' : (isPaid ? 'PAID' : paymentTerms),
+      paymentStatus: isSampleMode ? 'NOT_APPLICABLE' : (isPaid ? 'PAID' : (Number(advancePaid) > 0 ? 'PARTIAL' : 'PENDING')),
+      paymentMethod: isSampleMode ? 'Sample Issue' : paymentMethod,
+      paymentMode: isSampleMode ? 'Sample Issue' : paymentMethod,
+      paymentDetails: isSampleMode ? null : activePaymentDetails,
       termsAndConditions: orderTerms,
       invoiceTerms: orderTerms,
-      amountPaid: advancePaid,
+      amountPaid: isSampleMode ? 0 : advancePaid,
       items: activeLines.map(l => ({
         productId: l.productId,
         rawMaterialId: l.rawMaterialId,
         itemType: l.itemType || (l.rawMaterialId ? 'RAW_MATERIAL' : 'PRODUCT'),
-        isPackingCharge: Boolean(l.isPackingCharge),
-        is_packing_charge: Boolean(l.isPackingCharge),
+        isPackingCharge: isSampleMode ? false : Boolean(l.isPackingCharge),
+        is_packing_charge: isSampleMode ? false : Boolean(l.isPackingCharge),
         productCode: l.systemCode || (l.rawMaterialId ? (l.rawMaterial?.code || l.rawMaterial?.sku) : (l.rawProduct?.code || l.rawProduct?.sku)) || '',
         systemCode: l.systemCode || (l.rawMaterialId ? (l.rawMaterial?.code || l.rawMaterial?.sku) : (l.rawProduct?.code || l.rawProduct?.sku)) || '',
         itemCode: l.systemCode || (l.rawMaterialId ? (l.rawMaterial?.code || l.rawMaterial?.sku) : (l.rawProduct?.code || l.rawProduct?.sku)) || '',
@@ -4026,23 +4098,23 @@ export default function SalesOrderPage() {
         productName: l.itemDescription,
         hsnCode: (l.rawMaterialId ? (l.rawMaterial?.hsnCode || '392310') : (l.rawProduct?.hsnCode || l.rawProduct?.specifications?.hsnCode)) || '21050000',
         quantity: Number(l.quantity),
-        unitPrice: Number(l.unitPrice),
-        discountPercent: Number(l.discountPercent) || 0,
-        subtotal: Number(l.lineTotal),
-        gstRate: Number(l.gstRate) || (l.rawMaterialId ? 18 : 5),
+        unitPrice: isSampleMode ? 0 : Number(l.unitPrice),
+        discountPercent: isSampleMode ? 0 : (Number(l.discountPercent) || 0),
+        subtotal: isSampleMode ? 0 : Number(l.lineTotal),
+        gstRate: isSampleMode ? 0 : (Number(l.gstRate) || (l.rawMaterialId ? 18 : 5)),
         uomName: l.unitOfSale
       })),
-      totalSubtotal: financials.taxableSubtotal,
-      invoiceDiscount: financials.docDiscAmt,
-      freight: freight,
-      loadingCharges: loadingCharges,
-      packingCharges: packingCharges,
-      otherCharges: otherCharges,
-      cgst: financials.cgst,
-      sgst: financials.sgst,
-      igst: financials.igst,
-      roundOff: financials.roundOff,
-      grandTotal: financials.grandTotal,
+      totalSubtotal: isSampleMode ? 0 : financials.taxableSubtotal,
+      invoiceDiscount: isSampleMode ? 0 : financials.docDiscAmt,
+      freight: isSampleMode ? 0 : freight,
+      loadingCharges: isSampleMode ? 0 : loadingCharges,
+      packingCharges: isSampleMode ? 0 : packingCharges,
+      otherCharges: isSampleMode ? 0 : otherCharges,
+      cgst: isSampleMode ? 0 : financials.cgst,
+      sgst: isSampleMode ? 0 : financials.sgst,
+      igst: isSampleMode ? 0 : financials.igst,
+      roundOff: isSampleMode ? 0 : financials.roundOff,
+      grandTotal: isSampleMode ? 0 : financials.grandTotal,
       internalNote: remarks
     };
 
@@ -4099,6 +4171,7 @@ export default function SalesOrderPage() {
     const publicPdfUrl = orderData.id ? `${baseUrl}/public/orders/${orderData.id}/pdf` : `${baseUrl}/public/orders/pdf`;
 
     // 3. Construct attractive itemized WhatsApp message
+    const isSampleWa = orderData.type === 'Sample Order' || orderData.orderMode === 'SAMPLE' || Boolean(orderData.isSample);
     const printableLines = (orderData.items || []).filter(i => !i.isPackingCharge && !i.is_packing_charge);
     const itemLines = printableLines.slice(0, 8).map((it, idx) => {
       const isRM = Boolean(it.rawMaterialId || it.itemType === 'RAW_MATERIAL');
@@ -4106,6 +4179,9 @@ export default function SalesOrderPage() {
       const name = it.productName || it.itemDescription || 'Item';
       const qty = Number(it.quantity || 1);
       const uom = it.uomName || (isRM ? 'kg' : 'pcs');
+      if (isSampleWa) {
+        return `${idx + 1}. ${tag} *${name}*\n   Qty: ${qty} ${uom} _(Free Sample)_`;
+      }
       const rate = Number(it.unitPrice || 0);
       const lineSub = Number(it.subtotal || (qty * rate));
       return `${idx + 1}. ${tag} *${name}*\n   ${qty} ${uom} × ₹${rate.toFixed(2)} = ₹${lineSub.toFixed(2)}`;
@@ -4113,6 +4189,7 @@ export default function SalesOrderPage() {
 
     const extraItemsCount = printableLines.length - 8;
     const extraItemsText = extraItemsCount > 0 ? `\n...and ${extraItemsCount} more items in PDF` : '';
+    const waSampleTotalQty = printableLines.reduce((s, it) => s + Number(it.quantity || 0), 0);
 
     const grandTotalFormatted = Number(orderData.grandTotal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 });
     const amountInWords = numberToWordsINR(Number(orderData.grandTotal || 0));
@@ -4168,7 +4245,30 @@ export default function SalesOrderPage() {
       if (totalTax > 0) waTaxLines += `• Total GST Tax : ₹${totalTax.toFixed(2)}`;
     }
 
-    const text = `🧾 *${orderData.type ? orderData.type.toUpperCase() : 'TAX INVOICE'}*
+    const text = isSampleWa
+      ? `🎁 *SAMPLE ORDER (FREE SAMPLE)*
+🏢 *${liveCompany?.companyName || 'LEONEX'}*
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+📄 *Doc No:* ${orderData.docNo || orderData.referenceNo}
+📅 *Date:* ${new Date(orderData.createdAt || Date.now()).toLocaleDateString('en-GB')}
+👤 *Party:* ${orderData.customerName || orderData.customer?.name || 'Valued Client'}
+📞 *Phone:* ${rawPhone}
+📍 *Place of Supply:* ${orderData.placeOfSupply ? orderData.placeOfSupply : 'Intra-State'}
+
+📦 *SAMPLE ITEMS DISPATCHED:*
+${itemLines}${extraItemsText}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🎁 *Total Sample Qty:* ${waSampleTotalQty} unit(s)
+💰 *Chargeable Value:* Free Sample (No Charge)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+📥 *DOWNLOAD / VIEW SAMPLE DISPATCH PDF:*
+${publicPdfUrl}
+
+Thank you for choosing *${liveCompany?.companyName || 'LEONEX'}*!
+For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`
+      : `🧾 *${orderData.type ? orderData.type.toUpperCase() : 'TAX INVOICE'}*
 🏢 *${liveCompany?.companyName || 'LEONEX'}*
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 📄 *Doc No:* ${orderData.docNo || orderData.referenceNo}
@@ -4594,19 +4694,55 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                 ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-300'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700'
             }`}
-            title={editOrderId ? 'Document type is locked in edit mode — use Convert to Tax Invoice to preserve tracking' : 'Invoice: Legal Tax Invoice. Reduces warehouse stock upon posting. Blocked if any stock item is short.'}
-          >
-            <FileText className={`w-3.5 h-3.5 ${orderMode === 'INVOICE' ? 'text-white font-black' : 'text-blue-400'}`} />
-            <span>Invoice</span>
-            <span className={`text-[10px] px-1.5 py-0.5 rounded font-extrabold hidden sm:inline-block ${
-              orderMode === 'INVOICE'
-                ? 'bg-white/20 text-white'
-                : 'bg-blue-950/60 text-blue-300 border border-blue-800'
-            }`}>
-              Deducts Stock, Must Be In Stock
-            </span>
-          </button>
-        </div>
+              title={editOrderId ? 'Document type is locked in edit mode — use Convert to Tax Invoice to preserve tracking' : 'Invoice: Legal Tax Invoice. Reduces warehouse stock upon posting. Blocked if any stock item is short.'}
+            >
+              <FileText className={`w-3.5 h-3.5 ${orderMode === 'INVOICE' ? 'text-white font-black' : 'text-blue-400'}`} />
+              <span>Invoice</span>
+              <span className={`text-[10px] px-1.5 py-0.5 rounded font-extrabold hidden sm:inline-block ${
+                orderMode === 'INVOICE'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-blue-950/60 text-blue-300 border border-blue-800'
+              }`}>
+                Deducts Stock, Must Be In Stock
+              </span>
+            </button>
+
+            {/* Mode 4: Sample Order (Free Sample, Deducts Stock, No Amount/GST/Accounting) */}
+            <button
+              type="button"
+              disabled={Boolean(editOrderId || isDocumentLocked)}
+              onClick={() => {
+                if (editOrderId || isDocumentLocked) return;
+                setOrderMode('SAMPLE');
+                fetchNextDocNo('SAMPLE');
+                if (activeTab === 'tax' || activeTab === 'accounting') {
+                  setActiveTab('contents');
+                }
+                setStatusMessage({
+                  type: 'ready',
+                  text: '🎁 Sample Order Mode: Free goods issue without pricing, GST, or accounting. Reduces warehouse stock upon posting.'
+                });
+              }}
+              className={`px-2.5 py-1 rounded-md text-xs font-bold flex items-center gap-1.5 transition-all shrink-0 ${
+                editOrderId || isDocumentLocked ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'
+              } ${
+                orderMode === 'SAMPLE'
+                  ? 'bg-teal-600 text-white shadow-md ring-2 ring-teal-300'
+                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700'
+              }`}
+              title={editOrderId ? 'Document type is locked in edit mode' : 'Sample Order: Free sample dispatch without amounts, GST, or accounting. Deducts stock.'}
+            >
+              <Gift className={`w-3.5 h-3.5 ${orderMode === 'SAMPLE' ? 'text-white font-black' : 'text-teal-400'}`} />
+              <span>Sample Order</span>
+              <span className={`text-[10px] px-1.5 py-0.5 rounded font-extrabold hidden sm:inline-block ${
+                orderMode === 'SAMPLE'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-teal-950/60 text-teal-300 border border-teal-800'
+              }`}>
+                Free Sample • Deducts Stock
+              </span>
+            </button>
+          </div>
       </div>
 
       {/* ── LINKED DOCUMENT FLOW BANNER (IF CONNECTED CHAIN) ── */}
@@ -4792,101 +4928,105 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
             </div>
           </div>
 
-          {/* Customer GST Number & Tax Supply Type Determination */}
-          <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0">
-            <label className="w-full sm:w-32 text-[var(--sap-text-muted)] font-semibold text-[11.5px] shrink-0">
-              Customer GSTIN
-            </label>
-            <div className="flex-1 max-w-[460px] flex items-center gap-1.5 flex-wrap">
-              {taxRegNo ? (
-                <div className="flex items-center gap-1.5 px-2 py-0.5 bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 rounded font-mono font-bold text-[11.5px] text-blue-700 dark:text-blue-300">
-                  <span>{taxRegNo}</span>
-                  {customerStateCode && (
-                    <span className="font-sans font-medium text-[10.5px] text-slate-500 dark:text-slate-400">
-                      • {getIndianStateName(customerStateCode)} ({customerStateCode})
+          {!isSampleMode && (
+            <>
+              {/* Customer GST Number & Tax Supply Type Determination */}
+              <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0">
+                <label className="w-full sm:w-32 text-[var(--sap-text-muted)] font-semibold text-[11.5px] shrink-0">
+                  Customer GSTIN
+                </label>
+                <div className="flex-1 max-w-[460px] flex items-center gap-1.5 flex-wrap">
+                  {taxRegNo ? (
+                    <div className="flex items-center gap-1.5 px-2 py-0.5 bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 rounded font-mono font-bold text-[11.5px] text-blue-700 dark:text-blue-300">
+                      <span>{taxRegNo}</span>
+                      {customerStateCode && (
+                        <span className="font-sans font-medium text-[10.5px] text-slate-500 dark:text-slate-400">
+                          • {getIndianStateName(customerStateCode)} ({customerStateCode})
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded border border-amber-200 dark:border-amber-800">
+                      Not Available (Unregistered)
                     </span>
                   )}
                 </div>
-              ) : (
-                <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded border border-amber-200 dark:border-amber-800">
-                  Not Available (Unregistered)
-                </span>
-              )}
-            </div>
-          </div>
+              </div>
 
-          {/* Tax Supply Type Rule (Auto-Applied & Locked if GST Available, Editable if Not Available) */}
-          <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0">
-            <label className="w-full sm:w-32 text-[var(--sap-text-muted)] font-semibold text-[11.5px] shrink-0">
-              Tax Rule & Type
-            </label>
-            <div className="flex-1 max-w-[460px] flex items-center gap-2 flex-wrap">
-              {hasCustomerGstin ? (
-                /* GST Available: CANNOT BE CHANGED, AUTO APPLIED & LOCKED */
-                <div className="flex items-center gap-2 flex-wrap">
-                  <div className={`flex items-center gap-1.5 px-2.5 py-0.5 rounded border shadow-xs ${
-                    isInterState
-                      ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-300 dark:border-blue-800 text-blue-800 dark:text-blue-300'
-                      : 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
-                  }`}>
-                    <span className="text-amber-500 font-black text-xs">🔒</span>
-                    <span className="font-extrabold text-[11.5px]">
-                      {isInterState ? '🌐 INTER-STATE (IGST)' : '🏛️ INTRA-STATE (CGST + SGST)'}
-                    </span>
-                    <span className="text-[10px] font-semibold opacity-90 pl-1.5 border-l border-current">
-                      Auto-Applied (Cannot be changed)
-                    </span>
-                  </div>
-                  <span className="text-[10.5px] text-slate-500 dark:text-slate-400 font-medium">
-                    (Supplier {supplierStateCode} {isInterState ? '≠' : '='} Customer {customerStateCode})
-                  </span>
-                </div>
-              ) : (
-                /* GST NOT Available: USER CAN MANUALLY CHANGE BETWEEN CGST+SGST AND IGST */
-                <div className="flex items-center gap-2 flex-wrap">
-                  <div className="grid grid-cols-2 sm:flex items-center bg-slate-200 dark:bg-slate-800 p-0.5 rounded border border-slate-300 dark:border-slate-700 w-full sm:w-auto gap-0.5 sm:gap-0">
-                    <button
-                      type="button"
-                      onClick={() => handleTaxSupplyTypeChange('INTRA_STATE')}
-                      className={`px-2 sm:px-2.5 py-0.5 text-[10.5px] sm:text-[11px] font-bold rounded transition-all flex flex-wrap items-center justify-center gap-1 cursor-pointer ${
-                        !isInterState
-                          ? 'bg-emerald-600 text-white shadow-xs'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                      }`}
-                      title="Intra-State: CGST + SGST"
-                    >
-                      <span>🏛️ Intra-State</span>
-                      <span className="text-[9.5px] opacity-90 font-normal">(CGST + SGST)</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleTaxSupplyTypeChange('INTER_STATE')}
-                      className={`px-2 sm:px-2.5 py-0.5 text-[10.5px] sm:text-[11px] font-bold rounded transition-all flex flex-wrap items-center justify-center gap-1 cursor-pointer ${
+              {/* Tax Supply Type Rule (Auto-Applied & Locked if GST Available, Editable if Not Available) */}
+              <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0">
+                <label className="w-full sm:w-32 text-[var(--sap-text-muted)] font-semibold text-[11.5px] shrink-0">
+                  Tax Rule & Type
+                </label>
+                <div className="flex-1 max-w-[460px] flex items-center gap-2 flex-wrap">
+                  {hasCustomerGstin ? (
+                    /* GST Available: CANNOT BE CHANGED, AUTO APPLIED & LOCKED */
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <div className={`flex items-center gap-1.5 px-2.5 py-0.5 rounded border shadow-xs ${
                         isInterState
-                          ? 'bg-blue-600 text-white shadow-xs'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                      }`}
-                      title="Inter-State: IGST"
-                    >
-                      <span>🌐 Inter-State</span>
-                      <span className="text-[9.5px] opacity-90 font-normal">(IGST)</span>
-                    </button>
-                  </div>
+                          ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-300 dark:border-blue-800 text-blue-800 dark:text-blue-300'
+                          : 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
+                      }`}>
+                        <span className="text-amber-500 font-black text-xs">🔒</span>
+                        <span className="font-extrabold text-[11.5px]">
+                          {isInterState ? '🌐 INTER-STATE (IGST)' : '🏛️ INTRA-STATE (CGST + SGST)'}
+                        </span>
+                        <span className="text-[10px] font-semibold opacity-90 pl-1.5 border-l border-current">
+                          Auto-Applied (Cannot be changed)
+                        </span>
+                      </div>
+                      <span className="text-[10.5px] text-slate-500 dark:text-slate-400 font-medium">
+                        (Supplier {supplierStateCode} {isInterState ? '≠' : '='} Customer {customerStateCode})
+                      </span>
+                    </div>
+                  ) : (
+                    /* GST NOT Available: USER CAN MANUALLY CHANGE BETWEEN CGST+SGST AND IGST */
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <div className="grid grid-cols-2 sm:flex items-center bg-slate-200 dark:bg-slate-800 p-0.5 rounded border border-slate-300 dark:border-slate-700 w-full sm:w-auto gap-0.5 sm:gap-0">
+                        <button
+                          type="button"
+                          onClick={() => handleTaxSupplyTypeChange('INTRA_STATE')}
+                          className={`px-2 sm:px-2.5 py-0.5 text-[10.5px] sm:text-[11px] font-bold rounded transition-all flex flex-wrap items-center justify-center gap-1 cursor-pointer ${
+                            !isInterState
+                              ? 'bg-emerald-600 text-white shadow-xs'
+                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                          }`}
+                          title="Intra-State: CGST + SGST"
+                        >
+                          <span>🏛️ Intra-State</span>
+                          <span className="text-[9.5px] opacity-90 font-normal">(CGST + SGST)</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleTaxSupplyTypeChange('INTER_STATE')}
+                          className={`px-2 sm:px-2.5 py-0.5 text-[10.5px] sm:text-[11px] font-bold rounded transition-all flex flex-wrap items-center justify-center gap-1 cursor-pointer ${
+                            isInterState
+                              ? 'bg-blue-600 text-white shadow-xs'
+                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                          }`}
+                          title="Inter-State: IGST"
+                        >
+                          <span>🌐 Inter-State</span>
+                          <span className="text-[9.5px] opacity-90 font-normal">(IGST)</span>
+                        </button>
+                      </div>
 
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
-                    isInterState
-                      ? 'bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-800'
-                      : 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800'
-                  }`}>
-                    {isInterState ? 'IGST Selected' : 'CGST + SGST Selected'}
-                  </span>
-                  <span className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold">
-                    (Manual Selection Active)
-                  </span>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                        isInterState
+                          ? 'bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-800'
+                          : 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800'
+                      }`}>
+                        {isInterState ? 'IGST Selected' : 'CGST + SGST Selected'}
+                      </span>
+                      <span className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold">
+                        (Manual Selection Active)
+                      </span>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-          </div>
+              </div>
+            </>
+          )}
 
           {/* Contact Person */}
           <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0">
@@ -4978,13 +5118,15 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                 <option value="Closed">Closed</option>
               </select>
               <span className={`inline-flex items-center px-2 py-0.5 rounded-xs text-[10.5px] font-bold ${
-                orderMode === 'STANDARD'
+                orderMode === 'SAMPLE'
+                  ? 'bg-teal-100 text-teal-900 dark:bg-teal-900/40 dark:text-teal-300'
+                  : orderMode === 'STANDARD'
                   ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-300'
                   : orderMode === 'INVOICE'
                   ? 'bg-blue-100 text-blue-900 dark:bg-blue-900/40 dark:text-blue-300'
                   : 'bg-purple-100 text-purple-900 dark:bg-purple-900/40 dark:text-purple-300'
               }`}>
-                {orderMode === 'STANDARD' ? 'Standard Order' : (orderMode === 'INVOICE' ? 'Tax Invoice' : 'Quotation')}
+                {orderMode === 'SAMPLE' ? 'Sample Order (Free)' : orderMode === 'STANDARD' ? 'Standard Order' : (orderMode === 'INVOICE' ? 'Tax Invoice' : 'Quotation')}
               </span>
             </div>
           </div>
@@ -5086,7 +5228,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
               sub: `${attachments.length} files`,
               badgeColor: 'bg-violet-100 text-violet-900 border-violet-300 dark:bg-violet-950/60 dark:text-violet-300 dark:border-violet-700'
             }
-          ].map(tab => {
+          ].filter(tab => !isSampleMode || (tab.id !== 'accounting' && tab.id !== 'tax')).map(tab => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
             return (
@@ -5124,41 +5266,50 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
 
         {/* Live Statutory Status Strip */}
         <div className="hidden xl:flex items-center gap-2 shrink-0">
-          <div className="px-3 py-1.5 rounded-md bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-2 shadow-2xs">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-            <span className="text-slate-500 dark:text-slate-400">Total:</span>
-            <span className="font-mono font-extrabold text-slate-900 dark:text-white">
-              ₹{financials.grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setActiveTab('tax')}
-            className={`px-3 py-1.5 rounded-md border text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs ${
-              activeTab === 'tax'
-                ? 'bg-blue-600 text-white border-blue-700 shadow-sm'
-                : 'bg-blue-50 dark:bg-blue-950/50 border-blue-200 dark:border-blue-800 text-blue-800 dark:text-blue-300 hover:bg-blue-100'
-            }`}
-            title="Open GST & Statutory Tax Tab"
-          >
-            <Percent className="w-3.5 h-3.5" />
-            <span>Tax: ₹{financials.totalTax.toFixed(2)}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('accounting')}
-            className={`px-3 py-1.5 rounded-md border text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs ${
-              activeTab === 'accounting'
-                ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm'
-                : (advancePaid >= financials.grandTotal && financials.grandTotal > 0
-                  ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100'
-                  : 'bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300 hover:bg-amber-100')
-            }`}
-            title="Open Accounting & Payments Tab"
-          >
-            <CreditCard className="w-3.5 h-3.5" />
-            <span>Due: ₹{financials.balanceDue.toFixed(2)}</span>
-          </button>
+          {isSampleMode ? (
+            <div className="px-3 py-1.5 rounded-md bg-teal-50 dark:bg-teal-950/50 border border-teal-300 dark:border-teal-700 text-teal-800 dark:text-teal-200 text-xs font-bold flex items-center gap-2 shadow-2xs">
+              <Gift className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+              <span>Free Sample • Qty: {totalDocumentQuantity.toLocaleString()} units • Stock Deduction Only</span>
+            </div>
+          ) : (
+            <>
+              <div className="px-3 py-1.5 rounded-md bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-2 shadow-2xs">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+                <span className="text-slate-500 dark:text-slate-400">Total:</span>
+                <span className="font-mono font-extrabold text-slate-900 dark:text-white">
+                  ₹{financials.grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('tax')}
+                className={`px-3 py-1.5 rounded-md border text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs ${
+                  activeTab === 'tax'
+                    ? 'bg-blue-600 text-white border-blue-700 shadow-sm'
+                    : 'bg-blue-50 dark:bg-blue-950/50 border-blue-200 dark:border-blue-800 text-blue-800 dark:text-blue-300 hover:bg-blue-100'
+                }`}
+                title="Open GST & Statutory Tax Tab"
+              >
+                <Percent className="w-3.5 h-3.5" />
+                <span>Tax: ₹{financials.totalTax.toFixed(2)}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('accounting')}
+                className={`px-3 py-1.5 rounded-md border text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs ${
+                  activeTab === 'accounting'
+                    ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm'
+                    : (advancePaid >= financials.grandTotal && financials.grandTotal > 0
+                      ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100'
+                      : 'bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300 hover:bg-amber-100')
+                }`}
+                title="Open Accounting & Payments Tab"
+              >
+                <CreditCard className="w-3.5 h-3.5" />
+                <span>Due: ₹{financials.balanceDue.toFixed(2)}</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -5383,6 +5534,49 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                     </span>
                   </div>
                 )}
+
+                {/* SAMPLE ORDER MODE WITH SHORTAGE (BLOCKED) */}
+                {orderMode === 'SAMPLE' && stockDeficitSummary.hasShortages && (
+                  <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 rounded-md p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-rose-900 dark:text-rose-200">
+                    <div className="flex items-center gap-2">
+                      <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0" />
+                      <div>
+                        <div className="font-bold text-xs flex items-center gap-1.5 flex-wrap">
+                          <span>⛔ Sample Order Blocked: Stock Deficit in {stockDeficitSummary.shortageLines.length} item(s)</span>
+                          <span className="bg-rose-200 dark:bg-rose-900 text-rose-800 dark:text-rose-200 px-1.5 py-0.2 rounded font-mono text-[10px] font-bold">
+                            Short: -{stockDeficitSummary.totalDeficitQty} units
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-rose-700 dark:text-rose-300">
+                          Sample Orders directly deduct physical warehouse inventory and cannot post with negative stock.
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* SAMPLE ORDER MODE 100% IN-STOCK */}
+                {orderMode === 'SAMPLE' && !stockDeficitSummary.hasShortages && (
+                  <div className="bg-teal-50 dark:bg-teal-950/40 border border-teal-300 dark:border-teal-800 rounded-md p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-teal-900 dark:text-teal-200">
+                    <div className="flex items-center gap-2">
+                      <Gift className="w-5 h-5 text-teal-600 shrink-0" />
+                      <div>
+                        <div className="font-bold text-xs flex items-center gap-2">
+                          <span>Free Sample Order Mode: Stock Deduction Only (₹0 Commercial / No GST / No Accounting)</span>
+                          <span className="bg-teal-200 dark:bg-teal-900 text-teal-900 dark:text-teal-200 px-1.5 py-0.2 rounded font-mono text-[10px] font-bold">
+                            Stock Reduces on Save
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-teal-800 dark:text-teal-300">
+                          All items verified in-stock. Posting this sample order assigns <strong>SMP</strong> series and deducts batch stock with zero billing amount.
+                        </div>
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-mono font-bold bg-teal-100 dark:bg-teal-900/60 px-2 py-0.5 rounded text-teal-800 dark:text-teal-300 shrink-0 self-start sm:self-center">
+                      Ready to Issue
+                    </span>
+                  </div>
+                )}
               </div>
             )}
 
@@ -5429,7 +5623,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                     <div
                       key={line.id}
                       className={`p-2.5 sm:p-3 space-y-2 text-xs ${
-                        line.productId && !line.isSufficient && orderMode === 'INVOICE'
+                        line.productId && !line.isSufficient && (orderMode === 'INVOICE' || orderMode === 'SAMPLE')
                           ? 'bg-rose-50/80 dark:bg-rose-950/40'
                           : line.productId && line.shortfallQty > 0 && orderMode === 'STANDARD'
                           ? 'bg-amber-50/70 dark:bg-amber-950/40'
@@ -5455,9 +5649,11 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                             <option value="PRODUCT">Product</option>
                             <option value="RAW_MATERIAL">Raw Material</option>
                           </select>
-                          <span className="font-mono font-black text-xs text-[var(--sap-text)] truncate">
-                            {line.lineTotal ? `₹${line.lineTotal.toFixed(2)}` : '₹0.00'}
-                          </span>
+                          {!isSampleMode && (
+                            <span className="font-mono font-black text-xs text-[var(--sap-text)] truncate">
+                              {line.lineTotal ? `₹${line.lineTotal.toFixed(2)}` : '₹0.00'}
+                            </span>
+                          )}
                         </div>
 
                         <button
@@ -5580,20 +5776,22 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                             {line.unitOfSale || (line.rawMaterialId ? 'kg' : 'pcs')}
                           </span>
                         </div>
-                        <label className="inline-flex items-center gap-1 cursor-pointer select-none font-semibold text-[10.5px] shrink-0">
-                          <input
-                            type="checkbox"
-                            checked={Boolean(line.isPackingCharge)}
-                            disabled={isDocumentLocked}
-                            onChange={(e) => handleLineChange(line.id, 'isPackingCharge', e.target.checked)}
-                            className="w-3.5 h-3.5 text-blue-600 rounded"
-                          />
-                          <span>Packing?</span>
-                        </label>
+                        {!isSampleMode && (
+                          <label className="inline-flex items-center gap-1 cursor-pointer select-none font-semibold text-[10.5px] shrink-0">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(line.isPackingCharge)}
+                              disabled={isDocumentLocked}
+                              onChange={(e) => handleLineChange(line.id, 'isPackingCharge', e.target.checked)}
+                              className="w-3.5 h-3.5 text-blue-600 rounded"
+                            />
+                            <span>Packing?</span>
+                          </label>
+                        )}
                       </div>
 
                       {/* Qty, Sale Price, Discount %, Tax Code */}
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <div className={`grid gap-2 ${isSampleMode ? 'grid-cols-1' : 'grid-cols-2 sm:grid-cols-4'}`}>
                         <div className="space-y-0.5">
                           <label className="text-[9.5px] font-bold uppercase text-[var(--sap-text-muted)] block">Quantity</label>
                           <input
@@ -5605,63 +5803,67 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                             className="w-full h-8 px-2 border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] rounded-xs text-right font-mono font-bold text-[11.5px] text-[var(--sap-text)]"
                           />
                         </div>
-                        <div className="space-y-0.5">
-                          <label className="text-[9.5px] font-bold uppercase text-[var(--sap-text-muted)] block">Price (₹)</label>
-                          <input
-                            type="number"
-                            step="0.01"
-                            value={line.unitPrice}
-                            readOnly={isDocumentLocked}
-                            onChange={(e) => handleLineChange(line.id, 'unitPrice', parseFloat(e.target.value) || 0)}
-                            className="w-full h-8 px-2 border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] rounded-xs text-right font-mono font-semibold text-[11.5px] text-[var(--sap-text)]"
-                          />
-                        </div>
-                        <div className="space-y-0.5">
-                          <label className="text-[9.5px] font-bold uppercase text-[var(--sap-text-muted)] block">Disc %</label>
-                          <input
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            max="100"
-                            value={line.discountPercent}
-                            readOnly={isDocumentLocked}
-                            onChange={(e) => handleLineChange(line.id, 'discountPercent', parseFloat(e.target.value) || 0)}
-                            className="w-full h-8 px-2 border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] rounded-xs text-right font-mono text-[11.5px] text-[var(--sap-text)]"
-                          />
-                        </div>
-                        <div className="space-y-0.5">
-                          <label className="text-[9.5px] font-bold uppercase text-[var(--sap-text-muted)] block">Tax Code</label>
-                          <select
-                            value={line.taxCode}
-                            disabled={isDocumentLocked}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              handleLineChange(line.id, 'taxCode', val);
-                              if (line.isPackingCharge) setPackingTaxCode(val);
-                            }}
-                            className="w-full h-8 px-1.5 border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] rounded-xs text-[11px] font-medium text-[var(--sap-text)]"
-                          >
-                            {!isInterState ? (
-                              <>
-                                <option value="EXEMPT">EXEMPT (0%)</option>
-                                <option value="SCG5">SCG5 (5%)</option>
-                                <option value="SCG9">SCG9 (9%)</option>
-                                <option value="SCG12">SCG12 (12%)</option>
-                                <option value="SCG18">SCG18 (18%)</option>
-                                <option value="SCG28">SCG28 (28%)</option>
-                              </>
-                            ) : (
-                              <>
-                                <option value="EXEMPT">EXEMPT (0%)</option>
-                                <option value="IGST5">IGST5 (5%)</option>
-                                <option value="IGST9">IGST9 (9%)</option>
-                                <option value="IGST12">IGST12 (12%)</option>
-                                <option value="IGST18">IGST18 (18%)</option>
-                                <option value="IGST28">IGST28 (28%)</option>
-                              </>
-                            )}
-                          </select>
-                        </div>
+                        {!isSampleMode && (
+                          <>
+                            <div className="space-y-0.5">
+                              <label className="text-[9.5px] font-bold uppercase text-[var(--sap-text-muted)] block">Price (₹)</label>
+                              <input
+                                type="number"
+                                step="0.01"
+                                value={line.unitPrice}
+                                readOnly={isDocumentLocked}
+                                onChange={(e) => handleLineChange(line.id, 'unitPrice', parseFloat(e.target.value) || 0)}
+                                className="w-full h-8 px-2 border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] rounded-xs text-right font-mono font-semibold text-[11.5px] text-[var(--sap-text)]"
+                              />
+                            </div>
+                            <div className="space-y-0.5">
+                              <label className="text-[9.5px] font-bold uppercase text-[var(--sap-text-muted)] block">Disc %</label>
+                              <input
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                max="100"
+                                value={line.discountPercent}
+                                readOnly={isDocumentLocked}
+                                onChange={(e) => handleLineChange(line.id, 'discountPercent', parseFloat(e.target.value) || 0)}
+                                className="w-full h-8 px-2 border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] rounded-xs text-right font-mono text-[11.5px] text-[var(--sap-text)]"
+                              />
+                            </div>
+                            <div className="space-y-0.5">
+                              <label className="text-[9.5px] font-bold uppercase text-[var(--sap-text-muted)] block">Tax Code</label>
+                              <select
+                                value={line.taxCode}
+                                disabled={isDocumentLocked}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  handleLineChange(line.id, 'taxCode', val);
+                                  if (line.isPackingCharge) setPackingTaxCode(val);
+                                }}
+                                className="w-full h-8 px-1.5 border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] rounded-xs text-[11px] font-medium text-[var(--sap-text)]"
+                              >
+                                {!isInterState ? (
+                                  <>
+                                    <option value="EXEMPT">EXEMPT (0%)</option>
+                                    <option value="SCG5">SCG5 (5%)</option>
+                                    <option value="SCG9">SCG9 (9%)</option>
+                                    <option value="SCG12">SCG12 (12%)</option>
+                                    <option value="SCG18">SCG18 (18%)</option>
+                                    <option value="SCG28">SCG28 (28%)</option>
+                                  </>
+                                ) : (
+                                  <>
+                                    <option value="EXEMPT">EXEMPT (0%)</option>
+                                    <option value="IGST5">IGST5 (5%)</option>
+                                    <option value="IGST9">IGST9 (9%)</option>
+                                    <option value="IGST12">IGST12 (12%)</option>
+                                    <option value="IGST18">IGST18 (18%)</option>
+                                    <option value="IGST28">IGST28 (28%)</option>
+                                  </>
+                                )}
+                              </select>
+                            </div>
+                          </>
+                        )}
                       </div>
 
                       {/* Stock & Action Check Footer */}
@@ -5697,7 +5899,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                               </span>
                             </button>
                           ) : line.productId ? (
-                            orderMode === 'INVOICE' ? (
+                            (orderMode === 'INVOICE' || orderMode === 'SAMPLE') ? (
                               line.isSufficient ? (
                                 <span className="px-2 py-0.5 rounded-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
                                   🟢 Available
@@ -5738,12 +5940,12 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                     <col style={{ width: `${colWidths.category}px` }} />
                     <col style={{ width: `${colWidths.subcategory}px` }} />
                     <col style={{ width: `${colWidths.uom}px` }} />
-                    <col style={{ width: `${colWidths.packing}px` }} />
+                    {!isSampleMode && <col style={{ width: `${colWidths.packing}px` }} />}
                     <col style={{ width: `${colWidths.quantity}px` }} />
-                    <col style={{ width: `${colWidths.salePrice}px` }} />
-                    <col style={{ width: `${colWidths.discount}px` }} />
-                    <col style={{ width: `${colWidths.taxCode}px` }} />
-                    <col style={{ width: `${colWidths.total}px` }} />
+                    {!isSampleMode && <col style={{ width: `${colWidths.salePrice}px` }} />}
+                    {!isSampleMode && <col style={{ width: `${colWidths.discount}px` }} />}
+                    {!isSampleMode && <col style={{ width: `${colWidths.taxCode}px` }} />}
+                    {!isSampleMode && <col style={{ width: `${colWidths.total}px` }} />}
                     <col style={{ width: `${colWidths.inStock}px` }} />
                     <col style={{ width: `${colWidths.remainingStock}px` }} />
                     <col style={{ width: `${colWidths.reserved}px` }} />
@@ -5759,16 +5961,16 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                       {renderTh('category', 'Category *', 'left')}
                       {renderTh('subcategory', 'Base / Subcategory', 'left')}
                       {renderTh('uom', 'Unit of Sale *', 'center')}
-                      {renderTh('packing', 'Packing?', 'center')}
+                      {!isSampleMode && renderTh('packing', 'Packing?', 'center')}
                       {renderTh('quantity', 'Quantity', 'right')}
-                      {renderTh('salePrice', 'Sale Price (INR) *', 'right')}
-                      {renderTh('discount', 'Discount %', 'right')}
-                      {renderTh('taxCode', 'Tax Code', 'left')}
-                      {renderTh('total', 'Total (LC)', 'right')}
+                      {!isSampleMode && renderTh('salePrice', 'Sale Price (INR) *', 'right')}
+                      {!isSampleMode && renderTh('discount', 'Discount %', 'right')}
+                      {!isSampleMode && renderTh('taxCode', 'Tax Code', 'left')}
+                      {!isSampleMode && renderTh('total', 'Total (LC)', 'right')}
                       {renderTh('inStock', 'In Stock', 'right')}
                       {renderTh('remainingStock', 'Remaining Stock', 'right', 'Remaining stock after deducting entered quantity')}
                       {renderTh('reserved', 'Reserved', 'right')}
-                      {renderTh('stockCheck', orderMode === 'INVOICE' ? 'Stock Check' : 'Stock Check / Shortfall', 'center')}
+                      {renderTh('stockCheck', (orderMode === 'INVOICE' || orderMode === 'SAMPLE') ? 'Stock Check' : 'Stock Check / Shortfall', 'center')}
                       {renderTh('actions', '✕', 'center')}
                     </tr>
                   </thead>
@@ -5777,7 +5979,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                     <tr
                       key={line.id}
                       className={`h-[26px] border-b border-[var(--sap-border-inner)] transition-colors ${
-                        line.productId && !line.isSufficient && orderMode === 'INVOICE'
+                        line.productId && !line.isSufficient && (orderMode === 'INVOICE' || orderMode === 'SAMPLE')
                           ? 'bg-rose-50/80 dark:bg-rose-950/40'
                           : line.productId && line.shortfallQty > 0 && orderMode === 'STANDARD'
                           ? 'bg-amber-50/70 dark:bg-amber-950/40'
@@ -5922,18 +6124,20 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                       </td>
 
                       {/* Packing? Checkbox */}
-                      <td className="border-r border-[var(--sap-border-inner)] text-center p-0">
-                        <div className="flex items-center justify-center h-full">
-                          <input
-                            type="checkbox"
-                            checked={Boolean(line.isPackingCharge)}
-                            disabled={isDocumentLocked}
-                            onChange={(e) => handleLineChange(line.id, 'isPackingCharge', e.target.checked)}
-                            className="w-3.5 h-3.5 text-blue-600 rounded border-slate-300 dark:border-slate-700 cursor-pointer"
-                            title="Check to mark line as Packing Charge (e.g. Thermocol Box, Dry Ice)"
-                          />
-                        </div>
-                      </td>
+                      {!isSampleMode && (
+                        <td className="border-r border-[var(--sap-border-inner)] text-center p-0">
+                          <div className="flex items-center justify-center h-full">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(line.isPackingCharge)}
+                              disabled={isDocumentLocked}
+                              onChange={(e) => handleLineChange(line.id, 'isPackingCharge', e.target.checked)}
+                              className="w-3.5 h-3.5 text-blue-600 rounded border-slate-300 dark:border-slate-700 cursor-pointer"
+                              title="Check to mark line as Packing Charge (e.g. Thermocol Box, Dry Ice)"
+                            />
+                          </div>
+                        </td>
+                      )}
 
                       {/* Quantity */}
                       <td className="border-r border-[var(--sap-border-inner)] p-0">
@@ -5948,71 +6152,79 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                       </td>
 
                       {/* Sale Price (INR) * */}
-                      <td className="border-r border-[var(--sap-border-inner)] p-0">
-                        <input
-                          type="number"
-                          step="0.01"
-                          value={line.unitPrice}
-                          readOnly={isDocumentLocked}
-                          onChange={(e) => handleLineChange(line.id, 'unitPrice', parseFloat(e.target.value) || 0)}
-                          className={`w-full h-full px-1 bg-transparent border-0 outline-none text-right font-mono font-semibold text-[11.5px] text-[var(--sap-text)] ${isDocumentLocked ? 'cursor-not-allowed opacity-80' : ''}`}
-                        />
-                      </td>
+                      {!isSampleMode && (
+                        <td className="border-r border-[var(--sap-border-inner)] p-0">
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={line.unitPrice}
+                            readOnly={isDocumentLocked}
+                            onChange={(e) => handleLineChange(line.id, 'unitPrice', parseFloat(e.target.value) || 0)}
+                            className={`w-full h-full px-1 bg-transparent border-0 outline-none text-right font-mono font-semibold text-[11.5px] text-[var(--sap-text)] ${isDocumentLocked ? 'cursor-not-allowed opacity-80' : ''}`}
+                          />
+                        </td>
+                      )}
 
                       {/* Discount % */}
-                      <td className="border-r border-[var(--sap-border-inner)] p-0">
-                        <input
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          max="100"
-                          value={line.discountPercent}
-                          readOnly={isDocumentLocked}
-                          onChange={(e) => handleLineChange(line.id, 'discountPercent', parseFloat(e.target.value) || 0)}
-                          className={`w-full h-full px-1 bg-transparent border-0 outline-none text-right font-mono text-[11.5px] text-[var(--sap-text)] ${isDocumentLocked ? 'cursor-not-allowed opacity-80' : ''}`}
-                        />
-                      </td>
+                      {!isSampleMode && (
+                        <td className="border-r border-[var(--sap-border-inner)] p-0">
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            max="100"
+                            value={line.discountPercent}
+                            readOnly={isDocumentLocked}
+                            onChange={(e) => handleLineChange(line.id, 'discountPercent', parseFloat(e.target.value) || 0)}
+                            className={`w-full h-full px-1 bg-transparent border-0 outline-none text-right font-mono text-[11.5px] text-[var(--sap-text)] ${isDocumentLocked ? 'cursor-not-allowed opacity-80' : ''}`}
+                          />
+                        </td>
+                      )}
 
                       {/* Tax Code */}
-                      <td className="border-r border-[var(--sap-border-inner)] p-0">
-                        <select
-                          value={line.taxCode}
-                          disabled={isDocumentLocked}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            handleLineChange(line.id, 'taxCode', val);
-                            if (line.isPackingCharge) {
-                              setPackingTaxCode(val);
-                            }
-                          }}
-                          className={`w-full h-full px-1 bg-transparent border-0 outline-none text-[11px] font-medium text-[var(--sap-text)] ${isDocumentLocked ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
-                        >
-                          {!isInterState ? (
-                            <>
-                              <option value="EXEMPT">EXEMPT (0%)</option>
-                              <option value="SCG5">SCG5 (5% - CGST 2.5% + SGST 2.5%)</option>
-                              <option value="SCG9">SCG9 (9% - CGST 4.5% + SGST 4.5%)</option>
-                              <option value="SCG12">SCG12 (12% - CGST 6% + SGST 6%)</option>
-                              <option value="SCG18">SCG18 (18% - CGST 9% + SGST 9%)</option>
-                              <option value="SCG28">SCG28 (28% - CGST 14% + SGST 14%)</option>
-                            </>
-                          ) : (
-                            <>
-                              <option value="EXEMPT">EXEMPT (0%)</option>
-                              <option value="IGST5">IGST5 (5% - Integrated GST)</option>
-                              <option value="IGST9">IGST9 (9% - Integrated GST)</option>
-                              <option value="IGST12">IGST12 (12% - Integrated GST)</option>
-                              <option value="IGST18">IGST18 (18% - Integrated GST)</option>
-                              <option value="IGST28">IGST28 (28% - Integrated GST)</option>
-                            </>
-                          )}
-                        </select>
-                      </td>
+                      {!isSampleMode && (
+                        <td className="border-r border-[var(--sap-border-inner)] p-0">
+                          <select
+                            value={line.taxCode}
+                            disabled={isDocumentLocked}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              handleLineChange(line.id, 'taxCode', val);
+                              if (line.isPackingCharge) {
+                                setPackingTaxCode(val);
+                              }
+                            }}
+                            className={`w-full h-full px-1 bg-transparent border-0 outline-none text-[11px] font-medium text-[var(--sap-text)] ${isDocumentLocked ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
+                          >
+                            {!isInterState ? (
+                              <>
+                                <option value="EXEMPT">EXEMPT (0%)</option>
+                                <option value="SCG5">SCG5 (5% - CGST 2.5% + SGST 2.5%)</option>
+                                <option value="SCG9">SCG9 (9% - CGST 4.5% + SGST 4.5%)</option>
+                                <option value="SCG12">SCG12 (12% - CGST 6% + SGST 6%)</option>
+                                <option value="SCG18">SCG18 (18% - CGST 9% + SGST 9%)</option>
+                                <option value="SCG28">SCG28 (28% - CGST 14% + SGST 14%)</option>
+                              </>
+                            ) : (
+                              <>
+                                <option value="EXEMPT">EXEMPT (0%)</option>
+                                <option value="IGST5">IGST5 (5% - Integrated GST)</option>
+                                <option value="IGST9">IGST9 (9% - Integrated GST)</option>
+                                <option value="IGST12">IGST12 (12% - Integrated GST)</option>
+                                <option value="IGST18">IGST18 (18% - Integrated GST)</option>
+                                <option value="IGST28">IGST28 (28% - Integrated GST)</option>
+                              </>
+                            )}
+                          </select>
+                        </td>
+                      )}
 
                       {/* Total (LC) */}
-                      <td className="border-r border-[var(--sap-border-inner)] px-1 text-right font-mono font-bold text-[11.5px] text-[var(--sap-text)] bg-[var(--sap-input-readonly)]">
-                        {line.lineTotal ? `${line.lineTotal.toFixed(2)} INR` : '0.00 INR'}
-                      </td>
+                      {!isSampleMode && (
+                        <td className="border-r border-[var(--sap-border-inner)] px-1 text-right font-mono font-bold text-[11.5px] text-[var(--sap-text)] bg-[var(--sap-input-readonly)]">
+                          {line.lineTotal ? `${line.lineTotal.toFixed(2)} INR` : '0.00 INR'}
+                        </td>
+                      )}
 
                       {/* In Stock (formerly On-Hand) */}
                       <td className="border-r border-[var(--sap-border-inner)] px-1 text-right font-mono text-[11px] font-bold text-[var(--sap-text)] bg-[var(--sap-input-readonly)]">
@@ -6069,7 +6281,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                             })()}
                           </div>
                         ) : line.productId ? (
-                          orderMode === 'INVOICE' ? (
+                          (orderMode === 'INVOICE' || orderMode === 'SAMPLE') ? (
                             line.isSufficient ? (
                               <span className="px-2 py-0.5 rounded-xs font-mono font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 inline-flex items-center gap-1">
                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
@@ -6298,7 +6510,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                           <div className="col-span-2">Category *</div>
                           <div className="col-span-2">Base / Subcategory</div>
                           <div className="col-span-1 text-center">Unit *</div>
-                          <div className="col-span-1 text-right">Sale Price *</div>
+                          <div className="col-span-1 text-right">{isSampleMode ? 'Type' : 'Sale Price *'}</div>
                           <div className="col-span-1 text-center">Stock</div>
                         </div>
 
@@ -6337,7 +6549,11 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                                 {unitOfSale}
                               </div>
                               <div className="col-span-1 text-right font-bold text-slate-900 dark:text-white">
-                                ₹{price.toFixed(0)}
+                                {isSampleMode ? (
+                                  <span className="text-[10px] font-bold text-teal-600 dark:text-teal-400">Free</span>
+                                ) : (
+                                  <>₹{price.toFixed(0)}</>
+                                )}
                               </div>
                               <div className="col-span-1 text-center">
                                 <span className={`px-1.5 py-0.2 rounded-xs font-mono font-bold text-[9.5px] inline-flex items-center gap-1 ${
@@ -6380,7 +6596,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                         <div className="col-span-4">Raw Material Name</div>
                         <div className="col-span-2">Category</div>
                         <div className="col-span-1 text-center">UOM</div>
-                        <div className="col-span-1 text-right">Unit Rate</div>
+                        <div className="col-span-1 text-right">{isSampleMode ? 'Mode' : 'Unit Rate'}</div>
                         <div className="col-span-1 text-center">Stock</div>
                         <div className="col-span-1 text-center">Action</div>
                       </div>
@@ -6410,7 +6626,11 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                               {rm.unitId || 'kg'}
                             </div>
                             <div className="col-span-1 text-right font-bold text-slate-900 dark:text-white">
-                              ₹{price.toFixed(2)}
+                              {isSampleMode ? (
+                                <span className="text-[10px] font-bold text-teal-600 dark:text-teal-400">Free</span>
+                              ) : (
+                                <>₹{price.toFixed(2)}</>
+                              )}
                             </div>
                             <div className="col-span-1 text-center">
                               <span className={`px-1.5 py-0.2 rounded-xs font-mono font-bold text-[9.5px] inline-flex items-center gap-1 ${
@@ -6421,17 +6641,31 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                               </span>
                             </div>
                             <div className="col-span-1 text-center flex items-center justify-center gap-1" onClick={(e) => e.stopPropagation()}>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  handleSelectRawMaterialForLine(activeGridSearchLineId, rm, true);
-                                  setActiveGridSearchLineId(null);
-                                }}
-                                className="px-1.5 py-0.5 bg-blue-100 hover:bg-blue-200 text-blue-800 dark:bg-blue-900/60 dark:text-blue-200 text-[9px] font-bold rounded cursor-pointer"
-                                title="Add as Packing Line"
-                              >
-                                📦 Pack
-                              </button>
+                              {isSampleMode ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    handleSelectRawMaterialForLine(activeGridSearchLineId, rm, false);
+                                    setActiveGridSearchLineId(null);
+                                  }}
+                                  className="px-1.5 py-0.5 bg-teal-600 hover:bg-teal-700 text-white text-[9px] font-bold rounded cursor-pointer"
+                                  title="Add as Free Sample Line"
+                                >
+                                  + Sample
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    handleSelectRawMaterialForLine(activeGridSearchLineId, rm, true);
+                                    setActiveGridSearchLineId(null);
+                                  }}
+                                  className="px-1.5 py-0.5 bg-blue-100 hover:bg-blue-200 text-blue-800 dark:bg-blue-900/60 dark:text-blue-200 text-[9px] font-bold rounded cursor-pointer"
+                                  title="Add as Packing Line"
+                                >
+                                  📦 Pack
+                                </button>
+                              )}
                             </div>
                           </div>
                         );
@@ -8069,7 +8303,35 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
 
         {/* Right Column: Totals & Tax Breakdown (Cols 6) */}
         <div className="lg:col-span-6 flex flex-col items-stretch lg:items-end space-y-1.5 text-[11.5px]">
-          
+          {isSampleMode ? (
+            <div className="w-full max-w-full lg:max-w-[480px] p-3 rounded border border-teal-300 dark:border-teal-800 bg-teal-50/70 dark:bg-teal-950/30 space-y-2">
+              <div className="flex items-center justify-between border-b border-teal-200 dark:border-teal-800 pb-1.5">
+                <span className="font-extrabold text-teal-900 dark:text-teal-200 flex items-center gap-1.5 text-xs">
+                  <Gift className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                  Sample Order Dispatch Summary
+                </span>
+                <span className="px-2 py-0.5 rounded bg-teal-600 text-white font-bold text-[10px] uppercase">
+                  Free Sample • No Charge
+                </span>
+              </div>
+              <div className="flex justify-between text-[11.5px]">
+                <span className="text-[var(--sap-text-muted)] font-semibold">Total Sample Line Items:</span>
+                <span className="font-mono font-bold text-[var(--sap-text)]">{activeLines.length} Line(s)</span>
+              </div>
+              <div className="flex justify-between text-[11.5px]">
+                <span className="text-[var(--sap-text-muted)] font-semibold">Total Dispatched Quantity:</span>
+                <span className="font-mono font-extrabold text-teal-700 dark:text-teal-300">{totalDocumentQuantity.toLocaleString()} Units</span>
+              </div>
+              <div className="flex justify-between text-[11.5px]">
+                <span className="text-[var(--sap-text-muted)] font-semibold">Warehouse Inventory Impact:</span>
+                <span className="font-bold text-emerald-700 dark:text-emerald-400">Deducts Stock Directly (FEFO)</span>
+              </div>
+              <div className="pt-1 border-t border-teal-200 dark:border-teal-800 text-[11px] text-teal-800 dark:text-teal-300 font-semibold">
+                Billing Amount, GST Taxes & Accounting Ledgers are disabled for Sample Orders (₹0.00 Value).
+              </div>
+            </div>
+          ) : (
+            <>
           {/* Total Product Amount (Finished Products & Raw Materials where Packing? is not checked) */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between sm:justify-end w-full max-w-full lg:max-w-[480px] gap-1 sm:gap-0">
             <label className="flex-1 text-[var(--sap-text-muted)] font-semibold sm:pr-3 text-left sm:text-right">Total Product Amount</label>
@@ -8600,6 +8862,8 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
           <div className="text-[10.5px] text-slate-500 font-semibold italic w-full max-w-full lg:max-w-[480px] text-left sm:text-right truncate">
             {financials.amountInWords}
           </div>
+            </>
+          )}
         </div>
       </div>
 
@@ -8631,7 +8895,9 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                   <span>{editOrderId ? 'Updating Document...' : 'Saving Document...'}</span>
                 </>
               ) : editOrderId ? (
-                <span>Update Document</span>
+                <span>{isSampleMode ? 'Update Sample Order' : 'Update Document'}</span>
+              ) : orderMode === 'SAMPLE' ? (
+                <span>Post Sample Order (Deducts Stock)</span>
               ) : orderMode === 'INVOICE' ? (
                 <span>Post Tax Invoice (Deducts Stock)</span>
               ) : orderMode === 'STANDARD' ? (
@@ -8978,7 +9244,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                         <th className="py-2 px-2 text-left w-44">Base Category</th>
                         <th className="py-2 px-2 text-left w-36">Subcategory</th>
                         <th className="py-2 px-2 text-center w-24">Unit of Sale *</th>
-                        <th className="py-2 px-2 text-right w-32">Sale Price (INR) *</th>
+                        {!isSampleMode && <th className="py-2 px-2 text-right w-32">Sale Price (INR) *</th>}
                         <th className="py-2 px-2 text-center w-24">Live Stock</th>
                         <th className="py-2 px-2 text-center w-24">Action</th>
                       </tr>
@@ -9018,14 +9284,16 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                             <td className="py-2 px-2 text-center font-semibold text-slate-700 dark:text-slate-300">
                               {unitOfSale}
                             </td>
-                            <td className="py-2 px-2 text-right">
-                              <div className="font-extrabold text-slate-900 dark:text-white">
-                                ₹{price.toFixed(2)}
-                              </div>
-                              <div className="text-[10px] text-emerald-600 font-semibold">
-                                +{gstRate}% GST
-                              </div>
-                            </td>
+                            {!isSampleMode && (
+                              <td className="py-2 px-2 text-right">
+                                <div className="font-extrabold text-slate-900 dark:text-white">
+                                  ₹{price.toFixed(2)}
+                                </div>
+                                <div className="text-[10px] text-emerald-600 font-semibold">
+                                  +{gstRate}% GST
+                                </div>
+                              </td>
+                            )}
                             <td className="py-2 px-2 text-center">
                               <span className={`px-2 py-0.5 rounded-xs font-mono font-bold flex items-center justify-center gap-1 ${
                                 liveStock > 0 ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-slate-100 text-slate-600 border border-slate-300'
@@ -9053,7 +9321,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
 
                       {filteredCatalogItems.length === 0 && (
                         <tr>
-                          <td colSpan={9} className="py-12 text-center text-slate-400">
+                          <td colSpan={isSampleMode ? 8 : 9} className="py-12 text-center text-slate-400">
                             <div className="font-bold text-sm text-slate-600 dark:text-slate-300">No products found</div>
                             <div className="text-xs text-slate-400 mt-1">
                               No product matching "{searchCatalogQuery}" {selectedBaseCategory !== 'All' ? `in ${selectedBaseCategory}` : ''}
@@ -9118,14 +9386,20 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                           </div>
 
                           <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                            <div>
-                              <div className="font-extrabold text-slate-900 dark:text-white text-xs">
-                                ₹{price.toFixed(2)}
+                            {isSampleMode ? (
+                              <div className="text-[11px] font-bold text-teal-600 dark:text-teal-400">
+                                Free Sample (No Charge)
                               </div>
-                              <div className="text-[10px] text-emerald-600 font-semibold">
-                                +{gstRate}% GST
+                            ) : (
+                              <div>
+                                <div className="font-extrabold text-slate-900 dark:text-white text-xs">
+                                  ₹{price.toFixed(2)}
+                                </div>
+                                <div className="text-[10px] text-emerald-600 font-semibold">
+                                  +{gstRate}% GST
+                                </div>
                               </div>
-                            </div>
+                            )}
                             <button
                               type="button"
                               onClick={() => {
@@ -9175,7 +9449,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                         <th className="py-2 px-2 text-left">Raw Material Name</th>
                         <th className="py-2 px-2 text-left w-40">Category</th>
                         <th className="py-2 px-2 text-center w-24">UOM</th>
-                        <th className="py-2 px-2 text-right w-32">Unit Rate (INR)</th>
+                        {!isSampleMode && <th className="py-2 px-2 text-right w-32">Unit Rate (INR)</th>}
                         <th className="py-2 px-2 text-center w-28">Live Stock</th>
                         <th className="py-2 px-2 text-center w-48">Add to Document</th>
                       </tr>
@@ -9203,14 +9477,16 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                             <td className="py-2 px-2 text-center font-semibold text-slate-700 dark:text-slate-300">
                               {rm.unitId || 'kg'}
                             </td>
-                            <td className="py-2 px-2 text-right">
-                              <div className="font-extrabold text-slate-900 dark:text-white">
-                                ₹{price.toFixed(2)}
-                              </div>
-                              <div className="text-[10px] text-emerald-600 font-semibold">
-                                +{gstRate}% GST
-                              </div>
-                            </td>
+                            {!isSampleMode && (
+                              <td className="py-2 px-2 text-right">
+                                <div className="font-extrabold text-slate-900 dark:text-white">
+                                  ₹{price.toFixed(2)}
+                                </div>
+                                <div className="text-[10px] text-emerald-600 font-semibold">
+                                  +{gstRate}% GST
+                                </div>
+                              </td>
+                            )}
                             <td className="py-2 px-2 text-center">
                               <span className={`px-2 py-0.5 rounded-xs font-mono font-bold flex items-center justify-center gap-1 ${
                                 liveStock > 0 ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-slate-100 text-slate-600 border border-slate-300'
@@ -9231,19 +9507,21 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                                   title="Add as resale raw material item"
                                 >
                                   <Plus className="w-3 h-3" />
-                                  <span>Resale</span>
+                                  <span>{isSampleMode ? 'Add Sample' : 'Resale'}</span>
                                 </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    handleAddRawMaterialFromCatalog(rm, true);
-                                    setShowCatalogModal(false);
-                                  }}
-                                  className="px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white font-bold text-[10.5px] rounded-xs shadow-xs flex items-center gap-1 cursor-pointer"
-                                  title="Add as packing charge line"
-                                >
-                                  <span>📦 Packing</span>
-                                </button>
+                                {!isSampleMode && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      handleAddRawMaterialFromCatalog(rm, true);
+                                      setShowCatalogModal(false);
+                                    }}
+                                    className="px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white font-bold text-[10.5px] rounded-xs shadow-xs flex items-center gap-1 cursor-pointer"
+                                    title="Add as packing charge line"
+                                  >
+                                    <span>📦 Packing</span>
+                                  </button>
+                                )}
                               </div>
                             </td>
                           </tr>
@@ -9252,7 +9530,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
 
                       {filteredCatalogRawMaterials.length === 0 && (
                         <tr>
-                          <td colSpan={7} className="py-12 text-center text-slate-400">
+                          <td colSpan={isSampleMode ? 6 : 7} className="py-12 text-center text-slate-400">
                             <div className="font-bold text-sm text-slate-600 dark:text-slate-300">No raw materials found</div>
                             <div className="text-xs text-slate-400 mt-1">
                               No raw material matching "{searchCatalogQuery}"
@@ -9297,14 +9575,20 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                           </div>
 
                           <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                            <div>
-                              <div className="font-extrabold text-slate-900 dark:text-white text-xs">
-                                ₹{price.toFixed(2)}
+                            {isSampleMode ? (
+                              <div className="text-[11px] font-bold text-teal-600 dark:text-teal-400">
+                                Free Sample
                               </div>
-                              <div className="text-[10px] text-emerald-600 font-semibold">
-                                +{gstRate}% GST
+                            ) : (
+                              <div>
+                                <div className="font-extrabold text-slate-900 dark:text-white text-xs">
+                                  ₹{price.toFixed(2)}
+                                </div>
+                                <div className="text-[10px] text-emerald-600 font-semibold">
+                                  +{gstRate}% GST
+                                </div>
                               </div>
-                            </div>
+                            )}
                             <div className="flex items-center gap-1">
                               <button
                                 type="button"
@@ -9315,18 +9599,20 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                                 className="px-2 py-1 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-[10.5px] rounded-xs shadow-xs flex items-center gap-0.5 cursor-pointer"
                               >
                                 <Plus className="w-3 h-3" />
-                                <span>Resale</span>
+                                <span>{isSampleMode ? 'Add Sample' : 'Resale'}</span>
                               </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  handleAddRawMaterialFromCatalog(rm, true);
-                                  setShowCatalogModal(false);
-                                }}
-                                className="px-1.5 py-1 bg-blue-600 hover:bg-blue-700 text-white font-bold text-[10.5px] rounded-xs shadow-xs flex items-center gap-0.5 cursor-pointer"
-                              >
-                                <span>📦 Pack</span>
-                              </button>
+                              {!isSampleMode && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    handleAddRawMaterialFromCatalog(rm, true);
+                                    setShowCatalogModal(false);
+                                  }}
+                                  className="px-1.5 py-1 bg-blue-600 hover:bg-blue-700 text-white font-bold text-[10.5px] rounded-xs shadow-xs flex items-center gap-0.5 cursor-pointer"
+                                >
+                                  <span>📦 Pack</span>
+                                </button>
+                              )}
                             </div>
                           </div>
                         </div>

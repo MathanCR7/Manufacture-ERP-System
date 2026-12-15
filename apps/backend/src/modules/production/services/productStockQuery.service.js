@@ -14,6 +14,25 @@ function isInvoiceOrPosOrder(order) {
 }
 
 /**
+ * Checks whether a CustomerOrder is a Free Sample Order (deducts stock like an Invoice, zero amount/GST).
+ */
+function isSampleOrder(order) {
+  if (!order || order.deletedAt) return false;
+  const type = String(order.type || '').trim().toUpperCase();
+  const mode = String(order.orderMode || '').trim().toUpperCase();
+  const status = String(order.status || '').trim().toUpperCase();
+  if (status === 'CANCELLED' || status === 'DRAFT') return false;
+  return type === 'SAMPLE ORDER' || type === 'SAMPLE_ORDER' || type === 'SAMPLE' || mode === 'SAMPLE' || Boolean(order.isSample);
+}
+
+/**
+ * Checks whether a CustomerOrder physically deducts finished product stock (Invoices, POS, and Sample Orders).
+ */
+function isStockOutOrder(order) {
+  return isInvoiceOrPosOrder(order) || isSampleOrder(order);
+}
+
+/**
  * Classifies an un-invoiced CustomerOrder as Yellow Waiting List ('QUOTATION' | 'SALES_ORDER')
  * or null if cancelled, converted, or already invoiced.
  */
@@ -714,8 +733,8 @@ async function resolveProductStockHistory(prisma, productId) {
       if (m.type === 'production_in' && !m.batchId) {
         return false;
       }
-      // Only treat order allocations tied to actual Invoices / POS (or manual orphan allocations) as OUT stock movements
-      if (m.direction === -1 && m.type === 'order_allocation' && m.order && !isInvoiceOrPosOrder(m.order)) {
+      // Only treat order allocations tied to actual Invoices / POS / Sample Orders (or manual orphan allocations) as OUT stock movements
+      if (m.direction === -1 && m.type === 'order_allocation' && m.order && !isStockOutOrder(m.order)) {
         return false;
       }
       return true;
@@ -1032,11 +1051,14 @@ async function resolveProductStockHistory(prisma, productId) {
       sourceStock: '✓ Direct Warehouse Stock'
     };
 
-    if (isInvoiceOrPosOrder(ord)) {
+    if (isStockOutOrder(ord)) {
+      const sampleFlag = isSampleOrder(ord);
       formattedOrders.push({
         ...baseRow,
+        unitPrice: sampleFlag ? 0 : baseRow.unitPrice,
+        subtotal: sampleFlag ? 0 : baseRow.subtotal,
         flow: 'OUT',
-        stageLabel: ord.type === 'POS' ? 'POS Invoice' : 'Tax Invoice'
+        stageLabel: sampleFlag ? 'Sample Order (Free Issue)' : (ord.type === 'POS' ? 'POS Invoice' : 'Tax Invoice')
       });
     } else {
       const waitStage = classifyWaitingOrder(ord);
@@ -1585,10 +1607,11 @@ async function resolveProductInOutStock(prisma, queryParams = {}) {
     const partyName = ord.customer?.name || ord.customerName || 'Walk-in Client';
     const batchNo = item.batchNo || item.batchAllocationsData?.[0]?.batchNo || '—';
 
-    if (isInvoiceOrPosOrder(ord)) {
+    if (isStockOutOrder(ord)) {
       if (qty <= 0) continue;
       invoicedOrderProductSet.add(`${ord.id}::${prod.id}`);
-      const isPos = String(ord.type || '').trim().toUpperCase() === 'POS';
+      const isSample = isSampleOrder(ord);
+      const isPos = !isSample && String(ord.type || '').trim().toUpperCase() === 'POS';
       pushTx(prod.id, {
         id: `inv-${item.id}`,
         productId: prod.id,
@@ -1599,12 +1622,12 @@ async function resolveProductInOutStock(prisma, queryParams = {}) {
         uom: prod.unit,
         date: ord.createdAt,
         flow: 'OUT',
-        type: isPos ? 'POS_INVOICE' : 'SALES_INVOICE',
-        typeLabel: isPos ? 'POS Invoice Outward' : 'Tax Invoice Outward',
-        stageBadge: isPos ? 'POS' : 'INV',
+        type: isSample ? 'SAMPLE_ORDER_OUT' : (isPos ? 'POS_INVOICE' : 'SALES_INVOICE'),
+        typeLabel: isSample ? 'Sample Order (Free Issue)' : (isPos ? 'POS Invoice Outward' : 'Tax Invoice Outward'),
+        stageBadge: isSample ? 'SMP' : (isPos ? 'POS' : 'INV'),
         quantity: round4(qty),
-        rate: round2(rate),
-        amount: round2(item.subtotal || (qty * rate)),
+        rate: isSample ? 0 : round2(rate),
+        amount: isSample ? 0 : round2(item.subtotal || (qty * rate)),
         referenceNo: docNo,
         docNo,
         orderId: ord.id,
@@ -1612,8 +1635,8 @@ async function resolveProductInOutStock(prisma, queryParams = {}) {
         orderStatus: ord.status,
         batchNo,
         partyName,
-        user: 'Sales Billing',
-        notes: `${isPos ? 'POS Bill' : 'Tax Invoice'} #${docNo} • ${partyName}`
+        user: isSample ? 'Sample Dispatch' : 'Sales Billing',
+        notes: `${isSample ? 'Sample Order (Free)' : (isPos ? 'POS Bill' : 'Tax Invoice')} #${docNo} • ${partyName}`
       });
     } else {
       const waitStage = classifyWaitingOrder(ord, childrenBySourceId);
@@ -1722,8 +1745,8 @@ async function resolveProductInOutStock(prisma, queryParams = {}) {
 
     if (dir === -1) {
       if (m.type === 'order_allocation') {
-        if (m.orderId && invoicedOrderProductSet.has(`${m.orderId}::${prod.id}`)) continue; // Already emitted via Invoice line
-        if (m.order && !isInvoiceOrPosOrder(m.order)) continue; // Exclude Quotation / Sales Order allocations from Red OUT
+        if (m.orderId && invoicedOrderProductSet.has(`${m.orderId}::${prod.id}`)) continue; // Already emitted via Invoice / Sample line
+        if (m.order && !isStockOutOrder(m.order)) continue; // Exclude Quotation / Sales Order allocations from Red OUT
         if (m.order?.deletedAt) continue;
       }
 
@@ -2204,6 +2227,8 @@ module.exports = {
   resolveProductInOutStock,
   buildRespectiveProductRMs,
   isInvoiceOrPosOrder,
+  isSampleOrder,
+  isStockOutOrder,
   classifyWaitingOrder,
   resolvePeriodBounds
 };

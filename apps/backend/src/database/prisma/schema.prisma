@@ -88,6 +88,8 @@ model User {
   profilePhoto    String?           @db.Text
   isActive        Boolean           @default(true)
   hasAppAccess    Boolean           @default(true) @map("has_app_access")
+  tokenVersion    Int               @default(0) @map("token_version")
+  passwordChangedAt DateTime?       @map("password_changed_at")
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
 
@@ -1526,7 +1528,7 @@ model CustomerOrder {
   id             String                   @id @default(uuid())
   referenceNo    String                   @unique @map("reference_no") // CO-XXXXXX
   customerId     String                   @map("customer_id")
-  type           String                   // Quotation / Sales Order / Invoice
+  type           String                   // Quotation / Sales Order / Invoice / POS / Sample Order
   deliveryDate   DateTime                 @map("delivery_date")
   deliveryAddress String?                 @db.Text @map("delivery_address")
   quotationNote  String?                  @db.Text @map("quotation_note")
@@ -1594,6 +1596,7 @@ model CustomerOrder {
   paymentMode     String?                  @map("payment_mode")
   orderMode       String?                  @default("STANDARD") @map("order_mode")
   orderSource     String?                  @default("INTERNAL") @map("order_source")
+  isSample        Boolean                  @default(false) @map("is_sample")
   allowPartialDelivery Boolean                  @default(false) @map("allow_partial_delivery")
   attachmentUrl   String?                  @db.Text @map("attachment_url")
 

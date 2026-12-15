@@ -544,6 +544,7 @@ class FactoryCommandCenterController {
       let salesOrderCount = 0;
       let invoiceCount = 0;
       let posCount = 0;
+      let sampleOrderCount = 0;
       let invoicedRevenue = 0;
       let totalSalesGross = 0;
       let totalSalesNet = 0;
@@ -551,10 +552,15 @@ class FactoryCommandCenterController {
 
       allCustomerOrders.forEach(s => {
         const type = (s.type || '').trim();
+        const isSample = type === 'Sample Order' || String(s.orderMode || '').toUpperCase() === 'SAMPLE' || Boolean(s.isSample);
         const gross = Number(s.grandTotal || 0);
         const net = Number(s.totalSubtotal || 0);
         const tax = Number(s.cgst || 0) + Number(s.sgst || 0) + Number(s.igst || 0);
 
+        if (isSample) {
+          sampleOrderCount++;
+          return;
+        }
         if (type === 'Quotation' || type.toLowerCase().includes('quote')) {
           quotationCount++;
         } else if (type === 'POS' || type.toLowerCase().includes('pos')) {
@@ -581,7 +587,8 @@ class FactoryCommandCenterController {
         quotationCount,
         salesOrderCount,
         invoiceCount,
-        posCount
+        posCount,
+        sampleOrderCount
       };
 
       // 13. Expenses Metric (/finance/expenses & /setup/expense-master)

@@ -8,6 +8,7 @@ const prisma = require('../database/prisma');
  * - Sales Order: SO0003262711
  * - Quotation: QT0001262711
  * - Invoice: INV0002262711
+ * - Sample Order: SMP0001262711
  * - POS Receipt: POS0001262711
  * Allowing up to 9,999 documents per month per series.
  * Guarantees zero duplicate referenceNo / docNo even across soft-deleted records or manual inputs.
@@ -62,6 +63,11 @@ class DocumentSeriesService {
       'STANDARD': 'SO',
       'Standard Order': 'SO',
       'SO': 'SO',
+      'SAMPLE': 'SMP',
+      'SAMPLE_ORDER': 'SMP',
+      'Sample Order': 'SMP',
+      'Sample': 'SMP',
+      'SMP': 'SMP',
       'PL': 'PL',
       'PLANNING': 'PL',
       'Planning': 'PL',
@@ -101,12 +107,14 @@ class DocumentSeriesService {
       for (const val of [ord.docNo, ord.referenceNo]) {
         if (!val || typeof val !== 'string') continue;
 
-        // 1. New format: e.g. SO0003262711 -> starts with prefix and ends with newSuffix (6 digits)
+        // 1. New format: e.g. SO0003262711 / SMP0001262712 -> starts with prefix and ends with newSuffix (6 digits)
         if (val.startsWith(prefix) && val.endsWith(newSuffix)) {
           const middle = val.substring(prefix.length, val.length - newSuffix.length);
-          const num = parseInt(middle, 10);
-          if (!isNaN(num) && num > 0) {
-            used.add(num);
+          if (/^\d+$/.test(middle)) {
+            const num = parseInt(middle, 10);
+            if (!isNaN(num) && num > 0) {
+              used.add(num);
+            }
           }
         }
         // 2. Legacy format: e.g. SO/26-27/11/0003

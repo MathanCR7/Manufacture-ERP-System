@@ -20,7 +20,13 @@ class AuthService {
     }
 
     const token = jwt.sign(
-      { id: user.id, role: user.role, name: user.name, username: user.username || null },
+      {
+        id: user.id,
+        role: user.role,
+        name: user.name,
+        username: user.username || null,
+        tokenVersion: Number(user.tokenVersion ?? 0)
+      },
       env.JWT_SECRET,
       { expiresIn: '7d' }
     );

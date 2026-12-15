@@ -460,9 +460,10 @@ const generateInvoicePDFBuffer = (invoice, settings) => {
 
     const docNo = invoice.docNo || invoice.referenceNo || 'SO0001262711';
     const rawTypeUpper = String(invoice.type || invoice.orderMode || '').toUpperCase();
-    const isQuotation = rawTypeUpper === 'QUOTATION' || String(docNo).toUpperCase().startsWith('QT');
-    const isInvoice = rawTypeUpper === 'INVOICE' || String(docNo).toUpperCase().startsWith('INV');
-    const docTitle = isQuotation ? 'QUOTATION' : (isInvoice ? 'TAX INVOICE' : 'SALES ORDER');
+    const isSample = rawTypeUpper === 'SAMPLE ORDER' || rawTypeUpper === 'SAMPLE_ORDER' || rawTypeUpper === 'SAMPLE' || Boolean(invoice.isSample) || String(docNo).toUpperCase().startsWith('SMP');
+    const isQuotation = !isSample && (rawTypeUpper === 'QUOTATION' || String(docNo).toUpperCase().startsWith('QT'));
+    const isInvoice = !isSample && (rawTypeUpper === 'INVOICE' || String(docNo).toUpperCase().startsWith('INV'));
+    const docTitle = isSample ? 'SAMPLE ORDER' : (isQuotation ? 'QUOTATION' : (isInvoice ? 'TAX INVOICE' : 'SALES ORDER'));
 
     const customerName = invoice.customerName || invoice.customer?.name || 'Valued Customer';
     const customerPhone = invoice.customerPhone || invoice.customer?.phone || '-';
@@ -2225,9 +2226,10 @@ const generateSalesInvoiceHTML = (invoice, settings, targetEmail) => {
 
   const docNo = invoice.docNo || invoice.referenceNo || 'SO0001262711';
   const rawTypeUpper = String(invoice.type || invoice.orderMode || '').toUpperCase();
-  const isQuotation = rawTypeUpper === 'QUOTATION' || String(docNo).toUpperCase().startsWith('QT');
-  const isInvoice = rawTypeUpper === 'INVOICE' || String(docNo).toUpperCase().startsWith('INV');
-  const docTitle = isQuotation ? 'QUOTATION' : (isInvoice ? 'TAX INVOICE' : 'SALES ORDER');
+  const isSample = rawTypeUpper === 'SAMPLE ORDER' || rawTypeUpper === 'SAMPLE_ORDER' || rawTypeUpper === 'SAMPLE' || Boolean(invoice.isSample) || String(docNo).toUpperCase().startsWith('SMP');
+  const isQuotation = !isSample && (rawTypeUpper === 'QUOTATION' || String(docNo).toUpperCase().startsWith('QT'));
+  const isInvoice = !isSample && (rawTypeUpper === 'INVOICE' || String(docNo).toUpperCase().startsWith('INV'));
+  const docTitle = isSample ? 'SAMPLE ORDER' : (isQuotation ? 'QUOTATION' : (isInvoice ? 'TAX INVOICE' : 'SALES ORDER'));
 
   const customerName = invoice.customerName || invoice.customer?.name || 'Valued Customer';
   const customerPhone = invoice.customerPhone || invoice.customer?.phone || '-';
@@ -2848,9 +2850,10 @@ const sendSalesInvoiceDual = async (invoice, targetEmail = null, bypassDuplicate
   const phone = orderData.customer?.phone || orderData.customerPhone;
   const docNo = orderData.docNo || orderData.referenceNo || 'SO0001262711';
   const rawTypeUpper = String(orderData.type || orderData.orderMode || '').toUpperCase();
-  const isQuotation = rawTypeUpper === 'QUOTATION' || String(docNo).toUpperCase().startsWith('QT');
-  const isInvoice = rawTypeUpper === 'INVOICE' || String(docNo).toUpperCase().startsWith('INV');
-  const docTitle = isQuotation ? 'QUOTATION' : (isInvoice ? 'TAX INVOICE' : 'SALES ORDER');
+  const isSample = rawTypeUpper === 'SAMPLE ORDER' || rawTypeUpper === 'SAMPLE_ORDER' || rawTypeUpper === 'SAMPLE' || Boolean(orderData.isSample) || String(docNo).toUpperCase().startsWith('SMP');
+  const isQuotation = !isSample && (rawTypeUpper === 'QUOTATION' || String(docNo).toUpperCase().startsWith('QT'));
+  const isInvoice = !isSample && (rawTypeUpper === 'INVOICE' || String(docNo).toUpperCase().startsWith('INV'));
+  const docTitle = isSample ? 'SAMPLE ORDER' : (isQuotation ? 'QUOTATION' : (isInvoice ? 'TAX INVOICE' : 'SALES ORDER'));
 
   // Generate Statutory PDF Buffer
   const pdfBuffer = await generateInvoicePDFBuffer(orderData, settings);

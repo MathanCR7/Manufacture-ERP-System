@@ -2,6 +2,7 @@ const {
   resolveProductInOutStock,
   resolveLowStockProducts,
   isInvoiceOrPosOrder,
+  isSampleOrder,
   classifyWaitingOrder,
 } = require('../../production/services/productStockQuery.service');
 const { ensureCustomerOrderSourceColumn } = require('../../../database/migrations/ensure_customer_portal_schema');
@@ -553,14 +554,17 @@ async function buildProductAuditReport(prisma, { fetchedAt = new Date().toISOStr
 
   for (const ord of customerOrdersRaw || []) {
     const isInv = isInvoiceOrPosOrder(ord);
-    const waitStage = isInv ? null : classifyWaitingOrder(ord, childrenBySourceId);
+    const isSample = isSampleOrder(ord);
+    const waitStage = (isInv || isSample) ? null : classifyWaitingOrder(ord, childrenBySourceId);
     const classification = isInv
       ? 'INVOICE_OUT'
-      : waitStage === 'SALES_ORDER'
-        ? 'WAITING_SALES_ORDER'
-        : waitStage === 'QUOTATION'
-          ? 'WAITING_QUOTATION'
-          : 'CONVERTED_OR_INVOICED';
+      : isSample
+        ? 'SAMPLE_ORDER'
+        : waitStage === 'SALES_ORDER'
+          ? 'WAITING_SALES_ORDER'
+          : waitStage === 'QUOTATION'
+            ? 'WAITING_QUOTATION'
+            : 'CONVERTED_OR_INVOICED';
 
     const docNo = ord.docNo || ord.referenceNo || 'ORDER';
     const customerName = ord.customer?.name || ord.customerName || 'Walk-in Client';
@@ -656,8 +660,8 @@ async function buildProductAuditReport(prisma, { fetchedAt = new Date().toISOStr
         }
       }
 
-      // Top Ordered aggregation uses ONLY non-superseded active orders (Invoice + Waiting SO + Waiting QT)
-      if (classification !== 'CONVERTED_OR_INVOICED' && qty > 0) {
+      // Top Ordered aggregation uses ONLY non-superseded active commercial orders (Invoice + Waiting SO + Waiting QT)
+      if (!isSample && classification !== 'CONVERTED_OR_INVOICED' && qty > 0) {
         const effectiveQty = classification === 'WAITING_SALES_ORDER'
           ? round4(Math.max(0, qty - toNum(it.invoicedQty)))
           : qty;

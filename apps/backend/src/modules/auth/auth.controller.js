@@ -13,6 +13,15 @@ class AuthController {
     }
   }
 
+  async sessionCheck(req, res) {
+    res.json({
+      valid: true,
+      userId: req.user?.id,
+      role: req.user?.role,
+      tokenVersion: Number(req.user?.tokenVersion ?? 0)
+    });
+  }
+
   async logout(req, res, next) {
     try {
       const userId = req.user?.id;

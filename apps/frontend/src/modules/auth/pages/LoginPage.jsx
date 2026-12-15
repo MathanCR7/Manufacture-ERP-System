@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLogin } from '../hooks/useLogin';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -11,6 +11,16 @@ const LoginPage = () => {
   const [focusedInput, setFocusedInput] = useState(null);
   const [showPassword, setShowPassword] = useState(false);
   const [isExiting, setIsExiting] = useState(false);
+  const [sessionNotice, setSessionNotice] = useState('');
+
+  useEffect(() => {
+    try {
+      const reason = sessionStorage.getItem('leonex_logout_reason');
+      if (reason) {
+        setSessionNotice(reason);
+      }
+    } catch {}
+  }, []);
   
   const { mutateAsync, isLoading, error } = useLogin();
   const navigate = useNavigate();
@@ -158,6 +168,17 @@ const LoginPage = () => {
 
               <form onSubmit={handleSubmit} className="space-y-5 relative z-10">
                 <AnimatePresence>
+                  {sessionNotice && !error && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0, y: -10 }}
+                      animate={{ opacity: 1, height: 'auto', y: 0 }}
+                      exit={{ opacity: 0, height: 0, y: -10 }}
+                      className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-sm flex items-start gap-3 mb-4"
+                    >
+                      <Lock className="w-5 h-5 shrink-0 mt-0.5 text-amber-400" />
+                      <span>{sessionNotice}</span>
+                    </motion.div>
+                  )}
                   {error && (
                     <motion.div
                       initial={{ opacity: 0, height: 0, y: -10 }}

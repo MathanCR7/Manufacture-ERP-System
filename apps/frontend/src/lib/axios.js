@@ -78,17 +78,32 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     const status = error.response?.status;
+    const errorCode = error.response?.data?.code || '';
     const errorMessage = error.response?.data?.error || error.response?.data?.message || '';
+    const reqUrl = String(error.config?.url || '');
+    const isLoginRequest = reqUrl.includes('/auth/login');
 
     const isUnauthorizedOrExpired =
-      status === 401 ||
-      (status === 403 && typeof errorMessage === 'string' && (
-        errorMessage.toLowerCase().includes('expired token') ||
-        errorMessage.toLowerCase().includes('invalid token') ||
-        errorMessage.toLowerCase().includes('no token provided')
-      ));
+      !isLoginRequest &&
+      (status === 401 ||
+        (status === 403 && typeof errorMessage === 'string' && (
+          errorMessage.toLowerCase().includes('expired token') ||
+          errorMessage.toLowerCase().includes('invalid token') ||
+          errorMessage.toLowerCase().includes('no token provided')
+        )));
 
     if (isUnauthorizedOrExpired) {
+      if (
+        errorCode === 'PASSWORD_CHANGED_SESSION_REVOKED' ||
+        (typeof errorMessage === 'string' && errorMessage.toLowerCase().includes('password was updated'))
+      ) {
+        try {
+          sessionStorage.setItem(
+            'leonex_logout_reason',
+            errorMessage || 'Your password was updated. Please sign in again with your new password.'
+          );
+        } catch {}
+      }
       useAuthStore.getState().clearAuth();
       if (window.location.pathname !== '/login') {
         window.location.href = '/login';

@@ -2348,13 +2348,14 @@ router.get('/:id/price-history', authenticateToken, async (req, res, next) => {
 
         const docNo = order.docNo || order.referenceNo || 'SO-000000';
         const typeRaw = String(order.type || order.orderMode || '').toUpperCase();
-        const isQuotation = typeRaw === 'QUOTATION' || docNo.startsWith('QT');
-        const isInvoice = typeRaw === 'INVOICE' || typeRaw === 'POS' || docNo.startsWith('INV');
-        const docType = isQuotation ? 'QUOTATION' : (isInvoice ? 'INVOICE' : 'SALES_ORDER');
+        const isSample = typeRaw === 'SAMPLE ORDER' || typeRaw === 'SAMPLE_ORDER' || typeRaw === 'SAMPLE' || Boolean(order.isSample) || docNo.startsWith('SMP');
+        const isQuotation = !isSample && (typeRaw === 'QUOTATION' || docNo.startsWith('QT'));
+        const isInvoice = !isSample && (typeRaw === 'INVOICE' || typeRaw === 'POS' || docNo.startsWith('INV'));
+        const docType = isSample ? 'SAMPLE_ORDER' : (isQuotation ? 'QUOTATION' : (isInvoice ? 'INVOICE' : 'SALES_ORDER'));
 
         if (docType === 'QUOTATION') quotationsCount++;
         else if (docType === 'INVOICE') invoicesCount++;
-        else ordersCount++;
+        else if (docType === 'SALES_ORDER') ordersCount++;
 
         return {
           id: order.id,

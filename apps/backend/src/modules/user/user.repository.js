@@ -341,13 +341,36 @@ class UserRepository {
   }
 
   async update(id, data) {
+    const hasPasswordUpdate = Boolean(data && data.passwordHash);
+    const executeUpdate = async (client, select, filteredData) => {
+      const updated = await client.user.update({
+        where: { id },
+        data: filteredData,
+        select
+      });
+      if (hasPasswordUpdate) {
+        try {
+          await client.$executeRawUnsafe(
+            `UPDATE "User" SET token_version = COALESCE(token_version, 0) + 1, password_changed_at = CURRENT_TIMESTAMP WHERE id = $1`,
+            id
+          );
+        } catch (err) {
+          console.warn('[UserRepository] Notice: Failed to bump token_version on password change:', err?.message || err);
+        }
+      }
+      return updated;
+    };
+
+    const runUpdateQuery = (select, filteredData) => {
+      if (!hasPasswordUpdate || typeof prisma.$transaction !== 'function') {
+        return executeUpdate(prisma, select, filteredData);
+      }
+      return prisma.$transaction((tx) => executeUpdate(tx, select, filteredData));
+    };
+
     return runWithSchemaFallback(
       (select, colSet) =>
-        prisma.user.update({
-          where: { id },
-          data: filterDataByColumnSet(data, colSet),
-          select
-        }),
+        runUpdateQuery(select, filterDataByColumnSet(data, colSet)),
       (fallbackSelect, colSet) => {
         let safeData;
         if (colSet) {
@@ -358,11 +381,7 @@ class UserRepository {
             if (data[f] !== undefined) safeData[f] = data[f];
           });
         }
-        return prisma.user.update({
-          where: { id },
-          data: safeData,
-          select: fallbackSelect
-        });
+        return runUpdateQuery(fallbackSelect, safeData);
       }
     );
   }

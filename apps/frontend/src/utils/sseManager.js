@@ -188,6 +188,10 @@ class SseManager {
         this.deliverLocal(msg.payload);
         break;
 
+      case 'FORCE_LOGOUT':
+        this.handleForceLogout(msg.payload);
+        break;
+
       default:
         break;
     }
@@ -252,6 +256,24 @@ class SseManager {
       this.eventSource.addEventListener('notification', onStreamEvent);
       this.eventSource.onmessage = onStreamEvent;
 
+      this.eventSource.addEventListener('FORCE_LOGOUT', (e) => {
+        try {
+          const data = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+          this.handleForceLogout(data);
+          this.channel?.postMessage({
+            type: 'FORCE_LOGOUT',
+            payload: data
+          });
+        } catch {
+          const fallback = { reason: 'PASSWORD_UPDATED' };
+          this.handleForceLogout(fallback);
+          this.channel?.postMessage({
+            type: 'FORCE_LOGOUT',
+            payload: fallback
+          });
+        }
+      });
+
       const specificEvents = [
         'QUOTATION_RECEIVED', 'QUOTATION_RESUBMISSION_REQUESTED',
         'EMAIL_SENT', 'EMAIL_FAILED',
@@ -284,6 +306,17 @@ class SseManager {
     } catch (err) {
       console.error('[SSE Manager] Connection error', err);
     }
+  }
+
+  handleForceLogout(payload = {}) {
+    const currentUserId = useAuthStore.getState()?.user?.id;
+    if (payload?.userId && currentUserId && payload.userId !== currentUserId) {
+      return;
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('force-logout', { detail: payload }));
+    }
+    this.disconnect();
   }
 
   deliverLocal(data) {

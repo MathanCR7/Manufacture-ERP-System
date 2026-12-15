@@ -7,7 +7,7 @@ import {
   MessageSquare, Mail, Play, Building2, Send, Share2,
   ArrowUp, ArrowDown, ArrowUpDown, Filter, Save, Camera, ImageIcon, Paperclip,
   Package, Truck, Check, ExternalLink, Maximize2, Trash2, Calendar, Phone,
-  FileCheck, ShieldCheck, MapPin, Edit3, GitFork, History, CheckCheck, Network, Lock, TrendingUp, Factory
+  FileCheck, ShieldCheck, MapPin, Edit3, GitFork, History, CheckCheck, Network, Lock, TrendingUp, Factory, Gift
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -51,7 +51,7 @@ export default function SalesListPage() {
   const [searchTerm, setSearchTerm] = useState(() => searchParams.get('search') || '');
   const [typeFilter, setTypeFilter] = useState(() => {
     const t = searchParams.get('type');
-    return t && ['ALL', 'Invoice', 'POS', 'Sales Order', 'Waiting for Production', 'Quotation'].includes(t) ? t : 'ALL';
+    return t && ['ALL', 'Invoice', 'POS', 'Sales Order', 'Sample Order', 'Waiting for Production', 'Quotation'].includes(t) ? t : 'ALL';
   });
   const [paymentStatusFilter, setPaymentStatusFilter] = useState(() => (searchParams.get('paymentStatus') || 'ALL').toUpperCase());
 
@@ -62,7 +62,7 @@ export default function SalesListPage() {
       setSearchTerm(q);
     }
     const t = searchParams.get('type');
-    if (t && ['ALL', 'Invoice', 'POS', 'Sales Order', 'Waiting for Production', 'Quotation'].includes(t)) {
+    if (t && ['ALL', 'Invoice', 'POS', 'Sales Order', 'Sample Order', 'Waiting for Production', 'Quotation'].includes(t)) {
       setTypeFilter(t);
     }
     const ps = searchParams.get('paymentStatus');
@@ -212,7 +212,7 @@ export default function SalesListPage() {
     try {
       const res = await api.get('/orders');
       const list = Array.isArray(res.data) ? res.data : (Array.isArray(res.data?.data) ? res.data.data : []);
-      setOrders(list.filter(o => o.type === 'Invoice' || o.type === 'Sales Order' || o.type === 'POS' || o.type === 'Quotation'));
+      setOrders(list.filter(o => o.type === 'Invoice' || o.type === 'Sales Order' || o.type === 'POS' || o.type === 'Quotation' || o.type === 'Sample Order' || o.orderMode === 'SAMPLE' || Boolean(o.isSample)));
       setFetchError(null);
     } catch (e) {
       console.error('Failed to fetch sales orders', e);
@@ -285,6 +285,9 @@ export default function SalesListPage() {
     if (selectedOrder) {
       resetEditForm(selectedOrder);
       setIsEditing(false);
+      if ((selectedOrder.type === 'Sample Order' || selectedOrder.orderMode === 'SAMPLE' || Boolean(selectedOrder.isSample)) && (activeStudioTab === 'accounting' || activeStudioTab === 'tax')) {
+        setActiveStudioTab('contents');
+      }
 
       // Parse attachments
       let initialAttachments = [];
@@ -381,6 +384,8 @@ export default function SalesListPage() {
         if (order.type !== 'Invoice') return false;
       } else if (typeFilter === 'Sales Order') {
         if (order.type !== 'Sales Order') return false;
+      } else if (typeFilter === 'Sample Order') {
+        if (order.type !== 'Sample Order' && order.orderMode !== 'SAMPLE' && !order.isSample) return false;
       } else if (typeFilter === 'Waiting for Production') {
         if (order.status !== 'Waiting for Production' && order.orderMode !== 'NEED_PLANNING') return false;
       } else if (typeFilter === 'Quotation') {
@@ -610,6 +615,7 @@ export default function SalesListPage() {
     const publicPdfUrl = `${baseUrl}/public/orders/${order.id}/pdf`;
 
     // 4. Construct rich itemized WhatsApp message matching printable PDF details
+    const isSampleWa = fullOrder.type === 'Sample Order' || fullOrder.orderMode === 'SAMPLE' || Boolean(fullOrder.isSample);
     const printableLines = (fullOrder.items || []).filter(i => !i.isPackingCharge && !i.is_packing_charge);
     const itemLines = printableLines.slice(0, 8).map((it, idx) => {
       const isRM = Boolean(it.rawMaterialId || it.itemType === 'RAW_MATERIAL');
@@ -617,6 +623,9 @@ export default function SalesListPage() {
       const name = it.productName || it.product?.name || it.itemDescription || (isRM ? it.rawMaterial?.name : 'Item');
       const qty = Number(it.quantity || 1);
       const uom = it.uomName || (isRM ? 'kg' : (it.product?.unitOfSale || 'pcs'));
+      if (isSampleWa) {
+        return `${idx + 1}. ${tag} *${name}*\n   Qty: ${qty} ${uom} _(Free Sample)_`;
+      }
       const rate = Number(it.unitPrice || 0);
       const lineSub = Number(it.subtotal || (qty * rate));
       return `${idx + 1}. ${tag} *${name}*\n   ${qty} ${uom} × ₹${rate.toFixed(2)} = ₹${lineSub.toFixed(2)}`;
@@ -624,6 +633,7 @@ export default function SalesListPage() {
 
     const extraItemsCount = printableLines.length - 8;
     const extraItemsText = extraItemsCount > 0 ? `\n...and ${extraItemsCount} more items in PDF` : '';
+    const waSampleTotalQty = printableLines.reduce((s, it) => s + Number(it.quantity || 0), 0);
     const rawGrandTotal = Number(fullOrder.grandTotal || fullOrder.totalSubtotal || 0);
     const amountInWords = numberToWordsINR(rawGrandTotal);
 
@@ -653,7 +663,7 @@ export default function SalesListPage() {
 
     const waTotalProductAndCharges = Math.max(0, waProductAmt - waDisc) + waFreight + waPacking + waLoading + waOther;
 
-    const docTypeLabel = fullOrder.type ? fullOrder.type.toUpperCase() : 'TAX INVOICE';
+    const docTypeLabel = isSampleWa ? 'SAMPLE ORDER (FREE SAMPLE)' : (fullOrder.type ? fullOrder.type.toUpperCase() : 'TAX INVOICE');
     const waIsInterState = String(fullOrder.placeOfSupply || '33') !== '33';
     const waAncCodes = getOrderAncillaryTaxCodes(fullOrder);
     const waFreightRate = getTaxRateFromCode(fullOrder.freightTaxCode || waAncCodes.freightTaxCode, Number(fullOrder.freightRate !== undefined ? fullOrder.freightRate : (fullOrder.freightGst !== false ? 18 : 0)));
@@ -694,7 +704,30 @@ export default function SalesListPage() {
       if (totalTax > 0) waTaxLines += `• Total GST Tax : ₹${totalTax.toFixed(2)}`;
     }
 
-    const text = `🧾 *${docTypeLabel}*
+    const text = isSampleWa
+      ? `🎁 *${docTypeLabel}*
+🏢 *${company}*
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+📄 *Doc No:* ${docNo}
+📅 *Date:* ${dateStr}
+👤 *Party:* ${custName}
+📞 *Phone:* ${rawPhone}
+📍 *Supply:* ${fullOrder.placeOfSupply ? fullOrder.placeOfSupply : 'Intra-State'}
+
+📦 *SAMPLE ITEMS DISPATCHED:*
+${itemLines || '1 Line Item'}${extraItemsText}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🎁 *Total Sample Qty:* ${waSampleTotalQty} unit(s)
+💰 *Chargeable Value:* Free Sample (No Charge)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+📥 *DOWNLOAD / VIEW SAMPLE DISPATCH PDF:*
+${publicPdfUrl}
+
+Thank you for choosing *${company}*!
+For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`
+      : `🧾 *${docTypeLabel}*
 🏢 *${company}*
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 📄 *Doc No:* ${docNo}
@@ -732,7 +765,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
     // 5. Notify user with helpful feedback
     Swal.fire({
       icon: 'success',
-      title: 'WhatsApp Dispatched & Bill PDF Downloaded',
+      title: isSampleWa ? 'WhatsApp Dispatched & Sample PDF Downloaded' : 'WhatsApp Dispatched & Bill PDF Downloaded',
       html: `
         <div class="text-left text-xs text-slate-600 dark:text-slate-300 space-y-2 pt-1">
           <div class="p-2.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-lg text-emerald-800 dark:text-emerald-200">
@@ -750,28 +783,29 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
     });
   };
 
-  // Resend Invoice via Backend (Email)
+  // Resend Invoice / Sample Dispatch Slip via Backend (Email)
   const handleResendEmail = async (order) => {
     const defaultEmail = order.customer?.email || 'mathansethupathy@gmail.com';
     const customerName = order.customer?.name || order.customerName || 'Mathan C';
     const docNo = order.docNo || order.referenceNo || 'SO0001262711';
+    const isSampleEmail = order.type === 'Sample Order' || order.orderMode === 'SAMPLE' || Boolean(order.isSample);
     const grandTotal = Number(order.grandTotal || 0).toFixed(2);
 
     const confirm = await Swal.fire({
-      title: 'Dispatch Invoice Document?',
+      title: isSampleEmail ? 'Dispatch Sample Order Slip?' : 'Dispatch Invoice Document?',
       width: '520px',
       html: `
         <div class="text-left text-xs text-slate-600 dark:text-slate-300 space-y-3 pt-2">
-          <div class="p-3 bg-indigo-50/70 dark:bg-indigo-950/40 rounded-xl border border-indigo-100 dark:border-indigo-900/50">
+          <div class="p-3 ${isSampleEmail ? 'bg-teal-50/70 dark:bg-teal-950/40 border-teal-100 dark:border-teal-900/50' : 'bg-indigo-50/70 dark:bg-indigo-950/40 border-indigo-100 dark:border-indigo-900/50'} rounded-xl border">
             <div class="flex justify-between items-center mb-1">
-              <span class="font-bold text-indigo-950 dark:text-indigo-200 text-sm">Invoice #${docNo}</span>
-              <span class="font-black text-indigo-600 dark:text-indigo-400">₹${grandTotal}</span>
+              <span class="font-bold ${isSampleEmail ? 'text-teal-950 dark:text-teal-200' : 'text-indigo-950 dark:text-indigo-200'} text-sm">${isSampleEmail ? 'Sample Order' : 'Invoice'} #${docNo}</span>
+              <span class="font-black ${isSampleEmail ? 'text-teal-600 dark:text-teal-400' : 'text-indigo-600 dark:text-indigo-400'}">${isSampleEmail ? 'Free Sample' : `₹${grandTotal}`}</span>
             </div>
             <div>Customer: <strong>${customerName}</strong></div>
           </div>
           <div>
             <label class="block font-bold text-slate-700 dark:text-slate-300 text-xs mb-1">
-              Dispatch statutory PDF invoice to:
+              ${isSampleEmail ? 'Dispatch sample challan PDF to:' : 'Dispatch statutory PDF invoice to:'}
             </label>
             <input id="swal-dispatch-email" type="email" value="${defaultEmail}" 
               class="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-white font-semibold"
@@ -781,7 +815,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
       `,
       showCancelButton: true,
       confirmButtonText: '⚡ Yes, Dispatch Now',
-      confirmButtonColor: '#4f46e5',
+      confirmButtonColor: isSampleEmail ? '#0d9488' : '#4f46e5',
       cancelButtonText: 'Cancel',
       focusConfirm: false,
       preConfirm: () => {
@@ -799,7 +833,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
 
     try {
       Swal.fire({
-        title: 'Dispatching Invoice Document...',
+        title: isSampleEmail ? 'Dispatching Sample Order Slip...' : 'Dispatching Invoice Document...',
         text: 'Generating PDF vector and emailing...',
         allowOutsideClick: false,
         didOpen: () => Swal.showLoading()
@@ -809,7 +843,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
 
       Swal.fire({
         icon: 'success',
-        title: 'Invoice Dispatched!',
+        title: isSampleEmail ? 'Sample Slip Dispatched!' : 'Invoice Dispatched!',
         text: `Sent to ${confirm.value}`,
         timer: 2000,
         showConfirmButton: false,
@@ -1312,6 +1346,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
 
     const isPos = selectedOrder.type === 'POS';
     const isQuote = selectedOrder.type === 'Quotation';
+    const isSample = selectedOrder.type === 'Sample Order' || selectedOrder.orderMode === 'SAMPLE' || Boolean(selectedOrder.isSample);
     const isNeedPlanning = selectedOrder.status === 'Waiting for Production' || selectedOrder.orderMode === 'NEED_PLANNING';
     const isSO = selectedOrder.type === 'Sales Order';
     const isInvoice = selectedOrder.type === 'Invoice';
@@ -1410,11 +1445,16 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
             </button>
             <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
               <h1 className="text-lg sm:text-xl lg:text-2xl font-black tracking-tight text-slate-900 dark:text-white flex items-center gap-2 break-words min-w-0">
-                {isPos ? <ShoppingBag className="w-5 h-5 sm:w-6 sm:h-6 text-emerald-500 shrink-0" /> : <FileText className="w-5 h-5 sm:w-6 sm:h-6 text-indigo-500 shrink-0" />}
-                <span className="break-all sm:break-normal">{isPos ? 'Retail POS Transaction' : 'Sales Document Studio'}: {selectedOrder.docNo || selectedOrder.referenceNo}</span>
+                {isPos ? <ShoppingBag className="w-5 h-5 sm:w-6 sm:h-6 text-emerald-500 shrink-0" /> : isSample ? <Gift className="w-5 h-5 sm:w-6 sm:h-6 text-teal-500 shrink-0" /> : <FileText className="w-5 h-5 sm:w-6 sm:h-6 text-indigo-500 shrink-0" />}
+                <span className="break-all sm:break-normal">{isPos ? 'Retail POS Transaction' : isSample ? 'Sample Order Dispatch' : 'Sales Document Studio'}: {selectedOrder.docNo || selectedOrder.referenceNo}</span>
               </h1>
 
               {/* Commercial Mode Badges */}
+              {isSample && (
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider bg-teal-100 text-teal-900 dark:bg-teal-950/60 dark:text-teal-300 border border-teal-300 dark:border-teal-800">
+                  🎁 Sample Order (Free Sample • Stock Deducted)
+                </span>
+              )}
               {isPos && (
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
                   ⚡ Retail POS (Walk-in Counter)
@@ -1452,17 +1492,21 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                 </span>
               )}
 
-              {/* Payment Status Badge */}
-              <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider ${
-                isPaid
-                  ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-500/20'
-                  : 'bg-amber-500/10 text-amber-600 border border-amber-500/20'
-              }`}>
-                {editForm.paymentStatus || selectedOrder.paymentStatus || 'PAID'}
-              </span>
+              {/* Payment Status Badge (hidden for Free Sample Orders) */}
+              {!isSample && (
+                <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider ${
+                  isPaid
+                    ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-500/20'
+                    : 'bg-amber-500/10 text-amber-600 border border-amber-500/20'
+                }`}>
+                  {editForm.paymentStatus || selectedOrder.paymentStatus || 'PAID'}
+                </span>
+              )}
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Interactive SAP document viewer: line items, logistics, accounting, GST ledger, document proofs, and live PDF.
+              {isSample
+                ? 'Free sample dispatch & warehouse stock audit: line items, logistics, inventory batch cost, document proofs, and dispatch slip PDF.'
+                : 'Interactive SAP document viewer: line items, logistics, accounting, GST ledger, document proofs, and live PDF.'}
             </p>
           </div>
 
@@ -1644,7 +1688,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
               >
                 <Play className="w-3.5 h-3.5 fill-slate-950" /> Plan Work Order
               </Button>
-            ) : selectedOrder.status === 'Confirmed' ? (
+            ) : !isSample && selectedOrder.status === 'Confirmed' ? (
               <Button
                 type="button"
                 onClick={() => handleStartProduction(selectedOrder)}
@@ -1877,7 +1921,9 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                     {selectedOrder.status}
                   </span>
                   <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                    isNeedPlanning 
+                    isSample
+                      ? 'bg-teal-100 text-teal-900 dark:bg-teal-900/40 dark:text-teal-300'
+                      : isNeedPlanning 
                       ? 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-300' 
                       : isQuote 
                       ? 'bg-purple-100 text-purple-900 dark:bg-purple-900/40 dark:text-purple-300'
@@ -1885,7 +1931,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                       ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-300'
                       : 'bg-blue-100 text-blue-900 dark:bg-blue-900/40 dark:text-blue-300'
                   }`}>
-                    {isNeedPlanning ? 'Need Planning' : (isQuote ? 'Quotation' : (isPos ? 'Retail Counter' : 'Standard Order'))}
+                    {isSample ? 'Sample Order (Free)' : isNeedPlanning ? 'Need Planning' : (isQuote ? 'Quotation' : (isPos ? 'Retail Counter' : 'Standard Order'))}
                   </span>
                 </div>
               </div>
@@ -1921,17 +1967,17 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
           </div>
         </div>
 
-        {/* ── SAP STUDIO TAB STRIP (6 TABS - NO OVERFLOW) ── */}
+        {/* ── SAP STUDIO TAB STRIP ── */}
         <div className="flex items-center gap-1 border-b border-slate-200 dark:border-slate-800 flex-wrap select-none pt-1">
           {[
             { id: 'contents', label: '📋 Contents (Line Items)', count: itemsList.length },
-            { id: 'batch-cost', label: '📊 Batch Cost & Margin Audit', count: batchCostAudit?.summary?.overallMarginPercent !== undefined ? `${batchCostAudit.summary.overallMarginPercent}%` : undefined },
+            { id: 'batch-cost', label: isSample ? '📊 Batch Cost Audit' : '📊 Batch Cost & Margin Audit', count: !isSample && batchCostAudit?.summary?.overallMarginPercent !== undefined ? `${batchCostAudit.summary.overallMarginPercent}%` : undefined },
             { id: 'logistics', label: '🚚 Logistics' },
             { id: 'accounting', label: '💳 Accounting' },
             { id: 'tax', label: '🏛️ Tax & GST Ledger' },
             { id: 'attachments', label: '📎 Attachments & Proof Photos', count: attachments.length },
             { id: 'pdf', label: '📄 Printable PDF' }
-          ].map(tab => (
+          ].filter(tab => !isSample || (tab.id !== 'accounting' && tab.id !== 'tax')).map(tab => (
             <button
               key={tab.id}
               type="button"
@@ -2114,28 +2160,40 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                         </div>
                       </div>
                       <div className="text-right shrink-0">
-                        <div className="font-mono font-black text-emerald-600 dark:text-emerald-400 text-sm">
-                          ₹{lineTotal.toFixed(2)}
-                        </div>
-                        <span className="inline-block mt-0.5 px-1.5 py-0.2 rounded bg-slate-200/70 dark:bg-slate-800 font-mono font-bold text-[10px] text-slate-600 dark:text-slate-400">
-                          {taxCode}
-                        </span>
+                        {isSample ? (
+                          <span className="inline-block px-2 py-0.5 rounded-full bg-teal-100 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 font-bold text-[10px] border border-teal-200 dark:border-teal-800">
+                            Free Sample
+                          </span>
+                        ) : (
+                          <>
+                            <div className="font-mono font-black text-emerald-600 dark:text-emerald-400 text-sm">
+                              ₹{lineTotal.toFixed(2)}
+                            </div>
+                            <span className="inline-block mt-0.5 px-1.5 py-0.2 rounded bg-slate-200/70 dark:bg-slate-800 font-mono font-bold text-[10px] text-slate-600 dark:text-slate-400">
+                              {taxCode}
+                            </span>
+                          </>
+                        )}
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-800 text-[11px]">
+                    <div className={`grid ${isSample ? 'grid-cols-1' : 'grid-cols-3'} gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-800 text-[11px]`}>
                       <div>
                         <span className="text-[10px] text-slate-400 block">Qty / UOM</span>
                         <span className="font-mono font-black text-slate-900 dark:text-white">{qty} {itemUom}</span>
                       </div>
-                      <div>
-                        <span className="text-[10px] text-slate-400 block">Rate</span>
-                        <span className="font-mono text-slate-700 dark:text-slate-300">₹{rate.toFixed(2)}</span>
-                      </div>
-                      <div>
-                        <span className="text-[10px] text-slate-400 block">Disc %</span>
-                        <span className="font-mono text-slate-500">{discPct > 0 ? `${discPct.toFixed(0)}%` : '0%'}</span>
-                      </div>
+                      {!isSample && (
+                        <>
+                          <div>
+                            <span className="text-[10px] text-slate-400 block">Rate</span>
+                            <span className="font-mono text-slate-700 dark:text-slate-300">₹{rate.toFixed(2)}</span>
+                          </div>
+                          <div>
+                            <span className="text-[10px] text-slate-400 block">Disc %</span>
+                            <span className="font-mono text-slate-500">{discPct > 0 ? `${discPct.toFixed(0)}%` : '0%'}</span>
+                          </div>
+                        </>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-200/70 dark:border-slate-800 text-[10px]">
@@ -2155,7 +2213,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                       <div className="font-mono">
                         {costAuditItem && costAuditItem.hasCostData ? (
                           <span className="font-bold text-slate-700 dark:text-slate-300">
-                            Cost: ₹{Number(costAuditItem.totalCost || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ({Number(costAuditItem.marginPercent || 0)}%)
+                            Cost: ₹{Number(costAuditItem.totalCost || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{!isSample ? ` (${Number(costAuditItem.marginPercent || 0)}%)` : ''}
                           </span>
                         ) : (
                           <span className="text-slate-400">Standard BOM</span>
@@ -2178,11 +2236,15 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                     <th className="px-3 py-3">Category & Base</th>
                     <th className="px-3 py-3 text-center">UOM</th>
                     <th className="px-3 py-3 text-right">Quantity</th>
-                    <th className="px-3 py-3 text-right">Rate (₹)</th>
-                    <th className="px-3 py-3 text-right">Disc %</th>
-                    <th className="px-3 py-3 text-right">Tax Code</th>
-                    <th className="px-3 py-3 text-right">Line Total (₹)</th>
-                    <th className="px-3 py-3 text-right">Proc. Cost / Margin</th>
+                    {!isSample && (
+                      <>
+                        <th className="px-3 py-3 text-right">Rate (₹)</th>
+                        <th className="px-3 py-3 text-right">Disc %</th>
+                        <th className="px-3 py-3 text-right">Tax Code</th>
+                        <th className="px-3 py-3 text-right">Line Total (₹)</th>
+                      </>
+                    )}
+                    <th className="px-3 py-3 text-right">{isSample ? 'Batch Cost' : 'Proc. Cost / Margin'}</th>
                     <th className="px-3 py-3">Batch / Stock Status</th>
                   </tr>
                 </thead>
@@ -2259,20 +2321,24 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                         <td className="px-3 py-3 text-right font-mono font-black text-slate-900 dark:text-white">
                           {qty}
                         </td>
-                        <td className="px-3 py-3 text-right font-mono text-slate-700 dark:text-slate-300">
-                          ₹{rate.toFixed(2)}
-                        </td>
-                        <td className="px-3 py-3 text-right font-mono text-slate-500">
-                          {discPct > 0 ? `${discPct.toFixed(0)}%` : '0%'}
-                        </td>
-                        <td className="px-3 py-3 text-right font-mono text-slate-600 dark:text-slate-400">
-                          <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-bold text-[10px]">
-                            {taxCode}
-                          </span>
-                        </td>
-                        <td className="px-3 py-3 text-right font-mono font-black text-emerald-600 dark:text-emerald-400">
-                          ₹{lineTotal.toFixed(2)}
-                        </td>
+                        {!isSample && (
+                          <>
+                            <td className="px-3 py-3 text-right font-mono text-slate-700 dark:text-slate-300">
+                              ₹{rate.toFixed(2)}
+                            </td>
+                            <td className="px-3 py-3 text-right font-mono text-slate-500">
+                              {discPct > 0 ? `${discPct.toFixed(0)}%` : '0%'}
+                            </td>
+                            <td className="px-3 py-3 text-right font-mono text-slate-600 dark:text-slate-400">
+                              <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-bold text-[10px]">
+                                {taxCode}
+                              </span>
+                            </td>
+                            <td className="px-3 py-3 text-right font-mono font-black text-emerald-600 dark:text-emerald-400">
+                              ₹{lineTotal.toFixed(2)}
+                            </td>
+                          </>
+                        )}
                         <td className="px-3 py-3 text-right font-mono">
                           {(() => {
                             const costAuditItem = batchCostAudit?.items?.find(ci => 
@@ -2286,13 +2352,15 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                                   <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
                                     ₹{Number(costAuditItem.totalCost || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                   </div>
-                                  <span className={`inline-block px-1.5 py-0.2 rounded text-[9px] font-black ${
-                                    mPct >= 30 ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' :
-                                    mPct >= 15 ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' :
-                                    'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
-                                  }`}>
-                                    {mPct}% margin
-                                  </span>
+                                  {!isSample && (
+                                    <span className={`inline-block px-1.5 py-0.2 rounded text-[9px] font-black ${
+                                      mPct >= 30 ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' :
+                                      mPct >= 15 ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' :
+                                      'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                                    }`}>
+                                      {mPct}% margin
+                                    </span>
+                                  )}
                                 </div>
                               );
                             }
@@ -2346,7 +2414,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                 </div>
                 <div>
                   <h3 className="font-black text-sm text-slate-900 dark:text-white uppercase tracking-tight">
-                    Batch Procurement Cost & Gross Margin Audit
+                    {isSample ? 'Sample Dispatch Batch Cost Audit' : 'Batch Procurement Cost & Gross Margin Audit'}
                   </h3>
                   <p className="text-[11px] text-slate-500 mt-0.5">
                     Line costs are calculated from allocated inventory batches and the landed purchase rate paid on original Raw Material Purchase Orders (PO).
@@ -2372,11 +2440,15 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
             </div>
 
             {/* KPI Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className={`grid grid-cols-1 sm:grid-cols-2 ${isSample ? 'lg:grid-cols-2' : 'lg:grid-cols-4'} gap-3`}>
               <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Billed Revenue</span>
-                <div className="text-lg sm:text-xl font-black text-slate-900 dark:text-white mt-1 font-mono break-all">
-                  ₹{Number(batchCostAudit?.summary?.totalRevenue || selectedOrder.grandTotal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  {isSample ? 'Sample Billing Value' : 'Total Billed Revenue'}
+                </span>
+                <div className={`text-lg sm:text-xl font-black mt-1 font-mono break-all ${isSample ? 'text-teal-600 dark:text-teal-400' : 'text-slate-900 dark:text-white'}`}>
+                  {isSample
+                    ? 'Free Sample (₹0.00)'
+                    : `₹${Number(batchCostAudit?.summary?.totalRevenue || selectedOrder.grandTotal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                 </div>
                 <span className="text-[10px] text-slate-500 mt-0.5 block">{itemsList.length} Order line items</span>
               </div>
@@ -2389,21 +2461,25 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                 <span className="text-[10px] text-amber-600 dark:text-amber-500 mt-0.5 block">Allocated batches & PO rates</span>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/50">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Realized Gross Profit</span>
-                <div className="text-lg sm:text-xl font-black text-emerald-800 dark:text-emerald-300 mt-1 font-mono break-all">
-                  ₹{Number(batchCostAudit?.summary?.grossProfit || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </div>
-                <span className="text-[10px] text-emerald-600 dark:text-emerald-500 mt-0.5 block">Revenue - Landed PO Batch Cost</span>
-              </div>
+              {!isSample && (
+                <>
+                  <div className="p-3.5 rounded-xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/50">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Realized Gross Profit</span>
+                    <div className="text-lg sm:text-xl font-black text-emerald-800 dark:text-emerald-300 mt-1 font-mono break-all">
+                      ₹{Number(batchCostAudit?.summary?.grossProfit || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </div>
+                    <span className="text-[10px] text-emerald-600 dark:text-emerald-500 mt-0.5 block">Revenue - Landed PO Batch Cost</span>
+                  </div>
 
-              <div className="p-3.5 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200 dark:border-indigo-900/50">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-400">Overall Gross Margin %</span>
-                <div className="text-lg sm:text-xl font-black text-indigo-800 dark:text-indigo-300 mt-1 font-mono">
-                  {batchCostAudit?.summary?.overallMarginPercent !== undefined ? `${batchCostAudit.summary.overallMarginPercent}%` : '—'}
-                </div>
-                <span className="text-[10px] text-indigo-600 dark:text-indigo-500 mt-0.5 block">Target margin &ge; 25%</span>
-              </div>
+                  <div className="p-3.5 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200 dark:border-indigo-900/50">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-400">Overall Gross Margin %</span>
+                    <div className="text-lg sm:text-xl font-black text-indigo-800 dark:text-indigo-300 mt-1 font-mono">
+                      {batchCostAudit?.summary?.overallMarginPercent !== undefined ? `${batchCostAudit.summary.overallMarginPercent}%` : '—'}
+                    </div>
+                    <span className="text-[10px] text-indigo-600 dark:text-indigo-500 mt-0.5 block">Target margin &ge; 25%</span>
+                  </div>
+                </>
+              )}
             </div>
 
             {/* Mobile & Tablet Batch Cost Cards (< lg) */}
@@ -2420,24 +2496,30 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                         </div>
                         <span className="font-mono text-[10px] text-indigo-600 dark:text-indigo-400">{auditItem.productCode}</span>
                       </div>
-                      <span className={`px-2 py-0.5 rounded-full font-black text-[10px] shrink-0 ${
-                        mPct >= 30 ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' :
-                        mPct >= 15 ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' :
-                        'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
-                      }`}>
-                        {mPct}% Margin
-                      </span>
+                      {!isSample && (
+                        <span className={`px-2 py-0.5 rounded-full font-black text-[10px] shrink-0 ${
+                          mPct >= 30 ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' :
+                          mPct >= 15 ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' :
+                          'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                        }`}>
+                          {mPct}% Margin
+                        </span>
+                      )}
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-800 text-[11px]">
+                    <div className={`grid ${isSample ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3'} gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-800 text-[11px]`}>
                       <div>
-                        <span className="text-[10px] text-slate-400 block">Sold Qty / Rate</span>
-                        <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{auditItem.quantity} × ₹{Number(auditItem.sellingRate || 0).toFixed(2)}</span>
+                        <span className="text-[10px] text-slate-400 block">{isSample ? 'Sample Qty' : 'Sold Qty / Rate'}</span>
+                        <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
+                          {isSample ? auditItem.quantity : `${auditItem.quantity} × ₹${Number(auditItem.sellingRate || 0).toFixed(2)}`}
+                        </span>
                       </div>
-                      <div>
-                        <span className="text-[10px] text-slate-400 block">Line Revenue</span>
-                        <span className="font-mono font-bold text-slate-900 dark:text-white">₹{Number(auditItem.lineRevenue || 0).toFixed(2)}</span>
-                      </div>
+                      {!isSample && (
+                        <div>
+                          <span className="text-[10px] text-slate-400 block">Line Revenue</span>
+                          <span className="font-mono font-bold text-slate-900 dark:text-white">₹{Number(auditItem.lineRevenue || 0).toFixed(2)}</span>
+                        </div>
+                      )}
                       <div>
                         <span className="text-[10px] text-slate-400 block">Landed Cost (Unit: ₹{Number(auditItem.unitCost || 0).toFixed(2)})</span>
                         <span className="font-mono font-bold text-amber-700 dark:text-amber-400">₹{Number(auditItem.totalCost || 0).toFixed(2)}</span>
@@ -2445,9 +2527,13 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-800">
-                      <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                        Gross Profit: ₹{Number(auditItem.grossProfit || 0).toFixed(2)}
-                      </span>
+                      {!isSample ? (
+                        <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                          Gross Profit: ₹{Number(auditItem.grossProfit || 0).toFixed(2)}
+                        </span>
+                      ) : (
+                        <span className="font-bold text-teal-600 dark:text-teal-400">Free Sample (No Charge)</span>
+                      )}
                       <button
                         type="button"
                         onClick={() => setPriceHistoryModalProduct({ id: auditItem.productId, name: auditItem.productName, code: auditItem.productCode })}
@@ -2489,14 +2575,22 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                   <tr>
                     <th className="px-3 py-2.5 w-10 text-center">#</th>
                     <th className="px-3 py-2.5">Item & System Code</th>
-                    <th className="px-3 py-2.5 text-right">Sold Qty</th>
-                    <th className="px-3 py-2.5 text-right">Selling Rate</th>
-                    <th className="px-3 py-2.5 text-right">Line Revenue</th>
+                    <th className="px-3 py-2.5 text-right">{isSample ? 'Sample Qty' : 'Sold Qty'}</th>
+                    {!isSample && (
+                      <>
+                        <th className="px-3 py-2.5 text-right">Selling Rate</th>
+                        <th className="px-3 py-2.5 text-right">Line Revenue</th>
+                      </>
+                    )}
                     <th className="px-3 py-2.5">Allocated Batch / Source PO</th>
                     <th className="px-3 py-2.5 text-right">PO Unit Cost</th>
                     <th className="px-3 py-2.5 text-right">Total Landed Cost</th>
-                    <th className="px-3 py-2.5 text-right">Gross Profit</th>
-                    <th className="px-3 py-2.5 text-center">Margin %</th>
+                    {!isSample && (
+                      <>
+                        <th className="px-3 py-2.5 text-right">Gross Profit</th>
+                        <th className="px-3 py-2.5 text-center">Margin %</th>
+                      </>
+                    )}
                     <th className="px-3 py-2.5 text-center">Price History</th>
                   </tr>
                 </thead>
@@ -2514,12 +2608,16 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                         <td className="px-3 py-3 text-right font-mono font-bold text-slate-900 dark:text-white">
                           {auditItem.quantity}
                         </td>
-                        <td className="px-3 py-3 text-right font-mono text-slate-700 dark:text-slate-300">
-                          ₹{Number(auditItem.sellingRate || 0).toFixed(2)}
-                        </td>
-                        <td className="px-3 py-3 text-right font-mono font-bold text-slate-900 dark:text-white">
-                          ₹{Number(auditItem.lineRevenue || 0).toFixed(2)}
-                        </td>
+                        {!isSample && (
+                          <>
+                            <td className="px-3 py-3 text-right font-mono text-slate-700 dark:text-slate-300">
+                              ₹{Number(auditItem.sellingRate || 0).toFixed(2)}
+                            </td>
+                            <td className="px-3 py-3 text-right font-mono font-bold text-slate-900 dark:text-white">
+                              ₹{Number(auditItem.lineRevenue || 0).toFixed(2)}
+                            </td>
+                          </>
+                        )}
                         <td className="px-3 py-3">
                           {batches.length > 0 ? (
                             <div className="space-y-1">
@@ -2548,18 +2646,22 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                         <td className="px-3 py-3 text-right font-mono font-bold text-amber-700 dark:text-amber-400">
                           ₹{Number(auditItem.totalCost || 0).toFixed(2)}
                         </td>
-                        <td className="px-3 py-3 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                          ₹{Number(auditItem.grossProfit || 0).toFixed(2)}
-                        </td>
-                        <td className="px-3 py-3 text-center">
-                          <span className={`px-2 py-0.5 rounded-full font-black text-[10px] ${
-                            mPct >= 30 ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' :
-                            mPct >= 15 ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' :
-                            'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
-                          }`}>
-                            {mPct}%
-                          </span>
-                        </td>
+                        {!isSample && (
+                          <>
+                            <td className="px-3 py-3 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                              ₹{Number(auditItem.grossProfit || 0).toFixed(2)}
+                            </td>
+                            <td className="px-3 py-3 text-center">
+                              <span className={`px-2 py-0.5 rounded-full font-black text-[10px] ${
+                                mPct >= 30 ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' :
+                                mPct >= 15 ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' :
+                                'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                              }`}>
+                                {mPct}%
+                              </span>
+                            </td>
+                          </>
+                        )}
                         <td className="px-3 py-3 text-center">
                           <button
                             type="button"
@@ -2575,7 +2677,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                   })}
                   {(!batchCostAudit?.items || batchCostAudit.items.length === 0) && (
                     <tr>
-                      <td colSpan={11} className="py-8 text-center text-slate-400">
+                      <td colSpan={isSample ? 7 : 11} className="py-8 text-center text-slate-400">
                         No batch cost items available for this order.
                       </td>
                     </tr>
@@ -3555,34 +3657,36 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                   </div>
                 </div>
 
-                {/* Pricing Mode: With Rate vs Without Rate */}
-                <div className="flex flex-wrap items-center gap-2 max-w-full">
-                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300">Pricing Mode:</span>
-                  <div className="inline-flex flex-wrap max-w-full bg-slate-100 dark:bg-slate-800 p-1 rounded-xl gap-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setPriceMode('WITH_RATE')}
-                      className={`px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer ${
-                        priceMode === 'WITH_RATE'
-                          ? 'bg-indigo-600 text-white shadow-xs'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
-                      }`}
-                    >
-                      With Rate
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPriceMode('WITHOUT_RATE')}
-                      className={`px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer ${
-                        priceMode === 'WITHOUT_RATE'
-                          ? 'bg-amber-600 text-white shadow-xs'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
-                      }`}
-                    >
-                      Without Rate
-                    </button>
+                {/* Pricing Mode: With Rate vs Without Rate (hidden for Free Sample Orders) */}
+                {!isSample && (
+                  <div className="flex flex-wrap items-center gap-2 max-w-full">
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-300">Pricing Mode:</span>
+                    <div className="inline-flex flex-wrap max-w-full bg-slate-100 dark:bg-slate-800 p-1 rounded-xl gap-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setPriceMode('WITH_RATE')}
+                        className={`px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer ${
+                          priceMode === 'WITH_RATE'
+                            ? 'bg-indigo-600 text-white shadow-xs'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                        }`}
+                      >
+                        With Rate
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPriceMode('WITHOUT_RATE')}
+                        className={`px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer ${
+                          priceMode === 'WITHOUT_RATE'
+                            ? 'bg-amber-600 text-white shadow-xs'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                        }`}
+                      >
+                        Without Rate
+                      </button>
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {/* Category Summary: With Category Wise vs Without Category Wise */}
                 <div className="flex flex-wrap items-center gap-2 max-w-full">
@@ -3655,15 +3759,27 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
             {/* Left Side: Audit & Remarks (Cols 6) */}
             <div className="lg:col-span-6 space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-slate-500 font-bold mb-1">Payment Terms</label>
-                  <input
-                    type="text"
-                    readOnly
-                    value={editForm.paymentTerms || selectedOrder.paymentTerms || (selectedOrder.paymentStatus === 'PAID' ? 'Immediate / PAID' : 'Net 30')}
-                    className="w-full h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 font-bold"
-                  />
-                </div>
+                {!isSample ? (
+                  <div>
+                    <label className="block text-slate-500 font-bold mb-1">Payment Terms</label>
+                    <input
+                      type="text"
+                      readOnly
+                      value={editForm.paymentTerms || selectedOrder.paymentTerms || (selectedOrder.paymentStatus === 'PAID' ? 'Immediate / PAID' : 'Net 30')}
+                      className="w-full h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 font-bold"
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-teal-600 dark:text-teal-400 font-bold mb-1">Sample Classification</label>
+                    <input
+                      type="text"
+                      readOnly
+                      value="Free Sample (No Charge)"
+                      className="w-full h-8 px-2.5 rounded-lg border border-teal-200 dark:border-teal-800 bg-teal-50/70 dark:bg-teal-950/40 text-teal-800 dark:text-teal-300 font-bold"
+                    />
+                  </div>
+                )}
                 <div>
                   <label className="block text-slate-500 font-bold mb-1">Owner / Creator</label>
                   <input
@@ -3687,128 +3803,164 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                 />
               </div>
 
-              <div className="p-3 bg-slate-50 dark:bg-slate-950/60 rounded-xl border border-slate-200 dark:border-slate-800">
-                <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Amount in Words:</span>
-                <span className="font-bold text-slate-800 dark:text-slate-200 italic">{amountInWords}</span>
-              </div>
-            </div>
-
-            {/* Right Side: Financial Ledger Summary (Cols 6) */}
-            <div className="lg:col-span-6 space-y-2 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-slate-800 lg:pl-6 pt-3 lg:pt-0">
-              <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-slate-500">Total Product Amount:</span>
-                <span className="font-mono font-bold text-slate-800 dark:text-slate-200">₹{totalProductAmount.toFixed(2)} INR</span>
-              </div>
-
-              {discountVal > 0 && (
-                <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
-                  <span className="text-slate-500">Discount Amount:</span>
-                  <span className="font-mono text-rose-500">-₹{discountVal.toFixed(2)} INR</span>
+              {!isSample ? (
+                <div className="p-3 bg-slate-50 dark:bg-slate-950/60 rounded-xl border border-slate-200 dark:border-slate-800">
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Amount in Words:</span>
+                  <span className="font-bold text-slate-800 dark:text-slate-200 italic">{amountInWords}</span>
                 </div>
-              )}
-
-              {freightVal > 0 && (
-                <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
-                  <span className="text-slate-500">{freightRateLabel}:</span>
-                  <span className="font-mono text-slate-700 dark:text-slate-300">₹{freightVal.toFixed(2)} INR</span>
-                </div>
-              )}
-
-              {packingVal > 0 && (
-                <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
-                  <span className="text-slate-500">{packingRateLabel}:</span>
-                  <span className="font-mono text-slate-700 dark:text-slate-300">₹{packingVal.toFixed(2)} INR</span>
-                </div>
-              )}
-
-              {loadingVal > 0 && (
-                <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
-                  <span className="text-slate-500">{loadingRateLabel}:</span>
-                  <span className="font-mono text-slate-700 dark:text-slate-300">₹{loadingVal.toFixed(2)} INR</span>
-                </div>
-              )}
-
-              {otherVal > 0 && (
-                <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
-                  <span className="text-slate-500">{otherRateLabel}:</span>
-                  <span className="font-mono text-slate-700 dark:text-slate-300">₹{otherVal.toFixed(2)} INR</span>
-                </div>
-              )}
-
-              <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 px-1.5 rounded">
-                <span className="text-slate-700 dark:text-slate-200 font-bold">{productAndChargesLabel}:</span>
-                <span className="font-mono font-bold text-slate-900 dark:text-white">₹{totalProductAndCharges.toFixed(2)} INR</span>
-              </div>
-
-              {/* Dynamic Rate-wise GST Slabs Breakdown */}
-              {orderGstSlabs && orderGstSlabs.length > 0 ? (
-                orderGstSlabs.map(slab => (
-                  <React.Fragment key={slab.rate}>
-                    {!isInterState ? (
-                      <>
-                        <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
-                          <span className="text-slate-500 flex items-center gap-1.5">
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                            Central GST (CGST {slab.halfRate}%):
-                          </span>
-                          <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
-                            ₹{slab.cgstAmount.toFixed(2)} INR
-                          </span>
-                        </div>
-                        <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
-                          <span className="text-slate-500 flex items-center gap-1.5">
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                            State GST (SGST {slab.halfRate}%):
-                          </span>
-                          <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
-                            ₹{slab.sgstAmount.toFixed(2)} INR
-                          </span>
-                        </div>
-                      </>
-                    ) : (
-                      <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
-                        <span className="text-slate-500 flex items-center gap-1.5">
-                          <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-                          Integrated GST (IGST {slab.rate}%):
-                        </span>
-                        <span className="font-mono font-bold text-blue-600 dark:text-blue-400">
-                          ₹{slab.igstAmount.toFixed(2)} INR
-                        </span>
-                      </div>
-                    )}
-                  </React.Fragment>
-                ))
               ) : (
-                <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
-                  <span className="text-slate-500">GST Taxes (CGST+SGST / IGST):</span>
-                  <span className="font-mono font-bold text-amber-600 dark:text-amber-400">₹{totalGstTax.toFixed(2)} INR</span>
+                <div className="p-3 bg-teal-50/70 dark:bg-teal-950/30 rounded-xl border border-teal-200 dark:border-teal-800">
+                  <span className="text-[10px] uppercase font-bold text-teal-700 dark:text-teal-300 block mb-0.5">Sample Stock & Accounting Treatment:</span>
+                  <span className="font-semibold text-teal-800 dark:text-teal-200">
+                    Warehouse inventory is deducted via FEFO lot allocation. Financial billing, GST, and receivables are disabled for Free Sample dispatch.
+                  </span>
                 </div>
               )}
-
-              <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 px-2 rounded-lg">
-                <span className="font-bold text-slate-700 dark:text-slate-300">Total GST Tax:</span>
-                <span className="font-mono font-black text-amber-600 dark:text-amber-400">₹{totalGstTax.toFixed(2)} INR</span>
-              </div>
-
-              {roundOffVal !== 0 && (
-                <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
-                  <span className="text-slate-500">Round-Off Adjustment:</span>
-                  <span className="font-mono text-slate-500">₹{roundOffVal.toFixed(2)} INR</span>
-                </div>
-              )}
-
-              <div className="flex flex-wrap justify-between items-center gap-2 pt-2 text-sm border-t-2 border-slate-200 dark:border-slate-700">
-                <span className="font-black text-slate-900 dark:text-white uppercase">Net Grand Total:</span>
-                <span className="font-black text-emerald-600 dark:text-emerald-400 text-base sm:text-lg font-mono">
-                  ₹{grandTotalVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} INR
-                </span>
-              </div>
-
-              <div className="flex flex-wrap justify-between items-center gap-2 text-xs pt-1 text-slate-600 dark:text-slate-400">
-                <span>Advance Paid: <strong className="font-mono text-slate-800 dark:text-white">₹{advancePaidVal.toFixed(2)}</strong></span>
-                <span>Balance Due: <strong className="font-mono text-emerald-600 dark:text-emerald-400 text-sm">₹{balanceDueVal.toFixed(2)}</strong></span>
-              </div>
             </div>
+
+            {/* Right Side: Financial Ledger Summary (or Sample Dispatch Summary) (Cols 6) */}
+            {isSample ? (
+              <div className="lg:col-span-6 space-y-2 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-slate-800 lg:pl-6 pt-3 lg:pt-0">
+                <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+                  <span className="text-slate-500">Sample Line Items:</span>
+                  <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{productLines.length} items</span>
+                </div>
+                <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+                  <span className="text-slate-500">Total Sample Quantity Dispatched:</span>
+                  <span className="font-mono font-bold text-teal-700 dark:text-teal-300">{categoryBifurcationData.totalQty} units</span>
+                </div>
+                <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+                  <span className="text-slate-500">Inventory Status:</span>
+                  <span className="font-bold text-emerald-600 dark:text-emerald-400">FEFO Stock Deducted</span>
+                </div>
+                <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+                  <span className="text-slate-500">GST & Commercial Billing:</span>
+                  <span className="font-semibold text-slate-600 dark:text-slate-400">Not Applicable (Free Sample)</span>
+                </div>
+                <div className="flex flex-wrap justify-between items-center gap-2 pt-2 text-sm border-t-2 border-teal-200 dark:border-teal-800">
+                  <span className="font-black text-slate-900 dark:text-white uppercase">Chargeable Value:</span>
+                  <span className="font-black text-teal-600 dark:text-teal-400 text-base sm:text-lg font-mono">
+                    Free Sample (No Charge)
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div className="lg:col-span-6 space-y-2 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-slate-800 lg:pl-6 pt-3 lg:pt-0">
+                <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                  <span className="text-slate-500">Total Product Amount:</span>
+                  <span className="font-mono font-bold text-slate-800 dark:text-slate-200">₹{totalProductAmount.toFixed(2)} INR</span>
+                </div>
+
+                {discountVal > 0 && (
+                  <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                    <span className="text-slate-500">Discount Amount:</span>
+                    <span className="font-mono text-rose-500">-₹{discountVal.toFixed(2)} INR</span>
+                  </div>
+                )}
+
+                {freightVal > 0 && (
+                  <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                    <span className="text-slate-500">{freightRateLabel}:</span>
+                    <span className="font-mono text-slate-700 dark:text-slate-300">₹{freightVal.toFixed(2)} INR</span>
+                  </div>
+                )}
+
+                {packingVal > 0 && (
+                  <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                    <span className="text-slate-500">{packingRateLabel}:</span>
+                    <span className="font-mono text-slate-700 dark:text-slate-300">₹{packingVal.toFixed(2)} INR</span>
+                  </div>
+                )}
+
+                {loadingVal > 0 && (
+                  <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                    <span className="text-slate-500">{loadingRateLabel}:</span>
+                    <span className="font-mono text-slate-700 dark:text-slate-300">₹{loadingVal.toFixed(2)} INR</span>
+                  </div>
+                )}
+
+                {otherVal > 0 && (
+                  <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                    <span className="text-slate-500">{otherRateLabel}:</span>
+                    <span className="font-mono text-slate-700 dark:text-slate-300">₹{otherVal.toFixed(2)} INR</span>
+                  </div>
+                )}
+
+                <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 px-1.5 rounded">
+                  <span className="text-slate-700 dark:text-slate-200 font-bold">{productAndChargesLabel}:</span>
+                  <span className="font-mono font-bold text-slate-900 dark:text-white">₹{totalProductAndCharges.toFixed(2)} INR</span>
+                </div>
+
+                {/* Dynamic Rate-wise GST Slabs Breakdown */}
+                {orderGstSlabs && orderGstSlabs.length > 0 ? (
+                  orderGstSlabs.map(slab => (
+                    <React.Fragment key={slab.rate}>
+                      {!isInterState ? (
+                        <>
+                          <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                            <span className="text-slate-500 flex items-center gap-1.5">
+                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                              Central GST (CGST {slab.halfRate}%):
+                            </span>
+                            <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
+                              ₹{slab.cgstAmount.toFixed(2)} INR
+                            </span>
+                          </div>
+                          <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                            <span className="text-slate-500 flex items-center gap-1.5">
+                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                              State GST (SGST {slab.halfRate}%):
+                            </span>
+                            <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
+                              ₹{slab.sgstAmount.toFixed(2)} INR
+                            </span>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                          <span className="text-slate-500 flex items-center gap-1.5">
+                            <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+                            Integrated GST (IGST {slab.rate}%):
+                          </span>
+                          <span className="font-mono font-bold text-blue-600 dark:text-blue-400">
+                            ₹{slab.igstAmount.toFixed(2)} INR
+                          </span>
+                        </div>
+                      )}
+                    </React.Fragment>
+                  ))
+                ) : (
+                  <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                    <span className="text-slate-500">GST Taxes (CGST+SGST / IGST):</span>
+                    <span className="font-mono font-bold text-amber-600 dark:text-amber-400">₹{totalGstTax.toFixed(2)} INR</span>
+                  </div>
+                )}
+
+                <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 px-2 rounded-lg">
+                  <span className="font-bold text-slate-700 dark:text-slate-300">Total GST Tax:</span>
+                  <span className="font-mono font-black text-amber-600 dark:text-amber-400">₹{totalGstTax.toFixed(2)} INR</span>
+                </div>
+
+                {roundOffVal !== 0 && (
+                  <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                    <span className="text-slate-500">Round-Off Adjustment:</span>
+                    <span className="font-mono text-slate-500">₹{roundOffVal.toFixed(2)} INR</span>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap justify-between items-center gap-2 pt-2 text-sm border-t-2 border-slate-200 dark:border-slate-700">
+                  <span className="font-black text-slate-900 dark:text-white uppercase">Net Grand Total:</span>
+                  <span className="font-black text-emerald-600 dark:text-emerald-400 text-base sm:text-lg font-mono">
+                    ₹{grandTotalVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} INR
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap justify-between items-center gap-2 text-xs pt-1 text-slate-600 dark:text-slate-400">
+                  <span>Advance Paid: <strong className="font-mono text-slate-800 dark:text-white">₹{advancePaidVal.toFixed(2)}</strong></span>
+                  <span>Balance Due: <strong className="font-mono text-emerald-600 dark:text-emerald-400 text-sm">₹{balanceDueVal.toFixed(2)}</strong></span>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -3864,6 +4016,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
     const isPos = order.type === 'POS';
     const isInvoice = order.type === 'Invoice';
     const isQuote = order.type === 'Quotation';
+    const isSample = order.type === 'Sample Order' || order.orderMode === 'SAMPLE' || Boolean(order.isSample);
     const isNeedPlanning = order.status === 'Waiting for Production' || order.orderMode === 'NEED_PLANNING';
     const isSO = order.type === 'Sales Order';
     const isConvertedQuote = isQuote && (order.status === 'Converted' || order.isConvertedQuote || (order.childOrders && order.childOrders.length > 0));
@@ -3871,8 +4024,11 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
     const isInvoicedOrder = isSalesOrderConvertedToInvoice(order);
     const invoicedTarget = order.invoicedToOrder || (order.childOrders && order.childOrders.find(c => c.type === 'Invoice' || c.orderType === 'Invoice')) || order.documentChain?.find(d => d.type === 'Invoice');
     const isDocLocked = isConvertedQuote || isInvoicedOrder;
-    const grandTotalVal = Number(order.grandTotal || order.totalSubtotal || 0);
-    const totalTaxVal = Number(order.cgst || 0) + Number(order.sgst || 0) + Number(order.igst || 0);
+    const grandTotalVal = isSample ? 0 : Number(order.grandTotal || order.totalSubtotal || 0);
+    const totalTaxVal = isSample ? 0 : (Number(order.cgst || 0) + Number(order.sgst || 0) + Number(order.igst || 0));
+    const totalItemQty = (order.items || [])
+      .filter(it => !it.isPackingCharge && !it.is_packing_charge)
+      .reduce((s, it) => s + Number(it.quantity || 0), 0);
     const displayDocNo = (order.docNo && order.docNo !== 'NaN' && !order.docNo.includes('NaN')) ? order.docNo : (order.referenceNo || 'INV0001262711');
     const partyName = order.customerName || order.customer?.name || (isPos ? 'Walk-in Cash Customer' : 'Unregistered Client');
     const isB2B = order.customer?.customerType === 'B2B' || order.customer?.customerType === 'DISTRIBUTOR' || order.customer?.customerType === 'WHOLESALE';
@@ -3881,6 +4037,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
       isPos,
       isInvoice,
       isQuote,
+      isSample,
       isNeedPlanning,
       isSO,
       isConvertedQuote,
@@ -3890,6 +4047,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
       isDocLocked,
       grandTotalVal,
       totalTaxVal,
+      totalItemQty,
       displayDocNo,
       partyName,
       isB2B
@@ -3897,9 +4055,14 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
   };
 
   const renderOrderTypeBadge = (meta) => {
-    const { isPos, isNeedPlanning, isSO, isInvoicedOrder, isQuote, isInvoice } = meta;
+    const { isPos, isSample, isNeedPlanning, isSO, isInvoicedOrder, isQuote, isInvoice } = meta;
     return (
       <div className="mt-1 flex items-center gap-1 flex-wrap">
+        {isSample && (
+          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-bold leading-tight bg-teal-100 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 border border-teal-300 dark:border-teal-800 shadow-xs">
+            <Gift className="w-2.5 h-2.5 shrink-0" /> <span>🎁 Sample Order</span>
+          </span>
+        )}
         {isPos && (
           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-bold leading-tight bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 shadow-xs">
             <ShoppingBag className="w-2.5 h-2.5 shrink-0" /> <span>⚡ Retail POS</span>
@@ -3974,22 +4137,36 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
     );
   };
 
-  const renderPaymentBadge = (meta, order) => (
-    <div className="flex flex-col items-center gap-0.5 text-center">
-      <span className={`px-1.5 py-0.5 text-[9.5px] font-bold rounded-full border leading-tight ${
-        order.paymentStatus === 'PAID'
-          ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30'
-          : order.paymentStatus === 'PARTIAL'
-          ? 'bg-amber-500/10 text-amber-600 border-amber-500/30'
-          : 'bg-rose-500/10 text-rose-600 border-rose-500/30'
-      }`}>
-        {order.paymentStatus || (meta.isPos ? 'PAID' : 'PENDING')}
-      </span>
-      <span className="text-[9.5px] font-mono text-slate-500 dark:text-slate-400 break-words leading-tight">
-        {order.paymentTerms || (meta.isPos ? 'Cash' : 'Net 30')}
-      </span>
-    </div>
-  );
+  const renderPaymentBadge = (meta, order) => {
+    if (meta.isSample) {
+      return (
+        <div className="flex flex-col items-center gap-0.5 text-center">
+          <span className="px-1.5 py-0.5 text-[9.5px] font-bold rounded-full border leading-tight bg-teal-500/10 text-teal-700 dark:text-teal-300 border-teal-500/30">
+            Free Sample
+          </span>
+          <span className="text-[9.5px] font-mono text-slate-500 dark:text-slate-400 break-words leading-tight">
+            No Charge
+          </span>
+        </div>
+      );
+    }
+    return (
+      <div className="flex flex-col items-center gap-0.5 text-center">
+        <span className={`px-1.5 py-0.5 text-[9.5px] font-bold rounded-full border leading-tight ${
+          order.paymentStatus === 'PAID'
+            ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30'
+            : order.paymentStatus === 'PARTIAL'
+            ? 'bg-amber-500/10 text-amber-600 border-amber-500/30'
+            : 'bg-rose-500/10 text-rose-600 border-rose-500/30'
+        }`}>
+          {order.paymentStatus || (meta.isPos ? 'PAID' : 'PENDING')}
+        </span>
+        <span className="text-[9.5px] font-mono text-slate-500 dark:text-slate-400 break-words leading-tight">
+          {order.paymentTerms || (meta.isPos ? 'Cash' : 'Net 30')}
+        </span>
+      </div>
+    );
+  };
 
   const renderFulfillmentBadge = (meta, order) => {
     const { isConvertedQuote, isInvoicedOrder, isSO, isNeedPlanning } = meta;
@@ -4166,7 +4343,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
           </button>
         )}
 
-        {order.status === 'Confirmed' && !isNeedPlanning && (
+        {!meta.isSample && order.status === 'Confirmed' && !isNeedPlanning && (
           <button
             type="button"
             onClick={() => handleStartProduction(order)}
@@ -4297,13 +4474,26 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
 
         {/* Grand Total */}
         <td className="px-2 py-2 text-right align-middle">
-          <div className="font-black text-slate-900 dark:text-white font-mono text-[11px] xl:text-xs leading-tight whitespace-nowrap">
-            ₹{meta.grandTotalVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-          </div>
-          {meta.totalTaxVal > 0 && (
-            <div className="text-[9px] text-slate-400 font-mono whitespace-nowrap">
-              Tax: ₹{meta.totalTaxVal.toFixed(2)}
-            </div>
+          {meta.isSample ? (
+            <>
+              <div className="font-bold text-teal-700 dark:text-teal-300 text-[11px] leading-tight whitespace-nowrap">
+                Free Sample
+              </div>
+              <div className="text-[9.5px] text-slate-500 font-mono whitespace-nowrap">
+                {meta.totalItemQty > 0 ? `Qty: ${meta.totalItemQty} units` : 'No Charge'}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="font-black text-slate-900 dark:text-white font-mono text-[11px] xl:text-xs leading-tight whitespace-nowrap">
+                ₹{meta.grandTotalVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </div>
+              {meta.totalTaxVal > 0 && (
+                <div className="text-[9px] text-slate-400 font-mono whitespace-nowrap">
+                  Tax: ₹{meta.totalTaxVal.toFixed(2)}
+                </div>
+              )}
+            </>
           )}
         </td>
 
@@ -4334,13 +4524,26 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
           </div>
 
           <div className="text-right shrink-0">
-            <div className="font-black text-slate-900 dark:text-white font-mono text-xs">
-              ₹{meta.grandTotalVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </div>
-            {meta.totalTaxVal > 0 && (
-              <div className="text-[9.5px] text-slate-400 font-mono">
-                Tax: ₹{meta.totalTaxVal.toFixed(2)}
-              </div>
+            {meta.isSample ? (
+              <>
+                <div className="font-bold text-teal-700 dark:text-teal-300 text-xs">
+                  Free Sample
+                </div>
+                <div className="text-[9.5px] text-slate-500 font-mono">
+                  {meta.totalItemQty > 0 ? `Qty: ${meta.totalItemQty} units` : 'No Charge'}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="font-black text-slate-900 dark:text-white font-mono text-xs">
+                  ₹{meta.grandTotalVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </div>
+                {meta.totalTaxVal > 0 && (
+                  <div className="text-[9.5px] text-slate-400 font-mono">
+                    Tax: ₹{meta.totalTaxVal.toFixed(2)}
+                  </div>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -4423,7 +4626,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
             </div>
           </div>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-medium">
-            Commercial order registry: Walk-in POS, Direct In-Stock Orders, Make-to-Order Deficit Planning, and Quotations.
+            Commercial order registry: Walk-in POS, Direct In-Stock Orders, Make-to-Order Deficit Planning, Quotations, and Free Sample Orders.
           </p>
         </div>
 
@@ -4444,6 +4647,13 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
             <ShoppingBag className="w-3.5 h-3.5 shrink-0" /> Retail POS
           </Button>
           <Button
+            onClick={() => navigate('/sales/order?mode=SAMPLE')}
+            className="bg-teal-600 hover:bg-teal-700 text-white font-bold text-[11px] h-8 px-2.5 sm:px-3 rounded-xl shadow-sm flex items-center justify-center gap-1.5 cursor-pointer"
+            title="Create Free Sample Order (Deducts Stock Without Amount/GST)"
+          >
+            <Gift className="w-3.5 h-3.5 shrink-0" /> Sample Order
+          </Button>
+          <Button
             onClick={() => navigate('/sales/order')}
             className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] h-8 px-2.5 sm:px-3 rounded-xl shadow-sm flex items-center justify-center gap-1.5 cursor-pointer"
           >
@@ -4452,7 +4662,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
         </div>
       </div>
 
-      {/* ── COMMERCIAL CATEGORY TABS (RETAIL POS, TAX INVOICES, SALES ORDERS, QUOTATIONS) ── */}
+      {/* ── COMMERCIAL CATEGORY TABS (RETAIL POS, TAX INVOICES, SALES ORDERS, QUOTATIONS, SAMPLE ORDERS) ── */}
       <div className="flex flex-col gap-2.5 text-[11px]">
         <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
           {[
@@ -4460,7 +4670,8 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
             { id: 'POS', label: '⚡ Retail POS', count: tabCounts.pos, icon: ShoppingBag, color: 'text-emerald-600' },
             { id: 'Invoice', label: '💼 Tax Invoices', count: tabCounts.invoices, icon: FileText, color: 'text-indigo-600' },
             { id: 'Sales Order', label: '🛒 Sales Orders', count: tabCounts.salesOrders, icon: CheckCircle2, color: 'text-blue-600' },
-            { id: 'Quotation', label: '📄 Quotations', count: tabCounts.quotations, icon: Sparkles, color: 'text-purple-600' }
+            { id: 'Quotation', label: '📄 Quotations', count: tabCounts.quotations, icon: Sparkles, color: 'text-purple-600' },
+            { id: 'Sample Order', label: '🎁 Sample Orders', count: tabCounts.sampleOrders || 0, icon: Gift, color: 'text-teal-600' }
           ].map(tab => (
             <button
               key={tab.id}

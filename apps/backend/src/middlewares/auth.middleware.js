@@ -2,6 +2,42 @@ const jwt = require('jsonwebtoken');
 const env = require('../config/env');
 const prisma = require('../database/prisma');
 
+async function fetchDbUserAuthState(id) {
+  try {
+    return await prisma.user.findUnique({
+      where: { id },
+      select: { ipAddress: true, isActive: true, tokenVersion: true, passwordChangedAt: true }
+    });
+  } catch (err) {
+    const msg = String(err?.message || '');
+    if (
+      err?.code === 'P2022' ||
+      /tokenVersion|passwordChangedAt|token_version|password_changed_at|Unknown field/i.test(msg) ||
+      /does not exist/i.test(msg)
+    ) {
+      const baseUser = await prisma.user.findUnique({
+        where: { id },
+        select: { ipAddress: true, isActive: true }
+      });
+      if (!baseUser) return null;
+      let tokenVersion = 0;
+      let passwordChangedAt = null;
+      try {
+        const rows = await prisma.$queryRawUnsafe(
+          `SELECT token_version AS "tokenVersion", password_changed_at AS "passwordChangedAt" FROM "User" WHERE id = $1 LIMIT 1`,
+          id
+        );
+        if (Array.isArray(rows) && rows[0]) {
+          tokenVersion = Number(rows[0].tokenVersion ?? 0);
+          passwordChangedAt = rows[0].passwordChangedAt || null;
+        }
+      } catch {}
+      return { ...baseUser, tokenVersion, passwordChangedAt };
+    }
+    throw err;
+  }
+}
+
 const authMiddleware = async (req, res, next) => {
   const authHeader = req.headers['authorization'];
   let token = authHeader && authHeader.split(' ')[1];
@@ -37,17 +73,33 @@ const authMiddleware = async (req, res, next) => {
       }
     }
 
+    // Verify user account still exists, is active, and password/session tokenVersion is still current
+    const dbUser = await fetchDbUserAuthState(id);
+
+    if (!dbUser || !dbUser.isActive) {
+      return res.status(401).json({ error: 'User is deactivated or does not exist.' });
+    }
+
+    const dbTokenVersion = Number(dbUser.tokenVersion ?? 0);
+    const hasTokenVersionClaim = decoded.tokenVersion !== undefined && decoded.tokenVersion !== null;
+    const isVersionMismatch = hasTokenVersionClaim
+      ? Number(decoded.tokenVersion) !== dbTokenVersion
+      : dbTokenVersion > 0;
+    const isLegacyBeforePasswordChange =
+      !hasTokenVersionClaim &&
+      dbUser.passwordChangedAt &&
+      typeof decoded.iat === 'number' &&
+      decoded.iat * 1000 <= new Date(dbUser.passwordChangedAt).getTime();
+
+    if (isVersionMismatch || isLegacyBeforePasswordChange) {
+      return res.status(401).json({
+        error: 'Your password was updated. Please sign in again with your new password.',
+        code: 'PASSWORD_CHANGED_SESSION_REVOKED'
+      });
+    }
+
     // MAIN_MASTER and SUPERVISOR bypass IP Lock entirely
     if (role !== 'MAIN_MASTER' && role !== 'SUPERVISOR') {
-      const dbUser = await prisma.user.findUnique({
-        where: { id },
-        select: { ipAddress: true, isActive: true }
-      });
-
-      if (!dbUser || !dbUser.isActive) {
-        return res.status(401).json({ error: 'User is deactivated or does not exist.' });
-      }
-
       // If an IP lock is defined in the database
       if (dbUser.ipAddress && dbUser.ipAddress.trim() !== '') {
         const rawForwarded = req.headers['x-forwarded-for'];

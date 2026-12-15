@@ -304,7 +304,7 @@ class BatchAllocationService {
             rawMaterialId: effectiveRmId,
             type: 'SUBTRACTION',
             quantity: totalItemQty,
-            notes: `Sold / Dispatched in ${order.type} #${order.docNo || order.referenceNo} (Customer: ${order.customerName || 'Customer'}${item.isPackingCharge ? ' • Packing Item' : ''})`,
+            notes: `${order.type === 'Sample Order' ? 'Sample Dispatched' : 'Sold / Dispatched'} in ${order.type} #${order.docNo || order.referenceNo} (Customer: ${order.customerName || 'Customer'}${item.isPackingCharge ? ' • Packing Item' : ''})`,
             batches: allocations && allocations.length > 0 ? allocations : null,
             createdBy: userId
           }
@@ -404,13 +404,129 @@ class BatchAllocationService {
               type: 'order_allocation',
               quantity: totalItemQty,
               direction: -1,
-              note: `Billed in ${order.type} #${order.referenceNo} (Batch: ${allocations?.[0]?.batchNo || fallbackBatchNo || 'N/A'})`,
+              note: `${order.type === 'Sample Order' ? 'Sample issued in' : 'Billed in'} ${order.type} #${order.docNo || order.referenceNo} (Batch: ${allocations?.[0]?.batchNo || fallbackBatchNo || 'N/A'})`,
               createdBy: userId,
             }
           });
         }
       }
     }
+  }
+
+  /**
+   * Reverts previously committed stock/lot allocations silently inside a PUT edit transaction
+   * so the updated line items can be freshly re-validated and re-allocated via commitDecrements.
+   */
+  async revertAllocatedStockForEdit(orderId, userId, tx) {
+    const orderItems = await tx.customerOrderItem.findMany({
+      where: { orderId },
+      include: { batchAllocations: true }
+    });
+
+    for (const item of orderItems) {
+      if (item.isStockItem === false) continue;
+
+      if (item.rawMaterialId || item.itemType === 'RAW_MATERIAL') {
+        const rmId = item.rawMaterialId || item.productId;
+        if (rmId) {
+          await tx.rawMaterial.update({
+            where: { id: rmId },
+            data: { currentStock: { increment: item.quantity } }
+          });
+
+          const rmAllocs = Array.isArray(item.batchAllocationsData) ? item.batchAllocationsData : [];
+          for (const alloc of rmAllocs) {
+            const lotId = alloc.id || alloc.batchId;
+            const allocQty = Number(alloc.quantity || alloc.allocatedQty || 0);
+            if (lotId && allocQty > 0) {
+              await tx.inventoryBatch.updateMany({
+                where: { id: lotId },
+                data: { netQty: { increment: allocQty } }
+              });
+            }
+          }
+
+          await tx.rMStockAdjustment.create({
+            data: {
+              rawMaterialId: rmId,
+              type: 'ADDITION',
+              quantity: item.quantity,
+              notes: `Reverted during Sample Order edit #${orderId}`,
+              batches: item.batchAllocationsData || null,
+              createdBy: userId
+            }
+          });
+        }
+      } else if (item.productId) {
+        const allocRows = (item.batchAllocations && item.batchAllocations.length > 0)
+          ? item.batchAllocations
+          : (Array.isArray(item.batchAllocationsData) ? item.batchAllocationsData : []);
+
+        for (const alloc of allocRows) {
+          const allocQty = Number(alloc.quantity || alloc.allocatedQty || 0);
+          if (allocQty <= 0) continue;
+
+          let lotQuery = [];
+          try {
+            if (alloc.lotId) {
+              lotQuery = await tx.$queryRawUnsafe(`SELECT id, batch_id FROM finished_product_stock_lots WHERE id = $1::uuid LIMIT 1;`, alloc.lotId);
+            } else if (alloc.batchId && alloc.batchNo) {
+              lotQuery = await tx.$queryRawUnsafe(`
+                SELECT id, batch_id FROM finished_product_stock_lots
+                WHERE batch_id = $1 AND product_id = $2 AND product_batch_no = $3
+                ORDER BY created_at ASC LIMIT 1;
+              `, alloc.batchId, item.productId, alloc.batchNo);
+            }
+          } catch (_) {
+            lotQuery = [];
+          }
+
+          if (lotQuery && lotQuery.length > 0) {
+            const lot = lotQuery[0];
+            await tx.$executeRawUnsafe(`
+              UPDATE finished_product_stock_lots
+              SET remaining_qty = remaining_qty + $1, updated_at = CURRENT_TIMESTAMP
+              WHERE id = $2::uuid;
+            `, allocQty, lot.id).catch(() => {});
+            await tx.$executeRawUnsafe(`
+              UPDATE production_batches
+              SET remaining_quantity = COALESCE(remaining_quantity, 0) + $1, updated_at = CURRENT_TIMESTAMP
+              WHERE id = $2;
+            `, allocQty, lot.batch_id).catch(() => {});
+          } else if (alloc.batchId) {
+            await tx.productionBatchNew.update({
+              where: { id: alloc.batchId },
+              data: { remainingQty: { increment: allocQty } }
+            }).catch(() => {});
+          }
+        }
+
+        if (allocRows.length === 0 && item.batchId) {
+          try {
+            if (item.batchNo) {
+              await tx.$executeRawUnsafe(`
+                UPDATE finished_product_stock_lots
+                SET remaining_qty = remaining_qty + $1, updated_at = CURRENT_TIMESTAMP
+                WHERE batch_id = $2 AND product_id = $3 AND product_batch_no = $4;
+              `, Number(item.quantity || 0), item.batchId, item.productId, item.batchNo);
+            }
+          } catch (_) {}
+          await tx.productionBatchNew.update({
+            where: { id: item.batchId },
+            data: { remainingQty: { increment: item.quantity } }
+          }).catch(() => {});
+        }
+
+        await tx.finishedProduct.update({
+          where: { id: item.productId },
+          data: { currentStock: { increment: item.quantity } }
+        });
+      }
+    }
+
+    await tx.productStockMovement.deleteMany({
+      where: { orderId, type: 'order_allocation' }
+    });
   }
 
   /**

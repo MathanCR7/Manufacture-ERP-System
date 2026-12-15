@@ -329,8 +329,9 @@ class ReportsController {
       if (status && status !== 'All') {
         whereClause.status = status;
       } else {
-        // Exclude Quotations and superseded orders (e.g. SO already converted to Invoice) to avoid double/triple counting revenue
-        whereClause.type = { not: 'Quotation' };
+        // Exclude Quotations, Sample Orders, and superseded orders (e.g. SO already converted to Invoice) to avoid skewing revenue
+        whereClause.type = { notIn: ['Quotation', 'Sample Order'] };
+        whereClause.isSample = false;
         whereClause.status = { notIn: ['Cancelled', 'Converted', 'Quotation'] };
         whereClause.childOrders = {
           none: {
@@ -453,11 +454,13 @@ class ReportsController {
         include: { category: true, unit: true }
       });
 
-      // Fetch sales items in date range
+      // Fetch sales items in date range (excluding free Sample Orders)
       const orderItems = await prisma.customerOrderItem.findMany({
         where: {
           order: {
             deletedAt: null,
+            type: { not: 'Sample Order' },
+            isSample: false,
             createdAt: {
               gte: rangeStart,
               lte: rangeEnd
@@ -1094,6 +1097,8 @@ class ReportsController {
         where: {
           order: {
             deletedAt: null,
+            type: { not: 'Sample Order' },
+            isSample: false,
             createdAt: {
               gte: rangeStart,
               lte: rangeEnd

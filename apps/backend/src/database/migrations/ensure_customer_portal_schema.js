@@ -2,6 +2,7 @@ const defaultPrisma = require('../prisma');
 
 let isEnsured = false;
 let orderSourceEnsured = false;
+let sampleOrderEnsured = false;
 
 /**
  * Lightweight, fast check that guarantees customer_orders.order_source exists
@@ -29,6 +30,28 @@ async function ensureCustomerOrderSourceColumn(prisma = defaultPrisma, force = f
   }
 }
 
+async function ensureCustomerOrderSampleColumn(prisma = defaultPrisma, force = false) {
+  if (sampleOrderEnsured && !force) return true;
+  try {
+    const existing = await prisma.$queryRawUnsafe(`
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'customer_orders' AND column_name = 'is_sample'
+      LIMIT 1
+    `).catch(() => []);
+    if (Array.isArray(existing) && existing.length > 0) {
+      sampleOrderEnsured = true;
+      return true;
+    }
+    await prisma.$executeRawUnsafe(`ALTER TABLE "customer_orders" ADD COLUMN IF NOT EXISTS "is_sample" BOOLEAN NOT NULL DEFAULT false;`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "customer_orders_is_sample_idx" ON "customer_orders"("is_sample");`).catch(() => {});
+    sampleOrderEnsured = true;
+    return true;
+  } catch (err) {
+    console.warn('[ensureCustomerOrderSampleColumn] Warning:', err?.message || err);
+    return false;
+  }
+}
+
 /**
  * Safely ensures all additive Customer Portal tables, columns, and indexes exist.
  * Strictly idempotent & non-destructive (CREATE TABLE IF NOT EXISTS / ADD COLUMN IF NOT EXISTS).
@@ -37,9 +60,11 @@ async function ensureCustomerPortalSchema(prisma = defaultPrisma, force = false)
   if (isEnsured && !force) return { applied: 0, errors: [] };
 
   const statements = [
-    // 1. Tag customer-portal orders cleanly on customer_orders for Sales Report & ERP traceability
+    // 1. Tag customer-portal orders & sample orders cleanly on customer_orders
     `ALTER TABLE "customer_orders" ADD COLUMN IF NOT EXISTS "order_source" TEXT DEFAULT 'INTERNAL';`,
     `CREATE INDEX IF NOT EXISTS "customer_orders_order_source_idx" ON "customer_orders"("order_source");`,
+    `ALTER TABLE "customer_orders" ADD COLUMN IF NOT EXISTS "is_sample" BOOLEAN NOT NULL DEFAULT false;`,
+    `CREATE INDEX IF NOT EXISTS "customer_orders_is_sample_idx" ON "customer_orders"("is_sample");`,
 
     // 2. Customer Portal Credentials & Shareable Auto-Generated Access Token Table
     `CREATE TABLE IF NOT EXISTS "customer_portal_accounts" (
@@ -171,6 +196,7 @@ async function ensureCustomerPortalSchema(prisma = defaultPrisma, force = false)
   if (errors.length === 0) {
     isEnsured = true;
     orderSourceEnsured = true;
+    sampleOrderEnsured = true;
   }
 
   return { applied, errors };
@@ -190,4 +216,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { ensureCustomerPortalSchema, ensureCustomerOrderSourceColumn };
+module.exports = { ensureCustomerPortalSchema, ensureCustomerOrderSourceColumn, ensureCustomerOrderSampleColumn };

@@ -203,7 +203,11 @@ export function computeCategoryBifurcation(items = []) {
  * - Without Rate (options.showRates = false / options.withoutRate = true): Delivery Challan / Dispatch slip with Category Bifurcation & no prices
  */
 export function generateA4TaxInvoice(order, companyDetails = {}, options = {}) {
-  const showRates = options.showRates !== false && !options.withoutRate;
+  const docNoRaw = String(order.docNo || order.referenceNo || '').toUpperCase();
+  const rawTypeCheck = String(order.type || '').toUpperCase();
+  const rawModeCheck = String(order.orderMode || '').toUpperCase();
+  const isSampleOrder = rawTypeCheck === 'SAMPLE ORDER' || rawTypeCheck === 'SAMPLE_ORDER' || rawTypeCheck === 'SAMPLE' || rawModeCheck === 'SAMPLE' || Boolean(order.isSample) || docNoRaw.startsWith('SMP');
+  const showRates = isSampleOrder ? false : (options.showRates !== false && !options.withoutRate);
   const isWithoutRate = !showRates;
   const showCategoryWise = options.withCategoryWise !== undefined
     ? Boolean(options.withCategoryWise)
@@ -243,9 +247,11 @@ export function generateA4TaxInvoice(order, companyDetails = {}, options = {}) {
   const isQuotation = rawTypeUpper === 'QUOTATION' || rawModeUpper === 'QUOTATION' || rawNoUpper.startsWith('QT');
   const isInvoice = rawTypeUpper === 'INVOICE' || rawTypeUpper === 'TAX INVOICE' || rawModeUpper === 'INVOICE' || rawNoUpper.startsWith('INV');
 
-  const docTitle = isWithoutRate
-    ? (isQuotation ? 'QUOTATION - DISPATCH ESTIMATE' : 'DELIVERY CHALLAN / DISPATCH SLIP')
-    : (isQuotation ? 'QUOTATION' : (isInvoice ? 'TAX INVOICE' : 'SALES ORDER'));
+  const docTitle = isSampleOrder
+    ? 'SAMPLE ORDER / FREE SAMPLE CHALLAN'
+    : (isWithoutRate
+      ? (isQuotation ? 'QUOTATION - DISPATCH ESTIMATE' : 'DELIVERY CHALLAN / DISPATCH SLIP')
+      : (isQuotation ? 'QUOTATION' : (isInvoice ? 'TAX INVOICE' : 'SALES ORDER')));
 
   // Top Accent Banner
   doc.setFillColor(30, 27, 75);
@@ -255,11 +261,13 @@ export function generateA4TaxInvoice(order, companyDetails = {}, options = {}) {
 
   let curY = 16;
 
-  const quotationLabel = isWithoutRate
-    ? `Challan / Order Ref: ${docNo}`
-    : (isQuotation 
-        ? `Quotation No: ${docNo}` 
-        : (isInvoice ? `Invoice No: ${docNo}` : `Sales Order No: ${docNo}`));
+  const quotationLabel = isSampleOrder
+    ? `Sample Order No: ${docNo}`
+    : (isWithoutRate
+      ? `Challan / Order Ref: ${docNo}`
+      : (isQuotation 
+          ? `Quotation No: ${docNo}` 
+          : (isInvoice ? `Invoice No: ${docNo}` : `Sales Order No: ${docNo}`)));
 
   // Header Title & Document Identifier
   doc.setFont('helvetica', 'bold');
@@ -326,7 +334,7 @@ export function generateA4TaxInvoice(order, companyDetails = {}, options = {}) {
     doc.setTextColor(71, 85, 105);
     doc.text(`Pricing Mode: `, margin + 85, curY + 5);
     doc.setTextColor(16, 120, 40);
-    doc.text('DISPATCH COPY (WITHOUT RATES)', margin + 104, curY + 5);
+    doc.text(isSampleOrder ? 'FREE SAMPLE (NO COMMERCIAL VALUE)' : 'DISPATCH COPY (WITHOUT RATES)', margin + 104, curY + 5);
 
     doc.setTextColor(71, 85, 105);
     doc.text(`Status: `, margin + 150, curY + 5);
@@ -874,7 +882,7 @@ export function generateA4TaxInvoice(order, companyDetails = {}, options = {}) {
       doc.setFontSize(6.5);
       doc.setTextColor(148, 163, 184);
       doc.text(`Page ${p} of ${totalPages}`, pageWidth - margin, pageHeight - 6, { align: 'right' });
-      doc.text(`Official Dispatch Document • ${order.docNo || order.referenceNo || ''}`, margin, pageHeight - 6);
+      doc.text(`${isSampleOrder ? 'Free Sample Challan' : 'Official Dispatch Document'} • ${order.docNo || order.referenceNo || ''}`, margin, pageHeight - 6);
     }
 
     return doc.output('blob');
@@ -1232,7 +1240,11 @@ export function generateA4TaxInvoice(order, companyDetails = {}, options = {}) {
  * - Without Rate (options.showRates = false / options.withoutRate = true): Dispatch slip with formatted product hierarchy, Qty, Unit, and Category-wise Bifurcation (no prices)
  */
 export function generateThermalReceipt(order, companyDetails = {}, options = {}) {
-  const showRates = options.showRates !== false && !options.withoutRate;
+  const docNoUpperT = String(order.docNo || order.referenceNo || '').toUpperCase();
+  const typeUpperT = String(order.type || '').toUpperCase();
+  const modeUpperT = String(order.orderMode || '').toUpperCase();
+  const isSampleOrder = typeUpperT === 'SAMPLE ORDER' || typeUpperT === 'SAMPLE_ORDER' || typeUpperT === 'SAMPLE' || modeUpperT === 'SAMPLE' || Boolean(order.isSample) || docNoUpperT.startsWith('SMP');
+  const showRates = isSampleOrder ? false : (options.showRates !== false && !options.withoutRate);
   const isWithoutRate = !showRates;
   const showCategoryWise = options.withCategoryWise !== undefined
     ? Boolean(options.withCategoryWise)
@@ -1403,7 +1415,7 @@ export function generateThermalReceipt(order, companyDetails = {}, options = {})
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.5);
   doc.setTextColor(255, 255, 255);
-  const receiptTitle = showRates ? 'RETAIL TAX INVOICE' : 'DELIVERY DISPATCH SLIP';
+  const receiptTitle = isSampleOrder ? 'FREE SAMPLE SLIP' : (showRates ? 'RETAIL TAX INVOICE' : 'DELIVERY DISPATCH SLIP');
   doc.text(receiptTitle, 40, curY + 4.2, { align: 'center' });
 
   curY += 7.5;
@@ -1411,7 +1423,7 @@ export function generateThermalReceipt(order, companyDetails = {}, options = {})
     doc.setFont('helvetica', 'bolditalic');
     doc.setFontSize(5.8);
     doc.setTextColor(79, 70, 229);
-    doc.text('ESTIMATE / DISPATCH COPY  •  WITHOUT RATES', 40, curY, { align: 'center' });
+    doc.text(isSampleOrder ? 'FREE SAMPLE  •  NO COMMERCIAL VALUE' : 'ESTIMATE / DISPATCH COPY  •  WITHOUT RATES', 40, curY, { align: 'center' });
     curY += 3.0;
   }
 
@@ -1931,6 +1943,17 @@ export function getSalesDocumentPdfFilename(order, layoutMode = 'A4', options = 
   const rawType = String(order.type || '').toUpperCase();
   const rawMode = String(order.orderMode || '').toUpperCase();
   const rawNoUpper = String(rawNo).toUpperCase();
+
+  const isSample = rawType === 'SAMPLE ORDER' ||
+                   rawType === 'SAMPLE_ORDER' ||
+                   rawType === 'SAMPLE' ||
+                   rawMode === 'SAMPLE' ||
+                   Boolean(order.isSample) ||
+                   rawNoUpper.startsWith('SMP');
+
+  if (isSample) {
+    return layoutMode === 'POS' ? `Sample_Slip_${cleanNo}.pdf` : `Sample_Order_${cleanNo}.pdf`;
+  }
 
   const isQuotation = rawType === 'QUOTATION' || 
                       rawMode === 'QUOTATION' || 

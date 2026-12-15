@@ -16,8 +16,29 @@ const AUTH_CORE_SELECT = {
 
 const AUTH_USER_SELECT = {
   ...AUTH_CORE_SELECT,
-  username: true
+  username: true,
+  tokenVersion: true,
+  passwordChangedAt: true
 };
+
+async function attachSecurityMetaIfMissing(user) {
+  if (!user) return user;
+  if (user.tokenVersion !== undefined) return user;
+  try {
+    const rows = await prisma.$queryRawUnsafe(
+      `SELECT token_version AS "tokenVersion", password_changed_at AS "passwordChangedAt" FROM "User" WHERE id = $1 LIMIT 1`,
+      user.id
+    );
+    const meta = Array.isArray(rows) ? rows[0] : null;
+    return {
+      ...user,
+      tokenVersion: Number(meta?.tokenVersion ?? 0),
+      passwordChangedAt: meta?.passwordChangedAt || null
+    };
+  } catch {
+    return { ...user, tokenVersion: 0, passwordChangedAt: null };
+  }
+}
 
 function isMissingColumnError(err) {
   const msg = String(err?.message || '');
@@ -28,17 +49,18 @@ class AuthRepository {
   async findUserByEmail(email) {
     if (!email) return null;
     try {
-      return await prisma.user.findUnique({
+      const user = await prisma.user.findUnique({
         where: { email },
         select: AUTH_USER_SELECT
       });
+      return attachSecurityMetaIfMissing(user);
     } catch (err) {
       if (!isMissingColumnError(err)) throw err;
       const user = await prisma.user.findUnique({
         where: { email },
         select: AUTH_CORE_SELECT
       });
-      return user ? { username: null, ...user } : null;
+      return attachSecurityMetaIfMissing(user ? { username: null, ...user } : null);
     }
   }
 
@@ -46,7 +68,7 @@ class AuthRepository {
     const clean = typeof identifier === 'string' ? identifier.trim() : '';
     if (!clean) return null;
     try {
-      return await prisma.user.findFirst({
+      const user = await prisma.user.findFirst({
         where: {
           OR: [
             { email: { equals: clean, mode: 'insensitive' } },
@@ -55,13 +77,14 @@ class AuthRepository {
         },
         select: AUTH_USER_SELECT
       });
+      return attachSecurityMetaIfMissing(user);
     } catch (err) {
       if (!isMissingColumnError(err)) throw err;
       const user = await prisma.user.findFirst({
         where: { email: { equals: clean, mode: 'insensitive' } },
         select: AUTH_CORE_SELECT
       });
-      return user ? { username: null, ...user } : null;
+      return attachSecurityMetaIfMissing(user ? { username: null, ...user } : null);
     }
   }
 }

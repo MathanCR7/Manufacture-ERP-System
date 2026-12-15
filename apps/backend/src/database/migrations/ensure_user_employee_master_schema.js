@@ -51,6 +51,8 @@ async function ensureUserEmployeeMasterSchema() {
     `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "contacts" JSONB DEFAULT '[]'::jsonb;`,
     `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "emails" JSONB DEFAULT '[]'::jsonb;`,
     `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "has_app_access" BOOLEAN DEFAULT true;`,
+    `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "token_version" INTEGER NOT NULL DEFAULT 0;`,
+    `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "password_changed_at" TIMESTAMP(3);`,
     // Migrate any 6-digit VTE00000x IDs to 4-digit VTE000x format
     `UPDATE "User" SET "emp_id" = regexp_replace("emp_id", '^VTE-?0*([0-9]+)$', 'VTE' || lpad('\\1', 4, '0')) WHERE "emp_id" ~* '^VTE-?0{4,}[0-9]+$';`
   ];

@@ -77,6 +77,8 @@ export default function DocumentFlowModal({ isOpen, onClose, orderId, initialDoc
         return <CheckCircle2 className="w-4 h-4 text-blue-600 dark:text-blue-400" />;
       case 'Invoice':
         return <FileText className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />;
+      case 'Sample Order':
+        return <CheckCircle2 className="w-4 h-4 text-teal-600 dark:text-teal-400" />;
       case 'POS':
         return <ShoppingBag className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />;
       default:
@@ -106,6 +108,11 @@ export default function DocumentFlowModal({ isOpen, onClose, orderId, initialDoc
         return {
           card: 'border-indigo-200 dark:border-indigo-850 bg-indigo-50/30 dark:bg-indigo-950/20 hover:border-indigo-400',
           badge: 'bg-indigo-100 dark:bg-indigo-900/60 text-indigo-800 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-700'
+        };
+      case 'Sample Order':
+        return {
+          card: 'border-teal-200 dark:border-teal-850 bg-teal-50/30 dark:bg-teal-950/20 hover:border-teal-400',
+          badge: 'bg-teal-100 dark:bg-teal-900/60 text-teal-800 dark:text-teal-300 border border-teal-300 dark:border-teal-700'
         };
       default:
         return {
@@ -264,12 +271,14 @@ export default function DocumentFlowModal({ isOpen, onClose, orderId, initialDoc
                                   </span>
                                 </div>
                               )}
-                              <div className="flex items-center justify-between text-[11px]">
-                                <span className="text-slate-400">Total Value:</span>
-                                <span className="font-mono font-black text-slate-900 dark:text-white">
-                                  ₹{Number(doc.grandTotal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                                </span>
-                              </div>
+                              {doc.type !== 'Sample Order' && doc.orderMode !== 'SAMPLE' && (
+                                <div className="flex items-center justify-between text-[11px]">
+                                  <span className="text-slate-400">Total Value:</span>
+                                  <span className="font-mono font-black text-slate-900 dark:text-white">
+                                    ₹{Number(doc.grandTotal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                  </span>
+                                </div>
+                              )}
                               <div className="flex items-center justify-between text-[11px]">
                                 <span className="text-slate-400">Status:</span>
                                 <span className={`px-1.5 py-0.2 rounded text-[10px] font-bold ${

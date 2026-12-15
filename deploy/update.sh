@@ -64,6 +64,8 @@ sudo -u postgres psql -d erp_manufacture -c "
   ALTER TYPE \"Role\" ADD VALUE IF NOT EXISTS 'DELIVERY_STAFF';
   ALTER TABLE \"User\" ADD COLUMN IF NOT EXISTS \"username\" VARCHAR(100);
   CREATE UNIQUE INDEX IF NOT EXISTS \"User_username_key\" ON \"User\"(\"username\");
+  ALTER TABLE \"User\" ADD COLUMN IF NOT EXISTS \"token_version\" INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE \"User\" ADD COLUMN IF NOT EXISTS \"password_changed_at\" TIMESTAMP(3);
   ALTER TABLE \"User\" OWNER TO leonex_web_user;
   ALTER TABLE production_batches OWNER TO leonex_web_user;
   ALTER TABLE IF EXISTS production_moulds OWNER TO leonex_web_user;

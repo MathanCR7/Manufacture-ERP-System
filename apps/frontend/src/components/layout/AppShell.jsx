@@ -1175,18 +1175,64 @@ const AppShell = () => {
       }
     };
 
+    const handleForceLogoutEvent = (e) => {
+      const detail = e?.detail || {};
+      if (detail?.userId && user?.id && detail.userId !== user.id) return;
+      try {
+        sessionStorage.setItem(
+          'leonex_logout_reason',
+          detail?.message || 'Your password was updated. Please sign in again with your new password.'
+        );
+      } catch {}
+      performLogoutCleanup(user?.id);
+      sseManager.disconnect();
+      clearAuth();
+      navigate('/login', { replace: true });
+    };
+
+    const handleStorageSync = (e) => {
+      if (e.key === 'leonex-auth') {
+        try {
+          const parsed = e.newValue ? JSON.parse(e.newValue) : null;
+          const nextToken = parsed?.state?.token;
+          if (!nextToken && useAuthStore.getState().token) {
+            performLogoutCleanup(user?.id);
+            sseManager.disconnect();
+            clearAuth();
+            navigate('/login', { replace: true });
+          }
+        } catch {}
+      }
+    };
+
     window.addEventListener('notification-received', handleCustomEvent);
+    window.addEventListener('force-logout', handleForceLogoutEvent);
+    window.addEventListener('storage', handleStorageSync);
 
     return () => {
       unsubscribeSSE();
       window.removeEventListener('notification-received', handleCustomEvent);
+      window.removeEventListener('force-logout', handleForceLogoutEvent);
+      window.removeEventListener('storage', handleStorageSync);
     };
-  }, [token, user?.id, user?.role]);
+  }, [token, user?.id, user?.role, clearAuth, navigate]);
 
-  // Fetch badge stats every 15s
+  // Fetch badge stats & validate active session every 15s and on window focus
   useEffect(() => {
+    const verifySession = async () => {
+      if (!token || !user || !useAuthStore.getState().token) return;
+      try {
+        await api.get('/auth/session-check');
+      } catch (e) {
+        if (e?.response?.status === 401 || e?.response?.status === 403) return;
+      }
+    };
+
     const fetchBadges = async () => {
       if (!token || !user || !useAuthStore.getState().token) return;
+
+      await verifySession();
+      if (!useAuthStore.getState().token) return;
 
       // 1. Low Stock Stats (Product)
       if (['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'PRODUCTION_STAFF', 'SALES_TEAM'].includes(user.role)) {
@@ -1347,11 +1393,15 @@ const AppShell = () => {
     };
     
     fetchBadges();
+    const sessionInterval = setInterval(verifySession, 15000);
     const handleFocus = () => {
       if (!document.hidden) fetchBadges();
     };
     window.addEventListener('focus', handleFocus);
-    return () => window.removeEventListener('focus', handleFocus);
+    return () => {
+      clearInterval(sessionInterval);
+      window.removeEventListener('focus', handleFocus);
+    };
   }, [token, user]);
 
   // Fetch attendance status (on mount and window focus)

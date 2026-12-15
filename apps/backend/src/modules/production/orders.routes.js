@@ -13,7 +13,7 @@ const gstEngine = require('../../utils/gstEngine');
 const multer = require('multer');
 const { saveOrderAttachmentToDisk, saveOrderAttachmentBufferToDisk, UPLOADS_DIR } = require('../../utils/paymentFileStorage');
 const { emitActivityNotification, emitModuleEvent } = require('../../utils/auditAndNotify');
-const { ensureCustomerOrderSourceColumn } = require('../../database/migrations/ensure_customer_portal_schema');
+const { ensureCustomerOrderSourceColumn, ensureCustomerOrderSampleColumn } = require('../../database/migrations/ensure_customer_portal_schema');
 const { readDeletedOrderAuditRecords } = require('../../utils/salesDeleteAuditFile');
 const { checkOrderDeleteEligibility, deleteQuotationOrSalesOrder } = require('./services/salesOrderDelete.service');
 
@@ -23,6 +23,7 @@ const router = express.Router();
 
 router.use(async (req, res, next) => {
   await ensureCustomerOrderSourceColumn().catch(() => {});
+  await ensureCustomerOrderSampleColumn().catch(() => {});
   next();
 });
 
@@ -95,7 +96,14 @@ const SAFE_CUSTOMER_ORDER_SELECT_BASE = {
 
 function isMissingOrderSourceError(err) {
   const msg = String(err?.message || '');
-  return err?.code === 'P2022' || (msg.includes('order_source') && msg.includes('does not exist'));
+  return err?.code === 'P2022' || ((msg.includes('order_source') || msg.includes('is_sample')) && msg.includes('does not exist'));
+}
+
+function isSampleOrderDoc(obj) {
+  if (!obj) return false;
+  const t = String(obj.type || '').trim().toUpperCase();
+  const m = String(obj.orderMode || '').trim().toUpperCase();
+  return t === 'SAMPLE ORDER' || t === 'SAMPLE_ORDER' || t === 'SAMPLE' || m === 'SAMPLE' || Boolean(obj.isSample);
 }
 
 const ALLOCATED_STATUSES = ['Confirmed', 'Ready for Shipment', 'Delivered'];
@@ -525,8 +533,8 @@ function buildDocumentChainsHelper(orders) {
       queue.push(...children);
     }
 
-    // Sort chain strictly in lifecycle stage order: Quotation -> Sales Order -> Invoice -> POS, then timestamp
-    const stageOrder = { Quotation: 1, 'Sales Order': 2, Invoice: 3, POS: 4 };
+    // Sort chain strictly in lifecycle stage order: Quotation -> Sales Order -> Invoice -> Sample Order -> POS, then timestamp
+    const stageOrder = { Quotation: 1, 'Sales Order': 2, Invoice: 3, 'Sample Order': 3.5, POS: 4 };
     chainDocs.sort((a, b) => {
       const rankDiff = (stageOrder[a.type] || 99) - (stageOrder[b.type] || 99);
       if (rankDiff !== 0) return rankDiff;
@@ -614,7 +622,9 @@ router.get('/', authenticateToken, async (req, res, next) => {
       });
     } catch (err) {
       if (!isMissingOrderSourceError(err)) throw err;
-      const ensured = await ensureCustomerOrderSourceColumn(prisma, true);
+      await ensureCustomerOrderSourceColumn(prisma, true);
+      await ensureCustomerOrderSampleColumn(prisma, true);
+      const ensured = true;
       if (ensured) {
         orders = await prisma.customerOrder.findMany({
           where: { deletedAt: null },
@@ -658,6 +668,7 @@ router.get('/next-invoice-number', authenticateToken, async (req, res, next) => 
     const invResult = await documentSeriesService.peekNextNumber('INVOICE');
     const soResult = await documentSeriesService.peekNextNumber('SALES_ORDER');
     const qtResult = await documentSeriesService.peekNextNumber('QUOTATION');
+    const smpResult = await documentSeriesService.peekNextNumber('SAMPLE_ORDER');
     const plResult = await documentSeriesService.peekNextNumber('PL');
 
     // Live serving queue token: calculated dynamically from today's orders count + 1
@@ -666,6 +677,7 @@ router.get('/next-invoice-number', authenticateToken, async (req, res, next) => 
 
     let chosenResult = invResult;
     if (rawPrefix.includes('POS')) chosenResult = posResult;
+    else if (rawPrefix.includes('SMP') || rawPrefix.includes('SAMPLE')) chosenResult = smpResult;
     else if (rawPrefix.includes('SO') || rawPrefix.includes('STANDARD')) chosenResult = soResult;
     else if (rawPrefix.includes('QT') || rawPrefix.includes('QUOTATION')) chosenResult = qtResult;
     else if (rawPrefix.includes('PL') || rawPrefix.includes('PLANNING')) chosenResult = plResult;
@@ -677,6 +689,7 @@ router.get('/next-invoice-number', authenticateToken, async (req, res, next) => 
       invoiceReceiptNumber: invResult.docNo,
       soReceiptNumber: soResult.docNo,
       qtReceiptNumber: qtResult.docNo,
+      smpReceiptNumber: smpResult.docNo,
       plReceiptNumber: plResult.docNo,
       servingNumber,
       todayCount,
@@ -964,6 +977,8 @@ router.get('/:id/document-flow', authenticateToken, async (req, res, next) => {
           action = prevDoc
             ? `Converted from ${prevDoc.type} #${prevDoc.docNo} into Tax Invoice`
             : 'Tax Invoice Created';
+        } else if (doc.type === 'Sample Order') {
+          action = 'Free Sample Order Issued (Stock Deducted)';
         }
 
         timeline.push({
@@ -1117,7 +1132,7 @@ router.post('/', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR',
   try {
     const schema = z.object({
       customerId: z.string().uuid(),
-      type: z.enum(['Quotation', 'Sales Order', 'Invoice']),
+      type: z.enum(['Quotation', 'Sales Order', 'Invoice', 'Sample Order']),
       deliveryDate: z.string(),
       createdAt: z.string().optional(),
       deliveryAddress: z.string().optional(),
@@ -1477,7 +1492,9 @@ async function processBillingOrder({ req, type, data, defaultStatus, externalTx 
   const executeTx = async (tx) => {
     // 0. Resolve canonical document mode & type
     let docType = type;
-    if (data.orderMode === 'QUOTATION' || type === 'Quotation') {
+    if (data.orderMode === 'SAMPLE' || type === 'Sample Order' || Boolean(data.isSample)) {
+      docType = 'Sample Order';
+    } else if (data.orderMode === 'QUOTATION' || type === 'Quotation') {
       docType = 'Quotation';
     } else if (data.orderMode === 'INVOICE' || type === 'Invoice') {
       docType = 'Invoice';
@@ -1487,22 +1504,23 @@ async function processBillingOrder({ req, type, data, defaultStatus, externalTx 
       docType = 'Sales Order';
     }
 
-    const seriesPrefix = docType === 'Quotation' ? 'QT' : (docType === 'Invoice' ? 'INV' : (docType === 'POS' ? 'POS' : 'SO'));
+    const isSample = docType === 'Sample Order';
+    const seriesPrefix = docType === 'Quotation' ? 'QT' : (docType === 'Invoice' ? 'INV' : (docType === 'POS' ? 'POS' : (isSample ? 'SMP' : 'SO')));
 
     // 1. Resolve Document Number:
-    // IMPORTANT: For Invoices, do NOT issue sequence number here! Check stock availability first to prevent gaps.
+    // IMPORTANT: For Invoices & Sample Orders, do NOT issue sequence number here! Check stock availability first to prevent gaps.
     let docNo = null;
     let referenceNo = null;
     let documentSeries = seriesPrefix;
 
-    if (docType !== 'Invoice') {
+    if (docType !== 'Invoice' && !isSample) {
       const isDocNoValid = data.docNo && 
                            data.docNo !== 'NaN' && 
                            !String(data.docNo).includes('NaN') && 
                            data.docNo !== 'Assigned on posting';
+      const candidateStr = isDocNoValid ? String(data.docNo).trim() : '';
       let candidateAvailable = false;
-      if (isDocNoValid) {
-        const candidateStr = String(data.docNo).trim();
+      if (isDocNoValid && candidateStr.toUpperCase().startsWith(seriesPrefix)) {
         // Check if candidate referenceNo or docNo is already taken in customerOrder
         const existingOrder = await tx.customerOrder.findFirst({
           where: {
@@ -1577,6 +1595,8 @@ async function processBillingOrder({ req, type, data, defaultStatus, externalTx 
     let totalCost = 0;
     let totalProfit = 0;
     const itemsPrepared = [];
+    const sampleCheckedProdQty = new Map();
+    const sampleCheckedRmQty = new Map();
 
     for (const item of data.items) {
       const isRawMaterial = item.itemType === 'RAW_MATERIAL' || Boolean(item.rawMaterialId && !item.productId);
@@ -1599,16 +1619,18 @@ async function processBillingOrder({ req, type, data, defaultStatus, externalTx 
       }
 
       const qty = Number(item.quantity);
-      const unitPrice = isRawMaterial
-        ? Number(item.unitPrice !== undefined ? item.unitPrice : (rm.ratePerUnit || 0))
-        : Number(item.unitPrice !== undefined ? item.unitPrice : prod.salePrice);
-      const discPercent = Number(item.discountPercent || 0);
-      const discAmt = Number(item.discount || (unitPrice * (discPercent / 100)));
-      const subtotal = Math.max(0, (unitPrice - discAmt) * qty);
+      const unitPrice = isSample
+        ? 0
+        : (isRawMaterial
+          ? Number(item.unitPrice !== undefined ? item.unitPrice : (rm.ratePerUnit || 0))
+          : Number(item.unitPrice !== undefined ? item.unitPrice : prod.salePrice));
+      const discPercent = isSample ? 0 : Number(item.discountPercent || 0);
+      const discAmt = isSample ? 0 : Number(item.discount || (unitPrice * (discPercent / 100)));
+      const subtotal = isSample ? 0 : Math.max(0, (unitPrice - discAmt) * qty);
       const cost = isRawMaterial
         ? Number(rm.ratePerUnit || 0) * qty
         : Number(prod.totalCost || 0) * qty;
-      const profit = subtotal - cost;
+      const profit = isSample ? 0 : (subtotal - cost);
 
       totalCost += cost;
       totalProfit += profit;
@@ -1619,22 +1641,24 @@ async function processBillingOrder({ req, type, data, defaultStatus, externalTx 
 
       if (isRawMaterial) {
         const rmStock = Number(rm.currentStock || 0);
-        // STRICT ATOMIC STOCK CHECK FOR INVOICES & POS
-        if (docType === 'Invoice' || docType === 'POS') {
-          if (qty > rmStock) {
-            const shortage = qty - rmStock;
-            throw new Error(`Insufficient stock for Raw Material "${rm.name}" (${rm.code || rm.id}): Required ${qty}, Available ${rmStock}, Short ${shortage}. Invoice cannot be posted without stock.`);
+        // STRICT ATOMIC STOCK CHECK FOR INVOICES, POS & SAMPLE ORDERS
+        if (docType === 'Invoice' || docType === 'POS' || isSample) {
+          const prevUsedRm = isSample ? (sampleCheckedRmQty.get(rawMatId) || 0) : 0;
+          if (qty + prevUsedRm > rmStock) {
+            const shortage = (qty + prevUsedRm) - rmStock;
+            throw new Error(`Insufficient stock for Raw Material "${rm.name}" (${rm.code || rm.id}): Required ${qty + prevUsedRm}, Available ${rmStock}, Short ${shortage}. ${isSample ? 'Sample Order' : 'Invoice'} cannot be posted without stock.`);
           }
+          if (isSample) sampleCheckedRmQty.set(rawMatId, prevUsedRm + qty);
         } else if (docType === 'Sales Order') {
           reservedQty = Math.min(qty, rmStock);
           shortfallQty = 0; // Raw materials are purchased items; they do not go to production
         }
       } else {
-        // ─── STRICT ATOMIC STOCK CHECK FOR INVOICES ───
-        if (docType === 'Invoice') {
+        // ─── STRICT ATOMIC STOCK CHECK FOR INVOICES & SAMPLE ORDERS ───
+        if (docType === 'Invoice' || isSample) {
           if (isStockItem) {
             let sourceItemId = item.sourceOrderItemId || null;
-            if (!sourceItemId && data.sourceOrderId) {
+            if (!isSample && !sourceItemId && data.sourceOrderId) {
               const matchedSourceItem = await tx.customerOrderItem.findFirst({
                 where: { orderId: data.sourceOrderId, productId: item.productId }
               });
@@ -1642,13 +1666,15 @@ async function processBillingOrder({ req, type, data, defaultStatus, externalTx 
             }
             const check = await stockReservationService.getAvailableForInvoice(
               item.productId,
-              sourceItemId,
+              isSample ? null : sourceItemId,
               tx
             );
-            if (qty > check.available) {
-              const shortage = qty - check.available;
-              throw new Error(`Insufficient stock for "${prod.name}" (${prod.code}): Required ${qty}, Available ${check.available}, Short ${shortage}. Invoice cannot be posted without stock.`);
+            const prevUsedProd = isSample ? (sampleCheckedProdQty.get(item.productId) || 0) : 0;
+            if (qty + prevUsedProd > check.available) {
+              const shortage = (qty + prevUsedProd) - check.available;
+              throw new Error(`Insufficient stock for "${prod.name}" (${prod.code}): Required ${qty + prevUsedProd}, Available ${check.available}, Short ${shortage}. ${isSample ? 'Sample Order' : 'Invoice'} cannot be posted without stock.`);
             }
+            if (isSample) sampleCheckedProdQty.set(item.productId, prevUsedProd + qty);
           }
         } else if (docType === 'Sales Order') {
           // ─── STANDARD ORDER: NEVER BLOCK; RESERVE AVAILABLE FREE STOCK & TRACK SHORTAGE ───
@@ -1678,7 +1704,7 @@ async function processBillingOrder({ req, type, data, defaultStatus, externalTx 
       let mfgDate = item.mfgDate ? new Date(item.mfgDate) : (clientAllocations[0]?.mfgDate ? new Date(clientAllocations[0].mfgDate) : null);
       let expiryDate = item.expiryDate ? new Date(item.expiryDate) : (clientAllocations[0]?.expiryDate ? new Date(clientAllocations[0].expiryDate) : null);
 
-      if (allocations.length === 0 && (docType === 'Invoice' || docType === 'POS' || isRawMaterial) && isStockItem) {
+      if (allocations.length === 0 && (docType === 'Invoice' || docType === 'POS' || isSample || isRawMaterial) && isStockItem) {
         if (item.batchId) {
           allocations = [{
             batchId: item.batchId,
@@ -1696,7 +1722,7 @@ async function processBillingOrder({ req, type, data, defaultStatus, externalTx 
             mfgDate = allocations[0].mfgDate ? new Date(allocations[0].mfgDate) : null;
             expiryDate = allocations[0].expiryDate ? new Date(allocations[0].expiryDate) : null;
           }
-        } else if (docType === 'Invoice' || docType === 'POS') {
+        } else if (docType === 'Invoice' || docType === 'POS' || isSample) {
           // FEFO auto-allocation for finished goods
           const fefoResult = await batchAllocationService.allocateFEFO(item.productId, qty, tx);
           if (fefoResult && fefoResult.allocations && fefoResult.allocations.length > 0) {
@@ -1713,10 +1739,10 @@ async function processBillingOrder({ req, type, data, defaultStatus, externalTx 
         productId: isRawMaterial ? null : item.productId,
         rawMaterialId: isRawMaterial ? rawMatId : null,
         itemType: isRawMaterial ? 'RAW_MATERIAL' : 'PRODUCT',
-        isPackingCharge: Boolean(item.isPackingCharge),
+        isPackingCharge: isSample ? false : Boolean(item.isPackingCharge),
         productName: isRawMaterial ? (item.productName || rm.name) : prod.name,
         hsnCode: item.hsnCode || (isRawMaterial ? (rm.hsnCode || '21069099') : (prod.hsnCode || '21050000')),
-        gstRate: item.gstRate !== undefined ? Number(item.gstRate) : (isRawMaterial ? (rm.gstRate !== undefined ? Number(rm.gstRate) : 18) : (prod.gstRate !== undefined ? Number(prod.gstRate) : 18)),
+        gstRate: isSample ? 0 : (item.gstRate !== undefined ? Number(item.gstRate) : (isRawMaterial ? (rm.gstRate !== undefined ? Number(rm.gstRate) : 18) : (prod.gstRate !== undefined ? Number(prod.gstRate) : 18))),
         uomName: item.uomName || (isRawMaterial ? (rm.unitId || 'kg') : (prod.unit?.abbreviation || prod.unit?.name || 'pcs')),
         quantity: qty,
         unitPrice,
@@ -1738,12 +1764,38 @@ async function processBillingOrder({ req, type, data, defaultStatus, externalTx 
       });
     }
 
-    // ─── PHASE 2: ATOMIC INVOICE NUMBER ISSUANCE (ONLY AFTER ALL STOCK CHECKS PASS) ───
+    // ─── PHASE 2: ATOMIC INVOICE / SAMPLE NUMBER ISSUANCE (ONLY AFTER ALL STOCK CHECKS PASS) ───
     if (docType === 'Invoice') {
       const seriesResult = await documentSeriesService.getNextNumber('INV', tx);
       docNo = seriesResult.docNo;
       referenceNo = seriesResult.docNo;
       documentSeries = seriesResult.prefix;
+    } else if (isSample) {
+      const isDocNoValid = data.docNo &&
+        data.docNo !== 'NaN' &&
+        !String(data.docNo).includes('NaN') &&
+        data.docNo !== 'Assigned on posting';
+      const candidateStr = isDocNoValid ? String(data.docNo).trim() : '';
+      let candidateAvailable = false;
+      if (isDocNoValid && candidateStr.toUpperCase().startsWith('SMP')) {
+        const existingOrder = await tx.customerOrder.findFirst({
+          where: { OR: [{ referenceNo: candidateStr }, { docNo: candidateStr }] },
+          select: { id: true }
+        });
+        if (!existingOrder) {
+          candidateAvailable = true;
+          docNo = candidateStr;
+          referenceNo = candidateStr;
+          documentSeries = 'SMP';
+          await documentSeriesService.syncDocumentNumber(candidateStr, tx);
+        }
+      }
+      if (!candidateAvailable) {
+        const seriesResult = await documentSeriesService.getNextNumber('SMP', tx);
+        docNo = seriesResult.docNo;
+        referenceNo = seriesResult.docNo;
+        documentSeries = seriesResult.prefix;
+      }
     }
 
     // 6. Precise GST Engine calculation
@@ -1802,17 +1854,21 @@ async function processBillingOrder({ req, type, data, defaultStatus, externalTx 
     });
 
     // 7. Payment & Order Status calculation
-    const amountPaid = Number(data.amountPaid || (docType === 'POS' ? gstResult.grandTotal : 0));
-    const isPaid = String(data.paymentTerms).toUpperCase() === 'PAID' || 
-                   String(data.paymentStatus).toUpperCase() === 'PAID' || 
-                   (amountPaid >= gstResult.grandTotal && gstResult.grandTotal > 0);
-    let paymentStatus = isPaid ? 'PAID' : (amountPaid > 0 ? 'PARTIAL' : 'PENDING');
+    const amountPaid = isSample ? 0 : Number(data.amountPaid || (docType === 'POS' ? gstResult.grandTotal : 0));
+    const isPaid = !isSample && (
+      String(data.paymentTerms).toUpperCase() === 'PAID' ||
+      String(data.paymentStatus).toUpperCase() === 'PAID' ||
+      (amountPaid >= gstResult.grandTotal && gstResult.grandTotal > 0)
+    );
+    let paymentStatus = isSample
+      ? 'NOT_APPLICABLE'
+      : (isPaid ? 'PAID' : (amountPaid > 0 ? 'PARTIAL' : 'PENDING'));
 
     let orderStatus = data.status || defaultStatus;
     if (docType === 'Sales Order') {
       const anyShortage = itemsPrepared.some(it => Number(it.shortfallQty || 0) > 0);
       orderStatus = anyShortage ? 'Shortage (Production Required)' : 'Ready to Invoice';
-    } else if (docType === 'Invoice' || docType === 'POS') {
+    } else if (docType === 'Invoice' || docType === 'POS' || isSample) {
       orderStatus = 'Delivered';
     } else if (docType === 'Quotation') {
       orderStatus = 'Quotation';
@@ -1821,17 +1877,21 @@ async function processBillingOrder({ req, type, data, defaultStatus, externalTx 
     }
 
     let finalInternalNote = data.internalNote || data.note || '';
-    if (data.paymentDetails) {
+    if (!isSample && data.paymentDetails) {
       finalInternalNote = finalInternalNote.replace(/\[\[PAYMENT_DETAILS:.*?\]\]/gs, '').trim();
       finalInternalNote += `\n[[PAYMENT_DETAILS:${JSON.stringify(data.paymentDetails)}]]`;
+    } else if (isSample) {
+      finalInternalNote = finalInternalNote.replace(/\[\[PAYMENT_DETAILS:.*?\]\]/gs, '').replace(/\[\[ANCILLARY_TAX_CODES:.*?\]\]/gs, '').replace(/\[\[CHARGE_PERCENTAGES:.*?\]\]/gs, '').trim();
     }
     if (data.termsAndConditions) {
       finalInternalNote = finalInternalNote.replace(/\[\[TERMS_AND_CONDITIONS:.*?\]\]/gs, '').trim();
       finalInternalNote += `\n[[TERMS_AND_CONDITIONS:${data.termsAndConditions}]]`;
     }
 
-    finalInternalNote = finalInternalNote.replace(/\[\[ANCILLARY_TAX_CODES:.*?\]\]/gs, '').trim();
-    finalInternalNote += `\n[[ANCILLARY_TAX_CODES:${JSON.stringify(ancCodes)}]]`;
+    if (!isSample) {
+      finalInternalNote = finalInternalNote.replace(/\[\[ANCILLARY_TAX_CODES:.*?\]\]/gs, '').trim();
+      finalInternalNote += `\n[[ANCILLARY_TAX_CODES:${JSON.stringify(ancCodes)}]]`;
+    }
     const postingYmd = normalizeDateToYMD(data.postingDate || data.createdAt || new Date());
     const documentYmd = normalizeDateToYMD(data.documentDate) || postingYmd;
     finalInternalNote = embedDocumentDatesNote(finalInternalNote, {
@@ -1874,37 +1934,37 @@ async function processBillingOrder({ req, type, data, defaultStatus, externalTx 
         deliveryAddress: data.shipToAddress || data.deliveryAddress || (docType === 'POS' ? 'Over the Counter POS' : customer.address || 'Standard Delivery'),
         quotationNote: data.termsAndConditions || data.quotationNote || null,
         internalNote: finalInternalNote.trim() || null,
-        paymentTerms: data.paymentTerms || (isPaid ? 'PAID' : (docType === 'POS' ? (data.paymentMode || 'Cash') : 'Net 30')),
+        paymentTerms: isSample ? 'Free Sample' : (data.paymentTerms || (isPaid ? 'PAID' : (docType === 'POS' ? (data.paymentMode || 'Cash') : 'Net 30'))),
         paymentStatus,
         amountPaid,
-        dueDate: data.dueDate ? new Date(data.dueDate) : null,
-        collectTax: true,
-        taxRegNo: customer.gstin || null,
-        taxType: isInterState ? 'Inter-State' : 'Intra-State',
+        dueDate: isSample ? null : (data.dueDate ? new Date(data.dueDate) : null),
+        collectTax: !isSample,
+        taxRegNo: isSample ? null : (customer.gstin || null),
+        taxType: isSample ? null : (isInterState ? 'Inter-State' : 'Intra-State'),
         sellerStateCode,
         buyerStateCode,
         placeOfSupply: data.placeOfSupply || buyerStateCode,
-        totalSubtotal: gstResult.taxableSubtotal || gstResult.netTaxableSubtotal || 0,
+        totalSubtotal: isSample ? 0 : (gstResult.taxableSubtotal || gstResult.netTaxableSubtotal || 0),
         totalCost,
-        totalProfit,
-        discountValue: Number(data.discountValue || data.invoiceDiscount || 0),
-        invoiceDiscount: Number(data.discountValue || data.invoiceDiscount || 0),
-        tdsDeduction: Number(data.tdsDeduction || 0),
-        freight: gstResult.charges?.freight || 0,
-        freightGst: freightRate > 0,
-        loadingCharges: gstResult.charges?.loadingCharges || gstResult.charges?.loading || 0,
-        loadingGst: loadingRate > 0,
-        packingCharges: rawPackingCharges > 0 ? rawPackingCharges : (packingLinesAmount > 0 ? packingLinesAmount : (gstResult.charges?.packingCharges || gstResult.charges?.packing || 0)),
-        packingGst: packingRate > 0,
-        insurance: gstResult.charges?.insurance || 0,
-        insuranceGst: Boolean(data.insuranceGst),
-        otherCharges: gstResult.charges?.otherCharges || gstResult.charges?.other || 0,
-        otherGst: otherRate > 0,
-        cgst: gstResult.cgst ?? gstResult.taxBreakdown?.cgst ?? 0,
-        sgst: gstResult.sgst ?? gstResult.taxBreakdown?.sgst ?? 0,
-        igst: gstResult.igst ?? gstResult.taxBreakdown?.igst ?? 0,
-        roundOff: gstResult.roundOff || 0,
-        grandTotal: gstResult.grandTotal || 0,
+        totalProfit: isSample ? 0 : totalProfit,
+        discountValue: isSample ? 0 : Number(data.discountValue || data.invoiceDiscount || 0),
+        invoiceDiscount: isSample ? 0 : Number(data.discountValue || data.invoiceDiscount || 0),
+        tdsDeduction: isSample ? 0 : Number(data.tdsDeduction || 0),
+        freight: isSample ? 0 : (gstResult.charges?.freight || 0),
+        freightGst: isSample ? false : (freightRate > 0),
+        loadingCharges: isSample ? 0 : (gstResult.charges?.loadingCharges || gstResult.charges?.loading || 0),
+        loadingGst: isSample ? false : (loadingRate > 0),
+        packingCharges: isSample ? 0 : (rawPackingCharges > 0 ? rawPackingCharges : (packingLinesAmount > 0 ? packingLinesAmount : (gstResult.charges?.packingCharges || gstResult.charges?.packing || 0))),
+        packingGst: isSample ? false : (packingRate > 0),
+        insurance: isSample ? 0 : (gstResult.charges?.insurance || 0),
+        insuranceGst: isSample ? false : Boolean(data.insuranceGst),
+        otherCharges: isSample ? 0 : (gstResult.charges?.otherCharges || gstResult.charges?.other || 0),
+        otherGst: isSample ? false : (otherRate > 0),
+        cgst: isSample ? 0 : (gstResult.cgst ?? gstResult.taxBreakdown?.cgst ?? 0),
+        sgst: isSample ? 0 : (gstResult.sgst ?? gstResult.taxBreakdown?.sgst ?? 0),
+        igst: isSample ? 0 : (gstResult.igst ?? gstResult.taxBreakdown?.igst ?? 0),
+        roundOff: isSample ? 0 : (gstResult.roundOff || 0),
+        grandTotal: isSample ? 0 : (gstResult.grandTotal || 0),
         counterId: data.counterId || 'COUNTER-1',
         cashierName: data.cashierName || req.user.name || 'Sales Staff',
         customerName: data.customerName || (docType === 'POS' ? (data.customerName || 'Walk-in Customer') : customer?.name || null),
@@ -1918,8 +1978,9 @@ async function processBillingOrder({ req, type, data, defaultStatus, externalTx 
         billToAddress: data.billToAddress || null,
         shippingMethod: data.shippingMethod || 'Road Transport',
         salesEmployee: data.salesEmployee || '-No Sales Employee-',
-        paymentMode: data.paymentMethod || data.paymentMode || null,
-        orderMode: docType === 'Quotation' ? 'QUOTATION' : (docType === 'Invoice' ? 'INVOICE' : 'STANDARD'),
+        paymentMode: isSample ? null : (data.paymentMethod || data.paymentMode || null),
+        orderMode: isSample ? 'SAMPLE' : (docType === 'Quotation' ? 'QUOTATION' : (docType === 'Invoice' ? 'INVOICE' : 'STANDARD')),
+        isSample,
         allowPartialDelivery: Boolean(data.allowPartialDelivery),
         attachmentUrl: data.attachmentUrl || null,
         createdBy: req.user.id
@@ -1963,15 +2024,15 @@ async function processBillingOrder({ req, type, data, defaultStatus, externalTx 
       item.orderItemId = createdItem.id;
     }
 
-    // 10. Commit Stock Decrements IF AND ONLY IF Invoice or POS
-    if ((docType === 'Invoice' || docType === 'POS')) {
+    // 10. Commit Stock Decrements IF AND ONLY IF Invoice, POS, or Sample Order
+    if ((docType === 'Invoice' || docType === 'POS' || isSample)) {
       const stockItemsToDeduct = itemsPrepared.filter(it => it.isStockItem);
       if (stockItemsToDeduct.length > 0) {
         await batchAllocationService.commitDecrements(stockItemsToDeduct, createdOrder, req.user.id, tx);
       }
 
       // If converted from a source Standard Order: consume reservation, update invoicedQty & parent status
-      if (data.sourceOrderId) {
+      if (data.sourceOrderId && !isSample) {
         for (const item of itemsPrepared) {
           const sourceItem = await tx.customerOrderItem.findFirst({
             where: {
@@ -2052,7 +2113,9 @@ async function processBillingOrder({ req, type, data, defaultStatus, externalTx 
       req,
       referenceType: 'SALES_ORDER',
       referenceId: createdOrder.id,
-      message: `${type} ${createdOrder.docNo || createdOrder.referenceNo} created (₹${Number(createdOrder.grandTotal || 0).toFixed(2)}).`,
+      message: isSampleOrderDoc(createdOrder)
+        ? `Sample Order ${createdOrder.docNo || createdOrder.referenceNo} issued (Free Sample • Stock Deducted).`
+        : `${type} ${createdOrder.docNo || createdOrder.referenceNo} created (₹${Number(createdOrder.grandTotal || 0).toFixed(2)}).`,
       metadata: {
         orderId: createdOrder.id,
         docNo: createdOrder.docNo,
@@ -2141,21 +2204,38 @@ router.post('/quotation', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUP
   }
 });
 
-// POST /api/orders/sales-order - Commercial Order creation (Standard Order, Quotation, or Invoice)
+// POST /api/orders/sample-order - Free Sample Order (Deducts Stock, Zero Amount/GST/Accounting)
+router.post('/sample-order', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR', 'SALES_TEAM', 'PURCHASE_ACCOUNTANT', 'PRODUCTION_STAFF', 'MATERIALS_RECEIVER', 'LAB_ASSISTANT']), async (req, res, next) => {
+  try {
+    const order = await processBillingOrder({
+      req,
+      type: 'Sample Order',
+      data: { ...req.body, type: 'Sample Order', orderMode: 'SAMPLE', isSample: true },
+      defaultStatus: 'Delivered'
+    });
+    res.status(201).json(order);
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+// POST /api/orders/sales-order - Commercial Order creation (Standard Order, Quotation, Invoice, or Sample Order)
 router.post('/sales-order', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR', 'SALES_TEAM', 'PURCHASE_ACCOUNTANT', 'PRODUCTION_STAFF', 'MATERIALS_RECEIVER', 'LAB_ASSISTANT']), async (req, res, next) => {
   try {
-    const isQuotation = req.body.orderMode === 'QUOTATION' || req.body.type === 'Quotation';
-    const isInvoiceMode = req.body.orderMode === 'INVOICE' || req.body.type === 'Invoice';
+    const isSampleMode = req.body.orderMode === 'SAMPLE' || req.body.type === 'Sample Order' || Boolean(req.body.isSample);
+    const isQuotation = !isSampleMode && (req.body.orderMode === 'QUOTATION' || req.body.type === 'Quotation');
+    const isInvoiceMode = !isSampleMode && (req.body.orderMode === 'INVOICE' || req.body.type === 'Invoice');
 
     let docType = 'Sales Order';
-    if (isInvoiceMode) docType = 'Invoice';
+    if (isSampleMode) docType = 'Sample Order';
+    else if (isInvoiceMode) docType = 'Invoice';
     else if (isQuotation) docType = 'Quotation';
 
     const order = await processBillingOrder({
       req,
       type: docType,
       data: req.body,
-      defaultStatus: isInvoiceMode ? 'Delivered' : (isQuotation ? 'Quotation' : 'Confirmed')
+      defaultStatus: isSampleMode || isInvoiceMode ? 'Delivered' : (isQuotation ? 'Quotation' : 'Confirmed')
     });
     res.status(201).json(order);
   } catch (error) {
@@ -2628,7 +2708,7 @@ router.post('/:id/cancel', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SU
       if (order.status === 'Cancelled') throw new Error('Order is already cancelled');
 
       // If stock was allocated, restore it
-      if (order.type === 'Invoice' || order.type === 'POS' || ALLOCATED_STATUSES.includes(order.status)) {
+      if (order.type === 'Invoice' || order.type === 'POS' || isSampleOrderDoc(order) || ALLOCATED_STATUSES.includes(order.status)) {
         await batchAllocationService.restoreStock(order.id, req.user.id, tx);
       }
 
@@ -2828,8 +2908,9 @@ router.patch('/:id/update-details', authenticateToken, roleMiddleware(['MAIN_MAS
 
     const existingOrder = await prisma.customerOrder.findUnique({
       where: { id },
-      select: { internalNote: true, quotationNote: true }
+      select: { internalNote: true, quotationNote: true, type: true, orderMode: true, isSample: true }
     });
+    const isSample = isSampleOrderDoc(existingOrder);
 
     const dataToUpdate = {};
     if (deliveryAddress !== undefined) dataToUpdate.deliveryAddress = deliveryAddress;
@@ -2842,12 +2923,20 @@ router.patch('/:id/update-details', authenticateToken, roleMiddleware(['MAIN_MAS
     if (ewayBillDate !== undefined) dataToUpdate.ewayBillDate = ewayBillDate ? new Date(ewayBillDate) : null;
     if (customerRefNo !== undefined) dataToUpdate.customerRefNo = customerRefNo;
     if (salesEmployee !== undefined) dataToUpdate.salesEmployee = salesEmployee;
-    if (paymentTerms !== undefined) dataToUpdate.paymentTerms = paymentTerms;
-    if (paymentStatus !== undefined) dataToUpdate.paymentStatus = paymentStatus;
-    if (paymentMode !== undefined) dataToUpdate.paymentMode = paymentMode;
-    if (amountPaid !== undefined) dataToUpdate.amountPaid = Number(amountPaid);
-    if (placeOfSupply !== undefined) dataToUpdate.placeOfSupply = placeOfSupply;
-    if (taxRegNo !== undefined) dataToUpdate.taxRegNo = taxRegNo;
+    if (!isSample) {
+      if (paymentTerms !== undefined) dataToUpdate.paymentTerms = paymentTerms;
+      if (paymentStatus !== undefined) dataToUpdate.paymentStatus = paymentStatus;
+      if (paymentMode !== undefined) dataToUpdate.paymentMode = paymentMode;
+      if (amountPaid !== undefined) dataToUpdate.amountPaid = Number(amountPaid);
+      if (placeOfSupply !== undefined) dataToUpdate.placeOfSupply = placeOfSupply;
+      if (taxRegNo !== undefined) dataToUpdate.taxRegNo = taxRegNo;
+    } else {
+      dataToUpdate.paymentTerms = 'Free Sample';
+      dataToUpdate.paymentStatus = 'NOT_APPLICABLE';
+      dataToUpdate.paymentMode = null;
+      dataToUpdate.amountPaid = 0;
+      dataToUpdate.collectTax = false;
+    }
     if (status !== undefined) dataToUpdate.status = status;
     if (attachmentUrl !== undefined) dataToUpdate.attachmentUrl = attachmentUrl;
 
@@ -2957,7 +3046,8 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
 
     const schema = z.object({
       customerId: z.string().optional().nullable(),
-      type: z.enum(['Quotation', 'Sales Order', 'Invoice', 'POS']).optional(),
+      type: z.enum(['Quotation', 'Sales Order', 'Invoice', 'POS', 'Sample Order']).optional(),
+      isSample: z.boolean().optional(),
       docNo: z.string().optional().nullable(),
       documentSeries: z.string().optional().nullable(),
       deliveryDate: z.string().optional().nullable(),
@@ -3060,7 +3150,8 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
         where: { id }
       });
       if (!existing) throw new Error('Order not found');
-      if (data.type && data.type !== existing.type) {
+      const isSample = isSampleOrderDoc(existing);
+      if (!isSample && data.type && data.type !== existing.type) {
         const typeErr = new Error(`Cannot change document type from "${existing.type}" to "${data.type}". Use Convert to Order / Convert to Invoice to preserve tracking.`);
         typeErr.statusCode = 400;
         throw typeErr;
@@ -3122,9 +3213,9 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
           isStockItem = prod.isStockItem !== false;
         }
 
-        const itemSubtotal = Math.max(0, (Number(item.unitPrice) - Number(item.discount)) * item.quantity);
+        const itemSubtotal = isSample ? 0 : Math.max(0, (Number(item.unitPrice) - Number(item.discount)) * item.quantity);
         const itemCost = costPerUnit * item.quantity;
-        const itemProfit = itemSubtotal - itemCost;
+        const itemProfit = isSample ? 0 : (itemSubtotal - itemCost);
 
         totalSubtotal += itemSubtotal;
         totalCost += itemCost;
@@ -3143,7 +3234,7 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
           productId: isRawMaterial ? null : item.productId,
           rawMaterialId: isRawMaterial ? rawMatId : null,
           itemType: isRawMaterial ? 'RAW_MATERIAL' : 'PRODUCT',
-          isPackingCharge: Boolean(item.isPackingCharge),
+          isPackingCharge: isSample ? false : Boolean(item.isPackingCharge),
           isStockItem,
           rmStockAvailable,
           batchAllocationsData: batchAlloc,
@@ -3153,10 +3244,10 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
           expiryDate: primaryExpDate,
           productName: name,
           quantity: Number(item.quantity),
-          unitPrice: item.unitPrice,
-          discount: item.discount,
-          discountPercent: item.discountPercent || 0,
-          gstRate: gst,
+          unitPrice: isSample ? 0 : item.unitPrice,
+          discount: isSample ? 0 : item.discount,
+          discountPercent: isSample ? 0 : (item.discountPercent || 0),
+          gstRate: isSample ? 0 : gst,
           hsnCode: hsn,
           uomName: uom,
           subtotal: itemSubtotal,
@@ -3168,7 +3259,59 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
         });
       }
 
-      // 3. Delete old items BEFORE recomputing free stock reservation so this order's previous reservation is freed cleanly
+      // 3. For Sample Order: revert previous stock allocation cleanly BEFORE checking availability & deleting items
+      if (isSample) {
+        await batchAllocationService.revertAllocatedStockForEdit(id, req.user.id, tx);
+        if (data.status !== 'Cancelled') {
+          const checkedProdQty = new Map();
+          const checkedRmQty = new Map();
+          for (const it of orderItemsData) {
+            if (!it.isStockItem) continue;
+            if (it.itemType === 'RAW_MATERIAL' && it.rawMaterialId) {
+              const freshRm = await tx.rawMaterial.findUnique({ where: { id: it.rawMaterialId }, select: { name: true, code: true, currentStock: true } });
+              const rmAvail = Number(freshRm?.currentStock || 0);
+              const prevUsed = checkedRmQty.get(it.rawMaterialId) || 0;
+              if (it.quantity + prevUsed > rmAvail) {
+                const err = new Error(`Insufficient stock for Raw Material "${freshRm?.name || it.productName}": Required ${it.quantity + prevUsed}, Available ${rmAvail}. Sample Order cannot be updated without stock.`);
+                err.statusCode = 400;
+                throw err;
+              }
+              checkedRmQty.set(it.rawMaterialId, prevUsed + it.quantity);
+              if (!it.batchAllocationsData || it.batchAllocationsData.length === 0) {
+                const rmFefo = await batchAllocationService.allocateRMFEFO(it.rawMaterialId, it.quantity, tx);
+                if (rmFefo?.allocations?.length > 0) {
+                  it.batchAllocationsData = rmFefo.allocations;
+                  it.batchId = rmFefo.allocations[0].batchId;
+                  it.batchNo = rmFefo.allocations[0].batchNo;
+                  it.mfgDate = rmFefo.allocations[0].mfgDate ? new Date(rmFefo.allocations[0].mfgDate) : null;
+                  it.expiryDate = rmFefo.allocations[0].expiryDate ? new Date(rmFefo.allocations[0].expiryDate) : null;
+                }
+              }
+            } else if (it.productId) {
+              const check = await stockReservationService.getAvailableForInvoice(it.productId, null, tx);
+              const prevUsed = checkedProdQty.get(it.productId) || 0;
+              if (it.quantity + prevUsed > check.available) {
+                const err = new Error(`Insufficient stock for "${it.productName}": Required ${it.quantity + prevUsed}, Available ${check.available}. Sample Order cannot be updated without stock.`);
+                err.statusCode = 400;
+                throw err;
+              }
+              checkedProdQty.set(it.productId, prevUsed + it.quantity);
+              if (!it.batchAllocationsData || it.batchAllocationsData.length === 0) {
+                const fefoResult = await batchAllocationService.allocateFEFO(it.productId, it.quantity, tx);
+                if (fefoResult?.allocations?.length > 0) {
+                  it.batchAllocationsData = fefoResult.allocations;
+                  it.batchId = fefoResult.allocations[0].batchId;
+                  it.batchNo = fefoResult.allocations[0].batchNo;
+                  it.mfgDate = fefoResult.allocations[0].mfgDate ? new Date(fefoResult.allocations[0].mfgDate) : null;
+                  it.expiryDate = fefoResult.allocations[0].expiryDate ? new Date(fefoResult.allocations[0].expiryDate) : null;
+                }
+              }
+            }
+          }
+        }
+      }
+
+      // Delete old items BEFORE recomputing free stock reservation so this order's previous reservation is freed cleanly
       await tx.customerOrderItem.deleteMany({ where: { orderId: id } });
 
       if (existing.type === 'Sales Order' && data.status !== 'Cancelled') {
@@ -3204,17 +3347,19 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
         } else {
           nextOrderStatus = anyShortage ? 'Shortage (Production Required)' : 'Ready to Invoice';
         }
+      } else if (isSample) {
+        nextOrderStatus = data.status === 'Cancelled' ? 'Cancelled' : 'Delivered';
       } else if (existing.type === 'Invoice' || existing.type === 'POS') {
         nextOrderStatus = data.status || existing.status || 'Delivered';
       }
 
       // 4. Update customer order record
-      await tx.customerOrder.update({
+      const updatedHeader = await tx.customerOrder.update({
         where: { id },
         data: {
           customerId: data.customerId || existing.customerId,
           type: existing.type,
-          documentSeries: data.documentSeries || existing.documentSeries,
+          documentSeries: isSample ? 'SMP' : (data.documentSeries || existing.documentSeries),
           deliveryDate: nextDeliveryDate,
           createdAt: nextCreatedAt,
           deliveryAddress: data.shipToAddress || data.deliveryAddress || existing.deliveryAddress,
@@ -3226,12 +3371,13 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
           customerName: data.customerName !== undefined ? data.customerName : existing.customerName,
           customerPhone: data.customerPhone !== undefined ? data.customerPhone : existing.customerPhone,
           salesEmployee: data.salesEmployee || existing.salesEmployee || '-No Sales Employee-',
-          paymentMode: data.paymentMode || existing.paymentMode,
-          orderMode: data.orderMode || (existing.type === 'Invoice' || existing.orderMode === 'INVOICE' ? 'INVOICE' : (existing.type === 'Quotation' ? 'QUOTATION' : (existing.orderMode || 'STANDARD'))),
+          paymentMode: isSample ? null : (data.paymentMode || existing.paymentMode),
+          orderMode: isSample ? 'SAMPLE' : (data.orderMode || (existing.type === 'Invoice' || existing.orderMode === 'INVOICE' ? 'INVOICE' : (existing.type === 'Quotation' ? 'QUOTATION' : (existing.orderMode || 'STANDARD')))),
+          isSample,
           attachmentUrl: data.attachmentUrl !== undefined ? data.attachmentUrl : existing.attachmentUrl,
           placeOfSupply: data.placeOfSupply || existing.placeOfSupply,
-          paymentStatus: (String(data.paymentTerms).toUpperCase() === 'PAID' || String(data.paymentStatus).toUpperCase() === 'PAID') ? 'PAID' : (data.paymentStatus || existing.paymentStatus),
-          amountPaid: data.amountPaid !== undefined ? data.amountPaid : existing.amountPaid,
+          paymentStatus: isSample ? 'NOT_APPLICABLE' : ((String(data.paymentTerms).toUpperCase() === 'PAID' || String(data.paymentStatus).toUpperCase() === 'PAID') ? 'PAID' : (data.paymentStatus || existing.paymentStatus)),
+          amountPaid: isSample ? 0 : (data.amountPaid !== undefined ? data.amountPaid : existing.amountPaid),
           transporterName: data.transporterName !== undefined ? data.transporterName : existing.transporterName,
           vehicleNo: data.vehicleNo !== undefined ? data.vehicleNo : existing.vehicleNo,
           lrNo: data.lrNo !== undefined ? data.lrNo : existing.lrNo,
@@ -3240,34 +3386,38 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
           quotationNote: data.termsAndConditions || data.quotationNote || existing.quotationNote,
           internalNote: (() => {
             let note = data.internalNote !== undefined ? (data.internalNote || '') : (existing.internalNote || '');
-            if (data.paymentDetails) {
+            if (!isSample && data.paymentDetails) {
               note = note.replace(/\[\[PAYMENT_DETAILS:.*?\]\]/gs, '').trim();
               note += `\n[[PAYMENT_DETAILS:${JSON.stringify(data.paymentDetails)}]]`;
+            } else if (isSample) {
+              note = note.replace(/\[\[PAYMENT_DETAILS:.*?\]\]/gs, '').replace(/\[\[ANCILLARY_TAX_CODES:.*?\]\]/gs, '').replace(/\[\[CHARGE_PERCENTAGES:.*?\]\]/gs, '').trim();
             }
             if (data.termsAndConditions) {
               note = note.replace(/\[\[TERMS_AND_CONDITIONS:.*?\]\]/gs, '').trim();
               note += `\n[[TERMS_AND_CONDITIONS:${data.termsAndConditions}]]`;
             }
-            const ancCodes = {
-              freightTaxCode: data.freightTaxCode || (data.freightGst ? 'SCG18' : 'EXEMPT'),
-              loadingTaxCode: data.loadingTaxCode || (data.loadingGst ? 'SCG18' : 'EXEMPT'),
-              packingTaxCode: data.packingTaxCode || (data.packingGst ? 'SCG18' : 'EXEMPT'),
-              otherTaxCode: data.otherTaxCode || (data.otherGst ? 'SCG18' : 'EXEMPT')
-            };
-            note = note.replace(/\[\[ANCILLARY_TAX_CODES:.*?\]\]/gs, '').trim();
-            note += `\n[[ANCILLARY_TAX_CODES:${JSON.stringify(ancCodes)}]]`;
+            if (!isSample) {
+              const ancCodes = {
+                freightTaxCode: data.freightTaxCode || (data.freightGst ? 'SCG18' : 'EXEMPT'),
+                loadingTaxCode: data.loadingTaxCode || (data.loadingGst ? 'SCG18' : 'EXEMPT'),
+                packingTaxCode: data.packingTaxCode || (data.packingGst ? 'SCG18' : 'EXEMPT'),
+                otherTaxCode: data.otherTaxCode || (data.otherGst ? 'SCG18' : 'EXEMPT')
+              };
+              note = note.replace(/\[\[ANCILLARY_TAX_CODES:.*?\]\]/gs, '').trim();
+              note += `\n[[ANCILLARY_TAX_CODES:${JSON.stringify(ancCodes)}]]`;
 
-            const chargePcts = {
-              freightPercent: data.freightPercent !== undefined ? Number(data.freightPercent) : undefined,
-              loadingPercent: data.loadingPercent !== undefined ? Number(data.loadingPercent) : undefined,
-              packingPercent: data.packingPercent !== undefined ? Number(data.packingPercent) : undefined,
-              otherPercent: data.otherPercent !== undefined ? Number(data.otherPercent) : undefined,
-              discountPercent: data.discountPercent !== undefined ? Number(data.discountPercent) : undefined
-            };
-            Object.keys(chargePcts).forEach(k => chargePcts[k] === undefined && delete chargePcts[k]);
-            if (Object.keys(chargePcts).length > 0) {
-              note = note.replace(/\[\[CHARGE_PERCENTAGES:.*?\]\]/gs, '').trim();
-              note += `\n[[CHARGE_PERCENTAGES:${JSON.stringify(chargePcts)}]]`;
+              const chargePcts = {
+                freightPercent: data.freightPercent !== undefined ? Number(data.freightPercent) : undefined,
+                loadingPercent: data.loadingPercent !== undefined ? Number(data.loadingPercent) : undefined,
+                packingPercent: data.packingPercent !== undefined ? Number(data.packingPercent) : undefined,
+                otherPercent: data.otherPercent !== undefined ? Number(data.otherPercent) : undefined,
+                discountPercent: data.discountPercent !== undefined ? Number(data.discountPercent) : undefined
+              };
+              Object.keys(chargePcts).forEach(k => chargePcts[k] === undefined && delete chargePcts[k]);
+              if (Object.keys(chargePcts).length > 0) {
+                note = note.replace(/\[\[CHARGE_PERCENTAGES:.*?\]\]/gs, '').trim();
+                note += `\n[[CHARGE_PERCENTAGES:${JSON.stringify(chargePcts)}]]`;
+              }
             }
             note = embedDocumentDatesNote(note, {
               postingDate: nextPostingYmd,
@@ -3276,31 +3426,31 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
             return note.trim() || null;
           })(),
           status: nextOrderStatus,
-          paymentTerms: data.paymentTerms || existing.paymentTerms,
-          totalSubtotal: data.totalSubtotal !== undefined ? data.totalSubtotal : Math.max(0, totalSubtotal - (data.discountValue || 0)),
+          paymentTerms: isSample ? 'Free Sample' : (data.paymentTerms || existing.paymentTerms),
+          totalSubtotal: isSample ? 0 : (data.totalSubtotal !== undefined ? data.totalSubtotal : Math.max(0, totalSubtotal - (data.discountValue || 0))),
           totalCost,
-          totalProfit,
-          collectTax: data.collectTax,
-          taxRegNo: data.taxRegNo || null,
-          taxType: data.taxType || null,
-          discountValue: data.discountValue,
-          invoiceDiscount: data.discountValue,
-          tdsDeduction: data.tdsDeduction,
-          freight: data.freight,
-          freightGst: data.freightGst,
-          loadingCharges: data.loadingCharges,
-          loadingGst: data.loadingGst,
-          packingCharges: data.packingCharges,
-          packingGst: data.packingGst,
-          insurance: data.insurance,
-          insuranceGst: data.insuranceGst,
-          otherCharges: data.otherCharges,
-          otherGst: data.otherGst,
-          cgst: data.cgst,
-          sgst: data.sgst,
-          igst: data.igst,
-          roundOff: data.roundOff,
-          grandTotal: data.grandTotal
+          totalProfit: isSample ? 0 : totalProfit,
+          collectTax: isSample ? false : data.collectTax,
+          taxRegNo: isSample ? null : (data.taxRegNo || null),
+          taxType: isSample ? null : (data.taxType || null),
+          discountValue: isSample ? 0 : data.discountValue,
+          invoiceDiscount: isSample ? 0 : data.discountValue,
+          tdsDeduction: isSample ? 0 : data.tdsDeduction,
+          freight: isSample ? 0 : data.freight,
+          freightGst: isSample ? false : data.freightGst,
+          loadingCharges: isSample ? 0 : data.loadingCharges,
+          loadingGst: isSample ? false : data.loadingGst,
+          packingCharges: isSample ? 0 : data.packingCharges,
+          packingGst: isSample ? false : data.packingGst,
+          insurance: isSample ? 0 : data.insurance,
+          insuranceGst: isSample ? false : data.insuranceGst,
+          otherCharges: isSample ? 0 : data.otherCharges,
+          otherGst: isSample ? false : data.otherGst,
+          cgst: isSample ? 0 : data.cgst,
+          sgst: isSample ? 0 : data.sgst,
+          igst: isSample ? 0 : data.igst,
+          roundOff: isSample ? 0 : data.roundOff,
+          grandTotal: isSample ? 0 : data.grandTotal
         }
       });
 
@@ -3315,35 +3465,80 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
       }
 
       // 5. Recreate order items (with updated stock reservation & shortfall tracking)
-      await tx.customerOrderItem.createMany({
-        data: orderItemsData.map(it => ({
-          orderId: id,
-          productId: it.productId,
-          rawMaterialId: it.rawMaterialId,
-          itemType: it.itemType,
-          isPackingCharge: it.isPackingCharge,
-          isStockItem: it.isStockItem,
-          reservedQty: it.reservedQty,
-          shortfallQty: it.shortfallQty,
-          batchAllocationsData: it.batchAllocationsData,
-          batchId: it.batchId,
-          batchNo: it.batchNo,
-          mfgDate: it.mfgDate,
-          expiryDate: it.expiryDate,
-          productName: it.productName,
-          quantity: it.quantity,
-          unitPrice: it.unitPrice,
-          discount: it.discount,
-          discountPercent: it.discountPercent,
-          gstRate: it.gstRate,
-          hsnCode: it.hsnCode,
-          uomName: it.uomName,
-          subtotal: it.subtotal,
-          cost: it.cost,
-          profit: it.profit,
-          deliveryDate: it.deliveryDate
-        }))
-      });
+      if (isSample) {
+        const sampleCommitItems = [];
+        for (const it of orderItemsData) {
+          const createdItem = await tx.customerOrderItem.create({
+            data: {
+              orderId: id,
+              productId: it.productId,
+              rawMaterialId: it.rawMaterialId,
+              itemType: it.itemType,
+              isPackingCharge: false,
+              isStockItem: it.isStockItem,
+              reservedQty: 0,
+              shortfallQty: 0,
+              batchAllocationsData: it.batchAllocationsData && it.batchAllocationsData.length > 0 ? it.batchAllocationsData : null,
+              batchId: it.batchId,
+              batchNo: it.batchNo,
+              mfgDate: it.mfgDate,
+              expiryDate: it.expiryDate,
+              productName: it.productName,
+              quantity: it.quantity,
+              unitPrice: 0,
+              discount: 0,
+              discountPercent: 0,
+              gstRate: 0,
+              hsnCode: it.hsnCode,
+              uomName: it.uomName,
+              subtotal: 0,
+              cost: it.cost,
+              profit: 0,
+              deliveryDate: it.deliveryDate
+            }
+          });
+          if (it.isStockItem) {
+            sampleCommitItems.push({
+              ...it,
+              orderItemId: createdItem.id,
+              allocations: it.batchAllocationsData || []
+            });
+          }
+        }
+        if (data.status !== 'Cancelled' && sampleCommitItems.length > 0) {
+          await batchAllocationService.commitDecrements(sampleCommitItems, updatedHeader, req.user.id, tx);
+        }
+      } else {
+        await tx.customerOrderItem.createMany({
+          data: orderItemsData.map(it => ({
+            orderId: id,
+            productId: it.productId,
+            rawMaterialId: it.rawMaterialId,
+            itemType: it.itemType,
+            isPackingCharge: it.isPackingCharge,
+            isStockItem: it.isStockItem,
+            reservedQty: it.reservedQty,
+            shortfallQty: it.shortfallQty,
+            batchAllocationsData: it.batchAllocationsData,
+            batchId: it.batchId,
+            batchNo: it.batchNo,
+            mfgDate: it.mfgDate,
+            expiryDate: it.expiryDate,
+            productName: it.productName,
+            quantity: it.quantity,
+            unitPrice: it.unitPrice,
+            discount: it.discount,
+            discountPercent: it.discountPercent,
+            gstRate: it.gstRate,
+            hsnCode: it.hsnCode,
+            uomName: it.uomName,
+            subtotal: it.subtotal,
+            cost: it.cost,
+            profit: it.profit,
+            deliveryDate: it.deliveryDate
+          }))
+        });
+      }
 
       // 6. Recreate deliveries if present
       await tx.customerOrderDelivery.deleteMany({ where: { orderId: id } });
@@ -3359,34 +3554,36 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
         });
       }
 
-      // 7. Manage stock adjustments
-      const isAllocated = (ALLOCATED_STATUSES.includes(nextOrderStatus) || 
-                          existing.type === 'Invoice' || 
-                          existing.type === 'POS') && 
-                          data.orderMode !== 'INVOICE' && 
-                          existing.orderMode !== 'INVOICE' &&
-                          !data.skipStockDeduction;
-      if (isAllocated) {
-        // Delete old movements for this order and recreate based on updated items
-        await tx.productStockMovement.deleteMany({ where: { orderId: id, type: 'order_allocation' } });
-        for (const item of orderItemsData) {
-          if (item.productId) {
-            await tx.productStockMovement.create({
-              data: {
-                productId: item.productId,
-                orderId: id,
-                type: 'order_allocation',
-                quantity: item.quantity,
-                direction: -1,
-                note: `Stock allocated for Order ${existing.referenceNo} (Updated)`,
-                createdBy: req.user.id
-              }
-            });
+      // 7. Manage stock adjustments (preserve existing flow for Quotation / Sales Order / Invoice / POS)
+      if (!isSample) {
+        const isAllocated = (ALLOCATED_STATUSES.includes(nextOrderStatus) || 
+                            existing.type === 'Invoice' || 
+                            existing.type === 'POS') && 
+                            data.orderMode !== 'INVOICE' && 
+                            existing.orderMode !== 'INVOICE' &&
+                            !data.skipStockDeduction;
+        if (isAllocated) {
+          // Delete old movements for this order and recreate based on updated items
+          await tx.productStockMovement.deleteMany({ where: { orderId: id, type: 'order_allocation' } });
+          for (const item of orderItemsData) {
+            if (item.productId) {
+              await tx.productStockMovement.create({
+                data: {
+                  productId: item.productId,
+                  orderId: id,
+                  type: 'order_allocation',
+                  quantity: item.quantity,
+                  direction: -1,
+                  note: `Stock allocated for Order ${existing.referenceNo} (Updated)`,
+                  createdBy: req.user.id
+                }
+              });
+            }
           }
+        } else {
+          // If orderMode is INVOICE, Quotation, or unallocated, clear any stock allocations
+          await tx.productStockMovement.deleteMany({ where: { orderId: id, type: 'order_allocation' } });
         }
-      } else {
-        // If orderMode is INVOICE, Quotation, or unallocated, clear any stock allocations
-        await tx.productStockMovement.deleteMany({ where: { orderId: id, type: 'order_allocation' } });
       }
 
       // Check stock alerts for all items involved

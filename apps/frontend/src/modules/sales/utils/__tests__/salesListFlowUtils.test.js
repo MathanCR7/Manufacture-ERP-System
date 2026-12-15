@@ -86,6 +86,15 @@ test('converted Quotations and invoiced Sales Orders are suppressed so only the 
   assert.equal(isSalesOrderConvertedToInvoice(invoicedSalesOrder), true);
   assert.equal(isSalesOrderConvertedToInvoice(deliveredButNotInvoicedSO), false);
 
+  const sampleOrder = {
+    id: 'smp-1',
+    docNo: 'SMP0001262712',
+    type: 'Sample Order',
+    isSample: true,
+    status: 'Delivered',
+    documentChain: [{ id: 'smp-1', docNo: 'SMP0001262712', type: 'Sample Order', isSample: true }],
+  };
+
   const active = getActiveSalesListOrders([
     openQuote,
     convertedQuote,
@@ -93,21 +102,23 @@ test('converted Quotations and invoiced Sales Orders are suppressed so only the 
     invoicedSalesOrder,
     convertedInvoice,
     deliveredButNotInvoicedSO,
+    sampleOrder,
   ]);
 
   assert.deepEqual(
     active.map((o) => o.id),
-    ['qt-open', 'so-1', 'inv-2', 'so-3']
+    ['qt-open', 'so-1', 'inv-2', 'so-3', 'smp-1']
   );
 
   const counts = computeSalesTabCounts(active);
   assert.deepEqual(counts, {
-    all: 4,
+    all: 5,
     pos: 0,
     invoices: 1,
     salesOrders: 2,
     needProduction: 2,
     quotations: 1,
+    sampleOrders: 1,
   });
 });
 
@@ -118,9 +129,10 @@ test('hasConversionHistory flags converted Sales Orders and Invoices while keepi
   assert.equal(hasConversionHistory(convertedInvoice), true);
 });
 
-test('canDeleteSalesDocument allows open Quotations and Sales Orders only, never Invoices or POS', () => {
+test('canDeleteSalesDocument allows open Quotations and Sales Orders only, never Invoices, POS, or Sample Orders', () => {
   const posBill = { id: 'pos-1', docNo: 'POS001', type: 'POS', status: 'Delivered' };
   const standaloneInvoice = { id: 'inv-1', docNo: 'INV001', type: 'Invoice', status: 'Delivered' };
+  const sampleOrderDoc = { id: 'smp-2', docNo: 'SMP002', type: 'Sample Order', isSample: true, status: 'Delivered' };
   const waitingSO = {
     id: 'so-wait',
     docNo: 'SO0004',
@@ -133,10 +145,11 @@ test('canDeleteSalesDocument allows open Quotations and Sales Orders only, never
   assert.equal(canDeleteSalesDocument(convertedSalesOrder), true);
   assert.equal(canDeleteSalesDocument(waitingSO), true);
 
-  // Never allowed for Invoices or POS
+  // Never allowed for Invoices, POS, or stock-deducted Sample Orders
   assert.equal(canDeleteSalesDocument(convertedInvoice), false);
   assert.equal(canDeleteSalesDocument(standaloneInvoice), false);
   assert.equal(canDeleteSalesDocument(posBill), false);
+  assert.equal(canDeleteSalesDocument(sampleOrderDoc), false);
 
   // Blocked for converted / invoiced / delivered or read-only users
   assert.equal(canDeleteSalesDocument(convertedQuote), false);

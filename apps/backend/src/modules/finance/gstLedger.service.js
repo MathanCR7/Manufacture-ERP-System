@@ -1208,7 +1208,9 @@ async function loadUnifiedGstVouchers(db = prisma, options = {}) {
       LEFT JOIN "Customer" c ON c.id = co.customer_id
       WHERE co.deleted_at IS NULL
         AND UPPER(COALESCE(co.status, '')) NOT IN ('CANCELLED', 'VOID', 'DELETED')
-        AND co.type <> 'Quotation'
+        AND co.type NOT IN ('Quotation', 'Sample Order', 'SAMPLE_ORDER')
+        AND COALESCE(co.order_mode, '') <> 'SAMPLE'
+        AND COALESCE(co.is_sample, false) = false
       ORDER BY co.created_at DESC;
     `);
 

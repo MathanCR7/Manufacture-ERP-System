@@ -12,6 +12,9 @@ export const useLogin = () => {
     setError(null);
     try {
       const data = await loginFn(credentials);
+      try {
+        sessionStorage.removeItem('leonex_logout_reason');
+      } catch {}
       setAuth(data.token, data.user);
       return data;
     } catch (err) {
