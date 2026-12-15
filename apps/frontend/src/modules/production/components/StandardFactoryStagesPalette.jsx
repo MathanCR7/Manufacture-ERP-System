@@ -555,19 +555,19 @@ export default function StandardFactoryStagesPalette({
       {editingStage && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-150">
           <div 
-            className="w-full max-w-lg max-h-[92vh] bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 shadow-2xl rounded-2xl flex flex-col overflow-hidden text-xs animate-in zoom-in-95 duration-150"
+            className="w-full max-w-lg max-h-[92dvh] bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 shadow-2xl rounded-2xl flex flex-col overflow-hidden text-xs animate-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
             <div className="bg-slate-900 text-white px-4 sm:px-5 py-3 sm:py-3.5 flex items-center justify-between gap-2 select-none">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center border border-indigo-500/30">
+              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center border border-indigo-500/30 shrink-0">
                   {renderIcon(editingStage.icon, "w-5 h-5")}
                 </div>
-                <div>
-                  <h3 className="font-extrabold text-base text-white flex items-center gap-2">
-                    <span>{editingStage.name} Parameters</span>
-                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-slate-800 text-indigo-300 border border-indigo-500/30">
+                <div className="min-w-0">
+                  <h3 className="font-extrabold text-sm sm:text-base text-white flex items-center gap-2 flex-wrap">
+                    <span className="break-words">{editingStage.name} Parameters</span>
+                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-slate-800 text-indigo-300 border border-indigo-500/30 whitespace-nowrap">
                       Stage #{String((editingStage.index || 0) + 1).padStart(2, '0')}
                     </span>
                   </h3>
@@ -587,18 +587,18 @@ export default function StandardFactoryStagesPalette({
             </div>
 
             {/* Modal Body */}
-            <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
+            <div className="p-3.5 sm:p-5 space-y-4 max-h-[75dvh] overflow-y-auto">
               
               {/* Duration Parameters: Days, Hours, Minutes */}
-              <div className="space-y-2 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-                <Label className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center justify-between">
+              <div className="space-y-2 p-3 sm:p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+                <Label className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center justify-between flex-wrap gap-1.5">
                   <span>Stage Duration</span>
                   <span className="font-mono text-xs text-[#0F7B5F]">
                     Total: {editingStage.durationDays || 0}d {editingStage.durationHours || 0}h {editingStage.durationMinutes || 0}m
                   </span>
                 </Label>
 
-                <div className="grid grid-cols-3 gap-3 pt-1">
+                <div className="grid grid-cols-3 gap-2 sm:gap-3 pt-1">
                   <div className="space-y-1">
                     <Label className="text-[10px] font-bold text-slate-500 uppercase">Days</Label>
                     <Input

@@ -575,7 +575,7 @@ export default function StandardProductionListPage() {
   };
 
   return (
-    <div className="w-full px-2 sm:px-3 lg:px-4 py-2.5 space-y-2.5 max-w-[1700px] mx-auto text-slate-800 dark:text-slate-100 overflow-x-hidden">
+    <div className="w-full px-2 sm:px-3 lg:px-4 py-2.5 space-y-2.5 max-w-[1700px] mx-auto text-slate-800 dark:text-slate-100 overflow-x-clip">
       
       {/* ── HEADER (Compact & Stylish) ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white dark:bg-slate-900 px-3.5 py-2.5 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
@@ -678,7 +678,7 @@ export default function StandardProductionListPage() {
         <CardContent className="p-0">
 
           {/* Quick Filter Status Pills Navigation Ribbon */}
-          <div className="px-3 py-1.5 border-b border-slate-100 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-950/30 flex items-center gap-1.5 overflow-x-auto text-xs no-scrollbar">
+          <div className="px-2.5 sm:px-3 py-1.5 border-b border-slate-100 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-950/30 flex flex-wrap lg:flex-nowrap items-center gap-1.5 lg:overflow-x-auto text-xs no-scrollbar">
             {[
               { id: 'ALL', label: 'All Batches', count: statusCounts.ALL },
               { id: 'Planned', label: 'Draft / Planned', count: statusCounts.PLANNED },
@@ -719,7 +719,7 @@ export default function StandardProductionListPage() {
           <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800/80 bg-white dark:bg-slate-900/60 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2">
             
             {/* Search Input with quick clear */}
-            <div className="flex items-center gap-2 flex-1 max-w-md">
+            <div className="flex items-center gap-2 flex-1 max-w-none lg:max-w-md">
               <div className="relative w-full">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
                 <input
