@@ -64,26 +64,26 @@ export default function DateRangeFilter({
   };
 
   return (
-    <div className={`relative inline-block text-xs ${className}`}>
+    <div className={`relative inline-block max-w-full text-xs ${className}`}>
       <Button
         type="button"
         variant="outline"
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-1.5 h-8 px-2.5 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 rounded-lg text-slate-700 dark:text-slate-200 font-semibold shadow-xs hover:border-indigo-500 transition-all text-xs"
+        className="flex items-center gap-1.5 h-8 px-2.5 max-w-full bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 rounded-lg text-slate-700 dark:text-slate-200 font-semibold shadow-xs hover:border-indigo-500 transition-all text-xs"
       >
         <Calendar className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-        <span className="font-semibold">{activeLabel}</span>
+        <span className="font-semibold truncate">{activeLabel}</span>
         {currentPreset === 'custom' && currentStart && currentEnd && (
-          <span className="font-mono text-[10px] text-slate-400">
+          <span className="font-mono text-[10px] text-slate-400 truncate max-w-[140px] sm:max-w-none">
             ({currentStart} → {currentEnd})
           </span>
         )}
-        <ChevronDown className={`w-3 h-3 text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+        <ChevronDown className={`w-3 h-3 text-slate-400 shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
       </Button>
 
       {/* Dropdown Popover */}
       {isOpen && (
-        <div className="absolute left-0 mt-1.5 w-68 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xl z-50 p-2.5 space-y-2.5 animate-in fade-in zoom-in-95 duration-100">
+        <div className="absolute left-0 mt-1.5 w-[min(17rem,calc(100vw-2rem))] sm:w-68 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xl z-50 p-2.5 space-y-2.5 animate-in fade-in zoom-in-95 duration-100">
           <div className="flex items-center justify-between pb-1.5 border-b border-slate-100 dark:border-slate-800">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
               <Clock className="w-3 h-3 text-indigo-500" />

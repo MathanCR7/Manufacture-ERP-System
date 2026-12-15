@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -38,6 +38,28 @@ import {
   extractDefaultSearchValues,
   paginateReportRows,
 } from '@/utils/reportTablePagination';
+
+/**
+ * Compact hook to tune Recharts axis widths & pie proportions on narrow phones (<640px)
+ * without changing tablet/desktop rendering.
+ */
+function useIsCompactScreen() {
+  const [compact, setCompact] = useState(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+    return window.matchMedia('(max-width: 639px)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const sync = () => setCompact(mq.matches);
+    sync();
+    mq.addEventListener?.('change', sync);
+    return () => mq.removeEventListener?.('change', sync);
+  }, []);
+
+  return compact;
+}
 
 /**
  * Compact clickable KPI card featuring Without Tax, GST Tax, and With Tax breakdown.
@@ -105,16 +127,16 @@ export function TaxBreakdownKpiCard({
     <button
       type="button"
       onClick={onClick}
-      className={`group relative flex flex-col justify-between overflow-hidden rounded-xl border bg-white p-2.5 sm:p-3 text-left shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:bg-slate-900/95 ${toneCfg.border}`}
+      className={`group relative flex w-full min-w-0 flex-col justify-between overflow-hidden rounded-xl border bg-white p-2.5 sm:p-3 text-left shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:bg-slate-900/95 ${toneCfg.border}`}
     >
       <div className={`absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r ${toneCfg.stripe}`} aria-hidden="true" />
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+      <div className="flex w-full items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
             {title}
           </div>
           <div className="mt-0.5 flex flex-wrap items-baseline gap-1.5">
-            <span className={`text-lg font-extrabold tabular-nums tracking-tight sm:text-xl ${toneCfg.primary}`}>
+            <span className={`text-base font-extrabold tabular-nums tracking-tight sm:text-xl ${toneCfg.primary}`}>
               {primaryValue}
             </span>
             {primaryLabel ? (
@@ -124,7 +146,7 @@ export function TaxBreakdownKpiCard({
             ) : null}
           </div>
           {subText ? (
-            <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+            <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate" title={subText}>
               {subText}
             </div>
           ) : null}
@@ -150,28 +172,28 @@ export function TaxBreakdownKpiCard({
       </div>
 
       {/* Compact Without Tax / Tax (GST) / With Tax Strip */}
-      <div className="mt-2 grid grid-cols-3 gap-1 rounded-lg border border-slate-100 bg-slate-50/90 px-2 py-1 dark:border-slate-800 dark:bg-slate-800/60">
+      <div className="mt-2 grid w-full grid-cols-3 gap-1 rounded-lg border border-slate-100 bg-slate-50/90 px-1.5 sm:px-2 py-1 dark:border-slate-800 dark:bg-slate-800/60">
         <div className="min-w-0">
-          <div className="text-[9px] font-semibold uppercase text-slate-400 dark:text-slate-500">
+          <div className="text-[8.5px] sm:text-[9px] font-semibold uppercase text-slate-400 dark:text-slate-500 truncate">
             Without Tax
           </div>
-          <div className="truncate text-[11px] font-bold tabular-nums text-slate-700 dark:text-slate-200">
+          <div className="truncate text-[10px] sm:text-[10.5px] lg:text-[11px] font-bold tabular-nums text-slate-700 dark:text-slate-200" title={fmtInrFn(exclTax)}>
             {fmtInrFn(exclTax)}
           </div>
         </div>
         <div className="min-w-0 border-x border-slate-200/80 px-1 dark:border-slate-700/80">
-          <div className="text-[9px] font-semibold uppercase text-slate-400 dark:text-slate-500">
+          <div className="text-[8.5px] sm:text-[9px] font-semibold uppercase text-slate-400 dark:text-slate-500 truncate">
             Tax (GST)
           </div>
-          <div className="truncate text-[11px] font-bold tabular-nums text-amber-700 dark:text-amber-300">
+          <div className="truncate text-[10px] sm:text-[10.5px] lg:text-[11px] font-bold tabular-nums text-amber-700 dark:text-amber-300" title={fmtInrFn(taxAmt)}>
             {fmtInrFn(taxAmt)}
           </div>
         </div>
         <div className="min-w-0 pl-0.5">
-          <div className="text-[9px] font-semibold uppercase text-slate-400 dark:text-slate-500">
+          <div className="text-[8.5px] sm:text-[9px] font-semibold uppercase text-slate-400 dark:text-slate-500 truncate">
             With Tax
           </div>
-          <div className={`truncate text-[11px] font-extrabold tabular-nums ${toneCfg.withTaxCls}`}>
+          <div className={`truncate text-[10px] sm:text-[10.5px] lg:text-[11px] font-extrabold tabular-nums ${toneCfg.withTaxCls}`} title={fmtInrFn(withTax)}>
             {fmtInrFn(withTax)}
           </div>
         </div>
@@ -179,7 +201,7 @@ export function TaxBreakdownKpiCard({
 
       {extraItems.length > 0 ? (
         <div
-          className={`mt-1.5 grid gap-1 rounded-lg border border-slate-100 bg-slate-50/60 px-2 py-1 dark:border-slate-800 dark:bg-slate-800/40 ${
+          className={`mt-1.5 grid w-full gap-1 rounded-lg border border-slate-100 bg-slate-50/60 px-1.5 sm:px-2 py-1 dark:border-slate-800 dark:bg-slate-800/40 ${
             extraItems.length === 2 ? 'grid-cols-2' : 'grid-cols-3'
           }`}
         >
@@ -225,7 +247,7 @@ export function AuditSectionCard({
   return (
     <section
       id={id}
-      className="scroll-mt-14 w-full rounded-xl border border-slate-200/90 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900"
+      className="scroll-mt-24 sm:scroll-mt-20 lg:scroll-mt-14 w-full min-w-0 overflow-x-clip rounded-xl border border-slate-200/90 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-3 py-2 rounded-t-xl sm:px-4 sm:py-2.5 dark:border-slate-800 dark:bg-slate-900/90">
         <div className="min-w-0 flex-1">
@@ -306,8 +328,8 @@ function TableSearchInput({ value, onChange, placeholder = 'Search table...', cl
 function TablePaginationBar({ pagination, pageSize, onPageChange, onPageSizeChange }) {
   if (!pagination?.showPagination) return null;
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-slate-200/90 bg-slate-50/75 px-2.5 py-1.5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900/70">
-      <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+    <div className="flex flex-col gap-2 max-w-full overflow-x-clip rounded-xl border border-slate-200/90 bg-slate-50/75 px-2.5 py-1.5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900/70">
+      <div className="flex items-center justify-center sm:justify-start gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">
         <span>Rows / page:</span>
         <select
           value={String(pageSize)}
@@ -371,8 +393,10 @@ export function ReportDataTable({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(defaultPageSize);
   const [copied, setCopied] = useState(false);
+  const [mobileView, setMobileView] = useState('cards'); // 'cards' | 'table' on < lg screens
 
   const showSearch = forceSearch && (rows.length > 0 || search.trim().length > 0);
+  const sortableCols = useMemo(() => columns.filter((c) => c.sortable !== false), [columns]);
 
   const processedRows = useMemo(() => {
     let list = Array.isArray(rows) ? [...rows] : [];
@@ -507,7 +531,7 @@ export function ReportDataTable({
                   setPage(1);
                 }}
                 aria-label={f.label}
-                className="max-w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                className="flex-1 sm:flex-none min-w-[120px] max-w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
               >
                 <option value="ALL">All {f.label} ({opts.length})</option>
                 {opts.map((opt) => (
@@ -520,7 +544,7 @@ export function ReportDataTable({
           })}
 
           {hideZeroPredicate ? (
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-700 select-none dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200">
+            <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-700 select-none dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200">
               <input
                 type="checkbox"
                 checked={hideZero}
@@ -572,8 +596,200 @@ export function ReportDataTable({
         </div>
       </div>
 
-      {/* Horizontal-responsive only on small viewports; zero inner vertical trap */}
-      <div className="w-full overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+      {/* Mobile & Tablet toolbar: Sort selector + Cards/Table toggle (< lg only) */}
+      {rows.length > 0 ? (
+        <div className="lg:hidden flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/80 px-2 py-1.5 dark:border-slate-800 dark:bg-slate-900/60">
+          {sortableCols.length > 0 ? (
+            <div className="flex items-center gap-1 min-w-0 flex-1">
+              <select
+                value={sortKey || ''}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (!val) {
+                    setSortKey(null);
+                    return;
+                  }
+                  const col = columns.find((c) => c.key === val);
+                  setSortKey(val);
+                  setSortDir(col?.align === 'right' ? 'desc' : 'asc');
+                  setPage(1);
+                }}
+                aria-label="Sort table rows"
+                className="min-w-0 flex-1 max-w-[210px] rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+              >
+                <option value="">Default order</option>
+                {sortableCols.map((c) => (
+                  <option key={c.key} value={c.key}>
+                    Sort: {c.header}
+                  </option>
+                ))}
+              </select>
+              {sortKey ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+                    setPage(1);
+                  }}
+                  aria-label={`Sort direction ${sortDir === 'asc' ? 'Ascending' : 'Descending'}`}
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                >
+                  {sortDir === 'asc' ? <ArrowUp className="h-3.5 w-3.5" /> : <ArrowDown className="h-3.5 w-3.5" />}
+                </button>
+              ) : null}
+            </div>
+          ) : (
+            <span />
+          )}
+
+          <div
+            role="group"
+            aria-label="Mobile layout view"
+            className="inline-flex shrink-0 rounded-md border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-950"
+          >
+            <button
+              type="button"
+              onClick={() => setMobileView('cards')}
+              className={`rounded px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                mobileView === 'cards'
+                  ? 'bg-blue-600 text-white'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              Cards
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileView('table')}
+              className={`rounded px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                mobileView === 'table'
+                  ? 'bg-blue-600 text-white'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              Table
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Mobile & Tablet Card Grid (< lg) */}
+      <div className={mobileView === 'cards' ? 'lg:hidden' : 'hidden'}>
+        {pagination.visibleRows.length === 0 ? (
+          <div className="rounded-xl border border-slate-200 bg-white px-3 py-5 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+            {emptyMessage}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+            {pagination.visibleRows.map((row, rIdx) => {
+              const isDim = dimRowPredicate ? dimRowPredicate(row) : false;
+              const rankCol = columns.find((c) => c.key === 'rank');
+              const badgeCol = columns.find((c) => ['classification', 'status', 'qcStatus'].includes(c.key));
+              const primaryIdCol = columns.find((c) =>
+                ['code', 'docNo', 'prodNo', 'productBatchNo', 'referenceNo', 'returnNo'].includes(c.key)
+              );
+              const secondaryIdCol = columns.find(
+                (c) => c !== primaryIdCol && ['code', 'docNo', 'prodNo', 'productBatchNo'].includes(c.key)
+              );
+              const titleCol = columns.find((c) => c.key === 'name') || columns.find((c) => c.key === 'customerName');
+              const subtitleCol =
+                titleCol && titleCol.key !== 'customerName'
+                  ? columns.find((c) => c.key === 'customerName')
+                  : null;
+              const headerKeys = new Set(
+                [
+                  rankCol?.key,
+                  badgeCol?.key,
+                  primaryIdCol?.key,
+                  secondaryIdCol?.key,
+                  titleCol?.key,
+                  subtitleCol?.key,
+                ].filter(Boolean)
+              );
+              const metricCols = columns.filter((c) => !headerKeys.has(c.key));
+              const renderCell = (col) => (col.render ? col.render(row) : (row[col.key] ?? '—'));
+
+              return (
+                <div
+                  key={row.id || row.code || row.referenceNo || row.docNo || `${pagination.currentPage}-${rIdx}`}
+                  onClick={onRowClick ? () => onRowClick(row) : undefined}
+                  role={onRowClick ? 'button' : undefined}
+                  tabIndex={onRowClick ? 0 : undefined}
+                  onKeyDown={
+                    onRowClick
+                      ? (e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            onRowClick(row);
+                          }
+                        }
+                      : undefined
+                  }
+                  className={`rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-2xs transition-colors dark:border-slate-800 dark:bg-slate-900 ${
+                    onRowClick ? 'cursor-pointer hover:border-blue-400 active:bg-blue-50/40 dark:hover:border-blue-500' : ''
+                  } ${isDim ? 'opacity-60' : ''}`}
+                >
+                  {/* Card Top Identity Row */}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                        {rankCol ? (
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                            #{renderCell(rankCol)}
+                          </span>
+                        ) : null}
+                        {primaryIdCol ? (
+                          <span className="font-mono text-[11px] font-semibold text-slate-800 dark:text-slate-100 break-all">
+                            {renderCell(primaryIdCol)}
+                          </span>
+                        ) : null}
+                        {secondaryIdCol ? (
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300 break-all">
+                            {renderCell(secondaryIdCol)}
+                          </span>
+                        ) : null}
+                      </div>
+                      {titleCol ? (
+                        <div className="mt-1 text-xs font-semibold text-slate-900 dark:text-slate-100 [&>div]:min-w-0 [&>div]:max-w-full [&_.truncate]:whitespace-normal [&_.truncate]:overflow-visible">
+                          {renderCell(titleCol)}
+                        </div>
+                      ) : null}
+                      {subtitleCol ? (
+                        <div className="mt-0.5 text-[10.5px] text-slate-500 dark:text-slate-400">
+                          {renderCell(subtitleCol)}
+                        </div>
+                      ) : null}
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {badgeCol ? <div className="text-[10px]">{renderCell(badgeCol)}</div> : null}
+                      {onRowClick ? <ArrowUpRight className="h-3.5 w-3.5 text-slate-400 shrink-0" aria-hidden="true" /> : null}
+                    </div>
+                  </div>
+
+                  {/* Card Metrics Grid */}
+                  {metricCols.length > 0 ? (
+                    <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-slate-100 pt-2 sm:grid-cols-3 dark:border-slate-800/80">
+                      {metricCols.map((col) => (
+                        <div key={col.key} className="min-w-0">
+                          <div className="truncate text-[9px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+                            {col.header}
+                          </div>
+                          <div className="mt-0.5 text-[11px] leading-snug text-slate-800 dark:text-slate-200 break-words [&>div]:min-w-0 [&>div]:max-w-full">
+                            {renderCell(col)}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Desktop Data Table (>= lg), or toggled on mobile/tablet */}
+      <div className={`${mobileView === 'table' ? 'block' : 'hidden lg:block'} w-full overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800`}>
         <table className="w-full border-collapse text-left text-[11px] leading-tight">
           <thead className="bg-slate-100/95 text-[10px] font-semibold uppercase tracking-wide text-slate-700 border-b border-slate-200 dark:bg-slate-800/95 dark:text-slate-200 dark:border-slate-700">
             <tr>
@@ -698,6 +914,7 @@ export function ChartWithTableCard({
   className = '',
 }) {
   const chartUid = useId().replace(/:/g, '');
+  const isCompact = useIsCompactScreen();
   const [localType, setLocalType] = useState(defaultType);
   const [lastSeq, setLastSeq] = useState(globalSwitch?.seq ?? 0);
   const [showTable, setShowTable] = useState(false);
@@ -731,7 +948,8 @@ export function ChartWithTableCard({
 
   const truncateTick = (v) => {
     const s = String(v ?? '');
-    return s.length > 20 ? `${s.slice(0, 19)}…` : s;
+    const maxLen = isCompact ? 13 : 20;
+    return s.length > maxLen ? `${s.slice(0, maxLen - 1)}…` : s;
   };
 
   const pieData = useMemo(() => {
@@ -784,15 +1002,15 @@ export function ChartWithTableCard({
                 return [`${valueFormatter(value, false)} (${pct}%)`, name];
               }}
             />
-            <Legend wrapperStyle={{ fontSize: '11px' }} formatter={(val) => truncateTick(val)} />
+            <Legend wrapperStyle={{ fontSize: isCompact ? '10px' : '11px' }} formatter={(val) => truncateTick(val)} />
             <Pie
               data={pieData}
               dataKey="value"
               nameKey="name"
               cx="50%"
-              cy="46%"
-              innerRadius="44%"
-              outerRadius="74%"
+              cy={isCompact ? '40%' : '46%'}
+              innerRadius={isCompact ? '38%' : '44%'}
+              outerRadius={isCompact ? '64%' : '74%'}
               paddingAngle={2}
               isAnimationActive={false}
             >
@@ -830,7 +1048,7 @@ export function ChartWithTableCard({
               textAnchor={data.length > 4 ? 'end' : 'middle'}
               height={data.length > 4 ? 38 : 24}
             />
-            <YAxis tick={{ fill: axisTickColor, fontSize: 10 }} tickFormatter={(v) => valueFormatter(v, true)} />
+            <YAxis width={isCompact ? 46 : 60} tick={{ fill: axisTickColor, fontSize: 10 }} tickFormatter={(v) => valueFormatter(v, true)} />
             <Tooltip
               contentStyle={{
                 backgroundColor: tooltipBg,
@@ -875,8 +1093,8 @@ export function ChartWithTableCard({
             <YAxis
               type="category"
               dataKey="name"
-              width={112}
-              tick={{ fill: axisTickColor, fontSize: 10 }}
+              width={isCompact ? 82 : 112}
+              tick={{ fill: axisTickColor, fontSize: isCompact ? 9 : 10 }}
               tickFormatter={truncateTick}
             />
             <Tooltip
@@ -921,7 +1139,7 @@ export function ChartWithTableCard({
               textAnchor={data.length > 4 ? 'end' : 'middle'}
               height={data.length > 4 ? 38 : 24}
             />
-            <YAxis tick={{ fill: axisTickColor, fontSize: 10 }} tickFormatter={(v) => valueFormatter(v, true)} />
+            <YAxis width={isCompact ? 46 : 60} tick={{ fill: axisTickColor, fontSize: 10 }} tickFormatter={(v) => valueFormatter(v, true)} />
             <Tooltip
               cursor={{ fill: isDark ? 'rgba(51,65,85,0.35)' : 'rgba(226,232,240,0.45)' }}
               contentStyle={{
@@ -958,8 +1176,8 @@ export function ChartWithTableCard({
   };
 
   return (
-    <div className={`flex flex-col rounded-xl border border-slate-200/90 bg-white p-3 shadow-xs dark:border-slate-800 dark:bg-slate-900 ${className}`}>
-      <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
+    <div className={`flex min-w-0 flex-col rounded-xl border border-slate-200/90 bg-white p-2.5 sm:p-3 shadow-xs dark:border-slate-800 dark:bg-slate-900 ${className}`}>
+      <div className="mb-2 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
         <div className="min-w-0 flex-1">
           <h3 className="text-xs font-bold tracking-tight text-slate-900 sm:text-sm dark:text-slate-100">
             {title}
@@ -1012,7 +1230,7 @@ export function ChartWithTableCard({
         </div>
       </div>
 
-      <div className="h-[210px] w-full min-w-0 sm:h-[235px]">
+      <div className={`${chartType === 'pie' ? 'h-[260px] sm:h-[235px]' : 'h-[215px] sm:h-[235px]'} w-full min-w-0`}>
         {renderChart()}
       </div>
 

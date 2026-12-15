@@ -54,9 +54,9 @@ export function Pagination({
   const endEntry = totalRecords != null ? Math.min(current * pageSize, totalRecords) : 0;
 
   return (
-    <div className={`flex flex-col sm:flex-row items-center justify-between gap-2.5 py-1.5 px-3 text-xs ${className}`}>
+    <div className={`flex flex-col sm:flex-row items-center justify-between gap-2 sm:gap-2.5 py-1.5 px-2 sm:px-3 text-xs max-w-full ${className}`}>
       {/* Entry info */}
-      <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+      <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium text-center sm:text-left">
         {totalRecords != null ? (
           totalRecords > 0 ? (
             <span>
@@ -73,7 +73,7 @@ export function Pagination({
       </div>
 
       {/* Page navigation controls */}
-      <div className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center justify-center gap-1 max-w-full">
         {/* First page button if > 3 pages */}
         {total > 3 && (
           <Button
@@ -81,7 +81,7 @@ export function Pagination({
             size="sm"
             onClick={() => onPageChange(1)}
             disabled={current === 1}
-            className="h-7 w-7 p-0 rounded-lg border-slate-200 dark:border-slate-800 disabled:opacity-30 text-slate-600 dark:text-slate-300"
+            className="hidden sm:inline-flex h-7 w-7 p-0 rounded-lg border-slate-200 dark:border-slate-800 disabled:opacity-30 text-slate-600 dark:text-slate-300"
             title="First Page"
           >
             <ChevronsLeft className="w-3.5 h-3.5" />
@@ -144,7 +144,7 @@ export function Pagination({
             size="sm"
             onClick={() => onPageChange(total)}
             disabled={current >= total}
-            className="h-7 w-7 p-0 rounded-lg border-slate-200 dark:border-slate-800 disabled:opacity-30 text-slate-600 dark:text-slate-300"
+            className="hidden sm:inline-flex h-7 w-7 p-0 rounded-lg border-slate-200 dark:border-slate-800 disabled:opacity-30 text-slate-600 dark:text-slate-300"
             title="Last Page"
           >
             <ChevronsRight className="w-3.5 h-3.5" />
