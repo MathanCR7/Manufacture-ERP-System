@@ -31,6 +31,16 @@ const CATEGORY_BADGE_COLORS = [
   'bg-yellow-500/10 text-yellow-600 dark:text-yellow-450 border border-yellow-500/20',
 ];
 
+const STANDARD_TESTING_CLASSES = [
+  { cat: 'Dairy RM', ex: 'Milk, Cream, SMP, Butter, Whey Powder', tests: 'Fat %, SNF, Acidity, MBRT, TPC, Coliform', result: 'Fat as per spec, SNF >8.5%, Low acidity' },
+  { cat: 'Milk Powder', ex: 'SMP, Whole Milk Powder', tests: 'Moisture, Solubility, Protein, Microbial Test', result: 'Moisture <5%, Good solubility' },
+  { cat: 'Fat RM', ex: 'Butter Oil, Cream Fat', tests: 'Fat %, FFA, Peroxide Value', result: 'High purity fat, FFA <0.2%' },
+  { cat: 'Nut RM', ex: 'Cashew, Almond, Pistachio, Peanut', tests: 'Moisture, Aflatoxin, Mold, Odor', result: 'Aflatoxin negative, mold free' },
+  { cat: 'Sweetener RM', ex: 'Sugar, Glucose Syrup, Corn Syrup', tests: 'Purity, Moisture, Brix, Color', result: 'High purity, Brix standard' },
+  { cat: 'Water RM', ex: 'RO Water, Process Water', tests: 'pH, TDS, Hardness, E.coli', result: 'E.coli absent, TDS as per limits' },
+  { cat: 'Packaging RM', ex: 'Cups, Lids, Wrappers', tests: 'Migration Test, Cleanliness', result: 'Food-grade safe' },
+];
+
 // Inline Edit Form
 function CategoryEditForm({ initial, onSave, onCancel, saving }) {
   const [form, setForm] = useState({
@@ -55,7 +65,7 @@ function CategoryEditForm({ initial, onSave, onCancel, saving }) {
   };
 
   return (
-    <div className="p-4 bg-slate-50 dark:bg-slate-900 border border-indigo-200 dark:border-indigo-500/20 rounded-2xl space-y-3">
+    <div className="p-3 sm:p-4 bg-slate-50 dark:bg-slate-900 border border-indigo-200 dark:border-indigo-500/20 rounded-2xl space-y-3">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div>
           <Label className="text-[10px] uppercase font-bold text-slate-400 mb-1 block">Category Name *</Label>
@@ -92,13 +102,13 @@ function CategoryEditForm({ initial, onSave, onCancel, saving }) {
           <Input value={form.description} onChange={e => setForm(p => ({ ...p, description: e.target.value }))} placeholder="Optional description" className="text-xs h-9 rounded-xl" />
         </div>
       </div>
-      <div className="flex items-center gap-2 pt-1">
-        <Button size="sm" onClick={handleSave} disabled={saving} className="bg-indigo-600 hover:bg-indigo-700 text-white gap-1 h-8 rounded-xl text-xs px-3">
+      <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-2 pt-1">
+        <Button size="sm" variant="outline" onClick={onCancel} className="gap-1 h-8 rounded-xl text-xs px-3 w-full sm:w-auto justify-center sm:order-2">
+          <X className="w-3 h-3" /> Cancel
+        </Button>
+        <Button size="sm" onClick={handleSave} disabled={saving} className="bg-indigo-600 hover:bg-indigo-700 text-white gap-1 h-8 rounded-xl text-xs px-3 w-full sm:w-auto justify-center sm:order-1">
           {saving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
           {initial?.id ? 'Update' : 'Create'}
-        </Button>
-        <Button size="sm" variant="outline" onClick={onCancel} className="gap-1 h-8 rounded-xl text-xs px-3">
-          <X className="w-3 h-3" /> Cancel
         </Button>
       </div>
     </div>
@@ -120,7 +130,7 @@ function CategoryCard({ cat, idx, canEdit, onEdit }) {
               <h3 className="font-bold text-slate-900 dark:text-white text-xs">{cat.name}</h3>
             </div>
             {cat.rmExamples && (
-              <p className="text-[10px] text-slate-450 truncate font-semibold">{cat.rmExamples}</p>
+              <p className="text-[10px] text-slate-450 line-clamp-2 lg:truncate font-semibold">{cat.rmExamples}</p>
             )}
           </div>
           <div className="flex items-center gap-1 shrink-0">
@@ -250,15 +260,15 @@ export default function RMLabCategoryPage() {
   );
 
   return (
-    <div className="w-full max-w-full px-4 sm:px-6 lg:px-8 py-5 space-y-4 mx-auto transition-all duration-300">
+    <div className="w-full max-w-full px-3 sm:px-6 lg:px-8 py-4 lg:py-5 space-y-4 mx-auto transition-all duration-300 overflow-x-hidden">
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
-        <div className="flex items-center gap-3">
-          <div className="p-2 bg-violet-100 dark:bg-violet-500/20 rounded-xl">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="p-2 bg-violet-100 dark:bg-violet-500/20 rounded-xl shrink-0">
             <FlaskConical className="w-5 h-5 text-violet-600 dark:text-violet-400" />
           </div>
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">RM Lab Category Setup</h1>
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-xl lg:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">RM Lab Category Setup</h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{categories.length} raw material test classes defined</p>
           </div>
         </div>
@@ -269,20 +279,20 @@ export default function RMLabCategoryPage() {
               size="sm"
               onClick={() => seedMutation.mutate()}
               disabled={seedMutation.isPending}
-              className="gap-1.5 text-xs rounded-xl h-8 text-slate-700 border-slate-205"
+              className="gap-1.5 text-xs rounded-xl h-8 text-slate-700 border-slate-205 flex-1 sm:flex-none justify-center"
             >
               {seedMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Database className="w-3.5 h-3.5" />}
               Seed Defaults
             </Button>
           )}
-          <Button variant="outline" size="sm" onClick={() => refetch()} className="gap-1.5 text-xs rounded-xl h-8 border-slate-205">
+          <Button variant="outline" size="sm" onClick={() => refetch()} className="gap-1.5 text-xs rounded-xl h-8 border-slate-205 flex-1 sm:flex-none justify-center">
             <RefreshCw className="w-3.5 h-3.5 animate-spin-hover" /> Refresh
           </Button>
           {canEdit && (
             <Button
               size="sm"
               onClick={() => { setAddMode(true); setEditCat(null); setError(''); }}
-              className="bg-indigo-600 hover:bg-indigo-700 text-white gap-1.5 text-xs rounded-xl h-8 font-semibold active:scale-[0.98] transition-all"
+              className="bg-indigo-600 hover:bg-indigo-700 text-white gap-1.5 text-xs rounded-xl h-8 font-semibold active:scale-[0.98] transition-all flex-1 sm:flex-none justify-center"
             >
               <Plus className="w-3.5 h-3.5" /> Add Category
             </Button>
@@ -315,14 +325,23 @@ export default function RMLabCategoryPage() {
       )}
 
       {/* Search */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-205 dark:border-slate-800 p-3 rounded-2xl shadow-sm relative">
-        <Search className="w-4 h-4 text-slate-400 absolute left-6 top-1/2 -translate-y-1/2" />
+      <div className="bg-white dark:bg-slate-900 border border-slate-205 dark:border-slate-800 p-2.5 sm:p-3 rounded-2xl shadow-sm relative">
+        <Search className="w-4 h-4 text-slate-400 absolute left-5 sm:left-6 top-1/2 -translate-y-1/2" />
         <Input
           placeholder="Search categories by name, code representation, or examples..."
           value={search}
           onChange={e => setSearch(e.target.value)}
-          className="pl-10 h-9 text-xs w-full bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 rounded-xl focus:ring-2 focus:ring-indigo-500/20"
+          className="pl-9 sm:pl-10 pr-8 h-9 text-xs w-full bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 rounded-xl focus:ring-2 focus:ring-indigo-500/20"
         />
+        {search && (
+          <button
+            type="button"
+            onClick={() => setSearch('')}
+            className="absolute right-5 sm:right-6 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
 
       {/* Category Grid */}
@@ -375,11 +394,13 @@ export default function RMLabCategoryPage() {
               <p className="text-[11px] text-slate-550 font-semibold">
                 Showing {(currentPage - 1) * ITEMS_PER_PAGE + 1} to {Math.min(currentPage * ITEMS_PER_PAGE, filtered.length)} of {filtered.length} categories
               </p>
-              <Pagination 
-                currentPage={currentPage} 
-                totalPages={totalPages} 
-                onPageChange={setCurrentPage} 
-              />
+              <div className="w-full sm:w-auto max-w-full overflow-x-auto flex justify-center">
+                <Pagination 
+                  currentPage={currentPage} 
+                  totalPages={totalPages} 
+                  onPageChange={setCurrentPage} 
+                />
+              </div>
             </div>
           )}
         </div>
@@ -387,12 +408,12 @@ export default function RMLabCategoryPage() {
 
       {/* Reference Table (Compact style) */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
-        <div className="px-5 py-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/20">
+        <div className="px-4 sm:px-5 py-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/20">
           <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
             <Tag className="w-4 h-4 text-violet-550 shrink-0" /> Standard Raw Material Testing Standards
           </h3>
         </div>
-        <div className="w-full overflow-x-auto">
+        <div className="hidden lg:block w-full overflow-x-auto">
           <table className="w-full min-w-[650px] lg:min-w-full text-[11px] text-left">
             <thead className="bg-slate-50/60 dark:bg-slate-850/50 text-slate-500 font-bold border-b border-slate-100 dark:border-slate-800 uppercase tracking-widest">
               <tr>
@@ -402,15 +423,7 @@ export default function RMLabCategoryPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {[
-                { cat: 'Dairy RM', ex: 'Milk, Cream, SMP, Butter, Whey Powder', tests: 'Fat %, SNF, Acidity, MBRT, TPC, Coliform', result: 'Fat as per spec, SNF >8.5%, Low acidity' },
-                { cat: 'Milk Powder', ex: 'SMP, Whole Milk Powder', tests: 'Moisture, Solubility, Protein, Microbial Test', result: 'Moisture <5%, Good solubility' },
-                { cat: 'Fat RM', ex: 'Butter Oil, Cream Fat', tests: 'Fat %, FFA, Peroxide Value', result: 'High purity fat, FFA <0.2%' },
-                { cat: 'Nut RM', ex: 'Cashew, Almond, Pistachio, Peanut', tests: 'Moisture, Aflatoxin, Mold, Odor', result: 'Aflatoxin negative, mold free' },
-                { cat: 'Sweetener RM', ex: 'Sugar, Glucose Syrup, Corn Syrup', tests: 'Purity, Moisture, Brix, Color', result: 'High purity, Brix standard' },
-                { cat: 'Water RM', ex: 'RO Water, Process Water', tests: 'pH, TDS, Hardness, E.coli', result: 'E.coli absent, TDS as per limits' },
-                { cat: 'Packaging RM', ex: 'Cups, Lids, Wrappers', tests: 'Migration Test, Cleanliness', result: 'Food-grade safe' },
-              ].map((row, i) => (
+              {STANDARD_TESTING_CLASSES.map((row, i) => (
                 <tr key={i} className="hover:bg-slate-50/40 dark:hover:bg-slate-800/10 transition-colors border-b border-slate-100 dark:border-slate-800 last:border-none">
                   <td className="px-4 py-2 font-bold text-slate-850 dark:text-slate-200">{row.cat}</td>
                   <td className="px-4 py-2 text-slate-500 font-semibold">{row.ex}</td>
@@ -426,6 +439,36 @@ export default function RMLabCategoryPage() {
               ))}
             </tbody>
           </table>
+        </div>
+
+        {/* Mobile & Tablet Reference Cards */}
+        <div className="lg:hidden p-3 sm:p-4 grid grid-cols-1 md:grid-cols-2 gap-3">
+          {STANDARD_TESTING_CLASSES.map((row, i) => (
+            <div key={i} className="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/30 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-900 dark:text-white">{row.cat}</span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-500/10 text-violet-700 dark:text-violet-300 border border-violet-500/20">
+                  {row.tests.split(', ').length} checks
+                </span>
+              </div>
+              <div>
+                <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Common Examples</p>
+                <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 mt-0.5">{row.ex}</p>
+              </div>
+              <div>
+                <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-1">Primary Lab Checks</p>
+                <div className="flex flex-wrap gap-1">
+                  {row.tests.split(', ').map(t => (
+                    <span key={t} className="px-1.5 py-0.5 bg-violet-500/10 text-violet-700 dark:text-violet-400 rounded-md font-bold text-[10px] border border-violet-500/10">{t}</span>
+                  ))}
+                </div>
+              </div>
+              <div className="pt-1 border-t border-slate-200/70 dark:border-slate-800">
+                <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Approved Ranges</p>
+                <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 mt-0.5">{row.result}</p>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
     </div>

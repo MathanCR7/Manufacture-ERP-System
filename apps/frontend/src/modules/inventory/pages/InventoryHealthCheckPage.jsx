@@ -329,33 +329,33 @@ export default function InventoryHealthCheckPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50/50 dark:bg-slate-950 p-4 sm:p-6 lg:p-8 space-y-6">
+    <div className="min-h-screen bg-slate-50/50 dark:bg-slate-950 p-3 sm:p-5 lg:p-8 space-y-4 lg:space-y-6 overflow-x-hidden">
       {/* ────────────────── Header & Actions ────────────────── */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-5">
-        <div>
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-indigo-600/10 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-400">
-              <Activity className="w-7 h-7" />
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5 lg:gap-4 border-b border-slate-200 dark:border-slate-800 pb-4 lg:pb-5">
+        <div className="min-w-0">
+          <div className="flex items-start sm:items-center gap-2.5 sm:gap-3">
+            <div className="p-2 sm:p-2.5 rounded-xl bg-indigo-600/10 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-400 shrink-0">
+              <Activity className="w-6 h-6 sm:w-7 sm:h-7" />
             </div>
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
-                Inventory Health Check & Stock Auditing
-                <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-300">
+            <div className="min-w-0">
+              <h1 className="text-lg sm:text-xl lg:text-2xl font-bold tracking-tight text-slate-900 dark:text-white flex flex-wrap items-center gap-2">
+                <span>Inventory Health Check &amp; Stock Auditing</span>
+                <span className="text-[11px] sm:text-xs font-semibold px-2 sm:px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-300 whitespace-nowrap">
                   Full Database View
                 </span>
               </h1>
-              <p className="text-sm text-slate-500 dark:text-slate-400">
-                Auditing batches, lot numbers, manufacturing & expiry dates across Raw Materials, Finished Goods, Machines, and Non-Inventory items.
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                Auditing batches, lot numbers, manufacturing &amp; expiry dates across Raw Materials, Finished Goods, Machines, and Non-Inventory items.
               </p>
             </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 lg:gap-2.5 w-full lg:w-auto shrink-0">
           <button
             onClick={fetchData}
             disabled={loading}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/80 shadow-sm transition-all"
+            className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/80 shadow-sm transition-all cursor-pointer"
             title="Refresh All Records"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-indigo-600' : ''}`} />
@@ -364,15 +364,15 @@ export default function InventoryHealthCheckPage() {
 
           <button
             onClick={() => window.print()}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/80 shadow-sm transition-all"
+            className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/80 shadow-sm transition-all cursor-pointer"
           >
             <Printer className="w-4 h-4 text-slate-500" />
-            Print Audit Sheet
+            <span>Print Audit Sheet</span>
           </button>
 
           <button
             onClick={exportFullExcel}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm shadow-indigo-600/30 transition-all"
+            className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm shadow-indigo-600/30 transition-all cursor-pointer"
           >
             <Download className="w-4 h-4" />
             Export Full Audit (Excel)
@@ -381,201 +381,201 @@ export default function InventoryHealthCheckPage() {
       </div>
 
       {/* ────────────────── KPI Health Summary Cards ────────────────── */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3 lg:gap-3.5">
         <div 
           onClick={() => setHealthFilter('ALL')}
-          className={`cursor-pointer p-4 rounded-2xl border transition-all ${
+          className={`cursor-pointer p-3 sm:p-4 rounded-2xl border transition-all ${
             healthFilter === 'ALL'
               ? 'bg-indigo-50/80 dark:bg-indigo-950/40 border-indigo-300 dark:border-indigo-800 ring-2 ring-indigo-500/20'
               : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 shadow-sm'
           }`}
         >
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider">
-            Total Lots
-            <Database className="w-4 h-4 text-indigo-500" />
+          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-[11px] sm:text-xs font-semibold uppercase tracking-wider gap-1">
+            <span className="truncate">Total Lots</span>
+            <Database className="w-4 h-4 text-indigo-500 shrink-0" />
           </div>
-          <div className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
+          <div className="mt-1.5 sm:mt-2 text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
             {(data.summary.totalRawMaterialBatches || 0) + (data.summary.totalFinishedGoodsBatches || 0)}
           </div>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
             {data.summary.totalRawMaterialBatches || 0} RM + {data.summary.totalFinishedGoodsBatches || 0} FG
           </p>
         </div>
 
         <div 
           onClick={() => setHealthFilter('EXPIRED')}
-          className={`cursor-pointer p-4 rounded-2xl border transition-all ${
+          className={`cursor-pointer p-3 sm:p-4 rounded-2xl border transition-all ${
             healthFilter === 'EXPIRED'
               ? 'bg-rose-50/80 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800 ring-2 ring-rose-500/20'
               : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 shadow-sm'
           }`}
         >
-          <div className="flex items-center justify-between text-rose-600 dark:text-rose-400 text-xs font-semibold uppercase tracking-wider">
-            Expired Lots
-            <XCircle className="w-4 h-4 text-rose-500" />
+          <div className="flex items-center justify-between text-rose-600 dark:text-rose-400 text-[11px] sm:text-xs font-semibold uppercase tracking-wider gap-1">
+            <span className="truncate">Expired Lots</span>
+            <XCircle className="w-4 h-4 text-rose-500 shrink-0" />
           </div>
-          <div className="mt-2 text-2xl font-bold text-rose-600 dark:text-rose-400">
+          <div className="mt-1.5 sm:mt-2 text-xl sm:text-2xl font-bold text-rose-600 dark:text-rose-400">
             {data.summary.expiredCount || 0}
           </div>
-          <p className="mt-1 text-xs text-rose-500 dark:text-rose-400/80 font-medium">
+          <p className="mt-1 text-[11px] sm:text-xs text-rose-500 dark:text-rose-400/80 font-medium">
             Requires immediate discard
           </p>
         </div>
 
         <div 
           onClick={() => setHealthFilter('EXPIRING_SOON')}
-          className={`cursor-pointer p-4 rounded-2xl border transition-all ${
+          className={`cursor-pointer p-3 sm:p-4 rounded-2xl border transition-all ${
             healthFilter === 'EXPIRING_SOON'
               ? 'bg-amber-50/80 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 ring-2 ring-amber-500/20'
               : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 shadow-sm'
           }`}
         >
-          <div className="flex items-center justify-between text-amber-600 dark:text-amber-400 text-xs font-semibold uppercase tracking-wider">
-            Expiring (&lt;30d)
-            <Clock className="w-4 h-4 text-amber-500" />
+          <div className="flex items-center justify-between text-amber-600 dark:text-amber-400 text-[11px] sm:text-xs font-semibold uppercase tracking-wider gap-1">
+            <span className="truncate">Expiring (&lt;30d)</span>
+            <Clock className="w-4 h-4 text-amber-500 shrink-0" />
           </div>
-          <div className="mt-2 text-2xl font-bold text-amber-600 dark:text-amber-400">
+          <div className="mt-1.5 sm:mt-2 text-xl sm:text-2xl font-bold text-amber-600 dark:text-amber-400">
             {data.summary.expiringSoonCount || 0}
           </div>
-          <p className="mt-1 text-xs text-amber-600 dark:text-amber-400/80 font-medium">
+          <p className="mt-1 text-[11px] sm:text-xs text-amber-600 dark:text-amber-400/80 font-medium">
             FEFO priority consumption
           </p>
         </div>
 
         <div 
           onClick={() => setHealthFilter('LOW_STOCK')}
-          className={`cursor-pointer p-4 rounded-2xl border transition-all ${
+          className={`cursor-pointer p-3 sm:p-4 rounded-2xl border transition-all ${
             healthFilter === 'LOW_STOCK'
               ? 'bg-orange-50/80 dark:bg-orange-950/40 border-orange-300 dark:border-orange-800 ring-2 ring-orange-500/20'
               : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 shadow-sm'
           }`}
         >
-          <div className="flex items-center justify-between text-orange-600 dark:text-orange-400 text-xs font-semibold uppercase tracking-wider">
-            Under-Stock
-            <AlertTriangle className="w-4 h-4 text-orange-500" />
+          <div className="flex items-center justify-between text-orange-600 dark:text-orange-400 text-[11px] sm:text-xs font-semibold uppercase tracking-wider gap-1">
+            <span className="truncate">Under-Stock</span>
+            <AlertTriangle className="w-4 h-4 text-orange-500 shrink-0" />
           </div>
-          <div className="mt-2 text-2xl font-bold text-orange-600 dark:text-orange-400">
+          <div className="mt-1.5 sm:mt-2 text-xl sm:text-2xl font-bold text-orange-600 dark:text-orange-400">
             {data.summary.lowStockCount || 0}
           </div>
-          <p className="mt-1 text-xs text-orange-600 dark:text-orange-400/80">
+          <p className="mt-1 text-[11px] sm:text-xs text-orange-600 dark:text-orange-400/80">
             Below safety alert level
           </p>
         </div>
 
         <div 
           onClick={() => setHealthFilter('HEALTHY')}
-          className={`cursor-pointer p-4 rounded-2xl border transition-all ${
+          className={`cursor-pointer p-3 sm:p-4 rounded-2xl border transition-all ${
             healthFilter === 'HEALTHY'
               ? 'bg-emerald-50/80 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 ring-2 ring-emerald-500/20'
               : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 shadow-sm'
           }`}
         >
-          <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-400 text-xs font-semibold uppercase tracking-wider">
-            Healthy Stock
-            <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+          <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-400 text-[11px] sm:text-xs font-semibold uppercase tracking-wider gap-1">
+            <span className="truncate">Healthy Stock</span>
+            <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
           </div>
-          <div className="mt-2 text-2xl font-bold text-emerald-600 dark:text-emerald-400">
+          <div className="mt-1.5 sm:mt-2 text-xl sm:text-2xl font-bold text-emerald-600 dark:text-emerald-400">
             {data.summary.healthyCount || 0}
           </div>
-          <p className="mt-1 text-xs text-emerald-600 dark:text-emerald-400/80">
-            Good shelf life & balance
+          <p className="mt-1 text-[11px] sm:text-xs text-emerald-600 dark:text-emerald-400/80">
+            Good shelf life &amp; balance
           </p>
         </div>
 
-        <div className="p-4 rounded-2xl border bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 shadow-sm">
-          <div className="flex items-center justify-between text-indigo-600 dark:text-indigo-400 text-xs font-semibold uppercase tracking-wider">
-            Assets & Other
-            <HardDrive className="w-4 h-4 text-indigo-500" />
+        <div className="p-3 sm:p-4 rounded-2xl border bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 shadow-sm">
+          <div className="flex items-center justify-between text-indigo-600 dark:text-indigo-400 text-[11px] sm:text-xs font-semibold uppercase tracking-wider gap-1">
+            <span className="truncate">Assets &amp; Other</span>
+            <HardDrive className="w-4 h-4 text-indigo-500 shrink-0" />
           </div>
-          <div className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
+          <div className="mt-1.5 sm:mt-2 text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
             {(data.summary.totalAssetMasters || 0) + (data.summary.totalOtherItems || 0)}
           </div>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
             {data.summary.totalAssetMasters || 0} Machines + {data.summary.totalOtherItems || 0} Aux
           </p>
         </div>
       </div>
 
       {/* ────────────────── Tabs, Search & Filters Bar ────────────────── */}
-      <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+      <div className="bg-white dark:bg-slate-900 p-3 sm:p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-3 sm:space-y-4">
         {/* Category Navigation Pills */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
-          <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl">
+        <div className="flex flex-col lg:flex-row lg:flex-wrap lg:items-center justify-between gap-2.5 sm:gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div className="w-full lg:w-auto flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl overflow-x-auto no-scrollbar lg:flex-wrap lg:overflow-visible">
             <button
               onClick={() => setActiveTab('ALL')}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all ${
+              className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'ALL'
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <Layers className="w-4 h-4 text-indigo-500" />
+              <Layers className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-indigo-500 shrink-0" />
               All Categories
             </button>
 
             <button
               onClick={() => setActiveTab('RAW_MATERIALS')}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all ${
+              className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'RAW_MATERIALS'
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <Factory className="w-4 h-4 text-amber-500" />
+              <Factory className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-500 shrink-0" />
               Raw Materials ({filteredRmBatches.length} lots)
             </button>
 
             <button
               onClick={() => setActiveTab('FINISHED_GOODS')}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all ${
+              className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'FINISHED_GOODS'
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <Package className="w-4 h-4 text-emerald-500" />
+              <Package className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-500 shrink-0" />
               Finished Goods ({filteredFgBatches.length} batches)
             </button>
 
             <button
               onClick={() => setActiveTab('MACHINE_ASSETS')}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all ${
+              className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'MACHINE_ASSETS'
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <HardDrive className="w-4 h-4 text-blue-500" />
+              <HardDrive className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-blue-500 shrink-0" />
               Machine Assets ({filteredAssets.length})
             </button>
 
             <button
               onClick={() => setActiveTab('OTHER_ITEMS')}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all ${
+              className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'OTHER_ITEMS'
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <Tag className="w-4 h-4 text-purple-500" />
+              <Tag className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-purple-500 shrink-0" />
               Other Items ({filteredOtherItems.length})
             </button>
           </div>
 
           {/* Sub-view switches for RM and FG */}
           {activeTab === 'RAW_MATERIALS' && (
-            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg text-xs font-semibold">
+            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg text-xs font-semibold w-full sm:w-auto overflow-x-auto no-scrollbar">
               <button
                 onClick={() => setRmSubTab('BATCHES')}
-                className={`px-2.5 py-1 rounded-md transition-all ${
+                className={`flex-1 sm:flex-initial px-2.5 py-1 rounded-md transition-all whitespace-nowrap cursor-pointer ${
                   rmSubTab === 'BATCHES' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'
                 }`}
               >
-                Batches & Lots ({data.rawMaterials.batches.length})
+                Batches &amp; Lots ({data.rawMaterials.batches.length})
               </button>
               <button
                 onClick={() => setRmSubTab('MASTER')}
-                className={`px-2.5 py-1 rounded-md transition-all ${
+                className={`flex-1 sm:flex-initial px-2.5 py-1 rounded-md transition-all whitespace-nowrap cursor-pointer ${
                   rmSubTab === 'MASTER' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'
                 }`}
               >
@@ -585,10 +585,10 @@ export default function InventoryHealthCheckPage() {
           )}
 
           {activeTab === 'FINISHED_GOODS' && (
-            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg text-xs font-semibold">
+            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg text-xs font-semibold w-full sm:w-auto overflow-x-auto no-scrollbar">
               <button
                 onClick={() => setFgSubTab('BATCHES')}
-                className={`px-2.5 py-1 rounded-md transition-all ${
+                className={`flex-1 sm:flex-initial px-2.5 py-1 rounded-md transition-all whitespace-nowrap cursor-pointer ${
                   fgSubTab === 'BATCHES' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'
                 }`}
               >
@@ -596,7 +596,7 @@ export default function InventoryHealthCheckPage() {
               </button>
               <button
                 onClick={() => setFgSubTab('MASTER')}
-                className={`px-2.5 py-1 rounded-md transition-all ${
+                className={`flex-1 sm:flex-initial px-2.5 py-1 rounded-md transition-all whitespace-nowrap cursor-pointer ${
                   fgSubTab === 'MASTER' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'
                 }`}
               >
@@ -607,16 +607,16 @@ export default function InventoryHealthCheckPage() {
         </div>
 
         {/* Filter Toolbar: Search, Health, Time Range */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-center">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 sm:gap-3 items-center">
           {/* Universal Search */}
-          <div className="relative lg:col-span-5">
+          <div className="relative sm:col-span-2 lg:col-span-5">
             <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search by Batch #, Material/Product Name, Code, Serial #, Location..."
-              className="w-full pl-10 pr-4 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+              className="w-full pl-10 pr-8 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
             />
             {searchQuery && (
               <button 
@@ -629,7 +629,7 @@ export default function InventoryHealthCheckPage() {
           </div>
 
           {/* Health Status Filter */}
-          <div className="lg:col-span-3">
+          <div className="sm:col-span-1 lg:col-span-3">
             <select
               value={healthFilter}
               onChange={(e) => setHealthFilter(e.target.value)}
@@ -645,7 +645,7 @@ export default function InventoryHealthCheckPage() {
           </div>
 
           {/* Time Range Filter */}
-          <div className="lg:col-span-4 flex items-center gap-2">
+          <div className="sm:col-span-1 lg:col-span-4 flex flex-col sm:flex-row lg:flex-row items-stretch sm:items-center gap-2">
             <select
               value={timeRange}
               onChange={(e) => setTimeRange(e.target.value)}
@@ -659,19 +659,19 @@ export default function InventoryHealthCheckPage() {
             </select>
 
             {timeRange === 'CUSTOM' && (
-              <div className="flex items-center gap-1.5">
+              <div className="grid grid-cols-[1fr_auto_1fr] sm:flex items-center gap-1.5 w-full sm:w-auto">
                 <input
                   type="date"
                   value={customStart}
                   onChange={(e) => setCustomStart(e.target.value)}
-                  className="px-2 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
+                  className="w-full min-w-0 px-2 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
                 />
-                <span className="text-slate-400 text-xs">to</span>
+                <span className="text-slate-400 text-xs text-center">to</span>
                 <input
                   type="date"
                   value={customEnd}
                   onChange={(e) => setCustomEnd(e.target.value)}
-                  className="px-2 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
+                  className="w-full min-w-0 px-2 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
                 />
               </div>
             )}
@@ -684,19 +684,43 @@ export default function InventoryHealthCheckPage() {
       {/* Section 1: Raw Materials Batches Table */}
       {(activeTab === 'ALL' || (activeTab === 'RAW_MATERIALS' && rmSubTab === 'BATCHES')) && (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-          <div className="p-4 sm:px-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+          <div className="p-3.5 sm:px-6 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-              <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+              <span className="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0" />
+              <h2 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
                 1. Raw Material Inventory Batches ({filteredRmBatches.length} Lots Tracked)
               </h2>
             </div>
-            <span className="text-xs text-slate-400">
-              Sorted by: <strong className="text-slate-600 dark:text-slate-300">{sortField}</strong> ({sortAsc ? 'Asc' : 'Desc'})
-            </span>
+            <div className="flex items-center justify-between sm:justify-end gap-2">
+              <span className="text-xs text-slate-400">
+                Sorted by: <strong className="text-slate-600 dark:text-slate-300">{sortField}</strong> ({sortAsc ? 'Asc' : 'Desc'})
+              </span>
+              <div className="lg:hidden flex items-center gap-1">
+                <select
+                  value={sortField}
+                  onChange={(e) => handleSort(e.target.value)}
+                  className="h-7 px-2 text-[11px] font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
+                >
+                  <option value="expiryDate">Sort: Expiry</option>
+                  <option value="batchNumber">Sort: Batch #</option>
+                  <option value="rawMaterialName">Sort: Material</option>
+                  <option value="netQty">Sort: Net Qty</option>
+                  <option value="receivedQty">Sort: Received</option>
+                  <option value="mfgDate">Sort: MFG Date</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() => setSortAsc(a => !a)}
+                  className="h-7 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-bold"
+                  title="Toggle sort direction"
+                >
+                  {sortAsc ? '↑' : '↓'}
+                </button>
+              </div>
+            </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="hidden lg:block overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-slate-50/80 dark:bg-slate-800/40 text-slate-500 dark:text-slate-400 border-b border-slate-200/80 dark:border-slate-800 uppercase font-semibold">
@@ -796,18 +820,89 @@ export default function InventoryHealthCheckPage() {
               </tbody>
             </table>
           </div>
+
+          {/* Mobile & Tablet Cards: Raw Material Batches */}
+          <div className="lg:hidden p-3 sm:p-4 grid grid-cols-1 md:grid-cols-2 gap-3">
+            {filteredRmBatches.length === 0 ? (
+              <div className="col-span-full py-8 text-center text-xs text-slate-400">
+                No raw material batches matched the selected filters.
+              </div>
+            ) : (
+              filteredRmBatches.map((b, i) => {
+                const health = getBatchHealth(b.expiryDate, b.status, b.netQty);
+                const uomLabel = b.uom?.abbreviation || b.uom?.name || b.uomId;
+                return (
+                  <div key={b.id} className="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/30 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-[11px] font-semibold text-slate-400">#{i + 1}</span>
+                          <span className="font-mono text-xs font-bold text-slate-900 dark:text-white break-all">{b.batchNumber}</span>
+                        </div>
+                        <p className="text-sm font-semibold text-slate-900 dark:text-white mt-0.5 leading-snug">
+                          {b.rawMaterialName}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedRecord(b);
+                          setRecordType('RawMaterialBatch');
+                        }}
+                        className="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 shrink-0 cursor-pointer"
+                        title="Inspect All Database Columns"
+                      >
+                        <Eye className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${health.color}`}>
+                        {health.label}
+                      </span>
+                      <span className="text-[11px] text-slate-500 font-mono">UOM: <strong className="text-slate-700 dark:text-slate-300">{uomLabel}</strong></span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 text-xs">
+                      <div>
+                        <span className="text-[10px] uppercase text-slate-400 block">Received</span>
+                        <span className="font-mono font-semibold text-slate-600 dark:text-slate-300">{Number(b.receivedQty).toLocaleString()}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] uppercase text-slate-400 block">Available Net Qty</span>
+                        <span className="font-mono font-bold text-slate-900 dark:text-white">{Number(b.netQty).toLocaleString()}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] uppercase text-slate-400 block">MFG Date</span>
+                        <span className="text-slate-700 dark:text-slate-300">{b.mfgDate ? b.mfgDate.split('T')[0] : 'N/A'}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] uppercase text-slate-400 block">Expiry Date</span>
+                        <span className="font-medium text-slate-900 dark:text-white">{b.expiryDate ? b.expiryDate.split('T')[0] : 'N/A'}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 pt-0.5 flex-wrap">
+                      <span>Location: <strong className="text-slate-700 dark:text-slate-300">{b.storageLocation || 'Unassigned'}</strong></span>
+                      <span className="font-mono">Supplier: {b.mfgBatchNo || '-'}</span>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
         </div>
       )}
 
       {/* Section 1b: Raw Material Master Stock Health */}
       {(activeTab === 'RAW_MATERIALS' && rmSubTab === 'MASTER') && (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-          <div className="p-4 sm:px-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-            <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+          <div className="p-3.5 sm:px-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+            <h2 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
               Raw Materials Master Catalog Stock Health ({filteredRmMaster.length} Items)
             </h2>
           </div>
-          <div className="overflow-x-auto">
+          <div className="hidden lg:block overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-slate-50/80 dark:bg-slate-800/40 text-slate-500 dark:text-slate-400 border-b border-slate-200/80 dark:border-slate-800 uppercase font-semibold">
@@ -860,16 +955,76 @@ export default function InventoryHealthCheckPage() {
               </tbody>
             </table>
           </div>
+
+          {/* Mobile & Tablet Cards: RM Master Stock Health */}
+          <div className="lg:hidden p-3 sm:p-4 grid grid-cols-1 md:grid-cols-2 gap-3">
+            {filteredRmMaster.length === 0 ? (
+              <div className="col-span-full py-8 text-center text-xs text-slate-400">
+                No raw materials matched the selected filters.
+              </div>
+            ) : (
+              filteredRmMaster.map((rm, i) => {
+                const health = getMasterHealth(rm.currentStock, rm.alertLevel);
+                return (
+                  <div key={rm.id} className="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/30 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-[11px] font-semibold text-slate-400">#{i + 1}</span>
+                          <span className="font-mono text-xs font-bold text-slate-900 dark:text-white">{rm.code}</span>
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-medium">
+                            {rm.category?.name || 'Uncategorized'}
+                          </span>
+                        </div>
+                        <p className="text-sm font-semibold text-slate-900 dark:text-white mt-0.5">{rm.name}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedRecord(rm);
+                          setRecordType('RawMaterialMaster');
+                        }}
+                        className="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 shrink-0 cursor-pointer"
+                      >
+                        <Eye className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 text-xs">
+                      <div>
+                        <span className="text-[10px] uppercase text-slate-400 block">Current Stock</span>
+                        <span className="font-mono font-bold text-slate-900 dark:text-white">{Number(rm.currentStock || 0).toLocaleString()}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] uppercase text-slate-400 block">Safety Alert</span>
+                        <span className="font-mono text-slate-600 dark:text-slate-300">{Number(rm.alertLevel || 0).toLocaleString()}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] uppercase text-slate-400 block">Rate / Unit</span>
+                        <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">₹{Number(rm.ratePerUnit || 0).toFixed(2)}</span>
+                      </div>
+                    </div>
+
+                    <div>
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${health.color}`}>
+                        {health.label}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
         </div>
       )}
 
       {/* Section 2: Finished Goods Production Batches Table */}
       {(activeTab === 'ALL' || (activeTab === 'FINISHED_GOODS' && fgSubTab === 'BATCHES')) && (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-          <div className="p-4 sm:px-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+          <div className="p-3.5 sm:px-6 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
             <div className="flex items-center gap-2.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-              <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
+              <h2 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
                 2. Finished Goods Production Batches ({filteredFgBatches.length} Batches Tracked)
               </h2>
             </div>
@@ -878,7 +1033,7 @@ export default function InventoryHealthCheckPage() {
             </span>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="hidden lg:block overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-slate-50/80 dark:bg-slate-800/40 text-slate-500 dark:text-slate-400 border-b border-slate-200/80 dark:border-slate-800 uppercase font-semibold">
@@ -970,18 +1125,96 @@ export default function InventoryHealthCheckPage() {
               </tbody>
             </table>
           </div>
+
+          {/* Mobile & Tablet Cards: Finished Goods Batches */}
+          <div className="lg:hidden p-3 sm:p-4 grid grid-cols-1 md:grid-cols-2 gap-3">
+            {filteredFgBatches.length === 0 ? (
+              <div className="col-span-full py-8 text-center text-xs text-slate-400">
+                No finished goods batches matched the selected filters.
+              </div>
+            ) : (
+              filteredFgBatches.map((b, i) => {
+                const health = getBatchHealth(b.expiryDate, b.status, b.actualOutput || b.goodQuantity || b.quantity);
+                const mfdStr = b.mfd ? b.mfd.split('T')[0] : (b.startDate ? b.startDate.split('T')[0] : 'N/A');
+                return (
+                  <div key={b.id} className="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/30 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-[11px] font-semibold text-slate-400">#{i + 1}</span>
+                          <span className="font-mono text-xs font-bold text-slate-900 dark:text-white break-all">{b.batchNo || b.referenceNo}</span>
+                          <span className="font-mono text-[10px] text-slate-500">({b.referenceNo})</span>
+                        </div>
+                        <p className="text-sm font-semibold text-slate-900 dark:text-white mt-0.5 leading-snug">
+                          {b.product?.name} <span className="text-slate-400 font-normal text-xs">({b.product?.code})</span>
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedRecord(b);
+                          setRecordType('FinishedGoodsBatch');
+                        }}
+                        className="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 shrink-0 cursor-pointer"
+                        title="Inspect All 80 Columns"
+                      >
+                        <Eye className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${health.color}`}>
+                        {health.label}
+                      </span>
+                      <span className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                        b.status === 'Completed' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300' :
+                        b.status === 'In Progress' ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300' :
+                        'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-300'
+                      }`}>
+                        {b.status}
+                      </span>
+                      <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                        QC: {b.qcStatus || 'N/A'}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 text-xs">
+                      <div>
+                        <span className="text-[10px] uppercase text-slate-400 block">Planned</span>
+                        <span className="font-mono text-slate-600 dark:text-slate-300">{Number(b.quantity).toLocaleString()}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] uppercase text-slate-400 block">Actual/Good</span>
+                        <span className="font-mono font-bold text-slate-900 dark:text-white">{Number(b.actualOutput || b.goodQuantity || 0).toLocaleString()}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] uppercase text-slate-400 block">Yield</span>
+                        <span className="font-mono font-semibold text-indigo-600 dark:text-indigo-400">{b.yieldPercentage}%</span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px] text-slate-500">
+                      <div>MFD: <strong className="text-slate-700 dark:text-slate-300">{mfdStr}</strong></div>
+                      <div>Expiry: <strong className="text-slate-900 dark:text-white">{b.expiryDate ? b.expiryDate.split('T')[0] : 'N/A'}</strong></div>
+                      <div className="col-span-2 sm:col-span-1">Line: <strong className="text-slate-700 dark:text-slate-300">{b.machineLine || '-'}</strong></div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
         </div>
       )}
 
       {/* Section 2b: Finished Goods Catalog Stock Health */}
       {(activeTab === 'FINISHED_GOODS' && fgSubTab === 'MASTER') && (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-          <div className="p-4 sm:px-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-            <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+          <div className="p-3.5 sm:px-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+            <h2 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
               Finished Products Catalog Stock Health ({filteredFgMaster.length} Products)
             </h2>
           </div>
-          <div className="overflow-x-auto">
+          <div className="hidden lg:block overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-slate-50/80 dark:bg-slate-800/40 text-slate-500 dark:text-slate-400 border-b border-slate-200/80 dark:border-slate-800 uppercase font-semibold">
@@ -1036,22 +1269,81 @@ export default function InventoryHealthCheckPage() {
               </tbody>
             </table>
           </div>
+
+          {/* Mobile & Tablet Cards: Finished Goods Catalog Health */}
+          <div className="lg:hidden p-3 sm:p-4 grid grid-cols-1 md:grid-cols-2 gap-3">
+            {filteredFgMaster.length === 0 ? (
+              <div className="col-span-full py-8 text-center text-xs text-slate-400">
+                No finished products matched the selected filters.
+              </div>
+            ) : (
+              filteredFgMaster.map((p, i) => {
+                const health = getMasterHealth(p.currentStock, p.alertLevel);
+                return (
+                  <div key={p.id} className="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/30 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-[11px] font-semibold text-slate-400">#{i + 1}</span>
+                          <span className="font-mono text-xs font-bold text-slate-900 dark:text-white">{p.code}</span>
+                          {p.sku && <span className="font-mono text-[10px] text-slate-500">SKU: {p.sku}</span>}
+                        </div>
+                        <p className="text-sm font-semibold text-slate-900 dark:text-white mt-0.5">{p.name}</p>
+                        <p className="text-[11px] text-slate-500">{p.category?.name || 'Uncategorized'}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedRecord(p);
+                          setRecordType('FinishedProductMaster');
+                        }}
+                        className="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 shrink-0 cursor-pointer"
+                      >
+                        <Eye className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 text-xs">
+                      <div>
+                        <span className="text-[10px] uppercase text-slate-400 block">Stock</span>
+                        <span className="font-mono font-bold text-slate-900 dark:text-white">{Number(p.currentStock || 0).toLocaleString()}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] uppercase text-slate-400 block">Alert</span>
+                        <span className="font-mono text-slate-600 dark:text-slate-300">{Number(p.alertLevel || 0).toLocaleString()}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] uppercase text-slate-400 block">Sale Price</span>
+                        <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">₹{Number(p.salePrice || 0).toFixed(2)}</span>
+                      </div>
+                    </div>
+
+                    <div>
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${health.color}`}>
+                        {health.label}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
         </div>
       )}
 
       {/* Section 3: Machine Assets Table */}
       {(activeTab === 'ALL' || activeTab === 'MACHINE_ASSETS') && (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-          <div className="p-4 sm:px-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+          <div className="p-3.5 sm:px-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
-              <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-                3. Machine & Equipment Assets ({filteredAssets.length} Assets Registered)
+              <span className="w-2.5 h-2.5 rounded-full bg-blue-500 shrink-0" />
+              <h2 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
+                3. Machine &amp; Equipment Assets ({filteredAssets.length} Assets Registered)
               </h2>
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="hidden lg:block overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-slate-50/80 dark:bg-slate-800/40 text-slate-500 dark:text-slate-400 border-b border-slate-200/80 dark:border-slate-800 uppercase font-semibold">
@@ -1108,22 +1400,79 @@ export default function InventoryHealthCheckPage() {
               </tbody>
             </table>
           </div>
+
+          {/* Mobile & Tablet Cards: Machine Assets */}
+          <div className="lg:hidden p-3 sm:p-4 grid grid-cols-1 md:grid-cols-2 gap-3">
+            {filteredAssets.length === 0 ? (
+              <div className="col-span-full py-8 text-center text-xs text-slate-400">
+                No machine assets registered yet.
+              </div>
+            ) : (
+              filteredAssets.map((a, i) => (
+                <div key={a.id} className="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/30 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[11px] font-semibold text-slate-400">#{i + 1}</span>
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 font-semibold">
+                          {a.category}
+                        </span>
+                      </div>
+                      <p className="text-sm font-semibold text-slate-900 dark:text-white mt-0.5 flex items-center gap-1.5">
+                        <Wrench className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                        <span className="truncate">{a.assetName}</span>
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedRecord(a);
+                        setRecordType('AssetMaster');
+                      }}
+                      className="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 shrink-0 cursor-pointer"
+                    >
+                      <Eye className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 text-xs">
+                    <div>
+                      <span className="text-[10px] uppercase text-slate-400 block">Unit Cost</span>
+                      <span className="font-mono font-bold text-slate-900 dark:text-white">₹{Number(a.lastUnitCost || 0).toLocaleString()}</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase text-slate-400 block">HSN/SAC</span>
+                      <span className="font-mono text-slate-600 dark:text-slate-300">{a.hsnCode || '-'}</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase text-slate-400 block">Created</span>
+                      <span className="text-slate-500">{a.createdAt ? a.createdAt.split('T')[0] : '-'}</span>
+                    </div>
+                  </div>
+
+                  {a.specifications && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2">{a.specifications}</p>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
         </div>
       )}
 
       {/* Section 4: Other Items (Non-Inventory Consumables) */}
       {(activeTab === 'ALL' || activeTab === 'OTHER_ITEMS') && (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-          <div className="p-4 sm:px-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+          <div className="p-3.5 sm:px-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-purple-500" />
-              <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-                4. Other Items List ({filteredOtherItems.length} Auxiliary & Packaging Items)
+              <span className="w-2.5 h-2.5 rounded-full bg-purple-500 shrink-0" />
+              <h2 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
+                4. Other Items List ({filteredOtherItems.length} Auxiliary &amp; Packaging Items)
               </h2>
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="hidden lg:block overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-slate-50/80 dark:bg-slate-800/40 text-slate-500 dark:text-slate-400 border-b border-slate-200/80 dark:border-slate-800 uppercase font-semibold">
@@ -1177,27 +1526,80 @@ export default function InventoryHealthCheckPage() {
               </tbody>
             </table>
           </div>
+
+          {/* Mobile & Tablet Cards: Other Auxiliary Items */}
+          <div className="lg:hidden p-3 sm:p-4 grid grid-cols-1 md:grid-cols-2 gap-3">
+            {filteredOtherItems.length === 0 ? (
+              <div className="col-span-full py-8 text-center text-xs text-slate-400">
+                No other auxiliary items registered.
+              </div>
+            ) : (
+              filteredOtherItems.map((item, i) => (
+                <div key={item.id} className="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/30 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[11px] font-semibold text-slate-400">#{i + 1}</span>
+                        <span className="font-mono text-xs font-bold text-slate-900 dark:text-white">{item.code}</span>
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 font-semibold">
+                          {item.category || 'Packaging / Auxiliary'}
+                        </span>
+                      </div>
+                      <p className="text-sm font-semibold text-slate-900 dark:text-white mt-0.5">{item.name}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedRecord(item);
+                        setRecordType('NonInventoryItem');
+                      }}
+                      className="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 shrink-0 cursor-pointer"
+                    >
+                      <Eye className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 text-xs">
+                    <div>
+                      <span className="text-[10px] uppercase text-slate-400 block">Rate / Unit</span>
+                      <span className="font-mono font-bold text-slate-900 dark:text-white">₹{Number(item.ratePerUnit || 0).toFixed(2)}</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase text-slate-400 block">Unit / HSN</span>
+                      <span className="font-mono text-slate-600 dark:text-slate-300">{item.unitId} {item.hsnCode ? `• ${item.hsnCode}` : ''}</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase text-slate-400 block">Alt UOM</span>
+                      <span className="text-slate-600 dark:text-slate-300 truncate block">
+                        {item.hasAlternateUom ? `${item.alternateUom} (${item.conversionFactor})` : '1:1'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
         </div>
       )}
 
       {/* ────────────────── Complete Database Record Inspector Modal ────────────────── */}
       {selectedRecord && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 w-full max-w-4xl max-h-[85vh] rounded-3xl shadow-2xl flex flex-col overflow-hidden">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 w-full max-w-4xl max-h-[92vh] sm:max-h-[85vh] rounded-2xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden">
             {/* Modal Header */}
-            <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-850">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-xl bg-indigo-600/10 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-400">
+            <div className="p-3.5 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/50 dark:bg-slate-850">
+              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                <div className="p-2 rounded-xl bg-indigo-600/10 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-400 shrink-0">
                   <Database className="w-5 h-5" />
                 </div>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    Database Record Inspector
-                    <span className="text-xs font-mono font-medium px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex flex-wrap items-center gap-1.5 sm:gap-2">
+                    <span>Database Record Inspector</span>
+                    <span className="text-[11px] sm:text-xs font-mono font-medium px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
                       {recordType}
                     </span>
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 font-mono truncate">
                     ID: {selectedRecord.id || selectedRecord.batchNumber || selectedRecord.code}
                   </p>
                 </div>
@@ -1205,14 +1607,14 @@ export default function InventoryHealthCheckPage() {
 
               <button
                 onClick={() => setSelectedRecord(null)}
-                className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Modal Content: Key-Value Field Grid */}
-            <div className="p-6 overflow-y-auto space-y-4">
+            <div className="p-3.5 sm:p-6 overflow-y-auto space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {Object.entries(selectedRecord).map(([key, val]) => {
                   let displayVal = val;
@@ -1239,8 +1641,8 @@ export default function InventoryHealthCheckPage() {
             </div>
 
             {/* Modal Footer */}
-            <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-850">
-              <span className="text-xs text-slate-500">
+            <div className="p-3 sm:p-4 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 bg-slate-50/50 dark:bg-slate-850">
+              <span className="text-xs text-slate-500 text-center sm:text-left">
                 Total fields: <strong className="text-slate-700 dark:text-slate-300">{Object.keys(selectedRecord).length}</strong>
               </span>
               <button
@@ -1248,7 +1650,7 @@ export default function InventoryHealthCheckPage() {
                   navigator.clipboard.writeText(JSON.stringify(selectedRecord, null, 2));
                   Swal.fire({ icon: 'success', title: 'Copied JSON', timer: 1200, showConfirmButton: false });
                 }}
-                className="px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-all"
+                className="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-all cursor-pointer"
               >
                 Copy JSON to Clipboard
               </button>

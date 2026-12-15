@@ -251,34 +251,43 @@ export default function QCQueuePage() {
   );
 
   return (
-    <div className="w-full max-w-full px-4 sm:px-6 lg:px-8 py-5 space-y-4 mx-auto transition-all duration-300">
+    <div className="w-full max-w-full px-3 sm:px-6 lg:px-8 py-4 lg:py-5 space-y-4 mx-auto transition-all duration-300 overflow-x-hidden">
       <DashboardBackButton />
       
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center">
-            <FlaskConical className="w-5.5 h-5.5 mr-2 text-amber-500 shrink-0" />
-            Laboratory QC Clearance Queue
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+        <div className="min-w-0">
+          <h1 className="text-lg sm:text-xl lg:text-2xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
+            <FlaskConical className="w-5 h-5 sm:w-5.5 sm:h-5.5 text-amber-500 shrink-0" />
+            <span>Laboratory QC Clearance Queue</span>
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             Verify texture, taste, weight, and safety metrics before releasing finished product batches.
           </p>
         </div>
         
-        <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto justify-start sm:justify-end">
-          <Button variant="outline" size="sm" onClick={fetchQueue} disabled={loading} className="text-xs h-9 rounded-xl border-slate-205 cursor-pointer shrink-0">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full lg:w-auto justify-start lg:justify-end">
+          <Button variant="outline" size="sm" onClick={fetchQueue} disabled={loading} className="text-xs h-9 rounded-xl border-slate-205 cursor-pointer shrink-0 w-full sm:w-auto justify-center">
             <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh Queue
           </Button>
-          <div className="relative flex-1 sm:flex-none w-full sm:w-64">
+          <div className="relative flex-1 lg:flex-none w-full sm:w-auto lg:w-64">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <Input 
               placeholder="Search queue..." 
-              className="pl-9 h-9 text-xs w-full bg-slate-50 dark:bg-slate-950 rounded-xl border-slate-205 dark:border-slate-800 focus:ring-2 focus:ring-amber-500/20"
+              className="pl-9 pr-8 h-9 text-xs w-full bg-slate-50 dark:bg-slate-950 rounded-xl border-slate-205 dark:border-slate-800 focus:ring-2 focus:ring-amber-500/20"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
             />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => setSearchTerm('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -292,7 +301,8 @@ export default function QCQueuePage() {
 
       {/* QC Queue List */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
-        <div className="w-full overflow-x-auto">
+        {/* Desktop Table View (lg+) */}
+        <div className="hidden lg:block w-full overflow-x-auto">
           <table className="w-full min-w-[800px] lg:min-w-full text-xs text-left">
             <thead className="bg-slate-50/80 dark:bg-slate-800/50 text-slate-500 font-bold border-b border-slate-105 dark:border-slate-800 uppercase tracking-widest">
               <tr>
@@ -408,14 +418,145 @@ export default function QCQueuePage() {
           </table>
         </div>
 
+        {/* Mobile & Tablet Responsive Cards View (< lg) */}
+        <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800 md:divide-y-0 md:p-3.5 md:grid md:grid-cols-2 md:gap-3">
+          {loading ? (
+            <div className="col-span-full px-4 py-10 text-center text-slate-400 text-xs">
+              Inspecting QC queue...
+            </div>
+          ) : paginatedBatches.length === 0 ? (
+            <div className="col-span-full px-4 py-10 text-center text-slate-400 text-xs">
+              All clear! No batches pending QC.
+            </div>
+          ) : (
+            paginatedBatches.map(batch => {
+              const pendingDays = Array.isArray(batch.pendingDays) ? batch.pendingDays : [];
+              const displayQty = pendingDays.length > 0
+                ? pendingDays.reduce((s, d) => s + Number(d.totalOutputQty || 0), 0)
+                : (batch.actualOutput || batch.quantity);
+              return (
+                <div
+                  key={batch.id}
+                  className="p-3.5 md:rounded-xl md:border md:border-slate-200/80 md:dark:border-slate-800 md:bg-slate-50/40 md:dark:bg-slate-950/30 space-y-2.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-mono font-bold text-xs text-slate-900 dark:text-slate-200 break-all">
+                        {batch.referenceNo}
+                      </div>
+                      {batch.shortBatchCode && (
+                        <span className="text-[10px] font-mono text-indigo-600 dark:text-indigo-400 block">
+                          Batch: {batch.shortBatchCode}
+                        </span>
+                      )}
+                    </div>
+                    <span className="px-2 py-0.5 text-[10px] font-bold rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 animate-pulse border border-amber-500/20 shrink-0 whitespace-nowrap">
+                      {pendingDays.length > 0 ? `Day ${pendingDays.map(d => d.dayNo).join(', ')} QC Hold` : 'Pending QC'}
+                    </span>
+                  </div>
+
+                  <div>
+                    <div className="font-bold text-sm text-slate-900 dark:text-white leading-snug">
+                      {batch.product?.name}
+                    </div>
+                    {pendingDays.length > 0 && (
+                      <div className="mt-1.5 space-y-1">
+                        {pendingDays.map(pd => (
+                          <div key={pd.dayId} className="text-[10px] font-mono text-indigo-700 dark:text-indigo-300 bg-indigo-50/80 dark:bg-indigo-950/40 px-2 py-1 rounded border border-indigo-200 dark:border-indigo-800 break-words">
+                            <span className="font-bold">Day {pd.dayNo} ({pd.dayBatchCode}):</span>{' '}
+                            {(pd.outputs || []).map(o => `${o.productName} ${o.actualYield} ${o.uom} [${o.productSerialNo}]`).join(', ')}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 md:bg-white md:dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 text-xs">
+                    <div>
+                      <span className="text-[10px] text-slate-400 uppercase block">Prod Qty</span>
+                      <span className="font-black text-slate-900 dark:text-white">
+                        {displayQty}{' '}
+                        <span className="text-[10px] font-normal text-slate-500">{batch.product?.unit?.abbreviation}</span>
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-slate-400 uppercase block">Completed</span>
+                      <span className="font-semibold text-slate-600 dark:text-slate-300">
+                        {new Date(batch.updatedAt).toLocaleDateString('en-GB')}
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-[10px] text-slate-400 uppercase block">Agg. Cost</span>
+                      <span className="font-bold text-slate-900 dark:text-white">
+                        ₹{Number(batch.totalCost).toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                  </div>
+
+                  {canEvaluate && (
+                    <div className="pt-0.5">
+                      {pendingDays.length > 1 ? (
+                        <div className="space-y-1.5">
+                          {pendingDays.map(pd => (
+                            <div key={pd.dayId} className="flex items-center justify-between gap-2 p-1.5 rounded-lg bg-slate-100/70 dark:bg-slate-800/50">
+                              <span className="text-[11px] font-mono font-bold text-slate-600 dark:text-slate-300 px-1 shrink-0">
+                                Day {pd.dayNo}
+                              </span>
+                              <div className="flex items-center gap-1.5 flex-1 justify-end">
+                                <Button
+                                  size="sm"
+                                  onClick={() => handleApproveClick(batch, pd)}
+                                  className="bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center gap-1 h-8 rounded-lg px-2.5 text-xs font-bold cursor-pointer flex-1 sm:flex-initial"
+                                >
+                                  <Check className="w-3.5 h-3.5" /> Approve
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => { setRejectingBatch(batch); setRejectingDayId(pd.dayId); setRejectNotes(''); }}
+                                  className="border-rose-200 dark:border-rose-900/50 text-rose-600 hover:text-rose-700 hover:bg-rose-50/50 dark:hover:bg-rose-950/20 flex items-center justify-center gap-1 h-8 rounded-lg px-2.5 text-xs font-bold cursor-pointer flex-1 sm:flex-initial"
+                                >
+                                  <X className="w-3.5 h-3.5" /> Fail
+                                </Button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <Button
+                            size="sm"
+                            onClick={() => handleApproveClick(batch, pendingDays[0] || null)}
+                            className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center gap-1.5 h-9 rounded-xl px-3 text-xs font-bold cursor-pointer"
+                          >
+                            <Check className="w-3.5 h-3.5" /> Approve
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => { setRejectingBatch(batch); setRejectingDayId(pendingDays[0]?.dayId || null); setRejectNotes(''); }}
+                            className="flex-1 border-rose-200 dark:border-rose-900/50 text-rose-600 hover:text-rose-700 hover:bg-rose-50/50 dark:hover:bg-rose-950/20 flex items-center justify-center gap-1.5 h-9 rounded-xl px-3 text-xs font-bold cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" /> Fail
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+
         {/* Footer info & Pagination Controls */}
         {totalPages > 1 && (
-          <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/20 dark:bg-slate-900/20 flex flex-col sm:flex-row justify-between items-center gap-3">
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium order-2 sm:order-1">
+          <div className="px-3 sm:px-4 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/20 dark:bg-slate-900/20 flex flex-col sm:flex-row justify-between items-center gap-3">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium order-2 sm:order-1 text-center sm:text-left">
               Showing {(currentPage - 1) * ITEMS_PER_PAGE + 1} to {Math.min(currentPage * ITEMS_PER_PAGE, filtered.length)} of {filtered.length} pending batches
             </div>
 
-            <div className="order-1 sm:order-2">
+            <div className="order-1 sm:order-2 w-full sm:w-auto max-w-full overflow-x-auto flex justify-center">
               <Pagination 
                 currentPage={currentPage} 
                 totalPages={totalPages} 
@@ -432,23 +573,24 @@ export default function QCQueuePage() {
 
       {/* QC Approval Modal (Removed white bg colors and customized inputs) */}
       {selectedBatch && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-md flex justify-center items-center p-4">
-          <div className="bg-slate-50 dark:bg-slate-900 w-full max-w-2xl rounded-2xl shadow-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto border border-slate-200 dark:border-slate-800 animate__animated animate__zoomIn animate__faster">
-            <div className="flex justify-between items-center border-b dark:border-slate-850 pb-2 border-slate-200">
-              <div>
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-md flex justify-center items-center p-2.5 sm:p-4">
+          <div className="bg-slate-50 dark:bg-slate-900 w-full max-w-2xl rounded-2xl shadow-2xl p-3.5 sm:p-5 space-y-4 max-h-[92vh] sm:max-h-[90vh] overflow-y-auto border border-slate-200 dark:border-slate-800 animate__animated animate__zoomIn animate__faster">
+            <div className="flex justify-between items-start sm:items-center border-b dark:border-slate-850 pb-2.5 border-slate-200 gap-2">
+              <div className="min-w-0">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center">
-                  <Award className="w-5 h-5 mr-1.5 text-emerald-500 shrink-0" /> Laboratory Batch Certification
+                  <Award className="w-5 h-5 mr-1.5 text-emerald-500 shrink-0" />
+                  <span>Laboratory Batch Certification</span>
                 </h3>
-                <p className="text-[10px] text-slate-500 font-semibold">Certifying Batch #{selectedBatch.referenceNo} ({selectedBatch.product?.name})</p>
+                <p className="text-[10px] text-slate-500 font-semibold truncate">Certifying Batch #{selectedBatch.referenceNo} ({selectedBatch.product?.name})</p>
               </div>
-              <button onClick={() => setSelectedBatch(null)} className="p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer">
+              <button onClick={() => setSelectedBatch(null)} className="p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer shrink-0">
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
               {/* Parameters input column */}
-              <div className="space-y-3 bg-slate-100/50 dark:bg-slate-950 p-4 rounded-xl border border-slate-200/60 dark:border-slate-850">
+              <div className="space-y-3 bg-slate-100/50 dark:bg-slate-950 p-3 sm:p-4 rounded-xl border border-slate-200/60 dark:border-slate-850">
                 <h4 className="text-[10px] font-bold text-slate-450 uppercase tracking-widest flex items-center border-b border-slate-200 dark:border-slate-850 pb-1.5 mb-2">
                   <ClipboardCheck className="w-4 h-4 mr-1 text-indigo-500" /> Required metrics
                 </h4>
@@ -618,16 +760,16 @@ export default function QCQueuePage() {
 
       {/* QC Reject Modal (Removed white bg colors) */}
       {rejectingBatch && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-md flex justify-center items-center p-4">
-          <div className="bg-slate-50 dark:bg-slate-900 w-full max-w-sm rounded-2xl shadow-2xl p-5 space-y-4 border border-slate-200 dark:border-slate-800 animate__animated animate__zoomIn animate__faster">
-            <div className="flex justify-between items-start">
-              <div>
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-md flex justify-center items-center p-2.5 sm:p-4">
+          <div className="bg-slate-50 dark:bg-slate-900 w-full max-w-sm rounded-2xl shadow-2xl p-4 sm:p-5 space-y-4 max-h-[92vh] overflow-y-auto border border-slate-200 dark:border-slate-800 animate__animated animate__zoomIn animate__faster">
+            <div className="flex justify-between items-start gap-2">
+              <div className="min-w-0">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center">
                   <ShieldAlert className="w-5 h-5 mr-1.5 text-rose-500 shrink-0" /> Fail Laboratory Clearance
                 </h3>
                 <p className="text-[10px] text-slate-500 font-semibold mt-0.5">Specify quality failures. Rejected batches are quarantined.</p>
               </div>
-              <button onClick={() => setRejectingBatch(null)} className="p-1 text-slate-400 hover:text-slate-650 rounded-lg cursor-pointer">
+              <button onClick={() => setRejectingBatch(null)} className="p-1 text-slate-400 hover:text-slate-650 rounded-lg cursor-pointer shrink-0">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -646,12 +788,12 @@ export default function QCQueuePage() {
               </div>
             </div>
 
-            <div className="flex gap-2 pt-2 border-t border-slate-200/50 dark:border-slate-800">
-              <Button variant="outline" onClick={() => setRejectingBatch(null)} className="flex-1 h-9 text-xs rounded-xl cursor-pointer">Cancel</Button>
+            <div className="flex flex-col-reverse sm:flex-row gap-2 pt-2 border-t border-slate-200/50 dark:border-slate-800">
+              <Button variant="outline" onClick={() => setRejectingBatch(null)} className="w-full sm:flex-1 h-9 text-xs rounded-xl cursor-pointer">Cancel</Button>
               <Button
                 disabled={processing || !rejectNotes}
                 onClick={handleConfirmReject}
-                className="flex-1 bg-rose-600 hover:bg-rose-700 text-white font-bold h-9 text-xs rounded-xl cursor-pointer"
+                className="w-full sm:flex-1 bg-rose-600 hover:bg-rose-700 text-white font-bold h-9 text-xs rounded-xl cursor-pointer"
               >
                 {processing ? 'Processing...' : 'Fail QC Batch'}
               </Button>
