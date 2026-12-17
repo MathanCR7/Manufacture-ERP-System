@@ -34,6 +34,7 @@ import {
 import {
   AuditSectionCard,
   ChartWithTableCard,
+  ReportChartTableToggleBar,
   ReportDataTable,
   TaxBreakdownKpiCard,
 } from '@/components/reports/RawMaterialsReportParts';
@@ -124,6 +125,9 @@ export default function RawMaterialsReportsPage() {
   const [activeNav, setActiveNav] = useState('summary');
   const [visitedNavs, setVisitedNavs] = useState(() => new Set(['summary']));
   const [globalChartSwitch, setGlobalChartSwitch] = useState({ type: 'bar', seq: 0 });
+  const [showCharts, setShowCharts] = useState(false);
+  const [showTables, setShowTables] = useState(false);
+  const pendingScrollRef = useRef(null);
 
   const markVisitedAndActivate = useCallback((id) => {
     setActiveNav(id);
@@ -138,6 +142,16 @@ export default function RawMaterialsReportsPage() {
   const scrollToSection = useCallback(
     (id) => {
       if (id !== 'top') markVisitedAndActivate(id);
+      if ((id === 'rankings' || id === 's4') && !showTables) {
+        pendingScrollRef.current = id;
+        setShowTables(true);
+        return;
+      }
+      if (id === 'charts' && !showCharts) {
+        pendingScrollRef.current = id;
+        setShowCharts(true);
+        return;
+      }
       const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
       const behavior = reduced ? 'auto' : 'smooth';
       window.requestAnimationFrame(() => {
@@ -149,8 +163,19 @@ export default function RawMaterialsReportsPage() {
         if (el) el.scrollIntoView({ behavior, block: 'start' });
       });
     },
-    [markVisitedAndActivate]
+    [markVisitedAndActivate, showCharts, showTables]
   );
+
+  useEffect(() => {
+    if (!pendingScrollRef.current) return;
+    const target = pendingScrollRef.current;
+    const el = document.getElementById(target);
+    if (el) {
+      pendingScrollRef.current = null;
+      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+      el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+    }
+  }, [showCharts, showTables]);
 
   // Highlight active & visited nav pills as the user scrolls
   useEffect(() => {
@@ -171,7 +196,7 @@ export default function RawMaterialsReportsPage() {
       if (el) observer.observe(el);
     }
     return () => observer.disconnect();
-  }, [loading, markVisitedAndActivate]);
+  }, [loading, markVisitedAndActivate, showCharts, showTables]);
 
   useEffect(() => {
     let cancelled = false;
@@ -434,7 +459,10 @@ export default function RawMaterialsReportsPage() {
   }
 
   const c = model?.cards || {};
-  const triggerAllCharts = (type) => setGlobalChartSwitch((prev) => ({ type, seq: prev.seq + 1 }));
+  const triggerAllCharts = (type) => {
+    setShowCharts(true);
+    setGlobalChartSwitch((prev) => ({ type, seq: prev.seq + 1 }));
+  };
   const quickSetupTiles = [
     {
       label: 'RM Categories',
@@ -520,43 +548,55 @@ export default function RawMaterialsReportsPage() {
               </div>
             </div>
 
-            <nav
-              aria-label="Report sections"
-              className="flex max-w-full items-center gap-1.5 overflow-x-auto pb-0.5 lg:flex-wrap lg:pb-0"
-            >
-              {NAV_SECTIONS.map((nav) => {
-                const isActive = activeNav === nav.id;
-                const isVisited = visitedNavs.has(nav.id);
-                const dynamicLabel =
-                  nav.id === 's4'
-                    ? `${nav.label} (${c.totalRmCount || 0})`
-                    : nav.label;
-                return (
-                  <button
-                    key={nav.id}
-                    type="button"
-                    onClick={() => scrollToSection(nav.id)}
-                    aria-current={isActive ? 'location' : undefined}
-                    className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-all duration-150 ${
-                      isActive
-                        ? nav.activeCls
-                        : isVisited
-                          ? nav.visitedCls
-                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                    }`}
-                  >
-                    {isActive ? (
-                      <span className="h-1.5 w-1.5 rounded-full bg-white" aria-hidden="true" />
-                    ) : isVisited ? (
-                      <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    ) : (
-                      <span className={`h-1.5 w-1.5 rounded-full ${nav.dotCls}`} aria-hidden="true" />
-                    )}
-                    <span>{dynamicLabel}</span>
-                  </button>
-                );
-              })}
-            </nav>
+            <div className="flex flex-wrap items-center justify-between gap-2 lg:justify-end">
+              <nav
+                aria-label="Report sections"
+                className="flex max-w-full items-center gap-1.5 overflow-x-auto pb-0.5 lg:flex-wrap lg:pb-0"
+              >
+                {NAV_SECTIONS.map((nav) => {
+                  const isActive = activeNav === nav.id;
+                  const isVisited = visitedNavs.has(nav.id);
+                  const dynamicLabel =
+                    nav.id === 's4'
+                      ? `${nav.label} (${c.totalRmCount || 0})`
+                      : nav.label;
+                  return (
+                    <button
+                      key={nav.id}
+                      type="button"
+                      onClick={() => scrollToSection(nav.id)}
+                      aria-current={isActive ? 'location' : undefined}
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-all duration-150 ${
+                        isActive
+                          ? nav.activeCls
+                          : isVisited
+                            ? nav.visitedCls
+                            : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                      }`}
+                    >
+                      {isActive ? (
+                        <span className="h-1.5 w-1.5 rounded-full bg-white" aria-hidden="true" />
+                      ) : isVisited ? (
+                        <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <span className={`h-1.5 w-1.5 rounded-full ${nav.dotCls}`} aria-hidden="true" />
+                      )}
+                      <span>{dynamicLabel}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+
+              <ReportChartTableToggleBar
+                showCharts={showCharts}
+                onTurnChartsOn={() => setShowCharts(true)}
+                onTurnChartsOff={() => setShowCharts(false)}
+                showTables={showTables}
+                onTurnTablesOn={() => setShowTables(true)}
+                onTurnTablesOff={() => setShowTables(false)}
+                compact
+              />
+            </div>
           </div>
 
           {loadErrors.length > 0 && (
@@ -733,14 +773,15 @@ export default function RawMaterialsReportsPage() {
         </AuditSectionCard>
 
         {/* TOP 10 MOST PURCHASED & MOST USED — FULL WIDTH STACKED SO ZERO OVERFLOW CLIPPING */}
-        <AuditSectionCard
-          id="rankings"
-          title="Most Purchased & Most Used in Production (Top 10)"
-          subtitle="Click any material row to inspect its RM Stock lot & audit drawer by ID."
-          badge="Top 10"
-          icon={TrendingUp}
-          onBackToTop={() => scrollToSection('top')}
-        >
+        {showTables ? (
+          <AuditSectionCard
+            id="rankings"
+            title="Most Purchased & Most Used in Production (Top 10)"
+            subtitle="Click any material row to inspect its RM Stock lot & audit drawer by ID."
+            badge="Top 10"
+            icon={TrendingUp}
+            onBackToTop={() => scrollToSection('top')}
+          >
           <div className="grid grid-cols-1 gap-4">
             <div className="space-y-1.5">
               <div className="flex items-center gap-1.5">
@@ -782,17 +823,19 @@ export default function RawMaterialsReportsPage() {
               />
             </div>
           </div>
-        </AuditSectionCard>
+          </AuditSectionCard>
+        ) : null}
 
         {/* FULL RM STOCK & IN-OUT LEDGER */}
-        <AuditSectionCard
-          id="s4"
-          title="Complete Raw Material Stock & All-Time IN-OUT Ledger"
-          subtitle="Click any material row to open its full stock & transaction audit by ID."
-          badge={`${c.totalRmCount || 0} items`}
-          icon={FileSpreadsheet}
-          onBackToTop={() => scrollToSection('top')}
-        >
+        {showTables ? (
+          <AuditSectionCard
+            id="s4"
+            title="Complete Raw Material Stock & All-Time IN-OUT Ledger"
+            subtitle="Click any material row to open its full stock & transaction audit by ID."
+            badge={`${c.totalRmCount || 0} items`}
+            icon={FileSpreadsheet}
+            onBackToTop={() => scrollToSection('top')}
+          >
           <div className="mb-2.5 flex flex-wrap gap-1.5 text-[10.5px] sm:text-[11px]">
             {[
               `Purchased Excl: ${fmtInr(c.purchasedExclTax)} · Tax: ${fmtInr(c.purchasedTax)} · With Tax: ${fmtInr(c.purchasedInclTax)}`,
@@ -827,16 +870,18 @@ export default function RawMaterialsReportsPage() {
             initialSortDir="asc"
             csvFileName="complete-rm-stock-tax-ledger.csv"
           />
-        </AuditSectionCard>
+          </AuditSectionCard>
+        ) : null}
 
         {/* INTERACTIVE COMPARISON & 3-TYPE TOGGLE CHARTS */}
-        <AuditSectionCard
-          id="charts"
-          title="Comparison & Visual Analytics (Bar · Area · Pie)"
-          subtitle="Toggle any chart individually or switch all charts together between Bar, Area, and Pie."
-          badge="9 charts"
-          icon={BarChart3}
-          onBackToTop={() => scrollToSection('top')}
+        {showCharts ? (
+          <AuditSectionCard
+            id="charts"
+            title="Comparison & Visual Analytics (Bar · Area · Pie)"
+            subtitle="Toggle any chart individually or switch all charts together between Bar, Area, and Pie."
+            badge="9 charts"
+            icon={BarChart3}
+            onBackToTop={() => scrollToSection('top')}
           headerRight={
             <div className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-800">
               <span className="hidden sm:inline px-1.5 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
@@ -1068,7 +1113,8 @@ export default function RawMaterialsReportsPage() {
               isDark={isDark}
             />
           </div>
-        </AuditSectionCard>
+          </AuditSectionCard>
+        ) : null}
       </div>
     </div>
   );

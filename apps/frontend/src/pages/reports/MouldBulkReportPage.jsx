@@ -20,6 +20,7 @@ import useCompanyStore from '@/app/store/companyStore';
 import DateRangeFilter from '@/components/reports/DateRangeFilter';
 import {
   AuditSectionCard,
+  ReportChartTableToggleBar,
   ReportDataTable,
   TaxBreakdownKpiCard,
 } from '@/components/reports/RawMaterialsReportParts';
@@ -137,9 +138,12 @@ export default function MouldBulkReportPage() {
   const [rawReport, setRawReport] = useState(null);
   const [activeNav, setActiveNav] = useState('summary');
   const [inspectorState, setInspectorState] = useState(null);
+  const [showCharts, setShowCharts] = useState(false);
+  const [showTables, setShowTables] = useState(false);
 
   const navClickLockRef = useRef(false);
   const navLockTimerRef = useRef(null);
+  const pendingScrollRef = useRef(null);
 
   useEffect(() => {
     let active = true;
@@ -198,9 +202,33 @@ export default function MouldBulkReportPage() {
     navLockTimerRef.current = setTimeout(() => {
       navClickLockRef.current = false;
     }, 700);
+    if (
+      (id === 'mould-section' || id === 'bulk-section' || id === 'stick-pack-section' || id === 'runs-section') &&
+      !showTables
+    ) {
+      pendingScrollRef.current = id;
+      setShowTables(true);
+      return;
+    }
+    if (id === 'charts-section' && !showCharts) {
+      pendingScrollRef.current = id;
+      setShowCharts(true);
+      return;
+    }
     const el = document.getElementById(id);
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, []);
+  }, [showCharts, showTables]);
+
+  useEffect(() => {
+    if (!pendingScrollRef.current) return;
+    const target = pendingScrollRef.current;
+    const el = document.getElementById(target);
+    if (el) {
+      pendingScrollRef.current = null;
+      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+      el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+    }
+  }, [showCharts, showTables]);
 
   const report = useMemo(() => normalizeMouldBulkPayload(rawReport), [rawReport]);
   const {
@@ -1249,25 +1277,16 @@ export default function MouldBulkReportPage() {
           })}
         </div>
 
-        <div className="flex items-center gap-1 overflow-x-auto">
-          <span className="hidden text-[10px] font-semibold uppercase tracking-wide text-slate-400 sm:inline">
-            All Charts:
-          </span>
-          {CHART_SWITCH_TYPES.map((ct) => (
-            <button
-              key={ct.id}
-              type="button"
-              onClick={() => setGlobalChartType((prev) => ({ type: ct.id, seq: prev.seq + 1 }))}
-              className={`rounded-md px-2 py-0.5 text-[10px] font-semibold transition-colors ${
-                globalChartType.type === ct.id && globalChartType.seq > 0
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
-              }`}
-            >
-              {ct.label}
-            </button>
-          ))}
-        </div>
+        <ReportChartTableToggleBar
+          showCharts={showCharts}
+          onTurnChartsOn={() => setShowCharts(true)}
+          onTurnChartsOff={() => setShowCharts(false)}
+          showTables={showTables}
+          onTurnTablesOn={() => setShowTables(true)}
+          onTurnTablesOff={() => setShowTables(false)}
+          compact
+          className="shrink-0"
+        />
       </nav>
 
       {/* =====================================================================
@@ -1569,7 +1588,9 @@ export default function MouldBulkReportPage() {
       {/* =====================================================================
           SECTION 3: MOULD-WISE COST & QUANTITY REPORT (CLEAN MOULD GRAIN)
       ====================================================================== */}
-      <section id="mould-section" className="scroll-mt-20">
+      {showTables ? (
+        <>
+          <section id="mould-section" className="scroll-mt-20">
         <AuditSectionCard
           title="Mould-Wise Production Cost & Quantity Report"
           subtitle={`Pure mould-level costing (${mt.runs} runs · ${mt.trays} trays · ${fmtQty(mt.mixLtr)} L · ${fmtQty(mt.goodQty, 0)} pcs · Booked ${fmtInr(mt.totalCost)} · Stick ${fmtInr(mt.stickCost)} · Pack ${fmtInr(mt.packingCost)}). Click any mould row to view its products & batches.`}
@@ -1758,18 +1779,42 @@ export default function MouldBulkReportPage() {
           />
         </AuditSectionCard>
       </section>
+        </>
+      ) : null}
 
       {/* =====================================================================
           SECTION 7: 8 INTERACTIVE MULTI-TYPE COMPARISON CHARTS
       ====================================================================== */}
-      <section id="charts-section" className="scroll-mt-20">
-        <AuditSectionCard
-          title="Interactive Mould & Bulk Comparison Charts (8 Views)"
-          subtitle="Toggle each card independently or switch all 8 charts together (Bar, Stacked, Combo, Line, Area, Pie, Radar, Data). Click data points on Mould/Bulk charts to inspect."
-          icon={BarChart3}
-          badge="8 Charts"
-          onBackToTop={() => scrollToSection('top')}
-        >
+      {showCharts ? (
+        <section id="charts-section" className="scroll-mt-20">
+          <AuditSectionCard
+            title="Interactive Mould & Bulk Comparison Charts (8 Views)"
+            subtitle="Toggle each card independently or switch all 8 charts together (Bar, Stacked, Combo, Line, Area, Pie, Radar, Data). Click data points on Mould/Bulk charts to inspect."
+            icon={BarChart3}
+            badge="8 Charts"
+            onBackToTop={() => scrollToSection('top')}
+            headerRight={
+              <div className="flex flex-wrap items-center gap-1">
+                {CHART_SWITCH_TYPES.map((ct) => (
+                  <button
+                    key={ct.id}
+                    type="button"
+                    onClick={() => {
+                      setShowCharts(true);
+                      setGlobalChartType((prev) => ({ type: ct.id, seq: prev.seq + 1 }));
+                    }}
+                    className={`rounded-md px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                      globalChartType.type === ct.id && globalChartType.seq > 0
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    {ct.label}
+                  </button>
+                ))}
+              </div>
+            }
+          >
           <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
             <MultiTypeChartCard
               title="1. Top Used Moulds Ranking (Output Qty vs Mix L & Total Cost)"
@@ -1976,6 +2021,7 @@ export default function MouldBulkReportPage() {
           </div>
         </AuditSectionCard>
       </section>
+      ) : null}
 
       {/* =====================================================================
           INTERACTIVE DRILL-DOWN MODAL

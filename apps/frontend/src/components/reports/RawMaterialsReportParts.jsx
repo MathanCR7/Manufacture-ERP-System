@@ -5,6 +5,7 @@ import {
   ArrowUpDown,
   ArrowUpRight,
   BarChart2,
+  BarChart3,
   Check,
   Copy,
   Download,
@@ -1302,6 +1303,98 @@ export function ChartWithTableCard({
           />
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * Shared compact segmented On / Off pill control for Chart or Table visibility.
+ */
+export function OnOffSegmentedToggle({
+  label,
+  icon: Icon,
+  isOn,
+  onTurnOn,
+  onTurnOff,
+  compact = false,
+}) {
+  return (
+    <div
+      className={`inline-flex shrink-0 items-center rounded-lg border transition-colors ${
+        isOn
+          ? 'border-emerald-300/90 bg-emerald-50/70 dark:border-emerald-800 dark:bg-emerald-950/35'
+          : 'border-slate-200 bg-slate-50/90 dark:border-slate-700 dark:bg-slate-800/70'
+      } ${compact ? 'p-0.5 text-[10.5px]' : 'p-0.5 text-[11px]'}`}
+      role="group"
+      aria-label={`${label} On Off Toggle`}
+    >
+      <span
+        className={`inline-flex items-center gap-1 font-bold ${
+          compact ? 'px-1.5' : 'px-2'
+        } ${isOn ? 'text-emerald-800 dark:text-emerald-200' : 'text-slate-600 dark:text-slate-300'}`}
+      >
+        {Icon ? <Icon className={compact ? 'h-3 w-3' : 'h-3.5 w-3.5'} aria-hidden="true" /> : null}
+        <span>{label}</span>
+      </span>
+      <button
+        type="button"
+        aria-pressed={isOn}
+        onClick={onTurnOn}
+        className={`rounded-md font-bold transition-all ${compact ? 'px-2 py-0.5' : 'px-2 py-0.5'} ${
+          isOn
+            ? 'bg-emerald-600 text-white shadow-2xs'
+            : 'text-slate-600 hover:bg-emerald-100 hover:text-emerald-800 dark:text-slate-300 dark:hover:bg-emerald-950/60 dark:hover:text-emerald-200'
+        }`}
+      >
+        On
+      </button>
+      <button
+        type="button"
+        aria-pressed={!isOn}
+        onClick={onTurnOff}
+        className={`rounded-md font-bold transition-all ${compact ? 'px-2 py-0.5' : 'px-2 py-0.5'} ${
+          !isOn
+            ? 'bg-slate-700 text-white shadow-2xs dark:bg-slate-600'
+            : 'text-slate-600 hover:bg-slate-200 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700'
+        }`}
+      >
+        Off
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Unified single-instance Chart On/Off and Table On/Off bar for ERP report headers & sticky navs.
+ */
+export function ReportChartTableToggleBar({
+  showCharts,
+  onTurnChartsOn,
+  onTurnChartsOff,
+  showTables,
+  onTurnTablesOn,
+  onTurnTablesOff,
+  compact = false,
+  className = '',
+}) {
+  return (
+    <div className={`flex flex-wrap items-center gap-1.5 ${className}`}>
+      <OnOffSegmentedToggle
+        label="Chart"
+        icon={BarChart3}
+        isOn={Boolean(showCharts)}
+        onTurnOn={onTurnChartsOn}
+        onTurnOff={onTurnChartsOff}
+        compact={compact}
+      />
+      <OnOffSegmentedToggle
+        label="Table"
+        icon={Table2}
+        isOn={Boolean(showTables)}
+        onTurnOn={onTurnTablesOn}
+        onTurnOff={onTurnTablesOff}
+        compact={compact}
+      />
     </div>
   );
 }

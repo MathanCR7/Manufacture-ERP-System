@@ -36,6 +36,7 @@ import {
 import {
   AuditSectionCard,
   ChartWithTableCard,
+  ReportChartTableToggleBar,
   ReportDataTable,
   TaxBreakdownKpiCard,
 } from '@/components/reports/RawMaterialsReportParts';
@@ -172,6 +173,9 @@ export default function ProductStockReportPage() {
   const [prodTab, setProdTab] = useState('outputs'); // 'outputs' | 'batches' | 'lots'
   const [alertsTab, setAlertsTab] = useState('low_stock'); // 'low_stock' | 'adjustments' | 'wastage'
   const [globalChartSwitch, setGlobalChartSwitch] = useState({ type: 'bar', seq: 0 });
+  const [showCharts, setShowCharts] = useState(false);
+  const [showTables, setShowTables] = useState(false);
+  const pendingScrollRef = useRef(null);
 
   const openProductHistory = useCallback(
     (row) => {
@@ -222,6 +226,19 @@ export default function ProductStockReportPage() {
   const scrollToSection = useCallback(
     (id) => {
       if (id !== 'top') markVisitedAndActivate(id);
+      if (
+        (id === 'rankings' || id === 'ledger' || id === 'orders' || id === 'production' || id === 'alerts') &&
+        !showTables
+      ) {
+        pendingScrollRef.current = id;
+        setShowTables(true);
+        return;
+      }
+      if (id === 'charts' && !showCharts) {
+        pendingScrollRef.current = id;
+        setShowCharts(true);
+        return;
+      }
       const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
       const behavior = reduced ? 'auto' : 'smooth';
       window.requestAnimationFrame(() => {
@@ -232,8 +249,19 @@ export default function ProductStockReportPage() {
         document.getElementById(id)?.scrollIntoView({ behavior, block: 'start' });
       });
     },
-    [markVisitedAndActivate]
+    [markVisitedAndActivate, showCharts, showTables]
   );
+
+  useEffect(() => {
+    if (!pendingScrollRef.current) return;
+    const target = pendingScrollRef.current;
+    const el = document.getElementById(target);
+    if (el) {
+      pendingScrollRef.current = null;
+      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+      el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+    }
+  }, [showCharts, showTables]);
 
   useEffect(() => {
     if (loading || typeof IntersectionObserver === 'undefined') return undefined;
@@ -253,7 +281,7 @@ export default function ProductStockReportPage() {
       if (el) observer.observe(el);
     }
     return () => observer.disconnect();
-  }, [loading, markVisitedAndActivate]);
+  }, [loading, markVisitedAndActivate, showCharts, showTables]);
 
   useEffect(() => {
     let cancelled = false;
@@ -659,7 +687,10 @@ export default function ProductStockReportPage() {
     );
   }
 
-  const triggerAllCharts = (type) => setGlobalChartSwitch((prev) => ({ type, seq: prev.seq + 1 }));
+  const triggerAllCharts = (type) => {
+    setShowCharts(true);
+    setGlobalChartSwitch((prev) => ({ type, seq: prev.seq + 1 }));
+  };
 
   const quickSetupTiles = [
     {
@@ -746,46 +777,58 @@ export default function ProductStockReportPage() {
               </div>
             </div>
 
-            <nav aria-label="Product report sections" className="flex max-w-full items-center gap-1.5 overflow-x-auto pb-0.5 lg:flex-wrap lg:pb-0">
-              {NAV_SECTIONS.map((nav) => {
-                const isActive = activeNav === nav.id;
-                const isVisited = visitedNavs.has(nav.id);
-                const dynamicLabel =
-                  nav.id === 'ledger'
-                    ? `${nav.label} (${s.totalProducts || 0})`
-                    : nav.id === 'orders'
-                      ? `${nav.label} (${s.totalOrdersCount || 0})`
-                      : nav.id === 'production'
-                        ? `${nav.label} (${s.prodDayOutputsCount || 0})`
-                        : nav.id === 'alerts'
-                          ? `${nav.label} (${s.lowStockCount || 0})`
-                          : nav.label;
-                return (
-                  <button
-                    key={nav.id}
-                    type="button"
-                    onClick={() => scrollToSection(nav.id)}
-                    aria-current={isActive ? 'location' : undefined}
-                    className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-all duration-150 ${
-                      isActive
-                        ? nav.activeCls
-                        : isVisited
-                          ? nav.visitedCls
-                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                    }`}
-                  >
-                    {isActive ? (
-                      <span className="h-1.5 w-1.5 rounded-full bg-white" aria-hidden="true" />
-                    ) : isVisited ? (
-                      <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    ) : (
-                      <span className={`h-1.5 w-1.5 rounded-full ${nav.dotCls}`} aria-hidden="true" />
-                    )}
-                    <span>{dynamicLabel}</span>
-                  </button>
-                );
-              })}
-            </nav>
+            <div className="flex flex-wrap items-center justify-between gap-2 lg:justify-end">
+              <nav aria-label="Product report sections" className="flex max-w-full items-center gap-1.5 overflow-x-auto pb-0.5 lg:flex-wrap lg:pb-0">
+                {NAV_SECTIONS.map((nav) => {
+                  const isActive = activeNav === nav.id;
+                  const isVisited = visitedNavs.has(nav.id);
+                  const dynamicLabel =
+                    nav.id === 'ledger'
+                      ? `${nav.label} (${s.totalProducts || 0})`
+                      : nav.id === 'orders'
+                        ? `${nav.label} (${s.totalOrdersCount || 0})`
+                        : nav.id === 'production'
+                          ? `${nav.label} (${s.prodDayOutputsCount || 0})`
+                          : nav.id === 'alerts'
+                            ? `${nav.label} (${s.lowStockCount || 0})`
+                            : nav.label;
+                  return (
+                    <button
+                      key={nav.id}
+                      type="button"
+                      onClick={() => scrollToSection(nav.id)}
+                      aria-current={isActive ? 'location' : undefined}
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-all duration-150 ${
+                        isActive
+                          ? nav.activeCls
+                          : isVisited
+                            ? nav.visitedCls
+                            : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                      }`}
+                    >
+                      {isActive ? (
+                        <span className="h-1.5 w-1.5 rounded-full bg-white" aria-hidden="true" />
+                      ) : isVisited ? (
+                        <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <span className={`h-1.5 w-1.5 rounded-full ${nav.dotCls}`} aria-hidden="true" />
+                      )}
+                      <span>{dynamicLabel}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+
+              <ReportChartTableToggleBar
+                showCharts={showCharts}
+                onTurnChartsOn={() => setShowCharts(true)}
+                onTurnChartsOff={() => setShowCharts(false)}
+                showTables={showTables}
+                onTurnTablesOn={() => setShowTables(true)}
+                onTurnTablesOff={() => setShowTables(false)}
+                compact
+              />
+            </div>
           </div>
 
           {loadError ? (
@@ -1012,8 +1055,10 @@ export default function ProductStockReportPage() {
         </AuditSectionCard>
 
         {/* SECTION 2 · TOP ORDERED & TOP PRODUCTION PRODUCTS */}
-        <AuditSectionCard
-          id="rankings"
+        {showTables ? (
+          <>
+            <AuditSectionCard
+              id="rankings"
           title="Top Ordered Products & Top Production Products"
           subtitle="Deduplicated active customer orders (Invoice OUT + Waiting SO/QT) vs finished goods produced. Click any row to open its Stock History."
           badge={`${model?.topOrdered?.length || 0} ordered · ${model?.topProduction?.length || 0} produced`}
@@ -1399,10 +1444,13 @@ export default function ProductStockReportPage() {
             </div>
           )}
         </AuditSectionCard>
+          </>
+        ) : null}
 
         {/* SECTION 7 · 9 INTERACTIVE COMPARISON & 3-MODE CHARTS (BAR | AREA | PIE) */}
-        <AuditSectionCard
-          id="charts"
+        {showCharts ? (
+          <AuditSectionCard
+            id="charts"
           title="Comparison & Visual Analytics (Bar · Area · Pie)"
           subtitle="Toggle any chart individually or switch all 9 product charts together between Bar, Area, and Pie."
           badge="9 charts"
@@ -1644,6 +1692,7 @@ export default function ProductStockReportPage() {
             />
           </div>
         </AuditSectionCard>
+        ) : null}
       </div>
     </div>
   );

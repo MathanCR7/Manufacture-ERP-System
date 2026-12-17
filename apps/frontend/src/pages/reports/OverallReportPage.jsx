@@ -19,7 +19,6 @@ import {
   Receipt,
   RotateCcw,
   ShoppingCart,
-  Table2,
   Trash2,
   TrendingUp,
   Users,
@@ -30,12 +29,12 @@ import { api } from '@/lib/axios';
 import useCompanyStore from '@/app/store/companyStore';
 import {
   AuditSectionCard,
+  ReportChartTableToggleBar,
   ReportDataTable,
   TaxBreakdownKpiCard,
 } from '@/components/reports/RawMaterialsReportParts';
 import { MultiTypeChartCard } from '@/components/reports/OverallReportCharts';
 import {
-  buildOverallVisibilityState,
   fmtDateISO,
   fmtInr,
   fmtQty,
@@ -98,60 +97,6 @@ function useGlobalDarkMode() {
   }, []);
 
   return isDark;
-}
-
-function OnOffSegmentedToggle({
-  label,
-  icon: Icon,
-  isOn,
-  onTurnOn,
-  onTurnOff,
-  compact = false,
-}) {
-  return (
-    <div
-      className={`inline-flex shrink-0 items-center rounded-lg border transition-colors ${
-        isOn
-          ? 'border-emerald-300/90 bg-emerald-50/70 dark:border-emerald-800 dark:bg-emerald-950/35'
-          : 'border-slate-200 bg-slate-50/90 dark:border-slate-700 dark:bg-slate-800/70'
-      } ${compact ? 'p-0.5 text-[10px]' : 'p-0.5 text-[11px]'}`}
-      role="group"
-      aria-label={`${label} On Off Toggle`}
-    >
-      <span
-        className={`inline-flex items-center gap-1 font-bold ${
-          compact ? 'px-1.5' : 'px-2'
-        } ${isOn ? 'text-emerald-800 dark:text-emerald-200' : 'text-slate-600 dark:text-slate-300'}`}
-      >
-        {Icon ? <Icon className={compact ? 'h-3 w-3' : 'h-3.5 w-3.5'} aria-hidden="true" /> : null}
-        <span>{label}</span>
-      </span>
-      <button
-        type="button"
-        aria-pressed={isOn}
-        onClick={onTurnOn}
-        className={`rounded-md font-bold transition-all ${compact ? 'px-1.5 py-0.5' : 'px-2 py-0.5'} ${
-          isOn
-            ? 'bg-emerald-600 text-white shadow-2xs'
-            : 'text-slate-600 hover:bg-emerald-100 hover:text-emerald-800 dark:text-slate-300 dark:hover:bg-emerald-950/60 dark:hover:text-emerald-200'
-        }`}
-      >
-        On
-      </button>
-      <button
-        type="button"
-        aria-pressed={!isOn}
-        onClick={onTurnOff}
-        className={`rounded-md font-bold transition-all ${compact ? 'px-1.5 py-0.5' : 'px-2 py-0.5'} ${
-          !isOn
-            ? 'bg-slate-700 text-white shadow-2xs dark:bg-slate-600'
-            : 'text-slate-600 hover:bg-slate-200 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700'
-        }`}
-      >
-        Off
-      </button>
-    </div>
-  );
 }
 
 function StatusPill({ value }) {
@@ -243,41 +188,33 @@ export default function OverallReportPage() {
   const [globalChartSwitch, setGlobalChartSwitch] = useState({ type: 'bar', seq: 0 });
   const [showCharts, setShowCharts] = useState(false);
   const [showTables, setShowTables] = useState(false);
-  const [sectionChartOverrides, setSectionChartOverrides] = useState({});
-  const [sectionTableOverrides, setSectionTableOverrides] = useState({});
+  const pendingScrollRef = useRef(null);
 
   const visibility = useMemo(
-    () => buildOverallVisibilityState(showCharts, showTables, sectionChartOverrides, sectionTableOverrides),
-    [showCharts, showTables, sectionChartOverrides, sectionTableOverrides]
+    () => ({
+      charts: {
+        po: showCharts,
+        rm: showCharts,
+        prod: showCharts,
+        product: showCharts,
+        sales: showCharts,
+        charts: showCharts,
+      },
+      tables: {
+        po: showTables,
+        rm: showTables,
+        prod: showTables,
+        product: showTables,
+        sales: showTables,
+      },
+    }),
+    [showCharts, showTables]
   );
 
-  const turnAllChartsOn = useCallback(() => {
-    setShowCharts(true);
-    setSectionChartOverrides({});
-  }, []);
-
-  const turnAllChartsOff = useCallback(() => {
-    setShowCharts(false);
-    setSectionChartOverrides({});
-  }, []);
-
-  const turnAllTablesOn = useCallback(() => {
-    setShowTables(true);
-    setSectionTableOverrides({});
-  }, []);
-
-  const turnAllTablesOff = useCallback(() => {
-    setShowTables(false);
-    setSectionTableOverrides({});
-  }, []);
-
-  const setSectionCharts = useCallback((sectionKey, value) => {
-    setSectionChartOverrides((prev) => ({ ...prev, [sectionKey]: value }));
-  }, []);
-
-  const setSectionTables = useCallback((sectionKey, value) => {
-    setSectionTableOverrides((prev) => ({ ...prev, [sectionKey]: value }));
-  }, []);
+  const turnAllChartsOn = useCallback(() => setShowCharts(true), []);
+  const turnAllChartsOff = useCallback(() => setShowCharts(false), []);
+  const turnAllTablesOn = useCallback(() => setShowTables(true), []);
+  const turnAllTablesOff = useCallback(() => setShowTables(false), []);
 
   const markVisitedAndActivate = useCallback((id) => {
     setActiveNav(id);
@@ -292,6 +229,11 @@ export default function OverallReportPage() {
   const scrollToSection = useCallback(
     (id) => {
       if (id !== 'top') markVisitedAndActivate(id);
+      if (id === 'charts-section' && !showCharts) {
+        pendingScrollRef.current = id;
+        setShowCharts(true);
+        return;
+      }
       const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
       const behavior = reduced ? 'auto' : 'smooth';
       window.requestAnimationFrame(() => {
@@ -303,8 +245,19 @@ export default function OverallReportPage() {
         if (el) el.scrollIntoView({ behavior, block: 'start' });
       });
     },
-    [markVisitedAndActivate]
+    [markVisitedAndActivate, showCharts]
   );
+
+  useEffect(() => {
+    if (!pendingScrollRef.current) return;
+    const target = pendingScrollRef.current;
+    const el = document.getElementById(target);
+    if (el) {
+      pendingScrollRef.current = null;
+      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+      el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+    }
+  }, [showCharts, showTables]);
 
   useEffect(() => {
     if (loading || typeof IntersectionObserver === 'undefined') return undefined;
@@ -324,7 +277,7 @@ export default function OverallReportPage() {
       if (el) observer.observe(el);
     }
     return () => observer.disconnect();
-  }, [loading, markVisitedAndActivate]);
+  }, [loading, markVisitedAndActivate, showCharts, showTables]);
 
   useEffect(() => {
     let cancelled = false;
@@ -809,50 +762,33 @@ export default function OverallReportPage() {
               {model.periodDateRange} · Snapshot: {fmtDateISO(model.snapshotTimestamp)} · Purchase Orders (Incl. Deleted), Raw Materials & Lot PO Rates, Standard Production, Product Stock & Sales / Returns.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <OnOffSegmentedToggle
-              label="Chart"
-              icon={BarChart3}
-              isOn={visibility.hasAnyChartVisible}
-              onTurnOn={turnAllChartsOn}
-              onTurnOff={turnAllChartsOff}
-            />
-            <OnOffSegmentedToggle
-              label="Table"
-              icon={Table2}
-              isOn={visibility.hasAnyTableVisible}
-              onTurnOn={turnAllTablesOn}
-              onTurnOff={turnAllTablesOff}
-            />
-            <div className="hidden h-5 w-px bg-slate-200 sm:block dark:bg-slate-700" aria-hidden="true" />
-            <div className="flex flex-wrap items-center gap-1">
-              {[
-                { key: 'bar', label: 'Bar' },
-                { key: 'stacked', label: 'Stacked' },
-                { key: 'combo', label: 'Combo' },
-                { key: 'line', label: 'Line' },
-                { key: 'area', label: 'Area' },
-                { key: 'pie', label: 'Donut' },
-                { key: 'radar', label: 'Radar' },
-                { key: 'table', label: 'Data' },
-              ].map((t) => (
-                <button
-                  key={t.key}
-                  type="button"
-                  onClick={() => {
-                    turnAllChartsOn();
-                    setGlobalChartSwitch((prev) => ({ type: t.key, seq: prev.seq + 1 }));
-                  }}
-                  className={`rounded-lg border px-2 py-1 text-[10.5px] font-semibold transition-colors ${
-                    visibility.hasAnyChartVisible && globalChartSwitch.type === t.key
-                      ? 'border-blue-600 bg-blue-600 text-white shadow-2xs'
-                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
+          <div className="flex flex-wrap items-center gap-1">
+            {[
+              { key: 'bar', label: 'Bar' },
+              { key: 'stacked', label: 'Stacked' },
+              { key: 'combo', label: 'Combo' },
+              { key: 'line', label: 'Line' },
+              { key: 'area', label: 'Area' },
+              { key: 'pie', label: 'Donut' },
+              { key: 'radar', label: 'Radar' },
+              { key: 'table', label: 'Data' },
+            ].map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => {
+                  turnAllChartsOn();
+                  setGlobalChartSwitch((prev) => ({ type: t.key, seq: prev.seq + 1 }));
+                }}
+                className={`rounded-lg border px-2 py-1 text-[10.5px] font-semibold transition-colors ${
+                  showCharts && globalChartSwitch.type === t.key
+                    ? 'border-blue-600 bg-blue-600 text-white shadow-2xs'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
           </div>
         </div>
       </div>
@@ -881,24 +817,16 @@ export default function OverallReportPage() {
               );
             })}
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <OnOffSegmentedToggle
-              label="Chart"
-              icon={BarChart3}
-              isOn={visibility.hasAnyChartVisible}
-              onTurnOn={turnAllChartsOn}
-              onTurnOff={turnAllChartsOff}
-              compact
-            />
-            <OnOffSegmentedToggle
-              label="Table"
-              icon={Table2}
-              isOn={visibility.hasAnyTableVisible}
-              onTurnOn={turnAllTablesOn}
-              onTurnOff={turnAllTablesOff}
-              compact
-            />
-          </div>
+          <ReportChartTableToggleBar
+            showCharts={showCharts}
+            onTurnChartsOn={turnAllChartsOn}
+            onTurnChartsOff={turnAllChartsOff}
+            showTables={showTables}
+            onTurnTablesOn={turnAllTablesOn}
+            onTurnTablesOff={turnAllTablesOff}
+            compact
+            className="shrink-0"
+          />
         </div>
       </div>
 
@@ -1021,32 +949,14 @@ export default function OverallReportPage() {
           icon={ShoppingCart}
           onBackToTop={() => scrollToSection('top')}
           headerRight={
-            <div className="flex flex-wrap items-center gap-1.5">
-              <OnOffSegmentedToggle
-                label="Chart"
-                icon={BarChart3}
-                isOn={visibility.charts.po}
-                onTurnOn={() => setSectionCharts('po', true)}
-                onTurnOff={() => setSectionCharts('po', false)}
-                compact
-              />
-              <OnOffSegmentedToggle
-                label="Table"
-                icon={Table2}
-                isOn={visibility.tables.po}
-                onTurnOn={() => setSectionTables('po', true)}
-                onTurnOff={() => setSectionTables('po', false)}
-                compact
-              />
-              <button
-                type="button"
-                onClick={() => navigate('/purchase-orders')}
-                className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300"
-              >
-                <span>Open /purchase-orders</span>
-                <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/purchase-orders')}
+              className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300"
+            >
+              <span>Open /purchase-orders</span>
+              <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+            </button>
           }
         >
           <div className="mb-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
@@ -1106,7 +1016,7 @@ export default function OverallReportPage() {
               redirectLabel="View Tab"
               onClick={() => {
                 setPoTab('deleted');
-                setSectionTables('po', true);
+                setShowTables(true);
               }}
             />
           </div>
@@ -1223,32 +1133,14 @@ export default function OverallReportPage() {
           icon={Wheat}
           onBackToTop={() => scrollToSection('top')}
           headerRight={
-            <div className="flex flex-wrap items-center gap-1.5">
-              <OnOffSegmentedToggle
-                label="Chart"
-                icon={BarChart3}
-                isOn={visibility.charts.rm}
-                onTurnOn={() => setSectionCharts('rm', true)}
-                onTurnOff={() => setSectionCharts('rm', false)}
-                compact
-              />
-              <OnOffSegmentedToggle
-                label="Table"
-                icon={Table2}
-                isOn={visibility.tables.rm}
-                onTurnOn={() => setSectionTables('rm', true)}
-                onTurnOff={() => setSectionTables('rm', false)}
-                compact
-              />
-              <button
-                type="button"
-                onClick={() => navigate('/reports/rawmaterialsreports')}
-                className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
-              >
-                <span>Open /reports/rawmaterialsreports</span>
-                <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/reports/rawmaterialsreports')}
+              className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+            >
+              <span>Open /reports/rawmaterialsreports</span>
+              <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+            </button>
           }
         >
           <div className="mb-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
@@ -1504,32 +1396,14 @@ export default function OverallReportPage() {
           icon={Factory}
           onBackToTop={() => scrollToSection('top')}
           headerRight={
-            <div className="flex flex-wrap items-center gap-1.5">
-              <OnOffSegmentedToggle
-                label="Chart"
-                icon={BarChart3}
-                isOn={visibility.charts.prod}
-                onTurnOn={() => setSectionCharts('prod', true)}
-                onTurnOff={() => setSectionCharts('prod', false)}
-                compact
-              />
-              <OnOffSegmentedToggle
-                label="Table"
-                icon={Table2}
-                isOn={visibility.tables.prod}
-                onTurnOn={() => setSectionTables('prod', true)}
-                onTurnOff={() => setSectionTables('prod', false)}
-                compact
-              />
-              <button
-                type="button"
-                onClick={() => navigate('/production/standard')}
-                className="inline-flex items-center gap-1 rounded-md border border-orange-200 bg-orange-50 px-2 py-0.5 text-[10px] font-bold text-orange-700 hover:bg-orange-100 dark:border-orange-800 dark:bg-orange-950/60 dark:text-orange-300"
-              >
-                <span>Open /production/standard</span>
-                <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/production/standard')}
+              className="inline-flex items-center gap-1 rounded-md border border-orange-200 bg-orange-50 px-2 py-0.5 text-[10px] font-bold text-orange-700 hover:bg-orange-100 dark:border-orange-800 dark:bg-orange-950/60 dark:text-orange-300"
+            >
+              <span>Open /production/standard</span>
+              <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+            </button>
           }
         >
           <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
@@ -1661,32 +1535,14 @@ export default function OverallReportPage() {
           icon={Package}
           onBackToTop={() => scrollToSection('top')}
           headerRight={
-            <div className="flex flex-wrap items-center gap-1.5">
-              <OnOffSegmentedToggle
-                label="Chart"
-                icon={BarChart3}
-                isOn={visibility.charts.product}
-                onTurnOn={() => setSectionCharts('product', true)}
-                onTurnOff={() => setSectionCharts('product', false)}
-                compact
-              />
-              <OnOffSegmentedToggle
-                label="Table"
-                icon={Table2}
-                isOn={visibility.tables.product}
-                onTurnOn={() => setSectionTables('product', true)}
-                onTurnOff={() => setSectionTables('product', false)}
-                compact
-              />
-              <button
-                type="button"
-                onClick={() => navigate('/reports/product-stock')}
-                className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
-              >
-                <span>Open /reports/product-stock</span>
-                <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/reports/product-stock')}
+              className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+            >
+              <span>Open /reports/product-stock</span>
+              <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+            </button>
           }
         >
           <div className="mb-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
@@ -1872,23 +1728,7 @@ export default function OverallReportPage() {
           icon={TrendingUp}
           onBackToTop={() => scrollToSection('top')}
           headerRight={
-            <div className="flex flex-wrap items-center gap-1.5">
-              <OnOffSegmentedToggle
-                label="Chart"
-                icon={BarChart3}
-                isOn={visibility.charts.sales}
-                onTurnOn={() => setSectionCharts('sales', true)}
-                onTurnOff={() => setSectionCharts('sales', false)}
-                compact
-              />
-              <OnOffSegmentedToggle
-                label="Table"
-                icon={Table2}
-                isOn={visibility.tables.sales}
-                onTurnOn={() => setSectionTables('sales', true)}
-                onTurnOff={() => setSectionTables('sales', false)}
-                compact
-              />
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => navigate('/sales/list')}
@@ -2083,25 +1923,15 @@ export default function OverallReportPage() {
         </AuditSectionCard>
 
         {/* 7. CROSS-MODULE ANALYTICS & COMPARISON CHARTS */}
-        <AuditSectionCard
-          id="charts-section"
-          title="6. Cross-Module Executive Comparison Charts & Details Studio"
-          subtitle="All chart types (Bar, Stacked, Combo, Line, Area, Donut, Radar, Data) with interactive Details View across ERP"
-          badge="Excl. GST · GST · Incl. GST · Cost vs Profit"
-          icon={BarChart3}
-          onBackToTop={() => scrollToSection('top')}
-          headerRight={
-            <OnOffSegmentedToggle
-              label="Chart"
-              icon={BarChart3}
-              isOn={visibility.charts.charts}
-              onTurnOn={() => setSectionCharts('charts', true)}
-              onTurnOff={() => setSectionCharts('charts', false)}
-              compact
-            />
-          }
-        >
-          {visibility.charts.charts ? (
+        {visibility.charts.charts ? (
+          <AuditSectionCard
+            id="charts-section"
+            title="6. Cross-Module Executive Comparison Charts & Details Studio"
+            subtitle="All chart types (Bar, Stacked, Combo, Line, Area, Donut, Radar, Data) with interactive Details View across ERP"
+            badge="Excl. GST · GST · Incl. GST · Cost vs Profit"
+            icon={BarChart3}
+            onBackToTop={() => scrollToSection('top')}
+          >
             <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
             <MultiTypeChartCard
               title="1. End-to-End ERP Value Chain (Without Tax / Tax / With Tax)"
@@ -2194,27 +2024,8 @@ export default function OverallReportPage() {
               isDark={isDark}
             />
           </div>
-          ) : (
-            <div className="flex flex-col items-center justify-between gap-2 rounded-xl border border-dashed border-cyan-300/80 bg-cyan-50/40 px-4 py-4 text-center sm:flex-row sm:text-left dark:border-cyan-900/60 dark:bg-cyan-950/20">
-              <div>
-                <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                  Cross-Module Comparison Charts are currently Off
-                </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Turn Charts On to display all 4 cross-module financial flow, GST position, PO split & RM category comparison charts.
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={turnAllChartsOn}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition-colors hover:bg-emerald-700"
-              >
-                <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Turn Charts On</span>
-              </button>
-            </div>
-          )}
-        </AuditSectionCard>
+          </AuditSectionCard>
+        ) : null}
       </div>
     </div>
   );

@@ -19,6 +19,7 @@ import useCompanyStore from '@/app/store/companyStore';
 import DateRangeFilter from '@/components/reports/DateRangeFilter';
 import {
   AuditSectionCard,
+  ReportChartTableToggleBar,
   ReportDataTable,
   TaxBreakdownKpiCard,
 } from '@/components/reports/RawMaterialsReportParts';
@@ -215,11 +216,12 @@ export default function ProductionBatchReportPage() {
   const [behaviorTab, setBehaviorTab] = useState('bases');
   const [globalChartSwitch, setGlobalChartSwitch] = useState(null);
   const [inspectedBatchId, setInspectedBatchId] = useState(null);
+  const [showCharts, setShowCharts] = useState(false);
+  const [showTables, setShowTables] = useState(false);
+  const pendingScrollRef = useRef(null);
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setLoadError('');
 
     const params = {
       datePreset: dateFilter.datePreset || dateFilter.preset || 'all',
@@ -234,6 +236,7 @@ export default function ProductionBatchReportPage() {
     api.get('/reports/production-batches', { params })
       .then((res) => {
         if (!active) return;
+        setLoadError('');
         setRawPayload(res.data || {});
       })
       .catch((err) => {
@@ -263,15 +266,40 @@ export default function ProductionBatchReportPage() {
       next.add(id);
       return next;
     });
+    if (
+      (id === 'batches' || id === 'days-section' || id === 'outputs-section' || id === 'rm-section' || id === 'behavior-section') &&
+      !showTables
+    ) {
+      pendingScrollRef.current = id;
+      setShowTables(true);
+      return;
+    }
+    if (id === 'analytics' && !showCharts) {
+      pendingScrollRef.current = id;
+      setShowCharts(true);
+      return;
+    }
     if (id === 'top') {
       topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
     const el = document.getElementById(id);
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, []);
+  }, [showCharts, showTables]);
+
+  useEffect(() => {
+    if (!pendingScrollRef.current) return;
+    const target = pendingScrollRef.current;
+    const el = document.getElementById(target);
+    if (el) {
+      pendingScrollRef.current = null;
+      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+      el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+    }
+  }, [showCharts, showTables]);
 
   const handleGlobalChartMode = (type) => {
+    setShowCharts(true);
     setGlobalChartSwitch((prev) => ({
       type,
       seq: (prev?.seq || 0) + 1,
@@ -954,29 +982,41 @@ export default function ProductionBatchReportPage() {
       </div>
 
       {/* Section Quick-Jump Navigation Pills */}
-      <nav aria-label="Production audit sections" className="sticky top-1 z-20 flex max-w-full items-center gap-1.5 overflow-x-auto rounded-xl border border-slate-200/90 bg-white/95 px-2.5 py-2 shadow-xs backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/95">
-        {NAV_SECTIONS.map((nav) => {
-          const isActive = activeNav === nav.id;
-          const isVisited = visitedSections.has(nav.id);
-          return (
-            <button
-              key={nav.id}
-              type="button"
-              onClick={() => scrollToSection(nav.id)}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold whitespace-nowrap transition-all ${
-                isActive
-                  ? nav.activeCls
-                  : isVisited
-                    ? nav.visitedCls
-                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-              }`}
-            >
-              <span className={`h-2 w-2 rounded-full ${isActive ? 'bg-white' : nav.dotCls}`} />
-              <span>{nav.label}</span>
-              {isVisited && !isActive ? <Check className="h-3 w-3 opacity-70" aria-hidden="true" /> : null}
-            </button>
-          );
-        })}
+      <nav aria-label="Production audit sections" className="sticky top-1 z-20 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/90 bg-white/95 px-2.5 py-2 shadow-xs backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/95">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-0.5">
+          {NAV_SECTIONS.map((nav) => {
+            const isActive = activeNav === nav.id;
+            const isVisited = visitedSections.has(nav.id);
+            return (
+              <button
+                key={nav.id}
+                type="button"
+                onClick={() => scrollToSection(nav.id)}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold whitespace-nowrap transition-all ${
+                  isActive
+                    ? nav.activeCls
+                    : isVisited
+                      ? nav.visitedCls
+                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                }`}
+              >
+                <span className={`h-2 w-2 rounded-full ${isActive ? 'bg-white' : nav.dotCls}`} />
+                <span>{nav.label}</span>
+                {isVisited && !isActive ? <Check className="h-3 w-3 opacity-70" aria-hidden="true" /> : null}
+              </button>
+            );
+          })}
+        </div>
+        <ReportChartTableToggleBar
+          showCharts={showCharts}
+          onTurnChartsOn={() => setShowCharts(true)}
+          onTurnChartsOff={() => setShowCharts(false)}
+          showTables={showTables}
+          onTurnTablesOn={() => setShowTables(true)}
+          onTurnTablesOff={() => setShowTables(false)}
+          compact
+          className="shrink-0"
+        />
       </nav>
 
       {loadError ? (
@@ -1145,8 +1185,10 @@ export default function ProductionBatchReportPage() {
           </AuditSectionCard>
 
           {/* SECTION 2: BATCHES MASTER & MIX BEHAVIOR */}
-          <AuditSectionCard
-            id="batches"
+          {showTables ? (
+            <>
+              <AuditSectionCard
+                id="batches"
             title="2. Production Batches Master & Evaporation Behavior"
             subtitle="Click any batch row for complete Clean Sheet breakdown (Base %, Day Runs, RM Lots & Stock)"
             badge={`${model.batches.length} Batches`}
@@ -1350,10 +1392,13 @@ export default function ProductionBatchReportPage() {
               />
             )}
           </AuditSectionCard>
+            </>
+          ) : null}
 
           {/* SECTION 7: 10 MULTI-TYPE COMPARISON CHARTS */}
-          <AuditSectionCard
-            id="analytics"
+          {showCharts ? (
+            <AuditSectionCard
+              id="analytics"
             title="7. Visual Analytics & Batch Behavior Comparison (10 Interactive Charts)"
             subtitle="Switch every chart across Bar, Stack, Combo, Line, Area, Donut, Radar & Data Table + Details View"
             badge="10 Multi-View Charts"
@@ -1579,6 +1624,7 @@ export default function ProductionBatchReportPage() {
               />
             </div>
           </AuditSectionCard>
+          ) : null}
         </>
       )}
 
