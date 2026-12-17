@@ -879,7 +879,7 @@ const MENU_GROUPS = [
       { name: '⚙️ Production Batches', path: '/reports/production-batches', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'] },
       { name: '📦 Product Reports', path: '/reports/product-stock', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'] },
       { name: '💰 Sales Summary', path: '/reports/sales-summary', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'] },
-      { name: '🏆 Product Performance', path: '/reports/product-performance', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'] },
+      { name: '🧊 Mould & Bulk Report', path: '/reports/product-performance', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'] },
       { name: '🛒 Purchase & Vendor', path: '/reports/purchase-vendor', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'] },
       { name: '🔬 QC / Lab Tests', path: '/reports/qc-lab', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'] },
       { name: '⚠️ Wastage & Loss', path: '/reports/wastage-loss', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'] },

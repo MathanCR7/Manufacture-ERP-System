@@ -6,6 +6,7 @@ const { filterAndRankFuzzy } = require('../../utils/smartFuzzyMatch');
 const { buildProductAuditReport } = require('./services/productAuditReport.service');
 const { buildOverallAuditReport } = require('./services/overallAuditReport.service');
 const { buildProductionBatchesAuditReport } = require('./services/productionBatchesAuditReport.service');
+const { buildMouldBulkReport } = require('./services/mouldBulkReport.service');
 
 class ReportsController {
   // ============================================================================
@@ -329,111 +330,24 @@ class ReportsController {
   }
 
   // ============================================================================
-  // 5. TOP & LEAST SELLING PRODUCT PERFORMANCE REPORT
+  // 5. MOULD & BULK PRODUCTION COST, YIELD, STICK & PACKING REPORT
+  // (Replaces legacy top/least product performance endpoint)
   // ============================================================================
-  async getProductPerformanceReport(req, res, next) {
+  async getMouldBulkReport(req, res, next) {
     try {
-      const { datePreset, startDate, endDate, sortBy = 'quantity', limit = 10 } = req.query;
-      const { startDate: rangeStart, endDate: rangeEnd, preset, label } = resolveDateRange(datePreset, startDate, endDate);
-      const topLimit = Math.max(3, Math.min(50, parseInt(limit, 10) || 10));
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
 
-      // Fetch all finished products
-      const allProducts = await prisma.finishedProduct.findMany({
-        where: { deletedAt: null },
-        include: { category: true, unit: true }
-      });
-
-      // Fetch sales items in date range (excluding free Sample Orders)
-      const orderItems = await prisma.customerOrderItem.findMany({
-        where: {
-          order: {
-            deletedAt: null,
-            type: { not: 'Sample Order' },
-            isSample: false,
-            createdAt: {
-              gte: rangeStart,
-              lte: rangeEnd
-            }
-          }
-        },
-        select: {
-          productId: true,
-          quantity: true,
-          unitPrice: true,
-          discount: true
-        }
-      });
-
-      // Aggregate by product
-      const productSalesMap = {};
-      let overallTotalRevenue = 0;
-      let overallTotalUnits = 0;
-
-      for (const item of orderItems) {
-        const pid = item.productId;
-        const qty = Number(item.quantity || 0);
-        const rate = Number(item.unitPrice || 0);
-        const disc = Number(item.discount || 0);
-        const rev = (rate - disc) * qty;
-
-        overallTotalRevenue += rev;
-        overallTotalUnits += qty;
-
-        if (!productSalesMap[pid]) {
-          productSalesMap[pid] = { unitsSold: 0, revenue: 0 };
-        }
-        productSalesMap[pid].unitsSold += qty;
-        productSalesMap[pid].revenue += rev;
-      }
-
-      const performanceList = allProducts.map(p => {
-        const stats = productSalesMap[p.id] || { unitsSold: 0, revenue: 0 };
-        const shareOfSales = overallTotalRevenue > 0
-          ? ((stats.revenue / overallTotalRevenue) * 100).toFixed(2)
-          : 0;
-
-        return {
-          id: p.id,
-          code: p.code,
-          name: p.name,
-          categoryName: p.category?.name || 'General',
-          unitSymbol: p.unit?.symbol || 'Units',
-          currentStock: Number(p.currentStock || 0),
-          salePrice: Number(p.salePrice || 0),
-          unitsSold: Number(stats.unitsSold.toFixed(2)),
-          revenue: Number(stats.revenue.toFixed(2)),
-          shareOfSales: Number(shareOfSales)
-        };
-      });
-
-      // Sort by chosen metric
-      const sortField = sortBy === 'revenue' ? 'revenue' : 'unitsSold';
-
-      const sortedDesc = [...performanceList].sort((a, b) => b[sortField] - a[sortField]);
-      const topSelling = sortedDesc.slice(0, topLimit).map((item, idx) => ({ ...item, rank: idx + 1 }));
-
-      const sortedAsc = [...performanceList].sort((a, b) => a[sortField] - b[sortField]);
-      const leastSelling = sortedAsc.slice(0, topLimit).map((item, idx) => ({ ...item, rank: idx + 1 }));
-
-      res.json({
-        topSelling,
-        leastSelling,
-        aggregates: {
-          totalProducts: allProducts.length,
-          overallTotalRevenue: overallTotalRevenue.toFixed(2),
-          overallTotalUnits: overallTotalUnits.toFixed(2),
-          sortBy
-        },
-        filterInfo: {
-          preset,
-          label,
-          startDate: rangeStart.toISOString(),
-          endDate: rangeEnd.toISOString()
-        }
-      });
+      const report = await buildMouldBulkReport(prisma, req.query || {});
+      res.json(report);
     } catch (err) {
       next(err);
     }
+  }
+
+  async getProductPerformanceReport(req, res, next) {
+    return this.getMouldBulkReport(req, res, next);
   }
 
   // ============================================================================

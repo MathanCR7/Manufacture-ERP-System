@@ -32,9 +32,13 @@ router.get('/sales-summary', roleMiddleware(STANDARD_REPORT_ROLES), (req, res, n
   reportsController.getSalesSummaryReport(req, res, next);
 });
 
-// 5. Product Performance (Top & Least Selling)
+// 5. Mould & Bulk Production Report (also preserves /product-performance route)
 router.get('/product-performance', roleMiddleware(STANDARD_REPORT_ROLES), (req, res, next) => {
-  reportsController.getProductPerformanceReport(req, res, next);
+  reportsController.getMouldBulkReport(req, res, next);
+});
+
+router.get('/mould-bulk', roleMiddleware(STANDARD_REPORT_ROLES), (req, res, next) => {
+  reportsController.getMouldBulkReport(req, res, next);
 });
 
 // 6. Purchase & Vendor

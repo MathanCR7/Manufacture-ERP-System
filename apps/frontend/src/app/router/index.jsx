@@ -150,7 +150,7 @@ const RawMaterialsReportsPage = lazy(() => import('@/pages/reports/RawMaterialsR
 const ProductionBatchReportPage = lazy(() => import('@/pages/reports/ProductionBatchReportPage'));
 const ProductStockReportPage = lazy(() => import('@/pages/reports/ProductStockReportPage'));
 const SalesSummaryReportPage = lazy(() => import('@/pages/reports/SalesSummaryReportPage'));
-const ProductPerformanceReportPage = lazy(() => import('@/pages/reports/ProductPerformanceReportPage'));
+const MouldBulkReportPage = lazy(() => import('@/pages/reports/MouldBulkReportPage'));
 const PurchaseVendorReportPage = lazy(() => import('@/pages/reports/PurchaseVendorReportPage'));
 const QCLabReportPage = lazy(() => import('@/pages/reports/QCLabReportPage'));
 const WastageLossReportPage = lazy(() => import('@/pages/reports/WastageLossReportPage'));
@@ -590,7 +590,8 @@ const AppRouter = () => {
               <Route path="/reports/production-batches" element={<ProductionBatchReportPage />} />
               <Route path="/reports/product-stock" element={<ProductStockReportPage />} />
               <Route path="/reports/sales-summary" element={<SalesSummaryReportPage />} />
-              <Route path="/reports/product-performance" element={<ProductPerformanceReportPage />} />
+              <Route path="/reports/product-performance" element={<MouldBulkReportPage />} />
+              <Route path="/reports/mould-bulk" element={<MouldBulkReportPage />} />
               <Route path="/reports/purchase-vendor" element={<PurchaseVendorReportPage />} />
               <Route path="/reports/qc-lab" element={<QCLabReportPage />} />
               <Route path="/reports/wastage-loss" element={<WastageLossReportPage />} />
