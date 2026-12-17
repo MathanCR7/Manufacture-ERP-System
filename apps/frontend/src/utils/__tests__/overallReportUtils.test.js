@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  formatCompactInrAxis,
+  normalizeOverallAuditPayload,
+} from '../overallReportUtils.js';
+
+test('formatCompactInrAxis renders rupee ticks properly across desktop and compact views', () => {
+  assert.equal(formatCompactInrAxis(541277, false), '₹5,41,277.00');
+  assert.equal(formatCompactInrAxis(541277, true), '₹5.4L');
+  assert.equal(formatCompactInrAxis(9041, true), '₹9k');
+  assert.equal(formatCompactInrAxis(450, true), '₹450');
+});
+
+test('normalizeOverallAuditPayload returns complete safe structure when payload is empty or partial', () => {
+  const empty = normalizeOverallAuditPayload(null);
+  assert.equal(empty.purchaseOrders.summary.activeCount, 0);
+  assert.equal(empty.purchaseOrders.summary.deletedCount, 0);
+  assert.equal(empty.rawMaterials.lotUsage.length, 0);
+  assert.equal(empty.production.summary.totalGrandCost, 0);
+  assert.equal(empty.productStock.summary.totalProducts, 0);
+  assert.equal(empty.sales.summary.invoices.profitAmount, 0);
+  assert.equal(empty.charts.financialFlowComparison.length, 0);
+
+  const populated = normalizeOverallAuditPayload({
+    purchaseOrders: {
+      summary: {
+        activeCount: '43',
+        deletedCount: '1',
+        totalCount: '44',
+        active: { exclTax: 496849.51, tax: 44348.22, withTax: 541277, cappedPaid: 480631, dueAmount: 60646 },
+        deleted: { exclTax: 8000, tax: 0, withTax: 8000, count: 1 },
+      },
+      orders: [{ id: 'po-1', referenceNo: 'PO-000044', poStatus: 'APPROVED' }],
+    },
+    rawMaterials: {
+      summary: {
+        totalMaterials: 163,
+        totalIn: { qty: 96206.05, exclTax: 468787.5, tax: 42945.08, withTax: 511732.58 },
+        lotTotals: { lotCount: 109, usedWithTax: 131797.36, remWithTax: 387447.1 },
+      },
+      lotUsage: [{ id: 'lot-1', poRef: 'PO-000015', lotNumber: 'BATCH-BUTTER-003', usedWithTax: 21252 }],
+    },
+    production: {
+      summary: { totalBatches: 5, totalBaseMixCost: 87417.75, totalAddedRmCost: 23879.99, totalLabourCost: 27500, totalEbCost: 120, totalGrandCost: 138917.74 },
+      batches: [{ id: 'b-1', referenceNo: 'PROD20261127-0001', totalCost: 47131.84 }],
+    },
+    productStock: {
+      summary: { totalProducts: 213, stockedCount: 50, currentStock: { qty: 4648.8, costTotal: 121493.7, withTax: 304540.88 } },
+    },
+    sales: {
+      summary: {
+        invoices: { count: 2, exclTax: 8610, tax: 430.5, withTax: 9041, costAmount: 6875.65, profitAmount: 1734.35, marginPct: 20.14 },
+        returns: { count: 1, exclTax: 400, tax: 20, withTax: 420 },
+      },
+      customers: [{ id: 'c-1', name: 'SRIDHAR', withTax: 4631, costAmount: 3111.07, profitAmount: 1298.93 }],
+    },
+  });
+
+  assert.equal(populated.purchaseOrders.summary.activeCount, 43);
+  assert.equal(populated.purchaseOrders.summary.deleted.withTax, 8000);
+  assert.equal(populated.rawMaterials.lotUsage[0].usedWithTax, 21252);
+  assert.equal(populated.production.summary.totalGrandCost, 138917.74);
+  assert.equal(populated.productStock.summary.currentStock.costTotal, 121493.7);
+  assert.equal(populated.sales.summary.invoices.profitAmount, 1734.35);
+  assert.equal(populated.sales.customers[0].costAmount, 3111.07);
+});

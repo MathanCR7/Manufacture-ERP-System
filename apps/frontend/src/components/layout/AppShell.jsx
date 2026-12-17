@@ -874,6 +874,7 @@ const MENU_GROUPS = [
     icon: FileText,
     roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'],
     items: [
+      { name: '🌐 Overall Report', path: '/reports/overall', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'] },
       { name: '🌾 Raw Materials Reports', path: '/reports/rawmaterialsreports', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'] },
       { name: '⚙️ Production Batches', path: '/reports/production-batches', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'] },
       { name: '📦 Product Reports', path: '/reports/product-stock', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'] },
@@ -2456,7 +2457,7 @@ const AppShell = () => {
         <main className={`flex-1 min-w-0 ${
           location.pathname.startsWith('/calendar') || location.pathname.startsWith('/sales/order') || location.pathname.startsWith('/sales/sap-order')
             ? 'p-0 m-0 overflow-y-auto flex flex-col bg-[var(--sap-bg-window,#ece9d8)]' 
-            : location.pathname.startsWith('/production/') || location.pathname.startsWith('/rm/stock') || location.pathname.startsWith('/products/stock') || location.pathname.startsWith('/reports/rawmaterialsreports') || location.pathname.startsWith('/reports/product-stock')
+            : location.pathname.startsWith('/production/') || location.pathname.startsWith('/rm/stock') || location.pathname.startsWith('/products/stock') || location.pathname.startsWith('/reports/overall') || location.pathname.startsWith('/reports/rawmaterialsreports') || location.pathname.startsWith('/reports/product-stock')
             ? 'p-0 m-0 overflow-y-auto flex flex-col bg-slate-50 dark:bg-slate-950'
             : location.pathname === '/dashboard' || location.pathname === '/dashboard/production' || location.pathname === '/dashboard/lab' || location.pathname === '/dashboard/inventory'
             ? 'p-0 m-0 overflow-y-auto flex flex-col bg-[#F3F5F7] dark:bg-slate-950'

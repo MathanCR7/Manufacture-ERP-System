@@ -4,6 +4,7 @@ const { resolveUsageQtyToBase } = require('../../utils/rmUomNormalize');
 const { ensureCustomerOrderSourceColumn } = require('../../database/migrations/ensure_customer_portal_schema');
 const { filterAndRankFuzzy } = require('../../utils/smartFuzzyMatch');
 const { buildProductAuditReport } = require('./services/productAuditReport.service');
+const { buildOverallAuditReport } = require('./services/overallAuditReport.service');
 
 class ReportsController {
   // ============================================================================
@@ -1075,6 +1076,22 @@ class ReportsController {
           endDate: rangeEnd.toISOString()
         }
       });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // ============================================================================
+  // 0. ENTERPRISE OVERALL REPORT (PO + RM + STANDARD PROD + PRODUCT STOCK + SALES)
+  // ============================================================================
+  async getOverallReport(req, res, next) {
+    try {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
+
+      const report = await buildOverallAuditReport(prisma);
+      res.json(report);
     } catch (err) {
       next(err);
     }

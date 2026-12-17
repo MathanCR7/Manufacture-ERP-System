@@ -7,6 +7,11 @@ const STANDARD_REPORT_ROLES = ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT
 const OPERATOR_REPORT_ROLES = ['MAIN_MASTER', 'SUPERVISOR'];
 const PROFITABILITY_REPORT_ROLES = ['MAIN_MASTER', 'PURCHASE_ACCOUNTANT'];
 
+// 0. Enterprise Overall Report (PO, Raw Materials, Production, Product Stock, Sales)
+router.get('/overall', roleMiddleware(STANDARD_REPORT_ROLES), (req, res, next) => {
+  reportsController.getOverallReport(req, res, next);
+});
+
 // 1. Raw Material Consumption
 router.get('/rm-consumption', roleMiddleware(STANDARD_REPORT_ROLES), (req, res, next) => {
   reportsController.getRMConsumptionReport(req, res, next);
