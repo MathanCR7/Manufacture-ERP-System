@@ -4389,7 +4389,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
         </td>
 
         {/* Customer Details */}
-        <td className="px-2 py-1.5 align-middle">
+        <td className="px-1.5 py-1.5 align-middle">
           <div className="font-bold text-slate-800 dark:text-white text-[11px] flex items-center gap-1 flex-wrap leading-tight">
             <span className="break-words">{meta.partyName}</span>
             {meta.isB2B ? (
@@ -4790,7 +4790,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                     {getSortIcon('doc')}
                   </div>
                 </th>
-                <th className="px-2 py-2 cursor-pointer group text-left w-[24%]" onClick={() => handleToggleSort('party')}>
+                <th className="px-1.5 py-2 cursor-pointer group text-left w-[19%]" onClick={() => handleToggleSort('party')}>
                   <div className="flex items-center gap-1">
                     <span>Customer Details</span>
                     {getSortIcon('party')}
@@ -4809,7 +4809,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                   </div>
                 </th>
                 <th className="px-1.5 py-2 text-center w-[11%]">Fulfillment</th>
-                <th className="px-1.5 py-2 text-center w-[19%]">Actions</th>
+                <th className="px-1.5 py-2 text-center w-[24%]">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
