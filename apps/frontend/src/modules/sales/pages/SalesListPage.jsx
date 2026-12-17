@@ -4054,49 +4054,6 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
     };
   };
 
-  const renderOrderTypeBadge = (meta) => {
-    const { isPos, isSample, isNeedPlanning, isSO, isInvoicedOrder, isQuote, isInvoice } = meta;
-    return (
-      <div className="mt-1 flex items-center gap-1 flex-wrap">
-        {isSample && (
-          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-bold leading-tight bg-teal-100 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 border border-teal-300 dark:border-teal-800 shadow-xs">
-            <Gift className="w-2.5 h-2.5 shrink-0" /> <span>🎁 Sample Order</span>
-          </span>
-        )}
-        {isPos && (
-          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-bold leading-tight bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 shadow-xs">
-            <ShoppingBag className="w-2.5 h-2.5 shrink-0" /> <span>⚡ Retail POS</span>
-          </span>
-        )}
-        {isNeedPlanning && (
-          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-bold leading-tight bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800 shadow-xs">
-            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping shrink-0" /> <span>⚙️ Need Planning</span>
-          </span>
-        )}
-        {isSO && !isNeedPlanning && (
-          <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-bold leading-tight border shadow-xs ${
-            isInvoicedOrder
-              ? 'bg-blue-100 dark:bg-blue-950/60 text-blue-900 dark:text-blue-300 border-blue-300 dark:border-blue-800'
-              : 'bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border-amber-300 dark:border-amber-800'
-          }`}>
-            {isInvoicedOrder ? <CheckCircle2 className="w-2.5 h-2.5 shrink-0" /> : <Factory className="w-2.5 h-2.5 text-amber-600 animate-pulse shrink-0" />}
-            <span>{isInvoicedOrder ? '🛒 Sales Order' : '⚙️ Sales Order (Need Production)'}</span>
-          </span>
-        )}
-        {isQuote && (
-          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-bold leading-tight bg-purple-100 dark:bg-purple-950/60 text-purple-900 dark:text-purple-300 border border-purple-300 dark:border-purple-800 shadow-xs">
-            <Sparkles className="w-2.5 h-2.5 shrink-0" /> <span>📄 Quotation</span>
-          </span>
-        )}
-        {isInvoice && (
-          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-bold leading-tight bg-indigo-100 dark:bg-indigo-950/60 text-indigo-900 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800 shadow-xs">
-            <FileText className="w-2.5 h-2.5 shrink-0" /> <span>💼 Tax Invoice</span>
-          </span>
-        )}
-      </div>
-    );
-  };
-
   const renderChainBreadcrumbs = (order) => {
     if (!hasConversionHistory(order)) return null;
     const chain = Array.isArray(order.documentChain) && order.documentChain.length > 1
@@ -4418,17 +4375,24 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
     const meta = getOrderRowMeta(order);
     return (
       <tr key={order.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors border-b border-slate-100 dark:border-slate-800 last:border-none">
-        {/* Document Ref & Type */}
-        <td className="px-2 py-2 align-middle">
+        {/* Date & Time */}
+        <td className="px-1.5 py-1.5 text-left align-middle text-slate-600 dark:text-slate-300 font-semibold font-mono text-[10px] leading-tight whitespace-nowrap">
+          <div>{new Date(order.createdAt).toLocaleDateString('en-GB')}</div>
+          <div className="text-[9px] text-slate-400">
+            {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          </div>
+        </td>
+
+        {/* Document Ref (clean number only) */}
+        <td className="px-1.5 py-1.5 align-middle">
           <div className="font-mono font-bold text-slate-900 dark:text-white text-[11px] break-all leading-tight">
             {meta.displayDocNo}
           </div>
-          {renderOrderTypeBadge(meta)}
           {showChainBreadcrumbs && renderChainBreadcrumbs(order)}
         </td>
 
-        {/* Customer & Details */}
-        <td className="px-2 py-2 align-middle">
+        {/* Customer Details */}
+        <td className="px-2 py-1.5 align-middle">
           <div className="font-bold text-slate-800 dark:text-white text-[11px] flex items-center gap-1 flex-wrap leading-tight">
             <span className="break-words">{meta.partyName}</span>
             {meta.isB2B ? (
@@ -4445,35 +4409,17 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
             <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-0.5 text-[9.5px] text-slate-500 font-mono leading-tight">
               <span className="bg-slate-100 dark:bg-slate-800 px-1 py-0.2 rounded font-bold">{order.counterId || 'COUNTER-01'}</span>
               <span>• {order.cashierName || 'Staff'}</span>
-              {order.customerPhone && <span className="break-all">• {order.customerPhone}</span>}
             </div>
-          ) : (
-            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-0.5 text-[9.5px] text-slate-500 font-mono leading-tight">
-              {(order.customer?.gstin || order.taxRegNo) && (
-                <span className="font-bold text-indigo-600 dark:text-indigo-400 break-all">
-                  GSTIN: {order.customer?.gstin || order.taxRegNo}
-                </span>
-              )}
-              {order.customer?.phone && <span className="break-all">Ph: {order.customer.phone}</span>}
-            </div>
-          )}
-        </td>
-
-        {/* Date & Time */}
-        <td className="px-1.5 py-2 text-center align-middle text-slate-500 font-semibold font-mono text-[10px] leading-tight whitespace-nowrap">
-          <div>{new Date(order.createdAt).toLocaleDateString('en-GB')}</div>
-          <div className="text-[9px] text-slate-400">
-            {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-          </div>
+          ) : null}
         </td>
 
         {/* Payment */}
-        <td className="px-1.5 py-2 text-center align-middle">
+        <td className="px-1.5 py-1.5 text-center align-middle">
           {renderPaymentBadge(meta, order)}
         </td>
 
         {/* Grand Total */}
-        <td className="px-2 py-2 text-right align-middle">
+        <td className="px-2 py-1.5 text-right align-middle">
           {meta.isSample ? (
             <>
               <div className="font-bold text-teal-700 dark:text-teal-300 text-[11px] leading-tight whitespace-nowrap">
@@ -4498,12 +4444,12 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
         </td>
 
         {/* Fulfillment */}
-        <td className="px-1.5 py-2 text-center align-middle">
+        <td className="px-1.5 py-1.5 text-center align-middle">
           {renderFulfillmentBadge(meta, order)}
         </td>
 
         {/* Actions (wraps cleanly inside column, never clipped) */}
-        <td className="px-1.5 py-2 text-center align-middle">
+        <td className="px-1.5 py-1.5 text-center align-middle">
           {renderOrderActionButtons(meta, order, false)}
         </td>
       </tr>
@@ -4513,14 +4459,16 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
   const renderMobileOrderCard = (order, showChainBreadcrumbs = true) => {
     const meta = getOrderRowMeta(order);
     return (
-      <div key={order.id} className="p-2.5 sm:p-3 space-y-2 bg-white dark:bg-slate-900">
-        {/* Top Row: Doc No + Commercial Badge + Amount */}
+      <div key={order.id} className="p-2 sm:p-2.5 space-y-1.5 bg-white dark:bg-slate-900">
+        {/* Top Row: Date + Doc No + Amount */}
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="text-[9.5px] text-slate-500 font-mono font-semibold leading-tight">
+              {new Date(order.createdAt).toLocaleDateString('en-GB')} • {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            </div>
             <div className="font-mono font-bold text-slate-900 dark:text-white text-[11px] break-all leading-tight">
               {meta.displayDocNo}
             </div>
-            {renderOrderTypeBadge(meta)}
           </div>
 
           <div className="text-right shrink-0">
@@ -4550,51 +4498,36 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
 
         {showChainBreadcrumbs && renderChainBreadcrumbs(order)}
 
-        {/* Party Info */}
-        <div className="pt-1 border-t border-slate-100 dark:border-slate-800/70">
-          <div className="font-bold text-slate-800 dark:text-white text-[11px] flex items-center gap-1.5 flex-wrap leading-tight">
-            <span className="break-words">{meta.partyName}</span>
-            {meta.isB2B ? (
-              <span className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded text-[8.5px] font-black bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shrink-0">
-                <Building2 className="w-2.5 h-2.5" /> B2B
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded text-[8.5px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 shrink-0">
-                <User className="w-2.5 h-2.5" /> Retail
-              </span>
-            )}
-          </div>
-          {meta.isPos ? (
-            <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[9.5px] text-slate-500 font-mono">
-              <span className="bg-slate-100 dark:bg-slate-800 px-1 py-0.2 rounded font-bold">{order.counterId || 'COUNTER-01'}</span>
-              <span>• {order.cashierName || 'Staff'}</span>
-              {order.customerPhone && <span className="break-all">• {order.customerPhone}</span>}
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[9.5px] text-slate-500 font-mono">
-              {(order.customer?.gstin || order.taxRegNo) && (
-                <span className="font-bold text-indigo-600 dark:text-indigo-400 break-all">
-                  GSTIN: {order.customer?.gstin || order.taxRegNo}
+        {/* Party Info + Payment & Fulfillment */}
+        <div className="pt-1 border-t border-slate-100 dark:border-slate-800/70 flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="font-bold text-slate-800 dark:text-white text-[11px] flex items-center gap-1.5 flex-wrap leading-tight">
+              <span className="break-words">{meta.partyName}</span>
+              {meta.isB2B ? (
+                <span className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded text-[8.5px] font-black bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shrink-0">
+                  <Building2 className="w-2.5 h-2.5" /> B2B
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded text-[8.5px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 shrink-0">
+                  <User className="w-2.5 h-2.5" /> Retail
                 </span>
               )}
-              {order.customer?.phone && <span className="break-all">Ph: {order.customer.phone}</span>}
             </div>
-          )}
-        </div>
-
-        {/* Meta Row: Date, Payment & Fulfillment */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[9.5px] pt-0.5">
-          <div className="text-slate-500 font-mono font-semibold">
-            {new Date(order.createdAt).toLocaleDateString('en-GB')} • {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            {meta.isPos ? (
+              <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[9.5px] text-slate-500 font-mono">
+                <span className="bg-slate-100 dark:bg-slate-800 px-1 py-0.2 rounded font-bold">{order.counterId || 'COUNTER-01'}</span>
+                <span>• {order.cashierName || 'Staff'}</span>
+              </div>
+            ) : null}
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
             {renderPaymentBadge(meta, order)}
             {renderFulfillmentBadge(meta, order)}
           </div>
         </div>
 
         {/* Actions Bar */}
-        <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800">
+        <div className="pt-1 border-t border-slate-100 dark:border-slate-800">
           {renderOrderActionButtons(meta, order, true)}
         </div>
       </div>
@@ -4848,22 +4781,22 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
           <table className="w-full text-[11px] text-left table-fixed">
             <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 font-bold border-b border-slate-200 dark:border-slate-800 uppercase tracking-wider text-[10px]">
               <tr>
-                <th className="px-2 py-2 cursor-pointer group text-left w-[17%]" onClick={() => handleToggleSort('doc')}>
+                <th className="px-1.5 py-2 text-left cursor-pointer group w-[10%]" onClick={() => handleToggleSort('date')}>
                   <div className="flex items-center gap-1">
-                    <span>Doc Ref & Type</span>
+                    <span>Date & Time</span>
+                    {getSortIcon('date')}
+                  </div>
+                </th>
+                <th className="px-1.5 py-2 cursor-pointer group text-left w-[14%]" onClick={() => handleToggleSort('doc')}>
+                  <div className="flex items-center gap-1">
+                    <span>Doc Ref</span>
                     {getSortIcon('doc')}
                   </div>
                 </th>
-                <th className="px-2 py-2 cursor-pointer group text-left w-[21%]" onClick={() => handleToggleSort('party')}>
+                <th className="px-2 py-2 cursor-pointer group text-left w-[24%]" onClick={() => handleToggleSort('party')}>
                   <div className="flex items-center gap-1">
-                    <span>Customer & Details</span>
+                    <span>Customer Details</span>
                     {getSortIcon('party')}
-                  </div>
-                </th>
-                <th className="px-1.5 py-2 text-center cursor-pointer group w-[10%]" onClick={() => handleToggleSort('date')}>
-                  <div className="flex items-center justify-center gap-1">
-                    <span>Date & Time</span>
-                    {getSortIcon('date')}
                   </div>
                 </th>
                 <th className="px-1.5 py-2 text-center cursor-pointer group w-[10%]" onClick={() => handleToggleSort('payment')}>
