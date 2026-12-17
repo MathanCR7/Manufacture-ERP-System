@@ -1646,7 +1646,7 @@ async function buildOverallAuditReport(
   };
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 6. CROSS-MODULE ANALYTICS CHARTS
+  // 6. COMPREHENSIVE SECTION-WISE & CROSS-MODULE ANALYTICS CHARTS
   // ═══════════════════════════════════════════════════════════════════════════
   const financialFlowComparison = [
     {
@@ -1654,45 +1654,53 @@ async function buildOverallAuditReport(
       exclTax: purchaseOrdersSection.summary.active.exclTax,
       tax: purchaseOrdersSection.summary.active.tax,
       withTax: purchaseOrdersSection.summary.active.withTax,
+      count: purchaseOrdersSection.summary.activeCount,
     },
     {
       name: 'RM Stock IN',
       exclTax: rawMaterialsSection.summary.totalIn.exclTax,
       tax: rawMaterialsSection.summary.totalIn.tax,
       withTax: rawMaterialsSection.summary.totalIn.withTax,
+      count: rmMats.filter((m) => m.periodInQty > 0).length,
     },
     {
       name: 'RM Lots Used',
       exclTax: rawMaterialsSection.summary.lotTotals.usedExclTax,
       tax: rawMaterialsSection.summary.lotTotals.usedTax,
       withTax: rawMaterialsSection.summary.lotTotals.usedWithTax,
+      count: rawMaterialsSection.summary.lotTotals.usedLotCount,
     },
     {
       name: 'RM Closing',
       exclTax: rawMaterialsSection.summary.currentStock.exclTax,
       tax: rawMaterialsSection.summary.currentStock.tax,
       withTax: rawMaterialsSection.summary.currentStock.withTax,
+      count: rawMaterialsSection.summary.activeStockCount,
     },
     {
       name: 'Std Production',
       exclTax: prodSum.totalRmSubTotal,
       tax: prodSum.totalConversionCost,
       withTax: prodSum.totalGrandCost,
+      count: prodSum.totalBatches,
     },
     {
-      name: 'Product Closing',
+      name: 'Product Sale Val',
       exclTax: productStockSection.summary.currentStock.exclTax,
       tax: productStockSection.summary.currentStock.tax,
       withTax: productStockSection.summary.currentStock.withTax,
+      count: productStockSection.summary.stockedCount,
     },
     {
       name: 'Sales Invoices',
       exclTax: salesSection.summary.invoices.exclTax,
       tax: salesSection.summary.invoices.tax,
       withTax: salesSection.summary.invoices.withTax,
+      count: salesSection.summary.invoices.count,
     },
   ];
 
+  // PO Section Charts
   const poStatusBreakdownChart = byPoStatus
     .filter((s) => s.count > 0 || s.status === 'DELETED')
     .map((s) => ({
@@ -1703,49 +1711,321 @@ async function buildOverallAuditReport(
       withTax: s.withTax,
       paid: s.paid,
       due: s.due,
+      paidPct: s.withTax > 0 ? round2((s.paid / s.withTax) * 100) : 0,
     }));
 
-  const productionCostCompositionChart = [
-    { name: 'Base Mix Formulation', value: prodSum.totalBaseMixCost, extra: prodSum.totalAllocatedBaseMixCost },
-    { name: 'Added RMs & Packing', value: prodSum.totalAddedRmCost, extra: 0 },
-    { name: 'Direct Labour', value: prodSum.totalLabourCost, extra: 0 },
-    { name: 'Electricity (EB)', value: prodSum.totalEbCost, extra: prodSum.totalEbKwh },
-    { name: 'Factory Overheads', value: prodSum.totalOverheadCost, extra: 0 },
+  const poByPaymentSplitChart = [
+    ...byPaymentStatus.map((p) => ({
+      name: p.paymentStatus,
+      count: p.count,
+      exclTax: p.exclTax,
+      tax: p.tax,
+      withTax: p.withTax,
+      paid: p.paid,
+      due: p.due,
+    })),
+    ...(purchaseOrdersSection.summary.deletedCount > 0
+      ? [{
+          name: 'DELETED',
+          count: purchaseOrdersSection.summary.deletedCount,
+          exclTax: purchaseOrdersSection.summary.deleted.exclTax,
+          tax: purchaseOrdersSection.summary.deleted.tax,
+          withTax: purchaseOrdersSection.summary.deleted.withTax,
+          paid: purchaseOrdersSection.summary.deleted.cappedPaid,
+          due: purchaseOrdersSection.summary.deleted.dueAmount,
+        }]
+      : []),
+  ].filter((x) => x.count > 0 || x.withTax > 0);
+
+  const supplierPoMap = new Map();
+  for (const p of activePoRows) {
+    const k = p.supplierName || 'Local Vendor';
+    const cur = supplierPoMap.get(k) || {
+      name: k,
+      count: 0,
+      exclTax: 0,
+      tax: 0,
+      withTax: 0,
+      paid: 0,
+      due: 0,
+    };
+    cur.count += 1;
+    cur.exclTax = round2(cur.exclTax + p.exclTax);
+    cur.tax = round2(cur.tax + p.tax);
+    cur.withTax = round2(cur.withTax + p.withTax);
+    cur.paid = round2(cur.paid + p.cappedPaid);
+    cur.due = round2(cur.due + p.dueAmount);
+    supplierPoMap.set(k, cur);
+  }
+  const poBySupplierTop10 = [...supplierPoMap.values()]
+    .map((s) => ({
+      ...s,
+      paidPct: s.withTax > 0 ? round2((s.paid / s.withTax) * 100) : 0,
+    }))
+    .sort((a, b) => b.withTax - a.withTax)
+    .slice(0, 10);
+
+  // Raw Material Section Charts
+  const rmLifecycleComparison = [
+    { name: 'Total IN Stock', qty: rmInQty, exclTax: rmInExcl, tax: rmInTax, withTax: rmInIncl },
+    { name: 'Prod Used Stock', qty: rmProdUsedQty, exclTax: rmProdUsedExcl, tax: rmProdUsedTax, withTax: rmProdUsedIncl },
+    { name: 'Lot PO Used', qty: round2(lotUsageRows.reduce((s, r) => s + r.usedQty, 0)), exclTax: lotTotalsUsedExcl, tax: lotTotalsUsedTax, withTax: lotTotalsUsedIncl },
+    { name: 'Available Stock', qty: rmAvailQty, exclTax: rmAvailExcl, tax: rmAvailTax, withTax: rmAvailIncl },
+    { name: 'Current Stock', qty: rmCurrentQty, exclTax: rmCurrentExcl, tax: rmCurrentTax, withTax: rmCurrentIncl },
+    { name: 'WIP Stock', qty: rmWipQty, exclTax: rmWipExcl, tax: rmWipTax, withTax: rmWipIncl },
+    { name: 'Adjustments (Abs)', qty: round2(rmAdjAddQty + rmAdjSubQty), exclTax: Math.abs(rmAdjExcl), tax: Math.abs(rmAdjTax), withTax: Math.abs(rmAdjIncl) },
+    { name: 'RM Wastage', qty: rmWasteQty, exclTax: rmWasteExcl, tax: rmWasteTax, withTax: rmWasteIncl },
+    { name: 'RM Resale', qty: rmResaleOutQty, exclTax: rmResaleSaleExcl, tax: rmResaleSaleTax, withTax: rmResaleSaleIncl },
   ];
 
+  const rmCatMap = new Map();
+  for (const r of rmLedgerRows) {
+    const k = r.category || 'Uncategorised';
+    const cur = rmCatMap.get(k) || {
+      name: k,
+      rmCount: 0,
+      activeCount: 0,
+      exclTax: 0,
+      tax: 0,
+      withTax: 0,
+      inWithTax: 0,
+      usedWithTax: 0,
+    };
+    cur.rmCount += 1;
+    if (r.currentQty > 0) cur.activeCount += 1;
+    cur.exclTax = round2(cur.exclTax + r.currentExclTax);
+    cur.tax = round2(cur.tax + r.currentTax);
+    cur.withTax = round2(cur.withTax + r.currentWithTax);
+    cur.inWithTax = round2(cur.inWithTax + r.inWithTax);
+    cur.usedWithTax = round2(cur.usedWithTax + r.prodWithTax);
+    rmCatMap.set(k, cur);
+  }
+  const rmCategoryValuation = [...rmCatMap.values()]
+    .filter((c) => c.withTax > 0 || c.inWithTax > 0 || c.usedWithTax > 0)
+    .sort((a, b) => (b.withTax - a.withTax) || (b.inWithTax - a.inWithTax))
+    .slice(0, 10);
+
+  const rmTopUsedLotsChart = lotUsageRows
+    .filter((l) => l.usedWithTax > 0)
+    .slice(0, 10)
+    .map((l) => ({
+      name: `${l.code} (${l.lotNumber})`,
+      shortLabel: l.code,
+      poRef: l.poRef,
+      supplierName: l.supplierName,
+      usedQty: l.usedQty,
+      usedExclTax: l.usedExclTax,
+      usedTax: l.usedTax,
+      usedWithTax: l.usedWithTax,
+      remWithTax: l.remWithTax,
+      gstPct: l.gstPct,
+    }));
+
+  // Standard Production Section Charts
+  const productionCostCompositionChart = [
+    {
+      name: 'Base Mix Formulation',
+      value: prodSum.totalBaseMixCost,
+      sharePct: prodSum.totalGrandCost > 0 ? round2((prodSum.totalBaseMixCost / prodSum.totalGrandCost) * 100) : 0,
+      extra: prodSum.totalAllocatedBaseMixCost,
+    },
+    {
+      name: 'Added RMs & Packing',
+      value: prodSum.totalAddedRmCost,
+      sharePct: prodSum.totalGrandCost > 0 ? round2((prodSum.totalAddedRmCost / prodSum.totalGrandCost) * 100) : 0,
+      extra: 0,
+    },
+    {
+      name: 'Direct Labour',
+      value: prodSum.totalLabourCost,
+      sharePct: prodSum.totalGrandCost > 0 ? round2((prodSum.totalLabourCost / prodSum.totalGrandCost) * 100) : 0,
+      extra: 0,
+    },
+    {
+      name: 'Electricity (EB)',
+      value: prodSum.totalEbCost,
+      sharePct: prodSum.totalGrandCost > 0 ? round2((prodSum.totalEbCost / prodSum.totalGrandCost) * 100) : 0,
+      extra: prodSum.totalEbKwh,
+    },
+    {
+      name: 'Factory Overheads',
+      value: prodSum.totalOverheadCost,
+      sharePct: prodSum.totalGrandCost > 0 ? round2((prodSum.totalOverheadCost / prodSum.totalGrandCost) * 100) : 0,
+      extra: 0,
+    },
+  ];
+
+  const prodBatchComparisonChart = productionBatches.map((b) => ({
+    name: b.referenceNo,
+    baseMixCost: b.baseMixCost,
+    addedRmCost: b.addedRmCost,
+    labourCost: b.labourCost,
+    ebCost: b.ebCost,
+    overheadCost: b.overheadCost,
+    totalCost: b.totalCost,
+    goodQty: b.goodQty,
+    plannedQty: b.plannedQty,
+    efficiencyPct: b.efficiencyPct,
+    unitCost: b.unitCost,
+    preEvapLtr: round2(b.preEvapMl / 1000),
+    evapLossLtr: round2(b.evapLossMl / 1000),
+    postEvapLtr: round2(b.postEvapMixMl / 1000),
+    daysCount: b.daysCount,
+  }));
+
+  // Product Stock Section Charts
+  const productLifecycleComparison = [
+    {
+      name: 'Production IN',
+      qty: productStockSection.summary.productionIn.qty,
+      costVal: productStockSection.summary.productionIn.costTotal,
+      exclTax: productStockSection.summary.productionIn.exclTax,
+      tax: productStockSection.summary.productionIn.tax,
+      withTax: productStockSection.summary.productionIn.withTax,
+    },
+    {
+      name: 'Waiting (QT/SO)',
+      qty: productStockSection.summary.waiting.qty,
+      costVal: 0,
+      exclTax: productStockSection.summary.waiting.exclTax,
+      tax: productStockSection.summary.waiting.tax,
+      withTax: productStockSection.summary.waiting.withTax,
+    },
+    {
+      name: 'Closing Stock',
+      qty: productStockSection.summary.currentStock.qty,
+      costVal: productStockSection.summary.currentStock.costTotal,
+      exclTax: productStockSection.summary.currentStock.exclTax,
+      tax: productStockSection.summary.currentStock.tax,
+      withTax: productStockSection.summary.currentStock.withTax,
+    },
+    {
+      name: 'Invoice OUT',
+      qty: productStockSection.summary.invoiceOut.qty,
+      costVal: productStockSection.summary.invoiceOut.costTotal,
+      exclTax: productStockSection.summary.invoiceOut.exclTax,
+      tax: productStockSection.summary.invoiceOut.tax,
+      withTax: productStockSection.summary.invoiceOut.withTax,
+    },
+  ];
+
+  const productCategoryComparison = [...prodCategories]
+    .filter((c) => toNum(c.stockInclGst) > 0 || toNum(c.prodInQty) > 0)
+    .map((c) => ({
+      name: c.name || 'General',
+      closingStock: toNum(c.closingStock),
+      costVal: toNum(c.costVal),
+      exclTax: toNum(c.stockExclGst),
+      tax: toNum(c.stockGstAmt),
+      withTax: toNum(c.stockInclGst),
+      prodInQty: toNum(c.prodInQty),
+    }))
+    .sort((a, b) => b.withTax - a.withTax)
+    .slice(0, 10);
+
+  const productTopStockChart = [...prodLedger]
+    .filter((p) => toNum(p.stockInclGst) > 0 || toNum(p.costVal) > 0)
+    .sort((a, b) => toNum(b.stockInclGst) - toNum(a.stockInclGst))
+    .slice(0, 10)
+    .map((p) => ({
+      name: `${p.code} ${p.name}`,
+      currentStock: toNum(p.currentStock),
+      costVal: toNum(p.costVal),
+      exclTax: toNum(p.stockExclGst),
+      tax: toNum(p.stockGstAmt),
+      withTax: toNum(p.stockInclGst),
+      marginPotential: round2(toNum(p.stockExclGst) - toNum(p.costVal)),
+    }));
+
+  // Sales Section Charts
   const salesFunnelChart = [
     {
       name: 'Quotations (All)',
+      count: salesSection.summary.quotations.all.count,
       exclTax: salesSection.summary.quotations.all.exclTax,
       tax: salesSection.summary.quotations.all.tax,
       withTax: salesSection.summary.quotations.all.withTax,
       costAmount: salesSection.summary.quotations.all.costAmount,
       profitAmount: salesSection.summary.quotations.all.profitAmount,
+      marginPct: salesSection.summary.quotations.all.marginPct,
+    },
+    {
+      name: 'Open Quotations',
+      count: salesSection.summary.quotations.open.count,
+      exclTax: salesSection.summary.quotations.open.exclTax,
+      tax: salesSection.summary.quotations.open.tax,
+      withTax: salesSection.summary.quotations.open.withTax,
+      costAmount: salesSection.summary.quotations.open.costAmount,
+      profitAmount: salesSection.summary.quotations.open.profitAmount,
+      marginPct: salesSection.summary.quotations.open.marginPct,
     },
     {
       name: 'Sales Orders (All)',
+      count: salesSection.summary.salesOrders.all.count,
       exclTax: salesSection.summary.salesOrders.all.exclTax,
       tax: salesSection.summary.salesOrders.all.tax,
       withTax: salesSection.summary.salesOrders.all.withTax,
       costAmount: salesSection.summary.salesOrders.all.costAmount,
       profitAmount: salesSection.summary.salesOrders.all.profitAmount,
+      marginPct: salesSection.summary.salesOrders.all.marginPct,
+    },
+    {
+      name: 'Open Sales Orders',
+      count: salesSection.summary.salesOrders.open.count,
+      exclTax: salesSection.summary.salesOrders.open.exclTax,
+      tax: salesSection.summary.salesOrders.open.tax,
+      withTax: salesSection.summary.salesOrders.open.withTax,
+      costAmount: salesSection.summary.salesOrders.open.costAmount,
+      profitAmount: salesSection.summary.salesOrders.open.profitAmount,
+      marginPct: salesSection.summary.salesOrders.open.marginPct,
     },
     {
       name: 'Invoices & POS',
+      count: salesSection.summary.invoices.count,
       exclTax: salesSection.summary.invoices.exclTax,
       tax: salesSection.summary.invoices.tax,
       withTax: salesSection.summary.invoices.withTax,
       costAmount: salesSection.summary.invoices.costAmount,
       profitAmount: salesSection.summary.invoices.profitAmount,
+      marginPct: salesSection.summary.invoices.marginPct,
     },
     {
       name: 'Sales Returns',
+      count: salesSection.summary.returns.count,
       exclTax: salesSection.summary.returns.exclTax,
       tax: salesSection.summary.returns.tax,
       withTax: salesSection.summary.returns.withTax,
       costAmount: 0,
       profitAmount: 0,
+      marginPct: 0,
     },
+  ];
+
+  const salesCustomerTop10 = customerLeaderboard
+    .filter((c) => c.withTax > 0 || c.pendingOrderValue > 0 || c.costAmount > 0)
+    .slice(0, 10)
+    .map((c) => ({
+      name: c.name,
+      exclTax: c.exclTax,
+      tax: c.tax,
+      withTax: c.withTax,
+      costAmount: c.costAmount,
+      profitAmount: c.profitAmount,
+      pendingOrderValue: c.pendingOrderValue,
+      dueAmount: c.dueAmount,
+      marginPct: c.marginPct,
+      totalDocs: c.invoiceCount + c.orderCount + c.quotationCount + c.sampleCount,
+    }));
+
+  // Cross-Module GST Position & Working Capital Comparisons
+  const gstTaxPositionChart = [
+    { name: 'Active PO Input GST', exclTax: purchaseOrdersSection.summary.active.exclTax, tax: purchaseOrdersSection.summary.active.tax, withTax: purchaseOrdersSection.summary.active.withTax },
+    { name: 'RM GRN IN GST', exclTax: rawMaterialsSection.summary.totalIn.exclTax, tax: rawMaterialsSection.summary.totalIn.tax, withTax: rawMaterialsSection.summary.totalIn.withTax },
+    { name: 'RM Lots Used GST', exclTax: rawMaterialsSection.summary.lotTotals.usedExclTax, tax: rawMaterialsSection.summary.lotTotals.usedTax, withTax: rawMaterialsSection.summary.lotTotals.usedWithTax },
+    { name: 'RM Closing Stock GST', exclTax: rawMaterialsSection.summary.currentStock.exclTax, tax: rawMaterialsSection.summary.currentStock.tax, withTax: rawMaterialsSection.summary.currentStock.withTax },
+    { name: 'Product Stock GST', exclTax: productStockSection.summary.currentStock.exclTax, tax: productStockSection.summary.currentStock.tax, withTax: productStockSection.summary.currentStock.withTax },
+    { name: 'Open SO/QT GST', exclTax: round2(salesSection.summary.salesOrders.open.exclTax + salesSection.summary.quotations.open.exclTax), tax: round2(salesSection.summary.salesOrders.open.tax + salesSection.summary.quotations.open.tax), withTax: round2(salesSection.summary.salesOrders.open.withTax + salesSection.summary.quotations.open.withTax) },
+    { name: 'Invoiced Output GST', exclTax: salesSection.summary.invoices.exclTax, tax: salesSection.summary.invoices.tax, withTax: salesSection.summary.invoices.withTax },
   ];
 
   return {
@@ -1760,8 +2040,19 @@ async function buildOverallAuditReport(
     charts: {
       financialFlowComparison,
       poStatusBreakdownChart,
+      poByPaymentSplitChart,
+      poBySupplierTop10,
+      rmLifecycleComparison,
+      rmCategoryValuation,
+      rmTopUsedLotsChart,
       productionCostCompositionChart,
+      prodBatchComparisonChart,
+      productLifecycleComparison,
+      productCategoryComparison,
+      productTopStockChart,
       salesFunnelChart,
+      salesCustomerTop10,
+      gstTaxPositionChart,
     },
   };
 }

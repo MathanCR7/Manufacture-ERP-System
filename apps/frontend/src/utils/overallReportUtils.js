@@ -35,6 +35,66 @@ export function formatCompactInrAxis(v, compact = false) {
   return `₹${num}`;
 }
 
+/**
+ * Computes comparison analytics (total, average, leader, trailing item, % shares & variance vs average)
+ * for any chart dataset's primary metric so the interactive Details View gives instant insights.
+ */
+export function computeChartComparisonInsights(data = [], metricKey = 'withTax', extraSeries = []) {
+  const rows = Array.isArray(data) ? data.filter((d) => d && typeof d === 'object') : [];
+  if (rows.length === 0) {
+    return {
+      count: 0,
+      total: 0,
+      average: 0,
+      leader: null,
+      trailing: null,
+      items: [],
+    };
+  }
+
+  const values = rows.map((r) => toNum(r[metricKey]));
+  const total = roundN(values.reduce((s, v) => s + v, 0), 2);
+  const nonZeroVals = values.filter((v) => v > 0);
+  const positiveSum = nonZeroVals.reduce((s, v) => s + v, 0);
+  const average = rows.length > 0 ? roundN(total / rows.length, 2) : 0;
+
+  const items = rows.map((r, idx) => {
+    const val = roundN(toNum(r[metricKey]), 2);
+    const sharePct = positiveSum > 0 && val > 0 ? roundN((val / positiveSum) * 100, 1) : 0;
+    const vsAvgPct = average > 0 ? roundN(((val - average) / average) * 100, 1) : 0;
+    const breakdown = extraSeries.map((s) => ({
+      key: s.key,
+      label: s.label,
+      color: s.color,
+      value: roundN(toNum(r[s.key]), 2),
+    }));
+    return {
+      ...r,
+      _index: idx,
+      _metricValue: val,
+      _sharePct: sharePct,
+      _vsAvgPct: vsAvgPct,
+      _breakdown: breakdown,
+    };
+  });
+
+  const sorted = [...items].sort((a, b) => b._metricValue - a._metricValue);
+  const positiveSorted = sorted.filter((i) => i._metricValue > 0);
+  const leader = sorted[0] || null;
+  const trailing = positiveSorted.length > 1
+    ? positiveSorted[positiveSorted.length - 1]
+    : (sorted[sorted.length - 1] || null);
+
+  return {
+    count: rows.length,
+    total,
+    average,
+    leader,
+    trailing,
+    items,
+  };
+}
+
 function normTaxTriplet(obj = {}, fallbackQty = false) {
   const src = obj && typeof obj === 'object' ? obj : {};
   const res = {
@@ -278,10 +338,21 @@ export function normalizeOverallAuditPayload(payload) {
     charts: {
       financialFlowComparison: Array.isArray(charts.financialFlowComparison) ? charts.financialFlowComparison : [],
       poStatusBreakdownChart: Array.isArray(charts.poStatusBreakdownChart) ? charts.poStatusBreakdownChart : [],
+      poByPaymentSplitChart: Array.isArray(charts.poByPaymentSplitChart) ? charts.poByPaymentSplitChart : [],
+      poBySupplierTop10: Array.isArray(charts.poBySupplierTop10) ? charts.poBySupplierTop10 : [],
+      rmLifecycleComparison: Array.isArray(charts.rmLifecycleComparison) ? charts.rmLifecycleComparison : [],
+      rmCategoryValuation: Array.isArray(charts.rmCategoryValuation) ? charts.rmCategoryValuation : [],
+      rmTopUsedLotsChart: Array.isArray(charts.rmTopUsedLotsChart) ? charts.rmTopUsedLotsChart : [],
       productionCostCompositionChart: Array.isArray(charts.productionCostCompositionChart)
         ? charts.productionCostCompositionChart
         : [],
+      prodBatchComparisonChart: Array.isArray(charts.prodBatchComparisonChart) ? charts.prodBatchComparisonChart : [],
+      productLifecycleComparison: Array.isArray(charts.productLifecycleComparison) ? charts.productLifecycleComparison : [],
+      productCategoryComparison: Array.isArray(charts.productCategoryComparison) ? charts.productCategoryComparison : [],
+      productTopStockChart: Array.isArray(charts.productTopStockChart) ? charts.productTopStockChart : [],
       salesFunnelChart: Array.isArray(charts.salesFunnelChart) ? charts.salesFunnelChart : [],
+      salesCustomerTop10: Array.isArray(charts.salesCustomerTop10) ? charts.salesCustomerTop10 : [],
+      gstTaxPositionChart: Array.isArray(charts.gstTaxPositionChart) ? charts.gstTaxPositionChart : [],
     },
   };
 }

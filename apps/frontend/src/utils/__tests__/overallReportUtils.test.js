@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  computeChartComparisonInsights,
   formatCompactInrAxis,
   normalizeOverallAuditPayload,
 } from '../overallReportUtils.js';
@@ -64,4 +65,33 @@ test('normalizeOverallAuditPayload returns complete safe structure when payload 
   assert.equal(populated.productStock.summary.currentStock.costTotal, 121493.7);
   assert.equal(populated.sales.summary.invoices.profitAmount, 1734.35);
   assert.equal(populated.sales.customers[0].costAmount, 3111.07);
+});
+
+test('computeChartComparisonInsights computes totals, shares, average, and variance vs average accurately', () => {
+  const emptyInsights = computeChartComparisonInsights([], 'withTax');
+  assert.equal(emptyInsights.count, 0);
+  assert.equal(emptyInsights.total, 0);
+  assert.equal(emptyInsights.leader, null);
+
+  const insights = computeChartComparisonInsights(
+    [
+      { name: 'APPROVED', exclTax: 4000, tax: 200, withTax: 4200 },
+      { name: 'PENDING', exclTax: 1800, tax: 90, withTax: 1890 },
+      { name: 'DELETED', exclTax: 900, tax: 0, withTax: 900 },
+    ],
+    'withTax',
+    [
+      { key: 'exclTax', label: 'Without GST', color: '#257de0' },
+      { key: 'withTax', label: 'With GST', color: '#10b981' },
+    ]
+  );
+
+  assert.equal(insights.count, 3);
+  assert.equal(insights.total, 6990);
+  assert.equal(insights.average, 2330);
+  assert.equal(insights.leader.name, 'APPROVED');
+  assert.equal(insights.leader._sharePct, 60.1);
+  assert.equal(insights.leader._vsAvgPct, 80.3);
+  assert.equal(insights.trailing.name, 'DELETED');
+  assert.equal(insights.items[0]._breakdown.length, 2);
 });

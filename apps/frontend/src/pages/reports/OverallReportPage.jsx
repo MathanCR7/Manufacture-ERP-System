@@ -30,10 +30,10 @@ import { api } from '@/lib/axios';
 import useCompanyStore from '@/app/store/companyStore';
 import {
   AuditSectionCard,
-  ChartWithTableCard,
   ReportDataTable,
   TaxBreakdownKpiCard,
 } from '@/components/reports/RawMaterialsReportParts';
+import { MultiTypeChartCard } from '@/components/reports/OverallReportCharts';
 import {
   fmtDateISO,
   fmtInr,
@@ -717,19 +717,28 @@ export default function OverallReportPage() {
               {model.periodDateRange} · Snapshot: {fmtDateISO(model.snapshotTimestamp)} · Purchase Orders (Incl. Deleted), Raw Materials & Lot PO Rates, Standard Production, Product Stock & Sales / Returns.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {['bar', 'area', 'pie'].map((t) => (
+          <div className="flex flex-wrap items-center gap-1">
+            {[
+              { key: 'bar', label: 'Bar' },
+              { key: 'stacked', label: 'Stacked' },
+              { key: 'combo', label: 'Combo' },
+              { key: 'line', label: 'Line' },
+              { key: 'area', label: 'Area' },
+              { key: 'pie', label: 'Donut' },
+              { key: 'radar', label: 'Radar' },
+              { key: 'table', label: 'Data' },
+            ].map((t) => (
               <button
-                key={t}
+                key={t.key}
                 type="button"
-                onClick={() => setGlobalChartSwitch((prev) => ({ type: t, seq: prev.seq + 1 }))}
-                className={`rounded-lg border px-2 py-1 text-[11px] font-semibold capitalize transition-colors ${
-                  globalChartSwitch.type === t
-                    ? 'border-blue-600 bg-blue-600 text-white'
+                onClick={() => setGlobalChartSwitch((prev) => ({ type: t.key, seq: prev.seq + 1 }))}
+                className={`rounded-lg border px-2 py-1 text-[10.5px] font-semibold transition-colors ${
+                  globalChartSwitch.type === t.key
+                    ? 'border-blue-600 bg-blue-600 text-white shadow-2xs'
                     : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
                 }`}
               >
-                {t} Charts
+                {t.label}
               </button>
             ))}
           </div>
@@ -949,6 +958,58 @@ export default function OverallReportPage() {
             />
           </div>
 
+          {/* Purchase Orders Comparison Charts */}
+          <div className="mb-3 grid grid-cols-1 gap-3 xl:grid-cols-2">
+            <MultiTypeChartCard
+              title="PO Settlement & Status Comparison (Incl. Deleted)"
+              subtitle="Without GST, Paid & Unpaid Due across every PO status"
+              data={model.charts.poStatusBreakdownChart}
+              defaultType="bar"
+              globalSwitch={globalChartSwitch}
+              stackedKeys={['paid', 'due']}
+              comboBarKeys={['paid', 'due']}
+              comboLineKey="withTax"
+              comboLineLabel="Total With GST"
+              primaryMetricKey="withTax"
+              pieKey="withTax"
+              valueFormatter={formatInrAxis}
+              series={[
+                { key: 'exclTax', label: 'Without GST', color: REPORT_CHART_COLORS.blue },
+                { key: 'paid', label: 'Paid', color: REPORT_CHART_COLORS.emerald },
+                { key: 'due', label: 'Unpaid Due', color: REPORT_CHART_COLORS.rose },
+                { key: 'withTax', label: 'Total With GST', color: REPORT_CHART_COLORS.indigo },
+              ]}
+              onDrillDown={() => navigate('/purchase-orders')}
+              drillDownLabel="Open POs"
+              isDark={isDark}
+            />
+            <MultiTypeChartCard
+              title="Top 10 Suppliers Spend & Payment Comparison"
+              subtitle="Vendor billing Without GST vs GST Tax vs Balance Due"
+              data={model.charts.poBySupplierTop10}
+              orientation="horizontal"
+              defaultType="stacked"
+              globalSwitch={globalChartSwitch}
+              stackedKeys={['paid', 'due']}
+              comboBarKeys={['exclTax', 'tax']}
+              comboLineKey="withTax"
+              comboLineLabel="Total With GST"
+              primaryMetricKey="withTax"
+              pieKey="withTax"
+              valueFormatter={formatInrAxis}
+              series={[
+                { key: 'exclTax', label: 'Without GST', color: REPORT_CHART_COLORS.blue },
+                { key: 'tax', label: 'GST Tax', color: REPORT_CHART_COLORS.amber },
+                { key: 'paid', label: 'Paid', color: REPORT_CHART_COLORS.emerald },
+                { key: 'due', label: 'Due', color: REPORT_CHART_COLORS.rose },
+                { key: 'withTax', label: 'Total With GST', color: REPORT_CHART_COLORS.indigo },
+              ]}
+              onDrillDown={() => navigate('/purchase-orders')}
+              drillDownLabel="Supplier POs"
+              isDark={isDark}
+            />
+          </div>
+
           <SubTabBar
             activeKey={poTab}
             onChange={setPoTab}
@@ -1121,6 +1182,56 @@ export default function OverallReportPage() {
             />
           </div>
 
+          {/* Raw Materials Comparison Charts */}
+          <div className="mb-3 grid grid-cols-1 gap-3 xl:grid-cols-2">
+            <MultiTypeChartCard
+              title="Raw Materials Flow Valuation (IN -> Used -> Stock)"
+              subtitle="Tax breakdown across IN, Prod Used, Lot PO Used, WIP & Closing Stock"
+              data={model.charts.rmLifecycleComparison}
+              defaultType="bar"
+              globalSwitch={globalChartSwitch}
+              stackedKeys={['exclTax', 'tax']}
+              comboBarKeys={['exclTax', 'tax']}
+              comboLineKey="withTax"
+              comboLineLabel="With Tax Total"
+              primaryMetricKey="withTax"
+              pieKey="withTax"
+              valueFormatter={formatInrAxis}
+              series={[
+                { key: 'exclTax', label: 'Without Tax', color: REPORT_CHART_COLORS.blue },
+                { key: 'tax', label: 'GST Tax', color: REPORT_CHART_COLORS.amber },
+                { key: 'withTax', label: 'With Tax Total', color: REPORT_CHART_COLORS.emerald },
+              ]}
+              onDrillDown={() => navigate('/reports/rawmaterialsreports')}
+              drillDownLabel="Full RM Audit"
+              isDark={isDark}
+            />
+            <MultiTypeChartCard
+              title="Top Consumed PO Lots vs Remaining Value"
+              subtitle="Purchased PO rate consumed value vs remaining lot value"
+              data={model.charts.rmTopUsedLotsChart}
+              orientation="horizontal"
+              defaultType="stacked"
+              globalSwitch={globalChartSwitch}
+              stackedKeys={['usedExclTax', 'usedTax']}
+              comboBarKeys={['usedWithTax', 'remWithTax']}
+              comboLineKey="usedWithTax"
+              comboLineLabel="Used Incl. Tax"
+              primaryMetricKey="usedWithTax"
+              pieKey="usedWithTax"
+              valueFormatter={formatInrAxis}
+              series={[
+                { key: 'usedExclTax', label: 'Used Excl. Tax', color: REPORT_CHART_COLORS.orange },
+                { key: 'usedTax', label: 'Used GST Tax', color: REPORT_CHART_COLORS.amber },
+                { key: 'usedWithTax', label: 'Used With Tax', color: REPORT_CHART_COLORS.rose },
+                { key: 'remWithTax', label: 'Remaining Value', color: REPORT_CHART_COLORS.emerald },
+              ]}
+              onDrillDown={() => navigate('/rm/stock/in-out?period=all')}
+              drillDownLabel="RM Lot Audit"
+              isDark={isDark}
+            />
+          </div>
+
           <SubTabBar
             activeKey={rmTab}
             onChange={setRmTab}
@@ -1279,6 +1390,51 @@ export default function OverallReportPage() {
             />
           </div>
 
+          {/* Standard Production Comparison Charts */}
+          <div className="mb-3 grid grid-cols-1 gap-3 xl:grid-cols-2">
+            <MultiTypeChartCard
+              title="Batch-by-Batch Production Cost Comparison"
+              subtitle="Stacked Base Mix, Added RM & Packing, Labour & EB cost vs Total Batch Cost"
+              data={model.charts.prodBatchComparisonChart}
+              defaultType="stacked"
+              globalSwitch={globalChartSwitch}
+              stackedKeys={['baseMixCost', 'addedRmCost', 'labourCost', 'ebCost', 'overheadCost']}
+              comboBarKeys={['baseMixCost', 'addedRmCost', 'labourCost']}
+              comboLineKey="totalCost"
+              comboLineLabel="Total Batch Cost"
+              primaryMetricKey="totalCost"
+              pieKey="totalCost"
+              valueFormatter={formatInrAxis}
+              series={[
+                { key: 'baseMixCost', label: 'Base Mix', color: REPORT_CHART_COLORS.blue },
+                { key: 'addedRmCost', label: 'Added RM & Pack', color: REPORT_CHART_COLORS.orange },
+                { key: 'labourCost', label: 'Direct Labour', color: REPORT_CHART_COLORS.indigo },
+                { key: 'ebCost', label: 'Electricity (EB)', color: REPORT_CHART_COLORS.amber },
+                { key: 'overheadCost', label: 'Overhead', color: REPORT_CHART_COLORS.slate },
+                { key: 'totalCost', label: 'Total Cost', color: REPORT_CHART_COLORS.emerald },
+              ]}
+              onDrillDown={() => navigate('/production/standard')}
+              drillDownLabel="Production Batches"
+              isDark={isDark}
+            />
+            <MultiTypeChartCard
+              title="Standard Production Cost Share & Component Analysis"
+              subtitle="Base Mix vs Added RMs vs Labour vs EB vs Factory Overheads"
+              data={model.charts.productionCostCompositionChart}
+              defaultType="pie"
+              globalSwitch={globalChartSwitch}
+              primaryMetricKey="value"
+              pieKey="value"
+              valueFormatter={formatInrAxis}
+              series={[
+                { key: 'value', label: 'Cost Amount (₹)', color: REPORT_CHART_COLORS.orange },
+              ]}
+              onDrillDown={() => navigate('/production/standard')}
+              drillDownLabel="Clean Sheet"
+              isDark={isDark}
+            />
+          </div>
+
           <ReportDataTable
             rows={model.production.batches}
             columns={prodBatchCols}
@@ -1370,6 +1526,57 @@ export default function OverallReportPage() {
                 { label: 'Lots', value: String(psSum.stockLotsCount) },
               ]}
               onClick={() => navigate('/products/stock')}
+            />
+          </div>
+
+          {/* Product Stock Comparison Charts */}
+          <div className="mb-3 grid grid-cols-1 gap-3 xl:grid-cols-2">
+            <MultiTypeChartCard
+              title="Product Stock Lifecycle: Cost vs Sale Value (GST Split)"
+              subtitle="Production IN, Waiting QT/SO, Closing Stock & Invoice OUT comparison"
+              data={model.charts.productLifecycleComparison}
+              defaultType="combo"
+              globalSwitch={globalChartSwitch}
+              stackedKeys={['exclTax', 'tax']}
+              comboBarKeys={['costVal', 'exclTax', 'tax']}
+              comboLineKey="withTax"
+              comboLineLabel="Sale With GST"
+              primaryMetricKey="withTax"
+              pieKey="withTax"
+              valueFormatter={formatInrAxis}
+              series={[
+                { key: 'costVal', label: 'Cost Valuation', color: REPORT_CHART_COLORS.slate },
+                { key: 'exclTax', label: 'Sale Without GST', color: REPORT_CHART_COLORS.blue },
+                { key: 'tax', label: 'GST Tax', color: REPORT_CHART_COLORS.amber },
+                { key: 'withTax', label: 'Sale With GST', color: REPORT_CHART_COLORS.emerald },
+              ]}
+              onDrillDown={() => navigate('/reports/product-stock')}
+              drillDownLabel="Product Audit"
+              isDark={isDark}
+            />
+            <MultiTypeChartCard
+              title="Top Product Categories: Stock Cost vs Sale Value"
+              subtitle="Category comparison across Cost Valuation, Excl. GST & Incl. GST"
+              data={model.charts.productCategoryComparison}
+              orientation="horizontal"
+              defaultType="bar"
+              globalSwitch={globalChartSwitch}
+              stackedKeys={['costVal', 'exclTax']}
+              comboBarKeys={['costVal', 'exclTax']}
+              comboLineKey="withTax"
+              comboLineLabel="Sale With GST"
+              primaryMetricKey="withTax"
+              pieKey="withTax"
+              valueFormatter={formatInrAxis}
+              series={[
+                { key: 'costVal', label: 'Cost Val', color: REPORT_CHART_COLORS.orange },
+                { key: 'exclTax', label: 'Without GST', color: REPORT_CHART_COLORS.blue },
+                { key: 'tax', label: 'GST Tax', color: REPORT_CHART_COLORS.amber },
+                { key: 'withTax', label: 'With GST', color: REPORT_CHART_COLORS.emerald },
+              ]}
+              onDrillDown={() => navigate('/products/stock')}
+              drillDownLabel="Stock Ledger"
+              isDark={isDark}
             />
           </div>
 
@@ -1531,6 +1738,57 @@ export default function OverallReportPage() {
             />
           </div>
 
+          {/* Sales & Returns Comparison Charts */}
+          <div className="mb-3 grid grid-cols-1 gap-3 xl:grid-cols-2">
+            <MultiTypeChartCard
+              title="Sales Funnel: Revenue With GST vs With Cost vs Profit"
+              subtitle="Compare Quotations, Sales Orders, Invoices & Sales Returns cleanly"
+              data={model.charts.salesFunnelChart}
+              defaultType="combo"
+              globalSwitch={globalChartSwitch}
+              stackedKeys={['costAmount', 'profitAmount']}
+              comboBarKeys={['costAmount', 'profitAmount', 'tax']}
+              comboLineKey="withTax"
+              comboLineLabel="Revenue With GST"
+              primaryMetricKey="withTax"
+              pieKey="withTax"
+              valueFormatter={formatInrAxis}
+              series={[
+                { key: 'exclTax', label: 'Without GST', color: REPORT_CHART_COLORS.blue },
+                { key: 'costAmount', label: 'With Cost', color: REPORT_CHART_COLORS.orange },
+                { key: 'profitAmount', label: 'Without Cost (Profit)', color: REPORT_CHART_COLORS.emerald },
+                { key: 'withTax', label: 'Total With GST', color: REPORT_CHART_COLORS.indigo },
+              ]}
+              onDrillDown={() => navigate('/sales/list')}
+              drillDownLabel="Sales List"
+              isDark={isDark}
+            />
+            <MultiTypeChartCard
+              title="Top Customers: Billed Value, Cost, Profit & Pipeline"
+              subtitle="Side-by-side customer revenue, cost, net profit & pending SO/QT pipeline"
+              data={model.charts.salesCustomerTop10}
+              orientation="horizontal"
+              defaultType="bar"
+              globalSwitch={globalChartSwitch}
+              stackedKeys={['costAmount', 'profitAmount']}
+              comboBarKeys={['withTax', 'pendingOrderValue']}
+              comboLineKey="profitAmount"
+              comboLineLabel="Profit"
+              primaryMetricKey="withTax"
+              pieKey="withTax"
+              valueFormatter={formatInrAxis}
+              series={[
+                { key: 'withTax', label: 'Invoiced With GST', color: REPORT_CHART_COLORS.blue },
+                { key: 'costAmount', label: 'With Cost', color: REPORT_CHART_COLORS.orange },
+                { key: 'profitAmount', label: 'Without Cost (Profit)', color: REPORT_CHART_COLORS.emerald },
+                { key: 'pendingOrderValue', label: 'Open SO/QT Pipeline', color: REPORT_CHART_COLORS.indigo },
+              ]}
+              onDrillDown={() => navigate('/sales/list')}
+              drillDownLabel="Customers & Orders"
+              isDark={isDark}
+            />
+          </div>
+
           <SubTabBar
             activeKey={salesTab}
             onChange={setSalesTab}
@@ -1576,95 +1834,101 @@ export default function OverallReportPage() {
         {/* 7. CROSS-MODULE ANALYTICS & COMPARISON CHARTS */}
         <AuditSectionCard
           id="charts-section"
-          title="6. Cross-Module Visual Comparison Charts"
-          subtitle="Interactive Bar, Area & Pie comparisons across PO, Raw Materials, Production, Product Stock & Sales"
-          badge="Excl. GST · GST · Incl. GST"
+          title="6. Cross-Module Executive Comparison Charts & Details Studio"
+          subtitle="All chart types (Bar, Stacked, Combo, Line, Area, Donut, Radar, Data) with interactive Details View across ERP"
+          badge="Excl. GST · GST · Incl. GST · Cost vs Profit"
           icon={BarChart3}
           onBackToTop={() => scrollToSection('top')}
         >
           <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-            <ChartWithTableCard
+            <MultiTypeChartCard
               title="1. End-to-End ERP Value Chain (Without Tax / Tax / With Tax)"
-              subtitle="Purchase -> RM Stock -> Production -> Finished Stock -> Sales"
+              subtitle="Procurement -> RM Stock -> Production -> Finished Valuation -> Billed Sales"
               data={model.charts.financialFlowComparison}
-              layout="vertical"
+              defaultType="combo"
               globalSwitch={globalChartSwitch}
+              stackedKeys={['exclTax', 'tax']}
+              comboBarKeys={['exclTax', 'tax']}
+              comboLineKey="withTax"
+              comboLineLabel="With Tax Total"
+              primaryMetricKey="withTax"
               pieKey="withTax"
+              valueFormatter={formatInrAxis}
               series={[
-                { key: 'exclTax', label: 'Without Tax', color: REPORT_CHART_COLORS.blue },
-                { key: 'tax', label: 'Tax / Conversion', color: REPORT_CHART_COLORS.amber },
+                { key: 'exclTax', label: 'Without Tax / RM', color: REPORT_CHART_COLORS.blue },
+                { key: 'tax', label: 'GST Tax / Conv.', color: REPORT_CHART_COLORS.amber },
                 { key: 'withTax', label: 'Total With Tax', color: REPORT_CHART_COLORS.emerald },
               ]}
+              isDark={isDark}
+            />
+
+            <MultiTypeChartCard
+              title="2. Cross-Module GST Tax Position Comparison"
+              subtitle="Input PO Tax vs RM Stock Tax vs Product Valuation Tax vs Sales Output Tax"
+              data={model.charts.gstTaxPositionChart}
+              defaultType="bar"
+              globalSwitch={globalChartSwitch}
+              stackedKeys={['exclTax', 'tax']}
+              comboBarKeys={['tax']}
+              comboLineKey="withTax"
+              comboLineLabel="Total With Tax"
+              primaryMetricKey="tax"
+              pieKey="tax"
               valueFormatter={formatInrAxis}
-              tableColumns={[
-                { key: 'name', header: 'ERP Stage' },
-                { key: 'exclTax', header: 'Without Tax', align: 'right', render: (r) => fmtInr(r.exclTax) },
-                { key: 'tax', header: 'GST / Conv', align: 'right', render: (r) => fmtInr(r.tax) },
-                { key: 'withTax', header: 'With Tax Total', align: 'right', render: (r) => fmtInr(r.withTax) },
+              series={[
+                { key: 'tax', label: 'GST Tax Amount', color: REPORT_CHART_COLORS.amber },
+                { key: 'exclTax', label: 'Taxable Value (Excl. GST)', color: REPORT_CHART_COLORS.blue },
+                { key: 'withTax', label: 'Gross Value (Incl. GST)', color: REPORT_CHART_COLORS.emerald },
               ]}
               isDark={isDark}
             />
 
-            <ChartWithTableCard
-              title="2. Purchase Orders by Status (Including Deleted)"
-              subtitle="Breakdown across APPROVED, PENDING, DRAFT & DELETED"
-              data={model.charts.poStatusBreakdownChart}
-              layout="vertical"
+            <MultiTypeChartCard
+              title="3. PO Payment Status Split (Paid vs Partial vs Unpaid vs Deleted)"
+              subtitle="Compare settled amounts against pending balances & deleted POs"
+              data={model.charts.poByPaymentSplitChart}
+              defaultType="stacked"
               globalSwitch={globalChartSwitch}
+              stackedKeys={['paid', 'due']}
+              comboBarKeys={['paid', 'due']}
+              comboLineKey="withTax"
+              comboLineLabel="Total With GST"
+              primaryMetricKey="withTax"
               pieKey="withTax"
+              valueFormatter={formatInrAxis}
               series={[
-                { key: 'exclTax', label: 'Without GST', color: REPORT_CHART_COLORS.blue },
                 { key: 'paid', label: 'Paid', color: REPORT_CHART_COLORS.emerald },
-                { key: 'due', label: 'Unpaid Due', color: REPORT_CHART_COLORS.rose },
+                { key: 'due', label: 'Balance Due', color: REPORT_CHART_COLORS.rose },
+                { key: 'exclTax', label: 'Without GST', color: REPORT_CHART_COLORS.blue },
+                { key: 'withTax', label: 'Total With GST', color: REPORT_CHART_COLORS.indigo },
               ]}
-              valueFormatter={formatInrAxis}
-              tableColumns={[
-                { key: 'name', header: 'PO Status' },
-                { key: 'count', header: 'Count', align: 'right' },
-                { key: 'withTax', header: 'With GST', align: 'right', render: (r) => fmtInr(r.withTax) },
-                { key: 'due', header: 'Due', align: 'right', render: (r) => fmtInr(r.due) },
-              ]}
+              onDrillDown={() => navigate('/purchase-orders')}
+              drillDownLabel="Manage POs"
               isDark={isDark}
             />
 
-            <ChartWithTableCard
-              title="3. Standard Production Cost Composition"
-              subtitle="Base Mix, Added RMs, Direct Labour, Electricity (EB) & Overheads"
-              data={model.charts.productionCostCompositionChart}
-              layout="horizontal"
+            <MultiTypeChartCard
+              title="4. Raw Material Category Valuation (Closing Stock)"
+              subtitle="Top RM categories by Closing Value With GST vs Excl. GST"
+              data={model.charts.rmCategoryValuation}
+              orientation="horizontal"
+              defaultType="bar"
               globalSwitch={globalChartSwitch}
-              pieKey="value"
-              series={[
-                { key: 'value', label: 'Production Cost (₹)', color: REPORT_CHART_COLORS.orange },
-              ]}
-              valueFormatter={formatInrAxis}
-              tableColumns={[
-                { key: 'name', header: 'Cost Component' },
-                { key: 'value', header: 'Cost Amount', align: 'right', render: (r) => fmtInr(r.value) },
-              ]}
-              isDark={isDark}
-            />
-
-            <ChartWithTableCard
-              title="4. Sales Pipeline: With Tax Revenue vs With Cost vs Profit"
-              subtitle="Quotations, Sales Orders, Invoices & Sales Returns"
-              data={model.charts.salesFunnelChart}
-              layout="vertical"
-              globalSwitch={globalChartSwitch}
+              stackedKeys={['exclTax', 'tax']}
+              comboBarKeys={['exclTax', 'tax']}
+              comboLineKey="inWithTax"
+              comboLineLabel="Total Purchased (IN)"
+              primaryMetricKey="withTax"
               pieKey="withTax"
-              series={[
-                { key: 'withTax', label: 'With GST Total', color: REPORT_CHART_COLORS.indigo },
-                { key: 'costAmount', label: 'With Cost', color: REPORT_CHART_COLORS.blue },
-                { key: 'profitAmount', label: 'Without Cost (Profit)', color: REPORT_CHART_COLORS.emerald },
-              ]}
               valueFormatter={formatInrAxis}
-              tableColumns={[
-                { key: 'name', header: 'Sales Stage' },
-                { key: 'exclTax', header: 'Without GST', align: 'right', render: (r) => fmtInr(r.exclTax) },
-                { key: 'withTax', header: 'With GST', align: 'right', render: (r) => fmtInr(r.withTax) },
-                { key: 'costAmount', header: 'With Cost', align: 'right', render: (r) => fmtInr(r.costAmount) },
-                { key: 'profitAmount', header: 'Profit', align: 'right', render: (r) => fmtInr(r.profitAmount) },
+              series={[
+                { key: 'exclTax', label: 'Closing Excl. GST', color: REPORT_CHART_COLORS.blue },
+                { key: 'tax', label: 'Closing GST Tax', color: REPORT_CHART_COLORS.amber },
+                { key: 'withTax', label: 'Closing With GST', color: REPORT_CHART_COLORS.emerald },
+                { key: 'inWithTax', label: 'Total IN (With GST)', color: REPORT_CHART_COLORS.indigo },
               ]}
+              onDrillDown={() => navigate('/reports/rawmaterialsreports')}
+              drillDownLabel="RM Categories"
               isDark={isDark}
             />
           </div>

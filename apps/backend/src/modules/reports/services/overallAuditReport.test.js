@@ -338,4 +338,16 @@ test('buildOverallAuditReport reconciles PO (incl. deleted), RM, Production, Pro
   assert.equal(result.sales.summary.returns.count, 1);
   assert.equal(result.sales.summary.returns.withTax, 210);
   assert.equal(result.sales.summary.netRevenue.withTax, 840);
+
+  // 6. All section & cross-module chart datasets checks
+  assert(Array.isArray(result.charts.poStatusBreakdownChart) && result.charts.poStatusBreakdownChart.length > 0);
+  assert(Array.isArray(result.charts.poBySupplierTop10) && result.charts.poBySupplierTop10[0].name === 'MILK RAVI');
+  assert(Array.isArray(result.charts.rmLifecycleComparison) && result.charts.rmLifecycleComparison.length >= 6);
+  assert(Array.isArray(result.charts.rmTopUsedLotsChart) && result.charts.rmTopUsedLotsChart.length > 0);
+  assert(Array.isArray(result.charts.prodBatchComparisonChart) && result.charts.prodBatchComparisonChart.length === 1);
+  assert(Array.isArray(result.charts.productionCostCompositionChart) && result.charts.productionCostCompositionChart.length === 5);
+  assert(Array.isArray(result.charts.productLifecycleComparison) && result.charts.productLifecycleComparison.length >= 4);
+  assert(Array.isArray(result.charts.salesFunnelChart) && result.charts.salesFunnelChart.length >= 4);
+  assert(Array.isArray(result.charts.salesCustomerTop10) && result.charts.salesCustomerTop10[0].name === 'SRIDHAR');
+  assert(Array.isArray(result.charts.gstTaxPositionChart) && result.charts.gstTaxPositionChart.length >= 6);
 });
