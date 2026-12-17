@@ -30,6 +30,11 @@ import {
   hasConversionHistory,
   canDeleteSalesDocument
 } from '@/modules/sales/utils/salesListFlowUtils';
+import {
+  computeSalesOrderTaxBreakdown,
+  computeSalesPageTotals,
+  formatSalesINR
+} from '@/utils/salesListTotals';
 
 // Official WhatsApp SVG Logo Icon
 const WhatsAppIcon = ({ className = "w-3.5 h-3.5" }) => (
@@ -86,6 +91,7 @@ export default function SalesListPage() {
   // Document Flow & Grouping State
   const [flowModalState, setFlowModalState] = useState({ isOpen: false, orderId: null, docNo: '', order: null });
   const [groupByChain, setGroupByChain] = useState(true); // Default enabled
+  const [showTaxCols, setShowTaxCols] = useState(false); // Optional Without GST & GST Amount columns toggle
   const openDocumentFlowModal = (order) => setFlowModalState({ isOpen: true, orderId: order?.id, docNo: order?.docNo || order?.referenceNo, order });
   
   // Dynamic settings & Tab view
@@ -1318,6 +1324,18 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
         (currentPage - 1) * Number(pageSize),
         currentPage * Number(pageSize)
       );
+
+  // Page-wise visible rows and totals (aligned with Group by Flow / Pagination state)
+  const visibleOrders = useMemo(
+    () => (groupByChain ? groupedChains.flatMap((grp) => grp.orders) : paginatedOrders),
+    [groupByChain, groupedChains, paginatedOrders]
+  );
+  const pageTotals = useMemo(
+    () => computeSalesPageTotals(visibleOrders),
+    [visibleOrders]
+  );
+  const displayPageNumber = (pageSize === 'ALL' || groupByChain) ? 1 : currentPage;
+  const desktopColCount = showTaxCols ? 9 : 7;
 
   // ─────────────────────────────────────────────────────────────────────────────
   // ── DETAILED VIEW: COMPLETE SAP ENTERPRISE DOCUMENT STUDIO ON ORDER CLICK ───
@@ -4024,8 +4042,11 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
     const isInvoicedOrder = isSalesOrderConvertedToInvoice(order);
     const invoicedTarget = order.invoicedToOrder || (order.childOrders && order.childOrders.find(c => c.type === 'Invoice' || c.orderType === 'Invoice')) || order.documentChain?.find(d => d.type === 'Invoice');
     const isDocLocked = isConvertedQuote || isInvoicedOrder;
-    const grandTotalVal = isSample ? 0 : Number(order.grandTotal || order.totalSubtotal || 0);
-    const totalTaxVal = isSample ? 0 : (Number(order.cgst || 0) + Number(order.sgst || 0) + Number(order.igst || 0));
+    const taxBreakdown = computeSalesOrderTaxBreakdown(order);
+    const grandTotalVal = taxBreakdown.grandTotal;
+    const withoutGstVal = taxBreakdown.withoutGst;
+    const totalTaxVal = taxBreakdown.gstAmount;
+    const taxTypeLabel = taxBreakdown.taxTypeLabel;
     const totalItemQty = (order.items || [])
       .filter(it => !it.isPackingCharge && !it.is_packing_charge)
       .reduce((s, it) => s + Number(it.quantity || 0), 0);
@@ -4046,7 +4067,9 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
       invoicedTarget,
       isDocLocked,
       grandTotalVal,
+      withoutGstVal,
       totalTaxVal,
+      taxTypeLabel,
       totalItemQty,
       displayDocNo,
       partyName,
@@ -4415,6 +4438,35 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
           {renderPaymentBadge(meta, order)}
         </td>
 
+        {showTaxCols && (
+          <>
+            {/* Without GST */}
+            <td className="px-1.5 py-1.5 text-right align-middle font-mono text-[10.5px] font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+              {meta.isSample ? (
+                <span className="text-slate-400">₹0.00</span>
+              ) : (
+                formatSalesINR(meta.withoutGstVal)
+              )}
+            </td>
+
+            {/* GST Amount */}
+            <td className="px-1.5 py-1.5 text-right align-middle font-mono text-[10.5px] font-semibold whitespace-nowrap">
+              {meta.isSample || meta.totalTaxVal <= 0 ? (
+                <span className="text-slate-400">₹0.00</span>
+              ) : (
+                <div>
+                  <div className="text-indigo-600 dark:text-indigo-400 font-bold leading-tight">
+                    +{formatSalesINR(meta.totalTaxVal)}
+                  </div>
+                  <div className="text-[8.5px] text-slate-400 font-sans leading-tight">
+                    {meta.taxTypeLabel}
+                  </div>
+                </div>
+              )}
+            </td>
+          </>
+        )}
+
         {/* Grand Total */}
         <td className="px-2 py-1.5 text-right align-middle">
           {meta.isSample ? (
@@ -4431,7 +4483,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
               <div className="font-black text-slate-900 dark:text-white font-mono text-[11px] xl:text-xs leading-tight whitespace-nowrap">
                 ₹{meta.grandTotalVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
-              {meta.totalTaxVal > 0 && (
+              {!showTaxCols && meta.totalTaxVal > 0 && (
                 <div className="text-[9px] text-slate-400 font-mono whitespace-nowrap">
                   Tax: ₹{meta.totalTaxVal.toFixed(2)}
                 </div>
@@ -4483,10 +4535,16 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                 <div className="font-black text-slate-900 dark:text-white font-mono text-xs">
                   ₹{meta.grandTotalVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </div>
-                {meta.totalTaxVal > 0 && (
-                  <div className="text-[9.5px] text-slate-400 font-mono">
-                    Tax: ₹{meta.totalTaxVal.toFixed(2)}
+                {showTaxCols ? (
+                  <div className="text-[9.5px] text-slate-500 dark:text-slate-400 font-mono">
+                    Excl GST: {formatSalesINR(meta.withoutGstVal)} • GST: +{formatSalesINR(meta.totalTaxVal)}
                   </div>
+                ) : (
+                  meta.totalTaxVal > 0 && (
+                    <div className="text-[9.5px] text-slate-400 font-mono">
+                      Tax: ₹{meta.totalTaxVal.toFixed(2)}
+                    </div>
+                  )
                 )}
               </>
             )}
@@ -4703,6 +4761,30 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                 </span>
               )}
             </button>
+
+            {/* GST / Tax Columns On & Off Toggle */}
+            <button
+              type="button"
+              onClick={() => setShowTaxCols(prev => !prev)}
+              aria-pressed={showTaxCols}
+              className={`px-2.5 py-1 text-xs font-bold rounded-xl border transition-all h-9 inline-flex items-center gap-1.5 cursor-pointer shadow-xs ${
+                showTaxCols
+                  ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-400 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-indigo-400'
+              }`}
+              title={showTaxCols ? 'Hide Without GST and GST Amount columns' : 'Show Without GST and GST Amount columns'}
+            >
+              <Eye className="w-3.5 h-3.5 shrink-0" />
+              <span>GST / Tax</span>
+              <span className="inline-flex items-center rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 text-[10px] font-extrabold leading-none">
+                <span className={`px-1.5 py-0.5 rounded-md transition-colors ${showTaxCols ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-500 dark:text-slate-400'}`}>
+                  On
+                </span>
+                <span className={`px-1.5 py-0.5 rounded-md transition-colors ${!showTaxCols ? 'bg-slate-700 dark:bg-slate-200 text-white dark:text-slate-900 shadow-xs' : 'text-slate-500 dark:text-slate-400'}`}>
+                  Off
+                </span>
+              </span>
+            </button>
           </div>
         </div>
       </div>
@@ -4775,51 +4857,57 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
 
         {/* Desktop Table (>= lg) */}
         <div className="hidden lg:block w-full overflow-x-auto text-[11px]">
-          <table className="w-full text-[11px] text-left table-fixed">
+          <table className={`w-full text-[11px] text-left table-fixed ${showTaxCols ? 'min-w-[980px]' : ''}`}>
             <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 font-bold border-b border-slate-200 dark:border-slate-800 uppercase tracking-wider text-[10px]">
               <tr>
-                <th className="px-1.5 py-2 text-left cursor-pointer group w-[10%]" onClick={() => handleToggleSort('date')}>
+                <th className={`px-1.5 py-2 text-left cursor-pointer group ${showTaxCols ? 'w-[8%]' : 'w-[10%]'}`} onClick={() => handleToggleSort('date')}>
                   <div className="flex items-center gap-1">
                     <span>Date</span>
                     {getSortIcon('date')}
                   </div>
                 </th>
-                <th className="px-1.5 py-2 cursor-pointer group text-left w-[14%]" onClick={() => handleToggleSort('doc')}>
+                <th className={`px-1.5 py-2 cursor-pointer group text-left ${showTaxCols ? 'w-[12%]' : 'w-[14%]'}`} onClick={() => handleToggleSort('doc')}>
                   <div className="flex items-center gap-1">
                     <span>Doc Ref</span>
                     {getSortIcon('doc')}
                   </div>
                 </th>
-                <th className="px-1.5 py-2 cursor-pointer group text-left w-[19%]" onClick={() => handleToggleSort('party')}>
+                <th className={`px-1.5 py-2 cursor-pointer group text-left ${showTaxCols ? 'w-[16%]' : 'w-[19%]'}`} onClick={() => handleToggleSort('party')}>
                   <div className="flex items-center gap-1">
                     <span>Customer Details</span>
                     {getSortIcon('party')}
                   </div>
                 </th>
-                <th className="px-1.5 py-2 text-center cursor-pointer group w-[10%]" onClick={() => handleToggleSort('payment')}>
+                <th className={`px-1.5 py-2 text-center cursor-pointer group ${showTaxCols ? 'w-[9%]' : 'w-[10%]'}`} onClick={() => handleToggleSort('payment')}>
                   <div className="flex items-center justify-center gap-1">
                     <span>Payment</span>
                     {getSortIcon('payment')}
                   </div>
                 </th>
-                <th className="px-2 py-2 text-right cursor-pointer group w-[12%]" onClick={() => handleToggleSort('amount')}>
+                {showTaxCols && (
+                  <>
+                    <th className="px-1.5 py-2 text-right w-[9%]">Without GST</th>
+                    <th className="px-1.5 py-2 text-right w-[8%]">GST Amt</th>
+                  </>
+                )}
+                <th className={`px-2 py-2 text-right cursor-pointer group ${showTaxCols ? 'w-[10%]' : 'w-[12%]'}`} onClick={() => handleToggleSort('amount')}>
                   <div className="flex items-center justify-end gap-1">
                     <span>Total Amount</span>
                     {getSortIcon('amount')}
                   </div>
                 </th>
-                <th className="px-1.5 py-2 text-center w-[11%]">Fulfillment</th>
-                <th className="px-1.5 py-2 text-center w-[24%]">Actions</th>
+                <th className={`px-1.5 py-2 text-center ${showTaxCols ? 'w-[9%]' : 'w-[11%]'}`}>Fulfillment</th>
+                <th className={`px-1.5 py-2 text-center ${showTaxCols ? 'w-[19%]' : 'w-[24%]'}`}>Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-12 text-center text-slate-400">Loading sales records...</td>
+                  <td colSpan={desktopColCount} className="px-4 py-12 text-center text-slate-400">Loading sales records...</td>
                 </tr>
               ) : fetchError ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center space-y-2">
+                  <td colSpan={desktopColCount} className="px-4 py-10 text-center space-y-2">
                     <div className="text-rose-600 dark:text-rose-400 font-bold flex items-center justify-center gap-1.5">
                       <AlertTriangle className="w-4 h-4" />
                       <span>Failed to load sales orders: {fetchError}</span>
@@ -4834,12 +4922,12 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                 </tr>
               ) : filteredOrders.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-12 text-center text-slate-400">No records found matching criteria.</td>
+                  <td colSpan={desktopColCount} className="px-4 py-12 text-center text-slate-400">No records found matching criteria.</td>
                 </tr>
               ) : groupByChain ? (
                 groupedChains.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-12 text-center text-slate-400">No linked flow groups found matching criteria.</td>
+                    <td colSpan={desktopColCount} className="px-4 py-12 text-center text-slate-400">No linked flow groups found matching criteria.</td>
                   </tr>
                 ) : (
                   groupedChains.map((grp) => (
@@ -4847,7 +4935,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                       {/* Flow Group Banner Header (only for multi-document chains so standalone orders never appear twice) */}
                       {grp.orders.length > 1 && (
                         <tr className="bg-gradient-to-r from-indigo-50/90 via-purple-50/70 to-slate-100/90 dark:from-indigo-950/60 dark:via-purple-950/40 dark:to-slate-900 border-t-2 border-b border-indigo-200 dark:border-indigo-800">
-                          <td colSpan={7} className="px-2.5 py-1.5">
+                          <td colSpan={desktopColCount} className="px-2.5 py-1.5">
                             <div className="flex items-center justify-between gap-2 flex-wrap">
                               <div className="flex items-center gap-1.5 flex-wrap min-w-0 flex-1">
                                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9.5px] font-black bg-indigo-600 text-white shadow-xs shrink-0">
@@ -4888,8 +4976,82 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                 paginatedOrders.map(order => renderDesktopOrderRow(order, true))
               )}
             </tbody>
+            {!loading && !fetchError && visibleOrders.length > 0 && (
+              <tfoot className="bg-slate-50/90 dark:bg-slate-950/60 border-t-2 border-indigo-200/80 dark:border-indigo-900/50 text-[10px] font-bold">
+                <tr>
+                  <td colSpan={3} className="py-2 px-2 text-slate-700 dark:text-slate-200">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="uppercase tracking-wider font-extrabold text-indigo-700 dark:text-indigo-300">
+                        Page {displayPageNumber} Total ({pageTotals.count} {pageTotals.count === 1 ? 'Doc' : 'Docs'})
+                      </span>
+                      {!showTaxCols && (
+                        <span className="font-mono text-[9.5px] text-slate-600 dark:text-slate-400">
+                          Without GST {formatSalesINR(pageTotals.withoutGst)} + GST {formatSalesINR(pageTotals.gstAmount)}
+                        </span>
+                      )}
+                    </div>
+                  </td>
+                  <td className="py-2 px-1.5 text-center font-mono text-[9.5px]">
+                    <div className="text-emerald-600 dark:text-emerald-400 truncate">
+                      Paid {formatSalesINR(pageTotals.paidAmount)}
+                    </div>
+                    {pageTotals.dueAmount > 0 && (
+                      <div className="text-rose-600 dark:text-rose-400 truncate">
+                        Due {formatSalesINR(pageTotals.dueAmount)}
+                      </div>
+                    )}
+                  </td>
+                  {showTaxCols && (
+                    <>
+                      <td className="py-2 px-1.5 text-right font-mono font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                        {formatSalesINR(pageTotals.withoutGst)}
+                      </td>
+                      <td className="py-2 px-1.5 text-right font-mono font-bold text-indigo-600 dark:text-indigo-400 whitespace-nowrap">
+                        +{formatSalesINR(pageTotals.gstAmount)}
+                      </td>
+                    </>
+                  )}
+                  <td className="py-2 px-2 text-right font-mono font-black text-slate-900 dark:text-white whitespace-nowrap">
+                    {formatSalesINR(pageTotals.grandTotal)}
+                  </td>
+                  <td className="py-2 px-1.5 text-center text-[9.5px] font-extrabold text-slate-600 dark:text-slate-300">
+                    {pageTotals.dueCount > 0 ? `${pageTotals.dueCount} Due` : 'All Settled'}
+                  </td>
+                  <td className="py-2 px-1.5 text-center text-[9.5px] font-mono text-teal-700 dark:text-teal-300">
+                    {pageTotals.sampleCount > 0 ? `${pageTotals.sampleCount} Free Sample` : '—'}
+                  </td>
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
+
+        {/* Page-Wise Total Summary Bar (Visible across Mobile, Tablet & Desktop) */}
+        {!loading && !fetchError && visibleOrders.length > 0 && (
+          <div className="px-3 py-2 border-t border-slate-200 dark:border-slate-800 bg-indigo-50/40 dark:bg-indigo-950/20 flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-semibold">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-slate-600 dark:text-slate-300">
+              <span className="font-extrabold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                Page {displayPageNumber} Total ({pageTotals.count} {pageTotals.count === 1 ? 'Doc' : 'Docs'}):
+              </span>
+              <span className="font-mono text-slate-700 dark:text-slate-200">
+                Without GST <strong>{formatSalesINR(pageTotals.withoutGst)}</strong> + GST <strong>{formatSalesINR(pageTotals.gstAmount)}</strong> = <strong className="text-slate-900 dark:text-white">{formatSalesINR(pageTotals.grandTotal)}</strong>
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono">
+              <span className="text-emerald-600 dark:text-emerald-400">
+                Paid: <strong>{formatSalesINR(pageTotals.paidAmount)}</strong>
+              </span>
+              <span className="text-rose-600 dark:text-rose-400">
+                Due: <strong>{formatSalesINR(pageTotals.dueAmount)}</strong> ({pageTotals.dueCount} {pageTotals.dueCount === 1 ? 'Doc' : 'Docs'})
+              </span>
+              {pageTotals.sampleCount > 0 && (
+                <span className="text-teal-700 dark:text-teal-300">
+                  Sample: <strong>{pageTotals.sampleCount}</strong>
+                </span>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Footer info & Pagination Controls */}
         <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/20 dark:bg-slate-900/20 flex flex-col sm:flex-row justify-between items-center gap-3">
