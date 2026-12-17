@@ -83,6 +83,13 @@ function resolveDateRange(presetKey, customStartDate, customEndDate) {
       return { startDate: start, endDate: end, preset: key, label: 'This Quarter' };
     }
 
+    case 'all':
+    case 'all_time': {
+      start = new Date(2000, 0, 1, 0, 0, 0, 0);
+      end = new Date(now.getFullYear() + 5, 11, 31, 23, 59, 59, 999);
+      return { startDate: start, endDate: end, preset: 'all', label: 'All Time' };
+    }
+
     case 'this_year': {
       start = new Date(now.getFullYear(), 0, 1, 0, 0, 0, 0);
       end.setHours(23, 59, 59, 999);

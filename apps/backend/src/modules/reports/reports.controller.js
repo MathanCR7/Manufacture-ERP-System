@@ -5,6 +5,7 @@ const { ensureCustomerOrderSourceColumn } = require('../../database/migrations/e
 const { filterAndRankFuzzy } = require('../../utils/smartFuzzyMatch');
 const { buildProductAuditReport } = require('./services/productAuditReport.service');
 const { buildOverallAuditReport } = require('./services/overallAuditReport.service');
+const { buildProductionBatchesAuditReport } = require('./services/productionBatchesAuditReport.service');
 
 class ReportsController {
   // ============================================================================
@@ -164,129 +165,16 @@ class ReportsController {
   }
 
   // ============================================================================
-  // 2. PRODUCTION BATCH REPORT
+  // 2. PRODUCTION BATCHES & BEHAVIOR COMPLETE AUDIT REPORT
   // ============================================================================
   async getProductionBatchesReport(req, res, next) {
     try {
-      const { datePreset, startDate, endDate, status, productId, productionType, page = 1, pageSize = 20 } = req.query;
-      const { startDate: rangeStart, endDate: rangeEnd, preset, label } = resolveDateRange(datePreset, startDate, endDate);
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
 
-      const whereClause = {
-        startDate: {
-          gte: rangeStart,
-          lte: rangeEnd
-        }
-      };
-
-      if (status && status !== 'All') whereClause.status = status;
-      if (productId) whereClause.productId = productId;
-      if (productionType && productionType !== 'All') whereClause.productionType = productionType;
-
-      const p = Math.max(1, parseInt(page, 10) || 1);
-      const ps = Math.max(1, Math.min(100, parseInt(pageSize, 10) || 20));
-
-      const [totalRecords, batches, allBatchesForAggs] = await Promise.all([
-        prisma.productionBatchNew.count({ where: whereClause }),
-        prisma.productionBatchNew.findMany({
-          where: whereClause,
-          include: {
-            product: {
-              include: { category: true, unit: true }
-            },
-            currentStage: true,
-            creator: {
-              select: { id: true, name: true, email: true, role: true }
-            },
-            rmUsages: {
-              select: { id: true, totalCost: true }
-            },
-            losses: {
-              select: { id: true, totalLoss: true }
-            }
-          },
-          orderBy: { startDate: 'desc' },
-          skip: (p - 1) * ps,
-          take: ps
-        }),
-        prisma.productionBatchNew.findMany({
-          where: whereClause,
-          select: {
-            status: true,
-            quantity: true,
-            actualOutput: true,
-            totalCost: true,
-            startDate: true,
-            completeDate: true
-          }
-        })
-      ]);
-
-      const data = batches.map(b => {
-        const planned = Number(b.quantity || 0);
-        const actual = b.actualOutput != null ? Number(b.actualOutput) : null;
-        const yieldPercent = (actual != null && planned > 0) ? ((actual / planned) * 100).toFixed(2) : null;
-        const totalCost = Number(b.totalCost || 0);
-        const costPerUnit = (actual != null && actual > 0) ? (totalCost / actual).toFixed(2) : (planned > 0 ? (totalCost / planned).toFixed(2) : 0);
-
-        let cycleTimeHours = null;
-        if (b.startDate && b.completeDate) {
-          const diffMs = new Date(b.completeDate) - new Date(b.startDate);
-          cycleTimeHours = (diffMs / (1000 * 60 * 60)).toFixed(1);
-        }
-
-        return {
-          ...b,
-          yieldPercent: yieldPercent ? Number(yieldPercent) : null,
-          costPerUnit: Number(costPerUnit),
-          cycleTimeHours: cycleTimeHours ? Number(cycleTimeHours) : null
-        };
-      });
-
-      const statusCounts = {};
-      let totalYieldSum = 0;
-      let yieldCount = 0;
-      let totalBatchCost = 0;
-      let totalPlannedOutput = 0;
-      let totalActualOutput = 0;
-
-      for (const b of allBatchesForAggs) {
-        statusCounts[b.status] = (statusCounts[b.status] || 0) + 1;
-        totalBatchCost += Number(b.totalCost || 0);
-        totalPlannedOutput += Number(b.quantity || 0);
-
-        if (b.actualOutput != null && Number(b.quantity || 0) > 0) {
-          const actual = Number(b.actualOutput);
-          totalActualOutput += actual;
-          totalYieldSum += (actual / Number(b.quantity)) * 100;
-          yieldCount++;
-        }
-      }
-
-      const avgYieldPercent = yieldCount > 0 ? (totalYieldSum / yieldCount).toFixed(2) : 100;
-
-      res.json({
-        data,
-        aggregates: {
-          totalBatches: allBatchesForAggs.length,
-          statusCounts,
-          avgYieldPercent: Number(avgYieldPercent),
-          totalBatchCost: totalBatchCost.toFixed(2),
-          totalPlannedOutput: totalPlannedOutput.toFixed(2),
-          totalActualOutput: totalActualOutput.toFixed(2)
-        },
-        pagination: {
-          page: p,
-          pageSize: ps,
-          totalRecords,
-          totalPages: Math.ceil(totalRecords / ps)
-        },
-        filterInfo: {
-          preset,
-          label,
-          startDate: rangeStart.toISOString(),
-          endDate: rangeEnd.toISOString()
-        }
-      });
+      const report = await buildProductionBatchesAuditReport(prisma, req.query || {});
+      res.json(report);
     } catch (err) {
       next(err);
     }
