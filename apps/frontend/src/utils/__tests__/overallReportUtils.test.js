@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildOverallVisibilityState,
   computeChartComparisonInsights,
   formatCompactInrAxis,
   normalizeOverallAuditPayload,
+  resolveSectionVisibility,
 } from '../overallReportUtils.js';
 
 test('formatCompactInrAxis renders rupee ticks properly across desktop and compact views', () => {
@@ -94,4 +96,37 @@ test('computeChartComparisonInsights computes totals, shares, average, and varia
   assert.equal(insights.leader._vsAvgPct, 80.3);
   assert.equal(insights.trailing.name, 'DELETED');
   assert.equal(insights.items[0]._breakdown.length, 2);
+});
+
+test('resolveSectionVisibility and buildOverallVisibilityState handle global Off default, On/Off toggles, and section overrides', () => {
+  // Default state: global Off -> all chart and table sections hidden
+  const initState = buildOverallVisibilityState(false, false, {}, {});
+  assert.equal(initState.activeChartSections, 0);
+  assert.equal(initState.activeTableSections, 0);
+  assert.equal(initState.hasAnyChartVisible, false);
+  assert.equal(initState.hasAnyTableVisible, false);
+  assert.equal(resolveSectionVisibility(false, {}, 'po'), false);
+
+  // Per-section override turns only PO charts and Sales tables ON while globals remain Off
+  const partialState = buildOverallVisibilityState(false, false, { po: true }, { sales: true });
+  assert.equal(partialState.charts.po, true);
+  assert.equal(partialState.charts.rm, false);
+  assert.equal(partialState.activeChartSections, 1);
+  assert.equal(partialState.tables.sales, true);
+  assert.equal(partialState.tables.po, false);
+  assert.equal(partialState.activeTableSections, 1);
+
+  // Global On with empty overrides turns all 6 chart sections & all 5 table sections ON
+  const allOn = buildOverallVisibilityState(true, true, {}, {});
+  assert.equal(allOn.activeChartSections, 6);
+  assert.equal(allOn.activeTableSections, 5);
+  assert.equal(allOn.charts.charts, true);
+  assert.equal(allOn.tables.prod, true);
+
+  // Per-section Off override hides a single section even when global is On
+  const oneOff = buildOverallVisibilityState(true, true, { charts: false }, { rm: false });
+  assert.equal(oneOff.charts.charts, false);
+  assert.equal(oneOff.activeChartSections, 5);
+  assert.equal(oneOff.tables.rm, false);
+  assert.equal(oneOff.activeTableSections, 4);
 });

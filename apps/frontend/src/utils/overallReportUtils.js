@@ -356,3 +356,52 @@ export function normalizeOverallAuditPayload(payload) {
     },
   };
 }
+
+export const OVERALL_CHART_SECTION_KEYS = ['po', 'rm', 'prod', 'product', 'sales', 'charts'];
+export const OVERALL_TABLE_SECTION_KEYS = ['po', 'rm', 'prod', 'product', 'sales'];
+
+/**
+ * Resolves whether a section's charts or tables should be visible, combining
+ * global On/Off state with optional per-section user overrides.
+ */
+export function resolveSectionVisibility(globalOn, overrides = {}, sectionKey) {
+  if (overrides && typeof overrides[sectionKey] === 'boolean') {
+    return overrides[sectionKey];
+  }
+  return Boolean(globalOn);
+}
+
+/**
+ * Builds active chart/table section count summaries and effective On/Off flags.
+ */
+export function buildOverallVisibilityState(
+  globalChartsOn = false,
+  globalTablesOn = false,
+  chartOverrides = {},
+  tableOverrides = {}
+) {
+  const charts = {};
+  let activeChartSections = 0;
+  for (const k of OVERALL_CHART_SECTION_KEYS) {
+    const visible = resolveSectionVisibility(globalChartsOn, chartOverrides, k);
+    charts[k] = visible;
+    if (visible) activeChartSections += 1;
+  }
+
+  const tables = {};
+  let activeTableSections = 0;
+  for (const k of OVERALL_TABLE_SECTION_KEYS) {
+    const visible = resolveSectionVisibility(globalTablesOn, tableOverrides, k);
+    tables[k] = visible;
+    if (visible) activeTableSections += 1;
+  }
+
+  return {
+    charts,
+    tables,
+    activeChartSections,
+    activeTableSections,
+    hasAnyChartVisible: activeChartSections > 0,
+    hasAnyTableVisible: activeTableSections > 0,
+  };
+}
