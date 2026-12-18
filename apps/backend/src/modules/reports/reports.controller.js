@@ -8,6 +8,7 @@ const { buildOverallAuditReport } = require('./services/overallAuditReport.servi
 const { buildProductionBatchesAuditReport } = require('./services/productionBatchesAuditReport.service');
 const { buildMouldBulkReport } = require('./services/mouldBulkReport.service');
 const { buildSalesReports } = require('./services/sales_reports.service');
+const { buildSupplierVendorReport } = require('./services/supplierVendorReport.service');
 
 class ReportsController {
   // ============================================================================
@@ -247,81 +248,21 @@ class ReportsController {
   }
 
   // ============================================================================
-  // 6. PURCHASE & VENDOR REPORT
+  // 6. UNIFIED SUPPLIER / VENDOR REPORTS (Suppliers, RM POs, Assets, Expenses & Adjustments)
   // ============================================================================
   async getPurchaseVendorReport(req, res, next) {
     try {
-      const { datePreset, startDate, endDate, supplierId, page = 1, pageSize = 20 } = req.query;
-      const { startDate: rangeStart, endDate: rangeEnd, preset, label } = resolveDateRange(datePreset, startDate, endDate);
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
 
-      const whereClause = {
-        createdAt: {
-          gte: rangeStart,
-          lte: rangeEnd
-        }
-      };
-
-      if (supplierId) whereClause.supplierId = supplierId;
-
-      const p = Math.max(1, parseInt(page, 10) || 1);
-      const ps = Math.max(1, Math.min(100, parseInt(pageSize, 10) || 20));
-
-      const [totalRecords, poList, allPOs] = await Promise.all([
-        prisma.rawMaterialPO.count({ where: whereClause }),
-        prisma.rawMaterialPO.findMany({
-          where: whereClause,
-          include: {
-            supplier: true
-          },
-          orderBy: { createdAt: 'desc' },
-          skip: (p - 1) * ps,
-          take: ps
-        }),
-        prisma.rawMaterialPO.findMany({
-          where: whereClause,
-          include: {
-            supplier: { select: { id: true, name: true } }
-          }
-        })
-      ]);
-
-      let totalPurchaseValue = 0;
-      const vendorSpendMap = {};
-
-      for (const po of allPOs) {
-        const val = Number(po.totalAmount || po.grandTotal || 0);
-        totalPurchaseValue += val;
-
-        const sName = po.supplier?.name || 'Unknown Vendor';
-        vendorSpendMap[sName] = (vendorSpendMap[sName] || 0) + val;
-      }
-
-      const topVendors = Object.keys(vendorSpendMap)
-        .map(name => ({ name, spend: Number(vendorSpendMap[name].toFixed(2)) }))
-        .sort((a, b) => b.spend - a.spend)
-        .slice(0, 5);
-
-      res.json({
-        data: poList,
-        aggregates: {
-          totalOrders: allPOs.length,
-          totalPurchaseValue: totalPurchaseValue.toFixed(2),
-          activeVendorsCount: Object.keys(vendorSpendMap).length,
-          topVendors
-        },
-        pagination: {
-          page: p,
-          pageSize: ps,
-          totalRecords,
-          totalPages: Math.ceil(totalRecords / ps)
-        },
-        filterInfo: {
-          preset,
-          label,
-          startDate: rangeStart.toISOString(),
-          endDate: rangeEnd.toISOString()
-        }
+      const { datePreset = 'all', startDate = null, endDate = null } = req.query || {};
+      const report = await buildSupplierVendorReport(prisma, {
+        datePreset,
+        startDate,
+        endDate,
       });
+      res.json(report);
     } catch (err) {
       next(err);
     }

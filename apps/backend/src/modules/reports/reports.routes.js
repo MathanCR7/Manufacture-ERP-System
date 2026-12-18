@@ -49,8 +49,12 @@ router.get('/mould-bulk', roleMiddleware(STANDARD_REPORT_ROLES), (req, res, next
   reportsController.getMouldBulkReport(req, res, next);
 });
 
-// 6. Purchase & Vendor
+// 6. Supplier / Vendor Reports (also preserves /supplier-vendor alias)
 router.get('/purchase-vendor', roleMiddleware(STANDARD_REPORT_ROLES), (req, res, next) => {
+  reportsController.getPurchaseVendorReport(req, res, next);
+});
+
+router.get('/supplier-vendor', roleMiddleware(STANDARD_REPORT_ROLES), (req, res, next) => {
   reportsController.getPurchaseVendorReport(req, res, next);
 });
 
