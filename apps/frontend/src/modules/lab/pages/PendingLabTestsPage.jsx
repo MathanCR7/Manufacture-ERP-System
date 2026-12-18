@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import {
   FlaskConical, Package, Search, ChevronRight, Clock, User,
-  AlertTriangle, RefreshCw, Calendar, Eye
+  AlertTriangle, Calendar, Eye
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,13 +21,14 @@ export default function PendingLabTestsPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const ITEMS_PER_PAGE = 5;
 
-  const { data: pending = [], isLoading, refetch } = useQuery({
+  const { data: pending = [], isLoading } = useQuery({
     queryKey: ['pending-lab-tests'],
     queryFn: async () => {
       const res = await api.get('/grn/lab-tests');
       return res.data;
     },
     refetchInterval: 30000,
+    refetchOnWindowFocus: true,
   });
 
   // Fetch RM Lab Categories for filter/display
@@ -41,11 +42,11 @@ export default function PendingLabTestsPage() {
     setCurrentPage(1);
   }, [search]);
 
-  // Strictly filter out any GRNs whose linked PO is in Draft (PENDING), DRAFT, or DELETED status, or if Lab Exempt
+  // Strictly filter out any GRNs whose linked PO is in Draft (PENDING), DRAFT, or DELETED status, or if Lab Exempt/Finalized
   const validPending = pending.filter(grn => {
     const poStatus = grn.po?.status?.toUpperCase();
     if (!poStatus || poStatus === 'PENDING' || poStatus === 'DRAFT' || poStatus === 'DELETED') return false;
-    if (grn.isExempt === true || grn.status === 'LAB_APPROVED') return false;
+    if (grn.isExempt === true || grn.status === 'LAB_APPROVED' || grn.status === 'LAB_REJECTED') return false;
     return true;
   });
 
@@ -56,6 +57,7 @@ export default function PendingLabTestsPage() {
         grn.po?.name,
         grn.po?.referenceNo,
         grn.po?.supplier?.name,
+        ...(grn.items || []).flatMap((i) => [i.rmName, i.rmId]),
       ]);
 
   // Calculate urgency: flag GRNs older than 24h
@@ -63,11 +65,15 @@ export default function PendingLabTestsPage() {
   const isUrgent = grn => (now - new Date(grn.createdAt).getTime()) > 24 * 60 * 60 * 1000;
 
   // Pagination logic
-  const totalPages = Math.ceil(filtered.length / ITEMS_PER_PAGE);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
   const paginatedPending = filtered.slice(
     (currentPage - 1) * ITEMS_PER_PAGE,
     currentPage * ITEMS_PER_PAGE
   );
+
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [currentPage, totalPages]);
 
   return (
     <div className="w-full max-w-full px-4 sm:px-6 lg:px-8 py-5 space-y-4 mx-auto transition-all duration-300">
@@ -75,7 +81,7 @@ export default function PendingLabTestsPage() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
         <div className="flex items-center gap-3">
           <div className="p-2 bg-violet-100 dark:bg-violet-500/20 rounded-xl">
-            <FlaskConical className="w-5 h-5 text-violet-650 dark:text-violet-400" />
+            <FlaskConical className="w-5 h-5 text-violet-600 dark:text-violet-400" />
           </div>
           <div>
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">Pending RM Lab Tests</h1>
@@ -84,19 +90,20 @@ export default function PendingLabTestsPage() {
             </p>
           </div>
         </div>
-        <Button variant="outline" size="sm" onClick={() => refetch()} className="w-full sm:w-auto gap-1.5 rounded-xl h-8 text-xs border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300">
-          <RefreshCw className="w-3.5 h-3.5 animate-spin-hover" /> Refresh
-        </Button>
+        <span className="inline-flex items-center gap-1.5 rounded-xl h-8 px-2.5 text-xs font-semibold border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+          Auto-Sync (30s)
+        </span>
       </div>
 
       {/* Stats row */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {[
           { icon: Clock, label: 'Total Pending', value: validPending.length, color: 'violet', bgClass: 'bg-violet-50/80 dark:bg-violet-950/20', textClass: 'text-violet-600 dark:text-violet-400' },
-          { icon: AlertTriangle, label: 'Urgent (>24h)', value: validPending.filter(isUrgent).length, color: 'red', bgClass: 'bg-rose-50/80 dark:bg-rose-955/20', textClass: 'text-rose-600 dark:text-rose-455' },
-          { icon: Package, label: 'Materials Count', value: validPending.reduce((s, g) => s + (g.items?.length || 0), 0), color: 'blue', bgClass: 'bg-blue-50/80 dark:bg-blue-955/20', textClass: 'text-blue-600 dark:text-blue-455' },
+          { icon: AlertTriangle, label: 'Urgent (>24h)', value: validPending.filter(isUrgent).length, color: 'red', bgClass: 'bg-rose-50/80 dark:bg-rose-950/20', textClass: 'text-rose-600 dark:text-rose-400' },
+          { icon: Package, label: 'Materials Count', value: validPending.reduce((s, g) => s + (g.items?.length || 0), 0), color: 'blue', bgClass: 'bg-blue-50/80 dark:bg-blue-950/20', textClass: 'text-blue-600 dark:text-blue-400' },
         ].map(({ icon: Icon, label, value, bgClass, textClass }) => (
-          <div key={label} className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/60 rounded-xl p-3.5 flex items-center gap-3.5 shadow-sm hover:shadow transition-all duration-205">
+          <div key={label} className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/60 rounded-xl p-3.5 flex items-center gap-3.5 shadow-sm hover:shadow transition-all duration-200">
             <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${bgClass} ${textClass} shrink-0 shadow-inner`}>
               <Icon className="w-5 h-5" />
             </div>
@@ -109,13 +116,13 @@ export default function PendingLabTestsPage() {
       </div>
 
       {/* Search Filter Toolbar */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-205 dark:border-slate-800 p-3 rounded-2xl shadow-sm relative">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 rounded-2xl shadow-sm relative">
         <Search className="w-4 h-4 text-slate-400 absolute left-6 top-1/2 -translate-y-1/2" />
         <Input
           placeholder="Search by GRN reference number, raw material, supplier, or PO..."
           value={search}
           onChange={e => setSearch(e.target.value)}
-          className="pl-10 h-9 text-xs w-full bg-white dark:bg-slate-950 rounded-xl border-slate-200 dark:border-slate-800 focus:ring-2 focus:ring-indigo-550/20"
+          className="pl-10 h-9 text-xs w-full bg-white dark:bg-slate-950 rounded-xl border-slate-200 dark:border-slate-800 focus:ring-2 focus:ring-indigo-500/20"
         />
       </div>
 
@@ -133,7 +140,7 @@ export default function PendingLabTestsPage() {
       ) : paginatedPending.length === 0 ? (
         <div className="text-center py-16 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl">
           <FlaskConical className="w-10 h-10 text-slate-300 mx-auto mb-2 opacity-50" />
-          <p className="text-slate-550 font-bold text-sm">
+          <p className="text-slate-500 font-bold text-sm">
             {search ? 'No matching pending lab tests found' : 'All clear! No pending lab tests'}
           </p>
           <p className="text-xs text-slate-400 mt-1">
@@ -162,14 +169,18 @@ export default function PendingLabTestsPage() {
                     : 'bg-slate-50/60 dark:bg-slate-800/60 border-b border-slate-100 dark:border-slate-800'
                 }`}>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-mono font-bold text-indigo-650 dark:text-indigo-400 text-xs">{grn.referenceNo}</span>
+                    <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 text-xs">{grn.referenceNo}</span>
                     {urgent && (
-                      <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-rose-600 dark:text-rose-400 bg-rose-500/10 px-1.5 py-0.2 rounded">
+                      <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-rose-600 dark:text-rose-400 bg-rose-500/10 px-1.5 py-0.5 rounded">
                         <AlertTriangle className="w-2.5 h-2.5" /> Urgent
                       </span>
                     )}
-                    <span className="inline-flex items-center gap-0.5 text-[10px] px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 font-bold border border-amber-500/20">
-                      <Clock className="w-2.5 h-2.5" /> Pending Lab
+                    <span className={`inline-flex items-center gap-0.5 text-[10px] px-2 py-0.5 rounded-full font-bold border ${
+                      grn.status === 'LAB_RESAMPLE'
+                        ? 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20'
+                        : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
+                    }`}>
+                      <Clock className="w-2.5 h-2.5" /> {grn.status === 'LAB_RESAMPLE' ? 'Re-Sample Required' : 'Pending Lab'}
                     </span>
                   </div>
                   <span className="text-[10px] text-slate-400 font-semibold">
@@ -182,7 +193,7 @@ export default function PendingLabTestsPage() {
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
                     <div>
                       <p className="text-[10px] text-slate-400 uppercase font-bold tracking-wider mb-0.5">PO Ref</p>
-                      <p className="font-semibold text-indigo-650 dark:text-indigo-400">{grn.po?.referenceNo || '—'}</p>
+                      <p className="font-semibold text-indigo-600 dark:text-indigo-400">{grn.po?.referenceNo || '—'}</p>
                     </div>
                     <div>
                       <p className="text-[10px] text-slate-400 uppercase font-bold tracking-wider mb-0.5">Raw Material</p>
@@ -195,7 +206,7 @@ export default function PendingLabTestsPage() {
                     <div>
                       <p className="text-[10px] text-slate-400 uppercase font-bold tracking-wider mb-0.5">Total Qty</p>
                       <p className="font-bold text-slate-900 dark:text-slate-100">
-                        {totalReceived.toFixed(2)} <span className="text-[10px] font-normal text-slate-450">{grn.po?.uom?.abbreviation || ''}</span>
+                        {totalReceived.toFixed(2)} <span className="text-[10px] font-normal text-slate-400">{grn.po?.uom?.abbreviation || ''}</span>
                       </p>
                     </div>
                   </div>
@@ -206,7 +217,7 @@ export default function PendingLabTestsPage() {
                       <div key={item.id} className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-1.5 text-[11px] p-2 bg-slate-50 dark:bg-slate-800/30 rounded-lg border border-slate-100 dark:border-slate-800">
                         <div className="flex items-center gap-2 flex-wrap">
                           <Package className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <span className="font-bold text-slate-750 dark:text-slate-350">{item.rmName}</span>
+                          <span className="font-bold text-slate-700 dark:text-slate-300">{item.rmName}</span>
                           <span className="text-slate-400 font-mono text-[10px]">{item.rmId}</span>
                           {item.labTestRequired === false ? (
                             <span className="inline-flex items-center gap-0.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
@@ -220,7 +231,7 @@ export default function PendingLabTestsPage() {
                         </div>
                         <div className="flex items-center gap-3 text-slate-500 font-medium flex-wrap">
                           <span>Expected: {Number(item.expectedQty).toFixed(2)}</span>
-                          <span className="font-bold text-slate-750 dark:text-slate-250">
+                          <span className="font-bold text-slate-700 dark:text-slate-200">
                             Recv: {Number(item.actualReceivedQty).toFixed(2)}
                           </span>
                           {Number(item.returnQty) > 0 && (

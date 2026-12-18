@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '@/lib/axios';
 import { 
-  Users, Download, FileSpreadsheet, FileText, Search, RefreshCw, 
+  Users, Download, FileSpreadsheet, FileText, Search, 
   Award, Zap, TrendingUp, Clock, BarChart2, ShieldCheck, Radar as RadarIcon
 } from 'lucide-react';
 import { 
@@ -18,6 +18,7 @@ import ReportViewSwitcher from '@/components/reports/ReportViewSwitcher';
 import { exportToCSV, exportToExcel, exportToPDF } from '@/utils/reportExportUtils';
 import useCompanyStore from '@/app/store/companyStore';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
+import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 
 const RADAR_COLORS = ['#6366f1', '#10b981', '#f59e0b'];
 
@@ -37,8 +38,8 @@ export default function OperatorProductivityReportPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 10;
 
-  const fetchReport = async () => {
-    setLoading(true);
+  const fetchReport = async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
       const params = {
         datePreset: dateFilter.preset,
@@ -48,9 +49,9 @@ export default function OperatorProductivityReportPage() {
       const res = await api.get('/reports/operator-productivity', { params });
       setReportData(res.data || { data: [], aggregates: {}, filterInfo: {} });
     } catch (err) {
-      console.error('Failed to load operator productivity report', err);
+      if (!silent) console.error('Failed to load operator productivity report', err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -58,6 +59,8 @@ export default function OperatorProductivityReportPage() {
     fetchReport();
     setCurrentPage(1);
   }, [dateFilter]);
+
+  useAutoRefresh(() => fetchReport({ silent: true }), 30000);
 
   const aggs = reportData.aggregates || {};
   let items = Array.isArray(reportData?.data) ? reportData.data : [];
@@ -302,15 +305,6 @@ export default function OperatorProductivityReportPage() {
               className="h-8 pl-8 text-xs rounded-lg bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700"
             />
           </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={fetchReport}
-            disabled={loading}
-            className="h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${loading ? 'animate-spin' : ''}`} />
-          </Button>
         </div>
       </div>
 

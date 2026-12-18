@@ -4,7 +4,7 @@ import { api } from '@/lib/axios';
 import { format } from 'date-fns';
 import {
   FlaskConical, Plus, Edit2, Check, X, Loader2, Search,
-  ChevronDown, ChevronUp, Tag, Database, RefreshCw, AlertTriangle
+  ChevronDown, ChevronUp, Tag, Database, AlertTriangle
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,19 +16,19 @@ import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 
 const CATEGORY_BADGE_COLORS = [
   'bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20',
-  'bg-violet-500/10 text-violet-750 dark:text-violet-400 border border-violet-500/20',
-  'bg-emerald-500/10 text-emerald-600 dark:text-emerald-450 border border-emerald-500/20',
+  'bg-violet-500/10 text-violet-700 dark:text-violet-400 border border-violet-500/20',
+  'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20',
   'bg-orange-500/10 text-orange-600 dark:text-orange-400 border border-orange-500/20',
   'bg-pink-500/10 text-pink-600 dark:text-pink-400 border border-pink-500/20',
   'bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border border-cyan-500/20',
-  'bg-amber-500/10 text-amber-600 dark:text-amber-450 border border-amber-500/20',
+  'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20',
   'bg-teal-500/10 text-teal-600 dark:text-teal-400 border border-teal-500/20',
-  'bg-rose-500/10 text-rose-600 dark:text-rose-455 border border-rose-500/20',
-  'bg-indigo-500/10 text-indigo-705 dark:text-indigo-400 border border-indigo-500/20',
-  'bg-lime-500/10 text-lime-650 dark:text-lime-400 border border-lime-500/20',
+  'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20',
+  'bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border border-indigo-500/20',
+  'bg-lime-500/10 text-lime-600 dark:text-lime-400 border border-lime-500/20',
   'bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20',
   'bg-fuchsia-500/10 text-fuchsia-600 dark:text-fuchsia-400 border border-fuchsia-500/20',
-  'bg-yellow-500/10 text-yellow-600 dark:text-yellow-450 border border-yellow-500/20',
+  'bg-yellow-500/10 text-yellow-600 dark:text-yellow-400 border border-yellow-500/20',
 ];
 
 const STANDARD_TESTING_CLASSES = [
@@ -52,8 +52,14 @@ function CategoryEditForm({ initial, onSave, onCancel, saving }) {
     description: initial?.description || '',
   });
 
+  const [validationErr, setValidationErr] = useState('');
+
   const handleSave = () => {
-    if (!form.name || !form.code || !form.labTests || !form.acceptableResults) return;
+    if (!form.name.trim() || !form.code.trim() || !form.labTests.trim() || !form.acceptableResults.trim()) {
+      setValidationErr('Please fill Category Name, Code, Lab Tests, and Acceptable Results.');
+      return;
+    }
+    setValidationErr('');
     onSave({
       name: form.name.trim(),
       code: form.code.trim().toUpperCase().replace(/\s+/g, '_'),
@@ -89,7 +95,7 @@ function CategoryEditForm({ initial, onSave, onCancel, saving }) {
           onChange={e => setForm(p => ({ ...p, acceptableResults: e.target.value }))}
           rows={2}
           placeholder="Fat as per spec, SNF >8.5%, Low acidity, Coliform absent"
-          className="w-full border border-slate-205 dark:border-slate-800 rounded-xl px-3 py-2 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 resize-none"
+          className="w-full border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 resize-none"
         />
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -102,6 +108,9 @@ function CategoryEditForm({ initial, onSave, onCancel, saving }) {
           <Input value={form.description} onChange={e => setForm(p => ({ ...p, description: e.target.value }))} placeholder="Optional description" className="text-xs h-9 rounded-xl" />
         </div>
       </div>
+      {validationErr && (
+        <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">{validationErr}</p>
+      )}
       <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-2 pt-1">
         <Button size="sm" variant="outline" onClick={onCancel} className="gap-1 h-8 rounded-xl text-xs px-3 w-full sm:w-auto justify-center sm:order-2">
           <X className="w-3 h-3" /> Cancel
@@ -130,7 +139,7 @@ function CategoryCard({ cat, idx, canEdit, onEdit }) {
               <h3 className="font-bold text-slate-900 dark:text-white text-xs">{cat.name}</h3>
             </div>
             {cat.rmExamples && (
-              <p className="text-[10px] text-slate-450 line-clamp-2 lg:truncate font-semibold">{cat.rmExamples}</p>
+              <p className="text-[10px] text-slate-500 line-clamp-2 lg:truncate font-semibold">{cat.rmExamples}</p>
             )}
           </div>
           <div className="flex items-center gap-1 shrink-0">
@@ -145,7 +154,7 @@ function CategoryCard({ cat, idx, canEdit, onEdit }) {
             )}
             <button
               onClick={() => setExpanded(e => !e)}
-              className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-105 dark:hover:bg-slate-800 transition-colors"
+              className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
             >
               {expanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             </button>
@@ -155,7 +164,7 @@ function CategoryCard({ cat, idx, canEdit, onEdit }) {
         {/* Lab tests pills */}
         <div className="flex flex-wrap gap-1 mt-2.5">
           {cat.labTests?.map(test => (
-            <span key={test} className="text-[10px] px-2 py-0.5 rounded bg-slate-50 dark:bg-slate-950 text-slate-650 dark:text-slate-400 font-bold border border-slate-100 dark:border-slate-850">
+            <span key={test} className="text-[10px] px-2 py-0.5 rounded bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 font-bold border border-slate-100 dark:border-slate-800">
               {test}
             </span>
           ))}
@@ -183,7 +192,7 @@ function CategoryCard({ cat, idx, canEdit, onEdit }) {
           )}
           <div>
             <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wide mb-0.5">Required Result Params</p>
-            <p className="text-slate-500 dark:text-slate-450 font-bold">
+            <p className="text-slate-500 dark:text-slate-400 font-bold">
               {cat.requiredResults?.length > 0
                 ? `${cat.requiredResults.length} param(s) configured`
                 : 'No params configured — default tests used.'}
@@ -211,9 +220,11 @@ export default function RMLabCategoryPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const ITEMS_PER_PAGE = 6;
 
-  const { data: categories = [], isLoading, refetch } = useQuery({
+  const { data: categories = [], isLoading } = useQuery({
     queryKey: ['rm-lab-categories'],
     queryFn: () => api.get('/rm-lab-category').then(r => r.data),
+    refetchInterval: 30000,
+    refetchOnWindowFocus: true,
   });
 
   // Reset pagination to first page when search changes
@@ -253,11 +264,15 @@ export default function RMLabCategoryPage() {
       ]);
 
   // Pagination calculation
-  const totalPages = Math.ceil(filtered.length / ITEMS_PER_PAGE);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
   const paginatedCategories = filtered.slice(
     (currentPage - 1) * ITEMS_PER_PAGE,
     currentPage * ITEMS_PER_PAGE
   );
+
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [currentPage, totalPages]);
 
   return (
     <div className="w-full max-w-full px-3 sm:px-6 lg:px-8 py-4 lg:py-5 space-y-4 mx-auto transition-all duration-300 overflow-x-hidden">
@@ -279,15 +294,16 @@ export default function RMLabCategoryPage() {
               size="sm"
               onClick={() => seedMutation.mutate()}
               disabled={seedMutation.isPending}
-              className="gap-1.5 text-xs rounded-xl h-8 text-slate-700 border-slate-205 flex-1 sm:flex-none justify-center"
+              className="gap-1.5 text-xs rounded-xl h-8 text-slate-700 border-slate-200 flex-1 sm:flex-none justify-center"
             >
               {seedMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Database className="w-3.5 h-3.5" />}
               Seed Defaults
             </Button>
           )}
-          <Button variant="outline" size="sm" onClick={() => refetch()} className="gap-1.5 text-xs rounded-xl h-8 border-slate-205 flex-1 sm:flex-none justify-center">
-            <RefreshCw className="w-3.5 h-3.5 animate-spin-hover" /> Refresh
-          </Button>
+          <span className="inline-flex items-center gap-1.5 text-xs rounded-xl h-8 px-2.5 font-semibold border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            Auto-Sync (30s)
+          </span>
           {canEdit && (
             <Button
               size="sm"
@@ -308,7 +324,7 @@ export default function RMLabCategoryPage() {
       )}
 
       {error && (
-        <div className="bg-rose-500/10 border border-rose-500/20 rounded-xl p-3 text-xs text-rose-600 dark:text-rose-455 flex items-center gap-2">
+        <div className="bg-rose-500/10 border border-rose-500/20 rounded-xl p-3 text-xs text-rose-600 dark:text-rose-400 flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0" /> {error}
           <button onClick={() => setError('')} className="ml-auto text-sm font-bold">×</button>
         </div>
@@ -325,7 +341,7 @@ export default function RMLabCategoryPage() {
       )}
 
       {/* Search */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-205 dark:border-slate-800 p-2.5 sm:p-3 rounded-2xl shadow-sm relative">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-2.5 sm:p-3 rounded-2xl shadow-sm relative">
         <Search className="w-4 h-4 text-slate-400 absolute left-5 sm:left-6 top-1/2 -translate-y-1/2" />
         <Input
           placeholder="Search categories by name, code representation, or examples..."
@@ -352,9 +368,9 @@ export default function RMLabCategoryPage() {
       ) : paginatedCategories.length === 0 ? (
         <div className="text-center py-16 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl">
           <FlaskConical className="w-10 h-10 text-slate-300 mx-auto mb-2 opacity-50" />
-          <p className="text-slate-550 font-bold text-sm">No RM lab categories found</p>
+          <p className="text-slate-500 font-bold text-sm">No RM lab categories found</p>
           {canEdit && categories.length === 0 && (
-            <p className="text-xs text-slate-405 mt-1">
+            <p className="text-xs text-slate-400 mt-1">
               Click <strong>Seed Defaults</strong> above to populate.
             </p>
           )}
@@ -391,7 +407,7 @@ export default function RMLabCategoryPage() {
           {/* Grid pagination control */}
           {totalPages > 1 && (
             <div className="pt-2 flex justify-between items-center border-t border-slate-200 dark:border-slate-800 flex-col sm:flex-row gap-3">
-              <p className="text-[11px] text-slate-550 font-semibold">
+              <p className="text-[11px] text-slate-500 font-semibold">
                 Showing {(currentPage - 1) * ITEMS_PER_PAGE + 1} to {Math.min(currentPage * ITEMS_PER_PAGE, filtered.length)} of {filtered.length} categories
               </p>
               <div className="w-full sm:w-auto max-w-full overflow-x-auto flex justify-center">
@@ -410,12 +426,12 @@ export default function RMLabCategoryPage() {
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
         <div className="px-4 sm:px-5 py-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/20">
           <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-            <Tag className="w-4 h-4 text-violet-550 shrink-0" /> Standard Raw Material Testing Standards
+            <Tag className="w-4 h-4 text-violet-500 shrink-0" /> Standard Raw Material Testing Standards
           </h3>
         </div>
         <div className="hidden lg:block w-full overflow-x-auto">
           <table className="w-full min-w-[650px] lg:min-w-full text-[11px] text-left">
-            <thead className="bg-slate-50/60 dark:bg-slate-850/50 text-slate-500 font-bold border-b border-slate-100 dark:border-slate-800 uppercase tracking-widest">
+            <thead className="bg-slate-50/60 dark:bg-slate-800/50 text-slate-500 font-bold border-b border-slate-100 dark:border-slate-800 uppercase tracking-widest">
               <tr>
                 {['RM Class', 'Common Examples', 'Primary Lab Checks', 'Approved Ranges'].map(h => (
                   <th key={h} className="px-4 py-2">{h}</th>
@@ -425,12 +441,12 @@ export default function RMLabCategoryPage() {
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {STANDARD_TESTING_CLASSES.map((row, i) => (
                 <tr key={i} className="hover:bg-slate-50/40 dark:hover:bg-slate-800/10 transition-colors border-b border-slate-100 dark:border-slate-800 last:border-none">
-                  <td className="px-4 py-2 font-bold text-slate-850 dark:text-slate-200">{row.cat}</td>
+                  <td className="px-4 py-2 font-bold text-slate-800 dark:text-slate-200">{row.cat}</td>
                   <td className="px-4 py-2 text-slate-500 font-semibold">{row.ex}</td>
                   <td className="px-4 py-2">
                     <div className="flex flex-wrap gap-1">
                       {row.tests.split(', ').map(t => (
-                        <span key={t} className="px-1.5 py-0.2 bg-violet-500/10 text-violet-700 dark:text-violet-400 rounded-md font-bold text-[10px] border border-violet-500/10">{t}</span>
+                        <span key={t} className="px-1.5 py-0.5 bg-violet-500/10 text-violet-700 dark:text-violet-400 rounded-md font-bold text-[10px] border border-violet-500/10">{t}</span>
                       ))}
                     </div>
                   </td>

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '@/lib/axios';
 import { 
-  Clock, Download, FileSpreadsheet, FileText, Search, RefreshCw, X,
+  Clock, Download, FileSpreadsheet, FileText, Search, X,
   AlertTriangle, ShieldAlert, CheckCircle2, DollarSign, Archive, Layers, BarChart2, PieChart as PieIcon
 } from 'lucide-react';
 import { 
@@ -17,6 +17,7 @@ import { exportToCSV, exportToExcel, exportToPDF } from '@/utils/reportExportUti
 import useCompanyStore from '@/app/store/companyStore';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import { useIsCompactScreen } from '@/hooks/useIsCompactScreen';
+import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 
 const BUCKET_COLORS = {
   '0-30': '#10b981',
@@ -55,8 +56,8 @@ export default function StockAgingReportPage() {
     fetchCats();
   }, []);
 
-  const fetchReport = async (page = currentPage) => {
-    setLoading(true);
+  const fetchReport = async (page = currentPage, { silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
       const params = {
         page,
@@ -66,9 +67,9 @@ export default function StockAgingReportPage() {
       const res = await api.get('/reports/stock-aging', { params });
       setReportData(res.data || { data: [], buckets: {}, pagination: {} });
     } catch (err) {
-      console.error('Failed to load stock aging report', err);
+      if (!silent) console.error('Failed to load stock aging report', err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -76,6 +77,8 @@ export default function StockAgingReportPage() {
     fetchReport(1);
     setCurrentPage(1);
   }, [selectedCategory]);
+
+  useAutoRefresh(() => fetchReport(currentPage, { silent: true }), 30000);
 
   const handlePageChange = (p) => {
     setCurrentPage(p);
@@ -421,15 +424,6 @@ export default function StockAgingReportPage() {
               </button>
             )}
           </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => fetchReport(currentPage)}
-            disabled={loading}
-            className="h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${loading ? 'animate-spin' : ''}`} />
-          </Button>
         </div>
       </div>
 

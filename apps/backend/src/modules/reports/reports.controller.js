@@ -9,6 +9,7 @@ const { buildProductionBatchesAuditReport } = require('./services/productionBatc
 const { buildMouldBulkReport } = require('./services/mouldBulkReport.service');
 const { buildSalesReports } = require('./services/sales_reports.service');
 const { buildSupplierVendorReport } = require('./services/supplierVendorReport.service');
+const { buildLabReports } = require('./services/labReports.service');
 
 class ReportsController {
   // ============================================================================
@@ -269,162 +270,28 @@ class ReportsController {
   }
 
   // ============================================================================
-  // 7. QC / LAB TEST REPORT
+  // 7. UNIFIED LAB REPORTS (/grn/list, /lab/pending, /lab/results, /lab/rm-lab-category, /lab-inventory/*, /production/qc-queue)
   // ============================================================================
-  async getQCLabReport(req, res, next) {
+  async getLabReports(req, res, next) {
     try {
-      const { datePreset, startDate, endDate, status, page = 1, pageSize = 20 } = req.query;
-      const { startDate: rangeStart, endDate: rangeEnd, preset, label } = resolveDateRange(datePreset, startDate, endDate);
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
 
-      const whereClause = {
-        createdAt: {
-          gte: rangeStart,
-          lte: rangeEnd
-        }
-      };
-
-      if (status && status !== 'All') {
-        const s = String(status).toUpperCase();
-        if (s === 'PASSED' || s === 'PASS') {
-          whereClause.result = { in: ['Pass', 'pass', 'PASSED', 'Passed'] };
-        } else if (s === 'FAILED' || s === 'FAIL') {
-          whereClause.result = { in: ['Fail', 'fail', 'FAILED', 'Failed'] };
-        } else if (s === 'PENDING') {
-          whereClause.result = { notIn: ['Pass', 'pass', 'PASSED', 'Passed', 'Fail', 'fail', 'FAILED', 'Failed'] };
-        }
-      }
-
-      const p = Math.max(1, parseInt(page, 10) || 1);
-      const ps = Math.max(1, Math.min(100, parseInt(pageSize, 10) || 20));
-
-      const [totalRecords, tests, allTests] = await Promise.all([
-        prisma.labProductionTestNew.count({ where: whereClause }),
-        prisma.labProductionTestNew.findMany({
-          where: whereClause,
-          include: {
-            batch: {
-              select: {
-                referenceNo: true,
-                batchNo: true,
-                product: { select: { name: true, code: true } }
-              }
-            },
-            tester: {
-              select: {
-                name: true
-              }
-            }
-          },
-          orderBy: { createdAt: 'desc' },
-          skip: (p - 1) * ps,
-          take: ps
-        }),
-        prisma.labProductionTestNew.findMany({
-          where: {
-            createdAt: {
-              gte: rangeStart,
-              lte: rangeEnd
-            }
-          },
-          select: { result: true, action: true, qcNotes: true, qcParams: true }
-        })
-      ]);
-
-      let passedCount = 0;
-      let failedCount = 0;
-      let pendingCount = 0;
-      const failureReasons = {};
-
-      for (const t of allTests) {
-        const resStr = String(t.result || '').toLowerCase();
-        const actStr = String(t.action || '').toLowerCase();
-        const isPass = resStr === 'pass' || resStr === 'passed' || actStr === 'approved';
-        const isFail = resStr === 'fail' || resStr === 'failed' || actStr === 'rejected';
-
-        if (isPass) {
-          passedCount++;
-        } else if (isFail) {
-          failedCount++;
-          let reason = t.qcNotes;
-          if (!reason && t.qcParams && typeof t.qcParams === 'object') {
-            const failedKeys = Object.entries(t.qcParams)
-              .filter(([_, v]) => String(v).toLowerCase() === 'fail')
-              .map(([k]) => k.charAt(0).toUpperCase() + k.slice(1));
-            if (failedKeys.length > 0) {
-              reason = `${failedKeys.join(', ')} Non-Conformance`;
-            }
-          }
-          reason = reason || 'Quality Specification Breach';
-          failureReasons[reason] = (failureReasons[reason] || 0) + 1;
-        } else {
-          pendingCount++;
-        }
-      }
-
-      const totalEvaluated = passedCount + failedCount;
-      const passRate = totalEvaluated > 0 ? ((passedCount / totalEvaluated) * 100).toFixed(1) : 100;
-      const failRate = totalEvaluated > 0 ? ((failedCount / totalEvaluated) * 100).toFixed(1) : 0;
-
-      const mappedTests = tests.map(t => {
-        const resStr = String(t.result || '').toLowerCase();
-        const actStr = String(t.action || '').toLowerCase();
-        const normalizedStatus = (resStr === 'pass' || resStr === 'passed' || actStr === 'approved') 
-          ? 'PASSED' 
-          : (resStr === 'fail' || resStr === 'failed' || actStr === 'rejected') 
-          ? 'FAILED' 
-          : 'PENDING';
-
-        let defectReason = t.qcNotes;
-        if (!defectReason && t.qcParams && typeof t.qcParams === 'object') {
-          const failedKeys = Object.entries(t.qcParams)
-            .filter(([_, v]) => String(v).toLowerCase() === 'fail')
-            .map(([k]) => k.charAt(0).toUpperCase() + k.slice(1));
-          if (failedKeys.length > 0) {
-            defectReason = `${failedKeys.join(', ')} Non-Conformance`;
-          }
-        }
-
-        return {
-          id: t.id,
-          batch: t.batch,
-          tester: t.tester,
-          createdAt: t.createdAt,
-          expiryDate: t.expiryDate,
-          status: normalizedStatus,
-          result: t.result,
-          action: t.action,
-          defectReason: defectReason || (normalizedStatus === 'PASSED' ? 'Cleared Standard' : 'Pending Review'),
-          qcParams: t.qcParams
-        };
+      const { datePreset = 'all', startDate = null, endDate = null } = req.query || {};
+      const report = await buildLabReports(prisma, {
+        datePreset,
+        startDate,
+        endDate,
       });
-
-      res.json({
-        data: mappedTests,
-        aggregates: {
-          totalTests: allTests.length,
-          passedCount,
-          failedCount,
-          pendingCount,
-          passRate: Number(passRate),
-          failRate: Number(failRate),
-          failureReasons
-        },
-        pagination: {
-          page: p,
-          pageSize: ps,
-          totalRecords,
-          totalPages: Math.ceil(totalRecords / ps)
-        },
-        filterInfo: {
-          preset,
-          label,
-          startDate: rangeStart.toISOString(),
-          endDate: rangeEnd.toISOString()
-        }
-      });
+      res.json(report);
     } catch (err) {
       next(err);
     }
+  }
+
+  async getQCLabReport(req, res, next) {
+    return this.getLabReports(req, res, next);
   }
 
   // ============================================================================

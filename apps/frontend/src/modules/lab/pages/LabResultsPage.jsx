@@ -108,7 +108,7 @@ function MaterialsCell({ materials, grnId }) {
             {item.name}
           </span>
           {item.code && (
-            <span className="font-mono text-[9px] text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.2 rounded border border-slate-200/80 dark:border-slate-700/80 shrink-0">
+            <span className="font-mono text-[9px] text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded border border-slate-200/80 dark:border-slate-700/80 shrink-0">
               {item.code}
             </span>
           )}
@@ -153,6 +153,8 @@ export default function LabResultsPage() {
       const res = await api.get('/grn/lab-results'); 
       return res.data; 
     },
+    refetchInterval: 30000,
+    refetchOnWindowFocus: true,
   });
 
   // Reset pagination on search/filter change
@@ -176,11 +178,15 @@ export default function LabResultsPage() {
   });
 
   // Pagination Logic
-  const totalPages = Math.ceil(filtered.length / ITEMS_PER_PAGE);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
   const paginatedLabTests = filtered.slice(
     (currentPage - 1) * ITEMS_PER_PAGE,
     currentPage * ITEMS_PER_PAGE
   );
+
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [currentPage, totalPages]);
 
   return (
     <div className="w-full max-w-full px-4 sm:px-6 lg:px-8 py-5 space-y-4 mx-auto transition-all duration-300">

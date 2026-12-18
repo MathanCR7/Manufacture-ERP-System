@@ -29,18 +29,24 @@ const LabInventoryUsagePage = () => {
   const { data: labTests = [], isLoading: loadingLabTests } = useQuery({
     queryKey: ['grn-lab-tests-required'],
     queryFn: () => api.get('/grn/lab-results?testingRequiredOnly=true').then(r => r.data),
+    refetchInterval: 30000,
+    refetchOnWindowFocus: true,
   });
 
   // Fetch lab inventory items
   const { data: labItems = [], isLoading: loadingLabItems } = useQuery({
     queryKey: ['lab-inventory'],
     queryFn: () => api.get('/lab-inventory').then(r => r.data),
+    refetchInterval: 30000,
+    refetchOnWindowFocus: true,
   });
 
   // Fetch recent usage history
   const { data: recentUsages = [], isLoading: loadingUsages } = useQuery({
     queryKey: ['lab-inventory-usage-logs'],
     queryFn: () => api.get('/lab-inventory/usage').then(r => r.data),
+    refetchInterval: 30000,
+    refetchOnWindowFocus: true,
   });
 
   // Filter out any materials where testing was NOT required (exempt)
@@ -94,6 +100,9 @@ const LabInventoryUsagePage = () => {
     if (!form.labTestId) return setError('Select a tested raw material reference');
     if (!form.labItemId) return setError('Select a lab chemical/reagent');
     if (!form.quantityUsed || Number(form.quantityUsed) <= 0) return setError('Enter a valid quantity used');
+    if (selectedItem && Number(form.quantityUsed) > Number(selectedItem.currentStock)) {
+      return setError(`Insufficient stock. Available: ${Number(selectedItem.currentStock).toFixed(2)} ${selectedItem.uom}`);
+    }
 
     mutation.mutate({
       labTestId: form.labTestId,
@@ -274,7 +283,7 @@ const LabInventoryUsagePage = () => {
 
             {/* Selected Lab Item Preview */}
             {selectedItem && (
-              <div className="p-3 bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-850 rounded-xl flex flex-wrap gap-4 text-xs font-semibold">
+              <div className="p-3 bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800 rounded-xl flex flex-wrap gap-4 text-xs font-semibold">
                 <div>
                   <p className="text-[9px] text-slate-400 uppercase">Available Stock</p>
                   <p className={`font-bold mt-0.5 ${Number(selectedItem.currentStock) <= Number(selectedItem.minimumStockLevel) ? 'text-amber-600 dark:text-amber-400' : 'text-slate-900 dark:text-white'}`}>
@@ -283,15 +292,15 @@ const LabInventoryUsagePage = () => {
                 </div>
                 <div>
                   <p className="text-[9px] text-slate-400 uppercase">Min. Alert Level</p>
-                  <p className="text-slate-700 dark:text-slate-350 mt-0.5">{Number(selectedItem.minimumStockLevel).toFixed(2)} {selectedItem.uom}</p>
+                  <p className="text-slate-700 dark:text-slate-300 mt-0.5">{Number(selectedItem.minimumStockLevel).toFixed(2)} {selectedItem.uom}</p>
                 </div>
                 <div>
                   <p className="text-[9px] text-slate-400 uppercase">Category</p>
-                  <p className="text-slate-750 dark:text-slate-300 mt-0.5">{selectedItem.itemCategory}</p>
+                  <p className="text-slate-700 dark:text-slate-300 mt-0.5">{selectedItem.itemCategory}</p>
                 </div>
                 <div>
                   <p className="text-[9px] text-slate-400 uppercase">Storage</p>
-                  <p className="text-slate-750 dark:text-slate-300 mt-0.5">{selectedItem.storageCondition?.replace('_', ' ') || 'Room Temp'}</p>
+                  <p className="text-slate-700 dark:text-slate-300 mt-0.5">{selectedItem.storageCondition?.replace('_', ' ') || 'Room Temp'}</p>
                 </div>
               </div>
             )}
@@ -397,7 +406,7 @@ const LabInventoryUsagePage = () => {
           <div className="w-full overflow-x-auto">
             <table className="w-full min-w-[760px] lg:min-w-full text-xs text-left">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-750 bg-slate-50/60 dark:bg-slate-850/60 text-slate-500 font-bold uppercase tracking-widest text-[10px]">
+                <tr className="border-b border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/60 text-slate-500 font-bold uppercase tracking-widest text-[10px]">
                   <th className="px-4 py-2.5">Date</th>
                   <th className="px-4 py-2.5">Chemical / Reagent</th>
                   <th className="px-4 py-2.5">Category</th>
@@ -428,7 +437,7 @@ const LabInventoryUsagePage = () => {
                       <td className="px-4 py-2.5 font-bold text-teal-600 dark:text-teal-400 whitespace-nowrap">
                         {Number(u.quantityUsed).toFixed(2)} {u.labItem?.uom}
                       </td>
-                      <td className="px-4 py-2.5 font-mono text-[11px] text-slate-650 dark:text-slate-300 whitespace-nowrap">
+                      <td className="px-4 py-2.5 font-mono text-[11px] text-slate-600 dark:text-slate-300 whitespace-nowrap">
                         {u.labTest?.grn?.referenceNo || '—'}
                       </td>
                       <td className="px-4 py-2.5 text-slate-800 dark:text-slate-200 font-semibold whitespace-nowrap">

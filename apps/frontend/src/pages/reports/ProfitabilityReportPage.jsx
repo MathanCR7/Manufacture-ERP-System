@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '@/lib/axios';
 import { 
-  DollarSign, Download, FileSpreadsheet, FileText, Search, RefreshCw, 
+  DollarSign, Download, FileSpreadsheet, FileText, Search, 
   TrendingUp, Percent, ArrowUpRight, Layers, BarChart2, GitCommit
 } from 'lucide-react';
 import { 
@@ -17,6 +17,7 @@ import ReportViewSwitcher from '@/components/reports/ReportViewSwitcher';
 import { exportToCSV, exportToExcel, exportToPDF } from '@/utils/reportExportUtils';
 import useCompanyStore from '@/app/store/companyStore';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
+import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 
 export default function ProfitabilityReportPage() {
   const companyName = useCompanyStore(s => s.company?.companyName) || 'Manufacturing ERP';
@@ -33,8 +34,8 @@ export default function ProfitabilityReportPage() {
   const [reportData, setReportData] = useState({ data: [], aggregates: {}, pagination: {}, filterInfo: {} });
   const [currentPage, setCurrentPage] = useState(1);
 
-  const fetchReport = async (page = currentPage) => {
-    setLoading(true);
+  const fetchReport = async (page = currentPage, { silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
       const params = {
         page,
@@ -46,9 +47,9 @@ export default function ProfitabilityReportPage() {
       const res = await api.get('/reports/profitability', { params });
       setReportData(res.data || { data: [], aggregates: {}, pagination: {}, filterInfo: {} });
     } catch (err) {
-      console.error('Failed to load profitability report', err);
+      if (!silent) console.error('Failed to load profitability report', err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -56,6 +57,8 @@ export default function ProfitabilityReportPage() {
     fetchReport(1);
     setCurrentPage(1);
   }, [dateFilter]);
+
+  useAutoRefresh(() => fetchReport(currentPage, { silent: true }), 30000);
 
   const handlePageChange = (p) => {
     setCurrentPage(p);
@@ -299,15 +302,6 @@ export default function ProfitabilityReportPage() {
               className="h-8 pl-8 text-xs rounded-lg bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700"
             />
           </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => fetchReport(currentPage)}
-            disabled={loading}
-            className="h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${loading ? 'animate-spin' : ''}`} />
-          </Button>
         </div>
       </div>
 

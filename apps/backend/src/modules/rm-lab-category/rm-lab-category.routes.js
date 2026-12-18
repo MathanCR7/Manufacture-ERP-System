@@ -206,6 +206,7 @@ router.post('/',
       res.status(201).json(category);
     } catch (error) {
       if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
+      if (error?.code === 'P2002') return res.status(409).json({ error: 'Category code already exists. Please use a unique code.' });
       next(error);
     }
   }
@@ -233,6 +234,8 @@ router.patch('/:id',
       res.json(updated);
     } catch (error) {
       if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
+      if (error?.code === 'P2002') return res.status(409).json({ error: 'Category code already exists. Please use a unique code.' });
+      if (error?.code === 'P2025') return res.status(404).json({ error: 'RM Lab Category not found.' });
       next(error);
     }
   }

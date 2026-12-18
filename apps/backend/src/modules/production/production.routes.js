@@ -16,8 +16,14 @@ const cache = {};
 const CACHE_TTL = 3000; // 3 seconds cache
 const activeRequests = {};
 
+const clearProductionCache = (needle = '') => {
+  Object.keys(cache).forEach((k) => {
+    if (!needle || k.includes(needle)) delete cache[k];
+  });
+};
+
 const cacheMiddleware = (req, res, next) => {
-  if (req.method !== 'GET') {
+  if (req.method !== 'GET' || req.path?.includes('qc-queue')) {
     return next();
   }
   const cacheKey = `${req.user?.role || 'anonymous'}:${req.originalUrl}`;
@@ -218,7 +224,8 @@ router.get('/qc-queue', authenticateToken, roleMiddleware(['MAIN_MASTER', 'LAB_A
       const extraRows = await prisma.$queryRawUnsafe(
         `SELECT id, qc_status, quarantine_stock, mfd, shelf_life_days, lab_test_required 
          FROM "production_batches" 
-         WHERE id IN (${batchIds.map(id => `'${id}'`).join(',')})`
+         WHERE id = ANY($1::text[])`,
+        batchIds
       );
       extraRows.forEach(r => { extraMap[r.id] = r; });
     }
@@ -363,7 +370,9 @@ router.post('/qc-queue/:id/approve', authenticateToken, roleMiddleware(['MAIN_MA
           id
         );
 
-        const stockQty = batch.actualOutput !== null ? Number(batch.actualOutput) : Number(batch.quantity);
+        const stockQty = batch.actualOutput != null
+          ? Number(batch.actualOutput)
+          : (Number(batch.goodQuantity || 0) > 0 ? Number(batch.goodQuantity) : Number(batch.quantity || 0));
         await tx.productStockMovement.create({
           data: {
             productId: batch.productId,
@@ -408,10 +417,14 @@ router.post('/qc-queue/:id/approve', authenticateToken, roleMiddleware(['MAIN_MA
 
       const stockQty = (pendingLots && pendingLots.length > 0)
         ? pendingLots.reduce((s, l) => s + Number(l.initial_qty || 0), 0)
-        : (batch.actualOutput !== null ? Number(batch.actualOutput) : Number(batch.quantity));
+        : (batch.actualOutput != null
+            ? Number(batch.actualOutput)
+            : (Number(batch.goodQuantity || 0) > 0 ? Number(batch.goodQuantity) : Number(batch.quantity || 0)));
 
       // 6. Fire SSE notification to Sales
       const formattedDate = expDate.toLocaleDateString('en-GB');
+      const prodName = batch.product?.name || 'Batch Output';
+      const prodUnit = batch.product?.unit?.abbreviation || 'pcs';
       await notificationService.createNotification({
         type: 'QC_APPROVED',
         recipient_roles: ['SALES_TEAM', 'MAIN_MASTER'],
@@ -419,10 +432,10 @@ router.post('/qc-queue/:id/approve', authenticateToken, roleMiddleware(['MAIN_MA
         sender_id: req.user.id,
         reference_type: 'PRODUCTION_BATCH',
         reference_id: id,
-        message: `New stock available: ${batch.product.name} — ${stockQty} ${batch.product.unit.abbreviation} — Expires ${formattedDate} — Batch ${batch.referenceNo}`,
+        message: `New stock available: ${prodName} — ${stockQty} ${prodUnit} — Expires ${formattedDate} — Batch ${batch.referenceNo}`,
         metadata: {
           batchId: id,
-          productName: batch.product.name,
+          productName: prodName,
           quantity: stockQty,
           expiryDate: data.expiryDate,
           referenceNo: batch.referenceNo
@@ -447,6 +460,7 @@ router.post('/qc-queue/:id/approve', authenticateToken, roleMiddleware(['MAIN_MA
       timeout: 20000
     });
 
+    clearProductionCache();
     res.json({ message: 'Production QC approved and released to stock' });
   } catch (error) {
     if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
@@ -552,6 +566,7 @@ router.post('/qc-queue/:id/reject', authenticateToken, roleMiddleware(['MAIN_MAS
       });
 
       // 3. Fire critical notification
+      const prodName = batch.product?.name || 'Batch Output';
       await notificationService.createNotification({
         type: 'QC_FAILED',
         recipient_roles: ['MAIN_MASTER', 'SUPERVISOR'],
@@ -559,11 +574,11 @@ router.post('/qc-queue/:id/reject', authenticateToken, roleMiddleware(['MAIN_MAS
         sender_id: req.user.id,
         reference_type: 'PRODUCTION_BATCH',
         reference_id: id,
-        message: `ALERT: Batch #${batch.referenceNo} for ${batch.product.name} has FAILED Quality QC check. Investigation required.`,
+        message: `ALERT: Batch #${batch.referenceNo} for ${prodName} has FAILED Quality QC check. Investigation required.`,
         metadata: {
           batchId: id,
           referenceNo: batch.referenceNo,
-          productName: batch.product.name
+          productName: prodName
         }
       }, tx);
 
@@ -582,6 +597,7 @@ router.post('/qc-queue/:id/reject', authenticateToken, roleMiddleware(['MAIN_MAS
       });
     });
 
+    clearProductionCache();
     res.json({ message: 'Production batch QC rejected' });
   } catch (error) {
     res.status(500).json({ error: error.message });

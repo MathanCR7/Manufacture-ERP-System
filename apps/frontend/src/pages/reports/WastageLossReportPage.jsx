@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '@/lib/axios';
 import { 
-  Trash2, Download, FileSpreadsheet, FileText, Search, RefreshCw, X,
+  Trash2, Download, FileSpreadsheet, FileText, Search, X,
   AlertTriangle, DollarSign, Layers, Flame, BarChart2, PieChart as PieIcon
 } from 'lucide-react';
 import { 
@@ -18,6 +18,7 @@ import { exportToCSV, exportToExcel, exportToPDF } from '@/utils/reportExportUti
 import useCompanyStore from '@/app/store/companyStore';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import { useIsCompactScreen } from '@/hooks/useIsCompactScreen';
+import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 
 const LOSS_PALETTE = ['#ef4444', '#f97316', '#f59e0b', '#ec4899', '#8b5cf6', '#6366f1'];
 
@@ -33,8 +34,8 @@ export default function WastageLossReportPage() {
   const [reportData, setReportData] = useState({ data: [], aggregates: {}, filterInfo: {}, pagination: {} });
   const [currentPage, setCurrentPage] = useState(1);
 
-  const fetchReport = async (page = currentPage) => {
-    setLoading(true);
+  const fetchReport = async (page = currentPage, { silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
       const params = {
         page,
@@ -46,9 +47,9 @@ export default function WastageLossReportPage() {
       const res = await api.get('/reports/wastage-loss', { params });
       setReportData(res.data || { data: [], aggregates: {}, filterInfo: {}, pagination: {} });
     } catch (err) {
-      console.error('Failed to load wastage loss report', err);
+      if (!silent) console.error('Failed to load wastage loss report', err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -56,6 +57,8 @@ export default function WastageLossReportPage() {
     fetchReport(1);
     setCurrentPage(1);
   }, [dateFilter]);
+
+  useAutoRefresh(() => fetchReport(currentPage, { silent: true }), 30000);
 
   const handlePageChange = (p) => {
     setCurrentPage(p);
@@ -281,15 +284,6 @@ export default function WastageLossReportPage() {
               </button>
             )}
           </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => fetchReport(currentPage)}
-            disabled={loading}
-            className="h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${loading ? 'animate-spin' : ''}`} />
-          </Button>
         </div>
       </div>
 

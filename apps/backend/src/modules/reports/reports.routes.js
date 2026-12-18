@@ -58,9 +58,13 @@ router.get('/supplier-vendor', roleMiddleware(STANDARD_REPORT_ROLES), (req, res,
   reportsController.getPurchaseVendorReport(req, res, next);
 });
 
-// 7. QC / Lab Tests
+// 7. Lab Reports (unified GRN, RM Lab, Categories, Lab Inventory & Production QC; preserves /qc-lab alias)
+router.get('/lab-reports', roleMiddleware(STANDARD_REPORT_ROLES), (req, res, next) => {
+  reportsController.getLabReports(req, res, next);
+});
+
 router.get('/qc-lab', roleMiddleware(STANDARD_REPORT_ROLES), (req, res, next) => {
-  reportsController.getQCLabReport(req, res, next);
+  reportsController.getLabReports(req, res, next);
 });
 
 // 8. Wastage & Loss

@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '@/lib/axios';
 import useAuthStore from '@/app/store/authStore';
-import { FlaskConical, Search, RefreshCw, Check, X, ShieldAlert, Award, ChevronLeft, ClipboardCheck, AlertTriangle } from 'lucide-react';
+import { FlaskConical, Search, Check, X, ShieldAlert, Award, ChevronLeft, ClipboardCheck, AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import DatePicker from '@/components/ui/DatePicker';
@@ -10,6 +10,7 @@ import Swal from 'sweetalert2';
 import { Pagination } from '@/components/ui/Pagination';
 import DashboardBackButton from '@/components/ui/DashboardBackButton';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
+import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 
 export default function QCQueuePage() {
   const [batches, setBatches] = useState([]);
@@ -49,21 +50,23 @@ export default function QCQueuePage() {
   const [rejectingDayId, setRejectingDayId] = useState(null);
   const [rejectNotes, setRejectNotes] = useState('');
 
-  const fetchQueue = async () => {
-    setLoading(true);
+  const fetchQueue = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
       const res = await api.get('/production/qc-queue');
       setBatches(res.data || []);
     } catch (e) {
       console.error(e);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchQueue();
-  }, []);
+  }, [fetchQueue]);
+
+  useAutoRefresh(() => fetchQueue({ silent: true }), 30000);
 
   // Reset pagination to first page when search changes
   useEffect(() => {
@@ -101,7 +104,7 @@ export default function QCQueuePage() {
           <p><strong>Verified Expiry:</strong> ${expiryDate}</p>
           <div style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 8px; padding: 10px; margin-top: 10px;">
             <p style="color: #10b981; font-weight: bold; margin: 0;">
-              ✓ Output of <strong>${selectedBatch.actualOutput || selectedBatch.quantity} ${selectedBatch.product?.unit?.abbreviation || 'pcs'}</strong> will be officially released to Available Sellable Stock.
+              ✓ Output of <strong>${selectedBatch.actualOutput ?? selectedBatch.goodQuantity ?? selectedBatch.quantity ?? 0} ${selectedBatch.product?.unit?.abbreviation || 'pcs'}</strong> will be officially released to Available Sellable Stock.
             </p>
           </div>
         </div>
@@ -190,11 +193,11 @@ export default function QCQueuePage() {
       await api.post(`/production/qc-queue/${rejectingBatch.id}/reject`, {
         dayId: rejectingDayId || undefined,
         qcNotes: rejectNotes,
-        texture,
-        taste,
-        safety,
-        appearance,
-        weightPortion,
+        texture: 'Failed QC Review',
+        taste: 'Failed QC Review',
+        safety: 'Failed QC Review',
+        appearance: 'Failed QC Review',
+        weightPortion: 'Failed QC Review',
         customParams
       });
 
@@ -241,14 +244,25 @@ export default function QCQueuePage() {
 
   const filtered = !searchTerm.trim()
     ? batches
-    : fuzzyFilterAndSort(batches, searchTerm, (b) => [b.referenceNo, b.product?.name]);
+    : fuzzyFilterAndSort(batches, searchTerm, (b) => [
+        b.referenceNo,
+        b.batchNo,
+        b.shortBatchCode,
+        b.product?.code,
+        b.product?.name,
+        ...(b.pendingDays || []).flatMap((d) => [d.dayBatchCode, ...(d.outputs || []).map((o) => o.productName)]),
+      ]);
 
   // Pagination calculations
-  const totalPages = Math.ceil(filtered.length / ITEMS_PER_PAGE);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
   const paginatedBatches = filtered.slice(
     (currentPage - 1) * ITEMS_PER_PAGE,
     currentPage * ITEMS_PER_PAGE
   );
+
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [currentPage, totalPages]);
 
   return (
     <div className="w-full max-w-full px-3 sm:px-6 lg:px-8 py-4 lg:py-5 space-y-4 mx-auto transition-all duration-300 overflow-x-hidden">
@@ -267,10 +281,10 @@ export default function QCQueuePage() {
         </div>
         
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full lg:w-auto justify-start lg:justify-end">
-          <Button variant="outline" size="sm" onClick={fetchQueue} disabled={loading} className="text-xs h-9 rounded-xl border-slate-205 cursor-pointer shrink-0 w-full sm:w-auto justify-center">
-            <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh Queue
-          </Button>
+          <span className="inline-flex items-center justify-center gap-1.5 text-xs h-9 px-3 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 font-semibold shrink-0">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            Auto-Sync (30s)
+          </span>
           <div className="relative flex-1 lg:flex-none w-full sm:w-auto lg:w-64">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <Input 
@@ -293,7 +307,7 @@ export default function QCQueuePage() {
       </div>
 
       {!canEvaluate && (
-        <div className="flex items-center gap-3 p-4 bg-amber-50 dark:bg-amber-955/20 border border-amber-200 dark:border-amber-900/50 rounded-2xl text-amber-800 dark:text-amber-300 text-sm font-medium animate-in fade-in slide-in-from-top-3">
+        <div className="flex items-center gap-3 p-4 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 rounded-2xl text-amber-800 dark:text-amber-300 text-sm font-medium animate-in fade-in slide-in-from-top-3">
           <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
           <span>You have <strong>Read-Only access</strong> to QC Queue. Conducting product evaluations is restricted.</span>
         </div>
@@ -304,7 +318,7 @@ export default function QCQueuePage() {
         {/* Desktop Table View (lg+) */}
         <div className="hidden lg:block w-full overflow-x-auto">
           <table className="w-full min-w-[800px] lg:min-w-full text-xs text-left">
-            <thead className="bg-slate-50/80 dark:bg-slate-800/50 text-slate-500 font-bold border-b border-slate-105 dark:border-slate-800 uppercase tracking-widest">
+            <thead className="bg-slate-50/80 dark:bg-slate-800/50 text-slate-500 font-bold border-b border-slate-100 dark:border-slate-800 uppercase tracking-widest">
               <tr>
                 <th className="px-4 py-2.5">Batch Ref</th>
                 <th className="px-4 py-2.5">Product Name</th>
@@ -329,7 +343,7 @@ export default function QCQueuePage() {
                   const pendingDays = Array.isArray(batch.pendingDays) ? batch.pendingDays : [];
                   return (
                   <tr key={batch.id} className="hover:bg-slate-50/40 dark:hover:bg-slate-800/20 transition-colors border-b border-slate-100 dark:border-slate-800 last:border-none">
-                    <td className="px-4 py-2.5 font-mono font-bold text-slate-905 dark:text-slate-300">
+                    <td className="px-4 py-2.5 font-mono font-bold text-slate-900 dark:text-slate-300">
                       <div>{batch.referenceNo}</div>
                       {batch.shortBatchCode && (
                         <span className="text-[10px] text-indigo-600 dark:text-indigo-400">
@@ -352,16 +366,16 @@ export default function QCQueuePage() {
                     <td className="px-4 py-2.5 text-right font-black text-slate-900 dark:text-white">
                       {pendingDays.length > 0
                         ? pendingDays.reduce((s, d) => s + Number(d.totalOutputQty || 0), 0)
-                        : (batch.actualOutput || batch.quantity)} <span className="text-[10px] font-normal text-slate-450">{batch.product?.unit?.abbreviation}</span>
+                        : (batch.actualOutput ?? batch.goodQuantity ?? batch.quantity ?? 0)} <span className="text-[10px] font-normal text-slate-400">{batch.product?.unit?.abbreviation}</span>
                     </td>
                     <td className="px-4 py-2.5 text-center text-slate-500 font-semibold">
                       {new Date(batch.updatedAt).toLocaleDateString('en-GB')}
                     </td>
                     <td className="px-4 py-2.5 text-right font-bold text-slate-900 dark:text-white">
-                      ₹{Number(batch.totalCost).toLocaleString('en-IN')}
+                      ₹{Number(batch.grandTotal || batch.totalCost || 0).toLocaleString('en-IN')}
                     </td>
                     <td className="px-4 py-2.5">
-                      <span className="px-2 py-0.5 text-[10px] font-bold rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-404 animate-pulse border border-amber-500/20 inline-block">
+                      <span className="px-2 py-0.5 text-[10px] font-bold rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 animate-pulse border border-amber-500/20 inline-block">
                         {pendingDays.length > 0 ? `Day ${pendingDays.map(d => d.dayNo).join(', ')} QC Hold` : 'Pending QC'}
                       </span>
                     </td>
@@ -433,7 +447,7 @@ export default function QCQueuePage() {
               const pendingDays = Array.isArray(batch.pendingDays) ? batch.pendingDays : [];
               const displayQty = pendingDays.length > 0
                 ? pendingDays.reduce((s, d) => s + Number(d.totalOutputQty || 0), 0)
-                : (batch.actualOutput || batch.quantity);
+                : (batch.actualOutput ?? batch.goodQuantity ?? batch.quantity ?? 0);
               return (
                 <div
                   key={batch.id}
@@ -488,7 +502,7 @@ export default function QCQueuePage() {
                     <div className="text-right">
                       <span className="text-[10px] text-slate-400 uppercase block">Agg. Cost</span>
                       <span className="font-bold text-slate-900 dark:text-white">
-                        ₹{Number(batch.totalCost).toLocaleString('en-IN')}
+                        ₹{Number(batch.grandTotal || batch.totalCost || 0).toLocaleString('en-IN')}
                       </span>
                     </div>
                   </div>
@@ -564,7 +578,7 @@ export default function QCQueuePage() {
               />
             </div>
 
-            <div className="text-xs text-slate-405 font-medium order-3">
+            <div className="text-xs text-slate-400 font-medium order-3">
               Matched entries: {filtered.length} batches
             </div>
           </div>
@@ -575,7 +589,7 @@ export default function QCQueuePage() {
       {selectedBatch && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-md flex justify-center items-center p-2.5 sm:p-4">
           <div className="bg-slate-50 dark:bg-slate-900 w-full max-w-2xl rounded-2xl shadow-2xl p-3.5 sm:p-5 space-y-4 max-h-[92vh] sm:max-h-[90vh] overflow-y-auto border border-slate-200 dark:border-slate-800 animate__animated animate__zoomIn animate__faster">
-            <div className="flex justify-between items-start sm:items-center border-b dark:border-slate-850 pb-2.5 border-slate-200 gap-2">
+            <div className="flex justify-between items-start sm:items-center border-b dark:border-slate-800 pb-2.5 border-slate-200 gap-2">
               <div className="min-w-0">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center">
                   <Award className="w-5 h-5 mr-1.5 text-emerald-500 shrink-0" />
@@ -590,14 +604,14 @@ export default function QCQueuePage() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
               {/* Parameters input column */}
-              <div className="space-y-3 bg-slate-100/50 dark:bg-slate-950 p-3 sm:p-4 rounded-xl border border-slate-200/60 dark:border-slate-850">
-                <h4 className="text-[10px] font-bold text-slate-450 uppercase tracking-widest flex items-center border-b border-slate-200 dark:border-slate-850 pb-1.5 mb-2">
+              <div className="space-y-3 bg-slate-100/50 dark:bg-slate-950 p-3 sm:p-4 rounded-xl border border-slate-200/60 dark:border-slate-800">
+                <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center border-b border-slate-200 dark:border-slate-800 pb-1.5 mb-2">
                   <ClipboardCheck className="w-4 h-4 mr-1 text-indigo-500" /> Required metrics
                 </h4>
 
                 <div className="space-y-2 text-[11px] font-semibold">
                   <div className="space-y-0.5">
-                    <label className="text-[9px] uppercase font-bold text-slate-450 block">Texture Consistency *</label>
+                    <label className="text-[9px] uppercase font-bold text-slate-400 block">Texture Consistency *</label>
                     <select
                       value={texture}
                       onChange={(e) => setTexture(e.target.value)}
@@ -609,7 +623,7 @@ export default function QCQueuePage() {
                     </select>
                   </div>
                   <div className="space-y-0.5">
-                    <label className="text-[9px] uppercase font-bold text-slate-450 block">Taste / Flavor profile *</label>
+                    <label className="text-[9px] uppercase font-bold text-slate-400 block">Taste / Flavor profile *</label>
                     <select
                       value={taste}
                       onChange={(e) => setTaste(e.target.value)}
@@ -621,7 +635,7 @@ export default function QCQueuePage() {
                     </select>
                   </div>
                   <div className="space-y-0.5">
-                    <label className="text-[9px] uppercase font-bold text-slate-450 block">Chemical / Microbial Safety *</label>
+                    <label className="text-[9px] uppercase font-bold text-slate-400 block">Chemical / Microbial Safety *</label>
                     <select
                       value={safety}
                       onChange={(e) => setSafety(e.target.value)}
@@ -632,7 +646,7 @@ export default function QCQueuePage() {
                     </select>
                   </div>
                   <div className="space-y-0.5">
-                    <label className="text-[9px] uppercase font-bold text-slate-450 block">Visual Appearance *</label>
+                    <label className="text-[9px] uppercase font-bold text-slate-400 block">Visual Appearance *</label>
                     <select
                       value={appearance}
                       onChange={(e) => setAppearance(e.target.value)}
@@ -643,7 +657,7 @@ export default function QCQueuePage() {
                     </select>
                   </div>
                   <div className="space-y-0.5">
-                    <label className="text-[9px] uppercase font-bold text-slate-450 block">Portion Weight *</label>
+                    <label className="text-[9px] uppercase font-bold text-slate-400 block">Portion Weight *</label>
                     <select
                       value={weightPortion}
                       onChange={(e) => setWeightPortion(e.target.value)}
@@ -664,7 +678,7 @@ export default function QCQueuePage() {
                     <select
                       value={result}
                       onChange={(e) => setResult(e.target.value)}
-                      className="w-full bg-slate-100/50 dark:bg-slate-950 border border-slate-205 dark:border-slate-800 rounded-xl px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 h-9 font-semibold text-slate-900 dark:text-white cursor-pointer"
+                      className="w-full bg-slate-100/50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 h-9 font-semibold text-slate-900 dark:text-white cursor-pointer"
                     >
                       <option value="Pass">Pass</option>
                       <option value="Partial Pass">Partial Pass</option>
@@ -690,26 +704,26 @@ export default function QCQueuePage() {
                       onChange={(e) => setQcNotes(e.target.value)}
                       placeholder="Log test values, chemical properties, bacteriological readings..."
                       rows="2.5"
-                      className="w-full bg-slate-100/50 dark:bg-slate-950 border border-slate-205 dark:border-slate-800 rounded-xl p-3 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 resize-none font-semibold text-slate-805 dark:text-white"
+                      className="w-full bg-slate-100/50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 resize-none font-semibold text-slate-800 dark:text-white"
                     />
                   </div>
                 </div>
 
                 {/* Custom Parameters sub-form (Modified to completely remove white background and improve displays) */}
-                <div className="space-y-1.5 p-3 bg-slate-100/50 dark:bg-slate-955 rounded-xl border border-slate-200/80 dark:border-slate-800">
+                <div className="space-y-1.5 p-3 bg-slate-100/50 dark:bg-slate-950 rounded-xl border border-slate-200/80 dark:border-slate-800">
                   <label className="text-[9px] uppercase font-bold text-slate-400 block">Custom parameters</label>
                   <div className="flex flex-col sm:flex-row gap-2">
                     <Input 
                       placeholder="Key" 
                       value={customParamKey} 
                       onChange={(e) => setCustomParamKey(e.target.value)} 
-                      className="h-8 text-[11px] rounded-lg bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-750 text-slate-900 dark:text-white flex-1" 
+                      className="h-8 text-[11px] rounded-lg bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white flex-1" 
                     />
                     <Input 
                       placeholder="Value" 
                       value={customParamVal} 
                       onChange={(e) => setCustomParamVal(e.target.value)} 
-                      className="h-8 text-[11px] rounded-lg bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-750 text-slate-900 dark:text-white flex-1" 
+                      className="h-8 text-[11px] rounded-lg bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white flex-1" 
                     />
                     <Button 
                       type="button" 
@@ -721,11 +735,11 @@ export default function QCQueuePage() {
                     </Button>
                   </div>
                   {Object.keys(customParams).length > 0 && (
-                    <div className="mt-2 text-[10px] space-y-1 bg-slate-200/40 dark:bg-slate-950 p-2 rounded-lg border border-slate-200 dark:border-slate-850 max-h-[85px] overflow-y-auto">
+                    <div className="mt-2 text-[10px] space-y-1 bg-slate-200/40 dark:bg-slate-950 p-2 rounded-lg border border-slate-200 dark:border-slate-800 max-h-[85px] overflow-y-auto">
                       {Object.entries(customParams).map(([k, v]) => (
-                        <div key={k} className="flex justify-between items-center py-0.5 border-b border-slate-200/30 dark:border-slate-850 last:border-none">
+                        <div key={k} className="flex justify-between items-center py-0.5 border-b border-slate-200/30 dark:border-slate-800 last:border-none">
                           <span className="font-bold text-slate-500 dark:text-slate-400">{k}:</span>
-                          <span className="font-mono text-slate-850 dark:text-slate-200 flex items-center gap-1.5 font-bold">
+                          <span className="font-mono text-slate-800 dark:text-slate-200 flex items-center gap-1.5 font-bold">
                             {v}
                             <button
                               type="button"
@@ -769,7 +783,7 @@ export default function QCQueuePage() {
                 </h3>
                 <p className="text-[10px] text-slate-500 font-semibold mt-0.5">Specify quality failures. Rejected batches are quarantined.</p>
               </div>
-              <button onClick={() => setRejectingBatch(null)} className="p-1 text-slate-400 hover:text-slate-650 rounded-lg cursor-pointer shrink-0">
+              <button onClick={() => setRejectingBatch(null)} className="p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer shrink-0">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -783,7 +797,7 @@ export default function QCQueuePage() {
                   placeholder="Explain exactly why this batch has failed laboratory checks..."
                   required
                   rows="3"
-                  className="w-full bg-slate-100/50 dark:bg-slate-950 border border-slate-205 dark:border-slate-800 rounded-xl p-3 text-xs focus:outline-none focus:ring-2 focus:ring-rose-500/20 resize-none font-semibold text-slate-800 dark:text-white leading-normal"
+                  className="w-full bg-slate-100/50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-xs focus:outline-none focus:ring-2 focus:ring-rose-500/20 resize-none font-semibold text-slate-800 dark:text-white leading-normal"
                 />
               </div>
             </div>

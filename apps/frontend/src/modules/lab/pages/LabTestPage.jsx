@@ -92,7 +92,7 @@ export default function LabTestPage() {
     queryFn: () => api.get('/rm-lab-category').then(r => r.data),
   });
 
-  const canEditDecision = ['MAIN_MASTER', 'LAB_ASSISTANT'].includes(user?.role) && grn?.status === 'PENDING_LAB';
+  const canEditDecision = ['MAIN_MASTER', 'LAB_ASSISTANT'].includes(user?.role) && ['PENDING_LAB', 'LAB_RESAMPLE'].includes(grn?.status);
 
   // Filter items: Separate test-required items from exempt items
   const testRequiredItems = useMemo(() => {

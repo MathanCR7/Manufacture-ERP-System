@@ -916,6 +916,7 @@ const labTestSchema = z.object({
     categoryParams: z.record(z.string(), z.any()).optional().nullable(),
   })).min(1),
   overallDecision: z.enum(['APPROVED', 'REJECTED', 'NEED_SAMPLE']),
+  sampleQty: z.coerce.number().nonnegative().optional().default(0),
   labNotes: z.string().optional(),
   rmLabCategoryId: z.string().uuid().optional(),
   categoryParams: z.record(z.string(), z.any()).optional(),
@@ -982,7 +983,7 @@ router.post('/lab-test',
         include: { items: true, po: { include: { uom: true } }, labTest: true }
       });
       if (!grn) return res.status(404).json({ error: 'GRN not found' });
-      if (grn.status !== 'PENDING_LAB') return res.status(409).json({ error: 'GRN is not pending lab test' });
+      if (!['PENDING_LAB', 'LAB_RESAMPLE'].includes(grn.status)) return res.status(409).json({ error: 'GRN is not pending lab test' });
 
       const pendingLowStockAlerts = [];
 
@@ -1002,6 +1003,7 @@ router.post('/lab-test',
             grnId: data.grnId,
             status: data.isDraft ? 'IN_PROGRESS' : 'APPROVED',
             overallDecision: data.overallDecision,
+            sampleQty: Number(data.sampleQty || 0),
             labNotes: data.labNotes || null,
             testedBy: req.user.id,
             ...(data.rmLabCategoryId && { rmLabCategoryId: data.rmLabCategoryId }),
@@ -1294,10 +1296,10 @@ router.get('/lab-tests',
         }
       }
 
-      // 2. Query pending lab tests strictly excluding PENDING and DELETED POs
+      // 2. Query pending lab tests (including re-samples requested) strictly excluding PENDING and DELETED POs
       const grns = await prisma.gRNReceive.findMany({
         where: {
-          status: 'PENDING_LAB',
+          status: { in: ['PENDING_LAB', 'LAB_RESAMPLE'] },
           po: {
             status: {
               notIn: ['PENDING', 'DELETED']

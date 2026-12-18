@@ -80,7 +80,6 @@ router.get('/',
       const { itemCategory, status } = req.query;
       const where = {};
       if (itemCategory) where.itemCategory = itemCategory;
-      if (status) where.status = status;
 
       const items = await prisma.labInventoryItem.findMany({
         where,
@@ -88,21 +87,25 @@ router.get('/',
         include: { adder: { select: { name: true } } },
       });
 
-      // Update status based on current stock vs minimum and expiry
+      // Compute dynamic status based on currentStock vs minimum and expiry, then apply optional status filter
       const now = new Date();
       const updatedItems = items.map(item => {
-        let status = 'SUFFICIENT';
+        let computedStatus = 'SUFFICIENT';
         if (item.expiryDate && new Date(item.expiryDate) <= now) {
-          status = 'EXPIRED';
+          computedStatus = 'EXPIRED';
         } else if (Number(item.currentStock) <= 0) {
-          status = 'CRITICAL';
+          computedStatus = 'CRITICAL';
         } else if (Number(item.currentStock) <= Number(item.minimumStockLevel)) {
-          status = 'LOW_STOCK';
+          computedStatus = 'LOW_STOCK';
         }
-        return { ...item, computedStatus: status };
+        return { ...item, computedStatus };
       });
 
-      res.json(updatedItems);
+      const filteredItems = status
+        ? updatedItems.filter(item => item.computedStatus === status || (!item.computedStatus && item.status === status))
+        : updatedItems;
+
+      res.json(filteredItems);
     } catch (error) {
       next(error);
     }
@@ -233,7 +236,12 @@ router.get('/usage',
           user: { select: { name: true } },
           labTest: {
             include: {
-              grn: { select: { referenceNo: true } },
+              grn: {
+                select: {
+                  referenceNo: true,
+                  po: { select: { name: true, referenceNo: true } }
+                }
+              },
               testResults: {
                 where: { needTesting: true },
                 select: { rmId: true, rmName: true, passed: true }
