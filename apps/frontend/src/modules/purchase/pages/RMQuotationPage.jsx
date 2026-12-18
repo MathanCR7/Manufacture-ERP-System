@@ -6,7 +6,7 @@ import { format } from 'date-fns';
 import { 
   Plus, Search, RefreshCw, X, ChevronDown, ChevronRight, Calendar, Clock, 
   Send, FileText, CheckCircle2, AlertTriangle, Building2, Package, Tag, 
-  ArrowUpDown, ExternalLink, ArrowRight, ShieldCheck, Mail, Info, Filter, Trash2, RotateCcw, Boxes
+  ArrowUpDown, ExternalLink, ArrowRight, ShieldCheck, Mail, Info, Filter, Trash2, RotateCcw, Boxes, Eye
 } from 'lucide-react';
 import Swal from 'sweetalert2';
 
@@ -16,7 +16,15 @@ import { Label } from '@/components/ui/label';
 import DatePicker from '@/components/ui/DatePicker';
 import { Badge } from '@/components/ui/badge';
 import QuickAddSupplierModal from '@/components/forms/QuickAddSupplierModal';
+import RMQuotationEmailPreviewModal from '../components/RMQuotationEmailPreviewModal';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
+import {
+  getQuotationMailSummaryMeta,
+  getSupplierMailBadgeMeta,
+  formatMailTimestamp,
+  formatCompactAckId,
+  escapeHtmlText,
+} from '@/utils/rmQuotationMailUtils';
 
 // Multi-Select Supplier Dropdown Component with email sub-text
 function MultiSupplierSelect({ suppliers, selectedIds, onChange, onAddNew }) {
@@ -337,9 +345,11 @@ export default function RMQuotationPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
-  // Slide-over panel state
+  // Slide-over panel & preview modal state
   const [showCreatePanel, setShowCreatePanel] = useState(false);
   const [showAddSupplierModal, setShowAddSupplierModal] = useState(false);
+  const [mailPreviewTarget, setMailPreviewTarget] = useState(null);
+  const [resendingSupplierId, setResendingSupplierId] = useState(null);
 
   // Filters State
   const [statusFilter, setStatusFilter] = useState('SENT');
@@ -426,15 +436,49 @@ export default function RMQuotationPage() {
   // Create Quotation Mutation
   const createMutation = useMutation({
     mutationFn: (payload) => api.post('/rm-quotations', payload).then(r => r.data),
-    onSuccess: (data) => {
+    onSuccess: (resPayload) => {
       queryClient.invalidateQueries(['rmQuotations']);
       setShowCreatePanel(false);
       resetCreateForm();
+
+      const savedQ = resPayload?.data;
+      const emailResults = Array.isArray(savedQ?.emailResults) ? savedQ.emailResults : [];
+      const sentList = emailResults.filter((r) => r.status === 'SENT');
+      const failedList = emailResults.filter((r) => r.status !== 'SENT');
+      const firstAck = sentList[0] || emailResults[0];
+
+      const summaryHtml = emailResults.length > 0
+        ? `
+          <div style="text-align:left; font-size:12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:10px 12px; margin-top:8px;">
+            <div style="font-weight:700; color:#0f172a; margin-bottom:4px;">
+              Sent: ${sentList.length} / ${emailResults.length} &bull; Quotation: ${escapeHtmlText(savedQ?.quotationNo || '')}
+            </div>
+            ${firstAck?.sentAt ? `<div style="color:#475569; font-family:monospace;">Time: ${escapeHtmlText(formatMailTimestamp(firstAck.sentAt))}</div>` : ''}
+            ${firstAck?.messageId ? `<div style="color:#4338ca; font-family:monospace; word-break:break-all;">Msg ID: ${escapeHtmlText(firstAck.messageId)}</div>` : ''}
+            ${firstAck?.logId ? `<div style="color:#64748b; font-family:monospace; word-break:break-all;">Ack ID: ${escapeHtmlText(firstAck.logId)}</div>` : ''}
+            ${failedList.length > 0 ? `<div style="color:#dc2626; font-weight:700; margin-top:6px;">Failed/Skipped (${failedList.length}): ${escapeHtmlText(failedList.map(f => `${f.supplierName} (${f.errorMessage || f.status})`).join(', '))}</div>` : ''}
+          </div>
+        `
+        : '';
+
       Swal.fire({
-        icon: 'success',
-        title: 'Quotation Request Sent!',
-        text: 'The quotation request has been saved and unique links have been emailed to selected suppliers.',
-        confirmButtonColor: '#4f46e5'
+        icon: failedList.length > 0 ? (sentList.length > 0 ? 'warning' : 'error') : 'success',
+        title: failedList.length > 0
+          ? (sentList.length > 0 ? 'Partially Emailed' : 'Saved (Email Delivery Failed)')
+          : 'Quotation Request Emailed!',
+        html: `<p style="font-size:13px; color:#475569;">${escapeHtmlText(resPayload?.message || 'Quotation processed.')}</p>${summaryHtml}`,
+        showCancelButton: Boolean(savedQ?.id),
+        cancelButtonText: 'Preview Sent Mail',
+        confirmButtonText: 'OK',
+        confirmButtonColor: '#4f46e5',
+        cancelButtonColor: '#0f172a',
+      }).then((result) => {
+        if (result.dismiss === Swal.DismissReason.cancel && savedQ?.id) {
+          setMailPreviewTarget({
+            quotation: savedQ,
+            supplierId: savedQ?.suppliers?.[0]?.supplierId || null,
+          });
+        }
       });
     },
     onError: (err) => {
@@ -569,15 +613,27 @@ export default function RMQuotationPage() {
   };
 
   const handleResendSupplierLink = async (quotationId, supplierId) => {
+    setResendingSupplierId(supplierId);
     try {
       const res = await api.post(`/rm-quotations/${quotationId}/resend-supplier-link`, { supplierId });
       if (res.data.success) {
+        const ack = res.data.data || {};
+        const ackHtml = `
+          <p style="font-size:13px; color:#475569;">${escapeHtmlText(res.data.message || 'Quotation link emailed to the supplier.')}</p>
+          <div style="text-align:left; font-size:12px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:10px; padding:10px 12px; margin-top:8px;">
+            <div><strong>Recipient:</strong> <span style="font-family:monospace;">${escapeHtmlText(ack.recipient || 'N/A')}</span></div>
+            ${ack.sentAt ? `<div><strong>Sent Time:</strong> <span style="font-family:monospace;">${escapeHtmlText(formatMailTimestamp(ack.sentAt))}</span></div>` : ''}
+            ${ack.messageId ? `<div><strong>Message ID:</strong> <span style="font-family:monospace; word-break:break-all;">${escapeHtmlText(ack.messageId)}</span></div>` : ''}
+            ${ack.logId ? `<div><strong>Ack Log ID:</strong> <span style="font-family:monospace; word-break:break-all;">${escapeHtmlText(ack.logId)}</span></div>` : ''}
+          </div>
+        `;
         Swal.fire({
           icon: 'success',
-          title: 'Resubmission Approved & Sent!',
-          text: res.data.message || 'Resubmission access link has been emailed to the supplier.',
+          title: 'Email Sent & Acknowledged',
+          html: ackHtml,
           confirmButtonColor: '#4f46e5'
         });
+        queryClient.invalidateQueries(['rmQuotationEmailPreview', quotationId]);
         refetch();
       }
     } catch (err) {
@@ -585,10 +641,14 @@ export default function RMQuotationPage() {
       const isRateLimited = err.response?.status === 429;
       Swal.fire({
         icon: isRateLimited ? 'warning' : 'error',
-        title: isRateLimited ? 'Rate Limit Cooldown Active' : 'Error',
-        text: err.response?.data?.message || 'Failed to resend access link.',
+        title: isRateLimited ? 'Rate Limit Cooldown Active' : 'Email Delivery Failed',
+        text: err.response?.data?.message || 'Failed to send access link.',
         confirmButtonColor: isRateLimited ? '#f59e0b' : '#ef4444'
       });
+      queryClient.invalidateQueries(['rmQuotationEmailPreview', quotationId]);
+      refetch();
+    } finally {
+      setResendingSupplierId(null);
     }
   };
 
@@ -787,10 +847,44 @@ export default function RMQuotationPage() {
 
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <TimeRemainingChip expiryAt={q.expiryAt} createdAt={q.createdAt} status={q.status} />
+                        {(() => {
+                          const qMailMeta = getQuotationMailSummaryMeta(q.emailSummary, q.totalSent);
+                          return (
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${qMailMeta.badgeClass}`}>
+                                <span className={`w-1.5 h-1.5 rounded-full ${qMailMeta.dotClass}`} />
+                                {qMailMeta.label}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setMailPreviewTarget({ quotation: q, supplierId: q.suppliers?.[0]?.supplierId || null });
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-[10px] font-bold cursor-pointer"
+                              >
+                                <Eye className="w-3 h-3" />
+                                <span>Preview Mail</span>
+                              </button>
+                            </div>
+                          );
+                        })()}
                         <span className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
                           {isExpanded ? 'Hide quotes' : 'View items & quotes'}
                         </span>
                       </div>
+                      {(q.emailSummary?.latestSentAt || q.emailSummary?.latestMessageId || q.emailSummary?.latestLogId) && (
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-mono text-slate-500 pt-0.5">
+                          {q.emailSummary?.latestSentAt && (
+                            <span>Sent: {formatMailTimestamp(q.emailSummary.latestSentAt)}</span>
+                          )}
+                          {(q.emailSummary?.latestMessageId || q.emailSummary?.latestLogId) && (
+                            <span className="text-indigo-600 dark:text-indigo-400">
+                              Ack ID: {formatCompactAckId(q.emailSummary.latestMessageId, q.emailSummary.latestLogId)}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     {isExpanded && (
@@ -890,6 +984,35 @@ export default function RMQuotationPage() {
                                       <div className="text-[11px] font-mono text-slate-400 truncate mt-0.5">
                                         {supRow.supplierEmail || supRow.supplier?.email || 'N/A'}
                                       </div>
+                                      {(() => {
+                                        const del = supRow.emailDelivery || {};
+                                        const mailMeta = getSupplierMailBadgeMeta(del);
+                                        return (
+                                          <div className="mt-1 space-y-0.5">
+                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${mailMeta.badgeClass}`}>
+                                                <span className={`w-1.5 h-1.5 rounded-full ${mailMeta.dotClass}`} />
+                                                {mailMeta.label}
+                                              </span>
+                                              {del.sentAt && (
+                                                <span className="text-[10px] font-mono text-slate-500">
+                                                  {formatMailTimestamp(del.sentAt)}
+                                                </span>
+                                              )}
+                                            </div>
+                                            {(del.messageId || del.logId) && (
+                                              <div className="text-[10px] font-mono text-indigo-600 dark:text-indigo-400 truncate" title={del.messageId || del.logId}>
+                                                Ack ID: {formatCompactAckId(del.messageId, del.logId)}
+                                              </div>
+                                            )}
+                                            {del.errorMessage && (
+                                              <div className="text-[10px] text-rose-600 dark:text-rose-400 font-semibold">
+                                                Error: {del.errorMessage}
+                                              </div>
+                                            )}
+                                          </div>
+                                        );
+                                      })()}
                                       <div className="text-[10px] font-mono text-slate-500 mt-0.5">
                                         {supRow.respondedAt ? `Responded: ${format(new Date(supRow.respondedAt), 'dd MMM, HH:mm')}` : 'No response yet'}
                                       </div>
@@ -937,10 +1060,21 @@ export default function RMQuotationPage() {
                                   )}
 
                                   <div className="flex items-center justify-end gap-2 pt-1 flex-wrap">
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setMailPreviewTarget({ quotation: q, supplierId: supRow.supplierId });
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2.5 h-8 text-[11px] font-semibold text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 rounded-xl hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition-colors cursor-pointer"
+                                    >
+                                      <Eye className="w-3.5 h-3.5" />
+                                      <span>Preview Mail</span>
+                                    </button>
                                     {supRow.status === 'RESUBMISSION_REQUESTED' ? (
                                       <Button
                                         type="button"
-                                        disabled={q.status === 'CONVERTED'}
+                                        disabled={q.status === 'CONVERTED' || resendingSupplierId === supRow.supplierId}
                                         onClick={(e) => {
                                           e.stopPropagation();
                                           if (q.status === 'CONVERTED') return;
@@ -954,17 +1088,17 @@ export default function RMQuotationPage() {
                                     ) : (
                                       <button
                                         type="button"
-                                        disabled={q.status === 'CONVERTED'}
+                                        disabled={q.status === 'CONVERTED' || resendingSupplierId === supRow.supplierId}
                                         onClick={(e) => {
                                           e.stopPropagation();
                                           if (q.status === 'CONVERTED') return;
                                           handleResendSupplierLink(q.id, supRow.supplierId);
                                         }}
-                                        className="inline-flex items-center gap-1 px-2.5 h-8 text-[11px] font-semibold text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:text-indigo-600 dark:hover:text-indigo-400 disabled:opacity-30 disabled:cursor-not-allowed rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                                        title={q.status === 'CONVERTED' ? 'Quotation already converted to PO' : 'Re-send access link to supplier'}
+                                        className="inline-flex items-center gap-1 px-2.5 h-8 text-[11px] font-semibold text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:text-indigo-600 dark:hover:text-indigo-400 disabled:opacity-30 disabled:cursor-not-allowed rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                                        title={q.status === 'CONVERTED' ? 'Quotation already converted to PO' : 'Send or re-send access link to supplier'}
                                       >
                                         <Send className="w-3.5 h-3.5" />
-                                        <span>Re-send Link</span>
+                                        <span>{supRow.emailDelivery?.status === 'SENT' ? 'Re-send Link' : 'Send Mail'}</span>
                                       </button>
                                     )}
 
@@ -1009,6 +1143,7 @@ export default function RMQuotationPage() {
                   <th className="px-4 py-3.5 min-w-[110px]">Expires On</th>
                   <th className="px-4 py-3.5 min-w-[130px]">Time Remaining</th>
                   <th className="px-4 py-3.5 text-center">Suppliers Sent</th>
+                  <th className="px-4 py-3.5 min-w-[180px]">Mail Delivery &amp; Ack</th>
                   <th className="px-4 py-3.5 text-center">Responses In</th>
                   <th className="px-4 py-3.5 text-right min-w-[130px]">Lowest Total (₹)</th>
                   <th className="px-4 py-3.5 text-center min-w-[120px]">Status</th>
@@ -1062,6 +1197,46 @@ export default function RMQuotationPage() {
                         <td className="px-4 py-4 text-center font-bold text-slate-700 dark:text-slate-300">
                           {q.totalSent}
                         </td>
+                        <td className="px-4 py-3.5">
+                          {(() => {
+                            const qMailMeta = getQuotationMailSummaryMeta(q.emailSummary, q.totalSent);
+                            const sentOrAttemptTime = q.emailSummary?.latestSentAt || q.emailSummary?.latestAttemptAt;
+                            const compactId = formatCompactAckId(q.emailSummary?.latestMessageId, q.emailSummary?.latestLogId);
+                            return (
+                              <div className="space-y-1">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold border ${qMailMeta.badgeClass}`}>
+                                    <span className={`w-1.5 h-1.5 rounded-full ${qMailMeta.dotClass}`} />
+                                    <span>{qMailMeta.label}</span>
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setMailPreviewTarget({ quotation: q, supplierId: q.suppliers?.[0]?.supplierId || null });
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-[10px] font-bold transition-colors cursor-pointer"
+                                    title="Preview sent email, delivery status & SMTP acknowledgement"
+                                  >
+                                    <Eye className="w-3 h-3" />
+                                    <span>Preview</span>
+                                  </button>
+                                </div>
+                                <div className="text-[10px] font-mono text-slate-500 truncate">
+                                  {sentOrAttemptTime ? `At: ${formatMailTimestamp(sentOrAttemptTime, false)}` : 'Not dispatched yet'}
+                                </div>
+                                {compactId !== '—' && (
+                                  <div
+                                    className="text-[10px] font-mono text-indigo-600 dark:text-indigo-400 truncate max-w-[190px]"
+                                    title={q.emailSummary?.latestMessageId || q.emailSummary?.latestLogId || ''}
+                                  >
+                                    ID: {compactId}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })()}
+                        </td>
                         <td className="px-4 py-4 text-center">
                           <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold font-mono ${
                             q.responsesIn > 0 ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400' : 'bg-slate-100 text-slate-500'
@@ -1086,7 +1261,7 @@ export default function RMQuotationPage() {
                       {/* EXPANDED QUOTATION BREAKDOWN ROW */}
                       {isExpanded && (
                         <tr>
-                          <td colSpan={9} className="px-6 py-5 bg-slate-50/80 dark:bg-slate-950/60 border-y border-slate-200 dark:border-slate-800 space-y-6">
+                          <td colSpan={10} className="px-6 py-5 bg-slate-50/80 dark:bg-slate-950/60 border-y border-slate-200 dark:border-slate-800 space-y-6">
                             
                             {/* SECTION 1: REQUESTED ITEMS (INVENTORY + NON-INVENTORY) */}
                             <div className="space-y-2.5">
@@ -1173,7 +1348,7 @@ export default function RMQuotationPage() {
                                   <thead className="bg-slate-100 dark:bg-slate-950 text-slate-400 text-[10px] uppercase font-semibold border-b border-slate-200 dark:border-slate-800">
                                     <tr>
                                       <th className="px-4 py-2.5">Supplier</th>
-                                      <th className="px-4 py-2.5">Email</th>
+                                      <th className="px-4 py-2.5">Email &amp; Delivery Ack</th>
                                       <th className="px-4 py-2.5">Responded On</th>
                                       <th className="px-4 py-2.5 text-right">Subtotal (₹)</th>
                                       <th className="px-4 py-2.5 text-right">Discount</th>
@@ -1207,7 +1382,38 @@ export default function RMQuotationPage() {
                                             </div>
                                           </td>
                                           <td className="px-4 py-3 font-mono text-slate-400 text-[11px]">
-                                            {supRow.supplierEmail || supRow.supplier?.email || 'N/A'}
+                                            <div className="text-slate-600 dark:text-slate-300 font-semibold">
+                                              {supRow.supplierEmail || supRow.supplier?.email || 'N/A'}
+                                            </div>
+                                            {(() => {
+                                              const del = supRow.emailDelivery || {};
+                                              const mailMeta = getSupplierMailBadgeMeta(del);
+                                              return (
+                                                <div className="mt-1 space-y-0.5">
+                                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold border ${mailMeta.badgeClass}`}>
+                                                      <span className={`w-1.5 h-1.5 rounded-full ${mailMeta.dotClass}`} />
+                                                      {mailMeta.label}
+                                                    </span>
+                                                    {del.sentAt && (
+                                                      <span className="text-[10px] text-slate-500">
+                                                        {formatMailTimestamp(del.sentAt)}
+                                                      </span>
+                                                    )}
+                                                  </div>
+                                                  {(del.messageId || del.logId) && (
+                                                    <div className="text-[10px] text-indigo-600 dark:text-indigo-400 truncate max-w-[230px]" title={del.messageId || del.logId}>
+                                                      Ack: {formatCompactAckId(del.messageId, del.logId)}
+                                                    </div>
+                                                  )}
+                                                  {del.errorMessage && (
+                                                    <div className="text-[10px] text-rose-600 dark:text-rose-400 font-semibold max-w-[240px] truncate" title={del.errorMessage}>
+                                                      Err: {del.errorMessage}
+                                                    </div>
+                                                  )}
+                                                </div>
+                                              );
+                                            })()}
                                           </td>
                                           <td className="px-4 py-3 font-mono text-slate-500">
                                             {supRow.respondedAt ? format(new Date(supRow.respondedAt), 'dd MMM, HH:mm') : <span className="text-slate-400 italic">No response yet</span>}
@@ -1238,10 +1444,23 @@ export default function RMQuotationPage() {
                                           </td>
                                           <td className="px-4 py-3 text-center">
                                             <div className="flex items-center justify-center gap-2">
+                                              <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                  e.stopPropagation();
+                                                  setMailPreviewTarget({ quotation: q, supplierId: supRow.supplierId });
+                                                }}
+                                                className="inline-flex items-center gap-1 px-2 py-1 text-[10.5px] font-bold text-indigo-600 dark:text-indigo-300 bg-indigo-50/70 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition-colors cursor-pointer shrink-0"
+                                                title="Preview sent email, delivery timestamp & SMTP acknowledgement ID"
+                                              >
+                                                <Eye className="w-3.5 h-3.5" />
+                                                <span>Preview</span>
+                                              </button>
+
                                               {supRow.status === 'RESUBMISSION_REQUESTED' ? (
                                                 <Button
                                                   type="button"
-                                                  disabled={q.status === 'CONVERTED'}
+                                                  disabled={q.status === 'CONVERTED' || resendingSupplierId === supRow.supplierId}
                                                   onClick={(e) => {
                                                     e.stopPropagation();
                                                     if (q.status === 'CONVERTED') return;
@@ -1256,16 +1475,17 @@ export default function RMQuotationPage() {
                                               ) : (
                                                 <button
                                                   type="button"
-                                                  disabled={q.status === 'CONVERTED'}
+                                                  disabled={q.status === 'CONVERTED' || resendingSupplierId === supRow.supplierId}
                                                   onClick={(e) => {
                                                     e.stopPropagation();
                                                     if (q.status === 'CONVERTED') return;
                                                     handleResendSupplierLink(q.id, supRow.supplierId);
                                                   }}
-                                                  className="p-1.5 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 disabled:opacity-30 disabled:cursor-not-allowed rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                                                  title={q.status === 'CONVERTED' ? 'Quotation already converted to PO' : 'Re-send access link to supplier'}
+                                                  className="inline-flex items-center gap-1 px-2 py-1 text-[10.5px] font-semibold text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:text-indigo-600 dark:hover:text-indigo-400 disabled:opacity-30 disabled:cursor-not-allowed rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                                                  title={q.status === 'CONVERTED' ? 'Quotation already converted to PO' : 'Send or re-send quotation access link email to supplier'}
                                                 >
                                                   <Send className="w-3.5 h-3.5" />
+                                                  <span>{supRow.emailDelivery?.status === 'SENT' ? 'Re-send' : 'Send'}</span>
                                                 </button>
                                               )}
 
@@ -1656,13 +1876,24 @@ export default function RMQuotationPage() {
       {showAddSupplierModal && (
         <QuickAddSupplierModal
           onClose={() => setShowAddSupplierModal(false)}
-          onSupplierAdded={(newSup) => {
+          onAdded={(newSup) => {
             queryClient.invalidateQueries(['suppliers']);
             if (newSup?.id) {
               setSelectedSupplierIds([...selectedSupplierIds, newSup.id]);
             }
             setShowAddSupplierModal(false);
           }}
+        />
+      )}
+
+      {/* EMAIL PREVIEW & DELIVERY ACKNOWLEDGEMENT MODAL */}
+      {mailPreviewTarget && (
+        <RMQuotationEmailPreviewModal
+          quotation={mailPreviewTarget.quotation}
+          initialSupplierId={mailPreviewTarget.supplierId}
+          onClose={() => setMailPreviewTarget(null)}
+          onResendSupplier={handleResendSupplierLink}
+          resendingSupplierId={resendingSupplierId}
         />
       )}
 

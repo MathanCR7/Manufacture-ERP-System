@@ -8,7 +8,8 @@ const {
   getPublicQuotation,
   submitPublicQuotation,
   requestResubmission,
-  resendSupplierLink
+  resendSupplierLink,
+  getQuotationEmailPreview
 } = require('./rm-quotation.controller');
 
 // Public Supplier Form Endpoints (Un-authenticated)
@@ -19,6 +20,7 @@ router.post('/public/:quotationId/:token/request-resubmission', requestResubmiss
 // Internal Authenticated Endpoints
 router.use(authMiddleware);
 router.get('/', getAllQuotations);
+router.get('/:id/email-preview', getQuotationEmailPreview);
 router.get('/:id', getQuotationById);
 router.post('/', createQuotation);
 router.post('/:id/resend-supplier-link', resendSupplierLink);

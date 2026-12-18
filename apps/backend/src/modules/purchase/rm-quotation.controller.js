@@ -2,6 +2,52 @@ const crypto = require('crypto');
 const prisma = require('../../database/prisma');
 const { sendRMQuotationRequestEmail, sendRMQuotationResponseAlert } = require('../../utils/communication');
 const { filterAndRankFuzzy } = require('../../utils/smartFuzzyMatch');
+const { getTaxSettingsData } = require('../setup/tax.controller');
+const { sanitizeEmailValue } = require('../../utils/emailSanitize');
+const {
+  resolvePublicBaseUrl,
+  buildRMQuotationEmailContent,
+  summarizeSupplierEmailDelivery,
+  summarizeQuotationEmailDelivery,
+} = require('../../utils/rmQuotationEmailTemplate');
+
+/**
+ * Enrich quotations & their supplier rows with live email delivery status, timestamps, and SMTP ack metadata.
+ */
+const enrichQuotationsWithEmailLogs = async (quotations = []) => {
+  if (!Array.isArray(quotations) || quotations.length === 0) return [];
+  const docNos = [...new Set(quotations.map((q) => q.quotationNo).filter(Boolean))];
+  const logs = docNos.length > 0
+    ? await prisma.communicationLog.findMany({
+        where: {
+          documentType: 'RM_QUOTATION',
+          documentNo: { in: docNos },
+          channel: 'EMAIL',
+        },
+        orderBy: { createdAt: 'desc' },
+      })
+    : [];
+
+  const logsByDocNo = new Map();
+  for (const log of logs) {
+    if (!logsByDocNo.has(log.documentNo)) logsByDocNo.set(log.documentNo, []);
+    logsByDocNo.get(log.documentNo).push(log);
+  }
+
+  return quotations.map((q) => {
+    const qLogs = logsByDocNo.get(q.quotationNo) || [];
+    const enrichedSuppliers = (Array.isArray(q.suppliers) ? q.suppliers : []).map((supRow) => ({
+      ...supRow,
+      emailDelivery: summarizeSupplierEmailDelivery(supRow, qLogs),
+    }));
+    const emailSummary = summarizeQuotationEmailDelivery(enrichedSuppliers);
+    return {
+      ...q,
+      suppliers: enrichedSuppliers,
+      emailSummary,
+    };
+  });
+};
 
 const emailRateLimiter = {
   limits: new Map(),
@@ -137,8 +183,10 @@ const getAllQuotations = async (req, res, next) => {
       }
     });
 
+    const enrichedQuotations = await enrichQuotationsWithEmailLogs(quotations);
+
     // Format & calculate summary stats per quotation using each supplier's latest response
-    const formatted = quotations.map(q => {
+    const formatted = enrichedQuotations.map(q => {
       const totalSent = q.suppliers.length;
       const responsesIn = q.suppliers.filter(s => s.status === 'RESPONDED' && s.responses.length > 0).length;
 
@@ -206,7 +254,9 @@ const getQuotationById = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'RM Quotation not found' });
     }
 
-    res.json({ success: true, data: quotation });
+    const [enriched] = await enrichQuotationsWithEmailLogs([quotation]);
+
+    res.json({ success: true, data: enriched });
   } catch (err) {
     next(err);
   }
@@ -346,26 +396,49 @@ const createQuotation = async (req, res, next) => {
       timeout: 25000
     });
 
-    // 2. Dispatch emails to suppliers asynchronously with their unique link
-    const frontendBaseUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+    // 2. Dispatch emails to suppliers and capture delivery acknowledgements + message IDs
+    const baseUrl = resolvePublicBaseUrl(req);
 
-    for (const supRow of newQuotation.suppliers) {
-      const linkUrl = `${frontendBaseUrl}/quote/${newQuotation.id}/${supRow.secureToken}`;
-      sendRMQuotationRequestEmail({
-        quotation: newQuotation,
-        supplier: {
-          name: supRow.supplier.name,
-          supplierEmail: supRow.supplierEmail || supRow.supplier.email,
-        },
-        secureToken: supRow.secureToken,
-        linkUrl
-      }).catch(err => console.error(`[Quotation Email Error for ${supRow.supplier.name}]`, err));
-    }
+    const emailResults = await Promise.all(
+      newQuotation.suppliers.map((supRow) => {
+        const linkUrl = `${baseUrl}/quote/${newQuotation.id}/${supRow.secureToken}`;
+        return sendRMQuotationRequestEmail({
+          quotation: newQuotation,
+          supplier: {
+            ...supRow.supplier,
+            id: supRow.supplierId,
+            supplierEmail: sanitizeEmailValue(supRow.supplierEmail || supRow.supplier?.email),
+          },
+          secureToken: supRow.secureToken,
+          linkUrl,
+          triggerType: 'INITIAL_REQUEST',
+        }).catch((err) => ({
+          status: 'FAILED',
+          logId: null,
+          recipient: supRow.supplierEmail || supRow.supplier?.email || 'N/A',
+          supplierName: supRow.supplier?.name || 'Supplier',
+          messageId: null,
+          smtpResponse: null,
+          sentAt: new Date().toISOString(),
+          errorMessage: err.message,
+        }));
+      })
+    );
+
+    const [enrichedNew] = await enrichQuotationsWithEmailLogs([newQuotation]);
+    const sentOk = emailResults.filter((r) => r?.status === 'SENT').length;
+    const totalReq = emailResults.length;
 
     res.status(201).json({
       success: true,
-      message: 'Quotation request created and sent to suppliers successfully',
-      data: newQuotation
+      message:
+        sentOk === totalReq
+          ? `Quotation request ${newQuotation.quotationNo} created and emailed to ${sentOk} supplier(s).`
+          : `Quotation request ${newQuotation.quotationNo} created (${sentOk}/${totalReq} email(s) sent; check delivery logs).`,
+      data: {
+        ...(enrichedNew || newQuotation),
+        emailResults,
+      },
     });
   } catch (err) {
     next(err);
@@ -686,15 +759,29 @@ const resendSupplierLink = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Supplier relation not found' });
     }
 
-    // Rate limit resend link to once per 6 hours to prevent email spamming
+    const wasResubmissionRequest = supplierRelation.status === 'RESUBMISSION_REQUESTED';
+
+    // Check actual email dispatch history so previously FAILED / NOT_LOGGED emails can retry immediately
+    const priorLogs = await prisma.communicationLog.findMany({
+      where: {
+        documentType: 'RM_QUOTATION',
+        documentNo: quotation.quotationNo,
+        channel: 'EMAIL',
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    const priorDelivery = summarizeSupplierEmailDelivery(supplierRelation, priorLogs);
+    const hasRecentSuccessfulSend = Boolean(priorDelivery.sentAt);
+
+    // Rate limit resend link to once per 6 hours after a verified SENT email (unless Resubmission Approved)
     const COOLDOWN_HOURS = 6;
     const COOLDOWN_MS = COOLDOWN_HOURS * 60 * 60 * 1000;
 
     const userId = req.user?.id || 'system';
     const checkResult = emailRateLimiter.check(userId, `${quotationId}_${supplierId}`, COOLDOWN_HOURS);
 
-    if (!checkResult.allowed || (supplierRelation.sentAt && supplierRelation.status !== 'RESUBMISSION_REQUESTED')) {
-      const timeSinceSent = supplierRelation.sentAt ? Date.now() - new Date(supplierRelation.sentAt).getTime() : 0;
+    if (hasRecentSuccessfulSend && !wasResubmissionRequest) {
+      const timeSinceSent = priorDelivery.sentAt ? Date.now() - new Date(priorDelivery.sentAt).getTime() : Infinity;
       const memRemaining = checkResult.allowed ? 0 : checkResult.remainingMs;
       const dbRemaining = timeSinceSent < COOLDOWN_MS ? COOLDOWN_MS - timeSinceSent : 0;
       const remainingMs = Math.max(memRemaining, dbRemaining);
@@ -712,30 +799,139 @@ const resendSupplierLink = async (req, res, next) => {
       }
     }
 
-    // Reset status to PENDING and update sentAt timestamp so supplier can submit again
+    const baseUrl = resolvePublicBaseUrl(req);
+    const linkUrl = `${baseUrl}/quote/${quotation.id}/${supplierRelation.secureToken}`;
+
+    const emailResult = await sendRMQuotationRequestEmail({
+      quotation,
+      supplier: {
+        ...supplierRelation.supplier,
+        id: supplierRelation.supplierId,
+        supplierEmail: sanitizeEmailValue(supplierRelation.supplierEmail || supplierRelation.supplier?.email),
+      },
+      secureToken: supplierRelation.secureToken,
+      linkUrl,
+      triggerType: wasResubmissionRequest ? 'APPROVE_RESUBMISSION' : 'RESEND_LINK',
+    });
+
+    if (emailResult?.status !== 'SENT') {
+      return res.status(emailResult?.status === 'SKIPPED' ? 400 : 502).json({
+        success: false,
+        message: emailResult?.errorMessage || `Email delivery to ${supplierRelation.supplier?.name} failed.`,
+        data: emailResult,
+      });
+    }
+
+    // Update status to PENDING (when resubmission approved) and update sentAt timestamp upon confirmed SMTP send
     await prisma.rMQuotationSupplier.update({
       where: { id: supplierRelation.id },
       data: {
         status: 'PENDING',
-        sentAt: new Date()
+        sentAt: new Date(emailResult.sentAt || Date.now()),
       }
     });
     emailRateLimiter.set(userId, `${quotationId}_${supplierId}`);
 
-    const publicAppUrl = process.env.PUBLIC_APP_URL || 'http://localhost:5173';
-    const linkUrl = `${publicAppUrl}/quote/${quotation.id}/${supplierRelation.secureToken}`;
+    res.json({
+      success: true,
+      message: wasResubmissionRequest
+        ? `Resubmission approved and emailed to ${supplierRelation.supplier.name}.`
+        : `Quotation access link emailed to ${supplierRelation.supplier.name}.`,
+      data: emailResult,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
 
-    // Send resubmission approval email
-    await sendRMQuotationRequestEmail({
-      quotation,
-      supplier: supplierRelation.supplier,
-      secureToken: supplierRelation.secureToken,
-      linkUrl
+/**
+ * GET /api/rm-quotations/:id/email-preview
+ * Renders exact HTML/text email previews alongside live delivery acknowledgement logs per supplier
+ */
+const getQuotationEmailPreview = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { supplierId } = req.query;
+
+    const quotation = await prisma.rMQuotation.findUnique({
+      where: { id },
+      include: {
+        items: true,
+        suppliers: {
+          include: { supplier: true },
+        },
+      },
+    });
+
+    if (!quotation) {
+      return res.status(404).json({ success: false, message: 'RM Quotation not found' });
+    }
+
+    let settings = {};
+    try {
+      settings = await getTaxSettingsData();
+    } catch (_) {
+      settings = {};
+    }
+
+    const logs = await prisma.communicationLog.findMany({
+      where: {
+        documentType: 'RM_QUOTATION',
+        documentNo: quotation.quotationNo,
+        channel: 'EMAIL',
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const baseUrl = resolvePublicBaseUrl(req);
+    const targetSuppliers = supplierId
+      ? quotation.suppliers.filter((s) => s.supplierId === supplierId)
+      : quotation.suppliers;
+
+    const listToRender = targetSuppliers.length > 0 ? targetSuppliers : quotation.suppliers;
+
+    const previews = listToRender.map((supRow) => {
+      const emailDelivery = summarizeSupplierEmailDelivery(supRow, logs);
+      const supplierEmail = sanitizeEmailValue(supRow.supplierEmail || supRow.supplier?.email || '');
+      const fallbackUrl = `${baseUrl}/quote/${quotation.id}/${supRow.secureToken}`;
+      const latestLoggedUrl = emailDelivery.attempts?.[0]?.linkUrl;
+      const linkUrl = latestLoggedUrl || fallbackUrl;
+
+      const content = buildRMQuotationEmailContent({
+        quotation,
+        supplier: {
+          ...supRow.supplier,
+          id: supRow.supplierId,
+          supplierEmail,
+        },
+        settings,
+        linkUrl,
+      });
+
+      return {
+        supplierId: supRow.supplierId,
+        supplierName: supRow.supplier?.name || 'Supplier',
+        supplierEmail: supplierEmail || 'No Email Registered',
+        supplierStatus: supRow.status,
+        linkUrl,
+        emailDelivery,
+        subject: content.subject,
+        textBody: content.textBody,
+        htmlBody: content.htmlBody,
+      };
     });
 
     res.json({
       success: true,
-      message: `Resubmission access link sent successfully to ${supplierRelation.supplier.name}.`
+      data: {
+        quotationId: quotation.id,
+        quotationNo: quotation.quotationNo,
+        quotationDate: quotation.quotationDate,
+        expiryAt: quotation.expiryAt,
+        status: quotation.status,
+        companyName: settings?.companyName || 'Leonex',
+        previews,
+      },
     });
   } catch (err) {
     next(err);
@@ -749,5 +945,6 @@ module.exports = {
   getPublicQuotation,
   submitPublicQuotation,
   requestResubmission,
-  resendSupplierLink
+  resendSupplierLink,
+  getQuotationEmailPreview
 };
