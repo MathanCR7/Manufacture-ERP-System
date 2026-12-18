@@ -27,9 +27,13 @@ router.get('/product-stock', roleMiddleware(STANDARD_REPORT_ROLES), (req, res, n
   reportsController.getProductStockReport(req, res, next);
 });
 
-// 4. Sales Summary
+// 4. Complete Sales Reports (also preserves /sales-summary alias)
+router.get('/sales_reports', roleMiddleware(STANDARD_REPORT_ROLES), (req, res, next) => {
+  reportsController.getSalesReports(req, res, next);
+});
+
 router.get('/sales-summary', roleMiddleware(STANDARD_REPORT_ROLES), (req, res, next) => {
-  reportsController.getSalesSummaryReport(req, res, next);
+  reportsController.getSalesReports(req, res, next);
 });
 
 // 5. Mould & Bulk Production Report (also preserves /product-performance route)

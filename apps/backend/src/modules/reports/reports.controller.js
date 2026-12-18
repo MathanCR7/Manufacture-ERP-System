@@ -7,6 +7,7 @@ const { buildProductAuditReport } = require('./services/productAuditReport.servi
 const { buildOverallAuditReport } = require('./services/overallAuditReport.service');
 const { buildProductionBatchesAuditReport } = require('./services/productionBatchesAuditReport.service');
 const { buildMouldBulkReport } = require('./services/mouldBulkReport.service');
+const { buildSalesReports } = require('./services/sales_reports.service');
 
 class ReportsController {
   // ============================================================================
@@ -200,133 +201,28 @@ class ReportsController {
   }
 
   // ============================================================================
-  // 4. SALES SUMMARY REPORT
+  // 4. COMPLETE SALES REPORTS (Quotations, Standard SO, Invoices, POS, Samples & Cost Audit)
   // ============================================================================
-  async getSalesSummaryReport(req, res, next) {
+  async getSalesReports(req, res, next) {
     try {
-      const { datePreset, startDate, endDate, customerId, status, page = 1, pageSize = 20 } = req.query;
-      const { startDate: rangeStart, endDate: rangeEnd, preset, label } = resolveDateRange(datePreset, startDate, endDate);
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
 
-      const whereClause = {
-        deletedAt: null,
-        createdAt: {
-          gte: rangeStart,
-          lte: rangeEnd
-        }
-      };
-
-      if (customerId) whereClause.customerId = customerId;
-      if (status && status !== 'All') {
-        whereClause.status = status;
-      } else {
-        // Exclude Quotations, Sample Orders, and superseded orders (e.g. SO already converted to Invoice) to avoid skewing revenue
-        whereClause.type = { notIn: ['Quotation', 'Sample Order'] };
-        whereClause.isSample = false;
-        whereClause.status = { notIn: ['Cancelled', 'Converted', 'Quotation'] };
-        whereClause.childOrders = {
-          none: {
-            deletedAt: null,
-            status: { not: 'Cancelled' }
-          }
-        };
-      }
-
-      const p = Math.max(1, parseInt(page, 10) || 1);
-      const ps = Math.max(1, Math.min(100, parseInt(pageSize, 10) || 20));
-
-      await ensureCustomerOrderSourceColumn();
-
-      const [totalRecords, orders, allOrders] = await Promise.all([
-        prisma.customerOrder.count({ where: whereClause }),
-        prisma.customerOrder.findMany({
-          where: whereClause,
-          include: {
-            customer: { select: { id: true, name: true, phone: true, email: true } },
-            items: {
-              include: {
-                product: { select: { id: true, name: true, code: true } }
-              }
-            }
-          },
-          orderBy: { createdAt: 'desc' },
-          skip: (p - 1) * ps,
-          take: ps
-        }),
-        prisma.customerOrder.findMany({
-          where: whereClause,
-          select: {
-            grandTotal: true,
-            createdAt: true,
-            orderSource: true,
-            orderMode: true,
-            items: {
-              select: { quantity: true, unitPrice: true }
-            }
-          }
-        })
-      ]);
-
-      let totalRevenue = 0;
-      let totalUnitsSold = 0;
-      let customerPortalOrders = 0;
-      let customerPortalRevenue = 0;
-      const trendMap = {};
-
-      for (const ord of allOrders) {
-        const rev = Number(ord.grandTotal || 0);
-        totalRevenue += rev;
-
-        if (ord.orderSource === 'CUSTOMER_PORTAL' || ord.orderMode === 'CUSTOMER_PORTAL') {
-          customerPortalOrders += 1;
-          customerPortalRevenue += rev;
-        }
-
-        const dayKey = new Date(ord.createdAt).toISOString().split('T')[0];
-        trendMap[dayKey] = (trendMap[dayKey] || 0) + rev;
-
-        if (ord.items && ord.items.length > 0) {
-          for (const item of ord.items) {
-            totalUnitsSold += Number(item.quantity || 0);
-          }
-        }
-      }
-
-      const totalOrders = allOrders.length;
-      const avgOrderValue = totalOrders > 0 ? (totalRevenue / totalOrders).toFixed(2) : 0;
-
-      // Convert trendMap to sorted array for chart
-      const trend = Object.keys(trendMap).sort().map(d => ({
-        date: d,
-        revenue: Number(trendMap[d].toFixed(2))
-      }));
-
-      res.json({
-        data: orders,
-        aggregates: {
-          totalOrders,
-          totalRevenue: totalRevenue.toFixed(2),
-          totalUnitsSold: totalUnitsSold.toFixed(2),
-          avgOrderValue: Number(avgOrderValue),
-          customerPortalOrders,
-          customerPortalRevenue: customerPortalRevenue.toFixed(2)
-        },
-        trend,
-        pagination: {
-          page: p,
-          pageSize: ps,
-          totalRecords,
-          totalPages: Math.ceil(totalRecords / ps)
-        },
-        filterInfo: {
-          preset,
-          label,
-          startDate: rangeStart.toISOString(),
-          endDate: rangeEnd.toISOString()
-        }
+      const { datePreset = 'all', startDate = null, endDate = null } = req.query || {};
+      const report = await buildSalesReports(prisma, {
+        datePreset,
+        startDate,
+        endDate,
       });
+      res.json(report);
     } catch (err) {
       next(err);
     }
+  }
+
+  async getSalesSummaryReport(req, res, next) {
+    return this.getSalesReports(req, res, next);
   }
 
   // ============================================================================
