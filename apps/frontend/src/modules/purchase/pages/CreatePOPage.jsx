@@ -28,6 +28,7 @@ import PurchaseOrderPrintModal from '../components/PurchaseOrderPrintModal';
 import { exportPurchaseOrderToExcel } from '../utils/poExportPrintUtils';
 import { generatePurchaseOrderPDF } from '../utils/purchaseOrderPdfGenerator';
 import GstCalculationModal, { calculateGstBreakdown } from '../components/GstCalculationModal';
+import { resolveQuotationPrefillItems } from '../utils/quotationPoPrefillUtils';
 import useCompanyStore from '@/app/store/companyStore';
 import useAuthStore from '@/app/store/authStore';
 
@@ -323,90 +324,56 @@ export default function CreatePOPage({ onBack }) {
   });
 
   const isFromQuotation = !!location.state?.prefillFromQuotation;
+  const appliedQuotationPrefillRef = useRef('');
 
   // Prefill state if navigating from Supplier Quotation Response
   useEffect(() => {
-    if (location.state?.prefillFromQuotation && suppliers.length > 0 && allUoms.length > 0) {
-      const q = location.state.prefillFromQuotation;
-      
-      let matchedSupplier = null;
-      if (q.supplierId) {
-        matchedSupplier = suppliers.find(s => s.id === q.supplierId);
-      }
-      if (!matchedSupplier && q.supplier) {
-        matchedSupplier = suppliers.find(s => 
-          (s.name && s.name.toLowerCase() === q.supplier.name?.toLowerCase()) ||
-          (s.phone && s.phone === q.supplier.phone)
-        );
-      }
+    const q = location.state?.prefillFromQuotation;
+    if (!q) return;
+    if (suppliers.length === 0 || allUoms.length === 0 || isLoadingRMs || isLoadingNonInv) return;
 
-      setFormData(prev => ({
-        ...prev,
-        selectedSupplier: matchedSupplier || (q.supplier ? {
-          id: q.supplier.id,
-          name: q.supplier.name,
-          phone: q.supplier.phone || '',
-          gstin: q.supplier.gstin || '',
-          pan: q.supplier.pan || '',
-          address: q.supplier.address || '',
-        } : null),
-        expectedDelivery: q.validUntil ? new Date(q.validUntil) : null,
-        discount: q.discount != null ? String(q.discount) : '0',
-        shipping: q.shipping != null ? String(q.shipping) : '0',
-        otherCharges: q.otherCharges != null ? String(q.otherCharges) : '0',
-      }));
+    const prefillKey = `${location.key || ''}:${q.quotationId || ''}:${q.supplierId || ''}:${(q.items || []).length}`;
+    if (appliedQuotationPrefillRef.current === prefillKey) return;
+    appliedQuotationPrefillRef.current = prefillKey;
 
-      if (Array.isArray(q.items) && q.items.length > 0) {
-        const mappedItems = q.items.map(item => {
-          let uomLabel = item.uom || item.displayUom || 'units';
-          let uomId = '';
-          const matchedUom = allUoms.find(u => 
-            u.id === item.uomId || 
-            u.abbreviation?.toLowerCase() === uomLabel?.toLowerCase() ||
-            u.name?.toLowerCase() === uomLabel?.toLowerCase()
-          );
-          if (matchedUom) {
-            uomLabel = matchedUom.abbreviation || matchedUom.name;
-            uomId = matchedUom.id;
-          }
-
-          const qty = Number(item.quantity || 1);
-          const price = Number(item.unitPrice || item.rate || 0);
-
-          return {
-            id: item.rmId || item.id,
-            rmId: item.rmCode || item.code || item.rmId || 'ITEM',
-            name: item.rmName || item.name || 'Quoted Item',
-            itemType: item.itemType || 'RAW_MATERIAL',
-            category: item.category || 'General',
-            weight: item.weight || '',
-            mfgBatchNo: item.mfgBatchNo || '',
-            mfgDate: item.mfgDate || '',
-            expDate: item.expDate || '',
-            batches: Array.isArray(item.batches) && item.batches.length > 0 ? item.batches : [
-              {
-                id: 'b-' + (item.rmId || item.id) + '-1',
-                quantity: qty,
-                weight: item.weight || '',
-                mfgBatchNo: item.mfgBatchNo || '',
-                mfgDate: item.mfgDate || '',
-                expDate: item.expDate || '',
-              }
-            ],
-            quantity: qty,
-            unitPrice: price,
-            subtotal: Math.round(qty * price * 100) / 100,
-            uomLabel: uomLabel.toUpperCase(),
-            uomId: uomId,
-            gstApplicable: item.gstApplicable !== false,
-            gstPercentage: item.gstPercentage != null ? Number(item.gstPercentage) : 18,
-            labTestRequired: item.labTestRequired !== undefined ? Boolean(item.labTestRequired) : false,
-          };
-        });
-        setItems(mappedItems);
-      }
+    let matchedSupplier = null;
+    if (q.supplierId) {
+      matchedSupplier = suppliers.find(s => s.id === q.supplierId);
     }
-  }, [location.state, suppliers, allUoms]);
+    if (!matchedSupplier && q.supplier) {
+      matchedSupplier = suppliers.find(s =>
+        (s.name && s.name.toLowerCase() === q.supplier.name?.toLowerCase()) ||
+        (s.phone && s.phone === q.supplier.phone)
+      );
+    }
+
+    setFormData(prev => ({
+      ...prev,
+      selectedSupplier: matchedSupplier || (q.supplier ? {
+        id: q.supplier.id,
+        name: q.supplier.name,
+        phone: q.supplier.phone || '',
+        gstin: q.supplier.gstin || '',
+        pan: q.supplier.pan || '',
+        address: q.supplier.address || '',
+      } : null),
+      expectedDelivery: q.validUntil ? new Date(q.validUntil) : prev.expectedDelivery,
+      discount: q.discount != null ? String(q.discount) : '0',
+      shipping: q.shipping != null ? String(q.shipping) : '0',
+      otherCharges: q.otherCharges != null ? String(q.otherCharges) : '0',
+      notes: q.supplierNote ? q.supplierNote : prev.notes,
+    }));
+
+    if (Array.isArray(q.items) && q.items.length > 0) {
+      const mappedItems = resolveQuotationPrefillItems(q.items, purchasableItems, allUoms);
+      setItems(mappedItems);
+      mappedItems.forEach((it) => {
+        if (!it.hasExplicitBatches) {
+          fetchBatchNumberForItem(it);
+        }
+      });
+    }
+  }, [location.state, location.key, suppliers, allUoms, purchasableItems, isLoadingRMs, isLoadingNonInv]);
 
   const getDefaultUomForItem = (item) => {
     if (!item) return null;
@@ -1950,21 +1917,30 @@ export default function CreatePOPage({ onBack }) {
 
                         {/* GST % */}
                         <td className="px-2 py-2 text-center align-middle">
-                          <select
-                            disabled={!item.gstApplicable}
-                            value={item.gstPercentage !== undefined ? item.gstPercentage : (item.gstPercent !== undefined ? item.gstPercent : 18)}
-                            onChange={(e) => {
-                              const val = Number(e.target.value);
-                              setItems(prev => prev.map(it => it.id === item.id ? { ...it, gstPercentage: val, gstPercent: val } : it));
-                            }}
-                            className="h-7 px-1.5 text-xs border rounded-lg bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 hover:border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-500 text-slate-700 dark:text-slate-200 font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed w-16 mx-auto block"
-                          >
-                            <option value={0}>0%</option>
-                            <option value={5}>5%</option>
-                            <option value={12}>12%</option>
-                            <option value={18}>18%</option>
-                            <option value={28}>28%</option>
-                          </select>
+                          {(() => {
+                            const selectedGst = item.gstPercentage !== undefined
+                              ? Number(item.gstPercentage)
+                              : (item.gstPercent !== undefined ? Number(item.gstPercent) : 18);
+                            const baseGstSlabs = [0, 5, 12, 18, 28];
+                            const gstOptions = baseGstSlabs.includes(selectedGst)
+                              ? baseGstSlabs
+                              : [...baseGstSlabs, selectedGst].sort((a, b) => a - b);
+                            return (
+                              <select
+                                disabled={!item.gstApplicable}
+                                value={selectedGst}
+                                onChange={(e) => {
+                                  const val = Number(e.target.value);
+                                  setItems(prev => prev.map(it => it.id === item.id ? { ...it, gstPercentage: val, gstPercent: val } : it));
+                                }}
+                                className="h-7 px-1.5 text-xs border rounded-lg bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 hover:border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-500 text-slate-700 dark:text-slate-200 font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed w-16 mx-auto block"
+                              >
+                                {gstOptions.map(rateVal => (
+                                  <option key={rateVal} value={rateVal}>{rateVal}%</option>
+                                ))}
+                              </select>
+                            );
+                          })()}
                         </td>
 
                         {/* Lab Test Status */}

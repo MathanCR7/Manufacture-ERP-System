@@ -578,20 +578,50 @@ export default function RMQuotationPage() {
     // Resolve complete supplier details from master list for tax & delivery
     const matchedSupplier = suppliers.find(s => s.id === (supplierRow.supplierId || supplierRow.supplier?.id)) || supplierRow.supplier;
 
-    // Match response items with quotation items
+    // Match response items with quotation items and resolve from our live RM & Non-Inventory catalog
     const prefilledItems = response.items.map(ri => {
       const qItem = quotation.items.find(qi => qi.id === ri.quotationItemId);
+      const matchedCatalog = purchasableItems.find(p =>
+        (qItem?.materialId && String(p.id) === String(qItem.materialId)) ||
+        (qItem?.materialCode && String(p.code || '').toLowerCase() === String(qItem.materialCode).toLowerCase()) ||
+        (qItem?.materialName && String(p.name || '').toLowerCase() === String(qItem.materialName).toLowerCase())
+      );
+
+      const hasRespGst = ri.gstRate !== null && ri.gstRate !== undefined && ri.gstRate !== '' && !Number.isNaN(Number(ri.gstRate));
+      const hasItemGst = qItem?.gstRate !== null && qItem?.gstRate !== undefined && qItem?.gstRate !== '' && !Number.isNaN(Number(qItem.gstRate));
+      const gstApplicable = qItem?.gstApplicable !== false;
+      const resolvedGstRate = gstApplicable
+        ? (hasRespGst ? Number(ri.gstRate) : (hasItemGst ? Number(qItem.gstRate) : 18))
+        : 0;
+
+      const resolvedId = matchedCatalog?.id || qItem?.materialId || '';
+      const resolvedName = matchedCatalog?.name || qItem?.materialName || 'Item';
+      const resolvedCode = matchedCatalog?.code || qItem?.materialCode || '';
+      const resolvedItemType = matchedCatalog?.itemType || qItem?.itemType || 'RAW_MATERIAL';
+      const resolvedCategory = matchedCatalog?.categoryName || qItem?.category || 'General';
+      const resolvedUnit = qItem?.unit || matchedCatalog?.displayUom || matchedCatalog?.unitId || 'Kg';
+
       return {
-        materialId: qItem?.materialId,
-        materialName: qItem?.materialName || 'Item',
-        materialCode: qItem?.materialCode || '',
-        itemType: qItem?.itemType || 'RAW_MATERIAL',
-        category: qItem?.category || 'General',
+        id: resolvedId,
+        rmId: resolvedId,
+        materialId: resolvedId,
+        rmCode: resolvedCode,
+        code: resolvedCode,
+        materialCode: resolvedCode,
+        rmName: resolvedName,
+        name: resolvedName,
+        materialName: resolvedName,
+        itemType: resolvedItemType,
+        category: resolvedCategory,
         quantity: Number(qItem?.quantity) || 1,
-        unit: qItem?.unit || 'Kg',
+        unit: resolvedUnit,
+        uom: resolvedUnit,
+        displayUom: resolvedUnit,
         unitPrice: Number(ri.unitPrice) || 0,
-        gstApplicable: qItem?.gstApplicable ?? true,
-        gstRate: Number(ri.gstRate) || 18,
+        gstApplicable,
+        gstRate: resolvedGstRate,
+        gstPercentage: resolvedGstRate,
+        gstPercent: resolvedGstRate,
         lineTotal: Number(ri.lineSubtotal) || 0
       };
     });

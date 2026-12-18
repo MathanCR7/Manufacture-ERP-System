@@ -546,7 +546,10 @@ const submitPublicQuotation = async (req, res, next) => {
       const lineSubtotal = qty * unitPrice;
       
       let lineTax = 0;
-      const gstRate = qItem && qItem.gstApplicable ? (Number(item.gstRate) || Number(qItem.gstRate) || 0) : 0;
+      const hasSubmittedGst = item.gstRate !== undefined && item.gstRate !== null && item.gstRate !== '' && !Number.isNaN(Number(item.gstRate));
+      const gstRate = qItem && qItem.gstApplicable
+        ? (hasSubmittedGst ? Number(item.gstRate) : Number(qItem.gstRate || 0))
+        : 0;
       if (qItem && qItem.gstApplicable) {
         lineTax = (lineSubtotal * gstRate) / 100;
       }
