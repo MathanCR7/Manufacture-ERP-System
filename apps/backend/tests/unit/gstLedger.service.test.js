@@ -262,4 +262,55 @@ describe('GST Rate-Wise Ledger Service (TallyPrime Model)', () => {
     expect(Buffer.isBuffer(xlsxBuf) || xlsxBuf instanceof Uint8Array).toBe(true);
     expect(xlsxBuf.byteLength).toBeGreaterThan(1000);
   });
+
+  test('strictly includes only Tax Invoices and POS bills in GST Ledger even when BILLING_ALL is requested (excludes Open SO, Quotation, Sample)', async () => {
+    const db = buildMockDb({
+      orders: [
+        {
+          id: 'ord-inv-ok', reference_no: 'INV-100', doc_no: 'INV-100', type: 'Invoice', status: 'Delivered',
+          created_at: '2026-12-05T10:00:00Z', customer_id: 'c1', customer_name: 'Invoice Buyer',
+          tax_reg_no: '33DDDDD0000D1Z5', tax_type: 'Intra-State', seller_state_code: '33', buyer_state_code: '33',
+          total_subtotal: 1000, cgst: 25, sgst: 25, igst: 0, grand_total: 1050, collect_tax: true, payment_status: 'PENDING',
+        },
+        {
+          id: 'ord-pos-ok', reference_no: 'POS-100', doc_no: 'POS-100', type: 'POS', status: 'Delivered',
+          created_at: '2026-12-06T10:00:00Z', customer_id: 'c2', customer_name: 'Walkin Retail',
+          tax_type: 'Intra-State', seller_state_code: '33', buyer_state_code: '33',
+          total_subtotal: 200, cgst: 5, sgst: 5, igst: 0, grand_total: 210, collect_tax: true, payment_status: 'PAID',
+        },
+        {
+          id: 'ord-so-open', reference_no: 'SO-OPEN', doc_no: 'SO-OPEN', type: 'Sales Order', status: 'Ready to Invoice',
+          created_at: '2026-12-07T10:00:00Z', customer_id: 'c1', customer_name: 'Open SO Buyer',
+          total_subtotal: 5000, cgst: 125, sgst: 125, igst: 0, grand_total: 5250, collect_tax: true, payment_status: 'PENDING',
+        },
+        {
+          id: 'ord-qt-1', reference_no: 'QT-100', doc_no: 'QT-100', type: 'Quotation', status: 'Quotation',
+          created_at: '2026-12-08T10:00:00Z', customer_id: 'c1', customer_name: 'Quote Buyer',
+          total_subtotal: 3000, cgst: 75, sgst: 75, igst: 0, grand_total: 3150, collect_tax: true,
+        },
+        {
+          id: 'ord-sample-1', reference_no: 'SMP-100', doc_no: 'SMP-100', type: 'Invoice', status: 'Delivered',
+          is_sample: true, order_mode: 'SAMPLE',
+          created_at: '2026-12-09T10:00:00Z', customer_id: 'c1', customer_name: 'Sample Buyer',
+          total_subtotal: 0, cgst: 0, sgst: 0, igst: 0, grand_total: 0, collect_tax: false,
+        },
+      ],
+      orderItems: [
+        { id: 'i1', order_id: 'ord-inv-ok', product_name: 'Kulfi', hsn_code: '2105', gst_rate: 5, quantity: 10, unit_price: 100, subtotal: 1000 },
+        { id: 'i2', order_id: 'ord-pos-ok', product_name: 'Cup', hsn_code: '2105', gst_rate: 5, quantity: 2, unit_price: 100, subtotal: 200 },
+        { id: 'i3', order_id: 'ord-so-open', product_name: 'Family Pack', hsn_code: '2105', gst_rate: 5, quantity: 50, unit_price: 100, subtotal: 5000 },
+        { id: 'i4', order_id: 'ord-qt-1', product_name: 'Quote Item', hsn_code: '2105', gst_rate: 5, quantity: 30, unit_price: 100, subtotal: 3000 },
+        { id: 'i5', order_id: 'ord-sample-1', product_name: 'Sample Item', hsn_code: '2105', gst_rate: 0, quantity: 5, unit_price: 0, subtotal: 0 },
+      ],
+    });
+
+    const summary = await svc.getGstLedgerSummary({ salesScope: 'BILLING_ALL', financialYear: '2026-27', month: '12' }, db);
+    expect(summary.filtersApplied.salesScope).toBe('INVOICES_ONLY');
+    expect(summary.summary.salesTransactions).toBe(2);
+    expect(summary.summary.totalSalesAmount).toBe(1260);
+    expect(summary.summary.openOrdersSalesAmount).toBe(0);
+
+    const txns = await svc.getGstLedgerTransactions({ gstRate: 'GST_5', type: 'SALES', salesScope: 'BILLING_ALL' }, db);
+    expect(txns.rows.map((r) => r.voucherNo).sort()).toEqual(['INV-100', 'POS-100']);
+  });
 });

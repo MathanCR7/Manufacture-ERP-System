@@ -1237,7 +1237,7 @@ export default function PaymentAdviceFormDrawer({
                     onClick={() => setAllocRows((p) => ([
                       ...p,
                       {
-                        docType: partyType === 'CUSTOMER' ? 'SALES_ORDER' : 'PURCHASE_ORDER',
+                        docType: partyType === 'CUSTOMER' ? 'SALES_INVOICE' : 'PURCHASE_ORDER',
                         docId: null,
                         docNo: '',
                         docDate: adviceDate,

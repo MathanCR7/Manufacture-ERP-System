@@ -709,7 +709,7 @@ export default function BankStatementGstTab({
     if (!inferredTreatment || inferredTreatment === 'Unreviewed') {
       if (inv.invoice_source === 'ASSET_PO' || inv.invoice_source === 'ASSET_AP_INVOICE') {
         inferredTreatment = 'Asset / Capital Goods (ITC to verify)';
-      } else if (inv.invoice_source === 'SALES_ORDER') {
+      } else if (inv.invoice_source === 'SALES_INVOICE' || inv.invoice_source === 'SALES_ORDER') {
         inferredTreatment = 'Sales receipt';
       } else if (inv.invoice_source === 'SALES_RETURN') {
         inferredTreatment = 'Customer refund / Sales return (Cr Note)';
@@ -2210,7 +2210,7 @@ export default function BankStatementGstTab({
                         { id: 'ALL', label: 'All Sources' },
                         { id: 'PURCHASE_ORDER', label: 'Purchase PO' },
                         { id: 'EXPENSE', label: 'Expense' },
-                        { id: 'SALES_ORDER', label: 'Sales' },
+                        { id: 'SALES_INVOICE', label: 'Sales Invoices' },
                         { id: 'ASSET', label: 'Asset PO / AP' },
                         { id: 'GSTR2B', label: 'GSTR-2B' }
                       ].map((srcTab) => {

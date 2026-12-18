@@ -359,12 +359,8 @@ export default function PartyLedgerAgingPage() {
         navigate(`/asset-management/orders?id=${docId}`, { state });
         return;
       }
-      if (row.txn_type === 'SALES_ORDER') {
-        navigate(`/sales/orders?id=${docId}&search=${encodeURIComponent(docNo)}`, { state });
-        return;
-      }
-      if (row.txn_type === 'SALES_INVOICE') {
-        navigate(`/sales/billing?invoiceId=${docId}`, { state });
+      if (row.txn_type === 'SALES_ORDER' || row.txn_type === 'SALES_INVOICE') {
+        navigate(`/sales/list?id=${docId}&search=${encodeURIComponent(docNo)}`, { state });
         return;
       }
       if (row.txn_type === 'EXPENSE') {

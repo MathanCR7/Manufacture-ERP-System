@@ -960,11 +960,30 @@ async function applyFinancialEffects(tx, {
     linkedPaymentId = BigInt(insertedPay[0].id);
 
     for (const line of allocations) {
-      if (!line.isDeduction && line.docId && Number(line.allocatedAmount) > 0 && ['PURCHASE_ORDER', 'ASSET_PO', 'EXPENSE', 'SALES_ORDER'].includes(line.docType)) {
+      if (!line.isDeduction && line.docId && Number(line.allocatedAmount) > 0 && ['PURCHASE_ORDER', 'ASSET_PO', 'EXPENSE', 'SALES_INVOICE', 'SALES_ORDER'].includes(line.docType)) {
+        const storedDocType = line.docType === 'SALES_ORDER' ? 'SALES_INVOICE' : line.docType;
+        const allocAmt = round2(line.allocatedAmount);
         await tx.$executeRawUnsafe(`
           INSERT INTO payment_allocations (payment_id, doc_type, doc_id, kind, amount, created_at)
           VALUES ($1, $2, $3, $4, $5, now());
-        `, Number(linkedPaymentId), line.docType, line.docId, purpose === 'ADVANCE' ? 'ADVANCE' : 'AGAINST_BILL', round2(line.allocatedAmount));
+        `, Number(linkedPaymentId), storedDocType, line.docId, purpose === 'ADVANCE' ? 'ADVANCE' : 'AGAINST_BILL', allocAmt);
+
+        if (storedDocType === 'SALES_INVOICE' && purpose !== 'ADVANCE') {
+          const invRows = await tx.$queryRawUnsafe(`
+            SELECT grand_total, COALESCE(amount_paid, 0) AS amount_paid
+            FROM customer_orders
+            WHERE id = $1 AND deleted_at IS NULL AND type IN ('Invoice', 'Tax Invoice', 'POS')
+            LIMIT 1;
+          `, line.docId);
+          if (invRows && invRows.length > 0) {
+            const grandTotal = Number(invRows[0].grand_total || 0);
+            const nextPaid = Math.max(0, round2(Number(invRows[0].amount_paid || 0) + allocAmt));
+            const nextStatus = nextPaid >= grandTotal - 1 && grandTotal > 0 ? 'PAID' : (nextPaid > 0.01 ? 'PARTIAL' : 'PENDING');
+            await tx.$executeRawUnsafe(`
+              UPDATE customer_orders SET amount_paid = $1, payment_status = $2, updated_at = now() WHERE id = $3;
+            `, nextPaid, nextStatus, line.docId);
+          }
+        }
       }
     }
 
@@ -972,7 +991,7 @@ async function applyFinancialEffects(tx, {
       await tx.$executeRawUnsafe(`
         INSERT INTO payment_allocations (payment_id, doc_type, doc_id, kind, amount, created_at)
         VALUES ($1, $2, NULL, 'ADVANCE', $3, now());
-      `, Number(linkedPaymentId), partyType === 'CUSTOMER' ? 'SALES_ORDER' : 'PURCHASE_ORDER', advCreatedAmt);
+      `, Number(linkedPaymentId), partyType === 'CUSTOMER' ? 'SALES_INVOICE' : 'PURCHASE_ORDER', advCreatedAmt);
     }
 
     if (bankAccountId) {
@@ -999,7 +1018,7 @@ function buildValidatedAllocations({ rawAllocations = [], advanceAdjustIds = [],
     rawAllocations.forEach((raw, idx) => {
       const amt = round2(raw.allocatedAmount);
       if (amt <= 0) return;
-      const docType = String(raw.docType || (partyType === 'CUSTOMER' ? 'SALES_ORDER' : 'PURCHASE_ORDER')).toUpperCase();
+      const docType = String(raw.docType || (partyType === 'CUSTOMER' ? 'SALES_INVOICE' : 'PURCHASE_ORDER')).toUpperCase();
       const isReturnDeduction = docType === 'SALES_RETURN' || docType === 'PURCHASE_RETURN';
       const maxCap = round2(raw.pendingBefore || raw.docAmount || amt);
 

@@ -95,7 +95,7 @@ export default function GstAndBooksPage() {
               Monthly GST Summary (GSTR-3B Auto-Reconciliation)
             </h3>
             <p className="text-slate-500 mb-3">
-              Input Tax Credit (ITC) from Raw Materials, Capital Assets, and Expenses offset against Output GST on Sales Orders
+              Input Tax Credit (ITC) from Raw Materials, Capital Assets, and Expenses offset against Output GST on Tax Invoices & POS Bills
             </p>
 
             <div className="overflow-x-auto">

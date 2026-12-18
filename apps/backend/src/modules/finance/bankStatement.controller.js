@@ -2837,9 +2837,9 @@ async function fetchUnifiedErpInvoices(companyId, { search = '', source = 'ALL',
 
   const rows = await prisma.$queryRawUnsafe(`
     WITH erp_inv AS (
-      -- Sales Orders / Invoices (including doc_no, reference_no, customer_ref_no, phone)
+      -- Sales Tax Invoices & POS Bills ONLY (excludes Quotations, Sales Orders, Sample Orders, Cancelled/Deleted)
       SELECT
-        'SALES_ORDER'::text as invoice_source,
+        'SALES_INVOICE'::text as invoice_source,
         co.id as invoice_id,
         COALESCE(co.doc_no, co.reference_no) as invoice_no,
         CONCAT_WS(' | ', NULLIF(co.reference_no, ''), NULLIF(co.doc_no, ''), NULLIF(co.customer_ref_no, ''), NULLIF(co.eway_bill_no, '')) as running_ref,
@@ -2865,7 +2865,11 @@ async function fetchUnifiedErpInvoices(companyId, { search = '', source = 'ALL',
       FROM customer_orders co
       LEFT JOIN "Customer" c ON c.id = co.customer_id
       LEFT JOIN parties p ON p.id = co.customer_id
-      WHERE co.deleted_at IS NULL AND co.type IN ('Sales Order', 'Invoice')
+      WHERE co.deleted_at IS NULL
+        AND co.type IN ('Invoice', 'Tax Invoice', 'POS')
+        AND COALESCE(co.is_sample, false) = false
+        AND COALESCE(co.order_mode, '') <> 'SAMPLE'
+        AND UPPER(COALESCE(co.status, '')) NOT IN ('CANCELLED', 'VOID', 'DELETED')
 
       UNION ALL
 
@@ -3171,14 +3175,14 @@ async function fetchUnifiedErpInvoices(companyId, { search = '', source = 'ALL',
     ALL: searchMatched.length,
     PURCHASE_ORDER: 0,
     EXPENSE: 0,
-    SALES_ORDER: 0,
+    SALES_INVOICE: 0,
     ASSET: 0,
     GSTR2B: 0
   };
   for (const r of searchMatched) {
     if (r.invoice_source === 'PURCHASE_ORDER') sourceCounts.PURCHASE_ORDER += 1;
     else if (r.invoice_source === 'EXPENSE') sourceCounts.EXPENSE += 1;
-    else if (r.invoice_source === 'SALES_ORDER') sourceCounts.SALES_ORDER += 1;
+    else if (r.invoice_source === 'SALES_INVOICE' || r.invoice_source === 'SALES_ORDER') sourceCounts.SALES_INVOICE += 1;
     else if (r.invoice_source === 'ASSET_PO' || r.invoice_source === 'ASSET_AP_INVOICE') sourceCounts.ASSET += 1;
     else if (r.invoice_source === 'GSTR2B') sourceCounts.GSTR2B += 1;
   }
@@ -3187,6 +3191,9 @@ async function fetchUnifiedErpInvoices(companyId, { search = '', source = 'ALL',
     .filter((r) => {
       if (sourceFilter === 'ALL') return true;
       if (sourceFilter === 'ASSET') return r.invoice_source === 'ASSET_PO' || r.invoice_source === 'ASSET_AP_INVOICE';
+      if (sourceFilter === 'SALES_ORDER' || sourceFilter === 'SALES_INVOICE') {
+        return r.invoice_source === 'SALES_INVOICE' || r.invoice_source === 'SALES_ORDER';
+      }
       return r.invoice_source === sourceFilter;
     })
     .map(({ _searchBlob, ...clean }) => clean);

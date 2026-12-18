@@ -50,7 +50,11 @@ export default function FinanceDocumentsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
 
-  const [activeTab, setActiveTab] = useState(searchParams.get('type') || 'ALL');
+  const normalizeTabParam = (val) => {
+    const u = String(val || 'ALL').toUpperCase();
+    return u === 'SALES_ORDER' ? 'SALES_INVOICE' : u;
+  };
+  const [activeTab, setActiveTab] = useState(normalizeTabParam(searchParams.get('type')));
   const [directionFilter, setDirectionFilter] = useState(searchParams.get('direction') || 'ALL');
   const [statusFilter, setStatusFilter] = useState(searchParams.get('status') || 'ALL');
   const [fulfilmentFilter, setFulfilmentFilter] = useState(searchParams.get('fulfilment') || 'ALL');
@@ -92,7 +96,8 @@ export default function FinanceDocumentsPage() {
   useEffect(() => {
     const t = setTimeout(() => {
       const urlStatus = searchParams.get('status') || 'ALL';
-      const urlType = searchParams.get('type') || 'ALL';
+      const rawUrlType = searchParams.get('type') || 'ALL';
+      const urlType = rawUrlType.toUpperCase() === 'SALES_ORDER' ? 'SALES_INVOICE' : rawUrlType;
       const urlDir = searchParams.get('direction') || 'ALL';
       const urlFulfil = searchParams.get('fulfilment') || 'ALL';
       const urlParty = searchParams.get('party_id') || '';
@@ -303,9 +308,8 @@ export default function FinanceDocumentsPage() {
       case 'EXPENSE':
         return `/finance/expenses?id=${docId}&search=${encodeURIComponent(doc.doc_no || '')}`;
       case 'SALES_ORDER':
-        return `/sales/orders?id=${docId}&search=${encodeURIComponent(doc.doc_no || '')}`;
       case 'SALES_INVOICE':
-        return `/sales/billing?invoiceId=${docId}`;
+        return `/sales/list?id=${docId}&search=${encodeURIComponent(doc.doc_no || '')}`;
       default:
         return '#';
     }
@@ -344,10 +348,9 @@ export default function FinanceDocumentsPage() {
         navigate(`/finance/expenses?id=${docId}&action=payment&search=${encodeURIComponent(docNo || '')}`, { state });
         break;
       case 'SALES_ORDER':
-        navigate(`/sales/orders?id=${docId}&search=${encodeURIComponent(docNo || '')}&action=payment`, { state });
-        break;
       case 'SALES_INVOICE':
-        navigate(`/sales/billing?invoiceId=${docId}&action=payment`, { state });
+        setPaymentModalDoc(doc);
+        setIsPaymentModalOpen(true);
         break;
       default:
         setPaymentModalDoc(doc);
@@ -418,7 +421,7 @@ export default function FinanceDocumentsPage() {
     { id: 'PURCHASE_ORDER', label: 'Raw Material POs', icon: ShoppingCart },
     { id: 'ASSET_PO', label: 'Asset POs', icon: HardDrive },
     { id: 'EXPENSE', label: 'Expenses', icon: DollarSign },
-    { id: 'SALES_ORDER', label: 'Sales Orders', icon: Package }
+    { id: 'SALES_INVOICE', label: 'Sales Invoices', icon: Package }
   ];
 
   const partySelectOptions = useMemo(

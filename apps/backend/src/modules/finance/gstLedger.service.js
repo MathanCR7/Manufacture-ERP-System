@@ -434,7 +434,8 @@ function isValidGstinString(gstin) {
 // ============================================================================
 
 async function loadUnifiedGstVouchers(db = prisma, options = {}) {
-  const includeSalesOrders = options.salesScope !== 'INVOICES_ONLY';
+  // GST ledgers and compliance strictly include Tax Invoices & POS bills only (never Quotations or Sales Orders)
+  const includeSalesOrders = options.includeOpenSalesOrders === true;
 
   // 1. Company profile (state code & GSTIN)
   let companyStateCode = '33';
@@ -1198,7 +1199,8 @@ async function loadUnifiedGstVouchers(db = prisma, options = {}) {
   }
 
   // --------------------------------------------------------------------------
-  // SOURCE E: Sales Invoices, POS & Un-Invoiced Sales Orders (customer_orders)
+  // SOURCE E: Sales Tax Invoices & POS Bills ONLY (customer_orders)
+  // Excludes Quotations, Sales Orders, Sample Orders, Cancelled & Soft-Deleted
   // --------------------------------------------------------------------------
   try {
     const orders = await db.$queryRawUnsafe(`
@@ -1208,7 +1210,7 @@ async function loadUnifiedGstVouchers(db = prisma, options = {}) {
       LEFT JOIN "Customer" c ON c.id = co.customer_id
       WHERE co.deleted_at IS NULL
         AND UPPER(COALESCE(co.status, '')) NOT IN ('CANCELLED', 'VOID', 'DELETED')
-        AND co.type NOT IN ('Quotation', 'Sample Order', 'SAMPLE_ORDER')
+        AND co.type IN ('Invoice', 'Tax Invoice', 'POS')
         AND COALESCE(co.order_mode, '') <> 'SAMPLE'
         AND COALESCE(co.is_sample, false) = false
       ORDER BY co.created_at DESC;
@@ -1223,23 +1225,14 @@ async function loadUnifiedGstVouchers(db = prisma, options = {}) {
       itemsByOrder.get(it.order_id).push(it);
     }
 
-    // Track converted sourceOrderId so we never double-count an Invoiced Sales Order alongside its Tax Invoice
-    const invoicedSourceOrderIds = new Set();
-    for (const o of orders || []) {
-      if ((o.type === 'Invoice' || o.type === 'POS') && o.source_order_id) {
-        invoicedSourceOrderIds.add(o.source_order_id);
-      }
-    }
-
     for (const co of orders || []) {
-      const isInvoice = co.type === 'Invoice' || co.type === 'Tax Invoice' || co.type === 'POS';
+      const normalizedCoType = String(co.type || '').trim().toUpperCase();
+      const isInvoice = normalizedCoType === 'INVOICE' || normalizedCoType === 'TAX INVOICE' || normalizedCoType === 'POS';
       if (!isInvoice) {
-        // Sales Order
         if (!includeSalesOrders) continue;
-        if (String(co.status || '').toUpperCase() === 'INVOICED' || invoicedSourceOrderIds.has(co.id)) {
-          continue; // Already converted into Tax Invoice -> prevents duplicate sales counting
-        }
+        if (String(co.status || '').toUpperCase() === 'INVOICED') continue;
       }
+      if (co.deleted_at || co.is_sample || String(co.order_mode || '').toUpperCase() === 'SAMPLE') continue;
 
       const voucherDate = formatIsoDate(co.created_at);
       const finYear = getIndianFinYear(voucherDate);
@@ -1712,7 +1705,7 @@ function formatDrilldownLineItem(it) {
 // ============================================================================
 
 async function getGstLedgerSummary(query = {}, db = prisma) {
-  const { vouchers } = await loadUnifiedGstVouchers(db, { salesScope: query.salesScope });
+  const { vouchers } = await loadUnifiedGstVouchers(db, { salesScope: 'INVOICES_ONLY' });
   const dateWindow = resolveDateFilterWindow(query);
 
   // Dynamically build available financial years from all vouchers + standard FYs
@@ -1901,7 +1894,7 @@ async function getGstLedgerSummary(query = {}, db = prisma) {
   return {
     filtersApplied: {
       ...dateWindow,
-      salesScope: query.salesScope === 'INVOICES_ONLY' ? 'INVOICES_ONLY' : 'BILLING_ALL',
+      salesScope: 'INVOICES_ONLY',
     },
     availableFinYears,
     summary: {
@@ -1950,7 +1943,7 @@ async function getGstLedgerRates(query = {}, db = prisma) {
 }
 
 async function getGstLedgerTransactions(query = {}, db = prisma) {
-  const { vouchers } = await loadUnifiedGstVouchers(db, { salesScope: query.salesScope });
+  const { vouchers } = await loadUnifiedGstVouchers(db, { salesScope: 'INVOICES_ONLY' });
   const dateWindow = resolveDateFilterWindow(query);
   const rateKey = normalizeGstRateFilter(query.gstRate);
   const tabType = String(query.type || 'ALL').toUpperCase(); // ALL | PURCHASE | SALES | RETURN
@@ -2219,7 +2212,7 @@ async function getGstLedgerTransactions(query = {}, db = prisma) {
       type: tabType,
       taxComponent,
       voucherType: voucherTypeFilter,
-      salesScope: query.salesScope === 'INVOICES_ONLY' ? 'INVOICES_ONLY' : 'BILLING_ALL',
+      salesScope: 'INVOICES_ONLY',
       search,
       sortBy,
       sortDir,
@@ -2261,7 +2254,7 @@ async function getGstLedgerTransactionDetail(compositeOrSourceId, sourceTypePara
     sourceId = sourceId.slice(idx + 1);
   }
 
-  const { vouchers } = await loadUnifiedGstVouchers(db, { salesScope: 'BILLING_ALL' });
+  const { vouchers } = await loadUnifiedGstVouchers(db, { salesScope: 'INVOICES_ONLY' });
   const voucher = vouchers.find((v) =>
     (sourceType && v.sourceType === sourceType && v.sourceId === sourceId)
     || v.id === compositeOrSourceId

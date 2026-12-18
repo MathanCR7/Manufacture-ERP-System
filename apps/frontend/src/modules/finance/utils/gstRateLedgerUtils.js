@@ -38,14 +38,9 @@ export const TAX_COMPONENT_OPTIONS = [
 
 export const SALES_SCOPE_OPTIONS = [
   {
-    value: 'BILLING_ALL',
-    label: 'All Billed & Open Sales Orders (ERP Finance Match)',
-    shortLabel: 'Invoices + Open SO',
-  },
-  {
     value: 'INVOICES_ONLY',
-    label: 'Tax Invoices & POS Only (Strict GST Return)',
-    shortLabel: 'Invoices Only',
+    label: 'Tax Invoices & POS Only (GST Converted Sales)',
+    shortLabel: 'Tax Invoices & POS Only',
   },
 ];
 
@@ -58,7 +53,7 @@ export const DEFAULT_GST_LEDGER_FILTERS = {
   type: 'ALL',
   taxComponent: 'ALL',
   voucherType: 'ALL',
-  salesScope: 'BILLING_ALL',
+  salesScope: 'INVOICES_ONLY',
   search: '',
   sortBy: 'date',
   sortDir: 'desc',
@@ -177,7 +172,7 @@ export function buildGstLedgerQueryParams(filters = {}, gstRate = null) {
   if (filters.type && filters.type !== 'ALL') params.type = filters.type;
   if (filters.taxComponent && filters.taxComponent !== 'ALL') params.taxComponent = filters.taxComponent;
   if (filters.voucherType && filters.voucherType !== 'ALL') params.voucherType = filters.voucherType;
-  if (filters.salesScope && filters.salesScope !== 'BILLING_ALL') params.salesScope = filters.salesScope;
+  if (filters.salesScope && filters.salesScope !== 'INVOICES_ONLY') params.salesScope = filters.salesScope;
   if (filters.search && String(filters.search).trim()) params.search = String(filters.search).trim();
   if (filters.sortBy && filters.sortBy !== 'date') params.sortBy = filters.sortBy;
   if (filters.sortDir && filters.sortDir !== 'desc') params.sortDir = filters.sortDir;
@@ -202,7 +197,7 @@ export function parseGstLedgerUrlState(searchStr = '') {
     type: sp.get('type') || 'ALL',
     taxComponent: sp.get('taxComponent') || 'ALL',
     voucherType: sp.get('voucherType') || 'ALL',
-    salesScope: sp.get('salesScope') || 'BILLING_ALL',
+    salesScope: 'INVOICES_ONLY',
     search: sp.get('search') || '',
     sortBy: sp.get('sortBy') || 'date',
     sortDir: sp.get('sortDir') || 'desc',

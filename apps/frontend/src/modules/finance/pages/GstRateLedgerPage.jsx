@@ -608,19 +608,14 @@ export default function GstRateLedgerPage() {
               />
             </label>
 
-            {/* Sales Scope */}
-            <label className="block">
+            {/* Sales Scope (Invoices & POS Only) */}
+            <div className="block">
               <span className="block text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-1">Sales Inclusion Scope</span>
-              <select
-                value={filters.salesScope}
-                onChange={(e) => updateFilter({ salesScope: e.target.value })}
-                className="w-full h-9 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer"
-              >
-                {SALES_SCOPE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>{opt.shortLabel}</option>
-                ))}
-              </select>
-            </label>
+              <div className="w-full h-9 px-2.5 rounded-lg border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 text-xs font-bold flex items-center justify-between gap-1.5">
+                <span className="truncate">Tax Invoices &amp; POS Only</span>
+                <span className="text-[9.5px] px-1.5 py-0.2 rounded bg-white/80 dark:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-700 shrink-0">GST</span>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -700,11 +695,11 @@ export default function GstRateLedgerPage() {
                 </div>
                 <div className="h-6 w-px bg-slate-200 dark:bg-slate-700 hidden sm:block" />
                 <div>
-                  <span className="text-[10px] font-bold uppercase text-slate-400 block">Sales Breakdown</span>
+                  <span className="text-[10px] font-bold uppercase text-slate-400 block">Sales Source Policy</span>
                   <span className="font-semibold text-slate-700 dark:text-slate-200">
-                    Tax Invoices: <strong>{formatINR(summary.invoicesOnlySalesAmount)}</strong>
+                    Tax Invoices &amp; POS Only: <strong>{formatINR(summary.invoicesOnlySalesAmount)}</strong>
                     {' · '}
-                    Open Sales Orders: <strong>{formatINR(summary.openOrdersSalesAmount)}</strong>
+                    <span className="text-slate-500 dark:text-slate-400">Quotations &amp; Sales Orders excluded</span>
                   </span>
                 </div>
               </div>

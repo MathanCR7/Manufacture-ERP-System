@@ -96,8 +96,8 @@ export default function DocumentDetailDrawer({ isOpen, onClose, doc, onRecordPay
                   header.doc_type === 'PURCHASE_ORDER' ? `/purchase-orders/${header.doc_id}` :
                   header.doc_type === 'ASSET_PO' ? `/asset-management/orders?id=${header.doc_id}` :
                   header.doc_type === 'EXPENSE' ? `/finance/expenses?search=${encodeURIComponent(header.doc_no || '')}` :
-                  header.doc_type === 'SALES_ORDER' ? `/sales/orders?search=${encodeURIComponent(header.doc_no || '')}` :
-                  header.doc_type === 'SALES_INVOICE' ? `/sales/billing?invoiceId=${header.doc_id}` : '#'
+                  header.doc_type === 'SALES_ORDER' || header.doc_type === 'SALES_INVOICE'
+                    ? `/sales/list?id=${header.doc_id}&search=${encodeURIComponent(header.doc_no || '')}` : '#'
                 }
                 title="Open original document page"
                 className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 font-bold hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors flex items-center gap-1 text-[11px] text-slate-700 dark:text-slate-300"

@@ -17,6 +17,7 @@ const { ensureExpenseAndAssetSchema } = require('./database/migrations/ensure_ex
 const { ensureBankStatementSchema } = require('./database/migrations/ensure_bank_statement_schema');
 const { ensureCustomerPortalSchema } = require('./database/migrations/ensure_customer_portal_schema');
 const { ensurePaymentAdviceSchema } = require('./database/migrations/ensure_payment_advice_schema');
+const { ensureFinanceViews } = require('./database/migrations/ensure_finance_views');
 
 app.listen(env.PORT, async () => {
   console.log(`🚀 Server running on port ${env.PORT}`);
@@ -49,5 +50,10 @@ app.listen(env.PORT, async () => {
     await ensurePaymentAdviceSchema();
   } catch (err) {
     console.error('Initial payment advice schema check notice:', err.message);
+  }
+  try {
+    await ensureFinanceViews();
+  } catch (err) {
+    console.error('Initial finance views check notice:', err.message);
   }
 });

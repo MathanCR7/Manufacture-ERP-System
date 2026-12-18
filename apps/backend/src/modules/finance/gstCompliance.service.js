@@ -291,7 +291,7 @@ function computeRule88AOffset(outputTaxP = {}, availableItcP = {}, rcmLiabilityP
 // ============================================================================
 
 async function loadComplianceRawInputs(db = prisma, companyId = 'default', companyStateCode = '33') {
-  const { vouchers } = await loadUnifiedGstVouchers(db, { salesScope: 'BILLING_ALL' });
+  const { vouchers } = await loadUnifiedGstVouchers(db, { salesScope: 'INVOICES_ONLY' });
 
   let bankGstRows = [];
   let bankAllocRows = [];
@@ -440,10 +440,14 @@ async function loadComplianceRawInputs(db = prisma, companyId = 'default', compa
 
   try {
     orderPaidSnapshots = await db.$queryRawUnsafe(`
-      SELECT id, COALESCE(amount_paid, 0)::text AS paid_amount, COALESCE(payment_status, 'UNPAID') AS payment_status,
+      SELECT id, COALESCE(amount_paid, 0)::text AS amount_paid, COALESCE(payment_status, 'PENDING') AS payment_status,
              payment_mode, due_date::text AS due_date
       FROM customer_orders
-      WHERE deleted_at IS NULL;
+      WHERE deleted_at IS NULL
+        AND type IN ('Invoice', 'Tax Invoice', 'POS')
+        AND COALESCE(is_sample, false) = false
+        AND COALESCE(order_mode, '') <> 'SAMPLE'
+        AND UPPER(COALESCE(status, '')) NOT IN ('CANCELLED', 'VOID', 'DELETED');
     `);
   } catch (_) {}
 

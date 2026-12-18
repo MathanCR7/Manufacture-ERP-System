@@ -1,6 +1,51 @@
 const prisma = require('../../database/prisma');
 const { emitModuleEvent } = require('../../utils/auditAndNotify');
 
+function normalizePaymentDocType(docType) {
+  const upper = String(docType || '').trim().toUpperCase();
+  return upper === 'SALES_ORDER' ? 'SALES_INVOICE' : upper;
+}
+
+async function assertAllocationsEligibleForPayment(tx, allocations = []) {
+  for (const alloc of allocations) {
+    if (!(Number(alloc.amount) > 0)) continue;
+    const normType = normalizePaymentDocType(alloc.doc_type);
+    if (normType === 'SALES_INVOICE' && alloc.doc_id) {
+      const invRows = await tx.$queryRawUnsafe(`
+        SELECT doc_id FROM v_finance_documents
+        WHERE doc_type = 'SALES_INVOICE' AND doc_id = $1 LIMIT 1;
+      `, alloc.doc_id);
+      if (!invRows || invRows.length === 0) {
+        const err = new Error('Payments can only be recorded against Tax Invoices or POS bills (not Quotations, Sales Orders, or Samples).');
+        err.statusCode = 400;
+        throw err;
+      }
+    }
+  }
+}
+
+async function applySalesInvoicePaymentDelta(tx, docType, docId, deltaAmount) {
+  if (normalizePaymentDocType(docType) !== 'SALES_INVOICE' || !docId || !Number(deltaAmount)) return;
+  const rows = await tx.$queryRawUnsafe(`
+    SELECT id, grand_total, COALESCE(amount_paid, 0) AS amount_paid
+    FROM customer_orders
+    WHERE id = $1 AND deleted_at IS NULL AND type IN ('Invoice', 'Tax Invoice', 'POS')
+    LIMIT 1;
+  `, docId);
+  if (!rows || rows.length === 0) return;
+  const inv = rows[0];
+  const nextPaid = Math.max(0, Number((Number(inv.amount_paid || 0) + Number(deltaAmount)).toFixed(2)));
+  const grandTotal = Number(inv.grand_total || 0);
+  const nextStatus = nextPaid >= grandTotal - 1 && grandTotal > 0
+    ? 'PAID'
+    : (nextPaid > 0.01 ? 'PARTIAL' : 'PENDING');
+  await tx.$executeRawUnsafe(`
+    UPDATE customer_orders
+    SET amount_paid = $1, payment_status = $2, updated_at = now()
+    WHERE id = $3;
+  `, nextPaid, nextStatus, docId);
+}
+
 /**
  * Generate next payment or receipt reference number
  */
@@ -42,7 +87,7 @@ async function getBankAccounts(req, res) {
     return res.json({ success: true, data: safeAccounts });
   } catch (error) {
     console.error('Error fetching bank accounts:', error);
-    return res.status(500).json({ success: false, error: error.message });
+    return res.status(error.statusCode || 500).json({ success: false, error: error.message });
   }
 }
 
@@ -128,7 +173,7 @@ async function getPaymentsList(req, res) {
     });
   } catch (error) {
     console.error('Error fetching payments list:', error);
-    return res.status(500).json({ success: false, error: error.message });
+    return res.status(error.statusCode || 500).json({ success: false, error: error.message });
   }
 }
 
@@ -178,6 +223,8 @@ async function createPayment(req, res) {
 
     // Execute in Prisma Transaction
     const result = await prisma.$transaction(async (tx) => {
+      await assertAllocationsEligibleForPayment(tx, allocations);
+
       // 1. Insert Payment
       const payRows = await tx.$queryRawUnsafe(`
         INSERT INTO payments (payment_no, direction, party_id, bank_account_id, pay_date, mode, reference_no, amount, notes, created_by, created_at)
@@ -189,11 +236,16 @@ async function createPayment(req, res) {
 
       // 2. Insert Explicit Allocations
       for (const alloc of allocations) {
-        if (Number(alloc.amount) > 0) {
+        const allocAmt = Number(alloc.amount);
+        if (allocAmt > 0) {
+          const normDocType = normalizePaymentDocType(alloc.doc_type);
           await tx.$queryRawUnsafe(`
             INSERT INTO payment_allocations (payment_id, doc_type, doc_id, kind, milestone_id, amount, created_at)
             VALUES ($1, $2, $3, $4, $5, $6, now());
-          `, paymentId, alloc.doc_type, alloc.doc_id || null, alloc.kind || 'AGAINST_BILL', alloc.milestone_id ? Number(alloc.milestone_id) : null, Number(alloc.amount));
+          `, paymentId, normDocType, alloc.doc_id || null, alloc.kind || 'AGAINST_BILL', alloc.milestone_id ? Number(alloc.milestone_id) : null, allocAmt);
+          if (alloc.doc_id && (alloc.kind || 'AGAINST_BILL') !== 'ADVANCE') {
+            await applySalesInvoicePaymentDelta(tx, normDocType, alloc.doc_id, allocAmt);
+          }
         }
       }
 
@@ -202,7 +254,7 @@ async function createPayment(req, res) {
         await tx.$queryRawUnsafe(`
           INSERT INTO payment_allocations (payment_id, doc_type, doc_id, kind, amount, created_at)
           VALUES ($1, $2, NULL, 'ADVANCE', $3, now());
-        `, paymentId, direction === 'OUT' ? 'PURCHASE_ORDER' : 'SALES_ORDER', unallocatedRemainder);
+        `, paymentId, direction === 'OUT' ? 'PURCHASE_ORDER' : 'SALES_INVOICE', unallocatedRemainder);
       }
 
       // 4. Update Bank Account Balance if bank_account_id provided
@@ -244,7 +296,7 @@ async function createPayment(req, res) {
     });
   } catch (error) {
     console.error('Error creating payment:', error);
-    return res.status(500).json({ success: false, error: error.message });
+    return res.status(error.statusCode || 500).json({ success: false, error: error.message });
   }
 }
 
@@ -298,6 +350,9 @@ async function reversePayment(req, res) {
           INSERT INTO payment_allocations (payment_id, doc_type, doc_id, kind, milestone_id, amount, created_at)
           VALUES ($1, $2, $3, $4, $5, $6, now());
         `, reversalPaymentId, a.doc_type, a.doc_id, a.kind, a.milestone_id, a.amount);
+        if (a.doc_id && a.kind !== 'ADVANCE') {
+          await applySalesInvoicePaymentDelta(tx, a.doc_type, a.doc_id, -Number(a.amount || 0));
+        }
       }
 
       // 4. Reverse bank account balance change
@@ -331,7 +386,7 @@ async function reversePayment(req, res) {
     });
   } catch (error) {
     console.error('Error reversing payment:', error);
-    return res.status(500).json({ success: false, error: error.message });
+    return res.status(error.statusCode || 500).json({ success: false, error: error.message });
   }
 }
 
@@ -348,12 +403,13 @@ async function reallocatePayment(req, res) {
     }
 
     const reallocAmount = Number(amount);
+    const normalizedTargetType = normalizePaymentDocType(target_doc_type);
 
-    // Verify target document balance
+    // Verify target document balance (and ensure customer docs are Tax Invoices / POS only)
     const docRows = await prisma.$queryRawUnsafe(`
       SELECT balance, doc_no, party_id FROM v_finance_documents 
       WHERE doc_type = $1 AND doc_id = $2 LIMIT 1;
-    `, target_doc_type, target_doc_id);
+    `, normalizedTargetType, target_doc_id);
 
     if (!docRows || docRows.length === 0) {
       return res.status(404).json({ success: false, error: 'Target document not found in financial ledger' });
@@ -393,7 +449,8 @@ async function reallocatePayment(req, res) {
       await tx.$queryRawUnsafe(`
         INSERT INTO payment_allocations (payment_id, doc_type, doc_id, kind, amount, created_at)
         VALUES ($1, $2, $3, 'AGAINST_BILL', $4, now());
-      `, alloc.payment_id, target_doc_type, target_doc_id, reallocAmount);
+      `, alloc.payment_id, normalizedTargetType, target_doc_id, reallocAmount);
+      await applySalesInvoicePaymentDelta(tx, normalizedTargetType, target_doc_id, reallocAmount);
     });
 
     await emitModuleEvent({
@@ -415,7 +472,7 @@ async function reallocatePayment(req, res) {
     });
   } catch (error) {
     console.error('Error reallocating advance:', error);
-    return res.status(500).json({ success: false, error: error.message });
+    return res.status(error.statusCode || 500).json({ success: false, error: error.message });
   }
 }
 

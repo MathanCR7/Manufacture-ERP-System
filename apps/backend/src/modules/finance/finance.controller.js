@@ -1133,13 +1133,13 @@ const getFinanceDashboard = async (req, res, next) => {
       LIMIT 5;
     `);
 
-    // 8. Needs Attention List (Overdue, Unallocated, and Production Ready)
+    // 8. Needs Attention List (Overdue, Unallocated, and Delivered Tax Invoices)
     const attentionItems = await prisma.$queryRawUnsafe(`
       SELECT 
         doc_type, doc_id, doc_no, doc_date, due_date, party_name, grand_total, balance, payment_status, is_overdue, overdue_days, fulfilment_status,
         CASE 
           WHEN is_overdue THEN 'Overdue Payment (' || overdue_days || ' days past due)'
-          WHEN doc_type = 'SALES_ORDER' AND fulfilment_status = 'COMPLETE' AND payment_status = 'UNPAID' THEN 'Production Complete - Payment Pending'
+          WHEN doc_type IN ('SALES_INVOICE', 'SALES_ORDER') AND fulfilment_status = 'COMPLETE' AND payment_status = 'UNPAID' THEN 'Tax Invoice Delivered - Payment Pending'
           WHEN doc_type = 'PURCHASE_ORDER' AND fulfilment_status = 'COMPLETE' AND balance > 1 THEN 'GRN Received - Bill Pending Payment'
           ELSE 'Needs Review'
         END as alert_reason
@@ -1164,7 +1164,7 @@ const getFinanceDashboard = async (req, res, next) => {
       GROUP BY direction;
     `);
 
-    // 10. Document Type Breakdown (Raw Materials, Capital Assets, Expenses, Sales Orders)
+    // 10. Document Type Breakdown (Raw Materials, Capital Assets, Expenses, Sales Tax Invoices)
     const docTypeSummary = await prisma.$queryRawUnsafe(`
       SELECT 
         doc_type,
@@ -1519,9 +1519,12 @@ const getFinanceDocuments = async (req, res, next) => {
     const baseWhereClause = conditions.join(' AND ');
     const fullConditions = [...conditions];
     const fullParams = [...params];
-    if (type && String(type).toUpperCase() !== 'ALL') {
+    const normalizedTypeFilter = String(type || 'ALL').toUpperCase() === 'SALES_ORDER'
+      ? 'SALES_INVOICE'
+      : String(type || 'ALL').toUpperCase();
+    if (normalizedTypeFilter && normalizedTypeFilter !== 'ALL') {
       fullConditions.push(`doc_type = $${pIdx}`);
-      fullParams.push(String(type).toUpperCase());
+      fullParams.push(normalizedTypeFilter);
     }
     const whereClause = fullConditions.join(' AND ');
 
@@ -1623,9 +1626,9 @@ const getFinanceDocuments = async (req, res, next) => {
         nonSearchParams.push(String(to).trim());
         nsIdx += 1;
       }
-      if (type && String(type).toUpperCase() !== 'ALL') {
+      if (normalizedTypeFilter && normalizedTypeFilter !== 'ALL') {
         nonSearchConds.push(`doc_type = $${nsIdx}`);
-        nonSearchParams.push(String(type).toUpperCase());
+        nonSearchParams.push(normalizedTypeFilter);
       }
 
       const candidateDocs = await prisma.$queryRawUnsafe(`
@@ -1692,11 +1695,13 @@ const getFinanceDocuments = async (req, res, next) => {
 const getFinanceDocumentDetail = async (req, res, next) => {
   try {
     const { type, id } = req.params;
+    const rawType = String(type || '').toUpperCase();
+    const docType = rawType === 'SALES_ORDER' ? 'SALES_INVOICE' : rawType;
 
     const docHeaderRows = await prisma.$queryRawUnsafe(`
       SELECT * FROM v_finance_documents 
       WHERE doc_type = $1 AND doc_id = $2 LIMIT 1;
-    `, type.toUpperCase(), id);
+    `, docType, id);
 
     if (!docHeaderRows || docHeaderRows.length === 0) {
       return res.status(404).json({ success: false, error: 'Document not found' });
@@ -1707,7 +1712,7 @@ const getFinanceDocumentDetail = async (req, res, next) => {
     let linkedTimeline = [];
 
     // Fetch line items based on document type
-    if (type.toUpperCase() === 'PURCHASE_ORDER') {
+    if (docType === 'PURCHASE_ORDER') {
       const po = await prisma.rawMaterialPO.findUnique({
         where: { id },
         include: { supplier: true }
@@ -1718,7 +1723,7 @@ const getFinanceDocumentDetail = async (req, res, next) => {
         { title: 'GRN Receipt', date: po?.createdAt, status: header.fulfilment_status === 'COMPLETE' ? 'Completed' : 'Pending', details: `${po?.totalReceivedQty || 0} received` },
         { title: 'Payment Settlement', date: po?.paymentDate, status: header.payment_status === 'PAID' ? 'Completed' : 'In Progress', details: `Paid ₹${header.paid_amount} / ₹${header.grand_total}` }
       ];
-    } else if (type.toUpperCase() === 'ASSET_PO') {
+    } else if (docType === 'ASSET_PO') {
       const apo = await prisma.assetPO.findUnique({
         where: { id },
         include: { items: true }
@@ -1729,18 +1734,18 @@ const getFinanceDocumentDetail = async (req, res, next) => {
         { title: 'Delivery & Inspection', date: apo?.deliveryDate, status: header.document_status === 'Closed' ? 'Completed' : 'Pending', details: apo?.status },
         { title: 'Asset Capitalization', date: apo?.updatedAt, status: header.document_status === 'Closed' ? 'Completed' : 'Pending', details: `Commissioning Complete` }
       ];
-    } else if (type.toUpperCase() === 'SALES_ORDER') {
-      const so = await prisma.customerOrder.findUnique({
+    } else if (docType === 'SALES_INVOICE') {
+      const inv = await prisma.customerOrder.findUnique({
         where: { id },
         include: { items: { include: { product: true } }, customer: true }
       });
-      lineItems = so?.items || [];
+      lineItems = inv?.items || [];
       linkedTimeline = [
-        { title: 'Sales Order Booked', date: so?.createdAt, status: 'Completed', details: `SO #${so?.docNo}` },
-        { title: 'Production Execution', date: so?.createdAt, status: header.fulfilment_status === 'COMPLETE' ? 'Completed' : 'Pending', details: so?.status },
-        { title: 'Dispatch & Billing', date: so?.dueDate, status: header.payment_status === 'PAID' ? 'Completed' : 'Pending', details: `Grand Total: ₹${header.grand_total}` }
+        { title: `${inv?.type === 'POS' ? 'POS Bill' : 'Tax Invoice'} Issued`, date: inv?.createdAt, status: 'Completed', details: `${inv?.type || 'Invoice'} #${inv?.docNo || inv?.referenceNo}` },
+        { title: 'Fulfilment & Dispatch', date: inv?.createdAt, status: header.fulfilment_status === 'COMPLETE' ? 'Completed' : 'Pending', details: inv?.status },
+        { title: 'Payment Settlement', date: inv?.dueDate, status: header.payment_status === 'PAID' ? 'Completed' : 'Pending', details: `Paid ₹${header.paid_amount} / ₹${header.grand_total}` }
       ];
-    } else if (type.toUpperCase() === 'EXPENSE') {
+    } else if (docType === 'EXPENSE') {
       const exp = await prisma.expense.findUnique({
         where: { id },
         include: { expenseCategory: true }
@@ -1759,6 +1764,7 @@ const getFinanceDocumentDetail = async (req, res, next) => {
     }
 
     // Fetch payment allocations and payment transactions
+    const legacyDocType = docType === 'SALES_INVOICE' ? 'SALES_ORDER' : docType;
     const paymentAllocations = await prisma.$queryRawUnsafe(`
       SELECT 
         pa.id as allocation_id,
@@ -1776,9 +1782,9 @@ const getFinanceDocumentDetail = async (req, res, next) => {
       FROM payment_allocations pa
       JOIN payments p ON p.id = pa.payment_id
       LEFT JOIN bank_accounts b ON b.id = p.bank_account_id
-      WHERE pa.doc_type = $1 AND pa.doc_id = $2
+      WHERE pa.doc_type IN ($1, $2) AND pa.doc_id = $3
       ORDER BY p.pay_date DESC, pa.id DESC;
-    `, type.toUpperCase(), id);
+    `, docType, legacyDocType, id);
 
     return res.json({
       success: true,

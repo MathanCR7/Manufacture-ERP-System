@@ -173,10 +173,8 @@ export default function FinanceDashboardPage() {
       navigate(`/purchase-orders/${docId}${openPayment ? '?action=payment' : ''}`, { state });
     } else if (item.doc_type === 'ASSET_PO') {
       navigate(`/asset-management/orders?id=${docId}${openPayment ? '&action=payment' : ''}`, { state });
-    } else if (item.doc_type === 'SALES_ORDER') {
-      navigate(`/sales/orders?id=${docId}&search=${encodeURIComponent(docNo)}${openPayment ? '&action=payment' : ''}`, { state });
-    } else if (item.doc_type === 'SALES_INVOICE') {
-      navigate(`/sales/billing?invoiceId=${docId}${openPayment ? '&action=payment' : ''}`, { state });
+    } else if (item.doc_type === 'SALES_ORDER' || item.doc_type === 'SALES_INVOICE') {
+      navigate(`/sales/list?id=${docId}&search=${encodeURIComponent(docNo)}`, { state });
     } else if (item.doc_type === 'EXPENSE') {
       navigate(`/finance/expenses?id=${docId}&search=${encodeURIComponent(docNo)}${openPayment ? '&action=payment' : ''}`, { state });
     } else {
@@ -625,11 +623,17 @@ export default function FinanceDashboardPage() {
               color: 'border-l-blue-500 text-blue-600 dark:text-blue-400',
               route: '/finance/documents?type=PURCHASE_ORDER'
             },
-            SALES_ORDER: {
-              label: 'Customer Sales Orders',
+            SALES_INVOICE: {
+              label: 'Customer Sales Invoices',
               icon: DollarSign,
               color: 'border-l-emerald-500 text-emerald-600 dark:text-emerald-400',
-              route: '/finance/documents?type=SALES_ORDER'
+              route: '/finance/documents?type=SALES_INVOICE'
+            },
+            SALES_ORDER: {
+              label: 'Customer Sales Invoices',
+              icon: DollarSign,
+              color: 'border-l-emerald-500 text-emerald-600 dark:text-emerald-400',
+              route: '/finance/documents?type=SALES_INVOICE'
             },
             EXPENSE: {
               label: 'Operating Expenses (OPEX)',
