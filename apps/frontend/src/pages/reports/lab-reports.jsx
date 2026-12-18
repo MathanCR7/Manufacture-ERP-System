@@ -1548,11 +1548,11 @@ export default function LabReportsPage() {
                     { key: 'withTax', label: 'With Tax', color: REPORT_CHART_COLORS.emerald },
                   ]}
                   tableColumns={[
-                    { key: 'name', label: 'Lab Gate Path' },
-                    { key: 'count', label: 'GRNs', align: 'right' },
-                    { key: 'withoutTax', label: 'Without Tax', align: 'right', format: (v) => fmtInr(v) },
-                    { key: 'gstTax', label: 'GST', align: 'right', format: (v) => fmtInr(v) },
-                    { key: 'withTax', label: 'With Tax', align: 'right', format: (v) => fmtInr(v) },
+                    { key: 'name', header: 'Lab Gate Path' },
+                    { key: 'count', header: 'GRNs', align: 'right' },
+                    { key: 'withoutTax', header: 'Without Tax', align: 'right', render: (r) => fmtInr(r.withoutTax) },
+                    { key: 'gstTax', header: 'GST', align: 'right', render: (r) => fmtInr(r.gstTax) },
+                    { key: 'withTax', header: 'With Tax', align: 'right', render: (r) => fmtInr(r.withTax) },
                   ]}
                 />
 
@@ -1572,11 +1572,11 @@ export default function LabReportsPage() {
                     { key: 'withTax', label: 'With Tax', color: REPORT_CHART_COLORS.emerald },
                   ]}
                   tableColumns={[
-                    { key: 'name', label: 'Month' },
-                    { key: 'count', label: 'GRNs', align: 'right' },
-                    { key: 'withoutTax', label: 'Without Tax', align: 'right', format: (v) => fmtInr(v) },
-                    { key: 'gstTax', label: 'GST', align: 'right', format: (v) => fmtInr(v) },
-                    { key: 'withTax', label: 'With Tax', align: 'right', format: (v) => fmtInr(v) },
+                    { key: 'name', header: 'Month' },
+                    { key: 'count', header: 'GRNs', align: 'right' },
+                    { key: 'withoutTax', header: 'Without Tax', align: 'right', render: (r) => fmtInr(r.withoutTax) },
+                    { key: 'gstTax', header: 'GST', align: 'right', render: (r) => fmtInr(r.gstTax) },
+                    { key: 'withTax', header: 'With Tax', align: 'right', render: (r) => fmtInr(r.withTax) },
                   ]}
                 />
 
@@ -1595,11 +1595,11 @@ export default function LabReportsPage() {
                     { key: 'gstTax', label: 'GST Tax', color: REPORT_CHART_COLORS.amber },
                   ]}
                   tableColumns={[
-                    { key: 'fullName', label: 'Supplier' },
-                    { key: 'grns', label: 'GRNs', align: 'right' },
-                    { key: 'exempt', label: 'Exempt', align: 'right' },
-                    { key: 'tested', label: 'Tested', align: 'right' },
-                    { key: 'withTax', label: 'With Tax', align: 'right', format: (v) => fmtInr(v) },
+                    { key: 'fullName', header: 'Supplier' },
+                    { key: 'grns', header: 'GRNs', align: 'right' },
+                    { key: 'exempt', header: 'Exempt', align: 'right' },
+                    { key: 'tested', header: 'Tested', align: 'right' },
+                    { key: 'withTax', header: 'With Tax', align: 'right', render: (r) => fmtInr(r.withTax) },
                   ]}
                 />
 
@@ -1615,8 +1615,8 @@ export default function LabReportsPage() {
                   pieKey="count"
                   series={[{ key: 'count', label: 'Items / GRNs', color: REPORT_CHART_COLORS.violet }]}
                   tableColumns={[
-                    { key: 'name', label: 'RM Lab Outcome' },
-                    { key: 'count', label: 'Count', align: 'right' },
+                    { key: 'name', header: 'RM Lab Outcome' },
+                    { key: 'count', header: 'Count', align: 'right' },
                   ]}
                 />
 
@@ -1636,10 +1636,10 @@ export default function LabReportsPage() {
                     { key: 'testsApplied', label: 'Applied GRNs', color: REPORT_CHART_COLORS.amber },
                   ]}
                   tableColumns={[
-                    { key: 'name', label: 'Lab Category' },
-                    { key: 'parametersCount', label: 'Parameters', align: 'right' },
-                    { key: 'requiredRulesCount', label: 'Spec Rules', align: 'right' },
-                    { key: 'testsApplied', label: 'Applied', align: 'right' },
+                    { key: 'name', header: 'Lab Category' },
+                    { key: 'parametersCount', header: 'Parameters', align: 'right' },
+                    { key: 'requiredRulesCount', header: 'Spec Rules', align: 'right' },
+                    { key: 'testsApplied', header: 'Applied', align: 'right' },
                   ]}
                 />
 
@@ -1658,10 +1658,10 @@ export default function LabReportsPage() {
                     { key: 'alertsCount', label: 'Alerts', color: REPORT_CHART_COLORS.rose },
                   ]}
                   tableColumns={[
-                    { key: 'name', label: 'Item Category' },
-                    { key: 'itemsCount', label: 'Items', align: 'right' },
-                    { key: 'totalStock', label: 'Total Stock', align: 'right', format: (v) => fmtQty(v) },
-                    { key: 'alertsCount', label: 'Alerts', align: 'right' },
+                    { key: 'name', header: 'Item Category' },
+                    { key: 'itemsCount', header: 'Items', align: 'right' },
+                    { key: 'totalStock', header: 'Total Stock', align: 'right', render: (r) => fmtQty(r.totalStock) },
+                    { key: 'alertsCount', header: 'Alerts', align: 'right' },
                   ]}
                 />
 
@@ -1677,9 +1677,9 @@ export default function LabReportsPage() {
                   pieKey="quantityUsed"
                   series={[{ key: 'quantityUsed', label: 'Qty Used', color: REPORT_CHART_COLORS.rose }]}
                   tableColumns={[
-                    { key: 'name', label: 'Item' },
-                    { key: 'events', label: 'Usage Logs', align: 'right' },
-                    { key: 'quantityUsed', label: 'Qty Consumed', align: 'right', format: (v) => fmtQty(v) },
+                    { key: 'name', header: 'Item' },
+                    { key: 'events', header: 'Usage Logs', align: 'right' },
+                    { key: 'quantityUsed', header: 'Qty Consumed', align: 'right', render: (r) => fmtQty(r.quantityUsed) },
                   ]}
                 />
 
@@ -1698,9 +1698,9 @@ export default function LabReportsPage() {
                     { key: 'days', label: 'Day Runs', color: REPORT_CHART_COLORS.emerald },
                   ]}
                   tableColumns={[
-                    { key: 'name', label: 'QC Disposition' },
-                    { key: 'batches', label: 'Batches', align: 'right' },
-                    { key: 'days', label: 'Day Runs', align: 'right' },
+                    { key: 'name', header: 'QC Disposition' },
+                    { key: 'batches', header: 'Batches', align: 'right' },
+                    { key: 'days', header: 'Day Runs', align: 'right' },
                   ]}
                 />
 
@@ -1720,11 +1720,11 @@ export default function LabReportsPage() {
                     { key: 'rejectedQty', label: 'Rejected', color: REPORT_CHART_COLORS.rose },
                   ]}
                   tableColumns={[
-                    { key: 'name', label: 'Batch #' },
-                    { key: 'goodQty', label: 'Good Qty', align: 'right', format: (v) => fmtQty(v) },
-                    { key: 'rejectedQty', label: 'Rejected Qty', align: 'right', format: (v) => fmtQty(v) },
-                    { key: 'withoutTax', label: 'Without Tax', align: 'right', format: (v) => fmtInr(v) },
-                    { key: 'withTax', label: 'Batch Total', align: 'right', format: (v) => fmtInr(v) },
+                    { key: 'name', header: 'Batch #' },
+                    { key: 'goodQty', header: 'Good Qty', align: 'right', render: (r) => fmtQty(r.goodQty) },
+                    { key: 'rejectedQty', header: 'Rejected Qty', align: 'right', render: (r) => fmtQty(r.rejectedQty) },
+                    { key: 'withoutTax', header: 'Without Tax', align: 'right', render: (r) => fmtInr(r.withoutTax) },
+                    { key: 'withTax', header: 'Batch Total', align: 'right', render: (r) => fmtInr(r.withTax) },
                   ]}
                 />
               </div>

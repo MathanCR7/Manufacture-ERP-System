@@ -3,8 +3,37 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_REPORT_PAGE_SIZE,
   extractDefaultSearchValues,
+  matchesReportFilterRow,
+  normalizeReportFilterOption,
   paginateReportRows,
 } from '../reportTablePagination.js';
+
+test('normalizeReportFilterOption and matchesReportFilterRow support scalar and {value,label} filters cleanly', () => {
+  assert.deepEqual(normalizeReportFilterOption('APPROVED'), { value: 'APPROVED', label: 'APPROVED' });
+  assert.deepEqual(normalizeReportFilterOption({ value: 'EXEMPT', label: 'Exempt Only' }), {
+    value: 'EXEMPT',
+    label: 'Exempt Only',
+  });
+  assert.deepEqual(normalizeReportFilterOption(null), { value: '', label: '' });
+
+  const exemptFilter = {
+    key: 'labMode',
+    label: 'Lab Mode',
+    options: [{ value: 'EXEMPT', label: 'Exempt Only' }],
+    match: (r, val) => (val === 'EXEMPT' ? r.isExempt : !r.isExempt),
+  };
+  assert.equal(matchesReportFilterRow(exemptFilter, { isExempt: true }, 'ALL'), true);
+  assert.equal(matchesReportFilterRow(exemptFilter, { isExempt: true }, 'EXEMPT'), true);
+  assert.equal(matchesReportFilterRow(exemptFilter, { isExempt: false }, 'EXEMPT'), false);
+
+  const statusFilter = {
+    key: 'poStatus',
+    label: 'PO Status',
+    getValue: (r) => r.poStatus,
+  };
+  assert.equal(matchesReportFilterRow(statusFilter, { poStatus: 'APPROVED' }, 'APPROVED'), true);
+  assert.equal(matchesReportFilterRow(statusFilter, { poStatus: 'DRAFT' }, 'APPROVED'), false);
+});
 
 test('extractDefaultSearchValues builds fallback scalar search values from columns and object fields', () => {
   const cols = [

@@ -37,6 +37,8 @@ import {
   DEFAULT_REPORT_PAGE_SIZE,
   REPORT_PAGE_SIZE_OPTIONS,
   extractDefaultSearchValues,
+  matchesReportFilterRow,
+  normalizeReportFilterOption,
   paginateReportRows,
 } from '@/utils/reportTablePagination';
 
@@ -409,7 +411,7 @@ export function ReportDataTable({
     for (const f of filters) {
       const selected = filterVals[f.key];
       if (selected && selected !== 'ALL') {
-        list = list.filter((r) => String(f.getValue(r)) === String(selected));
+        list = list.filter((r) => matchesReportFilterRow(f, r, selected));
       }
     }
 
@@ -535,11 +537,14 @@ export function ReportDataTable({
                 className="flex-1 sm:flex-none min-w-[120px] max-w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
               >
                 <option value="ALL">All {f.label} ({opts.length})</option>
-                {opts.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
+                {opts.map((opt) => {
+                  const normalized = normalizeReportFilterOption(opt);
+                  return (
+                    <option key={normalized.value} value={normalized.value}>
+                      {normalized.label}
+                    </option>
+                  );
+                })}
               </select>
             );
           })}
@@ -1262,7 +1267,7 @@ export function ChartWithTableCard({
                 <tr>
                   {tableColumns.map((c) => (
                     <th key={c.key} className={`px-2 py-1 ${c.align === 'right' ? 'text-right' : ''}`}>
-                      {c.header}
+                      {c.header ?? c.label}
                     </th>
                   ))}
                 </tr>
@@ -1282,7 +1287,11 @@ export function ChartWithTableCard({
                           key={c.key}
                           className={`px-2 py-1 ${c.align === 'right' ? 'text-right tabular-nums whitespace-nowrap' : ''}`}
                         >
-                          {c.render ? c.render(row) : (row[c.key] ?? '—')}
+                          {c.render
+                            ? c.render(row)
+                            : typeof c.format === 'function'
+                              ? c.format(row[c.key], row)
+                              : (row[c.key] ?? '—')}
                         </td>
                       ))}
                     </tr>

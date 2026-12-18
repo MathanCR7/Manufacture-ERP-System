@@ -2,6 +2,39 @@ export const DEFAULT_REPORT_PAGE_SIZE = 15;
 export const REPORT_PAGE_SIZE_OPTIONS = [15, 25, 50, 100, 'ALL'];
 
 /**
+ * Normalizes a ReportDataTable dropdown filter option into `{ value, label }`,
+ * accepting either plain scalar strings/numbers or `{ value, label }` objects.
+ */
+export function normalizeReportFilterOption(opt) {
+  if (opt && typeof opt === 'object') {
+    const rawVal = opt.value ?? opt.label ?? '';
+    const value = String(rawVal);
+    const label = String(opt.label ?? rawVal);
+    return { value, label };
+  }
+  const str = String(opt ?? '');
+  return { value: str, label: str };
+}
+
+/**
+ * Evaluates a single ReportDataTable dropdown filter against a row, supporting
+ * both predicate-style `match(row, selected)` and key-extractor `getValue(row)`.
+ */
+export function matchesReportFilterRow(filter, row, selected) {
+  if (!filter || !selected || selected === 'ALL') return true;
+  if (typeof filter.match === 'function') {
+    return Boolean(filter.match(row, selected));
+  }
+  if (typeof filter.getValue === 'function') {
+    return String(filter.getValue(row)) === String(selected);
+  }
+  if (filter.key && row && typeof row === 'object') {
+    return String(row[filter.key]) === String(selected);
+  }
+  return true;
+}
+
+/**
  * Derive searchable scalar values for a table row from its column definitions
  * whenever a table does not provide an explicit `searchFields` callback.
  */
