@@ -147,7 +147,7 @@ const GstRateLedgerPage = lazy(() => import('@/modules/finance/pages/GstRateLedg
 // Reports & Analytics Module Pages
 const OverallReportPage = lazy(() => import('@/pages/reports/OverallReportPage'));
 const RawMaterialsReportsPage = lazy(() => import('@/pages/reports/RawMaterialsReportsPage'));
-const ProductionBatchReportPage = lazy(() => import('@/pages/reports/ProductionBatchReportPage'));
+const ProductionReportsPage = lazy(() => import('@/pages/reports/production-reports'));
 const ProductStockReportPage = lazy(() => import('@/pages/reports/ProductStockReportPage'));
 const SalesReportsPage = lazy(() => import('@/pages/reports/sales_reports'));
 const MouldBulkReportPage = lazy(() => import('@/pages/reports/MouldBulkReportPage'));
@@ -587,7 +587,8 @@ const AppRouter = () => {
             <Route element={<RoleGuard allowedRoles={['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT']} />}>
               <Route path="/reports/overall" element={<OverallReportPage />} />
               <Route path="/reports/rawmaterialsreports" element={<RawMaterialsReportsPage />} />
-              <Route path="/reports/production-batches" element={<ProductionBatchReportPage />} />
+              <Route path="/reports/production-reports" element={<ProductionReportsPage />} />
+              <Route path="/reports/production-batches" element={<Navigate to="/reports/production-reports" replace />} />
               <Route path="/reports/product-stock" element={<ProductStockReportPage />} />
               <Route path="/reports/sales_reports" element={<SalesReportsPage />} />
               <Route path="/reports/sales-summary" element={<SalesReportsPage />} />

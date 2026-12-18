@@ -196,7 +196,7 @@ function StatMiniTile({ label, value, sub, tone = 'slate', onClick }) {
   );
 }
 
-export default function ProductionBatchReportPage() {
+export default function ProductionReportsPage() {
   const navigate = useNavigate();
   const companyName = useCompanyStore((s) => s.company?.companyName) || 'VITTA INDUSTRIES';
   const topRef = useRef(null);
@@ -233,7 +233,7 @@ export default function ProductionBatchReportPage() {
       _t: Date.now(),
     };
 
-    api.get('/reports/production-batches', { params })
+    api.get('/reports/production-reports', { params })
       .then((res) => {
         if (!active) return;
         setLoadError('');
@@ -361,7 +361,7 @@ export default function ProductionBatchReportPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `production-batches-audit-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `production-reports-audit-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -872,7 +872,7 @@ export default function ProductionBatchReportPage() {
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <h1 className="text-base font-black tracking-tight text-slate-900 sm:text-lg lg:text-xl dark:text-white">
-                    Production Batches & Behavior Audit Report
+                    Production Reports — Batches & Behavior Audit
                   </h1>
                   <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
                     {s.totalBatches} Batches · {s.totalDaysCount} Days · {s.totalOutputsCount} SKUs
@@ -1207,7 +1207,7 @@ export default function ProductionBatchReportPage() {
               onRowClick={(r) => setInspectedBatchId(r.id)}
               initialSortKey="startDate"
               initialSortDir="desc"
-              csvFileName="production-batches-master.csv"
+              csvFileName="production-reports-master.csv"
             />
           </AuditSectionCard>
 

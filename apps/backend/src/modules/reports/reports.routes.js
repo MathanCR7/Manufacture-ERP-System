@@ -17,7 +17,11 @@ router.get('/rm-consumption', roleMiddleware(STANDARD_REPORT_ROLES), (req, res, 
   reportsController.getRMConsumptionReport(req, res, next);
 });
 
-// 2. Production Batches
+// 2. Production Reports (also preserves /production-batches alias)
+router.get('/production-reports', roleMiddleware(STANDARD_REPORT_ROLES), (req, res, next) => {
+  reportsController.getProductionBatchesReport(req, res, next);
+});
+
 router.get('/production-batches', roleMiddleware(STANDARD_REPORT_ROLES), (req, res, next) => {
   reportsController.getProductionBatchesReport(req, res, next);
 });
