@@ -12,6 +12,7 @@ import Swal from 'sweetalert2';
 import {
   round2,
   formatIndian,
+  formatExactQty,
   toMl,
   formatCleanUom,
   formatMlWithLtr,
@@ -1716,7 +1717,7 @@ export default function ProductionCleanReportView({
                         {formatAssignedStaff(staffList, d.completedBy || d.startedBy || batch?.startedBy)}
                       </span>
                       <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 shrink-0 inline-flex items-center gap-1">
-                        {formatIndian(d.totalOutputQty, 0)} {productUom}
+                        {formatExactQty(d.totalOutputQty)} {productUom}
                         <ArrowUpRight className="w-3 h-3 opacity-60 no-print" />
                       </span>
                     </div>
@@ -1913,11 +1914,11 @@ export default function ProductionCleanReportView({
                 </div>
               </div>
               <div className="text-xl font-mono font-black text-blue-900 dark:text-white tabular-nums">
-                {formatIndian(selectedReportDayNo === 'ALL' ? plannedOutput : totalExpectedOutput, 0)} {productUom}
+                {formatExactQty(selectedReportDayNo === 'ALL' ? plannedOutput : totalExpectedOutput)} {productUom}
               </div>
               <div className="text-[11px] font-mono space-y-1 pt-1.5 border-t border-blue-200/70 text-slate-700 dark:text-slate-300">
                 <div className="flex justify-between gap-2"><span>Allocated Mix:</span><strong>{formatMlWithLtr(totalAllocatedMixMl, 2, true)}</strong></div>
-                <div className="flex justify-between gap-2"><span>Rejected Qty:</span><strong className="text-rose-600">{formatIndian(totalRejected, 0)} {productUom}</strong></div>
+                <div className="flex justify-between gap-2"><span>Rejected Qty:</span><strong className="text-rose-600">{formatExactQty(totalRejected)} {productUom}</strong></div>
               </div>
             </div>
           )}
@@ -1943,7 +1944,7 @@ export default function ProductionCleanReportView({
                 ₹{formatIndian(costPerUnit)} <span className="text-xs font-normal text-emerald-400">/ {productUom}</span>
               </div>
               <div className="text-[11px] font-mono space-y-1 pt-1.5 border-t border-emerald-800 text-emerald-200/90">
-                <div className="flex justify-between gap-2"><span className="font-sans">Target Planned:</span><strong>{formatIndian(selectedReportDayNo === 'ALL' ? plannedOutput : totalExpectedOutput, 0)} {productUom}</strong></div>
+                <div className="flex justify-between gap-2"><span className="font-sans">Target Planned:</span><strong>{formatExactQty(selectedReportDayNo === 'ALL' ? plannedOutput : totalExpectedOutput)} {productUom}</strong></div>
                 <div className="flex justify-between gap-2"><span className="font-sans">Allocated Pool:</span><strong>{formatIndian(totalAllocatedMixMl / 1000, 2)} L</strong></div>
               </div>
             </div>
@@ -2043,13 +2044,13 @@ export default function ProductionCleanReportView({
               <span className="text-[10px] font-black uppercase text-emerald-700 dark:text-emerald-400 tracking-wider">6. End Production Yield</span>
               <div className="flex items-center gap-1.5 shrink-0">
                 <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-300">
-                  Rej: {formatIndian(totalRejected, 0)}
+                  Rej: {formatExactQty(totalRejected)}
                 </span>
                 <ArrowUpRight className="w-3.5 h-3.5 text-emerald-600 opacity-60 group-hover:opacity-100 transition-opacity no-print" />
               </div>
             </div>
             <div className="text-xl font-mono font-black text-emerald-700 dark:text-emerald-300 tabular-nums">
-              {formatIndian(actualGood, 0)} {productUom}
+              {formatExactQty(actualGood)} {productUom}
             </div>
             <div className="text-[11px] font-mono space-y-1 pt-1.5 border-t border-emerald-200/70 dark:border-emerald-800/40 text-slate-700 dark:text-slate-300">
               {scopedDays.map(d => {
@@ -2065,7 +2066,7 @@ export default function ProductionCleanReportView({
                       <span className={`w-2 h-2 rounded-full shrink-0 ${dayTheme.dotCls}`} />
                       Day {d.dayNo} Yield:
                     </span>
-                    <strong className="text-emerald-700 dark:text-emerald-300 tabular-nums">{formatIndian(d.totalOutputQty, 0)} {productUom}</strong>
+                    <strong className="text-emerald-700 dark:text-emerald-300 tabular-nums">{formatExactQty(d.totalOutputQty)} {productUom}</strong>
                   </button>
                 );
               })}
@@ -3262,7 +3263,7 @@ export default function ProductionCleanReportView({
                       </span>
                     </div>
                     <div className="text-purple-700 dark:text-purple-300 font-bold break-words">
-                      Mix Flow: Open {formatMlWithLtr(d.openingMixMl, 0)} → Used {formatMlWithLtr(d.allocatedMixMl, 0)} → Rem {formatMlWithLtr(d.remainingMixMl, 0)} | Output: {formatIndian(d.totalOutputQty, 0)} (Rej: {formatIndian(d.totalRejectedQty, 0)})
+                      Mix Flow: Open {formatMlWithLtr(d.openingMixMl, 0)} → Used {formatMlWithLtr(d.allocatedMixMl, 0)} → Rem {formatMlWithLtr(d.remainingMixMl, 0)} | Output: {formatExactQty(d.totalOutputQty)} (Rej: {formatExactQty(d.totalRejectedQty)})
                     </div>
                   </div>
 
@@ -3317,15 +3318,15 @@ export default function ProductionCleanReportView({
                                     </div>
                                     <div>
                                       <span className="text-[9.5px] font-sans text-slate-400 uppercase block">Planned</span>
-                                      <span className="font-bold text-slate-700 dark:text-slate-300">{formatQtyWithLtr(out.theoreticalQty, out.uom, 0)}</span>
+                                      <span className="font-bold text-slate-700 dark:text-slate-300">{formatQtyWithLtr(out.theoreticalQty, out.uom)}</span>
                                     </div>
                                     <div>
                                       <span className="text-[9.5px] font-sans text-slate-400 uppercase block">Actual Good</span>
-                                      <span className="font-black text-emerald-700 dark:text-emerald-400">{formatQtyWithLtr(out.actualYield, out.uom, 0)}</span>
+                                      <span className="font-black text-emerald-700 dark:text-emerald-400">{formatQtyWithLtr(out.actualYield, out.uom)}</span>
                                     </div>
                                     <div>
                                       <span className="text-[9.5px] font-sans text-slate-400 uppercase block">Reject / Cost</span>
-                                      <span className="font-bold text-rose-600 dark:text-rose-400">{formatIndian(out.rejectOutput, 0)} rej</span>
+                                      <span className="font-bold text-rose-600 dark:text-rose-400">{formatExactQty(out.rejectOutput)} rej</span>
                                       {canViewCost && (
                                         <span className="block font-black text-emerald-600 dark:text-emerald-400">
                                           ₹{formatIndian(out.unitCost)} <span className="font-normal text-[9.5px] text-slate-400">(Tot ₹{formatIndian(out.totalCost)})</span>
@@ -3348,9 +3349,9 @@ export default function ProductionCleanReportView({
                                 {canViewCost ? ` (₹${formatIndian(dayBaseCost)})` : ''}
                               </span>
                               <span className="text-emerald-300 font-black">
-                                Good: {formatIndian(d.totalOutputQty, 0)} / {formatIndian(d.totalExpectedQty, 0)} ({d.totalExpectedQty > 0 ? `${round2((d.totalOutputQty / d.totalExpectedQty) * 100)}%` : '—'})
+                                Good: {formatExactQty(d.totalOutputQty)} / {formatExactQty(d.totalExpectedQty)} ({d.totalExpectedQty > 0 ? `${round2((d.totalOutputQty / d.totalExpectedQty) * 100)}%` : '—'})
                               </span>
-                              <span className="text-rose-300 font-bold">Rej: {formatIndian(d.totalRejectedQty, 0)}</span>
+                              <span className="text-rose-300 font-bold">Rej: {formatExactQty(d.totalRejectedQty)}</span>
                               {canViewCost && (
                                 <span className="text-emerald-300 font-black">
                                   Tot: ₹{formatIndian(d.outputs.reduce((s, o) => s + Number(o.totalCost || 0), 0))}
@@ -3412,13 +3413,13 @@ export default function ProductionCleanReportView({
                                       )}
                                     </td>
                                     <td className="py-2.5 px-2.5 text-right text-slate-600 dark:text-slate-400">
-                                      {formatQtyWithLtr(out.theoreticalQty, out.uom, 0)}
+                                      {formatQtyWithLtr(out.theoreticalQty, out.uom)}
                                     </td>
                                     <td className="py-2.5 px-2.5 text-right font-black text-emerald-700 dark:text-emerald-400">
-                                      {formatQtyWithLtr(out.actualYield, out.uom, 0)}
+                                      {formatQtyWithLtr(out.actualYield, out.uom)}
                                     </td>
                                     <td className="py-2.5 px-2.5 text-right font-bold text-rose-600 dark:text-rose-400">
-                                      {formatIndian(out.rejectOutput, 0)}
+                                      {formatExactQty(out.rejectOutput)}
                                     </td>
                                     <td className="py-2.5 px-2.5 text-right font-bold text-slate-800 dark:text-slate-200">
                                       {out.yieldPct}%
@@ -3450,9 +3451,9 @@ export default function ProductionCleanReportView({
                                     </div>
                                   )}
                                 </td>
-                                <td className="py-2.5 px-2.5 text-right font-black text-slate-100 tabular-nums">{formatIndian(d.totalExpectedQty, 0)}</td>
-                                <td className="py-2.5 px-2.5 text-right text-emerald-300 font-black text-[13px] tabular-nums">{formatIndian(d.totalOutputQty, 0)}</td>
-                                <td className="py-2.5 px-2.5 text-right text-rose-300 font-black tabular-nums">{formatIndian(d.totalRejectedQty, 0)}</td>
+                                <td className="py-2.5 px-2.5 text-right font-black text-slate-100 tabular-nums">{formatExactQty(d.totalExpectedQty)}</td>
+                                <td className="py-2.5 px-2.5 text-right text-emerald-300 font-black text-[13px] tabular-nums">{formatExactQty(d.totalOutputQty)}</td>
+                                <td className="py-2.5 px-2.5 text-right text-rose-300 font-black tabular-nums">{formatExactQty(d.totalRejectedQty)}</td>
                                 <td className="py-2.5 px-2.5 text-right font-black text-white tabular-nums">
                                   {d.totalExpectedQty > 0 ? `${round2((d.totalOutputQty / d.totalExpectedQty) * 100)}%` : '—'}
                                 </td>
@@ -3520,7 +3521,7 @@ export default function ProductionCleanReportView({
                                       </span>
                                     </div>
                                     <div className="flex items-center gap-2 flex-wrap text-xs">
-                                      <span>Good: <strong>{formatIndian(out.actualYield, 0)} {out.uom}</strong></span>
+                                      <span>Good: <strong>{formatExactQty(out.actualYield)} {out.uom}</strong></span>
                                       <span>•</span>
                                       <span className="break-all">Batch: <strong>{out.productBatchNo || '—'}</strong></span>
                                     </div>
@@ -3826,17 +3827,17 @@ export default function ProductionCleanReportView({
                       </div>
                       <div>
                         <span className="text-[9.5px] font-sans text-slate-400 uppercase block">Planned</span>
-                        <span className="font-bold text-slate-700 dark:text-slate-300">{formatQtyWithLtr(yr.expectedQty, yr.uom, 0)}</span>
+                        <span className="font-bold text-slate-700 dark:text-slate-300">{formatQtyWithLtr(yr.expectedQty, yr.uom)}</span>
                       </div>
                       <div>
                         <span className="text-[9.5px] font-sans text-slate-400 uppercase block">Actual Good</span>
-                        <span className="font-black text-emerald-600 dark:text-emerald-400">{formatQtyWithLtr(yr.actualGood, yr.uom, 0)}</span>
+                        <span className="font-black text-emerald-600 dark:text-emerald-400">{formatQtyWithLtr(yr.actualGood, yr.uom)}</span>
                       </div>
                       <div>
                         <span className="text-[9.5px] font-sans text-slate-400 uppercase block">Reject / Var</span>
-                        <span className="font-bold text-rose-600">{formatIndian(yr.rejectOutput, 0)}</span>
+                        <span className="font-bold text-rose-600">{formatExactQty(yr.rejectOutput)}</span>
                         <span className={`ml-1.5 font-bold ${yr.variance >= 0 ? 'text-emerald-600' : 'text-amber-600'}`}>
-                          ({yr.variance >= 0 ? `+${formatIndian(yr.variance, 0)}` : formatIndian(yr.variance, 0)})
+                          ({yr.variance >= 0 ? `+${formatExactQty(yr.variance)}` : formatExactQty(yr.variance)})
                         </span>
                       </div>
                     </div>
@@ -3872,13 +3873,13 @@ export default function ProductionCleanReportView({
                         </div>
                         <div>
                           <span className="text-[9.5px] font-sans text-slate-400 uppercase block">Planned → Good</span>
-                          <span className="font-black text-emerald-300">{formatIndian(totExp, 0)} → {formatIndian(totAct, 0)} {productUom}</span>
+                          <span className="font-black text-emerald-300">{formatExactQty(totExp)} → {formatExactQty(totAct)} {productUom}</span>
                         </div>
                         <div>
                           <span className="text-[9.5px] font-sans text-slate-400 uppercase block">Reject / Var</span>
-                          <span className="font-black text-rose-300">{formatIndian(totRej, 0)}</span>
+                          <span className="font-black text-rose-300">{formatExactQty(totRej)}</span>
                           <span className={`ml-1.5 font-black ${totVar >= 0 ? 'text-emerald-300' : 'text-amber-300'}`}>
-                            ({totVar >= 0 ? `+${formatIndian(totVar, 0)}` : formatIndian(totVar, 0)})
+                            ({totVar >= 0 ? `+${formatExactQty(totVar)}` : formatExactQty(totVar)})
                           </span>
                         </div>
                         {canViewCost && (
@@ -3928,11 +3929,11 @@ export default function ProductionCleanReportView({
                       </td>
                       <td className="py-2 px-3 text-center font-bold text-indigo-600 dark:text-indigo-400">{yr.daysLabel}</td>
                       <td className="py-2 px-3 text-right text-purple-700 dark:text-purple-400 font-bold">{formatMlWithLtr(yr.mixUsedMl, 0)}</td>
-                      <td className="py-2 px-3 text-right">{formatQtyWithLtr(yr.expectedQty, yr.uom, 0)}</td>
-                      <td className="py-2 px-3 text-right font-black text-emerald-600 dark:text-emerald-400">{formatQtyWithLtr(yr.actualGood, yr.uom, 0)}</td>
-                      <td className="py-2 px-3 text-right font-bold text-rose-600">{formatIndian(yr.rejectOutput, 0)}</td>
+                      <td className="py-2 px-3 text-right">{formatQtyWithLtr(yr.expectedQty, yr.uom)}</td>
+                      <td className="py-2 px-3 text-right font-black text-emerald-600 dark:text-emerald-400">{formatQtyWithLtr(yr.actualGood, yr.uom)}</td>
+                      <td className="py-2 px-3 text-right font-bold text-rose-600">{formatExactQty(yr.rejectOutput)}</td>
                       <td className={`py-2 px-3 text-right font-bold ${yr.variance >= 0 ? 'text-emerald-600' : 'text-amber-600'}`}>
-                        {yr.variance >= 0 ? `+${formatIndian(yr.variance, 0)}` : formatIndian(yr.variance, 0)}
+                        {yr.variance >= 0 ? `+${formatExactQty(yr.variance)}` : formatExactQty(yr.variance)}
                       </td>
                       <td className="py-2 px-3 text-right font-black">{yr.yieldPct}%</td>
                       {canViewCost && <td className="py-2 px-3 text-right font-bold">₹{formatIndian(yr.totalCost)}</td>}
@@ -3957,16 +3958,16 @@ export default function ProductionCleanReportView({
                           {formatMlWithLtr(totMix, 0)}
                         </td>
                         <td className="py-3 px-3 text-right font-black text-slate-100 tabular-nums">
-                          {formatIndian(totExp, 0)} {productUom}
+                          {formatExactQty(totExp)} {productUom}
                         </td>
                         <td className="py-3 px-3 text-right font-black text-emerald-300 text-[13px] tabular-nums">
-                          {formatIndian(totAct, 0)} {productUom}
+                          {formatExactQty(totAct)} {productUom}
                         </td>
                         <td className="py-3 px-3 text-right font-black text-rose-300 tabular-nums">
-                          {formatIndian(totRej, 0)}
+                          {formatExactQty(totRej)}
                         </td>
                         <td className={`py-3 px-3 text-right font-black tabular-nums ${totVar >= 0 ? 'text-emerald-300' : 'text-amber-300'}`}>
-                          {totVar >= 0 ? `+${formatIndian(totVar, 0)}` : formatIndian(totVar, 0)}
+                          {totVar >= 0 ? `+${formatExactQty(totVar)}` : formatExactQty(totVar)}
                         </td>
                         <td className="py-3 px-3 text-right font-black text-white tabular-nums">
                           {yieldEfficiency}%
@@ -3999,8 +4000,8 @@ export default function ProductionCleanReportView({
               </div>
               <div className="bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-200 dark:border-slate-700">
                 <span className="block text-[9.5px] uppercase font-bold text-slate-500 font-sans">2. Total Good Output</span>
-                <span className="text-sm font-black text-emerald-600 dark:text-emerald-400">{formatIndian(actualGood, 0)} {productUom}</span>
-                <span className="block text-[9px] text-rose-600 font-sans">Rejected: {formatIndian(totalRejected, 0)} {productUom}</span>
+                <span className="text-sm font-black text-emerald-600 dark:text-emerald-400">{formatExactQty(actualGood)} {productUom}</span>
+                <span className="block text-[9px] text-rose-600 font-sans">Rejected: {formatExactQty(totalRejected)} {productUom}</span>
               </div>
               <div className="bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-200 dark:border-slate-700">
                 <span className="block text-[9.5px] uppercase font-bold text-slate-500 font-sans">3. QC Disposition</span>
@@ -4103,7 +4104,7 @@ export default function ProductionCleanReportView({
                   <span className="font-mono font-black text-emerald-300 text-sm">₹{formatIndian(totalCost)}</span>
                 </div>
                 <div className="font-sans text-emerald-300 text-[11px]">
-                  Unit Cost = <strong className="text-white">₹{formatIndian(costPerUnit)}</strong> / {productUom} (Good Output: {formatIndian(actualGood, 0)} {productUom})
+                  Unit Cost = <strong className="text-white">₹{formatIndian(costPerUnit)}</strong> / {productUom} (Good Output: {formatExactQty(actualGood)} {productUom})
                 </div>
               </div>
             </div>
@@ -4186,7 +4187,7 @@ export default function ProductionCleanReportView({
                       GRAND TOTAL PRODUCTION COST
                     </td>
                     <td className="py-3 px-3 font-sans text-emerald-300 text-xs">
-                      Unit Cost = <strong className="text-white">₹{formatIndian(costPerUnit)}</strong> / {productUom} (Good Output: {formatIndian(actualGood, 0)} {productUom})
+                      Unit Cost = <strong className="text-white">₹{formatIndian(costPerUnit)}</strong> / {productUom} (Good Output: {formatExactQty(actualGood)} {productUom})
                     </td>
                     <td className="py-3 px-3 text-right font-black text-emerald-300 text-sm">
                       ₹{formatIndian(totalCost)}
@@ -4255,7 +4256,7 @@ export default function ProductionCleanReportView({
                         </div>
                         <div className="text-right shrink-0">
                           <span className="text-[10px] font-sans uppercase opacity-90 block">Good Output</span>
-                          <span className="text-sm font-black text-white">{formatIndian(out.actualYield, 0)} {out.uom}</span>
+                          <span className="text-sm font-black text-white">{formatExactQty(out.actualYield)} {out.uom}</span>
                         </div>
                       </div>
 
@@ -4724,7 +4725,7 @@ export default function ProductionCleanReportView({
                           <rect x={cx - bw - 1} y={84 - pH} width={bw} height={pH} fill="#94a3b8" rx="1.5" />
                           <rect x={cx + 1} y={84 - aH} width={bw} height={aH} fill="#059669" rx="1.5" />
                           <text x={cx + 1 + bw / 2} y={81 - aH} fontSize="8" fontWeight="700" textAnchor="middle" fill="#059669">
-                            {Math.round(b.actual)}
+                            {formatExactQty(b.actual)}
                           </text>
                           <text x={cx} y="96" fontSize="8" fontWeight="700" textAnchor="middle" fill="#475569">
                             {b.label}

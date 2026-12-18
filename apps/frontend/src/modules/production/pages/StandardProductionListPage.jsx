@@ -976,7 +976,7 @@ export default function StandardProductionListPage() {
                           {(Number(b.completedDaysCount || 0) > 0 || Number(b.remainingMixBalanceMl || 0) > 1) && (
                             <span className="text-[9px] font-mono font-bold text-indigo-600 dark:text-indigo-400">
                               {Number(b.completedDaysCount || 0) > 0 ? `${b.completedDaysCount} Day${b.completedDaysCount > 1 ? 's' : ''} Done` : `Day ${b.activeDayNo || 1}`}
-                              {Number(b.remainingMixBalanceMl || 0) > 1 && !b.isFinalized ? ` • ${Math.round(b.remainingMixBalanceMl)} ml left` : ''}
+                              {Number(b.remainingMixBalanceMl || 0) > 1 && !b.isFinalized ? ` • ${Number(b.remainingMixBalanceMl || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })} ml left` : ''}
                             </span>
                           )}
                         </div>
@@ -1379,7 +1379,7 @@ export default function StandardProductionListPage() {
                             {(Number(b.completedDaysCount || 0) > 0 || Number(b.remainingMixBalanceMl || 0) > 1) && (
                               <span className="text-[9px] font-mono font-bold text-indigo-600 dark:text-indigo-400">
                                 {Number(b.completedDaysCount || 0) > 0 ? `${b.completedDaysCount} Day${b.completedDaysCount > 1 ? 's' : ''} Done` : `Day ${b.activeDayNo || 1}`}
-                                {Number(b.remainingMixBalanceMl || 0) > 1 && !b.isFinalized ? ` • ${Math.round(b.remainingMixBalanceMl)} ml left` : ''}
+                                {Number(b.remainingMixBalanceMl || 0) > 1 && !b.isFinalized ? ` • ${Number(b.remainingMixBalanceMl || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })} ml left` : ''}
                               </span>
                             )}
                           </div>

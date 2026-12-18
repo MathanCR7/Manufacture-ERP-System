@@ -2,6 +2,7 @@ import { jsPDF } from 'jspdf';
 import {
   round2,
   formatIndian,
+  formatExactQty,
   formatCleanUom,
   formatMlWithLtr,
   formatQtyWithLtr,
@@ -671,7 +672,7 @@ export function exportCleanSheetPdf({
   const prodUomLabel = safeText(summary.productUom, 'pcs');
   const dayYieldLines = filteredDays.map(d => ({
     label: `Day ${d.dayNo}`,
-    val: `${formatIndian(d.totalOutputQty, 0)} ${prodUomLabel}`
+    val: `${formatExactQty(d.totalOutputQty)} ${prodUomLabel}`
   }));
 
   const card3Data = canViewCost
@@ -695,10 +696,10 @@ export function exportCleanSheetPdf({
         titleColor: COLORS.indigo,
         headline: `${summary.yieldEfficiency}% Efficiency`,
         lines: [
-          ['Target Planned:', `${formatIndian(summary.plannedOutput, 0)} ${prodUomLabel}`],
+          ['Target Planned:', `${formatExactQty(summary.plannedOutput)} ${prodUomLabel}`],
           ['Allocated Mix:', fmtMlLtr(summary.totalAllocatedMixMl)],
           ['Remaining Tank:', fmtMlLtr(summary.remainingMixBalanceMl)],
-          ['Rejected Output:', `${formatIndian(summary.totalRejected, 0)} ${prodUomLabel}`]
+          ['Rejected Output:', `${formatExactQty(summary.totalRejected)} ${prodUomLabel}`]
         ]
       };
 
@@ -710,8 +711,8 @@ export function exportCleanSheetPdf({
         titleColor: COLORS.emerald,
         headline: `${INR_FMT(summary.costPerUnit)} / ${prodUomLabel}`,
         lines: [
-          ['Target Planned:', `${formatIndian(summary.plannedOutput, 0)} ${prodUomLabel}`],
-          ['Actual Good / Rej:', `${formatIndian(summary.actualGood, 0)} / ${formatIndian(summary.totalRejected, 0)}`],
+          ['Target Planned:', `${formatExactQty(summary.plannedOutput)} ${prodUomLabel}`],
+          ['Actual Good / Rej:', `${formatExactQty(summary.actualGood)} / ${formatExactQty(summary.totalRejected)}`],
           ['Yield Efficiency:', `${summary.yieldEfficiency}% (${summary.yieldEfficiency >= 100 ? 'Met' : 'Variance'})`],
           ['Allocated Pool:', fmtMlLtr(summary.totalAllocatedMixMl)]
         ]
@@ -741,7 +742,7 @@ export function exportCleanSheetPdf({
         ['Date Span:', safeText(summary.dateRangeText || DATE_DMY(batch?.startDate))],
         ['Factory Run Time:', safeText(summary.totalProcessDurationText, '0h 0m')],
         ['Day Batch Codes:', filteredDays.map(d => d.dayBatchCode).filter(Boolean).join(', ') || shortCode],
-        ['Target Order:', `${formatIndian(summary.plannedOutput, 0)} ${prodUomLabel}`]
+        ['Target Order:', `${formatExactQty(summary.plannedOutput)} ${prodUomLabel}`]
       ]
     },
     {
@@ -784,9 +785,9 @@ export function exportCleanSheetPdf({
       accentBar: COLORS.emerald,
       bg: COLORS.emeraldLight,
       titleColor: COLORS.emerald,
-      headline: `${formatIndian(summary.actualGood, 0)} ${prodUomLabel} Good`,
+      headline: `${formatExactQty(summary.actualGood)} ${prodUomLabel} Good`,
       lines: [
-        ['Rejected / Scrap:', `${formatIndian(summary.totalRejected, 0)} ${prodUomLabel} (${summary.yieldEfficiency}%)`],
+        ['Rejected / Scrap:', `${formatExactQty(summary.totalRejected)} ${prodUomLabel} (${summary.yieldEfficiency}%)`],
         ...(dayYieldLines.slice(0, 3).map(dl => [`${dl.label} Yield:`, dl.val])),
         ...(dayYieldLines.length > 3 ? [['More Days:', dayYieldLines.slice(3).map(d => `${d.label}: ${d.val}`).join(' | ')]] : [])
       ]
@@ -1331,8 +1332,8 @@ export function exportCleanSheetPdf({
     doc.text(doc.splitTextToSize(dayMixLine, CONTENT_W - 6)[0] || dayMixLine, MARGIN + 3, y + 12.8);
 
     const dayOutMetaLine = canViewCost
-      ? `Output: ${formatIndian(dayObj.totalOutputQty, 0)} (Rejects: ${formatIndian(dayObj.totalRejectedQty, 0)})  |  EB: ${INR_FMT(dayObj.ebTotalCost)}  |  Labour: ${INR_FMT(dayObj.labourTotalCost)}  |  OH: ${INR_FMT(dayObj.overheadAmt)}`
-      : `Good Output: ${formatIndian(dayObj.totalOutputQty, 0)}  |  Rejects: ${formatIndian(dayObj.totalRejectedQty, 0)}`;
+      ? `Output: ${formatExactQty(dayObj.totalOutputQty)} (Rejects: ${formatExactQty(dayObj.totalRejectedQty)})  |  EB: ${INR_FMT(dayObj.ebTotalCost)}  |  Labour: ${INR_FMT(dayObj.labourTotalCost)}  |  OH: ${INR_FMT(dayObj.overheadAmt)}`
+      : `Good Output: ${formatExactQty(dayObj.totalOutputQty)}  |  Rejects: ${formatExactQty(dayObj.totalRejectedQty)}`;
     doc.setFont('helvetica', 'bold');
     doc.text(doc.splitTextToSize(dayOutMetaLine, CONTENT_W - 6)[0] || dayOutMetaLine, MARGIN + 3, y + 16.6);
     y += 20.6;
@@ -1389,9 +1390,9 @@ export function exportCleanSheetPdf({
         product: productCell,
         spec: specText,
         mix: mixCell,
-        expected: formatQtyWithLtr(out.theoreticalQty, uom, 0),
-        actual: formatQtyWithLtr(out.actualYield, uom, 0),
-        reject: `${formatIndian(out.rejectOutput, 0)}`,
+        expected: formatQtyWithLtr(out.theoreticalQty, uom),
+        actual: formatQtyWithLtr(out.actualYield, uom),
+        reject: `${formatExactQty(out.rejectOutput)}`,
         yieldPct: `${out.yieldPct}%`,
         unitCost: `${INR_FMT(out.unitCost)}\n(Tot ${INR_FMT(out.totalCost)})`
       };
@@ -1413,9 +1414,9 @@ export function exportCleanSheetPdf({
           product: `Day ${dayObj.dayNo} Output Total`,
           spec: '',
           mix: `${formatMlWithLtr(totMix, 0)}\n(${INR_FMT(totDayBaseCost)})`,
-          expected: `${formatIndian(totPlanned, 0)}`,
-          actual: `${formatIndian(totActual, 0)}`,
-          reject: `${formatIndian(totReject, 0)}`,
+          expected: `${formatExactQty(totPlanned)}`,
+          actual: `${formatExactQty(totActual)}`,
+          reject: `${formatExactQty(totReject)}`,
           yieldPct: `${avgYield}%`,
           unitCost: INR_FMT(totCost)
         }
@@ -1424,9 +1425,9 @@ export function exportCleanSheetPdf({
           product: `Day ${dayObj.dayNo} Output Total`,
           spec: '',
           mix: formatMlWithLtr(totMix, 0),
-          expected: `${formatIndian(totPlanned, 0)}`,
-          actual: `${formatIndian(totActual, 0)}`,
-          reject: `${formatIndian(totReject, 0)}`,
+          expected: `${formatExactQty(totPlanned)}`,
+          actual: `${formatExactQty(totActual)}`,
+          reject: `${formatExactQty(totReject)}`,
           yieldPct: `${avgYield}%`
         };
 
@@ -1577,8 +1578,8 @@ export function exportCleanSheetPdf({
         ? `${out.mouldCode} (${out.trays || 0}T x ${out.cavities || 1}C)`
         : `Bulk (${safeText(out.bulkUom, uom)})`;
       const prodSubText = canViewCost
-        ? `Mould/Spec: ${specText}   |   Allocated Mix: ${formatMlWithLtr(outMixMl, 0)} (${INR_FMT(outBaseCost)})   |   Actual Output: ${formatQtyWithLtr(out.actualYield, uom, 0)}`
-        : `Mould/Spec: ${specText}   |   Allocated Mix: ${formatMlWithLtr(outMixMl, 0)}   |   Actual Output: ${formatQtyWithLtr(out.actualYield, uom, 0)}`;
+        ? `Mould/Spec: ${specText}   |   Allocated Mix: ${formatMlWithLtr(outMixMl, 0)} (${INR_FMT(outBaseCost)})   |   Actual Output: ${formatQtyWithLtr(out.actualYield, uom)}`
+        : `Mould/Spec: ${specText}   |   Allocated Mix: ${formatMlWithLtr(outMixMl, 0)}   |   Actual Output: ${formatQtyWithLtr(out.actualYield, uom)}`;
       doc.text(doc.splitTextToSize(prodSubText, CONTENT_W - 6)[0] || prodSubText, MARGIN + 3, y + 7.6);
 
       y += 10.8;
@@ -1657,9 +1658,9 @@ export function exportCleanSheetPdf({
         product: yrMeta ? `${safeText(yr.productName)}\n(${yrMeta})` : safeText(yr.productName),
         days: safeText(yr.daysLabel, '-'),
         mix: formatMlWithLtr(yr.mixUsedMl, 0),
-        expected: formatQtyWithLtr(yr.expectedQty, safeText(yr.uom, 'pcs'), 0),
-        actual: formatQtyWithLtr(yr.actualGood, safeText(yr.uom, 'pcs'), 0),
-        reject: `${formatIndian(yr.rejectOutput, 0)}`,
+        expected: formatQtyWithLtr(yr.expectedQty, safeText(yr.uom, 'pcs')),
+        actual: formatQtyWithLtr(yr.actualGood, safeText(yr.uom, 'pcs')),
+        reject: `${formatExactQty(yr.rejectOutput)}`,
         eff: `${yr.yieldPct}%`,
         totalCost: INR_FMT(yr.totalCost)
       };
@@ -1669,9 +1670,9 @@ export function exportCleanSheetPdf({
       product: 'GRAND TOTAL',
       days: `${filteredDays.length} Day(s)`,
       mix: formatMlWithLtr(summary.totalAllocatedMixMl, 0),
-      expected: `${formatIndian(summary.totalExpectedOutput, 0)}`,
-      actual: `${formatIndian(summary.actualGood, 0)}`,
-      reject: `${formatIndian(summary.totalRejected, 0)}`,
+      expected: `${formatExactQty(summary.totalExpectedOutput)}`,
+      actual: `${formatExactQty(summary.actualGood)}`,
+      reject: `${formatExactQty(summary.totalRejected)}`,
       eff: `${summary.yieldEfficiency}%`,
       totalCost: canViewCost ? INR_FMT(summary.totalCost) : ''
     };
@@ -1952,7 +1953,7 @@ export function exportCleanSheetPdf({
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(4.8);
       doc.setTextColor(...COLORS.slateMuted);
-      doc.text(`${Math.round((maxVal * g) / 2)}`, gx - 1.2, ly + 1.2, { align: 'right' });
+      doc.text(`${formatExactQty((maxVal * g) / 2)}`, gx - 1.2, ly + 1.2, { align: 'right' });
     }
     doc.setDrawColor(...COLORS.slateMid);
     doc.line(gx, gy, gx, gy + gh);
@@ -1974,7 +1975,7 @@ export function exportCleanSheetPdf({
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(4.8);
         doc.setTextColor(...COLORS.emerald);
-        doc.text(`${Math.round(b.actual)}`, cxMid + 0.3 + bw / 2, gy + gh - aH - 1.0, { align: 'center' });
+        doc.text(`${formatExactQty(b.actual)}`, cxMid + 0.3 + bw / 2, gy + gh - aH - 1.0, { align: 'center' });
 
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(5.0);

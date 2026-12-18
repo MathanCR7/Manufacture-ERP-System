@@ -165,7 +165,8 @@ export default function ProductionItemSearchModal({
   onSelectRawMaterials,
   title = '',
   excludeProductIds = [],
-  excludeRMIds = []
+  excludeRMIds = [],
+  currentProductId = null
 }) {
   const [activeScope, setActiveScope] = useState(
     mode === 'RM_MULTI' ? 'RAW_MATERIALS' : 'PRODUCTS'
@@ -584,6 +585,7 @@ export default function ProductionItemSearchModal({
               {filteredProducts.map(p => {
                 const liveStock = Number(p.currentStock || 0);
                 const isExcluded = excludeProductIds.includes(p.id);
+                const isCurrent = Boolean(currentProductId && String(p.id) === String(currentProductId));
 
                 return (
                   <div
@@ -593,16 +595,23 @@ export default function ProductionItemSearchModal({
                       onClose();
                     }}
                     className={`grid grid-cols-12 gap-2 px-4 py-2.5 items-center transition-colors cursor-pointer group text-xs border-b border-slate-100 dark:border-slate-800/60 ${
-                      isExcluded
+                      isCurrent
+                        ? 'bg-indigo-50/90 dark:bg-indigo-950/50 border-indigo-200 dark:border-indigo-800'
+                        : isExcluded
                         ? 'opacity-60 bg-slate-50 dark:bg-slate-900/50'
                         : 'hover:bg-amber-50/80 dark:hover:bg-slate-800'
                     }`}
                   >
-                    <div className="col-span-2 font-mono font-bold text-amber-700 dark:text-amber-400 truncate">
-                      {p.code || p.systemCode}
+                    <div className="col-span-2 font-mono font-bold text-amber-700 dark:text-amber-400 truncate flex items-center gap-1">
+                      <span className="truncate">{p.code || p.systemCode}</span>
                     </div>
-                    <div className="col-span-4 font-bold text-slate-900 dark:text-white group-hover:text-amber-600 transition-colors truncate">
-                      {p.name}
+                    <div className="col-span-4 font-bold text-slate-900 dark:text-white group-hover:text-amber-600 transition-colors truncate flex items-center gap-1.5">
+                      <span className="truncate">{p.name}</span>
+                      {isCurrent && (
+                        <span className="px-1.5 py-0.2 rounded text-[9px] font-black uppercase bg-indigo-600 text-white shrink-0">
+                          Current
+                        </span>
+                      )}
                     </div>
                     <div className="col-span-2 text-slate-600 dark:text-slate-300 font-medium truncate">
                       {p.category}

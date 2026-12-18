@@ -30,7 +30,8 @@ const {
   updateDayMetadata,
   reconcileRmAndLotDeltas,
   loadLiveRmMasterMap,
-  enrichPrmListWithMasterMap
+  enrichPrmListWithMasterMap,
+  syncAllCompletedDaysBaseCosts
 } = require('./services/standardProductionDay.service');
 const {
   resolveProductRmBaseQty,
@@ -1435,7 +1436,7 @@ class StandardProductionController {
             WHERE batch_id = $1 AND day_no > 1 AND status = 'IN_PROGRESS';
           `, id, openCascadeMl).catch(() => {});
 
-          await syncParentBatchAggregate(tx, id);
+          await syncAllCompletedDaysBaseCosts(tx, id);
         }
 
         return computed;

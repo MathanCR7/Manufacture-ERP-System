@@ -534,7 +534,7 @@ export default function ProductStockPage() {
             <span className="truncate">Sellable Lots</span>
             {Number(summary.deviationProductsCount || 0) > 0 ? (
               <span className="px-1 py-0.2 rounded bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 font-bold text-[8px] shrink-0">
-                ±{formatQty(Math.abs(Number(summary.totalStockDeviationQty || 0)), 1)} Diff
+                ±{formatQty(Math.abs(Number(summary.totalStockDeviationQty || 0)))} Diff
               </span>
             ) : (
               <span className="px-1 py-0.2 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-semibold text-[8px] shrink-0">
@@ -566,7 +566,7 @@ export default function ProductStockPage() {
           </div>
           <div className="text-[9px] text-yellow-900/80 dark:text-yellow-300/80 flex items-center justify-between gap-1">
             <span className="truncate">
-              QT: {formatQty(summary.totalQuotationWaitingQty, 0)} • SO: {formatQty(summary.totalSalesOrderWaitingQty, 0)}
+              QT: {formatQty(summary.totalQuotationWaitingQty)} • SO: {formatQty(summary.totalSalesOrderWaitingQty)}
             </span>
             {movementFilter === 'WAITING_LIST' && (
               <span className="px-1 py-0.2 rounded bg-yellow-300 text-yellow-950 font-bold text-[8px] shrink-0">
@@ -596,7 +596,7 @@ export default function ProductStockPage() {
             <span className="truncate">After Waiting List</span>
             {Number(summary.totalShortfallQty || 0) > 0 && (
               <span className="px-1 py-0.2 rounded bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300 font-bold text-[8px] shrink-0">
-                -{formatQty(summary.totalShortfallQty, 0)} Short
+                -{formatQty(summary.totalShortfallQty)} Short
               </span>
             )}
           </div>

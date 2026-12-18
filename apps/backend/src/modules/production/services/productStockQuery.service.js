@@ -1676,9 +1676,26 @@ async function resolveProductInOutStock(prisma, queryParams = {}) {
     }
   }
 
-  // Index authoritative End-Production day outputs & sellable stock lot costs BEFORE movement reconciliation
+  // Index authoritative End-Production day outputs, reversals & sellable stock lot costs BEFORE movement reconciliation
   const dayOutByLotKey = new Map();
   const dayOutByBatchProd = new Map();
+  const reversalByLotKey = new Map();
+  const reversalByBatchProd = new Map();
+
+  for (const m of rawMovements || []) {
+    if (m.batch?.deletedAt) continue;
+    const dir = Number(m.direction || 1);
+    const qty = Number(m.quantity || 0);
+    if (dir === -1 && m.type === 'production_reversal' && m.batchId && m.productId && qty > 0) {
+      const bpKey = `${m.productId}::${m.batchId}`;
+      reversalByBatchProd.set(bpKey, (reversalByBatchProd.get(bpKey) || 0) + qty);
+      const ex = movExtraMap.get(m.id);
+      if (ex?.product_batch_no) {
+        const lk = `${bpKey}::${ex.product_batch_no}`;
+        reversalByLotKey.set(lk, (reversalByLotKey.get(lk) || 0) + qty);
+      }
+    }
+  }
 
   for (const o of dayOutputRows || []) {
     const prod = productMap.get(o.product_id);
@@ -1744,6 +1761,15 @@ async function resolveProductInOutStock(prisma, queryParams = {}) {
     const bucket = txBuckets.get(prod.id);
 
     if (dir === -1) {
+      if (m.type === 'production_reversal') {
+        if (bucket) {
+          bucket.lifetimeRawMovementInQty = Math.max(0, round4(bucket.lifetimeRawMovementInQty - qty));
+          if (inRange(m.createdAt)) {
+            bucket.rawMovementInQty = Math.max(0, round4(bucket.rawMovementInQty - qty));
+          }
+        }
+        continue; // Completed-batch edits & swaps net against PRODUCTION_IN rather than appearing as Warehouse Outward sales
+      }
       if (m.type === 'order_allocation') {
         if (m.orderId && invoicedOrderProductSet.has(`${m.orderId}::${prod.id}`)) continue; // Already emitted via Invoice / Sample line
         if (m.order && !isStockOutOrder(m.order)) continue; // Exclude Quotation / Sales Order allocations from Red OUT
@@ -1794,7 +1820,11 @@ async function resolveProductInOutStock(prisma, queryParams = {}) {
         const lotKey = ex?.product_batch_no ? `${bpKey}::${ex.product_batch_no}` : null;
         const authoritativeLimit = lotKey && dayOutByLotKey.has(lotKey)
           ? dayOutByLotKey.get(lotKey)
-          : (dayOutByBatchProd.has(bpKey) ? dayOutByBatchProd.get(bpKey) : undefined);
+          : (dayOutByBatchProd.has(bpKey)
+              ? dayOutByBatchProd.get(bpKey)
+              : ((lotKey && reversalByLotKey.has(lotKey)) || reversalByBatchProd.has(bpKey)
+                  ? 0
+                  : undefined));
 
         if (authoritativeLimit !== undefined) {
           const alreadyEmitted = lotKey

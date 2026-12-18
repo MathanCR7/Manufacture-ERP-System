@@ -26,9 +26,9 @@ export function parseDateKeyToTime(dateKey) {
 }
 
 /**
- * Formats numbers cleanly matching RM IN-OUT precision.
+ * Formats numbers cleanly matching RM IN-OUT precision (exact unrounded decimals up to 4 places).
  */
-export function formatQty(val, decimals = 2) {
+export function formatQty(val, decimals = 4) {
   const num = Number(val || 0);
   if (!Number.isFinite(num)) return '0';
   return num.toLocaleString('en-IN', { maximumFractionDigits: decimals });

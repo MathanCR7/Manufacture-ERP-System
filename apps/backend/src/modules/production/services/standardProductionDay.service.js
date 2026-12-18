@@ -2513,6 +2513,101 @@ async function updateCompletedDayCosts({
 }
 
 /**
+ * Recalculates Base Mix cost allocations (`base_rm_cost`, `total_cost`, `unit_cost`) across all
+ * already-completed days of a batch whenever Step 1 Base Raw Materials or Evaporation change.
+ */
+async function syncAllCompletedDaysBaseCosts(tx, batchId) {
+  if (!batchId || !tx) return null;
+  const completedDays = await tx.$queryRawUnsafe(`
+    SELECT * FROM production_batch_days
+    WHERE batch_id = $1 AND status <> 'IN_PROGRESS'
+    ORDER BY day_no ASC FOR UPDATE;
+  `, batchId);
+
+  if (!completedDays || completedDays.length === 0) {
+    return await syncParentBatchAggregate(tx, batchId);
+  }
+
+  const netPostEvapMixMl = await resolveNetPostEvapMixMl(tx, batchId);
+  const preEvapMixMl = await resolvePreEvapMixMl(tx, batchId, netPostEvapMixMl);
+  const totalBaseRmCost = await computeBatchBaseRmCost(tx, batchId);
+
+  let cumulativeUsedMl = 0;
+  for (const day of completedDays) {
+    const openingMixMl = Math.max(0, round2(netPostEvapMixMl - cumulativeUsedMl));
+    const outputs = await tx.$queryRawUnsafe(`
+      SELECT * FROM production_batch_day_outputs WHERE day_id = $1::uuid ORDER BY seq ASC FOR UPDATE;
+    `, day.id);
+
+    const costingInputs = (outputs || []).map(o => ({
+      ...o,
+      allocatedBaseMl: Number(o.allocated_base_ml || 0),
+      productRmCost: Number(o.product_rm_cost || 0),
+      actualYield: Number(o.actual_yield || 0),
+      labourCostOverride: o.allocated_labour_cost !== null && o.allocated_labour_cost !== undefined
+        ? Number(o.allocated_labour_cost)
+        : undefined
+    }));
+
+    const recalculated = calculateDayProductCosting({
+      outputs: costingInputs,
+      totalBaseRmCost,
+      netPostEvapMixMl,
+      preEvapMixMl,
+      ebTotalCost: Number(day.eb_total_cost || 0),
+      labourTotalCost: Number(day.labour_total_cost || 0),
+      overheadAmt: Number(day.overhead_amt || 0)
+    });
+
+    const allocatedMixMl = Number(day.allocated_mix_ml || 0);
+    cumulativeUsedMl = round2(cumulativeUsedMl + allocatedMixMl);
+    const remainingMixMl = Math.max(0, round2(openingMixMl - allocatedMixMl));
+
+    await tx.$executeRawUnsafe(`
+      UPDATE production_batch_days
+      SET
+        opening_mix_ml = $2,
+        remaining_mix_ml = $3,
+        base_rm_cost = $4,
+        day_grand_total = $5,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = $1::uuid;
+    `, day.id, openingMixMl, remainingMixMl, recalculated.dayBaseRmCost, recalculated.dayGrandTotal);
+
+    for (const out of recalculated.outputs) {
+      await tx.$executeRawUnsafe(`
+        UPDATE production_batch_day_outputs
+        SET
+          base_rm_cost = $2,
+          total_cost = $3,
+          unit_cost = $4,
+          updated_at = CURRENT_TIMESTAMP
+        WHERE id = $1::uuid;
+      `, out.id, out.baseRmCost, out.totalCost, out.unitCost);
+
+      await tx.$executeRawUnsafe(`
+        UPDATE finished_product_stock_lots
+        SET unit_cost = $2, updated_at = CURRENT_TIMESTAMP
+        WHERE day_output_id = $1::uuid;
+      `, out.id, out.unitCost).catch(() => {});
+
+      const itemAgg = await tx.$queryRawUnsafe(`
+        SELECT COALESCE(SUM(total_cost), 0) AS sum_cost, COALESCE(SUM(actual_yield), 0) AS sum_qty
+        FROM production_batch_day_outputs
+        WHERE batch_id = $1 AND product_id = $2;
+      `, batchId, out.product_id);
+      const sumQty = Number(itemAgg?.[0]?.sum_qty || 0);
+      const avgUnitCost = sumQty > 0 ? round2(Number(itemAgg[0].sum_cost || 0) / sumQty) : out.unitCost;
+      await tx.$executeRawUnsafe(`
+        UPDATE production_batch_items SET cost_per_unit = $3 WHERE batch_id = $1 AND product_id = $2;
+      `, batchId, out.product_id, avgUnitCost).catch(() => {});
+    }
+  }
+
+  return await syncParentBatchAggregate(tx, batchId);
+}
+
+/**
  * Reconciles Product RM (essences/flavours/packing) warehouse stock & lot netQty
  * by applying ONLY the delta between old completed-day outputs and edited allocations.
  */
@@ -2751,7 +2846,20 @@ async function updateCompletedDayRun({
         ? (prod?.unit?.abbreviation || 'pcs')
         : (alloc.bulkUom || prod?.unit?.abbreviation || 'Ltr');
 
-      const matchedOld = oldOutByKey.get(`${alloc.productId}::${Number(alloc.seq)}`) || oldOutByKey.get(alloc.productId) || null;
+      let matchedOld = oldOutByKey.get(`${alloc.productId}::${Number(alloc.seq)}`) || null;
+      if (!matchedOld) {
+        const candidate = oldOutByKey.get(alloc.productId);
+        if (candidate && !matchedOldIds.has(candidate.id)) {
+          const claimedByExactOtherSeq = computed.allocations.some((other, oi) =>
+            oi !== i &&
+            String(other.productId) === String(candidate.product_id) &&
+            Number(other.seq || oi + 1) === Number(candidate.seq)
+          );
+          if (!claimedByExactOtherSeq) {
+            matchedOld = candidate;
+          }
+        }
+      }
       if (matchedOld) matchedOldIds.add(matchedOld.id);
 
       const matchedYield = yieldsArr.find(y =>
@@ -2798,11 +2906,13 @@ async function updateCompletedDayRun({
         serialInfo = await assignNextProductSerial(tx, alloc.productId, productName, companyName);
       }
 
+      const dayAlreadyReleased = Boolean(day.pushed_to_sales) || String(day.qc_status || '').toUpperCase() === 'APPROVED' || !Boolean(day.lab_test_required);
+
       preparedOutputs.push({
         existingOutputId: matchedOld?.id || null,
         oldActualYield: Number(matchedOld?.actual_yield || 0),
         oldProductBatchNo: matchedOld?.product_batch_no || null,
-        pushedToSales: matchedOld ? Boolean(matchedOld.pushed_to_sales) : !Boolean(day.lab_test_required),
+        pushedToSales: matchedOld ? Boolean(matchedOld.pushed_to_sales) : dayAlreadyReleased,
         qcStatus: matchedOld?.qc_status || day.qc_status || 'EXEMPT',
         labTestRequired: matchedOld ? Boolean(matchedOld.lab_test_required) : Boolean(day.lab_test_required),
         seq: Number(alloc.seq || i + 1),
@@ -2906,9 +3016,29 @@ async function updateCompletedDayRun({
       nextAssignedUsersJson
     );
 
+    // Lock finished_product_stock_lots for this day so billed/sold lots cannot be silently removed or under-shrunk
+    const oldLotRows = await tx.$queryRawUnsafe(`
+      SELECT day_output_id, initial_qty, remaining_qty
+      FROM finished_product_stock_lots
+      WHERE day_id = $1::uuid AND day_output_id IS NOT NULL
+      FOR UPDATE;
+    `, dayId).catch(() => []);
+    const oldLotMap = new Map((oldLotRows || []).map(l => [l.day_output_id, l]));
+
     // Reverse any removed outputs from oldOutputs first
     for (const oo of oldOutputs || []) {
       if (!matchedOldIds.has(oo.id)) {
+        const lotRec = oldLotMap.get(oo.id);
+        const soldFromLot = lotRec
+          ? Math.max(0, Number((Number(lotRec.initial_qty || 0) - Number(lotRec.remaining_qty || 0)).toFixed(4)))
+          : 0;
+        if (soldFromLot > 0.0001) {
+          const err = new Error(
+            `Cannot remove or replace ${oo.product_name} (${oo.product_batch_no || ''}) because ${soldFromLot} ${oo.uom || 'units'} from this production lot have already been billed/dispatched.`
+          );
+          err.statusCode = 422;
+          throw err;
+        }
         const oldY = Number(oo.actual_yield || 0);
         if (oo.pushed_to_sales && oldY > 0) {
           await tx.$executeRawUnsafe(`
@@ -2969,7 +3099,18 @@ async function updateCompletedDayRun({
       );
 
       if (out.existingOutputId) {
-        const deltaYield = round2(out.actualYield - out.oldActualYield);
+        const deltaYield = Number((out.actualYield - out.oldActualYield).toFixed(4));
+        const lotRec = oldLotMap.get(out.existingOutputId);
+        const soldFromLot = lotRec
+          ? Math.max(0, Number((Number(lotRec.initial_qty || 0) - Number(lotRec.remaining_qty || 0)).toFixed(4)))
+          : 0;
+        if (deltaYield < -0.0001 && out.actualYield < soldFromLot - 0.0001) {
+          const err = new Error(
+            `Cannot reduce ${out.productName} actual yield to ${out.actualYield} ${out.uom || 'units'} because ${soldFromLot} ${out.uom || 'units'} from lot ${out.productBatchNo || ''} have already been billed/dispatched.`
+          );
+          err.statusCode = 422;
+          throw err;
+        }
         await tx.$executeRawUnsafe(`
           UPDATE production_batch_day_outputs
           SET
@@ -3331,5 +3472,6 @@ module.exports = {
   reconcileRmAndLotDeltas,
   deductBaseRawMaterialsOnce,
   deductDayProductRawMaterials,
-  syncCompletedStep3RmUsageForBatch
+  syncCompletedStep3RmUsageForBatch,
+  syncAllCompletedDaysBaseCosts
 };

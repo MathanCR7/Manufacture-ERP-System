@@ -687,16 +687,33 @@ export function resolveSubcategoryName(item) {
 }
 
 /**
+ * Formats a quantity cleanly preserving exact non-integer decimals without rounding off
+ * whole or fractional stock/output numbers (e.g. 3.5 -> "3.5", 126 -> "126").
+ */
+export function formatExactQty(num, maxDecimals = 4) {
+  const n = Number(num || 0);
+  if (!Number.isFinite(n)) return '0';
+  const factor = 10 ** maxDecimals;
+  const clean = Math.round((n + Number.EPSILON) * factor) / factor;
+  return clean.toLocaleString('en-IN', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: maxDecimals
+  });
+}
+
+/**
  * Formats an ml volume with nearby litre equivalent whenever >= 1000 ml (e.g., "3,200 ml / 3.2 ltr").
  */
 export function formatMlWithLtr(mlVal, dec = 0, alwaysShowLtr = false) {
   const num = Number(mlVal || 0);
-  const mlStr = `${formatIndian(num, dec)} ml`;
+  const mlStr = dec === null || dec === 'exact'
+    ? `${formatExactQty(num, 4)} ml`
+    : `${formatIndian(num, dec)} ml`;
   if (alwaysShowLtr || Math.abs(num) >= 1000) {
-    const ltr = Math.round((num / 1000) * 100) / 100;
+    const ltr = Math.round((num / 1000) * 1000) / 1000;
     const decCount = alwaysShowLtr
       ? 2
-      : (Number.isInteger(ltr) ? 0 : (Math.round(ltr * 10) === ltr * 10 ? 1 : 2));
+      : (Number.isInteger(ltr) ? 0 : (Math.round(ltr * 10) === ltr * 10 ? 1 : (Math.round(ltr * 100) === ltr * 100 ? 2 : 3)));
     return `${mlStr} / ${formatIndian(ltr, decCount)} ltr`;
   }
   return mlStr;
@@ -704,13 +721,17 @@ export function formatMlWithLtr(mlVal, dec = 0, alwaysShowLtr = false) {
 
 /**
  * Formats any quantity+UOM pair; appends "/ X ltr" when UOM is ml and quantity >= 1000 ml.
+ * When dec is null/omitted or 'exact', displays the exact unrounded quantity (e.g. "3.5 Gallon", "126 pcs").
  */
-export function formatQtyWithLtr(qtyVal, uom = 'pcs', dec = 2) {
+export function formatQtyWithLtr(qtyVal, uom = 'pcs', dec = null) {
   const num = Number(qtyVal || 0);
   const cleanUom = String(uom || 'pcs').trim();
   const isMl = /^(ml|mls|milliliter|millilitre|milliliters|millilitres)$/i.test(cleanUom);
   if (isMl && Math.abs(num) >= 1000) {
     return formatMlWithLtr(num, dec);
+  }
+  if (dec === null || dec === 'exact') {
+    return `${formatExactQty(num, 4)} ${cleanUom}`.trim();
   }
   return `${formatIndian(num, dec)} ${cleanUom}`.trim();
 }
