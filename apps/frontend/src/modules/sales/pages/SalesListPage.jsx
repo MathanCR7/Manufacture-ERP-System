@@ -35,6 +35,14 @@ import {
   computeSalesPageTotals,
   formatSalesINR
 } from '@/utils/salesListTotals';
+import POTimePeriodDropdown from '@/modules/purchase/components/POTimePeriodDropdown';
+import {
+  SALES_DATE_BASIS_OPTIONS,
+  calculateDateRangeBounds,
+  isDateWithinBounds,
+  getSalesOrderFilterDate,
+  formatSalesPeriodDisplay
+} from '@/modules/sales/utils/salesDateFilterUtils';
 
 // Official WhatsApp SVG Logo Icon
 const WhatsAppIcon = ({ className = "w-3.5 h-3.5" }) => (
@@ -76,6 +84,12 @@ export default function SalesListPage() {
     }
   }, [searchParams]);
   const [sortBy, setSortBy] = useState('date_desc');
+  const [period, setPeriod] = useState('all');
+  const [dateBasis, setDateBasis] = useState('order_date');
+  const [customStartDate, setCustomStartDate] = useState('');
+  const [customEndDate, setCustomEndDate] = useState('');
+  const [appliedCustomStart, setAppliedCustomStart] = useState('');
+  const [appliedCustomEnd, setAppliedCustomEnd] = useState('');
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -369,10 +383,35 @@ export default function SalesListPage() {
     }
   }, [selectedOrder, layoutMode, priceMode, categoryMode, companySettings]);
 
-  // Reset page when search term changes
+  // Reset page when search or filter state changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, typeFilter, paymentStatusFilter, sortBy]);
+  }, [searchTerm, typeFilter, paymentStatusFilter, sortBy, period, appliedCustomStart, appliedCustomEnd, dateBasis]);
+
+  const dateRange = useMemo(
+    () => calculateDateRangeBounds(period, appliedCustomStart, appliedCustomEnd),
+    [period, appliedCustomStart, appliedCustomEnd]
+  );
+
+  const periodDisplayText = useMemo(
+    () => formatSalesPeriodDisplay(period, dateRange, dateBasis),
+    [period, dateRange, dateBasis]
+  );
+
+  const handleApplyCustomRange = (e) => {
+    if (e?.preventDefault) e.preventDefault();
+    setAppliedCustomStart(customStartDate);
+    setAppliedCustomEnd(customEndDate);
+    setPeriod('custom');
+    setCurrentPage(1);
+  };
+
+  const handleClearCustomRange = () => {
+    setCustomStartDate('');
+    setCustomEndDate('');
+    setAppliedCustomStart('');
+    setAppliedCustomEnd('');
+  };
 
   // Only show the latest active stage in each lifecycle chain so converted Quotations
   // live under their Sales Order History, and invoiced Sales Orders live under Tax Invoice History.
@@ -401,6 +440,7 @@ export default function SalesListPage() {
       }
 
       if (paymentStatusFilter !== 'ALL' && (order.paymentStatus || 'PAID') !== paymentStatusFilter) return false;
+      if (!isDateWithinBounds(getSalesOrderFilterDate(order, dateBasis), period, dateRange)) return false;
       if (!searchTerm.trim()) return true;
       const chainFields = Array.isArray(order.documentChain)
         ? order.documentChain.flatMap((d) => [d.docNo, d.referenceNo])
@@ -433,7 +473,7 @@ export default function SalesListPage() {
       if (sortBy === 'payment_asc') return (a.paymentStatus || '').localeCompare(b.paymentStatus || '');
       return 0;
     });
-  }, [activeOrders, typeFilter, paymentStatusFilter, searchTerm, sortBy]);
+  }, [activeOrders, typeFilter, paymentStatusFilter, searchTerm, sortBy, period, dateRange, dateBasis]);
 
   // Grouped chains by shared rootOrderId
   const groupedChains = useMemo(() => {
@@ -4399,7 +4439,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
     return (
       <tr key={order.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors border-b border-slate-100 dark:border-slate-800 last:border-none">
         {/* Date */}
-        <td className="px-1.5 py-1.5 text-left align-middle text-slate-600 dark:text-slate-300 font-semibold font-mono text-[10px] leading-tight whitespace-nowrap">
+        <td className="px-1.5 py-1.5 text-left align-middle text-slate-900 dark:text-white font-bold font-mono text-[11px] leading-tight whitespace-nowrap">
           <div>{new Date(order.createdAt).toLocaleDateString('en-GB')}</div>
         </td>
 
@@ -4512,7 +4552,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
         {/* Top Row: Date + Doc No + Amount */}
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1 space-y-0.5">
-            <div className="text-[9.5px] text-slate-500 font-mono font-semibold leading-tight">
+            <div className="text-[10.5px] text-slate-900 dark:text-white font-mono font-bold leading-tight">
               {new Date(order.createdAt).toLocaleDateString('en-GB')}
             </div>
             <div className="font-mono font-bold text-slate-900 dark:text-white text-[11px] break-all leading-tight">
@@ -4695,6 +4735,36 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
           </div>
 
           <div className="flex items-center gap-2 flex-wrap w-full md:w-auto">
+            <div className="w-full sm:w-auto min-w-0">
+              <POTimePeriodDropdown
+                period={period}
+                setPeriod={(p) => {
+                  setPeriod(p);
+                  setCurrentPage(1);
+                }}
+                customStartDate={customStartDate}
+                setCustomStartDate={setCustomStartDate}
+                customEndDate={customEndDate}
+                setCustomEndDate={setCustomEndDate}
+                appliedCustomStart={appliedCustomStart}
+                appliedCustomEnd={appliedCustomEnd}
+                handleApplyCustomRange={handleApplyCustomRange}
+                handleClearCustomRange={handleClearCustomRange}
+                dateBasis={dateBasis}
+                setDateBasis={(basis) => {
+                  setDateBasis(basis);
+                  setCurrentPage(1);
+                }}
+                basisOptions={SALES_DATE_BASIS_OPTIONS}
+                countLabel="Txns"
+                periodDisplayText={periodDisplayText}
+                matchCount={filteredOrders.length}
+                isFetching={loading}
+                triggerHeightClass="h-9 rounded-xl"
+                triggerClassName="border-slate-200 dark:border-slate-700"
+              />
+            </div>
+
             <div className="flex items-center gap-1.5 flex-1 sm:flex-none min-w-0">
               <Filter className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               <select
