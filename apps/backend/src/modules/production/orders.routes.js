@@ -9,6 +9,7 @@ const { getTaxSettingsData } = require('../setup/tax.controller');
 const documentSeriesService = require('../../services/documentSeries.service');
 const batchAllocationService = require('../../services/batchAllocation.service');
 const stockReservationService = require('../../services/stockReservation.service');
+const orderStockEditService = require('../../services/orderStockEdit.service');
 const gstEngine = require('../../utils/gstEngine');
 const multer = require('multer');
 const { saveOrderAttachmentToDisk, saveOrderAttachmentBufferToDisk, UPLOADS_DIR } = require('../../utils/paymentFileStorage');
@@ -3145,12 +3146,14 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
     const data = schema.parse(req.body);
 
     const updated = await prisma.$transaction(async (tx) => {
-      // 1. Lock and find order
+      // 1. Lock and find order (with existing items & batch allocations for delta stock reconciliation on edits)
       const existing = await tx.customerOrder.findUnique({
-        where: { id }
+        where: { id },
+        include: { items: { include: { batchAllocations: true } } }
       });
       if (!existing) throw new Error('Order not found');
       const isSample = isSampleOrderDoc(existing);
+      const isStockOutOrder = isSample || existing.type === 'Invoice' || existing.type === 'POS';
       if (!isSample && data.type && data.type !== existing.type) {
         const typeErr = new Error(`Cannot change document type from "${existing.type}" to "${data.type}". Use Convert to Order / Convert to Invoice to preserve tracking.`);
         typeErr.statusCode = 400;
@@ -3259,56 +3262,31 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
         });
       }
 
-      // 3. For Sample Order: revert previous stock allocation cleanly BEFORE checking availability & deleting items
+      let nextOrderStatus = data.status || existing.status;
       if (isSample) {
-        await batchAllocationService.revertAllocatedStockForEdit(id, req.user.id, tx);
-        if (data.status !== 'Cancelled') {
-          const checkedProdQty = new Map();
-          const checkedRmQty = new Map();
-          for (const it of orderItemsData) {
-            if (!it.isStockItem) continue;
-            if (it.itemType === 'RAW_MATERIAL' && it.rawMaterialId) {
-              const freshRm = await tx.rawMaterial.findUnique({ where: { id: it.rawMaterialId }, select: { name: true, code: true, currentStock: true } });
-              const rmAvail = Number(freshRm?.currentStock || 0);
-              const prevUsed = checkedRmQty.get(it.rawMaterialId) || 0;
-              if (it.quantity + prevUsed > rmAvail) {
-                const err = new Error(`Insufficient stock for Raw Material "${freshRm?.name || it.productName}": Required ${it.quantity + prevUsed}, Available ${rmAvail}. Sample Order cannot be updated without stock.`);
-                err.statusCode = 400;
-                throw err;
-              }
-              checkedRmQty.set(it.rawMaterialId, prevUsed + it.quantity);
-              if (!it.batchAllocationsData || it.batchAllocationsData.length === 0) {
-                const rmFefo = await batchAllocationService.allocateRMFEFO(it.rawMaterialId, it.quantity, tx);
-                if (rmFefo?.allocations?.length > 0) {
-                  it.batchAllocationsData = rmFefo.allocations;
-                  it.batchId = rmFefo.allocations[0].batchId;
-                  it.batchNo = rmFefo.allocations[0].batchNo;
-                  it.mfgDate = rmFefo.allocations[0].mfgDate ? new Date(rmFefo.allocations[0].mfgDate) : null;
-                  it.expiryDate = rmFefo.allocations[0].expiryDate ? new Date(rmFefo.allocations[0].expiryDate) : null;
-                }
-              }
-            } else if (it.productId) {
-              const check = await stockReservationService.getAvailableForInvoice(it.productId, null, tx);
-              const prevUsed = checkedProdQty.get(it.productId) || 0;
-              if (it.quantity + prevUsed > check.available) {
-                const err = new Error(`Insufficient stock for "${it.productName}": Required ${it.quantity + prevUsed}, Available ${check.available}. Sample Order cannot be updated without stock.`);
-                err.statusCode = 400;
-                throw err;
-              }
-              checkedProdQty.set(it.productId, prevUsed + it.quantity);
-              if (!it.batchAllocationsData || it.batchAllocationsData.length === 0) {
-                const fefoResult = await batchAllocationService.allocateFEFO(it.productId, it.quantity, tx);
-                if (fefoResult?.allocations?.length > 0) {
-                  it.batchAllocationsData = fefoResult.allocations;
-                  it.batchId = fefoResult.allocations[0].batchId;
-                  it.batchNo = fefoResult.allocations[0].batchNo;
-                  it.mfgDate = fefoResult.allocations[0].mfgDate ? new Date(fefoResult.allocations[0].mfgDate) : null;
-                  it.expiryDate = fefoResult.allocations[0].expiryDate ? new Date(fefoResult.allocations[0].expiryDate) : null;
-                }
-              }
-            }
-          }
-        }
+        nextOrderStatus = data.status === 'Cancelled' ? 'Cancelled' : 'Delivered';
+      } else if (existing.type === 'Invoice' || existing.type === 'POS') {
+        nextOrderStatus = data.status || existing.status || 'Delivered';
+      }
+
+      // 3. For already stock-out documents (Invoice / POS / Sample Order): reconcile stock & lots by net delta ONLY.
+      // Date/price/remark edits (delta === 0) skip stock checks; reductions restore lots; increases validate only additional qty.
+      let itemsToPersist = orderItemsData;
+      let stockEditResult = null;
+      if (isStockOutOrder) {
+        stockEditResult = await orderStockEditService.reconcileStockOnOrderEdit({
+          existingOrder: existing,
+          nextItems: orderItemsData,
+          nextStatus: nextOrderStatus,
+          userId: req.user.id,
+          tx,
+          stockReservationService,
+          batchAllocationService
+        });
+        itemsToPersist = orderStockEditService.applyAllocationsToOrderItems(
+          orderItemsData,
+          stockEditResult.finalAllocationsByKey
+        );
       }
 
       // Delete old items BEFORE recomputing free stock reservation so this order's previous reservation is freed cleanly
@@ -3317,7 +3295,7 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
       if (existing.type === 'Sales Order' && data.status !== 'Cancelled') {
         const usedProductFree = new Map();
         const usedRmStock = new Map();
-        for (const it of orderItemsData) {
+        for (const it of itemsToPersist) {
           if (it.itemType === 'RAW_MATERIAL') {
             const used = usedRmStock.get(it.rawMaterialId) || 0;
             const avail = Math.max(0, it.rmStockAvailable - used);
@@ -3335,11 +3313,10 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
         }
       }
 
-      let nextOrderStatus = data.status || existing.status;
       if (existing.type === 'Quotation') {
         nextOrderStatus = existing.status === 'Converted' ? 'Converted' : 'Quotation';
       } else if (existing.type === 'Sales Order' && data.status !== 'Cancelled') {
-        const anyShortage = orderItemsData.some(it => Number(it.shortfallQty || 0) > 0);
+        const anyShortage = itemsToPersist.some(it => Number(it.shortfallQty || 0) > 0);
         if (anyShortage && ['In Production', 'Waiting for Production'].includes(existing.status)) {
           nextOrderStatus = existing.status;
         } else if (!anyShortage && existing.status === 'Ready for Shipment') {
@@ -3347,10 +3324,6 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
         } else {
           nextOrderStatus = anyShortage ? 'Shortage (Production Required)' : 'Ready to Invoice';
         }
-      } else if (isSample) {
-        nextOrderStatus = data.status === 'Cancelled' ? 'Cancelled' : 'Delivered';
-      } else if (existing.type === 'Invoice' || existing.type === 'POS') {
-        nextOrderStatus = data.status || existing.status || 'Delivered';
       }
 
       // 4. Update customer order record
@@ -3464,17 +3437,34 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
         }
       }
 
-      // 5. Recreate order items (with updated stock reservation & shortfall tracking)
-      if (isSample) {
-        const sampleCommitItems = [];
-        for (const it of orderItemsData) {
+      // 5. Recreate order items (with preserved/reconciled lot allocations or SO reservations)
+      if (isStockOutOrder) {
+        const candidateBatchIds = [];
+        for (const it of itemsToPersist) {
+          if (Array.isArray(it.batchAllocationsData)) {
+            for (const alloc of it.batchAllocationsData) {
+              if (alloc?.batchId && typeof alloc.batchId === 'string') {
+                candidateBatchIds.push(alloc.batchId);
+              }
+            }
+          }
+        }
+        const validBatches = candidateBatchIds.length > 0
+          ? await tx.productionBatchNew.findMany({
+              where: { id: { in: Array.from(new Set(candidateBatchIds)) } },
+              select: { id: true }
+            })
+          : [];
+        const validBatchIdSet = new Set(validBatches.map(b => b.id));
+
+        for (const it of itemsToPersist) {
           const createdItem = await tx.customerOrderItem.create({
             data: {
               orderId: id,
               productId: it.productId,
               rawMaterialId: it.rawMaterialId,
               itemType: it.itemType,
-              isPackingCharge: false,
+              isPackingCharge: isSample ? false : Boolean(it.isPackingCharge),
               isStockItem: it.isStockItem,
               reservedQty: 0,
               shortfallQty: 0,
@@ -3485,32 +3475,38 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
               expiryDate: it.expiryDate,
               productName: it.productName,
               quantity: it.quantity,
-              unitPrice: 0,
-              discount: 0,
-              discountPercent: 0,
-              gstRate: 0,
+              unitPrice: isSample ? 0 : it.unitPrice,
+              discount: isSample ? 0 : it.discount,
+              discountPercent: isSample ? 0 : it.discountPercent,
+              gstRate: isSample ? 0 : it.gstRate,
               hsnCode: it.hsnCode,
               uomName: it.uomName,
-              subtotal: 0,
+              subtotal: isSample ? 0 : it.subtotal,
               cost: it.cost,
-              profit: 0,
+              profit: isSample ? 0 : it.profit,
               deliveryDate: it.deliveryDate
             }
           });
-          if (it.isStockItem) {
-            sampleCommitItems.push({
-              ...it,
-              orderItemId: createdItem.id,
-              allocations: it.batchAllocationsData || []
-            });
+          if (stockEditResult?.willBeActive && it.isStockItem && it.productId && Array.isArray(it.batchAllocationsData)) {
+            for (const alloc of it.batchAllocationsData) {
+              const allocQty = Number(alloc?.quantity || alloc?.allocatedQty || 0);
+              if (allocQty > 0 && alloc?.batchId && validBatchIdSet.has(alloc.batchId)) {
+                await tx.batchAllocation.create({
+                  data: {
+                    orderItemId: createdItem.id,
+                    batchId: alloc.batchId,
+                    batchNo: alloc.batchNo || it.batchNo || 'BATCH',
+                    quantity: allocQty,
+                    expiryDate: alloc.expiryDate ? new Date(alloc.expiryDate) : null
+                  }
+                });
+              }
+            }
           }
-        }
-        if (data.status !== 'Cancelled' && sampleCommitItems.length > 0) {
-          await batchAllocationService.commitDecrements(sampleCommitItems, updatedHeader, req.user.id, tx);
         }
       } else {
         await tx.customerOrderItem.createMany({
-          data: orderItemsData.map(it => ({
+          data: itemsToPersist.map(it => ({
             orderId: id,
             productId: it.productId,
             rawMaterialId: it.rawMaterialId,
@@ -3554,18 +3550,17 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
         });
       }
 
-      // 7. Manage stock adjustments (preserve existing flow for Quotation / Sales Order / Invoice / POS)
-      if (!isSample) {
-        const isAllocated = (ALLOCATED_STATUSES.includes(nextOrderStatus) || 
-                            existing.type === 'Invoice' || 
-                            existing.type === 'POS') && 
-                            data.orderMode !== 'INVOICE' && 
+      // 7. Manage stock movements for non-stock-out docs (Quotation / Sales Order);
+      // Invoice, POS, and Sample Order stock movements are managed cleanly by reconcileStockOnOrderEdit above.
+      if (!isStockOutOrder) {
+        const isAllocated = ALLOCATED_STATUSES.includes(nextOrderStatus) &&
+                            data.orderMode !== 'INVOICE' &&
                             existing.orderMode !== 'INVOICE' &&
                             !data.skipStockDeduction;
         if (isAllocated) {
           // Delete old movements for this order and recreate based on updated items
           await tx.productStockMovement.deleteMany({ where: { orderId: id, type: 'order_allocation' } });
-          for (const item of orderItemsData) {
+          for (const item of itemsToPersist) {
             if (item.productId) {
               await tx.productStockMovement.create({
                 data: {
@@ -3581,7 +3576,7 @@ router.put('/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR
             }
           }
         } else {
-          // If orderMode is INVOICE, Quotation, or unallocated, clear any stock allocations
+          // If Quotation or unallocated, clear any stale order allocations
           await tx.productStockMovement.deleteMany({ where: { orderId: id, type: 'order_allocation' } });
         }
       }

@@ -7,7 +7,8 @@ class BatchAllocationService {
   /**
    * Fetches eligible production batches for a finished product, sorted by FEFO (earliest expiry first).
    */
-  async getAvailableBatches(productId) {
+  async getAvailableBatches(productId, tx = prisma) {
+    const db = tx || prisma;
     const now = new Date();
 
     const formatExpiry = (exp) => {
@@ -34,7 +35,7 @@ class BatchAllocationService {
     // 1. Multi-Day / Multi-Product Sellable Stock Lots (Day 1 pushed stock even while Day 2 runs)
     let lotRows = [];
     try {
-      lotRows = await prisma.$queryRawUnsafe(`
+      lotRows = await db.$queryRawUnsafe(`
         SELECT l.*, pb.status AS batch_status
         FROM finished_product_stock_lots l
         LEFT JOIN production_batches pb ON pb.id = l.batch_id
@@ -74,7 +75,7 @@ class BatchAllocationService {
     });
 
     // 2. Legacy single-product batches that don't have rows in finished_product_stock_lots
-    const batches = await prisma.productionBatchNew.findMany({
+    const batches = await db.productionBatchNew.findMany({
       where: {
         productId,
         status: { in: ['Completed', 'qc_passed'] },
@@ -226,7 +227,7 @@ class BatchAllocationService {
    * Automatically allocates required quantity using FEFO logic across available batches.
    */
   async allocateFEFO(productId, requestedQty, tx = prisma) {
-    const batches = await this.getAvailableBatches(productId);
+    const batches = await this.getAvailableBatches(productId, tx);
     const validBatches = batches.filter(b => !b.isExpired);
 
     let needed = Number(requestedQty) || 0;

@@ -21,6 +21,7 @@ import ProductStockQueryModal from '@/modules/production/components/ProductStock
 import RMLotAllocationModal from '@/modules/sales/components/RMLotAllocationModal';
 import DocumentFlowModal from '@/modules/sales/components/DocumentFlowModal';
 import { calculateGST, numberToWordsINR, getIndianStates, getStateCodeFromGstin, round2, computeOrderGstSlabs } from '@/utils/gstEngine';
+import { evaluateSalesOrderLinesStock, isStockOutDocumentEdit } from '@/modules/sales/utils/invoiceEditStockUtils';
 import { generateA4TaxInvoice, getSalesDocumentPdfFilename } from '@/utils/salesPdfGenerator';
 import useAuthStore from '@/app/store/authStore';
 import { fuzzyFilterAndSort, scoreFuzzyMatch } from '@/utils/fuzzySearch';
@@ -1382,88 +1383,23 @@ export default function SalesOrderPage() {
     }
   };
 
-  // Line Calculations & Real-Time Stock Feasibility Checking (Dynamic productMap lookup)
+  // Line Calculations & Real-Time Stock Feasibility Checking (Dynamic productMap lookup; delta-aware during Invoice/Sample edits)
+  const isEditingStockOutDoc = useMemo(
+    () => isStockOutDocumentEdit(editOrderId, loadedOrderData),
+    [editOrderId, loadedOrderData]
+  );
+
   const computedLines = useMemo(() => {
-    return lines.map(line => {
-      const qty = Number(line.quantity) || 0;
-      const price = isSampleMode ? 0 : (Number(line.unitPrice) || 0);
-      const discPct = isSampleMode ? 0 : (Number(line.discountPercent) || 0);
-      const gross = isSampleMode ? 0 : (qty * price);
-      const discAmt = isSampleMode ? 0 : (gross * (discPct / 100));
-      const lineTotal = isSampleMode ? 0 : Math.max(0, gross - discAmt);
-      
-      const isRM = line.itemType === 'RAW_MATERIAL' || (Boolean(line.rawMaterialId) && !line.productId);
-      const matchedProd = line.productId ? productMap.get(line.productId) : null;
-      const matchedRM = line.rawMaterialId ? rmMap.get(line.rawMaterialId) : null;
-      const onHand = isRM
-        ? (matchedRM
-            ? Number(matchedRM.currentStock !== undefined ? matchedRM.currentStock : (matchedRM.availableQuantity !== undefined ? matchedRM.availableQuantity : (matchedRM.stock || 0)))
-            : Number(line.stock !== undefined ? line.stock : (line.rawMaterial?.currentStock || 0)))
-        : (matchedProd 
-            ? getProductLiveStock(matchedProd) 
-            : Number(line.stock !== undefined ? line.stock : (line.rawProduct ? getProductLiveStock(line.rawProduct) : 0)));
-      const freeStock = isRM
-        ? onHand
-        : Math.max(0, onHand - Number(matchedProd?.totalReserved || 0));
-      
-      const lineReserved = Number(line.sourceReservedQty || 0);
-      const availableForInvoice = freeStock + lineReserved;
-
-      // When quantity is entered: display remaining stock
-      const remainingStock = Math.max(0, (isRM ? onHand : freeStock) - qty);
-
-      let reservedQty = 0;
-      let shortfallQty = 0;
-      let isSufficient = true;
-
-      if (isRM) {
-        if (orderMode === 'SAMPLE') {
-          reservedQty = Math.min(qty, onHand);
-          shortfallQty = Math.max(0, qty - onHand);
-          isSufficient = onHand >= qty;
-        } else {
-          // Raw Materials are purchased/resale items; they NEVER go to production
-          reservedQty = Math.min(qty, freeStock);
-          shortfallQty = 0;
-          isSufficient = true;
-        }
-      } else if (orderMode === 'QUOTATION') {
-        reservedQty = 0;
-        shortfallQty = 0;
-        isSufficient = true;
-      } else if (orderMode === 'INVOICE' || orderMode === 'SAMPLE') {
-        // If converted from an order, order's own reservation is available for this invoice
-        reservedQty = Math.min(qty, availableForInvoice);
-        shortfallQty = Math.max(0, qty - availableForInvoice);
-        isSufficient = availableForInvoice >= qty;
-      } else {
-        // Standard Order for finished products
-        reservedQty = Math.min(qty, freeStock);
-        shortfallQty = Math.max(0, qty - reservedQty);
-        isSufficient = freeStock >= qty;
-      }
-
-      const deficit = shortfallQty;
-      const allocatedFromStock = reservedQty;
-
-      return {
-        ...line,
-        stock: onHand,
-        onHand,
-        inStock: onHand,
-        freeStock,
-        remainingStock,
-        reservedQty,
-        shortfallQty,
-        isSufficient,
-        deficit,
-        allocatedFromStock,
-        lineGross: gross,
-        lineDiscount: discAmt,
-        lineTotal: lineTotal
-      };
+    return evaluateSalesOrderLinesStock({
+      lines,
+      productMap,
+      rmMap,
+      orderMode,
+      isSampleMode,
+      editOrderId,
+      loadedOrderData
     });
-  }, [lines, productMap, rmMap, orderMode]);
+  }, [lines, productMap, rmMap, orderMode, isSampleMode, editOrderId, loadedOrderData]);
 
   // Active (Non-Empty) Lines (Finished Products or Raw Materials)
   const activeLines = useMemo(() => {
@@ -3560,7 +3496,12 @@ export default function SalesOrderPage() {
               ${orderMode === 'SAMPLE' ? 'Sample Orders' : 'Tax Invoices'} require physical goods in warehouse stock before posting and dispatch. <strong>Stock cannot be deducted twice or go negative.</strong>
             </p>
             <div class="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded p-2.5 text-rose-900 dark:text-rose-200 font-mono text-[11px] space-y-1">
-              ${stockDeficitSummary.shortageLines.map(l => `<div>• <strong>${l.itemDescription}</strong> (${l.systemCode}): Required <strong>${l.quantity}</strong>, Available <strong>${l.stock}</strong> (Short: <span class="text-rose-600 font-bold">-${l.deficit} ${l.unitOfSale}</span>)</div>`).join('')}
+              ${stockDeficitSummary.shortageLines.map(l => {
+                if (l.prevBilledQty > 0) {
+                  return `<div>• <strong>${l.itemDescription}</strong> (${l.systemCode}): Required <strong>${l.quantity}</strong> (Prev Out: <strong>${l.prevBilledQty}</strong> + Additional: <strong>${l.additionalQty}</strong>), Current In-Stock: <strong>${l.warehouseAvailable ?? l.stock}</strong> (Short: <span class="text-rose-600 font-bold">-${l.deficit} ${l.unitOfSale}</span>)</div>`;
+                }
+                return `<div>• <strong>${l.itemDescription}</strong> (${l.systemCode}): Required <strong>${l.quantity}</strong>, Available <strong>${l.stock}</strong> (Short: <span class="text-rose-600 font-bold">-${l.deficit} ${l.unitOfSale}</span>)</div>`;
+              }).join('')}
             </div>
             <p class="text-slate-700 dark:text-slate-300 font-semibold pt-1">
               Please adjust quantities to match available stock before posting.
@@ -5519,13 +5460,15 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                       <FileText className="w-5 h-5 text-blue-600 shrink-0" />
                       <div>
                         <div className="font-bold text-xs flex items-center gap-2">
-                          <span>Tax Invoice Mode: Atomic Stock Deduction at Posting</span>
+                          <span>{isEditingStockOutDoc ? 'Tax Invoice Edit Mode: Delta Stock Sync on Save' : 'Tax Invoice Mode: Atomic Stock Deduction at Posting'}</span>
                           <span className="bg-blue-200 dark:bg-blue-900 text-blue-900 dark:text-blue-200 px-1.5 py-0.2 rounded font-mono text-[10px] font-bold">
-                            Stock Reduces on Save
+                            {isEditingStockOutDoc ? 'Stock Delta Syncs on Update' : 'Stock Reduces on Save'}
                           </span>
                         </div>
                         <div className="text-[11px] text-blue-800 dark:text-blue-300">
-                          All items verified in-stock. Posting this invoice assigns consecutive GST series <strong>INV</strong> and updates the stock ledger.
+                          {isEditingStockOutDoc
+                            ? 'Previously billed stock is already issued. Date/price edits skip stock checks; reducing qty returns stock and increasing qty checks only the additional units.'
+                            : <>All items verified in-stock. Posting this invoice assigns consecutive GST series <strong>INV</strong> and updates the stock ledger.</>}
                         </div>
                       </div>
                     </div>
