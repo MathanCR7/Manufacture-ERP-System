@@ -2,6 +2,7 @@ const nodemailer = require('nodemailer');
 const PDFDocument = require('pdfkit');
 const axios = require('axios');
 const prisma = require('../database/prisma');
+const { sanitizeEmailValue } = require('./emailSanitize');
 const { 
   numberToIndianWords, 
   getOrderAncillaryTaxCodes, 
@@ -812,7 +813,7 @@ const generateInvoicePDFBuffer = (invoice, settings) => {
  */
 const sendPRAutomatedEmail = async (pr, supplier, options = {}) => {
   const settings = await getTaxSettingsData();
-  const email = supplier?.email;
+  const email = sanitizeEmailValue(supplier?.email);
   if (!email) {
     console.log(`[PR Dispatch] Skip PR-${pr.prNo || pr.id} dispatch. No email for supplier ${supplier?.name}`);
     await logCommunication({
@@ -1212,7 +1213,7 @@ Email : ${settings.companyEmail || transporter.options.auth.user}`;
  */
 const sendPQAutomatedEmail = async (pq, supplier, bypassDuplicateCheck = false) => {
   const settings = await getTaxSettingsData();
-  const email = pq.email || supplier?.email;
+  const email = sanitizeEmailValue(pq.email || supplier?.email);
   if (!email) {
     console.log(`[PQ Dispatch] Skip PQ-${pq.pqNo} dispatch. No email for supplier ${pq.vendorName}`);
     await logCommunication({
@@ -1303,7 +1304,7 @@ Phone : ${settings.companyMobile}`;
  */
 const sendPOAutomatedEmail = async (po, supplier, bypassDuplicateCheck = false) => {
   const settings = await getTaxSettingsData();
-  const email = po.email || supplier?.email;
+  const email = sanitizeEmailValue(po.email || supplier?.email);
   if (!email) {
     console.log(`[PO Dispatch] Skip PO-${po.poNo} dispatch. No email for supplier ${po.vendorName}`);
     await logCommunication({
@@ -1401,7 +1402,7 @@ Phone : ${settings.companyMobile}`;
  */
 const sendPOUpdateDeleteNotice = async (po, actionType, itemsList, supplier) => {
   const settings = await getTaxSettingsData();
-  const email = po.email || supplier?.email;
+  const email = sanitizeEmailValue(po.email || supplier?.email);
   if (!email) {
     console.log(`[PO Notice] Skip dispatch. No email for supplier ${po.vendorName}`);
     return;
@@ -1788,7 +1789,7 @@ const generateAPInvoicePDFBuffer = (invoice, supplier, settings) => {
  */
 const sendAPInvoiceAutomatedEmail = async (invoice, supplier, pdfBase64 = null, bypassDuplicateCheck = false) => {
   const settings = await getTaxSettingsData();
-  const email = invoice.email || supplier?.email;
+  const email = sanitizeEmailValue(invoice.email || supplier?.email);
   if (!email) {
     console.log(`[Invoice Dispatch] Skip Bill-${invoice.invoiceNo} dispatch. No email.`);
     await logCommunication({
@@ -2143,7 +2144,7 @@ ${settings.companyAddress.substring(0, 40)}...`;
  */
 const sendGRPODiscrepancyNotice = async (grpo, po, supplier) => {
   const settings = await getTaxSettingsData();
-  const email = supplier?.email;
+  const email = sanitizeEmailValue(supplier?.email);
   if (!email) return;
 
   const subject = `Delivery Discrepancy Notice — PO [${grpo.poNo}] | ${settings.companyName}`;
@@ -3238,7 +3239,7 @@ const resendDocument = async (documentType, documentId, pdfBase64 = null, target
  */
 const sendRMQuotationRequestEmail = async ({ quotation, supplier, secureToken, linkUrl }) => {
   const settings = await getTaxSettingsData();
-  const email = supplier?.supplierEmail || supplier?.email;
+  const email = sanitizeEmailValue(supplier?.supplierEmail || supplier?.email);
   if (!email) {
     console.log(`[RM Quotation Dispatch] Skip Quotation-${quotation.quotationNo}. No email for supplier ${supplier?.name}`);
     await logCommunication({
@@ -3640,7 +3641,7 @@ Phone : ${settings.companyMobile}`;
     try {
       await transporter.sendMail({
         from: `"${settings.companyName}" <${transporter.options.auth.user}>`,
-        to: supplierEmail,
+        to: sanitizeEmailValue(supplierEmail),
         subject,
         text: textBody,
         html: htmlBody
@@ -3668,7 +3669,7 @@ Phone : ${settings.companyMobile}`;
  */
 const sendAssetQuotationRequestEmail = async ({ quotation, supplier, secureToken, linkUrl }) => {
   const settings = await getTaxSettingsData();
-  const email = supplier?.supplierEmail || supplier?.email;
+  const email = sanitizeEmailValue(supplier?.supplierEmail || supplier?.email);
   if (!email) {
     console.log(`[Asset Quotation Dispatch] Skip Quotation-${quotation.pqNo}. No email for supplier ${supplier?.name}`);
     await logCommunication({
@@ -4292,12 +4293,12 @@ Phone : ${settings.companyMobile}`;
     try {
       await transporter.sendMail({
         from: `"${settings.companyName}" <${transporter.options.auth.user}>`,
-        to: supplierEmail,
+        to: sanitizeEmailValue(supplierEmail),
         subject,
         text: textBody,
         html: htmlBody
       });
-      console.log(`[Asset Quotation Confirmation Dispatch] Sent full breakdown email to ${supplierEmail} for #${reqNo}`);
+      console.log(`[Asset Quotation Confirmation Dispatch] Sent full breakdown email to ${sanitizeEmailValue(supplierEmail)} for #${reqNo}`);
     } catch (e) {
       console.error('[Asset Quotation Confirmation Email Error]', e.message);
     }

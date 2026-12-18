@@ -8,6 +8,13 @@ import Swal from 'sweetalert2';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
+import {
+  blockEmailSpaceBeforeInput,
+  blockEmailSpaceKeyDown,
+  createRhfEmailChangeHandler,
+  isValidEmailNoSpaces,
+  sanitizeEmailValue,
+} from '@/utils/emailInputUtils';
 
 export default function AddSupplierPage() {
   const { id } = useParams();
@@ -216,6 +223,7 @@ export default function AddSupplierPage() {
   const onSubmit = (data) => {
     const payload = {
       ...data,
+      email: sanitizeEmailValue(data.email),
       signatureImage,
       companySealImage
     };
@@ -306,9 +314,12 @@ export default function AddSupplierPage() {
               <input 
                 {...register('email', { 
                   required: 'Email is required',
-                  pattern: { value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, message: 'Invalid email format' }
+                  validate: (value) => isValidEmailNoSpaces(value) || 'Invalid email format (spaces are not allowed)',
+                  onChange: createRhfEmailChangeHandler('email', setValue),
                 })} 
                 type="email"
+                onKeyDown={blockEmailSpaceKeyDown}
+                onBeforeInput={blockEmailSpaceBeforeInput}
                 className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white dark:bg-slate-950 dark:border-slate-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-indigo-500 h-9 font-semibold text-xs" 
                 placeholder="Email" 
               />

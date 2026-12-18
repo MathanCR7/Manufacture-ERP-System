@@ -5,6 +5,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { api } from '@/lib/axios';
 import Swal from 'sweetalert2';
+import {
+  blockEmailSpaceBeforeInput,
+  blockEmailSpaceKeyDown,
+  isValidEmailNoSpaces,
+  sanitizeEmailValue,
+} from '@/utils/emailInputUtils';
 
 export default function QuickAddSupplierModal({ onAdded, onClose }) {
   const [name, setName] = useState('');
@@ -143,13 +149,13 @@ export default function QuickAddSupplierModal({ onAdded, onClose }) {
       Swal.fire({ icon: 'error', title: 'Validation Error', text: 'Name is required.', confirmButtonColor: '#4f46e5' });
       return;
     }
-    if (!email || !email.trim()) {
+    const cleanEmail = sanitizeEmailValue(email);
+    if (!cleanEmail) {
       Swal.fire({ icon: 'error', title: 'Validation Error', text: 'Email is required.', confirmButtonColor: '#4f46e5' });
       return;
     }
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email.trim())) {
-      Swal.fire({ icon: 'error', title: 'Validation Error', text: 'Please enter a valid email address.', confirmButtonColor: '#4f46e5' });
+    if (!isValidEmailNoSpaces(cleanEmail)) {
+      Swal.fire({ icon: 'error', title: 'Validation Error', text: 'Please enter a valid email address without spaces.', confirmButtonColor: '#4f46e5' });
       return;
     }
 
@@ -183,7 +189,7 @@ export default function QuickAddSupplierModal({ onAdded, onClose }) {
         name: name.trim(),
         contactPerson: contactPerson.trim() || name.trim(),
         phone: phone.trim(),
-        email: email.trim(),
+        email: cleanEmail,
         gstin: gstin.trim().toUpperCase(),
         pan: pan.trim().toUpperCase(),
         openingBalance: openingBalance ? parseFloat(openingBalance) : 0,
@@ -279,7 +285,7 @@ export default function QuickAddSupplierModal({ onAdded, onClose }) {
 
             <div className="space-y-1.5">
               <Label className="text-slate-700 dark:text-slate-300 font-medium">Email <span className="text-rose-500">*</span></Label>
-              <Input required type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="email@example.com" className="h-[42px] rounded-xl border-slate-300 dark:border-slate-700 focus:ring-indigo-500/20 hover:border-indigo-400 transition-colors bg-slate-50/50 dark:bg-slate-900/50" />
+              <Input required type="email" value={email} onKeyDown={blockEmailSpaceKeyDown} onBeforeInput={blockEmailSpaceBeforeInput} onChange={e => setEmail(sanitizeEmailValue(e.target.value))} placeholder="email@example.com" className="h-[42px] rounded-xl border-slate-300 dark:border-slate-700 focus:ring-indigo-500/20 hover:border-indigo-400 transition-colors bg-slate-50/50 dark:bg-slate-900/50" />
             </div>
 
             <div className="space-y-1.5">

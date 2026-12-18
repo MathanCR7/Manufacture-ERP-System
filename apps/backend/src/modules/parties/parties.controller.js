@@ -1,6 +1,7 @@
 const PartiesRepository = require('./parties.repository');
 const { checkWhatsAppEligibility } = require('../../utils/communication');
 const { emitActivityNotification } = require('../../utils/auditAndNotify');
+const { hasEmailWhitespace, isValidEmailNoSpaces } = require('../../utils/emailSanitize');
 
 class PartiesController {
   async createCustomer(req, res, next) {
@@ -148,8 +149,10 @@ class PartiesController {
         return res.status(400).json({ message: 'Name, Email, and Phone are required' });
       }
 
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(email)) {
+      if (hasEmailWhitespace(email)) {
+        return res.status(400).json({ message: 'Spaces are not allowed in email address' });
+      }
+      if (!isValidEmailNoSpaces(email)) {
         return res.status(400).json({ message: 'Invalid email format' });
       }
 
@@ -257,8 +260,10 @@ class PartiesController {
         return res.status(400).json({ message: 'Name, Email, and Phone are required' });
       }
 
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(email)) {
+      if (hasEmailWhitespace(email)) {
+        return res.status(400).json({ message: 'Spaces are not allowed in email address' });
+      }
+      if (!isValidEmailNoSpaces(email)) {
         return res.status(400).json({ message: 'Invalid email format' });
       }
 

@@ -3,6 +3,7 @@ const nodemailer = require('nodemailer');
 const prisma = require('../../database/prisma');
 const { numberToIndianWords } = require('../../utils/gstEngine');
 const { logCommunication } = require('../../utils/communication');
+const { isValidEmailNoSpaces, sanitizeEmailValue } = require('../../utils/emailSanitize');
 
 function fmtInr(val) {
   const num = Number(val || 0);
@@ -453,8 +454,8 @@ async function sendPaymentAdviceEmail({
   user = {},
 }) {
   const company = await loadCompanyProfile(prisma, advice?.bankAccountId);
-  const recipient = String(toEmail || advice.partyEmail || '').trim();
-  if (!recipient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
+  const recipient = sanitizeEmailValue(toEmail || advice.partyEmail || '');
+  if (!isValidEmailNoSpaces(recipient)) {
     throw new Error(`Valid recipient email address is required for ${advice.partyName}. Update email in Supplier/Customer master or enter below.`);
   }
 
