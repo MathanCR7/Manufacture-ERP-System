@@ -646,6 +646,7 @@ const submitPublicQuotation = async (req, res, next) => {
     // Create live notification and SSE broadcast for RM Quotation Received
     try {
       const notificationService = require('../notifications/notifications.service');
+      const qRef = supplierRelation.quotation.quotationNo || supplierRelation.quotation.referenceNo || quotationId;
       await notificationService.createNotification({
         type: 'QUOTATION_RECEIVED',
         recipient_roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'],
@@ -653,10 +654,10 @@ const submitPublicQuotation = async (req, res, next) => {
         sender_id: 'system',
         reference_type: 'RM_QUOTATION',
         reference_id: quotationId,
-        message: `Quotation received from ${supplierRelation.supplier.name} for RFQ #${supplierRelation.quotation.referenceNo} (Grand Total: ₹${Number(savedResponse.grandTotal || 0).toLocaleString('en-IN')})`,
+        message: `Quotation received from ${supplierRelation.supplier.name} for RFQ #${qRef} (Grand Total: ₹${Number(savedResponse.grandTotal || 0).toLocaleString('en-IN')})`,
         metadata: {
           quotation_id: quotationId,
-          quotation_ref: supplierRelation.quotation.referenceNo,
+          quotation_ref: qRef,
           supplier_name: supplierRelation.supplier.name,
           grand_total: savedResponse.grandTotal,
           is_rm: true
@@ -700,6 +701,7 @@ const requestResubmission = async (req, res, next) => {
 
     try {
       const notificationService = require('../notifications/notifications.service');
+      const qRef = supplierRelation.quotation.quotationNo || supplierRelation.quotation.referenceNo || quotationId;
       await notificationService.createNotification({
         type: 'QUOTATION_RESUBMISSION_REQUESTED',
         recipient_roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'],
@@ -707,10 +709,10 @@ const requestResubmission = async (req, res, next) => {
         sender_id: 'system',
         reference_type: 'RM_QUOTATION',
         reference_id: quotationId,
-        message: `Quotation resubmission requested by ${supplierRelation.supplier.name} for RFQ #${supplierRelation.quotation.referenceNo}`,
+        message: `Quotation resubmission requested by ${supplierRelation.supplier.name} for RFQ #${qRef}`,
         metadata: {
           quotation_id: quotationId,
-          quotation_ref: supplierRelation.quotation.referenceNo,
+          quotation_ref: qRef,
           supplier_name: supplierRelation.supplier.name,
           is_rm: true
         }
@@ -801,13 +803,16 @@ const resendSupplierLink = async (req, res, next) => {
 
     const baseUrl = resolvePublicBaseUrl(req);
     const linkUrl = `${baseUrl}/quote/${quotation.id}/${supplierRelation.secureToken}`;
+    const liveEmail = sanitizeEmailValue(supplierRelation.supplier?.email);
+    const snapshotEmail = sanitizeEmailValue(supplierRelation.supplierEmail);
+    const targetEmail = (liveEmail && liveEmail !== 'abc123@gmail.com' ? liveEmail : snapshotEmail) || liveEmail;
 
     const emailResult = await sendRMQuotationRequestEmail({
       quotation,
       supplier: {
         ...supplierRelation.supplier,
         id: supplierRelation.supplierId,
-        supplierEmail: sanitizeEmailValue(supplierRelation.supplierEmail || supplierRelation.supplier?.email),
+        supplierEmail: targetEmail,
       },
       secureToken: supplierRelation.secureToken,
       linkUrl,
@@ -822,11 +827,12 @@ const resendSupplierLink = async (req, res, next) => {
       });
     }
 
-    // Update status to PENDING (when resubmission approved) and update sentAt timestamp upon confirmed SMTP send
+    // Update status to PENDING (when resubmission approved) and update sentAt + synced email upon confirmed SMTP send
     await prisma.rMQuotationSupplier.update({
       where: { id: supplierRelation.id },
       data: {
         status: 'PENDING',
+        supplierEmail: targetEmail || supplierRelation.supplierEmail,
         sentAt: new Date(emailResult.sentAt || Date.now()),
       }
     });

@@ -26,6 +26,19 @@ const transporter = nodemailer.createTransport({
   }
 });
 
+const getMailTransporter = () => {
+  if (transporter?.options?.auth?.user && transporter?.options?.auth?.pass) {
+    return transporter;
+  }
+  return nodemailer.createTransport({
+    service: 'gmail',
+    auth: {
+      user: process.env.SMTP_EMAIL,
+      pass: process.env.SMTP_PASSWORD
+    }
+  });
+};
+
 /**
  * Log communication event to database
  */
@@ -3298,7 +3311,8 @@ const sendRMQuotationRequestEmail = async ({ quotation, supplier, secureToken, l
       throw new Error('SMTP credentials (SMTP_EMAIL / SMTP_PASSWORD) are not configured on the server.');
     }
 
-    const sendInfo = await transporter.sendMail({
+    const activeTransporter = getMailTransporter();
+    const sendInfo = await activeTransporter.sendMail({
       from: `"${settings?.companyName || 'Leonex'}" <${process.env.SMTP_EMAIL}>`,
       to: email,
       subject,
