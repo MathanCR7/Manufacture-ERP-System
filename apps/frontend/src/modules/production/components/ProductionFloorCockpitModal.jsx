@@ -33,7 +33,9 @@ import {
 } from '../utils/productionCalculation';
 import {
   replaceAllocationProductOnly,
-  migrateProductKeyedStateForSwap
+  migrateProductKeyedStateForSwap,
+  resolveLinkedRmQtyPerUnit,
+  rescaleAllocatedBatchesForManualQty
 } from '../utils/floorCockpitAllocUtils';
 import {
   formatDateToDDMMYY,
@@ -650,6 +652,7 @@ function createPackagingItem(def, pieces, existing = null, master = null) {
   const explicitPerUnit = def.qtyPerUnit !== undefined && def.qtyPerUnit !== null && Number(def.qtyPerUnit) > 0
     ? Number(def.qtyPerUnit)
     : null;
+  const autoSyncQty = def.autoSyncQty !== false && existing?.autoSyncQty !== false;
 
   const qty = explicitPerUnit !== null
     ? Number(((pieces > 0 ? pieces : 1) * explicitPerUnit).toFixed(isAltSelected ? 3 : 4))
@@ -723,6 +726,8 @@ function createPackagingItem(def, pieces, existing = null, master = null) {
     alternateUomQty: master?.alternateUomQty || def.alternateUomQty || 1,
     activeEntryMode: isAltSelected ? 'ALT' : 'BASE',
     ...(explicitPerUnit !== null ? { qtyPerUnit: explicitPerUnit } : {}),
+    autoSyncQty,
+    manualQtyOverride: Boolean(existing?.manualQtyOverride),
     density: 1.0,
     takenQty: qty,
     qty: qty,
@@ -2400,9 +2405,9 @@ export default function ProductionFloorCockpitModal({
     });
   }, [labourCost, activeAllocs, hasManualProductLabour]);
 
-  // Automatically sync packaging quantities (sticks, covers, pouches) to match live pieces yield
+  // Live packaging RM quantity sync against actual production yield unless locked/overridden by operator
   useEffect(() => {
-    if (!Array.isArray(allocations) || allocations.length === 0) return;
+    if (isViewMode || !Array.isArray(allocations) || allocations.length === 0) return;
     let needsUpdate = false;
     const nextAllocs = allocations.map((alloc, idx) => {
       const isM = alloc.useMould !== false;
@@ -2423,7 +2428,37 @@ export default function ProductionFloorCockpitModal({
         : (isGallonBulk ? Math.max(1, Math.floor(calculatedPieces)) : calculatedPieces);
       if ((!isM && !isGallonBulk) || targetPieces <= 0 || !Array.isArray(alloc.productRms)) return alloc;
 
-      const updatedPrms = syncPackagingQuantities(alloc.productRms, targetPieces);
+      // Sync un-overridden packaging multiplier from live Bulk Storage Unit master (e.g. BLK-2000ML qtyPerUnit = 1)
+      let basePrms = alloc.productRms;
+      if (!isM && !isEditingCompletedDay && bulkStorageMasterList.length > 0) {
+        const valLower = String(alloc.bulkUom || alloc.productUom || '').trim().toLowerCase();
+        const matchedUnit = bulkStorageMasterList.find(u =>
+          u.unitName === alloc.bulkUom || u.unitType === alloc.bulkUom || u.unitCode === alloc.bulkUom ||
+          String(u.unitName || '').toLowerCase() === valLower || String(u.unitType || '').toLowerCase() === valLower
+        );
+        const linkedList = Array.isArray(matchedUnit?.linkedRawMaterials)
+          ? matchedUnit.linkedRawMaterials
+          : (typeof matchedUnit?.linkedRawMaterials === 'string' ? (() => { try { return JSON.parse(matchedUnit.linkedRawMaterials || '[]'); } catch { return []; } })() : []);
+        if (linkedList.length > 0) {
+          basePrms = alloc.productRms.map(prm => {
+            if (!isPackagingMaterial(prm) || prm.manualQtyOverride === true || prm.autoSyncQty === false) return prm;
+            const matchRm = linkedList.find(drm =>
+              (drm.rawMaterialId && prm.rmId && String(drm.rawMaterialId) === String(prm.rmId)) ||
+              (drm.code && prm.rmCode && String(drm.code).trim().toLowerCase() === String(prm.rmCode).trim().toLowerCase()) ||
+              (drm.rmCode && prm.rmCode && String(drm.rmCode).trim().toLowerCase() === String(prm.rmCode).trim().toLowerCase())
+            );
+            if (!matchRm) return prm;
+            const masterQpu = resolveLinkedRmQtyPerUnit(matchRm, 1);
+            const masterAuto = matchRm.autoSyncQty !== false;
+            if (Number(prm.qtyPerUnit ?? 0) !== masterQpu || (prm.autoSyncQty !== false) !== masterAuto) {
+              return { ...prm, qtyPerUnit: masterQpu, autoSyncQty: masterAuto };
+            }
+            return prm;
+          });
+        }
+      }
+
+      const updatedPrms = syncPackagingQuantities(basePrms, targetPieces);
       const prmChanged = updatedPrms.some((p, i) => p !== alloc.productRms[i]);
 
       if (prmChanged) {
@@ -2440,7 +2475,7 @@ export default function ProductionFloorCockpitModal({
     if (needsUpdate) {
       setAllocations(nextAllocs);
     }
-  }, [liveAllocationsResult, allocations]);
+  }, [liveAllocationsResult, allocations, bulkStorageMasterList, isViewMode, isEditingCompletedDay]);
 
   const handleProductLabourChange = (productId, val) => {
     const num = Math.max(0, Number(val) || 0);
@@ -2867,6 +2902,7 @@ export default function ProductionFloorCockpitModal({
         const prms = [...(targetAlloc.productRms || [])];
         const targetPrm = { ...prms[prmIndex] };
         targetPrm.allocatedBatches = allocatedBatches;
+        targetPrm.manualQtyOverride = true;
 
         if (allocatedBatches.length > 0) {
           targetPrm.lotBatchNo = allocatedBatches.map(b => b.lotNumber || b.internalBatchNo).filter(Boolean).join(', ');
@@ -3266,6 +3302,7 @@ export default function ProductionFloorCockpitModal({
         const prms = [...(targetAlloc.productRms || [])];
         const targetPrm = { ...prms[prmIndex] };
         targetPrm.allocatedBatches = allocatedBatches;
+        targetPrm.manualQtyOverride = true;
         if (allocatedBatches.length > 0) {
           targetPrm.lotBatchNo = allocatedBatches.map(b => b.lotNumber).join(', ');
           targetPrm.expiryDate = allocatedBatches.find(b => b.expiryDate)?.expiryDate || targetPrm.expiryDate || null;
@@ -3738,7 +3775,7 @@ export default function ProductionFloorCockpitModal({
   const syncPackagingQuantities = (productRms, pieces) => {
     if (!Array.isArray(productRms) || pieces <= 0) return productRms;
     return productRms.map(prm => {
-      if (!isPackagingMaterial(prm) || prm.addToMix === true) return prm;
+      if (!isPackagingMaterial(prm) || prm.addToMix === true || prm.manualQtyOverride === true || prm.autoSyncQty === false) return prm;
       const prmUom = String(prm.uom || prm.primaryUom || '').toLowerCase().trim();
       const hasPerUnit = prm.qtyPerUnit !== undefined && prm.qtyPerUnit !== null && Number(prm.qtyPerUnit) > 0;
       const isPcs = isPieceLikeUnit(prmUom) || ['nos', 'no', 'unit', 'units'].includes(prmUom);
@@ -3920,6 +3957,9 @@ export default function ProductionFloorCockpitModal({
           });
         }
         current.totalCost = Number(((current.takenQty ?? 0) * (current.unitRate ?? 0)).toFixed(2));
+      } else if (field === 'resetManualQty') {
+        current.manualQtyOverride = false;
+        current.autoSyncQty = true;
       } else if (field === 'takenQty' || field === 'unitRate' || field === 'qty') {
         const qty = Number(field === 'unitRate' ? (current.takenQty ?? current.qty ?? 0) : value);
         const master = findMaster(current);
@@ -3948,6 +3988,17 @@ export default function ProductionFloorCockpitModal({
           current.altTakenQty = qty;
           current.altRequiredQty = qty;
         }
+        if (field === 'takenQty' || field === 'qty') {
+          current.manualQtyOverride = true;
+          if (Array.isArray(current.allocatedBatches) && current.allocatedBatches.length > 0) {
+            current.allocatedBatches = rescaleAllocatedBatchesForManualQty(
+              current.allocatedBatches,
+              conv.converted,
+              qty,
+              { baseUom: scaleMeta.baseUom, isAlt: conv.isAlt, baseRate: current.baseRate }
+            );
+          }
+        }
         current.totalCost = Number((qty * rate).toFixed(2));
       } else {
         current[field] = value;
@@ -3956,9 +4007,10 @@ export default function ProductionFloorCockpitModal({
       prms[prmIndex] = current;
       target.productRms = prms;
 
-      if (field === 'addToMix' || field === 'takenQty' || field === 'uom') {
+      if (field === 'addToMix' || field === 'takenQty' || field === 'uom' || field === 'resetManualQty') {
         const pieces = computeAllocPiecesYield(target);
-        if (pieces > 0 && target.mouldCode && Array.isArray(target.productRms)) {
+        const isGallonBulk = target.useMould === false && String(target.bulkUom || '').toLowerCase().includes('gallon');
+        if (pieces > 0 && (target.mouldCode || isGallonBulk) && Array.isArray(target.productRms)) {
           target.goodPieces = pieces;
           target.productRms = syncPackagingQuantities(target.productRms, pieces);
         }
@@ -4459,7 +4511,7 @@ export default function ProductionFloorCockpitModal({
               dynamicRms.forEach(drm => {
                 const rmCode = drm.rmCode || drm.code;
                 const rmName = drm.rmName || drm.name;
-                const qtyPerUnit = Number(drm.quantityPerUnit ?? drm.qtyPerUnit ?? 1);
+                const qtyPerUnit = resolveLinkedRmQtyPerUnit(drm, 1);
                 const master = findMaster({ rmId: drm.rawMaterialId, rmCode, rmName });
                 target.productRms.push(createPackagingItem({
                   id: drm.rawMaterialId,
@@ -4472,7 +4524,8 @@ export default function ProductionFloorCockpitModal({
                   baseUomQty: drm.baseUomQty,
                   alternateUomQty: drm.alternateUomQty,
                   conversionFactor: drm.conversionFactor,
-                  qtyPerUnit
+                  qtyPerUnit,
+                  autoSyncQty: drm.autoSyncQty !== false
                 }, gYield, null, master));
               });
             } else if (isGallon) {
@@ -8732,7 +8785,19 @@ export default function ProductionFloorCockpitModal({
                                               {isAddToMix ? (
                                                 <span className="text-amber-600 dark:text-amber-400">+{formatIndian(prmVolMl)} ml</span>
                                               ) : (
-                                                <span className="text-slate-400">Packing</span>
+                                                <span className="text-slate-400 inline-flex items-center gap-1">
+                                                  <span>Packing</span>
+                                                  {prm.manualQtyOverride && !isViewMode && (
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => handleUpdateProductRm(idx, prmIdx, 'resetManualQty', true)}
+                                                      className="px-1 py-0.2 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-700 text-[8.5px] font-bold hover:bg-indigo-100 cursor-pointer"
+                                                      title="Manual quantity locked; click to auto-sync with yield again"
+                                                    >
+                                                      ↺ Auto
+                                                    </button>
+                                                  )}
+                                                </span>
                                               )}
                                             </span>
 
@@ -8889,7 +8954,19 @@ export default function ProductionFloorCockpitModal({
                                                   +{formatIndian(prmVolMl)} ml
                                                 </span>
                                               ) : (
-                                                <span className="text-slate-400 text-[9px]">Packing</span>
+                                                <span className="text-slate-400 text-[9px] inline-flex items-center justify-end gap-1">
+                                                  <span>Packing</span>
+                                                  {prm.manualQtyOverride && !isViewMode && (
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => handleUpdateProductRm(idx, prmIdx, 'resetManualQty', true)}
+                                                      className="px-1 py-0.2 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-700 text-[8.5px] font-bold hover:bg-indigo-100 cursor-pointer"
+                                                      title="Manual quantity locked; click to auto-sync with yield again"
+                                                    >
+                                                      ↺ Auto
+                                                    </button>
+                                                  )}
+                                                </span>
                                               )}
                                             </td>
                                               <td className="py-0.5 px-2">

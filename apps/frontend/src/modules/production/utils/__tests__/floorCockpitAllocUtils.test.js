@@ -9,6 +9,8 @@ import { formatQty } from '../productInOutUtils.js';
 import {
   replaceAllocationProductOnly,
   migrateProductKeyedStateForSwap,
+  resolveLinkedRmQtyPerUnit,
+  rescaleAllocatedBatchesForManualQty,
 } from '../floorCockpitAllocUtils.js';
 
 describe('Exact unrounded quantity formatting', () => {
@@ -162,5 +164,45 @@ describe('Floor Cockpit click-to-replace product helper', () => {
     assert.equal(migrated.productLabourMap['prod-alphonso'], 250);
     assert.equal(migrated.productLabourMap['prod-mango'], undefined);
     assert.equal(migrated.productStagesMap['prod-alphonso'].length, 1);
+  });
+});
+
+describe('Bulk storage qtyPerUnit precedence and manual quantity override', () => {
+  it('prefers edited qtyPerUnit (1) over stale legacy quantityPerUnit (0.5)', () => {
+    const blk2000LinkedRm = {
+      uom: 'Nos',
+      code: 'RM-00121',
+      name: 'GALLON BOX 4LTR',
+      qtyPerUnit: 1,
+      quantityPerUnit: 0.5,
+      rawMaterialId: '4f823044-38ac-4d48-8761-de9bcb3caf5e',
+    };
+    assert.equal(resolveLinkedRmQtyPerUnit(blk2000LinkedRm), 1);
+    assert.equal(resolveLinkedRmQtyPerUnit({ quantityPerUnit: 0.5 }), 0.5);
+    assert.equal(resolveLinkedRmQtyPerUnit({}), 1);
+  });
+
+  it('rescales single-lot allocated batch cleanly when manually changing 2.5 -> 5', () => {
+    const existingLots = [
+      {
+        batchId: 'lot-box-2',
+        lotNumber: 'BATCH-GALLONBOX4LTR-002',
+        allocatedQty: 2.5,
+        availableQty: 428,
+        remainingQty: 425.5,
+        unitRate: 14.89,
+        allocatedAmount: 37.23,
+        uom: 'Nos',
+      },
+    ];
+    const scaled = rescaleAllocatedBatchesForManualQty(existingLots, 5, 5, {
+      baseUom: 'Nos',
+      isAlt: false,
+      baseRate: 14.89,
+    });
+    assert.equal(scaled.length, 1);
+    assert.equal(scaled[0].allocatedQty, 5);
+    assert.equal(scaled[0].remainingQty, 423);
+    assert.equal(scaled[0].allocatedAmount, 74.45);
   });
 });

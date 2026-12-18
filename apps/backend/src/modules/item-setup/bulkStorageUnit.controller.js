@@ -10,8 +10,34 @@ function getDDMMYY(date = new Date()) {
   return `${day}${month}${year}`;
 }
 
+function normalizeLinkedRawMaterials(list) {
+  if (!Array.isArray(list)) return [];
+  return list.map(rm => {
+    if (!rm || typeof rm !== 'object') return rm;
+    const rawQpu = Number(rm.qtyPerUnit ?? rm.quantityPerUnit ?? 1);
+    const qpu = Number.isFinite(rawQpu) && rawQpu > 0 ? rawQpu : 1;
+    const code = rm.code || rm.rmCode || '';
+    const name = rm.name || rm.rmName || '';
+    const { quantityPerUnit: _legacyQpu, ...rest } = rm;
+    return {
+      ...rest,
+      code,
+      rmCode: code,
+      name,
+      rmName: name,
+      qtyPerUnit: qpu,
+      quantityPerUnit: qpu,
+      autoSyncQty: rm.autoSyncQty !== false
+    };
+  });
+}
+
 function serializeBulkUnit(row) {
   if (!row) return null;
+  const rawLinked = row.linkedRawMaterials ?? row.linked_raw_materials;
+  const parsedLinked = Array.isArray(rawLinked)
+    ? rawLinked
+    : (typeof rawLinked === 'string' ? (() => { try { return JSON.parse(rawLinked || '[]'); } catch { return []; } })() : []);
   return {
     id: row.id,
     unitCode: row.unitCode ?? row.unit_code,
@@ -28,9 +54,7 @@ function serializeBulkUnit(row) {
       : (row.standard_waste_percent !== null && row.standard_waste_percent !== undefined ? Number(row.standard_waste_percent) : 0.5),
     description: row.description ?? null,
     status: row.status ?? 'ACTIVE',
-    linkedRawMaterials: Array.isArray(row.linkedRawMaterials ?? row.linked_raw_materials)
-      ? (row.linkedRawMaterials ?? row.linked_raw_materials)
-      : [],
+    linkedRawMaterials: normalizeLinkedRawMaterials(parsedLinked),
     createdAt: row.createdAt ?? row.created_at,
     updatedAt: row.updatedAt ?? row.updated_at
   };
@@ -305,9 +329,11 @@ class BulkStorageUnitController {
       const standardWastePercent = Number(body.standardWastePercent ?? body.standard_waste_percent ?? 0.5);
       const description = body.description || null;
       const status = body.status || 'ACTIVE';
-      const linkedRawMaterials = Array.isArray(body.linkedRawMaterials || body.linked_raw_materials)
-        ? (body.linkedRawMaterials || body.linked_raw_materials)
-        : [];
+      const linkedRawMaterials = normalizeLinkedRawMaterials(
+        Array.isArray(body.linkedRawMaterials || body.linked_raw_materials)
+          ? (body.linkedRawMaterials || body.linked_raw_materials)
+          : []
+      );
 
       if (prisma.bulkStorageUnit && typeof prisma.bulkStorageUnit.create === 'function') {
         const created = await prisma.bulkStorageUnit.create({
@@ -363,6 +389,10 @@ class BulkStorageUnitController {
       const b = req.body || {};
       const isUuid = /^[0-9a-fA-F-]{36}$/.test(id);
 
+      const normalizedLinked = b.linkedRawMaterials !== undefined
+        ? normalizeLinkedRawMaterials(b.linkedRawMaterials)
+        : undefined;
+
       if (prisma.bulkStorageUnit && typeof prisma.bulkStorageUnit.findFirst === 'function') {
         const existing = await prisma.bulkStorageUnit.findFirst({
           where: isUuid ? { id } : { unitCode: id }
@@ -381,13 +411,13 @@ class BulkStorageUnitController {
             ...(b.standardWastePercent !== undefined ? { standardWastePercent: Number(b.standardWastePercent) } : {}),
             ...(b.description !== undefined ? { description: b.description } : {}),
             ...(b.status !== undefined ? { status: b.status } : {}),
-            ...(b.linkedRawMaterials !== undefined ? { linkedRawMaterials: b.linkedRawMaterials } : {})
+            ...(normalizedLinked !== undefined ? { linkedRawMaterials: normalizedLinked } : {})
           }
         });
         return res.json(serializeBulkUnit(updated));
       }
 
-      const linkedJson = b.linkedRawMaterials !== undefined ? JSON.stringify(b.linkedRawMaterials) : null;
+      const linkedJson = normalizedLinked !== undefined ? JSON.stringify(normalizedLinked) : null;
       const result = await prisma.$queryRawUnsafe(`
         UPDATE "bulk_storage_units" SET
           "unit_name" = COALESCE($2, "unit_name"),

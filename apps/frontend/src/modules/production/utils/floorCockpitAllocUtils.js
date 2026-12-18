@@ -135,3 +135,62 @@ export function migrateProductKeyedStateForSwap(
     productStagesMap: nextStagesMap,
   };
 }
+
+/**
+ * Resolves the authoritative per-output packaging quantity multiplier (`qtyPerUnit`),
+ * always giving precedence to explicit `qtyPerUnit` edited in Bulk/Mould Master
+ * over legacy `quantityPerUnit`.
+ */
+export function resolveLinkedRmQtyPerUnit(drm, fallback = 1) {
+  if (!drm || typeof drm !== 'object') return fallback;
+  const raw = drm.qtyPerUnit ?? drm.quantityPerUnit ?? fallback;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+/**
+ * Rescales a RM item's allocated batch lots when the user manually edits quantity,
+ * keeping single-lot allocations synced cleanly within available stock while marking manual override.
+ */
+export function rescaleAllocatedBatchesForManualQty(existingBatches = [], nextBaseQty = 0, nextAltQty = 0, {
+  baseUom = 'kg',
+  isAlt = false,
+  baseRate = 0,
+} = {}) {
+  if (!Array.isArray(existingBatches) || existingBatches.length === 0) return existingBatches;
+  const qtyBase = Math.max(0, Number(nextBaseQty || 0));
+  if (existingBatches.length === 1) {
+    const lot = existingBatches[0];
+    const avail = Number(lot?.availableQty ?? lot?.remainingQty ?? 0);
+    // Keep within known availableQty if capped (0 means uncapped/unknown)
+    const takeBase = (avail > 0 && qtyBase > avail) ? Number(avail.toFixed(6)) : Number(qtyBase.toFixed(6));
+    const ratio = qtyBase > 0 ? (takeBase / qtyBase) : 0;
+    const takeAlt = isAlt ? Number((Number(nextAltQty || 0) * ratio).toFixed(3)) : undefined;
+    const rate = Number(lot?.unitRate || baseRate || 0);
+    return [{
+      ...lot,
+      uom: baseUom,
+      allocatedQty: takeBase,
+      ...(isAlt ? { allocatedAltQty: takeAlt } : {}),
+      ...(avail > 0 ? { remainingQty: Math.max(0, Number((avail - takeBase).toFixed(6))) } : {}),
+      allocatedAmount: Number((rate * takeBase).toFixed(2)),
+    }];
+  }
+  const oldSum = existingBatches.reduce((s, b) => s + Number(b?.allocatedQty || 0), 0);
+  if (oldSum > 0 && qtyBase <= oldSum + 0.0001) {
+    return existingBatches.map((lot) => {
+      const share = Number(lot?.allocatedQty || 0) / oldSum;
+      const takeBase = Number((qtyBase * share).toFixed(6));
+      const takeAlt = isAlt ? Number((Number(nextAltQty || 0) * share).toFixed(3)) : undefined;
+      const rate = Number(lot?.unitRate || baseRate || 0);
+      return {
+        ...lot,
+        uom: baseUom,
+        allocatedQty: takeBase,
+        ...(isAlt ? { allocatedAltQty: takeAlt } : {}),
+        allocatedAmount: Number((rate * takeBase).toFixed(2)),
+      };
+    });
+  }
+  return existingBatches;
+}

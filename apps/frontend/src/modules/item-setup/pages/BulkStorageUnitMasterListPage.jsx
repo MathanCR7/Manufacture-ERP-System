@@ -183,6 +183,19 @@ export default function BulkStorageUnitMasterListPage() {
     const cap = Number(unit.capacityMl || 1000);
     const vol = unit.nominalVolumeLtr ? Number(unit.nominalVolumeLtr) : Number((cap / 1000).toFixed(3));
 
+    const normalizedRms = (Array.isArray(parsedRms) ? parsedRms : []).map(r => {
+      const qpu = Number(r?.qtyPerUnit ?? r?.quantityPerUnit ?? 1);
+      return {
+        ...r,
+        code: r?.code || r?.rmCode || '',
+        name: r?.name || r?.rmName || '',
+        rmCode: r?.code || r?.rmCode || '',
+        rmName: r?.name || r?.rmName || '',
+        qtyPerUnit: Number.isFinite(qpu) && qpu > 0 ? qpu : 1,
+        autoSyncQty: r?.autoSyncQty !== false
+      };
+    });
+
     setFormData({
       unitCode: unit.unitCode || '',
       unitName: unit.unitName || '',
@@ -194,7 +207,7 @@ export default function BulkStorageUnitMasterListPage() {
       standardWastePercent: Number(unit.standardWastePercent ?? 0.5),
       description: unit.description || '',
       status: unit.status || 'ACTIVE',
-      linkedRawMaterials: parsedRms
+      linkedRawMaterials: normalizedRms
     });
     setModalOpen(true);
   };
@@ -291,7 +304,25 @@ export default function BulkStorageUnitMasterListPage() {
       return Swal.fire('Required', 'Capacity must be greater than 0 ml', 'warning');
     }
 
-    saveMutation.mutate(formData);
+    const cleanLinked = (formData.linkedRawMaterials || []).map(r => {
+      const qpu = Number(r?.qtyPerUnit ?? r?.quantityPerUnit ?? 1);
+      const validQpu = Number.isFinite(qpu) && qpu > 0 ? qpu : 1;
+      const code = r?.code || r?.rmCode || '';
+      const name = r?.name || r?.rmName || '';
+      const { quantityPerUnit: _legacyQpu, ...rest } = r || {};
+      return {
+        ...rest,
+        code,
+        rmCode: code,
+        name,
+        rmName: name,
+        qtyPerUnit: validQpu,
+        quantityPerUnit: validQpu,
+        autoSyncQty: r?.autoSyncQty !== false
+      };
+    });
+
+    saveMutation.mutate({ ...formData, linkedRawMaterials: cleanLinked });
   };
 
   // Capacity change handler (auto updates nominal Ltr)
@@ -313,9 +344,13 @@ export default function BulkStorageUnitMasterListPage() {
         {
           rawMaterialId: rawMaterials[0]?.id || '',
           code: rawMaterials[0]?.code || '',
+          rmCode: rawMaterials[0]?.code || '',
           name: rawMaterials[0]?.name || '',
+          rmName: rawMaterials[0]?.name || '',
           role: 'Container Body / Tub',
           qtyPerUnit: 1,
+          quantityPerUnit: 1,
+          autoSyncQty: true,
           uom: 'pcs'
         }
       ]
@@ -330,8 +365,13 @@ export default function BulkStorageUnitMasterListPage() {
         const selected = rawMaterials.find(rm => rm.id === value);
         target.rawMaterialId = value;
         target.code = selected?.code || '';
+        target.rmCode = selected?.code || '';
         target.name = selected?.name || '';
+        target.rmName = selected?.name || '';
         target.uom = selected?.unitId || 'pcs';
+      } else if (field === 'qtyPerUnit') {
+        target.qtyPerUnit = value;
+        target.quantityPerUnit = value;
       } else {
         target[field] = value;
       }
@@ -767,7 +807,7 @@ export default function BulkStorageUnitMasterListPage() {
                                   {rm.role ? `[${rm.role}] ` : ''}{rm.name}
                                 </span>
                                 <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
-                                  {rm.qtyPerUnit || 1} {rm.uom || 'pcs'}
+                                  {rm.qtyPerUnit ?? rm.quantityPerUnit ?? 1} {rm.uom || 'pcs'}{rm.autoSyncQty === false ? ' (Fixed)' : ''}
                                 </span>
                               </div>
                             ))}
@@ -1022,7 +1062,7 @@ export default function BulkStorageUnitMasterListPage() {
                 </div>
 
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  When this bulk unit is selected in Step 3 of Standard Production, these containers and packaging materials will automatically sync into the batch consumption ledger.
+                  When this bulk unit is selected in Step 3 of Standard Production, each linked item is added at <strong className="font-mono">Qty / Bulk Unit × Output Yield</strong> (e.g. <span className="font-mono">1</span> = 1 box per Gallon, <span className="font-mono">0.5</span> = half box per Gallon). Toggle <strong>Auto-Sync w/ Yield</strong> off to keep the default quantity fixed even when yield changes.
                 </p>
 
                 {formData.linkedRawMaterials.length === 0 ? (
@@ -1037,7 +1077,7 @@ export default function BulkStorageUnitMasterListPage() {
                         className="grid grid-cols-2 sm:grid-cols-12 gap-2 p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 items-center text-xs"
                       >
                         {/* Select RM */}
-                        <div className="col-span-2 sm:col-span-5">
+                        <div className="col-span-2 sm:col-span-4">
                           <label className="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">Raw Material</label>
                           <SearchSelect
                             size="sm"
@@ -1073,19 +1113,31 @@ export default function BulkStorageUnitMasterListPage() {
                           <label className="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">Qty / Bulk Unit</label>
                           <Input
                             type="number"
-                            step="0.01"
-                            min="0.01"
+                            step="any"
+                            min="0.001"
                             value={rm.qtyPerUnit}
-                            onChange={(e) => handleUpdateLinkedRm(idx, 'qtyPerUnit', parseFloat(e.target.value) || 1)}
+                            onChange={(e) => {
+                              const parsed = parseFloat(e.target.value);
+                              handleUpdateLinkedRm(idx, 'qtyPerUnit', Number.isFinite(parsed) && parsed > 0 ? parsed : 1);
+                            }}
                             className="h-7.5 text-xs font-mono font-bold text-right"
                           />
                         </div>
 
-                        {/* UOM & Remove */}
-                        <div className="col-span-1 sm:col-span-2 flex items-end justify-between sm:grid sm:grid-cols-2 sm:gap-1">
-                          <div>
+                        {/* Auto-Sync w/ Yield + UOM & Remove */}
+                        <div className="col-span-1 sm:col-span-3 flex items-end justify-between gap-1.5">
+                          <label className="inline-flex flex-col items-center gap-0.5 cursor-pointer select-none" title="Auto-scale quantity by Actual Yield in Production Floor Cockpit">
+                            <span className="text-[8.5px] font-bold text-slate-400 uppercase leading-none">Auto-Sync</span>
+                            <input
+                              type="checkbox"
+                              checked={rm.autoSyncQty !== false}
+                              onChange={(e) => handleUpdateLinkedRm(idx, 'autoSyncQty', e.target.checked)}
+                              className="w-4 h-4 rounded accent-emerald-600 cursor-pointer mt-1"
+                            />
+                          </label>
+                          <div className="text-center">
                             <label className="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">Unit</label>
-                            <span className="font-mono font-bold text-emerald-600 block text-center pt-1 text-xs">
+                            <span className="font-mono font-bold text-emerald-600 block pt-1 text-xs">
                               {rm.uom || 'pcs'}
                             </span>
                           </div>
@@ -1093,7 +1145,7 @@ export default function BulkStorageUnitMasterListPage() {
                             <button
                               type="button"
                               onClick={() => handleRemoveLinkedRm(idx)}
-                              className="p-1 rounded text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition-colors"
+                              className="p-1 rounded text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer"
                               title="Remove linked material"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
