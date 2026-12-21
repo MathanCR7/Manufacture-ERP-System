@@ -2,7 +2,11 @@ const express = require('express');
 const multer = require('multer');
 const controller = require('./finance.controller');
 const paymentController = require('./payment.controller');
+const gstHubController = require('./gstHub.controller');
+const roleMiddleware = require('../../middlewares/role.middleware');
 const bankStatementRoutes = require('./bankStatement.routes');
+
+const GST_HUB_ROLES = ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'ACCOUNTANT', 'ADMIN'];
 
 const router = express.Router();
 
@@ -34,6 +38,7 @@ router.get('/parties', controller.getPartiesList);
 router.get('/parties/:id/ledger', controller.getPartyLedger);
 router.get('/aging', controller.getAgingReport);
 router.get('/gst', controller.getGstRegister);
+router.get('/gst-hub', roleMiddleware(GST_HUB_ROLES), gstHubController.getGstHubData);
 router.get('/cashbook', controller.getCashBankBook);
 router.get('/quotations', controller.getQuotationPipeline);
 

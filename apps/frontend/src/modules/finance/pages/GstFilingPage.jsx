@@ -1,129 +1,1441 @@
-import { useState, useEffect, useCallback } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useState, useEffect, useMemo, useRef, Fragment } from 'react';
 import {
-  ReceiptIndianRupee, Landmark, Settings2, Loader2, ShieldCheck, BookOpenCheck
+  FileSpreadsheet,
+  FileDown,
+  Search,
+  AlertCircle,
+  Calendar,
+  TrendingUp,
+  ShoppingCart,
+  Wallet,
+  HardDrive,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  SlidersHorizontal,
+  X,
+  BarChart2,
+  Receipt,
+  IndianRupee,
+  Landmark,
+  CheckCircle2,
+  MapPin,
+  Phone,
+  Mail,
+  Building2,
+  Filter,
 } from 'lucide-react';
 import { api } from '@/lib/axios';
-import BankStatementGstTab from '../components/bank-statement/BankStatementGstTab';
+import GstHubCharts from '../components/GstHubCharts';
+import { exportGstHubExcel, exportGstHubPdf } from '../utils/gstHubExports';
+
+const UNIFIED_ACCENT_HEX = '#1B365D';
+const UNIFIED_BANNER_CLASS = 'from-[#1B365D] via-[#1E3A6E] to-[#132645]';
+const UNIFIED_BADGE_CLASS = 'bg-[#F5B400]/20 text-[#FFE082] border-[#F5B400]/40';
+
+const MODULES = [
+  {
+    id: 'sales',
+    label: 'Sales',
+    subtitle: 'Tax Invoices, POS & Credit Notes',
+    partyTab: 'Customer Wise',
+    partyLabel: 'Customer',
+    icon: TrendingUp,
+    accentHex: UNIFIED_ACCENT_HEX,
+    bannerClass: UNIFIED_BANNER_CLASS,
+    badgeClass: UNIFIED_BADGE_CLASS,
+  },
+  {
+    id: 'purchase',
+    label: 'Purchase',
+    subtitle: 'Raw Material POs & Debit Notes',
+    partyTab: 'Vendor Wise',
+    partyLabel: 'Vendor',
+    icon: ShoppingCart,
+    accentHex: UNIFIED_ACCENT_HEX,
+    bannerClass: UNIFIED_BANNER_CLASS,
+    badgeClass: UNIFIED_BADGE_CLASS,
+  },
+  {
+    id: 'expense',
+    label: 'Expense',
+    subtitle: 'Operating Expenses & Input GST',
+    partyTab: 'Vendor Wise',
+    partyLabel: 'Vendor',
+    icon: Wallet,
+    accentHex: UNIFIED_ACCENT_HEX,
+    bannerClass: UNIFIED_BANNER_CLASS,
+    badgeClass: UNIFIED_BADGE_CLASS,
+  },
+  {
+    id: 'asset',
+    label: 'Asset',
+    subtitle: 'Capital Asset POs & A/P Invoices',
+    partyTab: 'Vendor Wise',
+    partyLabel: 'Vendor',
+    icon: HardDrive,
+    accentHex: UNIFIED_ACCENT_HEX,
+    bannerClass: UNIFIED_BANNER_CLASS,
+    badgeClass: UNIFIED_BADGE_CLASS,
+  },
+];
+
+const PERIOD_MODES = [
+  { id: 'all', label: 'All Time' },
+  { id: 'fy', label: 'Financial Year' },
+  { id: 'year', label: 'Year' },
+  { id: 'month', label: 'Month' },
+  { id: 'day', label: 'Day' },
+];
+
+const VIEW_TABS = [
+  { id: 'invoices', label: 'Invoices' },
+  { id: 'month', label: 'Month Wise' },
+  { id: 'gst', label: 'GST Wise' },
+  { id: 'party', label: 'Party Wise' },
+];
+
+const STATUS_OPTIONS = ['ALL', 'Paid', 'Partial', 'Unpaid', 'Cancelled'];
+const PAGE_SIZES = [25, 50, 100, 'ALL'];
+
+const fmtInr = (val) =>
+  `₹${Number(val || 0).toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+
+const round2 = (v) => Number((Math.round(Number(v || 0) * 100) / 100).toFixed(2));
+
+const statusBadgeClass = (status) => {
+  const s = String(status || '').toLowerCase();
+  if (s === 'paid' || s === 'completed') {
+    return 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-800/80';
+  }
+  if (s === 'partial') {
+    return 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-800/80';
+  }
+  if (s === 'cancelled') {
+    return 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700';
+  }
+  return 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-500/15 dark:text-orange-300 dark:border-orange-800/80';
+};
+
+const typeBadgeClass = (type) => {
+  const t = String(type || '').toLowerCase();
+  if (t.includes('credit')) {
+    return 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-800/80';
+  }
+  if (t.includes('debit')) {
+    return 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-500/15 dark:text-purple-300 dark:border-purple-800/80';
+  }
+  if (t.includes('pos')) {
+    return 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-800/80';
+  }
+  return 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-800/80';
+};
+
+const computeTotals = (list) =>
+  list.reduce(
+    (acc, r) => {
+      if (r.docCategory === 'Credit Note') acc.creditNotes += 1;
+      else if (r.docCategory === 'Debit Note') acc.debitNotes += 1;
+      else acc.invoices += 1;
+      acc.taxableValue = round2(acc.taxableValue + Number(r.taxableValue || 0));
+      acc.igst = round2(acc.igst + Number(r.igst || 0));
+      acc.cgst = round2(acc.cgst + Number(r.cgst || 0));
+      acc.sgst = round2(acc.sgst + Number(r.sgst || 0));
+      acc.cess = round2(acc.cess + Number(r.cess || 0));
+      acc.total = round2(acc.total + Number(r.invoiceValue || 0));
+      if (String(r.status).toLowerCase() === 'paid') {
+        acc.paidCount += 1;
+        acc.paidAmount = round2(acc.paidAmount + Number(r.invoiceValue || 0));
+      }
+      return acc;
+    },
+    {
+      invoices: 0,
+      creditNotes: 0,
+      debitNotes: 0,
+      taxableValue: 0,
+      igst: 0,
+      cgst: 0,
+      sgst: 0,
+      cess: 0,
+      total: 0,
+      paidCount: 0,
+      paidAmount: 0,
+    }
+  );
+
+const buildSummary = (list, keyFn, labelFn) => {
+  const map = new Map();
+  list.forEach((r) => {
+    const key = keyFn(r);
+    if (!map.has(key)) {
+      map.set(key, {
+        key,
+        label: labelFn(r),
+        invoices: 0,
+        creditNotes: 0,
+        debitNotes: 0,
+        taxableValue: 0,
+        igst: 0,
+        cgst: 0,
+        sgst: 0,
+        total: 0,
+      });
+    }
+    const g = map.get(key);
+    if (r.docCategory === 'Credit Note') g.creditNotes += 1;
+    else if (r.docCategory === 'Debit Note') g.debitNotes += 1;
+    else g.invoices += 1;
+    g.taxableValue = round2(g.taxableValue + Number(r.taxableValue || 0));
+    g.igst = round2(g.igst + Number(r.igst || 0));
+    g.cgst = round2(g.cgst + Number(r.cgst || 0));
+    g.sgst = round2(g.sgst + Number(r.sgst || 0));
+    g.total = round2(g.total + Number(r.invoiceValue || 0));
+  });
+  return Array.from(map.values());
+};
+
+const SortIcon = ({ active, dir }) => {
+  if (!active) return <ArrowUpDown className="ml-1 inline h-3 w-3 opacity-45" />;
+  return dir === 'asc' ? (
+    <ArrowUp className="ml-1 inline h-3 w-3 text-[#F5B400]" />
+  ) : (
+    <ArrowDown className="ml-1 inline h-3 w-3 text-[#F5B400]" />
+  );
+};
 
 export default function GstFilingPage() {
-  const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const initialAccountId = searchParams.get('accountId') || 'ALL';
-  const initialFinYear = searchParams.get('finYear') || 'ALL';
-  const initialMonth = searchParams.get('month') || 'ALL';
-  const initialPendingOnly = searchParams.get('pendingOnly') === 'true';
-  const initialTxnId = searchParams.get('txnId') || '';
-  const [accounts, setAccounts] = useState([]);
-  const [permissions, setPermissions] = useState({
-    view: true,
-    upload: false,
-    edit: false,
-    delete: false,
-    gstReview: false
-  });
-  const [refreshTrigger, setRefreshTrigger] = useState(0);
-  const [loadingInit, setLoadingInit] = useState(true);
+  const [activeModule, setActiveModule] = useState('sales');
+  const [periodMode, setPeriodMode] = useState('all');
+  const [selectedFy, setSelectedFy] = useState('');
+  const [selectedYear, setSelectedYear] = useState('');
+  const [selectedMonth, setSelectedMonth] = useState('');
+  const [selectedDay, setSelectedDay] = useState('');
+  const [viewTab, setViewTab] = useState('invoices');
 
-  const loadInit = useCallback(async () => {
-    try {
-      setLoadingInit(true);
-      const [permRes, acctRes] = await Promise.all([
-        api.get('/finance/bank-statement/permissions'),
-        api.get('/finance/bank-statement/accounts')
-      ]);
-      if (permRes.data?.success) setPermissions(permRes.data.data.permissions || {});
-      if (acctRes.data?.success) setAccounts(acctRes.data.data || []);
-    } catch (err) {
-      console.error('Failed to initialize GST & Filing page:', err);
-    } finally {
-      setLoadingInit(false);
-    }
-  }, []);
+  // Filters & sorting
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [rateFilter, setRateFilter] = useState('ALL');
+  const [stateFilter, setStateFilter] = useState('ALL');
+  const [showFilters, setShowFilters] = useState(false);
+  const [showCharts, setShowCharts] = useState(true);
+  const [sortConfig, setSortConfig] = useState({ key: 'isoDate', dir: 'desc' });
+  const [summarySort, setSummarySort] = useState({ key: 'total', dir: 'desc' });
+
+  // UI state
+  const [expandedRowId, setExpandedRowId] = useState(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  const [cache, setCache] = useState({});
+  const [reloadTicks, setReloadTicks] = useState({});
+  const [loadingModule, setLoadingModule] = useState('sales');
+  const [errorByModule, setErrorByModule] = useState({});
+  const [exporting, setExporting] = useState('');
+  const fetchedKeysRef = useRef(new Set());
+
+  const moduleMeta = MODULES.find((m) => m.id === activeModule) || MODULES[0];
+  const currentTick = reloadTicks[activeModule] || 0;
+  const loading = loadingModule === activeModule;
+  const error = errorByModule[activeModule] || '';
 
   useEffect(() => {
-    const t = setTimeout(() => {
-      loadInit();
-    }, 0);
-    return () => clearTimeout(t);
-  }, [loadInit]);
+    const fetchKey = `${activeModule}#${currentTick}`;
+    const fetchedKeys = fetchedKeysRef.current;
+    if (fetchedKeys.has(fetchKey)) return undefined;
+    fetchedKeys.add(fetchKey);
+    let cancelled = false;
+    let settled = false;
+    api
+      .get('/finance/gst-hub', { params: { module: activeModule } })
+      .then((res) => {
+        if (cancelled) return;
+        settled = true;
+        const data = res.data?.data || { rows: [] };
+        setCache((prev) => ({ ...prev, [activeModule]: data }));
+        setErrorByModule((prev) => ({ ...prev, [activeModule]: '' }));
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        fetchedKeys.delete(fetchKey);
+        setErrorByModule((prev) => ({
+          ...prev,
+          [activeModule]: err?.response?.data?.error || err?.message || 'Failed to load GST data.',
+        }));
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingModule((cur) => (cur === activeModule ? null : cur));
+      });
+    return () => {
+      cancelled = true;
+      if (!settled) fetchedKeys.delete(fetchKey);
+    };
+  }, [activeModule, currentTick]);
+
+  const rawRows = useMemo(() => cache[activeModule]?.rows || [], [cache, activeModule]);
+
+  const filterOptions = useMemo(() => {
+    const fys = [...new Set(rawRows.map((r) => r.financialYear).filter(Boolean))].sort((a, b) => b.localeCompare(a));
+    const years = [...new Set(rawRows.map((r) => r.year).filter(Boolean))].sort((a, b) => b - a).map(String);
+    const monthsMap = new Map();
+    rawRows.forEach((r) => {
+      if (r.monthKey && r.monthLabel) monthsMap.set(r.monthKey, r.monthLabel);
+    });
+    const months = [...monthsMap.entries()]
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([value, label]) => ({ value, label }));
+    const days = [...new Set(rawRows.map((r) => r.isoDate).filter(Boolean))].sort((a, b) => b.localeCompare(a));
+    const rates = [...new Set(rawRows.map((r) => String(Number(r.gstRate ?? 0))))].sort((a, b) => Number(a) - Number(b));
+    const states = [...new Set(rawRows.map((r) => r.placeOfSupply).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    return { fys, years, months, days, rates, states };
+  }, [rawRows]);
+
+  const effectiveFy = selectedFy && filterOptions.fys.includes(selectedFy) ? selectedFy : filterOptions.fys[0] || '';
+  const effectiveYear =
+    selectedYear && filterOptions.years.includes(selectedYear) ? selectedYear : filterOptions.years[0] || '';
+  const effectiveMonth =
+    selectedMonth && filterOptions.months.some((m) => m.value === selectedMonth)
+      ? selectedMonth
+      : filterOptions.months[0]?.value || '';
+  const effectiveDay = selectedDay || filterOptions.days[0] || '';
+
+  const filteredRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return rawRows.filter((r) => {
+      if (periodMode === 'fy' && effectiveFy && r.financialYear !== effectiveFy) return false;
+      if (periodMode === 'year' && effectiveYear && String(r.year) !== String(effectiveYear)) return false;
+      if (periodMode === 'month' && effectiveMonth && r.monthKey !== effectiveMonth) return false;
+      if (periodMode === 'day' && effectiveDay && r.isoDate !== effectiveDay) return false;
+      if (statusFilter !== 'ALL' && r.status !== statusFilter) return false;
+      if (rateFilter !== 'ALL' && String(Number(r.gstRate ?? 0)) !== rateFilter) return false;
+      if (stateFilter !== 'ALL' && r.placeOfSupply !== stateFilter) return false;
+
+      if (!q) return true;
+      return [
+        r.gstin,
+        r.tradeName,
+        r.mobile,
+        r.email,
+        r.address,
+        r.invoiceNumber,
+        r.invoiceType,
+        r.invoiceDate,
+        r.placeOfSupply,
+        r.gstrPeriod,
+        r.remarks,
+        r.status,
+      ]
+        .join(' ')
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [
+    rawRows,
+    periodMode,
+    effectiveFy,
+    effectiveYear,
+    effectiveMonth,
+    effectiveDay,
+    statusFilter,
+    rateFilter,
+    stateFilter,
+    searchQuery,
+  ]);
+
+  const sortedRows = useMemo(() => {
+    const list = [...filteredRows];
+    const { key, dir } = sortConfig;
+    const mult = dir === 'asc' ? 1 : -1;
+    list.sort((a, b) => {
+      if (['taxableValue', 'cgst', 'sgst', 'igst', 'invoiceValue', 'gstRate', 'cess'].includes(key)) {
+        return (Number(a[key] || 0) - Number(b[key] || 0)) * mult;
+      }
+      return String(a[key] || '').localeCompare(String(b[key] || '')) * mult;
+    });
+    return list;
+  }, [filteredRows, sortConfig]);
+
+  const totals = useMemo(() => computeTotals(filteredRows), [filteredRows]);
+
+  const summaryRows = useMemo(() => {
+    let base;
+    if (viewTab === 'month') {
+      base = buildSummary(filteredRows, (r) => r.monthKey || 'UNKNOWN', (r) => r.monthLabel || 'Unknown');
+    } else if (viewTab === 'gst') {
+      base = buildSummary(
+        filteredRows,
+        (r) => String(Number(r.gstRate ?? 0)),
+        (r) => `GST @ ${Number(r.gstRate ?? 0)}%`
+      );
+    } else if (viewTab === 'party') {
+      base = buildSummary(filteredRows, (r) => r.tradeName || '-', (r) => r.tradeName || '-');
+    } else {
+      return [];
+    }
+    const { key, dir } = summarySort;
+    const mult = dir === 'asc' ? 1 : -1;
+    return base.sort((a, b) => {
+      if (key === 'label') {
+        if (viewTab === 'month') return a.key.localeCompare(b.key) * mult;
+        if (viewTab === 'gst') return (Number(a.key) - Number(b.key)) * mult;
+        return String(a.label).localeCompare(String(b.label)) * mult;
+      }
+      return (Number(a[key] || 0) - Number(b[key] || 0)) * mult;
+    });
+  }, [filteredRows, viewTab, summarySort]);
+
+  const totalPages = pageSize === 'ALL' ? 1 : Math.max(1, Math.ceil(sortedRows.length / Number(pageSize)));
+  const safePage = Math.min(page, totalPages);
+  const pagedRows = useMemo(() => {
+    if (pageSize === 'ALL') return sortedRows;
+    const start = (safePage - 1) * Number(pageSize);
+    return sortedRows.slice(start, start + Number(pageSize));
+  }, [sortedRows, safePage, pageSize]);
+
+  const activeFilterCount =
+    (statusFilter !== 'ALL' ? 1 : 0) +
+    (rateFilter !== 'ALL' ? 1 : 0) +
+    (stateFilter !== 'ALL' ? 1 : 0) +
+    (searchQuery.trim() ? 1 : 0) +
+    (periodMode !== 'all' ? 1 : 0);
+
+  const periodLabel = useMemo(() => {
+    if (periodMode === 'fy') return effectiveFy || 'All Time';
+    if (periodMode === 'year') return effectiveYear || 'All Time';
+    if (periodMode === 'month') {
+      return filterOptions.months.find((m) => m.value === effectiveMonth)?.label || effectiveMonth || 'All Time';
+    }
+    if (periodMode === 'day') return effectiveDay || 'All Time';
+    return 'All Time';
+  }, [periodMode, effectiveFy, effectiveYear, effectiveMonth, effectiveDay, filterOptions.months]);
+
+  const viewLabel =
+    viewTab === 'party' ? moduleMeta.partyTab : VIEW_TABS.find((t) => t.id === viewTab)?.label || 'Invoices';
+  const dimLabel = viewTab === 'month' ? 'Month' : viewTab === 'gst' ? 'GST Rate' : moduleMeta.partyLabel;
+
+  const handleSelectModule = (modId) => {
+    setActiveModule(modId);
+    setExpandedRowId(null);
+    setPage(1);
+    setStatusFilter('ALL');
+    setRateFilter('ALL');
+    setStateFilter('ALL');
+    if (!cache[modId]) setLoadingModule(modId);
+  };
+
+  const handleRefresh = () => {
+    setLoadingModule(activeModule);
+    setErrorByModule((prev) => ({ ...prev, [activeModule]: '' }));
+    setReloadTicks((prev) => ({ ...prev, [activeModule]: (prev[activeModule] || 0) + 1 }));
+  };
+
+  const handleSort = (key) => {
+    setPage(1);
+    setSortConfig((prev) => ({
+      key,
+      dir: prev.key === key && prev.dir === 'asc' ? 'desc' : prev.key === key ? 'asc' : key === 'tradeName' || key === 'invoiceNumber' ? 'asc' : 'desc',
+    }));
+  };
+
+  const handleSummarySort = (key) => {
+    setSummarySort((prev) => ({
+      key,
+      dir: prev.key === key && prev.dir === 'asc' ? 'desc' : prev.key === key ? 'asc' : key === 'label' ? 'asc' : 'desc',
+    }));
+  };
+
+  const clearAllFilters = () => {
+    setPeriodMode('all');
+    setStatusFilter('ALL');
+    setRateFilter('ALL');
+    setStateFilter('ALL');
+    setSearchQuery('');
+    setPage(1);
+  };
+
+  const handleDrillDown = (sr) => {
+    if (viewTab === 'month') {
+      setPeriodMode('month');
+      setSelectedMonth(sr.key);
+    } else if (viewTab === 'gst') {
+      setRateFilter(sr.key);
+    } else if (viewTab === 'party') {
+      setSearchQuery(sr.label);
+    }
+    setViewTab('invoices');
+    setPage(1);
+  };
+
+  const handleExportExcel = async () => {
+    if (!sortedRows.length) return;
+    setExporting('excel');
+    try {
+      await exportGstHubExcel({
+        moduleKey: activeModule,
+        periodLabel,
+        viewTab,
+        dimLabel,
+        rows: sortedRows,
+        summaryRows,
+        totals,
+      });
+    } finally {
+      setExporting('');
+    }
+  };
+
+  const handleExportPdf = () => {
+    if (!sortedRows.length) return;
+    setExporting('pdf');
+    try {
+      exportGstHubPdf({
+        moduleKey: activeModule,
+        periodLabel,
+        viewTab,
+        viewLabel,
+        dimLabel,
+        rows: sortedRows,
+        summaryRows,
+        totals,
+      });
+    } finally {
+      setExporting('');
+    }
+  };
+
+  const totalDocs = totals.invoices + totals.creditNotes + totals.debitNotes;
+  const paidPct = totalDocs > 0 ? Math.round((totals.paidCount / totalDocs) * 100) : 0;
+  const totalTax = round2(totals.cgst + totals.sgst + totals.igst + totals.cess);
+  const hasIgst = totals.igst !== 0;
+
+  const kpiCards = [
+    {
+      label: 'Documents',
+      value: String(totalDocs),
+      sub: `${paidPct}% paid (${totals.paidCount}/${totalDocs})`,
+      icon: Receipt,
+      accent: 'border-t-[#1B365D]',
+      iconTone: 'bg-slate-100 text-[#1B365D] dark:bg-slate-800 dark:text-slate-200',
+      progress: paidPct,
+    },
+    {
+      label: 'Taxable Value',
+      value: fmtInr(totals.taxableValue),
+      sub: 'Before GST',
+      icon: IndianRupee,
+      accent: 'border-t-blue-600',
+      iconTone: 'bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400',
+    },
+    {
+      label: 'CGST',
+      value: fmtInr(totals.cgst),
+      sub: 'Central Tax',
+      icon: Landmark,
+      accent: 'border-t-teal-600',
+      iconTone: 'bg-teal-50 text-teal-600 dark:bg-teal-500/15 dark:text-teal-400',
+    },
+    {
+      label: 'SGST',
+      value: fmtInr(totals.sgst),
+      sub: 'State / UT Tax',
+      icon: Landmark,
+      accent: 'border-t-sky-600',
+      iconTone: 'bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-400',
+    },
+    {
+      label: 'IGST',
+      value: fmtInr(totals.igst),
+      sub: 'Inter-State Tax',
+      icon: Landmark,
+      accent: 'border-t-violet-600',
+      iconTone: 'bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-400',
+    },
+    {
+      label: 'Grand Total',
+      value: fmtInr(totals.total),
+      sub: `Total Tax: ${fmtInr(totalTax)}`,
+      icon: CheckCircle2,
+      accent: 'border-t-[#F5B400]',
+      iconTone: 'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400',
+    },
+  ];
+
+  const hasData = sortedRows.length > 0;
+  const maxSummaryTotal = Math.max(1, ...summaryRows.map((s) => Math.abs(s.total)));
 
   return (
-    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-[#F4F6FA] dark:bg-slate-950 text-[#14213D] dark:text-slate-100 p-2 sm:p-2.5 transition-colors">
-      <div className="w-full space-y-2.5">
-        {/* Top Bar (#111A36 in Light, Slate-900 in Dark) */}
-        <header className="bg-[#111A36] dark:bg-slate-900 dark:border dark:border-slate-800 text-white rounded-[14px] px-3 py-2.5 sm:px-4 sm:py-3 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="flex items-start sm:items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
-              <ReceiptIndianRupee className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-emerald-300" />
+    <div className="w-full min-w-0 flex-1 space-y-3 p-3 sm:p-4 lg:p-5 bg-slate-50 dark:bg-slate-950">
+      {/* Executive Header Banner + Module Switcher + Downloads */}
+      <div className={`overflow-hidden rounded-2xl bg-gradient-to-r ${moduleMeta.bannerClass} text-white shadow-md`}>
+        <div className="flex flex-col gap-3 px-4 py-3.5 sm:px-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-white/15 backdrop-blur-sm ring-1 ring-white/20">
+              <moduleMeta.icon className="h-5 w-5 text-[#F5B400]" />
             </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-sm sm:text-base font-black tracking-tight truncate">
-                  GST Returns, Ledgers &amp; Filing Working Paper
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-base sm:text-lg font-extrabold tracking-tight">
+                  GST Register · {moduleMeta.label}
                 </h1>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/10 text-[10px] font-bold text-slate-200 border border-white/15 shrink-0">
-                  <ShieldCheck className="w-3 h-3 text-emerald-300" />
-                  <span>{permissions.gstReview ? 'GST Reviewer' : 'View Only'}</span>
+                <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${moduleMeta.badgeClass}`}>
+                  {periodLabel}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-300/90 line-clamp-2 sm:truncate">
-                GSTR-1 Outward, GSTR-2B Reconciliation, GSTR-3B Rule 88A Offset, Electronic Ledgers (PMT-01/02/05), Double-Entry Journals &amp; Bank Review
+              <p className="truncate text-[11px] sm:text-xs text-white/75">
+                {moduleMeta.subtitle} · Filtered by Invoice Date (primary)
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0 w-full sm:w-auto">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => navigate('/finance/gst-ledger')}
-              className="flex-1 sm:flex-none h-8 sm:h-8.5 px-2.5 sm:px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              onClick={() => setShowCharts((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                showCharts
+                  ? 'border-white/30 bg-white/20 text-white'
+                  : 'border-white/20 bg-white/5 text-white/80 hover:bg-white/15'
+              }`}
             >
-              <BookOpenCheck className="w-3.5 h-3.5 text-amber-300" />
-              <span>Rate Ledger</span>
+              <BarChart2 className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{showCharts ? 'Hide Charts' : 'Show Charts'}</span>
             </button>
-            <button
-              type="button"
-              onClick={() => navigate('/finance/bank-statement')}
-              className="flex-1 sm:flex-none h-8 sm:h-8.5 px-2.5 sm:px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Landmark className="w-3.5 h-3.5" />
-              <span>Bank Statement</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/finance/bank-master')}
-              className="flex-1 sm:flex-none h-8 sm:h-8.5 px-2.5 sm:px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Settings2 className="w-3.5 h-3.5" />
-              <span>Bank Master</span>
-            </button>
-          </div>
-        </header>
 
-        {loadingInit && accounts.length === 0 ? (
-          <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 p-12 text-center">
-            <Loader2 className="w-6 h-6 animate-spin mx-auto text-[#3646C9] dark:text-indigo-400" />
-            <p className="mt-2 text-xs font-semibold text-slate-500 dark:text-slate-400">Loading GST &amp; Filing workspace...</p>
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              disabled={!hasData || exporting === 'excel'}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
+              title="Download full GST Excel workbook"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+              <span>{exporting === 'excel' ? 'Exporting...' : 'Export Excel'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportPdf}
+              disabled={!hasData || exporting === 'pdf'}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#F5B400] px-3.5 py-1.5 text-xs font-bold text-slate-950 shadow-sm transition-colors hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
+              title="Download full GST landscape PDF report"
+            >
+              <FileDown className="h-3.5 w-3.5" />
+              <span>{exporting === 'pdf' ? 'Exporting...' : 'Export PDF'}</span>
+            </button>
           </div>
-        ) : (
-          <main>
-            <BankStatementGstTab
-              accounts={accounts}
-              permissions={permissions}
-              refreshTrigger={refreshTrigger}
-              initialAccountId={initialAccountId}
-              initialFinYear={initialFinYear}
-              initialMonth={initialMonth}
-              initialPendingOnly={initialPendingOnly}
-              initialTxnId={initialTxnId}
-              onDataMutated={() => {
-                setRefreshTrigger((n) => n + 1);
-                loadInit();
-              }}
+        </div>
+
+        {/* Module Selector Bar */}
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-white/15 bg-black/15 px-4 py-2 sm:px-5" role="tablist" aria-label="GST Modules">
+          {MODULES.map((m) => {
+            const Icon = m.icon;
+            const active = activeModule === m.id;
+            const count = cache[m.id]?.count;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => handleSelectModule(m.id)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all cursor-pointer ${
+                  active
+                    ? 'bg-[#F5B400] text-slate-950 shadow-sm'
+                    : 'bg-white/10 text-white/85 hover:bg-white/20 hover:text-white'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{m.label}</span>
+                {typeof count === 'number' && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[9.5px] font-extrabold tabular-nums leading-none ${
+                      active ? 'bg-slate-950/15 text-slate-950' : 'bg-white/15 text-white'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Period, View Tabs & Advanced Filters Toolbar */}
+      <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-2xs dark:border-slate-800 dark:bg-slate-900 space-y-2.5">
+        <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+          {/* Period Modes + Contextual Picker */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {PERIOD_MODES.map((pm) => {
+              const active = periodMode === pm.id;
+              return (
+                <button
+                  key={pm.id}
+                  type="button"
+                  onClick={() => {
+                    setPeriodMode(pm.id);
+                    setPage(1);
+                  }}
+                  className={`rounded-lg border px-2.5 py-1 text-[11.5px] font-semibold transition-all cursor-pointer ${
+                    active
+                      ? 'border-amber-500 bg-[#F5B400] text-slate-950 shadow-2xs'
+                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  {pm.label}
+                </button>
+              );
+            })}
+
+            {periodMode === 'fy' && filterOptions.fys.length > 0 && (
+              <select
+                value={effectiveFy}
+                onChange={(e) => { setSelectedFy(e.target.value); setPage(1); }}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11.5px] font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              >
+                {filterOptions.fys.map((fy) => (
+                  <option key={fy} value={fy}>{fy}</option>
+                ))}
+              </select>
+            )}
+
+            {periodMode === 'year' && filterOptions.years.length > 0 && (
+              <select
+                value={effectiveYear}
+                onChange={(e) => { setSelectedYear(e.target.value); setPage(1); }}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11.5px] font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              >
+                {filterOptions.years.map((y) => (
+                  <option key={y} value={y}>{y}</option>
+                ))}
+              </select>
+            )}
+
+            {periodMode === 'month' && filterOptions.months.length > 0 && (
+              <select
+                value={effectiveMonth}
+                onChange={(e) => { setSelectedMonth(e.target.value); setPage(1); }}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11.5px] font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              >
+                {filterOptions.months.map((m) => (
+                  <option key={m.value} value={m.value}>{m.label}</option>
+                ))}
+              </select>
+            )}
+
+            {periodMode === 'day' && (
+              <div className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-0.5 dark:border-slate-700 dark:bg-slate-800">
+                <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                <input
+                  type="date"
+                  value={effectiveDay}
+                  onChange={(e) => { setSelectedDay(e.target.value); setPage(1); }}
+                  className="bg-transparent text-[11.5px] font-semibold text-slate-800 focus:outline-none dark:text-slate-100"
+                />
+              </div>
+            )}
+          </div>
+
+          {/* View Tabs */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {VIEW_TABS.map((vt) => {
+              const label = vt.id === 'party' ? moduleMeta.partyTab : vt.label;
+              const active = viewTab === vt.id;
+              return (
+                <button
+                  key={vt.id}
+                  type="button"
+                  onClick={() => {
+                    setViewTab(vt.id);
+                    setExpandedRowId(null);
+                  }}
+                  className={`rounded-lg border px-2.5 py-1 text-[11.5px] font-semibold transition-all cursor-pointer ${
+                    active
+                      ? 'border-[#1B365D] bg-[#1B365D] text-white shadow-2xs dark:border-indigo-500 dark:bg-indigo-600'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Search + Filter Toggle Row */}
+        <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
+              placeholder="Search party, invoice number, GSTIN, mobile, state or address..."
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-8 text-xs text-slate-800 placeholder-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
             />
-          </main>
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => { setSearchQuery(''); setPage(1); }}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                aria-label="Clear search"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowFilters((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              showFilters || activeFilterCount > 0
+                ? 'border-indigo-300 bg-indigo-50 text-indigo-700 dark:border-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+            }`}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            <span>Filters</span>
+            {activeFilterCount > 0 && (
+              <span className="rounded-full bg-indigo-600 px-1.5 py-0.5 text-[9.5px] font-bold leading-none text-white">
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
+
+          {activeFilterCount > 0 && (
+            <button
+              type="button"
+              onClick={clearAllFilters}
+              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-900/50 dark:bg-rose-500/15 dark:text-rose-300 cursor-pointer"
+            >
+              <X className="h-3 w-3" />
+              <span>Clear</span>
+            </button>
+          )}
+
+          <span className="ml-auto text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            Showing <strong className="text-slate-800 dark:text-slate-100">{filteredRows.length}</strong> of{' '}
+            <strong className="text-slate-800 dark:text-slate-100">{rawRows.length}</strong>
+          </span>
+        </div>
+
+        {/* Collapsible Faceted Filter Row */}
+        {showFilters && (
+          <div className="grid grid-cols-1 gap-2 rounded-lg border border-slate-100 bg-slate-50/80 p-2.5 sm:grid-cols-3 lg:grid-cols-4 dark:border-slate-800 dark:bg-slate-800/40">
+            <label className="flex flex-col gap-1 text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <span className="flex items-center gap-1"><Filter className="h-3 w-3" /> Status</span>
+              <select
+                value={statusFilter}
+                onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
+                className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs font-semibold normal-case text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              >
+                {STATUS_OPTIONS.map((st) => (
+                  <option key={st} value={st}>{st === 'ALL' ? 'All Statuses' : st}</option>
+                ))}
+              </select>
+            </label>
+
+            <label className="flex flex-col gap-1 text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <span>GST Rate</span>
+              <select
+                value={rateFilter}
+                onChange={(e) => { setRateFilter(e.target.value); setPage(1); }}
+                className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs font-semibold normal-case text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              >
+                <option value="ALL">All GST Slabs</option>
+                {filterOptions.rates.map((r) => (
+                  <option key={r} value={r}>GST @ {r}%</option>
+                ))}
+              </select>
+            </label>
+
+            <label className="flex flex-col gap-1 text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <span className="flex items-center gap-1"><MapPin className="h-3 w-3" /> Place of Supply</span>
+              <select
+                value={stateFilter}
+                onChange={(e) => { setStateFilter(e.target.value); setPage(1); }}
+                className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs font-semibold normal-case text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              >
+                <option value="ALL">All States</option>
+                {filterOptions.states.map((st) => (
+                  <option key={st} value={st}>{st}</option>
+                ))}
+              </select>
+            </label>
+
+            <label className="flex flex-col gap-1 text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <span>Sort Invoices By</span>
+              <select
+                value={`${sortConfig.key}:${sortConfig.dir}`}
+                onChange={(e) => {
+                  const [k, d] = e.target.value.split(':');
+                  setSortConfig({ key: k, dir: d });
+                  setPage(1);
+                }}
+                className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs font-semibold normal-case text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              >
+                <option value="isoDate:desc">Invoice Date (Newest first)</option>
+                <option value="isoDate:asc">Invoice Date (Oldest first)</option>
+                <option value="entryIsoDate:desc">Entry Date (Newest first)</option>
+                <option value="entryIsoDate:asc">Entry Date (Oldest first)</option>
+                <option value="invoiceValue:desc">Amount (High → Low)</option>
+                <option value="invoiceValue:asc">Amount (Low → High)</option>
+                <option value="taxableValue:desc">Taxable (High → Low)</option>
+                <option value="tradeName:asc">Party Name (A → Z)</option>
+                <option value="gstRate:desc">GST Rate (High → Low)</option>
+              </select>
+            </label>
+          </div>
         )}
+      </div>
+
+      {/* 6-Card Executive KPI Strip */}
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
+        {kpiCards.map((c) => {
+          const Icon = c.icon;
+          return (
+            <div
+              key={c.label}
+              className={`rounded-xl border border-slate-200 border-t-[3px] ${c.accent} bg-white p-3 shadow-2xs transition-shadow hover:shadow-sm dark:border-slate-800 dark:bg-slate-900 min-w-0`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  {c.label}
+                </span>
+                <span className={`flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-lg ${c.iconTone}`}>
+                  <Icon className="h-3.5 w-3.5" />
+                </span>
+              </div>
+              <div className="mt-1.5 font-mono text-sm sm:text-base font-extrabold tabular-nums text-slate-900 dark:text-white break-words">
+                {loading && !cache[activeModule] ? '—' : c.value}
+              </div>
+              <div className="mt-0.5 text-[10px] text-slate-400 dark:text-slate-500 truncate">{c.sub}</div>
+              {typeof c.progress === 'number' && (
+                <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                  <div
+                    className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                    style={{ width: `${c.progress}%` }}
+                  />
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Interactive Charts Section */}
+      {showCharts && !loading && hasData && (
+        <GstHubCharts
+          rows={filteredRows}
+          moduleKey={activeModule}
+          accentHex={moduleMeta.accentHex}
+          onSelectMonth={(monthKey) => {
+            setPeriodMode('month');
+            setSelectedMonth(monthKey);
+            setPage(1);
+          }}
+          onSelectRate={(rk) => {
+            setRateFilter((cur) => (cur === rk ? 'ALL' : rk));
+            setPage(1);
+          }}
+        />
+      )}
+
+      {/* Error Banner */}
+      {error && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+          <button
+            type="button"
+            onClick={handleRefresh}
+            className="rounded-lg border border-rose-300 bg-white px-2.5 py-1 font-bold text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200 cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Zero-Overflow Responsive Data Panel */}
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+        {loading && !cache[activeModule] ? (
+          <div className="space-y-2.5 p-5">
+            {[...Array(6)].map((_, i) => (
+              <div key={i} className="h-9 w-full animate-pulse rounded-lg bg-slate-100 dark:bg-slate-800" />
+            ))}
+          </div>
+        ) : !hasData ? (
+          <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
+            <Receipt className="mb-2 h-8 w-8 text-slate-300 dark:text-slate-600" />
+            <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
+              No {moduleMeta.label} GST records match these filters
+            </p>
+            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
+              Adjust your period, GST slab, or search query to view records.
+            </p>
+            {activeFilterCount > 0 && (
+              <button
+                type="button"
+                onClick={clearAllFilters}
+                className="mt-3 rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 cursor-pointer"
+              >
+                Reset all filters
+              </button>
+            )}
+          </div>
+        ) : viewTab === 'invoices' ? (
+          <>
+            {/* Desktop & Tablet Zero-Overflow Sortable Table (Click Row to Expand All 17 GSTR Fields) */}
+            <div className="hidden md:block">
+              <table className="w-full table-fixed border-collapse text-xs">
+                <thead>
+                  <tr className="bg-[#1B365D] text-white dark:bg-slate-800">
+                    <th className={`${hasIgst ? 'w-[7.5%]' : 'w-[8%]'} px-2 py-2.5 text-left font-bold cursor-pointer select-none`} onClick={() => handleSort('entryIsoDate')}>
+                      Date <SortIcon active={sortConfig.key === 'entryIsoDate'} dir={sortConfig.dir} />
+                    </th>
+                    <th className={`${hasIgst ? 'w-[8%]' : 'w-[8.5%]'} px-2 py-2.5 text-left font-bold cursor-pointer select-none text-[#FFE082]`} onClick={() => handleSort('isoDate')}>
+                      Inv Date <SortIcon active={sortConfig.key === 'isoDate'} dir={sortConfig.dir} />
+                    </th>
+                    <th className={`${hasIgst ? 'w-[10.5%]' : 'w-[11.5%]'} px-2 py-2.5 text-left font-bold cursor-pointer select-none`} onClick={() => handleSort('invoiceNumber')}>
+                      Invoice # <SortIcon active={sortConfig.key === 'invoiceNumber'} dir={sortConfig.dir} />
+                    </th>
+                    <th className={`${hasIgst ? 'w-[19%]' : 'w-[21%]'} px-2 py-2.5 text-left font-bold cursor-pointer select-none`} onClick={() => handleSort('tradeName')}>
+                      Party &amp; GSTIN <SortIcon active={sortConfig.key === 'tradeName'} dir={sortConfig.dir} />
+                    </th>
+                    <th className={`${hasIgst ? 'w-[8.5%]' : 'w-[9%]'} px-1.5 py-2.5 text-center font-bold cursor-pointer select-none`} onClick={() => handleSort('gstRate')}>
+                      Type/Rate <SortIcon active={sortConfig.key === 'gstRate'} dir={sortConfig.dir} />
+                    </th>
+                    <th className={`${hasIgst ? 'w-[10%]' : 'w-[11%]'} px-2 py-2.5 text-right font-bold cursor-pointer select-none`} onClick={() => handleSort('taxableValue')}>
+                      Taxable <SortIcon active={sortConfig.key === 'taxableValue'} dir={sortConfig.dir} />
+                    </th>
+                    <th className={`${hasIgst ? 'w-[6.5%]' : 'w-[7%]'} px-1.5 py-2.5 text-right font-bold cursor-pointer select-none`} onClick={() => handleSort('cgst')}>
+                      CGST <SortIcon active={sortConfig.key === 'cgst'} dir={sortConfig.dir} />
+                    </th>
+                    <th className={`${hasIgst ? 'w-[6.5%]' : 'w-[7%]'} px-1.5 py-2.5 text-right font-bold cursor-pointer select-none`} onClick={() => handleSort('sgst')}>
+                      SGST <SortIcon active={sortConfig.key === 'sgst'} dir={sortConfig.dir} />
+                    </th>
+                    {hasIgst && (
+                      <th className="w-[6.5%] px-1.5 py-2.5 text-right font-bold cursor-pointer select-none" onClick={() => handleSort('igst')}>
+                        IGST <SortIcon active={sortConfig.key === 'igst'} dir={sortConfig.dir} />
+                      </th>
+                    )}
+                    <th className={`${hasIgst ? 'w-[9%]' : 'w-[9.5%]'} px-2 py-2.5 text-right font-bold cursor-pointer select-none`} onClick={() => handleSort('invoiceValue')}>
+                      Total <SortIcon active={sortConfig.key === 'invoiceValue'} dir={sortConfig.dir} />
+                    </th>
+                    <th className={`${hasIgst ? 'w-[8%]' : 'w-[7.5%]'} px-1.5 py-2.5 text-center font-bold cursor-pointer select-none`} onClick={() => handleSort('status')}>
+                      Status <SortIcon active={sortConfig.key === 'status'} dir={sortConfig.dir} />
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {pagedRows.map((r, idx) => {
+                    const rowKey = `${r.sourceType}-${r.id}`;
+                    const isOpen = expandedRowId === rowKey;
+                    const colCount = hasIgst ? 11 : 10;
+                    return (
+                      <Fragment key={rowKey}>
+                        <tr
+                          onClick={() => setExpandedRowId(isOpen ? null : rowKey)}
+                          className={`cursor-pointer transition-colors ${
+                            isOpen
+                              ? 'bg-indigo-50/70 dark:bg-indigo-950/30'
+                              : idx % 2 === 1
+                              ? 'bg-slate-50/60 hover:bg-blue-50/50 dark:bg-slate-800/30 dark:hover:bg-slate-800/70'
+                              : 'bg-white hover:bg-blue-50/50 dark:bg-slate-900 dark:hover:bg-slate-800/70'
+                          }`}
+                          title="Click to view full GSTR details"
+                        >
+                          <td className="px-2 py-2.5 text-[10.5px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                            {r.entryDate || r.invoiceDate || '—'}
+                          </td>
+                          <td className="px-2 py-2.5 text-[11px] font-bold text-[#1B365D] dark:text-[#FFE082] whitespace-nowrap">
+                            {r.invoiceDate || '—'}
+                          </td>
+                          <td className="px-2 py-2.5 min-w-0">
+                            <div className="truncate font-mono text-[11px] font-bold text-slate-800 dark:text-slate-100" title={r.invoiceNumber}>
+                              {r.invoiceNumber || '—'}
+                            </div>
+                            <div className="truncate text-[9.5px] text-slate-400">{r.gstrPeriod}</div>
+                          </td>
+                          <td className="px-2.5 py-2.5 min-w-0">
+                            <div className="truncate text-[11.5px] font-semibold text-slate-800 dark:text-slate-100" title={r.tradeName}>
+                              {r.tradeName}
+                            </div>
+                            <div className="truncate font-mono text-[9.5px] text-slate-500 dark:text-slate-400">
+                              {r.gstin || 'Unregistered'} {r.placeOfSupply ? `· ${r.placeOfSupply}` : ''}
+                            </div>
+                          </td>
+                          <td className="px-2 py-2.5 text-center">
+                            <div className="flex flex-wrap items-center justify-center gap-1">
+                              <span className={`rounded border px-1.5 py-0.5 text-[9.5px] font-bold leading-none ${typeBadgeClass(r.invoiceType)}`}>
+                                {r.invoiceType}
+                              </span>
+                              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[9.5px] font-bold leading-none text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                                {r.gstRate}%
+                              </span>
+                            </div>
+                          </td>
+                          <td className="px-2 py-2.5 text-right font-mono text-[11px] tabular-nums text-slate-700 dark:text-slate-200">
+                            {fmtInr(r.taxableValue)}
+                          </td>
+                          <td className="px-2 py-2.5 text-right font-mono text-[10.5px] tabular-nums text-slate-600 dark:text-slate-300">
+                            {fmtInr(r.cgst)}
+                          </td>
+                          <td className="px-2 py-2.5 text-right font-mono text-[10.5px] tabular-nums text-slate-600 dark:text-slate-300">
+                            {fmtInr(r.sgst)}
+                          </td>
+                          {hasIgst && (
+                            <td className="px-2 py-2.5 text-right font-mono text-[10.5px] tabular-nums text-violet-700 dark:text-violet-300">
+                              {fmtInr(r.igst)}
+                            </td>
+                          )}
+                          <td className="px-2.5 py-2.5 text-right font-mono text-[11.5px] font-extrabold tabular-nums text-[#1B365D] dark:text-white">
+                            {fmtInr(r.invoiceValue)}
+                          </td>
+                          <td className="px-2 py-2.5 text-center">
+                            <div className="inline-flex items-center gap-0.5">
+                              <span className={`rounded border px-1.5 py-0.5 text-[9.5px] font-bold leading-none ${statusBadgeClass(r.status)}`}>
+                                {r.status}
+                              </span>
+                              <ChevronDown className={`h-3 w-3 text-slate-400 transition-transform ${isOpen ? 'rotate-180 text-indigo-500' : ''}`} />
+                            </div>
+                          </td>
+                        </tr>
+
+                        {isOpen && (
+                          <tr className="bg-slate-50/90 dark:bg-slate-800/60">
+                            <td colSpan={colCount} className="px-4 py-3 border-l-4 border-l-[#F5B400]">
+                              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 text-[11px]">
+                                <div className="space-y-1">
+                                  <div className="flex items-center gap-1 text-[9.5px] font-bold uppercase tracking-wider text-slate-400">
+                                    <Building2 className="h-3 w-3" /> Supplier / Party
+                                  </div>
+                                  <div className="font-bold text-slate-800 dark:text-slate-100">{r.tradeName}</div>
+                                  <div className="font-mono text-slate-600 dark:text-slate-300">GSTIN: {r.gstin || '—'}</div>
+                                  <div className="text-slate-500 dark:text-slate-400">Place of Supply: {r.placeOfSupply || '—'}</div>
+                                </div>
+                                <div className="space-y-1">
+                                  <div className="text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Contact Details</div>
+                                  <div className="flex items-center gap-1.5 text-slate-700 dark:text-slate-200">
+                                    <Phone className="h-3 w-3 text-amber-500" /> {r.mobile && r.mobile !== '0' ? r.mobile : 'Not provided'}
+                                  </div>
+                                  <div className="flex items-center gap-1.5 text-slate-700 dark:text-slate-200 break-all">
+                                    <Mail className="h-3 w-3 text-amber-500 shrink-0" /> {r.email && r.email !== '0' ? r.email : 'Not provided'}
+                                  </div>
+                                  <div className="text-slate-500 dark:text-slate-400">
+                                    Date: <strong>{r.entryDate || r.invoiceDate || '—'}</strong> · Invoice Date: <strong className="text-[#1B365D] dark:text-[#FFE082]">{r.invoiceDate || '—'}</strong>
+                                  </div>
+                                  <div className="text-slate-500 dark:text-slate-400">
+                                    Period: <strong>{r.gstrPeriod}</strong> · Remarks: <strong>{r.remarks}</strong>
+                                  </div>
+                                </div>
+                                <div className="space-y-1">
+                                  <div className="flex items-center gap-1 text-[9.5px] font-bold uppercase tracking-wider text-slate-400">
+                                    <MapPin className="h-3 w-3" /> Address
+                                  </div>
+                                  <p className="leading-relaxed text-slate-600 dark:text-slate-300">
+                                    {r.address || 'No address recorded'}
+                                  </p>
+                                </div>
+                                <div className="rounded-lg border border-slate-200 bg-white p-2.5 font-mono dark:border-slate-700 dark:bg-slate-900 space-y-0.5">
+                                  <div className="flex justify-between"><span className="text-slate-400">Taxable:</span><span>{fmtInr(r.taxableValue)}</span></div>
+                                  <div className="flex justify-between"><span className="text-slate-400">IGST:</span><span>{fmtInr(r.igst)}</span></div>
+                                  <div className="flex justify-between"><span className="text-slate-400">CGST:</span><span>{fmtInr(r.cgst)}</span></div>
+                                  <div className="flex justify-between"><span className="text-slate-400">SGST:</span><span>{fmtInr(r.sgst)}</span></div>
+                                  <div className="flex justify-between"><span className="text-slate-400">Cess:</span><span>{fmtInr(r.cess)}</span></div>
+                                  <div className="flex justify-between border-t border-slate-100 pt-1 font-bold text-[#1B365D] dark:border-slate-800 dark:text-white">
+                                    <span>Invoice Value:</span><span>{fmtInr(r.invoiceValue)}</span>
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    );
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t-2 border-[#1B365D]/30 bg-[#DBEAFE] font-bold text-[#1B365D] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                    <td colSpan={5} className="px-2.5 py-2.5 text-xs">
+                      Filtered Total ({filteredRows.length} records)
+                    </td>
+                    <td className="px-2 py-2.5 text-right font-mono text-[11px] tabular-nums">{fmtInr(totals.taxableValue)}</td>
+                    <td className="px-2 py-2.5 text-right font-mono text-[10.5px] tabular-nums">{fmtInr(totals.cgst)}</td>
+                    <td className="px-2 py-2.5 text-right font-mono text-[10.5px] tabular-nums">{fmtInr(totals.sgst)}</td>
+                    {hasIgst && (
+                      <td className="px-2 py-2.5 text-right font-mono text-[10.5px] tabular-nums">{fmtInr(totals.igst)}</td>
+                    )}
+                    <td className="px-2.5 py-2.5 text-right font-mono text-[11.5px] tabular-nums">{fmtInr(totals.total)}</td>
+                    <td />
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+
+            {/* Mobile Card List (Zero Overflow on Any Phone) */}
+            <div className="divide-y divide-slate-200 dark:divide-slate-800 md:hidden">
+              {pagedRows.map((r) => {
+                const rowKey = `${r.sourceType}-${r.id}`;
+                const isOpen = expandedRowId === rowKey;
+                return (
+                  <div
+                    key={rowKey}
+                    onClick={() => setExpandedRowId(isOpen ? null : rowKey)}
+                    className="p-3 active:bg-slate-50 dark:active:bg-slate-800/50 cursor-pointer"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="truncate text-xs font-bold text-slate-900 dark:text-white">{r.tradeName}</div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-slate-500">
+                          <span>{r.invoiceNumber || '—'}</span>
+                          <span>·</span>
+                          <span>Date: {r.entryDate || r.invoiceDate}</span>
+                          <span>·</span>
+                          <span className="font-bold text-[#1B365D] dark:text-[#FFE082]">Inv: {r.invoiceDate}</span>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="font-mono text-xs font-extrabold text-[#1B365D] dark:text-white">
+                          {fmtInr(r.invoiceValue)}
+                        </div>
+                        <span className={`mt-0.5 inline-block rounded border px-1.5 py-0.5 text-[9px] font-bold ${statusBadgeClass(r.status)}`}>
+                          {r.status}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-600 dark:text-slate-300">
+                      <span className={`rounded border px-1.5 py-0.5 text-[9px] font-bold ${typeBadgeClass(r.invoiceType)}`}>
+                        {r.invoiceType}
+                      </span>
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 font-bold dark:bg-slate-800">{r.gstRate}%</span>
+                      <span className="font-mono">Taxable {fmtInr(r.taxableValue)}</span>
+                      {r.igst !== 0 ? (
+                        <span className="font-mono text-violet-600 dark:text-violet-400">IGST {fmtInr(r.igst)}</span>
+                      ) : (
+                        <span className="font-mono">Tax {fmtInr(r.cgst + r.sgst)}</span>
+                      )}
+                    </div>
+
+                    {isOpen && (
+                      <div className="mt-2.5 space-y-1 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-[10.5px] dark:border-slate-700 dark:bg-slate-800/60">
+                        <div><strong>GSTIN:</strong> <span className="font-mono">{r.gstin || 'Unregistered'}</span></div>
+                        <div><strong>Place of Supply:</strong> {r.placeOfSupply || '—'} · <strong>Period:</strong> {r.gstrPeriod}</div>
+                        <div><strong>Mobile:</strong> {r.mobile !== '0' ? r.mobile : '—'} · <strong>Email:</strong> {r.email !== '0' ? r.email : '—'}</div>
+                        <div><strong>Address:</strong> {r.address || '—'}</div>
+                        <div className="flex flex-wrap gap-3 pt-1 font-mono text-[10px]">
+                          <span>CGST {fmtInr(r.cgst)}</span>
+                          <span>SGST {fmtInr(r.sgst)}</span>
+                          <span>IGST {fmtInr(r.igst)}</span>
+                          <span>Cess {fmtInr(r.cess)}</span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+
+              {/* Mobile Totals Card */}
+              <div className="bg-[#DBEAFE] px-3 py-2.5 text-xs font-bold text-[#1B365D] dark:bg-slate-800 dark:text-white">
+                <div className="flex justify-between">
+                  <span>Total ({filteredRows.length} records)</span>
+                  <span className="font-mono">{fmtInr(totals.total)}</span>
+                </div>
+                <div className="mt-0.5 flex flex-wrap gap-3 font-mono text-[10px] font-semibold">
+                  <span>Taxable {fmtInr(totals.taxableValue)}</span>
+                  <span>CGST {fmtInr(totals.cgst)}</span>
+                  <span>SGST {fmtInr(totals.sgst)}</span>
+                  {hasIgst && <span>IGST {fmtInr(totals.igst)}</span>}
+                </div>
+              </div>
+            </div>
+
+            {/* Pagination Footer */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs dark:border-slate-800 dark:bg-slate-900/70">
+              <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400">
+                <span>Rows:</span>
+                <select
+                  value={String(pageSize)}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setPageSize(v === 'ALL' ? 'ALL' : Number(v));
+                    setPage(1);
+                  }}
+                  className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                >
+                  {PAGE_SIZES.map((sz) => (
+                    <option key={String(sz)} value={String(sz)}>{sz === 'ALL' ? 'All' : sz}</option>
+                  ))}
+                </select>
+                <span>
+                  Page <strong className="text-slate-800 dark:text-slate-100">{safePage}</strong> of{' '}
+                  <strong className="text-slate-800 dark:text-slate-100">{totalPages}</strong>
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex items-center rounded-md border border-slate-300 bg-white px-2 py-1 font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" /> Prev
+                </button>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="inline-flex items-center rounded-md border border-slate-300 bg-white px-2 py-1 font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
+                >
+                  Next <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          </>
+        ) : (
+          /* Zero-Overflow Summary Reports (Month Wise / GST Wise / Customer|Vendor Wise) */
+          <>
+            <div className="hidden md:block">
+              <table className="w-full table-fixed border-collapse text-xs">
+                <thead>
+                  <tr className="bg-[#1B365D] text-white dark:bg-slate-800">
+                    <th className="w-[26%] px-3 py-2.5 text-left font-bold cursor-pointer select-none" onClick={() => handleSummarySort('label')}>
+                      {dimLabel} <SortIcon active={summarySort.key === 'label'} dir={summarySort.dir} />
+                    </th>
+                    <th className="w-[7%] px-2 py-2.5 text-right font-bold cursor-pointer select-none" onClick={() => handleSummarySort('invoices')}>
+                      Inv <SortIcon active={summarySort.key === 'invoices'} dir={summarySort.dir} />
+                    </th>
+                    <th className="w-[7%] px-2 py-2.5 text-right font-bold cursor-pointer select-none" onClick={() => handleSummarySort('creditNotes')}>
+                      CN <SortIcon active={summarySort.key === 'creditNotes'} dir={summarySort.dir} />
+                    </th>
+                    <th className="w-[7%] px-2 py-2.5 text-right font-bold cursor-pointer select-none" onClick={() => handleSummarySort('debitNotes')}>
+                      DN <SortIcon active={summarySort.key === 'debitNotes'} dir={summarySort.dir} />
+                    </th>
+                    <th className="w-[13%] px-2 py-2.5 text-right font-bold cursor-pointer select-none" onClick={() => handleSummarySort('taxableValue')}>
+                      Taxable Value <SortIcon active={summarySort.key === 'taxableValue'} dir={summarySort.dir} />
+                    </th>
+                    <th className="w-[10%] px-2 py-2.5 text-right font-bold cursor-pointer select-none" onClick={() => handleSummarySort('cgst')}>
+                      CGST <SortIcon active={summarySort.key === 'cgst'} dir={summarySort.dir} />
+                    </th>
+                    <th className="w-[10%] px-2 py-2.5 text-right font-bold cursor-pointer select-none" onClick={() => handleSummarySort('sgst')}>
+                      SGST <SortIcon active={summarySort.key === 'sgst'} dir={summarySort.dir} />
+                    </th>
+                    {hasIgst && (
+                      <th className="w-[9%] px-2 py-2.5 text-right font-bold cursor-pointer select-none" onClick={() => handleSummarySort('igst')}>
+                        IGST <SortIcon active={summarySort.key === 'igst'} dir={summarySort.dir} />
+                      </th>
+                    )}
+                    <th className={`${hasIgst ? 'w-[11%]' : 'w-[20%]'} px-3 py-2.5 text-right font-bold cursor-pointer select-none`} onClick={() => handleSummarySort('total')}>
+                      Total <SortIcon active={summarySort.key === 'total'} dir={summarySort.dir} />
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {summaryRows.map((sr, idx) => {
+                    const share = Math.min(100, Math.round((Math.abs(sr.total) / maxSummaryTotal) * 100));
+                    return (
+                      <tr
+                        key={sr.key}
+                        onClick={() => handleDrillDown(sr)}
+                        className={`cursor-pointer transition-colors ${
+                          idx % 2 === 1
+                            ? 'bg-slate-50/60 hover:bg-blue-50/60 dark:bg-slate-800/30 dark:hover:bg-slate-800/70'
+                            : 'bg-white hover:bg-blue-50/60 dark:bg-slate-900 dark:hover:bg-slate-800/70'
+                        }`}
+                        title="Click to drill down into matching invoices"
+                      >
+                        <td className="px-3 py-2.5 min-w-0">
+                          <div className="truncate font-semibold text-slate-800 dark:text-slate-100">{sr.label}</div>
+                          <div className="mt-1 h-1 w-full max-w-[180px] overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                            <div
+                              className="h-full rounded-full transition-all duration-300"
+                              style={{ width: `${share}%`, backgroundColor: moduleMeta.accentHex }}
+                            />
+                          </div>
+                        </td>
+                        <td className="px-2 py-2.5 text-right tabular-nums text-slate-700 dark:text-slate-200">{sr.invoices}</td>
+                        <td className="px-2 py-2.5 text-right tabular-nums text-rose-600 dark:text-rose-400">{sr.creditNotes}</td>
+                        <td className="px-2 py-2.5 text-right tabular-nums text-purple-600 dark:text-purple-400">{sr.debitNotes}</td>
+                        <td className="px-2 py-2.5 text-right font-mono text-[11px] tabular-nums">{fmtInr(sr.taxableValue)}</td>
+                        <td className="px-2 py-2.5 text-right font-mono text-[11px] tabular-nums">{fmtInr(sr.cgst)}</td>
+                        <td className="px-2 py-2.5 text-right font-mono text-[11px] tabular-nums">{fmtInr(sr.sgst)}</td>
+                        {hasIgst && (
+                          <td className="px-2 py-2.5 text-right font-mono text-[11px] tabular-nums text-violet-700 dark:text-violet-300">
+                            {fmtInr(sr.igst)}
+                          </td>
+                        )}
+                        <td className="px-3 py-2.5 text-right font-mono text-[11.5px] font-extrabold tabular-nums text-[#1B365D] dark:text-white">
+                          {fmtInr(sr.total)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t-2 border-[#1B365D]/30 bg-[#DBEAFE] font-bold text-[#1B365D] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                    <td className="px-3 py-2.5">Total ({summaryRows.length} groups)</td>
+                    <td className="px-2 py-2.5 text-right tabular-nums">{totals.invoices}</td>
+                    <td className="px-2 py-2.5 text-right tabular-nums">{totals.creditNotes}</td>
+                    <td className="px-2 py-2.5 text-right tabular-nums">{totals.debitNotes}</td>
+                    <td className="px-2 py-2.5 text-right font-mono text-[11px] tabular-nums">{fmtInr(totals.taxableValue)}</td>
+                    <td className="px-2 py-2.5 text-right font-mono text-[11px] tabular-nums">{fmtInr(totals.cgst)}</td>
+                    <td className="px-2 py-2.5 text-right font-mono text-[11px] tabular-nums">{fmtInr(totals.sgst)}</td>
+                    {hasIgst && (
+                      <td className="px-2 py-2.5 text-right font-mono text-[11px] tabular-nums">{fmtInr(totals.igst)}</td>
+                    )}
+                    <td className="px-3 py-2.5 text-right font-mono text-[11.5px] tabular-nums">{fmtInr(totals.total)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+
+            {/* Mobile Summary Cards */}
+            <div className="divide-y divide-slate-200 dark:divide-slate-800 md:hidden">
+              {summaryRows.map((sr) => (
+                <div
+                  key={sr.key}
+                  onClick={() => handleDrillDown(sr)}
+                  className="p-3 cursor-pointer active:bg-slate-50 dark:active:bg-slate-800/50"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-xs font-bold text-slate-800 dark:text-slate-100">{sr.label}</span>
+                    <span className="font-mono text-xs font-extrabold text-[#1B365D] dark:text-white">{fmtInr(sr.total)}</span>
+                  </div>
+                  <div className="mt-1 flex flex-wrap gap-2.5 text-[10px] text-slate-500 dark:text-slate-400">
+                    <span>Inv: <strong>{sr.invoices}</strong></span>
+                    <span>CN: <strong>{sr.creditNotes}</strong></span>
+                    <span>DN: <strong>{sr.debitNotes}</strong></span>
+                    <span className="font-mono">Taxable {fmtInr(sr.taxableValue)}</span>
+                    <span className="font-mono">CGST {fmtInr(sr.cgst)}</span>
+                    <span className="font-mono">SGST {fmtInr(sr.sgst)}</span>
+                    {hasIgst && <span className="font-mono text-violet-600">IGST {fmtInr(sr.igst)}</span>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Footer note */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-slate-400 dark:text-slate-500">
+        <span>
+          Live PostgreSQL data · {moduleMeta.label} · {periodLabel} · Click any row for full invoice details
+        </span>
+        <span>
+          Export Excel &amp; Export PDF download the complete GSTR register (Asia/Kolkata).
+        </span>
       </div>
     </div>
   );
