@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
-  Calendar, ChevronDown, Clock, FileSpreadsheet, FileText, Filter, Search, X,
+  Calendar, ChevronDown, Clock, FileText, Filter, Search, X,
 } from 'lucide-react';
 import {
   COMPARE_OPTIONS,
@@ -215,19 +215,11 @@ export default function FilterBar({
           )}
           <button
             type="button"
-            onClick={() => onExport('xlsx')}
-            disabled={Boolean(exporting)}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
-          >
-            <FileSpreadsheet className="w-3 h-3" /> {exporting === 'xlsx' ? 'Exporting...' : 'Excel'}
-          </button>
-          <button
-            type="button"
             onClick={() => onExport('pdf')}
             disabled={Boolean(exporting)}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0A6ED1] hover:bg-[#0854A0] text-white text-xs font-semibold shadow-sm cursor-pointer disabled:opacity-50 transition"
           >
-            <FileText className="w-3 h-3" /> {exporting === 'pdf' ? 'Exporting...' : 'PDF'}
+            <FileText className="w-3.5 h-3.5" /> {exporting === 'pdf' ? 'Generating PDF...' : 'Download PDF'}
           </button>
         </div>
       </div>

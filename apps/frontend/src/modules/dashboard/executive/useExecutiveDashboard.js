@@ -212,32 +212,43 @@ export function useExecutiveDashboard() {
     };
   }, [activeTab, loadSummarySilent, loadTabSilent]);
 
-  const exportFile = useCallback(async (format) => {
-    setExporting(format);
+  const exportFile = useCallback(async () => {
+    setExporting('pdf');
     try {
       const res = await api.get('/dashboard/executive/export', {
-        params: { ...queryParams, format },
+        params: { ...queryParams, format: 'pdf' },
         responseType: 'blob',
       });
-      const blob = new Blob([res.data], {
-        type: format === 'pdf'
-          ? 'application/pdf'
-          : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      });
+      const hasDims = DIM_KEYS.some((k) => (filters.dims[k] || []).length > 0);
+      const base = filters.preset === 'custom' && filters.from && filters.to
+        ? `executive-dashboard-${filters.from}-to-${filters.to}`
+        : `executive-dashboard-${filters.preset}`;
+      const filename = `${base}${hasDims ? '-filtered' : ''}.pdf`;
+
+      const blob = new Blob([res.data], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `executive-dashboard-${filters.preset}.${format}`;
+      a.download = filename;
       document.body.appendChild(a);
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
     } catch (err) {
-      setError({ status: err.response?.status, message: `Export failed: ${err.message}` });
+      let msg = err.message;
+      if (err.response?.data instanceof Blob) {
+        try {
+          const parsed = JSON.parse(await err.response.data.text());
+          msg = parsed?.error || msg;
+        } catch {
+          // keep default message
+        }
+      }
+      setError({ status: err.response?.status, message: `PDF export failed: ${msg}` });
     } finally {
       setExporting(null);
     }
-  }, [queryParams, filters.preset]);
+  }, [queryParams, filters.preset, filters.from, filters.to, filters.dims]);
 
   return {
     activeTab,
