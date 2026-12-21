@@ -20,8 +20,8 @@ export default function InventoryTab({ data, loading, onOpenDrilldown }) {
   ];
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+    <div className="space-y-3 lg:space-y-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-2.5">
         {[
           { label: 'RM Value (FIFO)', text: formatMetricValue(m.rmValueFifoInclTax, { currency: true }), sub: 'As of today · incl. GST' },
           { label: 'FG Value (Lot Cost)', text: formatMetricValue(m.fgValueAtLotCost, { currency: true }), sub: 'As of today' },
@@ -30,10 +30,10 @@ export default function InventoryTab({ data, loading, onOpenDrilldown }) {
           { label: 'Expired RM Lots', text: m.expiredRmLots?.value ?? 0, sub: 'Active lots past expiry' },
           { label: 'Inv. Turnover', text: formatMetricValue(m.inventoryTurnover), sub: m.inventoryTurnover?.note || 'COGS ÷ Avg Inv' },
         ].map((c) => (
-          <div key={c.label} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3">
-            <div className="text-[10px] font-bold uppercase text-slate-400">{c.label}</div>
-            <div className="text-base font-black text-slate-900 dark:text-slate-100 mt-1">{c.text}</div>
-            <div className="text-[10px] text-slate-500 truncate">{c.sub}</div>
+          <div key={c.label} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 sm:p-3 min-w-0">
+            <div className="text-[10px] font-bold uppercase text-slate-400 truncate">{c.label}</div>
+            <div className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 mt-1 truncate" title={String(c.text)}>{c.text}</div>
+            <div className="text-[10px] text-slate-500 truncate" title={String(c.sub)}>{c.sub}</div>
           </div>
         ))}
       </div>
@@ -44,9 +44,9 @@ export default function InventoryTab({ data, loading, onOpenDrilldown }) {
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 lg:gap-4">
         <ChartCard title="Stock Value by Type" units="Rs (As of today · WIP qty only)" status="partial" loading={loading} empty={(data?.valueByTypeDonut || []).length === 0}>
-          <div className="h-[240px]">
+          <div className="h-[220px] sm:h-[240px]">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie data={data?.valueByTypeDonut || []} dataKey="value" nameKey="name" innerRadius={48} outerRadius={80}>
@@ -61,7 +61,7 @@ export default function InventoryTab({ data, loading, onOpenDrilldown }) {
 
         <ChartCard title="RM Lot Ageing (Count)" units="Lot counts · 0-30 / 31-60 / 61-90 / 90+ days" note={data?.rmAgeingNote} loading={loading} empty={(data?.rmAgeingSeries || []).length === 0}
           onExportCsv={() => exportCsv('inventory-rm-ageing', [{ key: 'bucket', label: 'Bucket' }, { key: 'lotCount', label: 'Lots' }, { key: 'kgQty', label: 'KG' }, { key: 'gQty', label: 'G' }, { key: 'lQty', label: 'L' }, { key: 'mlQty', label: 'ML' }, { key: 'nosQty', label: 'NOS' }], data?.rmAgeingSeries || [])}>
-          <div className="h-[240px]">
+          <div className="h-[220px] sm:h-[240px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={data?.rmAgeingSeries || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
@@ -75,7 +75,7 @@ export default function InventoryTab({ data, loading, onOpenDrilldown }) {
         </ChartCard>
 
         <ChartCard title="FG Lot Ageing (Value at Cost)" units="Rs (finished_product_stock_lots.unit_cost)" loading={loading} empty={(data?.fgAgeingSeries || []).length === 0}>
-          <div className="h-[240px]">
+          <div className="h-[220px] sm:h-[240px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={data?.fgAgeingSeries || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
@@ -90,7 +90,7 @@ export default function InventoryTab({ data, loading, onOpenDrilldown }) {
       </div>
 
       <ChartCard title="RM Consumption Cost Trend" units="Rs (production_batch_rm_usage.total_cost)" loading={loading} empty={(data?.consumptionTrend || []).length === 0}>
-        <div className="h-[220px]">
+        <div className="h-[200px] sm:h-[220px]">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={data?.consumptionTrend || []}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />

@@ -14,7 +14,7 @@ function KpiCard({ title, metric, valueText, prevValueText, range, subText, acce
     <button
       type="button"
       onClick={onClick}
-      className="text-left w-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 hover:border-[#0A6ED1] hover:shadow-md transition-all relative overflow-hidden group cursor-pointer flex flex-col justify-between min-w-0"
+      className="text-left w-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 sm:p-3.5 hover:border-[#0A6ED1] hover:shadow-md transition-all relative overflow-hidden group cursor-pointer flex flex-col justify-between min-w-0"
     >
       <div className="absolute top-0 left-0 right-0 h-0.5" style={{ background: accent }} />
       <div className="flex items-start justify-between gap-1.5 mb-1.5">
@@ -38,7 +38,7 @@ function KpiCard({ title, metric, valueText, prevValueText, range, subText, acce
       {loading ? (
         <div className="h-7 w-24 rounded bg-slate-100 dark:bg-slate-800 animate-pulse my-1" />
       ) : (
-        <div className="text-lg font-black text-slate-900 dark:text-slate-100 tracking-tight truncate" title={valueText}>
+        <div className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100 tracking-tight truncate" title={valueText}>
           {valueText}
         </div>
       )}
@@ -200,7 +200,7 @@ export default function KpiCardsGrid({ summary, loading, onSelectTab }) {
   ];
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+    <div className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-2.5">
       {cards.map((c) => (
         <KpiCard
           key={c.title}

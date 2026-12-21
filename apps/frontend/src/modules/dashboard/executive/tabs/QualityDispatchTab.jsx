@@ -16,8 +16,8 @@ export default function QualityDispatchTab({ data, loading }) {
   ];
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+    <div className="space-y-3 lg:space-y-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-2.5">
         {[
           { label: 'Production FPY %', text: formatMetricValue(m.productionFpyPct, { suffix: '%' }), sub: m.productionFpyPct?.note },
           { label: 'GRN Lab Pass %', text: formatMetricValue(m.grnLabPassPct, { suffix: '%' }), sub: m.grnLabPassPct?.note },
@@ -26,17 +26,17 @@ export default function QualityDispatchTab({ data, loading }) {
           { label: 'OEE', text: formatMetricValue(m.oee, { suffix: '%' }), sub: m.oee?.note },
           { label: 'Customer Complaints', text: 'Not tracked', sub: 'No complaints table' },
         ].map((c) => (
-          <div key={c.label} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3">
-            <div className="text-[10px] font-bold uppercase text-slate-400">{c.label}</div>
-            <div className="text-base font-black text-slate-900 dark:text-slate-100 mt-1 truncate">{c.text}</div>
+          <div key={c.label} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 sm:p-3 min-w-0">
+            <div className="text-[10px] font-bold uppercase text-slate-400 truncate">{c.label}</div>
+            <div className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 mt-1 truncate" title={String(c.text)}>{c.text}</div>
             <div className="text-[10px] text-slate-500 truncate" title={c.sub}>{c.sub}</div>
           </div>
         ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 lg:gap-4">
         <ChartCard title="QC Pass vs Fail" units="Production QC & GRN Lab kept separate" loading={loading} empty={(data?.passVsFail || []).every((x) => x.pass === 0 && x.fail === 0)}>
-          <div className="h-[240px]">
+          <div className="h-[220px] sm:h-[240px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={data?.passVsFail || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
@@ -52,7 +52,7 @@ export default function QualityDispatchTab({ data, loading }) {
         </ChartCard>
 
         <ChartCard title="Dispatch Status (Sales Orders)" units="Excludes Quotations" note={m.onTimeDispatchPct?.note} loading={loading} empty={(data?.dispatchStatusDonut || []).length === 0}>
-          <div className="h-[240px]">
+          <div className="h-[220px] sm:h-[240px]">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie data={data?.dispatchStatusDonut || []} dataKey="value" nameKey="name" innerRadius={48} outerRadius={80}>
@@ -66,7 +66,7 @@ export default function QualityDispatchTab({ data, loading }) {
         </ChartCard>
 
         <ChartCard title="On-Time Dispatch Trend" units="% Delivered on or before promised date" loading={loading} empty={(data?.onTimeTrend || []).length === 0} emptyText="No delivered Sales Orders yet">
-          <div className="h-[240px]">
+          <div className="h-[220px] sm:h-[240px]">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={data?.onTimeTrend || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
@@ -80,7 +80,7 @@ export default function QualityDispatchTab({ data, loading }) {
         </ChartCard>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-4">
         <ChartCard title="Machine Downtime & OEE" units="Requires production_machine_logs & lab_production_test" status="empty" empty emptyText="No data yet — log machine run/downtime hours in production_machine_logs (hardcoded 92.4 × 88.0 × 98.2 removed)." />
 
         <ChartCard

@@ -22,8 +22,8 @@ export default function PurchaseGrnTab({ data, loading, onOpenDrilldown }) {
   ];
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+    <div className="space-y-3 lg:space-y-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-2.5">
         {[
           { label: 'Approved POs', text: formatMetricValue(m.approvedPoValue, { currency: true }), sub: `${m.approvedPoValue?.count || 0} POs` },
           { label: 'Pending Approval', text: m.pendingApprovals?.value ?? '—', sub: formatInrShort(m.pendingApprovals?.valueAmount) },
@@ -32,10 +32,10 @@ export default function PurchaseGrnTab({ data, loading, onOpenDrilldown }) {
           { label: 'Supplier On-Time %', text: formatMetricValue(m.supplierOnTimePct, { suffix: '%' }), sub: `${m.supplierOnTimePct?.onTime ?? 0}/${m.supplierOnTimePct?.total ?? 0} receipts` },
           { label: 'Pending Bills / Rej %', text: `${m.pendingPurchaseBills?.value ?? 0} / ${m.rejectionPct?.value ?? 0}%`, sub: 'Missing inv / rejected' },
         ].map((c) => (
-          <div key={c.label} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3">
-            <div className="text-[10px] font-bold uppercase text-slate-400">{c.label}</div>
-            <div className="text-base font-black text-slate-900 dark:text-slate-100 mt-1">{c.text}</div>
-            <div className="text-[10px] text-slate-500 truncate">{c.sub}</div>
+          <div key={c.label} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 sm:p-3 min-w-0">
+            <div className="text-[10px] font-bold uppercase text-slate-400 truncate">{c.label}</div>
+            <div className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 mt-1 truncate" title={String(c.text)}>{c.text}</div>
+            <div className="text-[10px] text-slate-500 truncate" title={String(c.sub)}>{c.sub}</div>
           </div>
         ))}
       </div>
@@ -46,9 +46,9 @@ export default function PurchaseGrnTab({ data, loading, onOpenDrilldown }) {
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 lg:gap-4">
         <ChartCard
-          className="lg:col-span-2"
+          className="md:col-span-2 lg:col-span-2"
           title="Approved PO Value Trend"
           units="Currency (Rs, by supplier_invoice_date fallback createdAt)"
           loading={loading}
@@ -56,7 +56,7 @@ export default function PurchaseGrnTab({ data, loading, onOpenDrilldown }) {
           notFilteredBy={nf}
           onExportCsv={() => exportCsv('purchase-po-trend', [{ key: 'period', label: 'Period' }, { key: 'value', label: 'Value' }, { key: 'count', label: 'Count' }], data?.poTrend || [])}
         >
-          <div className="h-[240px]">
+          <div className="h-[220px] sm:h-[240px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={data?.poTrend || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
@@ -70,7 +70,7 @@ export default function PurchaseGrnTab({ data, loading, onOpenDrilldown }) {
         </ChartCard>
 
         <ChartCard title="GRN QC Status" units="Count of GRNReceive rows" loading={loading} empty={(data?.qcStatusDonut || []).length === 0}>
-          <div className="h-[240px]">
+          <div className="h-[220px] sm:h-[240px]">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie data={data?.qcStatusDonut || []} dataKey="value" nameKey="name" innerRadius={48} outerRadius={78}>
@@ -84,10 +84,10 @@ export default function PurchaseGrnTab({ data, loading, onOpenDrilldown }) {
         </ChartCard>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-4">
         <ChartCard title="Top 10 Suppliers" units="Rs incl. tax" loading={loading} empty={(data?.top10Suppliers || []).length === 0}
           onExportCsv={() => exportCsv('purchase-top-suppliers', [{ key: 'name', label: 'Supplier' }, { key: 'count', label: 'POs' }, { key: 'value', label: 'Value' }], data?.top10Suppliers || [])}>
-          <div className="h-[260px]">
+          <div className="h-[230px] sm:h-[260px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={data?.top10Suppliers || []} layout="vertical">
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
@@ -102,7 +102,7 @@ export default function PurchaseGrnTab({ data, loading, onOpenDrilldown }) {
 
         <ChartCard title="Top 10 Materials by Purchase Value" units="Rs (quantities never summed across units)" loading={loading} empty={(data?.top10Materials || []).length === 0}
           onExportCsv={() => exportCsv('purchase-top-materials', [{ key: 'name', label: 'Material' }, { key: 'value', label: 'Value' }, { key: 'lineCount', label: 'Lines' }], data?.top10Materials || [])}>
-          <div className="h-[260px]">
+          <div className="h-[230px] sm:h-[260px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={data?.top10Materials || []} layout="vertical">
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
@@ -116,10 +116,10 @@ export default function PurchaseGrnTab({ data, loading, onOpenDrilldown }) {
         </ChartCard>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-4">
         <ChartCard title="Price Variance vs Master Rate" units="Rs (PO rate − RawMaterial.ratePerUnit) × qty" note={m.priceVarianceTotal?.note} loading={loading} empty={(data?.priceVarianceChart || []).length === 0}
           onExportCsv={() => exportCsv('purchase-price-variance', [{ key: 'poRef', label: 'PO' }, { key: 'material', label: 'Material' }, { key: 'qty', label: 'Qty' }, { key: 'uom', label: 'UOM' }, { key: 'poRate', label: 'PO Rate' }, { key: 'masterRate', label: 'Master Rate' }, { key: 'variance', label: 'Variance (Rs)' }], data?.priceVarianceChart || [])}>
-          <div className="h-[250px]">
+          <div className="h-[220px] sm:h-[250px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={data?.priceVarianceChart || []} layout="vertical">
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
@@ -138,7 +138,7 @@ export default function PurchaseGrnTab({ data, loading, onOpenDrilldown }) {
         </ChartCard>
 
         <ChartCard title="Supplier On-Time Delivery %" units="receivedDate <= expectedDelivery" loading={loading} empty={(data?.supplierOnTime || []).length === 0}>
-          <div className="h-[250px]">
+          <div className="h-[220px] sm:h-[250px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={data?.supplierOnTime || []} layout="vertical">
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />

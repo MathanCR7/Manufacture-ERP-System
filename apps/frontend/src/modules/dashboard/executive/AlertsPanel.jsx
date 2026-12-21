@@ -27,8 +27,8 @@ export default function AlertsPanel({ alerts = [], counts = {}, onSelectTab }) {
 
   return (
     <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2 sm:py-2.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
           <span className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-100">
             Alerts & Approvals
           </span>
@@ -54,7 +54,7 @@ export default function AlertsPanel({ alerts = [], counts = {}, onSelectTab }) {
       </div>
 
       {counts.rmNoAlertLevel > 0 && (
-        <div className="px-4 py-1.5 bg-amber-50 dark:bg-amber-950/30 border-b border-amber-100 dark:border-amber-900/50 text-[11px] text-amber-800 dark:text-amber-200 flex items-center gap-2">
+        <div className="px-3 sm:px-4 py-1.5 bg-amber-50 dark:bg-amber-950/30 border-b border-amber-100 dark:border-amber-900/50 text-[11px] text-amber-800 dark:text-amber-200 flex items-center gap-2">
           <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
           <span>
             <strong>{counts.rmNoAlertLevel}</strong> raw materials have no reorder/alert level configured — low-stock alerts may be incomplete.

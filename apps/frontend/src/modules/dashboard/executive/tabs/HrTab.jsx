@@ -8,8 +8,8 @@ export default function HrTab({ data, loading }) {
   const pay = data?.paySummary || { restricted: true };
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+    <div className="space-y-3 lg:space-y-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-2.5">
         {[
           { label: 'Total Headcount', text: m.headcount?.value ?? '—', sub: `${m.headcount?.active ?? 0} active / ${m.headcount?.inactive ?? 0} inactive` },
           { label: 'Attendance %', text: formatMetricValue(m.attendancePct, { suffix: '%' }), sub: m.attendancePct?.note },
@@ -17,17 +17,17 @@ export default function HrTab({ data, loading }) {
           { label: 'Overtime Cost', text: pay.restricted ? 'Restricted' : formatMetricValue(m.overtimeCost, { currency: true }), sub: m.overtimeCost?.note },
           { label: 'Safety Incidents', text: 'Not tracked', sub: 'No safety incident table' },
         ].map((c) => (
-          <div key={c.label} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3">
-            <div className="text-[10px] font-bold uppercase text-slate-400">{c.label}</div>
-            <div className="text-base font-black text-slate-900 dark:text-slate-100 mt-1">{c.text}</div>
+          <div key={c.label} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 sm:p-3 min-w-0">
+            <div className="text-[10px] font-bold uppercase text-slate-400 truncate">{c.label}</div>
+            <div className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 mt-1 truncate" title={String(c.text)}>{c.text}</div>
             <div className="text-[10px] text-slate-500 truncate" title={c.sub}>{c.sub}</div>
           </div>
         ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-4">
         <ChartCard title="Headcount by Role" units="Active & inactive User records" loading={loading} empty={(data?.headcountByRoleDonut || []).length === 0}>
-          <div className="h-[260px]">
+          <div className="h-[230px] sm:h-[260px]">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie data={data?.headcountByRoleDonut || []} dataKey="value" nameKey="name" innerRadius={50} outerRadius={85}>

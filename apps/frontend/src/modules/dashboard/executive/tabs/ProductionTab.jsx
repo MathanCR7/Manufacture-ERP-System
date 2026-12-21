@@ -20,8 +20,8 @@ export default function ProductionTab({ data, loading, onOpenDrilldown }) {
   ];
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+    <div className="space-y-3 lg:space-y-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-2.5">
         {[
           { label: 'Plan % (Day Outputs)', text: formatMetricValue(m.planAchievementDayOutputPct, { suffix: '%' }), sub: m.planAchievementDayOutputPct?.note },
           { label: 'Plan % (Batch Header)', text: formatMetricValue(m.planAchievementBatchHeaderPct, { suffix: '%' }), sub: 'In-progress runs' },
@@ -30,17 +30,17 @@ export default function ProductionTab({ data, loading, onOpenDrilldown }) {
           { label: 'Cost/Unit (Header)', text: formatMetricValue(m.costPerUnitBatchHeader, { currency: true, short: false }), sub: 'Batch header cost' },
           { label: 'Cost/Unit (Day Out)', text: formatMetricValue(m.costPerUnitDayOutput, { currency: true, short: false }), sub: 'Day output cost' },
         ].map((c) => (
-          <div key={c.label} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3">
-            <div className="text-[10px] font-bold uppercase text-slate-400">{c.label}</div>
-            <div className="text-base font-black text-slate-900 dark:text-slate-100 mt-1 truncate">{c.text}</div>
+          <div key={c.label} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 sm:p-3 min-w-0">
+            <div className="text-[10px] font-bold uppercase text-slate-400 truncate">{c.label}</div>
+            <div className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 mt-1 truncate" title={String(c.text)}>{c.text}</div>
             <div className="text-[10px] text-slate-500 truncate" title={c.sub}>{c.sub}</div>
           </div>
         ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 lg:gap-4">
         <ChartCard
-          className="lg:col-span-2"
+          className="md:col-span-2 lg:col-span-2"
           title="Planned vs Actual Output & Cost/Unit"
           units="Units (bars) & Yield % (line)"
           loading={loading}
@@ -53,7 +53,7 @@ export default function ProductionTab({ data, loading, onOpenDrilldown }) {
             { key: 'costPerUnit', label: 'Cost/Unit' },
           ], data?.plannedVsActual || [])}
         >
-          <div className="h-[260px]">
+          <div className="h-[220px] sm:h-[260px]">
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={data?.plannedVsActual || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
@@ -71,7 +71,7 @@ export default function ProductionTab({ data, loading, onOpenDrilldown }) {
         </ChartCard>
 
         <ChartCard title="Batches by Status" units="Count" loading={loading} empty={(data?.batchesByStatusDonut || []).length === 0}>
-          <div className="h-[260px]">
+          <div className="h-[220px] sm:h-[260px]">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie data={data?.batchesByStatusDonut || []} dataKey="value" nameKey="name" innerRadius={48} outerRadius={80}>

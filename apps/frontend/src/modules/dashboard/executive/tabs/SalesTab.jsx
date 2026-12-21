@@ -26,8 +26,8 @@ export default function SalesTab({ data, loading, onOpenDrilldown }) {
   ];
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+    <div className="space-y-3 lg:space-y-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-2.5">
         {[
           { label: 'Net Sales (Excl Tax)', text: formatMetricValue(m.netSales, { currency: true }), sub: `Growth: ${formatGrowth(m.netSales?.changePct)}` },
           { label: 'Sales Orders', text: m.salesOrdersReceived?.count ?? '—', sub: formatInrShort(m.salesOrdersReceived?.value) },
@@ -36,17 +36,17 @@ export default function SalesTab({ data, loading, onOpenDrilldown }) {
           { label: 'Sales Returns %', text: formatMetricValue(m.returnsPct, { suffix: '%' }), sub: m.returnsPct?.note || 'Returns ÷ Invoices' },
           { label: 'Target Achievement', text: 'Not tracked', sub: 'No target table' },
         ].map((card) => (
-          <div key={card.label} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3">
-            <div className="text-[10px] font-bold uppercase text-slate-400">{card.label}</div>
-            <div className="text-base font-black text-slate-900 dark:text-slate-100 mt-1">{card.text}</div>
-            <div className="text-[10px] text-slate-500 truncate">{card.sub}</div>
+          <div key={card.label} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 sm:p-3 min-w-0">
+            <div className="text-[10px] font-bold uppercase text-slate-400 truncate">{card.label}</div>
+            <div className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 mt-1 truncate" title={String(card.text)}>{card.text}</div>
+            <div className="text-[10px] text-slate-500 truncate" title={String(card.sub)}>{card.sub}</div>
           </div>
         ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 lg:gap-4">
         <ChartCard
-          className="lg:col-span-2"
+          className="md:col-span-2 lg:col-span-2"
           title="Net Sales & Sales Order Trend"
           units="Currency (Rs, Net Sales excl. tax vs Sales Orders incl. tax)"
           loading={loading}
@@ -59,7 +59,7 @@ export default function SalesTab({ data, loading, onOpenDrilldown }) {
             { key: 'orderCount', label: 'Order Count' },
           ], data?.trend || [])}
         >
-          <div className="h-[250px]">
+          <div className="h-[220px] sm:h-[250px]">
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={data?.trend || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
@@ -81,7 +81,7 @@ export default function SalesTab({ data, loading, onOpenDrilldown }) {
           empty={(data?.orderStatusDonut || []).length === 0}
           notFilteredBy={nf}
         >
-          <div className="h-[250px]">
+          <div className="h-[220px] sm:h-[250px]">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie data={data?.orderStatusDonut || []} dataKey="value" nameKey="name" innerRadius={48} outerRadius={80} paddingAngle={2}>
@@ -95,7 +95,7 @@ export default function SalesTab({ data, loading, onOpenDrilldown }) {
         </ChartCard>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 lg:gap-4">
         <ChartCard
           title={hasInvoices ? 'Top 10 Customers (Invoices)' : 'Top 10 Customers (Sales Orders Pipeline)'}
           units={hasInvoices ? 'Rs excl. tax' : 'No invoices posted — showing SOs incl. tax'}
@@ -104,7 +104,7 @@ export default function SalesTab({ data, loading, onOpenDrilldown }) {
           empty={custRows.length === 0}
           onExportCsv={() => exportCsv('sales-top-customers', [{ key: 'name', label: 'Customer' }, { key: 'count', label: 'Count' }, { key: 'value', label: 'Value' }], custRows)}
         >
-          <div className="h-[240px]">
+          <div className="h-[220px] sm:h-[240px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={custRows} layout="vertical" margin={{ left: 10 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
@@ -125,7 +125,7 @@ export default function SalesTab({ data, loading, onOpenDrilldown }) {
           empty={prodRows.length === 0}
           onExportCsv={() => exportCsv('sales-top-products', [{ key: 'name', label: 'Product' }, { key: 'count', label: 'Lines' }, { key: 'value', label: 'Value' }], prodRows)}
         >
-          <div className="h-[240px]">
+          <div className="h-[220px] sm:h-[240px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={prodRows} layout="vertical" margin={{ left: 10 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
@@ -146,7 +146,7 @@ export default function SalesTab({ data, loading, onOpenDrilldown }) {
           empty={stateRows.length === 0}
           onExportCsv={() => exportCsv('sales-by-state', [{ key: 'name', label: 'State' }, { key: 'value', label: 'Value' }], stateRows)}
         >
-          <div className="h-[240px]">
+          <div className="h-[220px] sm:h-[240px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={stateRows}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />

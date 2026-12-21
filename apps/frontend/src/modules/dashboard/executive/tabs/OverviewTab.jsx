@@ -9,8 +9,8 @@ export default function OverviewTab({ summary, loading, onSelectTab }) {
   const nf = summary?.notFilteredBy || {};
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+    <div className="space-y-3 lg:space-y-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-4">
         <ChartCard
           title="Sales vs Purchase vs Expense Trend"
           units="Currency (Rs, IST business date)"
@@ -25,7 +25,7 @@ export default function OverviewTab({ summary, loading, onSelectTab }) {
             { key: 'expense', label: 'Expenses' },
           ], ov.salesVsPurchaseVsExpense || [])}
         >
-          <div className="h-[260px]">
+          <div className="h-[220px] sm:h-[260px]">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={ov.salesVsPurchaseVsExpense || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
@@ -55,7 +55,7 @@ export default function OverviewTab({ summary, loading, onSelectTab }) {
             { key: 'cashOut', label: 'Payments (OUT)' },
           ], ov.cashInVsOut || [])}
         >
-          <div className="h-[260px]">
+          <div className="h-[220px] sm:h-[260px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={ov.cashInVsOut || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
@@ -71,7 +71,7 @@ export default function OverviewTab({ summary, loading, onSelectTab }) {
         </ChartCard>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 lg:gap-4">
         <ChartCard
           title="Production Planned vs Actual"
           units="Units (day outputs theoretical vs actual)"
@@ -85,7 +85,7 @@ export default function OverviewTab({ summary, loading, onSelectTab }) {
             { key: 'actual', label: 'Actual' },
           ], ov.productionPlannedVsActual || [])}
         >
-          <div className="h-[240px]">
+          <div className="h-[210px] sm:h-[240px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={ov.productionPlannedVsActual || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />

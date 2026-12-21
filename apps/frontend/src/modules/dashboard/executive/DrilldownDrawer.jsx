@@ -8,12 +8,12 @@ export default function DrilldownDrawer({ open, title, subtitle, columns = [], r
     <div className="fixed inset-0 z-50 flex justify-end">
       <div className="fixed inset-0 bg-slate-950/40 backdrop-blur-[1px]" onClick={onClose} />
       <div className="relative z-10 w-full max-w-4xl bg-white dark:bg-slate-900 h-full shadow-2xl border-l border-slate-200 dark:border-slate-800 flex flex-col">
-        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-200 dark:border-slate-800">
-          <div>
-            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{title}</h2>
-            {subtitle && <p className="text-xs text-slate-500 dark:text-slate-400">{subtitle}</p>}
+        <div className="flex items-center justify-between gap-2 sm:gap-3 px-3 sm:px-5 py-3 sm:py-4 border-b border-slate-200 dark:border-slate-800">
+          <div className="min-w-0">
+            <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 truncate">{title}</h2>
+            {subtitle && <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate">{subtitle}</p>}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {rows.length > 0 && (
               <button
                 type="button"
@@ -34,7 +34,7 @@ export default function DrilldownDrawer({ open, title, subtitle, columns = [], r
         </div>
 
         {onSearchChange && (
-          <div className="px-5 py-3 border-b border-slate-100 dark:border-slate-800">
+          <div className="px-3 sm:px-5 py-2.5 sm:py-3 border-b border-slate-100 dark:border-slate-800">
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
@@ -48,7 +48,7 @@ export default function DrilldownDrawer({ open, title, subtitle, columns = [], r
           </div>
         )}
 
-        <div className="flex-1 overflow-auto px-5 py-3">
+        <div className="flex-1 overflow-auto px-3 sm:px-5 py-2.5 sm:py-3">
           {rows.length === 0 ? (
             <div className="h-40 flex items-center justify-center text-xs text-slate-400">No matching records.</div>
           ) : (
@@ -78,7 +78,7 @@ export default function DrilldownDrawer({ open, title, subtitle, columns = [], r
         </div>
 
         {pagination && pagination.totalPages > 1 && (
-          <div className="px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500">
+          <div className="px-3 sm:px-5 py-2.5 sm:py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
             <span>Page {pagination.page} of {pagination.totalPages} ({pagination.total} rows)</span>
             <div className="flex items-center gap-2">
               <button

@@ -52,7 +52,7 @@ export default function ExecutiveDashboardPage() {
   };
 
   return (
-    <div className="w-full space-y-3 bg-slate-50 dark:bg-slate-950 -m-3 sm:-m-5 lg:-m-6 px-3 sm:px-4 pb-6 min-h-screen overflow-x-clip">
+    <div className="space-y-2.5 lg:space-y-3 bg-slate-50 dark:bg-slate-950 -m-4 sm:-m-6 lg:-m-8 px-2.5 sm:px-4 lg:px-5 pb-6 min-h-screen overflow-x-clip">
       {/* 1. Sticky Global Filter Bar (Full Width, Auto-Refresh) */}
       <FilterBar
         filters={exec.filters}
@@ -86,7 +86,7 @@ export default function ExecutiveDashboardPage() {
       />
 
       {/* 4. Tabs */}
-      <div className="flex items-center gap-1 overflow-x-auto pb-1 border-b border-slate-200 dark:border-slate-800">
+      <div className="-mx-2.5 px-2.5 sm:mx-0 sm:px-0 flex items-center gap-1 overflow-x-auto overscroll-x-contain pb-1 border-b border-slate-200 dark:border-slate-800">
         {EXECUTIVE_TABS.map((t) => {
           const active = exec.activeTab === t.key;
           return (
@@ -94,7 +94,7 @@ export default function ExecutiveDashboardPage() {
               key={t.key}
               type="button"
               onClick={() => exec.setActiveTab(t.key)}
-              className={`px-3 py-2 text-xs font-bold whitespace-nowrap rounded-t-lg transition cursor-pointer border-b-2 ${
+              className={`px-2.5 sm:px-3 py-2 text-[11.5px] sm:text-xs font-bold whitespace-nowrap rounded-t-lg transition cursor-pointer border-b-2 shrink-0 ${
                 active
                   ? 'border-[#0A6ED1] text-[#0A6ED1] bg-white dark:bg-slate-900'
                   : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'

@@ -18,8 +18,8 @@ export default function ExpensesTab({ data, loading, onOpenDrilldown }) {
   ];
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+    <div className="space-y-3 lg:space-y-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-2.5">
         {[
           { label: 'Total Expense (Incl GST)', text: formatMetricValue(m.totalExpense, { currency: true }), sub: `${m.totalExpense?.count || 0} entries` },
           { label: 'Excl. GST', text: formatMetricValue(m.totalExpenseExclTax, { currency: true }), sub: 'Taxable amount' },
@@ -28,18 +28,18 @@ export default function ExpensesTab({ data, loading, onOpenDrilldown }) {
           { label: 'Unpaid', text: formatMetricValue(m.unpaidAmount, { currency: true }), sub: `${m.unpaidAmount?.count || 0} entries` },
           { label: 'Pending Approvals', text: 'Not tracked', sub: 'No approval column' },
         ].map((c) => (
-          <div key={c.label} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3">
-            <div className="text-[10px] font-bold uppercase text-slate-400">{c.label}</div>
-            <div className="text-base font-black text-slate-900 dark:text-slate-100 mt-1">{c.text}</div>
-            <div className="text-[10px] text-slate-500 truncate">{c.sub}</div>
+          <div key={c.label} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 sm:p-3 min-w-0">
+            <div className="text-[10px] font-bold uppercase text-slate-400 truncate">{c.label}</div>
+            <div className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 mt-1 truncate" title={String(c.text)}>{c.text}</div>
+            <div className="text-[10px] text-slate-500 truncate" title={String(c.sub)}>{c.sub}</div>
           </div>
         ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 lg:gap-4">
         <ChartCard title="Expense Trend" units="Rs (by Expense.date)" loading={loading} empty={(data?.trend || []).length === 0}
           onExportCsv={() => exportCsv('expenses-trend', [{ key: 'period', label: 'Period' }, { key: 'total', label: 'Total' }, { key: 'gst', label: 'GST' }], data?.trend || [])}>
-          <div className="h-[240px]">
+          <div className="h-[220px] sm:h-[240px]">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={data?.trend || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
@@ -53,7 +53,7 @@ export default function ExpensesTab({ data, loading, onOpenDrilldown }) {
         </ChartCard>
 
         <ChartCard title="Category Split" units="Rs incl. GST" loading={loading} empty={(data?.categorySplitDonut || []).length === 0}>
-          <div className="h-[240px]">
+          <div className="h-[220px] sm:h-[240px]">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie data={data?.categorySplitDonut || []} dataKey="value" nameKey="name" innerRadius={45} outerRadius={78}>
@@ -67,7 +67,7 @@ export default function ExpensesTab({ data, loading, onOpenDrilldown }) {
         </ChartCard>
 
         <ChartCard title="Top Categories" units="Rs incl. GST" loading={loading} empty={(data?.topCategories || []).length === 0}>
-          <div className="h-[240px]">
+          <div className="h-[220px] sm:h-[240px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={data?.topCategories || []} layout="vertical">
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
@@ -95,7 +95,7 @@ export default function ExpensesTab({ data, loading, onOpenDrilldown }) {
           { key: 'remaining', label: 'Remaining' },
         ], data?.departmentCapexBudgets || [])}
       >
-        <div className="h-[240px]">
+        <div className="h-[220px] sm:h-[240px]">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={data?.departmentCapexBudgets || []}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />

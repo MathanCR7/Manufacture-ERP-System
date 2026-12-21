@@ -7,8 +7,8 @@ import { exportCsv, formatDateIst, formatInr, formatInrShort, formatMetricValue 
 export default function FinanceTab({ data, loading }) {
   const m = data?.metrics || {};
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+    <div className="space-y-3 lg:space-y-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-2.5">
         {[
           { label: 'Gross Profit', text: formatMetricValue(m.grossProfit, { currency: true }), sub: `Margin: ${formatMetricValue(m.grossMarginPct, { suffix: '%' })}` },
           { label: 'Operating Approx.', text: formatMetricValue(m.operatingApproximation, { currency: true }), sub: 'Gross profit − expenses (NOT net profit)' },
@@ -17,9 +17,9 @@ export default function FinanceTab({ data, loading }) {
           { label: 'AR (Invoices Only)', text: formatMetricValue(m.receivablesInvoicesOnly, { currency: true }), sub: `View drift: ${formatInrShort(data?.liveViewDriftAmount || 0)}` },
           { label: 'DSO (Days)', text: formatMetricValue(m.dsoDays, { suffix: ' d' }), sub: m.dsoDays?.note || 'AR ÷ credit sales × days' },
         ].map((c) => (
-          <div key={c.label} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3">
-            <div className="text-[10px] font-bold uppercase text-slate-400">{c.label}</div>
-            <div className="text-base font-black text-slate-900 dark:text-slate-100 mt-1 truncate">{c.text}</div>
+          <div key={c.label} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 sm:p-3 min-w-0">
+            <div className="text-[10px] font-bold uppercase text-slate-400 truncate">{c.label}</div>
+            <div className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 mt-1 truncate" title={String(c.text)}>{c.text}</div>
             <div className="text-[10px] text-slate-500 truncate" title={c.sub}>{c.sub}</div>
           </div>
         ))}
@@ -41,10 +41,10 @@ export default function FinanceTab({ data, loading }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-4">
         <ChartCard title="AR (Invoices Only) & AP Ageing" units="Rs (As of today)" loading={loading} empty={(data?.ageingStacked || []).length === 0}
           onExportCsv={() => exportCsv('finance-ageing', [{ key: 'bucket', label: 'Bucket' }, { key: 'receivablesInvoicesOnly', label: 'AR (Invoices Only)' }, { key: 'payablesGross', label: 'AP Gross' }], data?.ageingStacked || [])}>
-          <div className="h-[240px]">
+          <div className="h-[220px] sm:h-[240px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={data?.ageingStacked || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
@@ -60,7 +60,7 @@ export default function FinanceTab({ data, loading }) {
         </ChartCard>
 
         <ChartCard title="Collections vs Payments" units="Rs (payments.pay_date)" loading={loading} empty={(data?.collectionsVsPayments || []).length === 0}>
-          <div className="h-[240px]">
+          <div className="h-[220px] sm:h-[240px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={data?.collectionsVsPayments || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
@@ -76,9 +76,9 @@ export default function FinanceTab({ data, loading }) {
         </ChartCard>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-4">
         <ChartCard title="GST Input (ITC) vs Output Liability" units="Rs (v_gst_register)" loading={loading} empty={(data?.gstRegister || []).length === 0}>
-          <div className="h-[240px]">
+          <div className="h-[220px] sm:h-[240px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={data?.gstRegister || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
@@ -97,31 +97,35 @@ export default function FinanceTab({ data, loading }) {
           <div className="space-y-3 text-xs">
             <div>
               <div className="font-bold text-slate-500 uppercase text-[10px] mb-1">ERP bank_accounts (static = opening balance)</div>
-              <table className="w-full text-left border-collapse">
-                <tbody>
-                  {(data?.cashByAccount || []).map((b) => (
-                    <tr key={b.name} className="border-b border-slate-100 dark:border-slate-800/60">
-                      <td className="py-1 font-semibold">{b.name}</td>
-                      <td className="py-1 text-slate-400">{b.type}</td>
-                      <td className="py-1 text-right font-bold">{formatInr(b.currentBalance)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <tbody>
+                    {(data?.cashByAccount || []).map((b) => (
+                      <tr key={b.name} className="border-b border-slate-100 dark:border-slate-800/60">
+                        <td className="py-1 pr-2 font-semibold whitespace-nowrap">{b.name}</td>
+                        <td className="py-1 pr-2 text-slate-400 whitespace-nowrap">{b.type}</td>
+                        <td className="py-1 text-right font-bold whitespace-nowrap">{formatInr(b.currentBalance)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
             <div>
               <div className="font-bold text-slate-500 uppercase text-[10px] mb-1">Latest imported bank_txn closing balances (separate)</div>
-              <table className="w-full text-left border-collapse">
-                <tbody>
-                  {(data?.importedStatementBalances || []).map((s) => (
-                    <tr key={s.accountName} className="border-b border-slate-100 dark:border-slate-800/60">
-                      <td className="py-1 font-semibold">{s.accountName}</td>
-                      <td className="py-1 text-slate-400">{formatDateIst(s.txnDate)}</td>
-                      <td className="py-1 text-right font-bold">{s.balance !== null ? formatInr(s.balance) : '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <tbody>
+                    {(data?.importedStatementBalances || []).map((s) => (
+                      <tr key={s.accountName} className="border-b border-slate-100 dark:border-slate-800/60">
+                        <td className="py-1 pr-2 font-semibold whitespace-nowrap">{s.accountName}</td>
+                        <td className="py-1 pr-2 text-slate-400 whitespace-nowrap">{formatDateIst(s.txnDate)}</td>
+                        <td className="py-1 text-right font-bold whitespace-nowrap">{s.balance !== null ? formatInr(s.balance) : '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         </ChartCard>

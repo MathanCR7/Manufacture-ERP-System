@@ -24,20 +24,20 @@ export default function ChartCard({
   className = '',
 }) {
   return (
-    <Card className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs min-w-0 ${className}`}>
-      <CardHeader className="pb-2">
+    <Card className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs min-w-0 overflow-hidden ${className}`}>
+      <CardHeader className="p-3 sm:p-6 pb-2 sm:pb-2">
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="min-w-0">
-            <CardTitle className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+          <div className="min-w-0 flex-1">
+            <CardTitle className="text-[13px] sm:text-sm font-bold text-slate-900 dark:text-slate-100 leading-snug lg:truncate">
               {title}
             </CardTitle>
             {units && (
-              <CardDescription className="text-[11px] text-slate-500 dark:text-slate-400">
+              <CardDescription className="text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-400">
                 {units}
               </CardDescription>
             )}
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
             {status && (
               <span className={`text-[9.5px] font-semibold uppercase px-1.5 py-0.5 rounded border ${STATUS_STYLES[status] || STATUS_STYLES.empty}`}>
                 {status}
@@ -80,7 +80,7 @@ export default function ChartCard({
           </p>
         )}
       </CardHeader>
-      <CardContent className="pt-2">
+      <CardContent className="p-3 sm:p-6 pt-2 sm:pt-2">
         {loading ? (
           <div className="space-y-2 py-6">
             <Skeleton className="h-40 w-full rounded-lg" />
