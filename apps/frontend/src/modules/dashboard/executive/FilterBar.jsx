@@ -153,7 +153,7 @@ export default function FilterBar({
   }, [filters.dims, filterOptions]);
 
   return (
-    <div className="sticky top-0 z-20 -mx-2.5 sm:-mx-4 lg:-mx-5 px-2.5 sm:px-4 lg:px-5 py-1.5 lg:py-2 bg-slate-50/95 dark:bg-slate-950/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 space-y-1.5 lg:space-y-2">
+    <div className="relative shrink-0 z-20 px-2.5 sm:px-4 lg:px-5 py-1.5 lg:py-2 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 shadow-xs space-y-1.5 lg:space-y-2">
       <div className="flex flex-col lg:flex-row lg:flex-wrap lg:items-center lg:justify-between gap-2">
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-1.5 sm:gap-2 min-w-0 w-full lg:w-auto">
           {/* Date preset */}
@@ -283,7 +283,7 @@ export default function FilterBar({
 
       {/* Expandable Multi-Select Dimensions Grid */}
       {showDims && (
-        <div className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+        <div className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2 pt-2 border-t border-slate-200 dark:border-slate-800 max-h-[45vh] overflow-y-auto sm:max-h-none sm:overflow-visible">
           {DIMENSION_META.map((meta) => (
             <MultiSelectFilter
               key={meta.key}

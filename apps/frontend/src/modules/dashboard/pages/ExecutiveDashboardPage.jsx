@@ -52,8 +52,8 @@ export default function ExecutiveDashboardPage() {
   };
 
   return (
-    <div className="space-y-2.5 lg:space-y-3 bg-slate-50 dark:bg-slate-950 -m-4 sm:-m-6 lg:-m-8 px-2.5 sm:px-4 lg:px-5 pb-6 min-h-screen overflow-x-clip">
-      {/* 1. Sticky Global Filter Bar (Full Width, Auto-Refresh) */}
+    <div className="-m-4 sm:-m-6 lg:-m-8 flex flex-col bg-slate-50 dark:bg-slate-950 h-[calc(100vh-4rem)] supports-[height:100dvh]:h-[calc(100dvh-4rem)] overflow-hidden">
+      {/* 1. Pinned Global Filter Bar (flex sibling — never overlaps KPI cards) */}
       <FilterBar
         filters={exec.filters}
         range={exec.summary?.range}
@@ -68,46 +68,49 @@ export default function ExecutiveDashboardPage() {
         onExport={exec.exportFile}
       />
 
-      {exec.error && (
-        <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-medium">
-          <ShieldAlert className="w-4 h-4 shrink-0" />
-          <span>{exec.error.message}</span>
+      {/* Scrollable Executive Dashboard Body */}
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-clip px-2.5 sm:px-4 lg:px-5 pt-2.5 pb-6 space-y-2.5 lg:space-y-3">
+        {exec.error && (
+          <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-medium">
+            <ShieldAlert className="w-4 h-4 shrink-0" />
+            <span>{exec.error.message}</span>
+          </div>
+        )}
+
+        {/* 2. Ten KPI Cards */}
+        <KpiCardsGrid summary={exec.summary} loading={exec.loadingSummary} onSelectTab={exec.setActiveTab} />
+
+        {/* 3. Alerts Panel */}
+        <AlertsPanel
+          alerts={exec.summary?.topAlerts || []}
+          counts={exec.summary?.alertsSummary || {}}
+          onSelectTab={exec.setActiveTab}
+        />
+
+        {/* 4. Tabs */}
+        <div className="-mx-2.5 px-2.5 sm:mx-0 sm:px-0 flex items-center gap-1 overflow-x-auto overscroll-x-contain pb-1 border-b border-slate-200 dark:border-slate-800">
+          {EXECUTIVE_TABS.map((t) => {
+            const active = exec.activeTab === t.key;
+            return (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => exec.setActiveTab(t.key)}
+                className={`px-2.5 sm:px-3 py-2 text-[11.5px] sm:text-xs font-bold whitespace-nowrap rounded-t-lg transition cursor-pointer border-b-2 shrink-0 ${
+                  active
+                    ? 'border-[#0A6ED1] text-[#0A6ED1] bg-white dark:bg-slate-900'
+                    : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                }`}
+              >
+                {t.label}
+              </button>
+            );
+          })}
         </div>
-      )}
 
-      {/* 2. Ten KPI Cards */}
-      <KpiCardsGrid summary={exec.summary} loading={exec.loadingSummary} onSelectTab={exec.setActiveTab} />
-
-      {/* 3. Alerts Panel */}
-      <AlertsPanel
-        alerts={exec.summary?.topAlerts || []}
-        counts={exec.summary?.alertsSummary || {}}
-        onSelectTab={exec.setActiveTab}
-      />
-
-      {/* 4. Tabs */}
-      <div className="-mx-2.5 px-2.5 sm:mx-0 sm:px-0 flex items-center gap-1 overflow-x-auto overscroll-x-contain pb-1 border-b border-slate-200 dark:border-slate-800">
-        {EXECUTIVE_TABS.map((t) => {
-          const active = exec.activeTab === t.key;
-          return (
-            <button
-              key={t.key}
-              type="button"
-              onClick={() => exec.setActiveTab(t.key)}
-              className={`px-2.5 sm:px-3 py-2 text-[11.5px] sm:text-xs font-bold whitespace-nowrap rounded-t-lg transition cursor-pointer border-b-2 shrink-0 ${
-                active
-                  ? 'border-[#0A6ED1] text-[#0A6ED1] bg-white dark:bg-slate-900'
-                  : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-              }`}
-            >
-              {t.label}
-            </button>
-          );
-        })}
+        {/* Active Tab Content */}
+        <div className="pb-4">{renderActiveTab()}</div>
       </div>
-
-      {/* Active Tab Content */}
-      <div className="pb-4">{renderActiveTab()}</div>
 
       {/* Paginated Drilldown Drawer */}
       <DrilldownDrawer
