@@ -2281,6 +2281,55 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                   </div>
                 );
               })}
+              {itemsList.length > 0 && (() => {
+                const summary = itemsList.reduce(
+                  (acc, item) => {
+                    const isRM = Boolean(item.rawMaterialId || item.itemType === 'RAW_MATERIAL' || item.rawMaterial);
+                    const uom = item.uomName || (isRM ? (item.rawMaterial?.unitId || 'kg') : (item.product?.unit?.name || 'pcs'));
+                    const qty = Number(item.quantity) || 0;
+                    const rate = Number(item.unitPrice) || 0;
+                    const discPct = Number(item.discountPercent || (item.discount ? (item.discount / (rate || 1)) * 100 : 0));
+                    const discAmt = (rate * (discPct / 100)) * qty;
+                    const lineTotal = Math.max(0, (rate * qty) - discAmt);
+                    acc.qty += qty;
+                    acc.rate += rate;
+                    acc.lineTotal += lineTotal;
+                    acc.byUom[uom] = (acc.byUom[uom] || 0) + qty;
+                    return acc;
+                  },
+                  { qty: 0, rate: 0, lineTotal: 0, byUom: {} }
+                );
+                const uomEntries = Object.entries(summary.byUom);
+                const fmtQty = (v) => Number(v.toFixed(3)).toString();
+                const fmtMoney = (v) => Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                return (
+                  <div className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100/90 dark:bg-slate-800/80 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div>
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        Total ({itemsList.length} items)
+                      </div>
+                      <div className="font-mono font-black text-slate-900 dark:text-white mt-0.5">
+                        Qty: {fmtQty(summary.qty)}
+                        {uomEntries.length > 1 && (
+                          <span className="ml-1.5 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                            ({uomEntries.map(([u, q]) => `${fmtQty(q)} ${u}`).join(' · ')})
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    {!isSample && (
+                      <div className="text-right font-mono">
+                        <div className="text-[10.5px] text-slate-600 dark:text-slate-300">
+                          Rate Total: <span className="font-bold">₹{fmtMoney(summary.rate)}</span>
+                        </div>
+                        <div className="text-sm font-black text-emerald-700 dark:text-emerald-400">
+                          Line Total: ₹{fmtMoney(summary.lineTotal)}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Line Items Table (Desktop View) */}
@@ -2456,6 +2505,69 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                     );
                   })}
                 </tbody>
+                {itemsList.length > 0 && (() => {
+                  const summary = itemsList.reduce(
+                    (acc, item) => {
+                      const isRM = Boolean(item.rawMaterialId || item.itemType === 'RAW_MATERIAL' || item.rawMaterial);
+                      const uom = item.uomName || (isRM ? (item.rawMaterial?.unitId || 'kg') : (item.product?.unit?.name || 'pcs'));
+                      const qty = Number(item.quantity) || 0;
+                      const rate = Number(item.unitPrice) || 0;
+                      const discPct = Number(item.discountPercent || (item.discount ? (item.discount / (rate || 1)) * 100 : 0));
+                      const discAmt = (rate * (discPct / 100)) * qty;
+                      const lineTotal = Math.max(0, (rate * qty) - discAmt);
+                      const costAuditItem = batchCostAudit?.items?.find(ci =>
+                        (ci.orderItemId && ci.orderItemId === item.id) ||
+                        (ci.productId && ci.productId === (item.productId || item.product?.id))
+                      );
+                      acc.qty += qty;
+                      acc.rate += rate;
+                      acc.lineTotal += lineTotal;
+                      acc.byUom[uom] = (acc.byUom[uom] || 0) + qty;
+                      if (costAuditItem && costAuditItem.hasCostData) {
+                        acc.cost += Number(costAuditItem.totalCost || 0);
+                        acc.hasCost = true;
+                      }
+                      return acc;
+                    },
+                    { qty: 0, rate: 0, lineTotal: 0, cost: 0, hasCost: false, byUom: {} }
+                  );
+                  const uomEntries = Object.entries(summary.byUom);
+                  const fmtQty = (v) => Number(v.toFixed(3)).toString();
+                  const fmtMoney = (v) => Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                  return (
+                    <tfoot className="bg-slate-50 dark:bg-slate-950 border-t-2 border-slate-300 dark:border-slate-700">
+                      <tr className="font-black text-slate-900 dark:text-white">
+                        <td colSpan={5} className="px-3 py-3 text-right uppercase text-[10.5px] tracking-wider text-slate-600 dark:text-slate-300">
+                          Total ({itemsList.length} Items)
+                        </td>
+                        <td className="px-3 py-3 text-right font-mono align-top">
+                          <div className="font-black text-slate-900 dark:text-white">{fmtQty(summary.qty)}</div>
+                          {uomEntries.length > 0 && (
+                            <div className="text-[9.5px] font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                              {uomEntries.map(([u, q]) => `${fmtQty(q)} ${u}`).join(' · ')}
+                            </div>
+                          )}
+                        </td>
+                        {!isSample && (
+                          <>
+                            <td className="px-3 py-3 text-right font-mono text-slate-800 dark:text-slate-200 align-top">
+                              ₹{fmtMoney(summary.rate)}
+                            </td>
+                            <td className="px-3 py-3 text-right font-mono text-slate-400 align-top">—</td>
+                            <td className="px-3 py-3 text-right font-mono text-slate-400 align-top">—</td>
+                            <td className="px-3 py-3 text-right font-mono font-black text-emerald-600 dark:text-emerald-400 align-top">
+                              ₹{fmtMoney(summary.lineTotal)}
+                            </td>
+                          </>
+                        )}
+                        <td className="px-3 py-3 text-right font-mono text-slate-700 dark:text-slate-300 align-top">
+                          {summary.hasCost ? `₹${fmtMoney(summary.cost)}` : '—'}
+                        </td>
+                        <td className="px-3 py-3" />
+                      </tr>
+                    </tfoot>
+                  );
+                })()}
               </table>
             </div>
           </div>
