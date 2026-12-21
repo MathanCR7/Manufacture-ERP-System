@@ -75,15 +75,19 @@ export function formatInrShort(val) {
   const n = Number(val);
   const abs = Math.abs(n);
   const sign = n < 0 ? '-' : '';
-  if (abs >= 1e7) return `${sign}Rs ${(abs / 1e7).toFixed(2)} Cr`;
-  if (abs >= 1e5) return `${sign}Rs ${(abs / 1e5).toFixed(2)} L`;
-  if (abs >= 1e3) return `${sign}Rs ${(abs / 1e3).toFixed(2)} K`;
-  return `${sign}Rs ${abs.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+  const hasDecimals = Math.abs(abs - Math.round(abs)) >= 0.005;
+  return `${sign}Rs ${abs.toLocaleString('en-IN', {
+    minimumFractionDigits: hasDecimals ? 2 : 0,
+    maximumFractionDigits: 2,
+  })}`;
 }
 
-export function formatNumber(val, decimals = 2) {
+export function formatNumber(val, decimals = 6) {
   if (val === null || val === undefined || Number.isNaN(Number(val))) return '—';
-  return Number(val).toLocaleString('en-IN', { maximumFractionDigits: decimals });
+  return Number(val).toLocaleString('en-IN', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: decimals,
+  });
 }
 
 export function formatDateIst(val) {
@@ -100,11 +104,11 @@ export function metricFallbackText(metric) {
   return '—';
 }
 
-export function formatMetricValue(metric, { currency = false, short = true, suffix = '' } = {}) {
+export function formatMetricValue(metric, { currency = false, short = false, suffix = '' } = {}) {
   if (!metric || metric.value === null || metric.value === undefined) return metricFallbackText(metric);
   if (metric.status === 'missing') return 'Not tracked';
   if (metric.status === 'empty' && Number(metric.value) === 0) return 'No data yet';
-  if (currency) return short ? formatInrShort(metric.value) : formatInr(metric.value);
+  if (currency) return short ? formatInrShort(metric.value) : formatInrShort(metric.value);
   return `${formatNumber(metric.value)}${suffix}`;
 }
 

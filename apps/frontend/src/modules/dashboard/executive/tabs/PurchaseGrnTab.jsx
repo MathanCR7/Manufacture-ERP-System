@@ -70,7 +70,7 @@ export default function PurchaseGrnTab({ data, loading, onOpenDrilldown }) {
               <BarChart data={data?.poTrend || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                 <XAxis dataKey="period" tick={{ fontSize: 10 }} />
-                <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} width={60} />
+                <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} width={78} />
                 <Tooltip formatter={(v) => formatInr(v)} />
                 <Bar dataKey="value" name="PO Value" fill="#8b5cf6" radius={[4, 4, 0, 0]} isAnimationActive={false} />
               </BarChart>

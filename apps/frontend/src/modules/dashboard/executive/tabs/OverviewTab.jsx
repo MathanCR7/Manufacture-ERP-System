@@ -30,7 +30,7 @@ export default function OverviewTab({ summary, loading, onSelectTab }) {
               <LineChart data={ov.salesVsPurchaseVsExpense || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                 <XAxis dataKey="period" tick={{ fontSize: 10 }} />
-                <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} width={60} />
+                <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} width={78} />
                 <Tooltip formatter={(v) => formatInr(v)} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
                 <Line type="monotone" dataKey="sales" name="Net Sales (Invoices)" stroke="#0A6ED1" strokeWidth={2.5} dot={false} isAnimationActive={false} />
@@ -60,7 +60,7 @@ export default function OverviewTab({ summary, loading, onSelectTab }) {
               <BarChart data={ov.cashInVsOut || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                 <XAxis dataKey="period" tick={{ fontSize: 10 }} />
-                <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} width={60} />
+                <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} width={78} />
                 <Tooltip formatter={(v) => formatInr(v)} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
                 <Bar dataKey="cashIn" name="Cash In" fill="#10b981" radius={[4, 4, 0, 0]} isAnimationActive={false} />

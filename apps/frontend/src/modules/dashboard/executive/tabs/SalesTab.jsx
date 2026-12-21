@@ -73,7 +73,7 @@ export default function SalesTab({ data, loading, onOpenDrilldown }) {
               <ComposedChart data={data?.trend || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                 <XAxis dataKey="period" tick={{ fontSize: 10 }} />
-                <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} width={60} />
+                <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} width={78} />
                 <Tooltip formatter={(v) => formatInr(v)} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
                 <Bar dataKey="orderValue" name="Sales Orders" fill="#93c5fd" radius={[4, 4, 0, 0]} isAnimationActive={false} />
@@ -160,7 +160,7 @@ export default function SalesTab({ data, loading, onOpenDrilldown }) {
               <BarChart data={stateRows}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                 <XAxis dataKey="name" tick={{ fontSize: 9 }} />
-                <YAxis tick={{ fontSize: 9 }} width={55} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} />
+                <YAxis tick={{ fontSize: 9 }} width={74} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} />
                 <Tooltip formatter={(v) => formatInr(v)} />
                 <Bar dataKey="value" fill="#6366f1" radius={[4, 4, 0, 0]} isAnimationActive={false} />
               </BarChart>

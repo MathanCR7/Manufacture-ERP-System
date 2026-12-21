@@ -89,7 +89,7 @@ export default function InventoryTab({ data, loading, onOpenDrilldown }) {
               <BarChart data={data?.fgAgeingSeries || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                 <XAxis dataKey="bucket" tick={{ fontSize: 10 }} />
-                <YAxis tick={{ fontSize: 10 }} width={55} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} />
+                <YAxis tick={{ fontSize: 10 }} width={78} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} />
                 <Tooltip formatter={(v) => formatInr(v)} />
                 <Bar dataKey="valueAtCost" name="FG Cost Value" fill="#10b981" radius={[4, 4, 0, 0]} isAnimationActive={false} />
               </BarChart>
@@ -104,7 +104,7 @@ export default function InventoryTab({ data, loading, onOpenDrilldown }) {
             <LineChart data={data?.consumptionTrend || []}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
               <XAxis dataKey="period" tick={{ fontSize: 10 }} />
-              <YAxis tick={{ fontSize: 10 }} width={55} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} />
+              <YAxis tick={{ fontSize: 10 }} width={78} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} />
               <Tooltip formatter={(v) => formatInr(v)} />
               <Line type="monotone" dataKey="cost" name="Consumption Cost" stroke="#6366f1" strokeWidth={2.5} isAnimationActive={false} />
             </LineChart>

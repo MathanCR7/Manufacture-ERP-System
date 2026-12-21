@@ -58,7 +58,7 @@ export default function FinanceTab({ data, loading }) {
               <BarChart data={data?.ageingStacked || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                 <XAxis dataKey="bucket" tick={{ fontSize: 10 }} />
-                <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} width={60} />
+                <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} width={78} />
                 <Tooltip formatter={(v) => formatInr(v)} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
                 <Bar dataKey="receivablesInvoicesOnly" name="AR (Invoices)" fill="#0A6ED1" stackId="a" isAnimationActive={false} />
@@ -74,7 +74,7 @@ export default function FinanceTab({ data, loading }) {
               <BarChart data={data?.collectionsVsPayments || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                 <XAxis dataKey="period" tick={{ fontSize: 10 }} />
-                <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} width={60} />
+                <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} width={78} />
                 <Tooltip formatter={(v) => formatInr(v)} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
                 <Bar dataKey="collections" name="Collections (IN)" fill="#10b981" radius={[4, 4, 0, 0]} isAnimationActive={false} />
@@ -92,7 +92,7 @@ export default function FinanceTab({ data, loading }) {
               <BarChart data={data?.gstRegister || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                 <XAxis dataKey="month" tick={{ fontSize: 10 }} />
-                <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} width={60} />
+                <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} width={78} />
                 <Tooltip formatter={(v) => formatInr(v)} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
                 <Bar dataKey="inputItc" name="Input ITC" fill="#6366f1" radius={[4, 4, 0, 0]} isAnimationActive={false} />

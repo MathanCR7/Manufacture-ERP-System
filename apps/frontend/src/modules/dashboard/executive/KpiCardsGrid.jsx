@@ -38,14 +38,14 @@ function KpiCard({ title, metric, valueText, prevValueText, range, subText, acce
       {loading ? (
         <div className="h-7 w-24 rounded bg-slate-100 dark:bg-slate-800 animate-pulse my-1" />
       ) : (
-        <div className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100 tracking-tight truncate" title={valueText}>
+        <div className="text-[14.5px] sm:text-[15.5px] font-black text-slate-900 dark:text-slate-100 tracking-tight leading-tight tabular-nums break-words" title={valueText}>
           {valueText}
         </div>
       )}
 
       {hasSpark && !loading && (
         <div className="h-7 w-full my-1 opacity-85">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <AreaChart data={sparkline} margin={{ top: 2, right: 0, left: 0, bottom: 0 }}>
               <Area type="monotone" dataKey="value" stroke={accent} fill={accent} fillOpacity={0.14} strokeWidth={1.5} dot={false} isAnimationActive={false} />
             </AreaChart>
@@ -156,8 +156,8 @@ export default function KpiCardsGrid({ summary, loading, onSelectTab }) {
       metric: k.productionOutput,
       valueText: k.productionOutput?.status === 'empty'
         ? 'No data yet'
-        : `${formatNumber(k.productionOutput?.goodQty, 1)} units`,
-      prevValueText: k.productionOutput?.previousValue !== null && k.productionOutput?.previousValue !== undefined ? `${formatNumber(k.productionOutput.previousValue, 1)} units` : null,
+        : `${formatNumber(k.productionOutput?.goodQty, 6)} units`,
+      prevValueText: k.productionOutput?.previousValue !== null && k.productionOutput?.previousValue !== undefined ? `${formatNumber(k.productionOutput.previousValue, 6)} units` : null,
       subText: `Day plan: ${k.productionOutput?.planPctDay ?? '—'}% · Header: ${k.productionOutput?.planPctHeader ?? '—'}%`,
       accent: '#f59e0b',
       sparkline: k.productionOutput?.sparkline,

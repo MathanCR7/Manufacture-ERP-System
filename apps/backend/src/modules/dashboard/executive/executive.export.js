@@ -106,17 +106,18 @@ function fmtInrShort(v) {
   const n = Number(v);
   const abs = Math.abs(n);
   const sign = n < 0 ? '-' : '';
-  if (abs >= 1e7) return `${sign}Rs ${(abs / 1e7).toFixed(2)}Cr`;
-  if (abs >= 1e5) return `${sign}Rs ${(abs / 1e5).toFixed(2)}L`;
-  if (abs >= 1e3) return `${sign}Rs ${(abs / 1e3).toFixed(1)}K`;
-  return `${sign}Rs ${abs.toFixed(0)}`;
+  const hasDecimals = Math.abs(abs - Math.round(abs)) >= 0.005;
+  return `${sign}Rs ${abs.toLocaleString('en-IN', {
+    minimumFractionDigits: hasDecimals ? 2 : 0,
+    maximumFractionDigits: 2,
+  })}`;
 }
 
-function fmtNum(v, decimals = 2) {
+function fmtNum(v, decimals = 6) {
   if (v === null || v === undefined || Number.isNaN(Number(v))) return '-';
   const n = Number(v);
   return n.toLocaleString('en-IN', {
-    minimumFractionDigits: Number.isInteger(n) ? 0 : Math.min(decimals, 2),
+    minimumFractionDigits: 0,
     maximumFractionDigits: decimals,
   });
 }
@@ -391,9 +392,9 @@ function createPdfEngine(doc, bundle) {
 
     const maxVal = Math.max(...list.map((r) => Math.abs(Number(r.value) || 0)), 1);
     const rowStep = Math.min(13, usableH / list.length);
-    const labelW = Math.min(126, w * 0.45);
-    const valW = 50;
-    const barMaxW = Math.max(26, w - labelW - valW - 22);
+    const labelW = Math.min(114, w * 0.41);
+    const valW = 64;
+    const barMaxW = Math.max(24, w - labelW - valW - 22);
 
     list.forEach((r, idx) => {
       const ry = startY + idx * rowStep;
@@ -430,9 +431,9 @@ function createPdfEngine(doc, bundle) {
       lx += doc.widthOfString(pdfText(labels[i])) + 13;
     });
 
-    const plotX = x + 40;
+    const plotX = x + 53;
     const plotY = ly + 9.5;
-    const plotW = w - 46;
+    const plotW = w - 59;
     const plotH = h - (plotY - cy) - 14;
     const data = (series || []).slice(-maxBars);
 
@@ -453,8 +454,8 @@ function createPdfEngine(doc, bundle) {
       const gv = (maxVal * t) / 3;
       const gy = plotY + plotH - (t / 3) * plotH;
       doc.moveTo(plotX, gy).lineTo(plotX + plotW, gy).strokeColor(t === 0 ? COLORS.slate400 : COLORS.slate200).stroke();
-      doc.font('Helvetica').fontSize(5.0).fillColor(COLORS.slate400);
-      textLine(valueFmt(gv), x + 2, gy - 2.2, { width: 35, align: 'right' });
+      doc.font('Helvetica').fontSize(4.7).fillColor(COLORS.slate400);
+      textLine(valueFmt(gv), x + 2, gy - 2.2, { width: 48, align: 'right' });
     }
 
     const slotW = plotW / data.length;

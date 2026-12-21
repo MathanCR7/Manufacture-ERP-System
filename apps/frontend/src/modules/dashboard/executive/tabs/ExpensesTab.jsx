@@ -53,7 +53,7 @@ export default function ExpensesTab({ data, loading, onOpenDrilldown }) {
               <LineChart data={data?.trend || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                 <XAxis dataKey="period" tick={{ fontSize: 10 }} />
-                <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} width={55} />
+                <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} width={78} />
                 <Tooltip formatter={(v) => formatInr(v)} />
                 <Line type="monotone" dataKey="total" name="Total (Incl GST)" stroke="#f97316" strokeWidth={2.5} isAnimationActive={false} />
               </LineChart>
@@ -109,7 +109,7 @@ export default function ExpensesTab({ data, loading, onOpenDrilldown }) {
             <BarChart data={data?.departmentCapexBudgets || []}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
               <XAxis dataKey="department" tick={{ fontSize: 10 }} />
-              <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} width={60} />
+              <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} width={78} />
               <Tooltip formatter={(v) => formatInr(v)} />
               <Legend wrapperStyle={{ fontSize: 11 }} />
               <Bar dataKey="allocated" name="Allocated CapEx" fill="#cbd5e1" radius={[4, 4, 0, 0]} isAnimationActive={false} />
