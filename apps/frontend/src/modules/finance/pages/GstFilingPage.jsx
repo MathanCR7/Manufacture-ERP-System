@@ -89,6 +89,7 @@ const PERIOD_MODES = [
   { id: 'year', label: 'Year' },
   { id: 'month', label: 'Month' },
   { id: 'day', label: 'Day' },
+  { id: 'range', label: 'Date Range' },
 ];
 
 const VIEW_TABS = [
@@ -135,6 +136,51 @@ const typeBadgeClass = (type) => {
     return 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-800/80';
   }
   return 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-800/80';
+};
+
+const slabBadgeClass = (rate) => {
+  const r = Number(rate || 0);
+  if (r === 0) {
+    return 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700';
+  }
+  if (r <= 5) {
+    return 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-800/80';
+  }
+  if (r <= 12) {
+    return 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-800/80';
+  }
+  if (r <= 18) {
+    return 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-800/80';
+  }
+  if (r <= 28) {
+    return 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-800/80';
+  }
+  return 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-800/80';
+};
+
+const getRowSlabs = (r) => {
+  if (Array.isArray(r.gstSlabs) && r.gstSlabs.length > 0) return r.gstSlabs;
+  const igst = Number(r.igst || 0);
+  const cgst = Number(r.cgst || 0);
+  const sgst = Number(r.sgst || 0);
+  const cess = Number(r.cess || 0);
+  return [
+    {
+      rate: Number(r.gstRate ?? 0),
+      taxableValue: Number(r.taxableValue || 0),
+      cgst,
+      sgst,
+      igst,
+      cess,
+      totalTax: round2(cgst + sgst + igst + cess),
+      sources: ['Items'],
+    },
+  ];
+};
+
+const getRowRates = (r) => {
+  if (Array.isArray(r.gstRates) && r.gstRates.length > 0) return r.gstRates;
+  return [...new Set(getRowSlabs(r).map((s) => Number(s.rate ?? 0)))].sort((a, b) => a - b);
 };
 
 const computeTotals = (list) =>
@@ -217,6 +263,8 @@ export default function GstFilingPage() {
   const [selectedYear, setSelectedYear] = useState('');
   const [selectedMonth, setSelectedMonth] = useState('');
   const [selectedDay, setSelectedDay] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [viewTab, setViewTab] = useState('invoices');
 
   // Filters & sorting
@@ -225,7 +273,7 @@ export default function GstFilingPage() {
   const [rateFilter, setRateFilter] = useState('ALL');
   const [stateFilter, setStateFilter] = useState('ALL');
   const [showFilters, setShowFilters] = useState(false);
-  const [showCharts, setShowCharts] = useState(true);
+  const [showCharts, setShowCharts] = useState(false);
   const [sortConfig, setSortConfig] = useState({ key: 'isoDate', dir: 'desc' });
   const [summarySort, setSummarySort] = useState({ key: 'total', dir: 'desc' });
 
@@ -290,8 +338,14 @@ export default function GstFilingPage() {
     const months = [...monthsMap.entries()]
       .sort((a, b) => b[0].localeCompare(a[0]))
       .map(([value, label]) => ({ value, label }));
-    const days = [...new Set(rawRows.map((r) => r.isoDate).filter(Boolean))].sort((a, b) => b.localeCompare(a));
-    const rates = [...new Set(rawRows.map((r) => String(Number(r.gstRate ?? 0))))].sort((a, b) => Number(a) - Number(b));
+    const days = [...new Set(rawRows.map((r) => r.invoiceIsoDate || r.isoDate).filter(Boolean))].sort((a, b) =>
+      b.localeCompare(a)
+    );
+    const rateSet = new Set();
+    rawRows.forEach((r) => {
+      getRowRates(r).forEach((rt) => rateSet.add(String(Number(rt))));
+    });
+    const rates = [...rateSet].sort((a, b) => Number(a) - Number(b));
     const states = [...new Set(rawRows.map((r) => r.placeOfSupply).filter(Boolean))].sort((a, b) => a.localeCompare(b));
     return { fys, years, months, days, rates, states };
   }, [rawRows]);
@@ -308,12 +362,18 @@ export default function GstFilingPage() {
   const filteredRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return rawRows.filter((r) => {
+      // ALL date filters strictly match Invoice Date (never entryDate)
+      const invIso = r.invoiceIsoDate || r.isoDate || '';
       if (periodMode === 'fy' && effectiveFy && r.financialYear !== effectiveFy) return false;
       if (periodMode === 'year' && effectiveYear && String(r.year) !== String(effectiveYear)) return false;
       if (periodMode === 'month' && effectiveMonth && r.monthKey !== effectiveMonth) return false;
-      if (periodMode === 'day' && effectiveDay && r.isoDate !== effectiveDay) return false;
+      if (periodMode === 'day' && effectiveDay && invIso !== effectiveDay) return false;
+      if (periodMode === 'range') {
+        if (dateFrom && (!invIso || invIso < dateFrom)) return false;
+        if (dateTo && (!invIso || invIso > dateTo)) return false;
+      }
       if (statusFilter !== 'ALL' && r.status !== statusFilter) return false;
-      if (rateFilter !== 'ALL' && String(Number(r.gstRate ?? 0)) !== rateFilter) return false;
+      if (rateFilter !== 'ALL' && !getRowRates(r).some((rt) => String(Number(rt)) === rateFilter)) return false;
       if (stateFilter !== 'ALL' && r.placeOfSupply !== stateFilter) return false;
 
       if (!q) return true;
@@ -330,6 +390,7 @@ export default function GstFilingPage() {
         r.gstrPeriod,
         r.remarks,
         r.status,
+        r.gstRateLabel || getRowRates(r).map((rt) => `${rt}%`).join(', '),
       ]
         .join(' ')
         .toLowerCase()
@@ -342,6 +403,8 @@ export default function GstFilingPage() {
     effectiveYear,
     effectiveMonth,
     effectiveDay,
+    dateFrom,
+    dateTo,
     statusFilter,
     rateFilter,
     stateFilter,
@@ -368,11 +431,55 @@ export default function GstFilingPage() {
     if (viewTab === 'month') {
       base = buildSummary(filteredRows, (r) => r.monthKey || 'UNKNOWN', (r) => r.monthLabel || 'Unknown');
     } else if (viewTab === 'gst') {
-      base = buildSummary(
-        filteredRows,
-        (r) => String(Number(r.gstRate ?? 0)),
-        (r) => `GST @ ${Number(r.gstRate ?? 0)}%`
-      );
+      // Exact per-slab attribution so multi-rate invoices split into real GST buckets (e.g. 5% and 18%)
+      const map = new Map();
+      filteredRows.forEach((r) => {
+        const docKey = `${r.sourceType || 'DOC'}-${r.id}`;
+        getRowSlabs(r).forEach((slab) => {
+          const rateNum = Number(slab.rate ?? 0);
+          const key = String(rateNum);
+          if (!map.has(key)) {
+            map.set(key, {
+              key,
+              label: `GST @ ${rateNum}%`,
+              invSet: new Set(),
+              cnSet: new Set(),
+              dnSet: new Set(),
+              taxableValue: 0,
+              igst: 0,
+              cgst: 0,
+              sgst: 0,
+              total: 0,
+            });
+          }
+          const g = map.get(key);
+          if (r.docCategory === 'Credit Note') g.cnSet.add(docKey);
+          else if (r.docCategory === 'Debit Note') g.dnSet.add(docKey);
+          else g.invSet.add(docKey);
+          const sTaxable = Number(slab.taxableValue || 0);
+          const sIgst = Number(slab.igst || 0);
+          const sCgst = Number(slab.cgst || 0);
+          const sSgst = Number(slab.sgst || 0);
+          const sCess = Number(slab.cess || 0);
+          g.taxableValue = round2(g.taxableValue + sTaxable);
+          g.igst = round2(g.igst + sIgst);
+          g.cgst = round2(g.cgst + sCgst);
+          g.sgst = round2(g.sgst + sSgst);
+          g.total = round2(g.total + sTaxable + sIgst + sCgst + sSgst + sCess);
+        });
+      });
+      base = Array.from(map.values()).map((g) => ({
+        key: g.key,
+        label: g.label,
+        invoices: g.invSet.size,
+        creditNotes: g.cnSet.size,
+        debitNotes: g.dnSet.size,
+        taxableValue: g.taxableValue,
+        igst: g.igst,
+        cgst: g.cgst,
+        sgst: g.sgst,
+        total: g.total,
+      }));
     } else if (viewTab === 'party') {
       base = buildSummary(filteredRows, (r) => r.tradeName || '-', (r) => r.tradeName || '-');
     } else {
@@ -411,9 +518,14 @@ export default function GstFilingPage() {
     if (periodMode === 'month') {
       return filterOptions.months.find((m) => m.value === effectiveMonth)?.label || effectiveMonth || 'All Time';
     }
-    if (periodMode === 'day') return effectiveDay || 'All Time';
+    if (periodMode === 'day') return effectiveDay ? `Inv ${effectiveDay.split('-').reverse().join('/')}` : 'All Time';
+    if (periodMode === 'range') {
+      const f = dateFrom ? dateFrom.split('-').reverse().join('/') : 'Start';
+      const t = dateTo ? dateTo.split('-').reverse().join('/') : 'End';
+      return dateFrom || dateTo ? `${f} – ${t}` : 'All Time';
+    }
     return 'All Time';
-  }, [periodMode, effectiveFy, effectiveYear, effectiveMonth, effectiveDay, filterOptions.months]);
+  }, [periodMode, effectiveFy, effectiveYear, effectiveMonth, effectiveDay, dateFrom, dateTo, filterOptions.months]);
 
   const viewLabel =
     viewTab === 'party' ? moduleMeta.partyTab : VIEW_TABS.find((t) => t.id === viewTab)?.label || 'Invoices';
@@ -452,6 +564,9 @@ export default function GstFilingPage() {
 
   const clearAllFilters = () => {
     setPeriodMode('all');
+    setSelectedDay('');
+    setDateFrom('');
+    setDateTo('');
     setStatusFilter('ALL');
     setRateFilter('ALL');
     setStateFilter('ALL');
@@ -568,6 +683,15 @@ export default function GstFilingPage() {
 
   const hasData = sortedRows.length > 0;
   const maxSummaryTotal = Math.max(1, ...summaryRows.map((s) => Math.abs(s.total)));
+  const hasMultiRateRows = useMemo(
+    () => filteredRows.some((r) => getRowRates(r).length > 1),
+    [filteredRows]
+  );
+  const gstWiseTotal = useMemo(
+    () => (viewTab === 'gst' ? round2(summaryRows.reduce((s, sr) => s + Number(sr.total || 0), 0)) : totals.total),
+    [viewTab, summaryRows, totals.total]
+  );
+  const gstRoundOffDiff = viewTab === 'gst' ? round2(totals.total - gstWiseTotal) : 0;
 
   return (
     <div className="w-full min-w-0 flex-1 space-y-3 p-3 sm:p-4 lg:p-5 bg-slate-50 dark:bg-slate-950">
@@ -670,8 +794,12 @@ export default function GstFilingPage() {
       {/* Period, View Tabs & Advanced Filters Toolbar */}
       <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-2xs dark:border-slate-800 dark:bg-slate-900 space-y-2.5">
         <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-          {/* Period Modes + Contextual Picker */}
+          {/* Period Modes (strictly by Invoice Date) + Contextual Picker */}
           <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 rounded-md bg-[#1B365D]/10 px-2 py-1 text-[10.5px] font-bold uppercase tracking-wider text-[#1B365D] dark:bg-[#F5B400]/15 dark:text-[#FFE082]">
+              <Calendar className="h-3 w-3" />
+              Inv Date
+            </span>
             {PERIOD_MODES.map((pm) => {
               const active = periodMode === pm.id;
               return (
@@ -730,12 +858,36 @@ export default function GstFilingPage() {
             )}
 
             {periodMode === 'day' && (
-              <div className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-0.5 dark:border-slate-700 dark:bg-slate-800">
+              <div className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-0.5 dark:border-slate-700 dark:bg-slate-800" title="Filter by Invoice Date">
                 <Calendar className="h-3.5 w-3.5 text-slate-400" />
                 <input
                   type="date"
                   value={effectiveDay}
                   onChange={(e) => { setSelectedDay(e.target.value); setPage(1); }}
+                  aria-label="Filter by Invoice Date"
+                  className="bg-transparent text-[11.5px] font-semibold text-slate-800 focus:outline-none dark:text-slate-100"
+                />
+              </div>
+            )}
+
+            {periodMode === 'range' && (
+              <div className="inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2 py-0.5 dark:border-slate-700 dark:bg-slate-800" title="Filter by Invoice Date range">
+                <span className="text-[10.5px] font-bold text-slate-400">From</span>
+                <input
+                  type="date"
+                  value={dateFrom}
+                  max={dateTo || undefined}
+                  onChange={(e) => { setDateFrom(e.target.value); setPage(1); }}
+                  aria-label="Invoice Date From"
+                  className="bg-transparent text-[11.5px] font-semibold text-slate-800 focus:outline-none dark:text-slate-100"
+                />
+                <span className="text-[10.5px] font-bold text-slate-400">To</span>
+                <input
+                  type="date"
+                  value={dateTo}
+                  min={dateFrom || undefined}
+                  onChange={(e) => { setDateTo(e.target.value); setPage(1); }}
+                  aria-label="Invoice Date To"
                   className="bg-transparent text-[11.5px] font-semibold text-slate-800 focus:outline-none dark:text-slate-100"
                 />
               </div>
@@ -999,22 +1151,22 @@ export default function GstFilingPage() {
               <table className="w-full table-fixed border-collapse text-xs">
                 <thead>
                   <tr className="bg-[#1B365D] text-white dark:bg-slate-800">
+                    <th className={`${hasIgst ? 'w-[8%]' : 'w-[8.5%]'} px-2 py-2.5 text-left font-bold cursor-pointer select-none text-[#FFE082]`} onClick={() => handleSort('isoDate')} title="Primary date filter column">
+                      Inv Date <SortIcon active={sortConfig.key === 'isoDate'} dir={sortConfig.dir} />
+                    </th>
                     <th className={`${hasIgst ? 'w-[7.5%]' : 'w-[8%]'} px-2 py-2.5 text-left font-bold cursor-pointer select-none`} onClick={() => handleSort('entryIsoDate')}>
                       Date <SortIcon active={sortConfig.key === 'entryIsoDate'} dir={sortConfig.dir} />
                     </th>
-                    <th className={`${hasIgst ? 'w-[8%]' : 'w-[8.5%]'} px-2 py-2.5 text-left font-bold cursor-pointer select-none text-[#FFE082]`} onClick={() => handleSort('isoDate')}>
-                      Inv Date <SortIcon active={sortConfig.key === 'isoDate'} dir={sortConfig.dir} />
-                    </th>
-                    <th className={`${hasIgst ? 'w-[10.5%]' : 'w-[11.5%]'} px-2 py-2.5 text-left font-bold cursor-pointer select-none`} onClick={() => handleSort('invoiceNumber')}>
+                    <th className={`${hasIgst ? 'w-[10%]' : 'w-[11%]'} px-2 py-2.5 text-left font-bold cursor-pointer select-none`} onClick={() => handleSort('invoiceNumber')}>
                       Invoice # <SortIcon active={sortConfig.key === 'invoiceNumber'} dir={sortConfig.dir} />
                     </th>
-                    <th className={`${hasIgst ? 'w-[19%]' : 'w-[21%]'} px-2 py-2.5 text-left font-bold cursor-pointer select-none`} onClick={() => handleSort('tradeName')}>
+                    <th className={`${hasIgst ? 'w-[18%]' : 'w-[20%]'} px-2 py-2.5 text-left font-bold cursor-pointer select-none`} onClick={() => handleSort('tradeName')}>
                       Party &amp; GSTIN <SortIcon active={sortConfig.key === 'tradeName'} dir={sortConfig.dir} />
                     </th>
-                    <th className={`${hasIgst ? 'w-[8.5%]' : 'w-[9%]'} px-1.5 py-2.5 text-center font-bold cursor-pointer select-none`} onClick={() => handleSort('gstRate')}>
+                    <th className={`${hasIgst ? 'w-[10%]' : 'w-[10.5%]'} px-1.5 py-2.5 text-center font-bold cursor-pointer select-none`} onClick={() => handleSort('gstRate')}>
                       Type/Rate <SortIcon active={sortConfig.key === 'gstRate'} dir={sortConfig.dir} />
                     </th>
-                    <th className={`${hasIgst ? 'w-[10%]' : 'w-[11%]'} px-2 py-2.5 text-right font-bold cursor-pointer select-none`} onClick={() => handleSort('taxableValue')}>
+                    <th className={`${hasIgst ? 'w-[9.5%]' : 'w-[10.5%]'} px-2 py-2.5 text-right font-bold cursor-pointer select-none`} onClick={() => handleSort('taxableValue')}>
                       Taxable <SortIcon active={sortConfig.key === 'taxableValue'} dir={sortConfig.dir} />
                     </th>
                     <th className={`${hasIgst ? 'w-[6.5%]' : 'w-[7%]'} px-1.5 py-2.5 text-right font-bold cursor-pointer select-none`} onClick={() => handleSort('cgst')}>
@@ -1028,7 +1180,7 @@ export default function GstFilingPage() {
                         IGST <SortIcon active={sortConfig.key === 'igst'} dir={sortConfig.dir} />
                       </th>
                     )}
-                    <th className={`${hasIgst ? 'w-[9%]' : 'w-[9.5%]'} px-2 py-2.5 text-right font-bold cursor-pointer select-none`} onClick={() => handleSort('invoiceValue')}>
+                    <th className={`${hasIgst ? 'w-[9.5%]' : 'w-[10%]'} px-2 py-2.5 text-right font-bold cursor-pointer select-none`} onClick={() => handleSort('invoiceValue')}>
                       Total <SortIcon active={sortConfig.key === 'invoiceValue'} dir={sortConfig.dir} />
                     </th>
                     <th className={`${hasIgst ? 'w-[8%]' : 'w-[7.5%]'} px-1.5 py-2.5 text-center font-bold cursor-pointer select-none`} onClick={() => handleSort('status')}>
@@ -1054,11 +1206,11 @@ export default function GstFilingPage() {
                           }`}
                           title="Click to view full GSTR details"
                         >
-                          <td className="px-2 py-2.5 text-[10.5px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                            {r.entryDate || r.invoiceDate || '—'}
-                          </td>
                           <td className="px-2 py-2.5 text-[11px] font-bold text-[#1B365D] dark:text-[#FFE082] whitespace-nowrap">
                             {r.invoiceDate || '—'}
+                          </td>
+                          <td className="px-2 py-2.5 text-[10.5px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                            {r.entryDate || r.invoiceDate || '—'}
                           </td>
                           <td className="px-2 py-2.5 min-w-0">
                             <div className="truncate font-mono text-[11px] font-bold text-slate-800 dark:text-slate-100" title={r.invoiceNumber}>
@@ -1074,14 +1226,20 @@ export default function GstFilingPage() {
                               {r.gstin || 'Unregistered'} {r.placeOfSupply ? `· ${r.placeOfSupply}` : ''}
                             </div>
                           </td>
-                          <td className="px-2 py-2.5 text-center">
+                          <td className="px-1.5 py-2.5 text-center">
                             <div className="flex flex-wrap items-center justify-center gap-1">
                               <span className={`rounded border px-1.5 py-0.5 text-[9.5px] font-bold leading-none ${typeBadgeClass(r.invoiceType)}`}>
                                 {r.invoiceType}
                               </span>
-                              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[9.5px] font-bold leading-none text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                                {r.gstRate}%
-                              </span>
+                              {getRowRates(r).map((rt) => (
+                                <span
+                                  key={rt}
+                                  className={`rounded border px-1.5 py-0.5 text-[9.5px] font-bold leading-none tabular-nums ${slabBadgeClass(rt)}`}
+                                  title={`GST slab ${rt}%`}
+                                >
+                                  {rt}%
+                                </span>
+                              ))}
                             </div>
                           </td>
                           <td className="px-2 py-2.5 text-right font-mono text-[11px] tabular-nums text-slate-700 dark:text-slate-200">
@@ -1132,7 +1290,7 @@ export default function GstFilingPage() {
                                     <Mail className="h-3 w-3 text-amber-500 shrink-0" /> {r.email && r.email !== '0' ? r.email : 'Not provided'}
                                   </div>
                                   <div className="text-slate-500 dark:text-slate-400">
-                                    Date: <strong>{r.entryDate || r.invoiceDate || '—'}</strong> · Invoice Date: <strong className="text-[#1B365D] dark:text-[#FFE082]">{r.invoiceDate || '—'}</strong>
+                                    Invoice Date: <strong className="text-[#1B365D] dark:text-[#FFE082]">{r.invoiceDate || '—'}</strong> · Entry Date: <strong>{r.entryDate || r.invoiceDate || '—'}</strong>
                                   </div>
                                   <div className="text-slate-500 dark:text-slate-400">
                                     Period: <strong>{r.gstrPeriod}</strong> · Remarks: <strong>{r.remarks}</strong>
@@ -1152,10 +1310,65 @@ export default function GstFilingPage() {
                                   <div className="flex justify-between"><span className="text-slate-400">CGST:</span><span>{fmtInr(r.cgst)}</span></div>
                                   <div className="flex justify-between"><span className="text-slate-400">SGST:</span><span>{fmtInr(r.sgst)}</span></div>
                                   <div className="flex justify-between"><span className="text-slate-400">Cess:</span><span>{fmtInr(r.cess)}</span></div>
+                                  {Math.abs(Number(r.roundOff || 0)) >= 0.01 && (
+                                    <div className="flex justify-between"><span className="text-slate-400">Round-Off:</span><span>{fmtInr(r.roundOff)}</span></div>
+                                  )}
                                   <div className="flex justify-between border-t border-slate-100 pt-1 font-bold text-[#1B365D] dark:border-slate-800 dark:text-white">
                                     <span>Invoice Value:</span><span>{fmtInr(r.invoiceValue)}</span>
                                   </div>
                                 </div>
+                              </div>
+
+                              {/* Per-Slab GST Rate Breakup */}
+                              <div className="mt-3 overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+                                <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[#1B365D] dark:border-slate-800 dark:bg-slate-800/80 dark:text-[#FFE082]">
+                                  <span>GST Rate Breakup ({getRowRates(r).length} slab{getRowRates(r).length === 1 ? '' : 's'})</span>
+                                  <span className="font-mono normal-case text-slate-500 dark:text-slate-300">
+                                    Rates: {getRowRates(r).map((rt) => `${rt}%`).join(' + ')}
+                                  </span>
+                                </div>
+                                <table className="w-full table-fixed border-collapse text-[11px]">
+                                  <thead>
+                                    <tr className="border-b border-slate-100 bg-slate-50/50 text-[10px] font-bold text-slate-500 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-400">
+                                      <th className="w-[14%] px-3 py-1.5 text-left">GST Rate</th>
+                                      <th className="w-[22%] px-2 py-1.5 text-left">Applied On</th>
+                                      <th className="w-[16%] px-2 py-1.5 text-right">Taxable</th>
+                                      <th className="w-[12%] px-2 py-1.5 text-right">CGST</th>
+                                      <th className="w-[12%] px-2 py-1.5 text-right">SGST</th>
+                                      <th className="w-[12%] px-2 py-1.5 text-right">IGST</th>
+                                      <th className="w-[12%] px-3 py-1.5 text-right">Total Tax</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                                    {getRowSlabs(r).map((slab) => (
+                                      <tr key={slab.rate} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                                        <td className="px-3 py-1.5">
+                                          <span className={`inline-flex rounded border px-1.5 py-0.5 text-[10px] font-bold tabular-nums leading-none ${slabBadgeClass(slab.rate)}`}>
+                                            {slab.rate}% {slab.igst !== 0 ? 'IGST' : slab.cgst !== 0 || slab.sgst !== 0 ? 'GST' : 'Exempt'}
+                                          </span>
+                                        </td>
+                                        <td className="px-2 py-1.5 text-slate-600 dark:text-slate-300 truncate">
+                                          {Array.isArray(slab.sources) && slab.sources.length ? slab.sources.join(', ') : 'Items'}
+                                        </td>
+                                        <td className="px-2 py-1.5 text-right font-mono tabular-nums text-slate-800 dark:text-slate-100">
+                                          {fmtInr(slab.taxableValue)}
+                                        </td>
+                                        <td className="px-2 py-1.5 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                                          {fmtInr(slab.cgst)}
+                                        </td>
+                                        <td className="px-2 py-1.5 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                                          {fmtInr(slab.sgst)}
+                                        </td>
+                                        <td className="px-2 py-1.5 text-right font-mono tabular-nums text-violet-700 dark:text-violet-300">
+                                          {fmtInr(slab.igst)}
+                                        </td>
+                                        <td className="px-3 py-1.5 text-right font-mono font-bold tabular-nums text-[#1B365D] dark:text-[#FFE082]">
+                                          {fmtInr(slab.totalTax)}
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
                               </div>
                             </td>
                           </tr>
@@ -1199,9 +1412,9 @@ export default function GstFilingPage() {
                         <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-slate-500">
                           <span>{r.invoiceNumber || '—'}</span>
                           <span>·</span>
-                          <span>Date: {r.entryDate || r.invoiceDate}</span>
-                          <span>·</span>
                           <span className="font-bold text-[#1B365D] dark:text-[#FFE082]">Inv: {r.invoiceDate}</span>
+                          <span>·</span>
+                          <span>Date: {r.entryDate || r.invoiceDate}</span>
                         </div>
                       </div>
                       <div className="text-right shrink-0">
@@ -1218,7 +1431,14 @@ export default function GstFilingPage() {
                       <span className={`rounded border px-1.5 py-0.5 text-[9px] font-bold ${typeBadgeClass(r.invoiceType)}`}>
                         {r.invoiceType}
                       </span>
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 font-bold dark:bg-slate-800">{r.gstRate}%</span>
+                      {getRowRates(r).map((rt) => (
+                        <span
+                          key={rt}
+                          className={`rounded border px-1.5 py-0.5 text-[9px] font-bold tabular-nums ${slabBadgeClass(rt)}`}
+                        >
+                          {rt}%
+                        </span>
+                      ))}
                       <span className="font-mono">Taxable {fmtInr(r.taxableValue)}</span>
                       {r.igst !== 0 ? (
                         <span className="font-mono text-violet-600 dark:text-violet-400">IGST {fmtInr(r.igst)}</span>
@@ -1228,7 +1448,7 @@ export default function GstFilingPage() {
                     </div>
 
                     {isOpen && (
-                      <div className="mt-2.5 space-y-1 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-[10.5px] dark:border-slate-700 dark:bg-slate-800/60">
+                      <div className="mt-2.5 space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-[10.5px] dark:border-slate-700 dark:bg-slate-800/60">
                         <div><strong>GSTIN:</strong> <span className="font-mono">{r.gstin || 'Unregistered'}</span></div>
                         <div><strong>Place of Supply:</strong> {r.placeOfSupply || '—'} · <strong>Period:</strong> {r.gstrPeriod}</div>
                         <div><strong>Mobile:</strong> {r.mobile !== '0' ? r.mobile : '—'} · <strong>Email:</strong> {r.email !== '0' ? r.email : '—'}</div>
@@ -1238,6 +1458,29 @@ export default function GstFilingPage() {
                           <span>SGST {fmtInr(r.sgst)}</span>
                           <span>IGST {fmtInr(r.igst)}</span>
                           <span>Cess {fmtInr(r.cess)}</span>
+                          {Math.abs(Number(r.roundOff || 0)) >= 0.01 && (
+                            <span>Round-Off {fmtInr(r.roundOff)}</span>
+                          )}
+                        </div>
+                        <div className="mt-1.5 space-y-1 rounded border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900">
+                          <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#1B365D] dark:text-[#FFE082]">
+                            GST Rate Breakup
+                          </div>
+                          {getRowSlabs(r).map((slab) => (
+                            <div key={slab.rate} className="flex items-center justify-between gap-2 text-[10px]">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className={`rounded border px-1 py-0.5 text-[9px] font-bold tabular-nums leading-none ${slabBadgeClass(slab.rate)}`}>
+                                  {slab.rate}%
+                                </span>
+                                <span className="truncate text-slate-500 dark:text-slate-400">
+                                  {Array.isArray(slab.sources) && slab.sources.length ? slab.sources.join(', ') : 'Items'}
+                                </span>
+                              </div>
+                              <span className="font-mono text-right whitespace-nowrap text-slate-700 dark:text-slate-200">
+                                {fmtInr(slab.taxableValue)} → <strong>{fmtInr(slab.totalTax)}</strong>
+                              </span>
+                            </div>
+                          ))}
                         </div>
                       </div>
                     )}
@@ -1394,10 +1637,24 @@ export default function GstFilingPage() {
                     {hasIgst && (
                       <td className="px-2 py-2.5 text-right font-mono text-[11px] tabular-nums">{fmtInr(totals.igst)}</td>
                     )}
-                    <td className="px-3 py-2.5 text-right font-mono text-[11.5px] tabular-nums">{fmtInr(totals.total)}</td>
+                    <td className="px-3 py-2.5 text-right font-mono text-[11.5px] tabular-nums">{fmtInr(viewTab === 'gst' ? gstWiseTotal : totals.total)}</td>
                   </tr>
                 </tfoot>
               </table>
+              {viewTab === 'gst' && (hasMultiRateRows || Math.abs(gstRoundOffDiff) >= 0.01) && (
+                <div className="border-t border-slate-100 bg-slate-50/70 px-3 py-2 text-[10.5px] text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
+                  {hasMultiRateRows && (
+                    <span>
+                      Multi-rate invoices are split across each applicable GST slab (e.g. 5% and 18%). Total Inv/CN/DN counts show unique documents.
+                    </span>
+                  )}
+                  {Math.abs(gstRoundOffDiff) >= 0.01 && (
+                    <span className={hasMultiRateRows ? 'ml-2' : ''}>
+                      Round-off adjustment: <strong className="font-mono text-slate-700 dark:text-slate-200">{fmtInr(gstRoundOffDiff)}</strong> (Invoice Grand Total: <strong className="font-mono text-[#1B365D] dark:text-[#FFE082]">{fmtInr(totals.total)}</strong>).
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Mobile Summary Cards */}

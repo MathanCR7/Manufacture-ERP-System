@@ -31,6 +31,21 @@ const fmtAxis = (val) => {
 
 const round2 = (v) => Number((Math.round(Number(v || 0) * 100) / 100).toFixed(2));
 
+const getRowSlabs = (r) => {
+  if (Array.isArray(r.gstSlabs) && r.gstSlabs.length > 0) return r.gstSlabs;
+  return [
+    {
+      rate: Number(r.gstRate ?? 0),
+      taxableValue: Number(r.taxableValue || 0),
+      cgst: Number(r.cgst || 0),
+      sgst: Number(r.sgst || 0),
+      igst: Number(r.igst || 0),
+      cess: Number(r.cess || 0),
+      totalTax: Number(r.cgst || 0) + Number(r.sgst || 0) + Number(r.igst || 0) + Number(r.cess || 0),
+    },
+  ];
+};
+
 const CustomBarTooltip = ({ active, payload, label }) => {
   if (!active || !payload?.length) return null;
   return (
@@ -60,7 +75,10 @@ const CustomPieTooltip = ({ active, payload }) => {
       <div className="font-bold text-slate-800 dark:text-slate-100">{item.name}</div>
       <div className="mt-1 font-mono font-bold text-slate-900 dark:text-white">{fmtInr(item.value)}</div>
       <div className="text-[11px] text-slate-500 dark:text-slate-400">
-        {item.count} doc{item.count === 1 ? '' : 's'} · Tax {fmtInr(item.tax)}
+        Taxable {fmtInr(item.taxable)} · Tax {fmtInr(item.tax)}
+      </div>
+      <div className="text-[10.5px] text-slate-400 dark:text-slate-500">
+        {item.count} doc{item.count === 1 ? '' : 's'} include this slab
       </div>
     </div>
   );
@@ -85,17 +103,39 @@ export default function GstHubCharts({ rows, moduleKey, accentHex, onSelectMonth
   const rateData = useMemo(() => {
     const map = new Map();
     rows.forEach((r) => {
-      const rate = Number(r.gstRate ?? 0);
-      const k = String(rate);
-      if (!map.has(k)) {
-        map.set(k, { rateKey: k, name: `GST ${rate}%`, value: 0, tax: 0, count: 0 });
-      }
-      const g = map.get(k);
-      g.value = round2(g.value + Math.max(0, Number(r.invoiceValue || 0)));
-      g.tax = round2(g.tax + Number(r.igst || 0) + Number(r.cgst || 0) + Number(r.sgst || 0));
-      g.count += 1;
+      const docKey = `${r.sourceType || 'DOC'}-${r.id}`;
+      getRowSlabs(r).forEach((slab) => {
+        const rate = Number(slab.rate ?? 0);
+        const k = String(rate);
+        if (!map.has(k)) {
+          map.set(k, {
+            rateKey: k,
+            name: `GST ${rate}%`,
+            taxable: 0,
+            tax: 0,
+            value: 0,
+            docs: new Set(),
+          });
+        }
+        const g = map.get(k);
+        const sTaxable = Number(slab.taxableValue || 0);
+        const sTax = Number(slab.igst || 0) + Number(slab.cgst || 0) + Number(slab.sgst || 0) + Number(slab.cess || 0);
+        g.taxable = round2(g.taxable + sTaxable);
+        g.tax = round2(g.tax + sTax);
+        g.value = round2(g.value + Math.max(0, sTaxable + sTax));
+        g.docs.add(docKey);
+      });
     });
-    return Array.from(map.values()).sort((a, b) => Number(a.rateKey) - Number(b.rateKey));
+    return Array.from(map.values())
+      .map((entry) => ({
+        rateKey: entry.rateKey,
+        name: entry.name,
+        taxable: entry.taxable,
+        tax: entry.tax,
+        value: entry.value,
+        count: entry.docs.size,
+      }))
+      .sort((a, b) => Number(a.rateKey) - Number(b.rateKey));
   }, [rows]);
 
   if (!rows.length) return null;
@@ -112,7 +152,7 @@ export default function GstHubCharts({ rows, moduleKey, accentHex, onSelectMonth
               <BarChart3 className="h-3.5 w-3.5" />
             </span>
             <h3 className="truncate text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
-              Monthly Taxable vs GST Trend
+              Monthly Taxable vs GST (by Invoice Date)
             </h3>
           </div>
           <span className="text-[10px] font-medium text-slate-400 dark:text-slate-500">
@@ -167,7 +207,7 @@ export default function GstHubCharts({ rows, moduleKey, accentHex, onSelectMonth
         </div>
       </div>
 
-      {/* GST Slab Donut Breakdown */}
+      {/* GST Slab Donut Breakdown (exact per-slab split for multi-rate invoices) */}
       <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs dark:border-slate-800 dark:bg-slate-900 lg:col-span-5 min-w-0">
         <div className="mb-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
