@@ -68,7 +68,8 @@ class ExecutiveController {
     try {
       res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
       const filters = parseExecutiveFilters(req.query);
-      const exportFilters = { ...filters, page: 1, pageSize: 100 };
+      // Fetch all matching filtered rows for complete PDF/Excel exports (no 100-row cutoff)
+      const exportFilters = { ...filters, page: 1, pageSize: 5000 };
       // Default to PDF (UI only offers PDF; explicit ?format=xlsx retained for API compatibility)
       const format = String(req.query.format || '').toLowerCase() === 'xlsx' ? 'xlsx' : 'pdf';
 
