@@ -15,6 +15,12 @@ import {
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
+import {
+  getGroupIconSpec,
+  getStandaloneIconSpec,
+  getItemIconSpec,
+  stripLeadingEmoji,
+} from './sidebarIcons';
 
 const SIDEBAR_SECTIONS = [
   {
@@ -106,6 +112,31 @@ const useIsDesktop = () => {
   }, []);
 
   return isDesktop;
+};
+
+const MiniIconBadge = ({ icon: Icon, toneClass, size = 'sm', active = false }) => {
+  const boxClass =
+    size === 'md'
+      ? 'h-7 w-7 rounded-lg'
+      : size === 'top'
+      ? 'h-6 w-6 rounded-lg'
+      : 'h-5 w-5 rounded-md';
+  const iconClass =
+    size === 'md'
+      ? 'h-4 w-4'
+      : size === 'top'
+      ? 'h-3.5 w-3.5'
+      : 'h-3 w-3';
+
+  return (
+    <span
+      className={`relative z-10 inline-flex flex-shrink-0 items-center justify-center transition-transform duration-200 group-hover/btn:scale-105 ${boxClass} ${toneClass} ${
+        active ? 'shadow-xs ring-1 ring-inset ring-black/5 dark:ring-white/10' : ''
+      }`}
+    >
+      <Icon className={iconClass} strokeWidth={2.1} />
+    </span>
+  );
 };
 
 const AnimatedPlusMinus = ({ expanded, active }) => (
@@ -610,7 +641,7 @@ const SidebarNav = ({
                   {section.items.map((entry) => {
                     if (entry.kind === 'link') {
                       const { def } = entry;
-                      const LinkIcon = def.icon;
+                      const iconSpec = getStandaloneIconSpec(def.id, def.icon);
                       const isRose = def.accent === 'rose';
                       const ownPill = primaryPillKey === `link:${def.id}`;
 
@@ -619,7 +650,15 @@ const SidebarNav = ({
                           key={def.id}
                           className={`relative flex ${collapsed ? 'justify-center' : ''}`}
                           onMouseEnter={(e) =>
-                            openFlyout({ type: 'link', label: def.label, accent: def.accent }, e.currentTarget)
+                            openFlyout(
+                              {
+                                type: 'link',
+                                label: def.label,
+                                accent: def.accent,
+                                iconSpec,
+                              },
+                              e.currentTarget
+                            )
                           }
                           onMouseLeave={scheduleCloseFlyout}
                         >
@@ -634,7 +673,7 @@ const SidebarNav = ({
                               onClick={handleLinkClick}
                               aria-current={def.active ? 'page' : undefined}
                               className={`group/btn relative flex items-center rounded-xl transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 ${
-                                collapsed ? 'h-11 w-11 justify-center' : 'w-full px-3 py-2.5'
+                                collapsed ? 'h-11 w-11 justify-center' : 'w-full gap-2.5 px-2.5 py-2'
                               } ${
                                 def.active
                                   ? isRose
@@ -664,18 +703,11 @@ const SidebarNav = ({
                                   />
                                 ))}
 
-                              <LinkIcon
-                                className={`relative z-10 h-[18px] w-[18px] flex-shrink-0 transition-colors duration-200 ${
-                                  collapsed ? '' : 'mr-2.5'
-                                } ${
-                                  def.active
-                                    ? isRose
-                                      ? 'text-rose-600 dark:text-rose-400'
-                                      : 'text-indigo-600 dark:text-indigo-400'
-                                    : isRose
-                                    ? 'text-slate-400 group-hover/btn:text-rose-500'
-                                    : 'text-slate-400 group-hover/btn:text-indigo-500 dark:group-hover/btn:text-indigo-400'
-                                }`}
+                              <MiniIconBadge
+                                icon={iconSpec.icon}
+                                toneClass={iconSpec.toneClass}
+                                size={collapsed ? 'md' : 'top'}
+                                active={def.active}
                               />
 
                               {!collapsed && (
@@ -698,7 +730,7 @@ const SidebarNav = ({
                     }
 
                     const { group } = entry;
-                    const GroupIcon = group.icon;
+                    const groupIconSpec = getGroupIconSpec(group.id, group.icon);
                     const isExpanded = Boolean(expandedGroups[group.id]) || Boolean(group.forceExpand);
                     const visibleItems = group.filteredItems;
                     const groupBadgeCount = getGroupBadgeCount(group.id);
@@ -713,7 +745,7 @@ const SidebarNav = ({
                         key={group.id}
                         className={`relative flex w-full flex-col ${collapsed ? 'items-center' : ''}`}
                         onMouseEnter={(e) =>
-                          openFlyout({ type: 'group', group }, e.currentTarget)
+                          openFlyout({ type: 'group', group, iconSpec: groupIconSpec }, e.currentTarget)
                         }
                         onMouseLeave={scheduleCloseFlyout}
                       >
@@ -733,7 +765,7 @@ const SidebarNav = ({
                           }}
                           aria-expanded={collapsed ? undefined : isExpanded}
                           className={`group/btn relative flex items-center rounded-xl border transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 ${
-                            collapsed ? 'h-11 w-11 justify-center' : 'w-full px-3 py-2.5'
+                            collapsed ? 'h-11 w-11 justify-center' : 'w-full gap-2.5 px-2.5 py-2'
                           } ${
                             hasActiveChild
                               ? 'border-indigo-100 bg-indigo-50/90 text-indigo-700 shadow-sm dark:border-indigo-900/40 dark:bg-indigo-500/10 dark:text-indigo-400'
@@ -742,16 +774,11 @@ const SidebarNav = ({
                               : 'border-transparent text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-slate-200'
                           }`}
                         >
-                          <GroupIcon
-                            className={`h-[18px] w-[18px] flex-shrink-0 transition-transform duration-200 ${
-                              collapsed ? '' : 'mr-2.5'
-                            } ${
-                              hasActiveChild
-                                ? 'text-indigo-600 dark:text-indigo-400'
-                                : isExpanded && !collapsed
-                                ? 'scale-105 text-indigo-500 dark:text-indigo-400'
-                                : 'text-slate-400 group-hover/btn:text-indigo-500 dark:group-hover/btn:text-indigo-400'
-                            }`}
+                          <MiniIconBadge
+                            icon={groupIconSpec.icon}
+                            toneClass={groupIconSpec.toneClass}
+                            size={collapsed ? 'md' : 'top'}
+                            active={hasActiveChild || isExpanded}
                           />
 
                           {!collapsed && (
@@ -769,7 +796,7 @@ const SidebarNav = ({
                                   <motion.span
                                     key={`gbadge-${group.id}`}
                                     {...BADGE_POP}
-                                    className="mr-1.5 ml-1 flex-shrink-0 rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold tabular-nums text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-400"
+                                    className="mr-0.5 flex-shrink-0 rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold tabular-nums text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-400"
                                   >
                                     {groupBadgeCount}
                                   </motion.span>
@@ -820,6 +847,7 @@ const SidebarNav = ({
                                       Boolean(expandedNestedItems[item.id]) ||
                                       isChildActive ||
                                       Boolean(group.forceExpand);
+                                    const nestedIconSpec = getGroupIconSpec(item.id);
 
                                     return (
                                       <motion.div
@@ -842,14 +870,20 @@ const SidebarNav = ({
                                             }))
                                           }
                                           aria-expanded={isNestedOpen}
-                                          className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition-colors duration-200 ${
+                                          className={`group/btn flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 ${
                                             isChildActive
                                               ? 'border border-indigo-200 bg-gradient-to-r from-indigo-50 to-violet-50 text-indigo-700 shadow-sm dark:border-indigo-800/80 dark:from-indigo-950/60 dark:to-violet-950/40 dark:text-indigo-300'
                                               : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800/80'
                                           }`}
                                         >
-                                          <span className="flex items-center gap-2 truncate">
-                                            <span className="truncate">{item.name}</span>
+                                          <span className="flex min-w-0 items-center gap-2">
+                                            <MiniIconBadge
+                                              icon={nestedIconSpec.icon}
+                                              toneClass={nestedIconSpec.toneClass}
+                                              size="sm"
+                                              active={isChildActive || isNestedOpen}
+                                            />
+                                            <span className="truncate">{stripLeadingEmoji(item.name)}</span>
                                             {isChildActive && (
                                               <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-indigo-500 animate-pulse" />
                                             )}
@@ -880,6 +914,7 @@ const SidebarNav = ({
                                               <div className="ml-3 mt-1 space-y-0.5 border-l-2 border-indigo-200/80 pl-2.5 py-0.5 dark:border-indigo-800/70">
                                                 {item.children.map((child, cIdx) => {
                                                   const childActive = isItemActive(child.path);
+                                                  const childIconSpec = getItemIconSpec(child.path);
                                                   const ownChildPill =
                                                     primaryPillKey === `nested:${group.id}:${child.path}`;
 
@@ -899,7 +934,7 @@ const SidebarNav = ({
                                                         to={child.path}
                                                         onClick={handleLinkClick}
                                                         aria-current={childActive ? 'page' : undefined}
-                                                        className={`relative flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition-colors duration-150 ${
+                                                        className={`group/btn relative flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 ${
                                                           childActive
                                                             ? 'font-bold text-indigo-700 dark:text-indigo-300'
                                                             : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-slate-100'
@@ -915,8 +950,16 @@ const SidebarNav = ({
                                                           ) : (
                                                             <span className="absolute inset-0 rounded-lg border border-indigo-100 bg-indigo-50 shadow-sm dark:border-indigo-900/40 dark:bg-indigo-500/15" />
                                                           ))}
-                                                        <span className="relative z-10 truncate">
-                                                          {child.name}
+                                                        <span className="relative z-10 flex min-w-0 items-center gap-2">
+                                                          <MiniIconBadge
+                                                            icon={childIconSpec.icon}
+                                                            toneClass={childIconSpec.toneClass}
+                                                            size="sm"
+                                                            active={childActive}
+                                                          />
+                                                          <span className="truncate">
+                                                            {stripLeadingEmoji(child.name)}
+                                                          </span>
                                                         </span>
                                                         {childActive && (
                                                           <ChevronRight className="relative z-10 h-3 w-3 flex-shrink-0 text-indigo-500 dark:text-indigo-400" />
@@ -934,6 +977,7 @@ const SidebarNav = ({
                                   }
 
                                   const active = isItemActive(item.path);
+                                  const itemIconSpec = getItemIconSpec(item.path);
                                   const badgeCount = item.badgeKey ? getItemBadgeCount(item.badgeKey) : 0;
                                   const ownPill = primaryPillKey === `item:${group.id}:${item.path}`;
                                   const ownDot = primaryDotKey === `dot:${group.id}:${item.path}`;
@@ -956,7 +1000,7 @@ const SidebarNav = ({
                                         to={item.path}
                                         onClick={handleLinkClick}
                                         aria-current={active ? 'page' : undefined}
-                                        className={`relative flex items-center justify-between rounded-xl px-3 py-2 text-[12.5px] transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 ${
+                                        className={`group/btn relative flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[12.5px] transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 ${
                                           active
                                             ? 'font-semibold text-indigo-700 dark:text-indigo-300'
                                             : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-slate-100'
@@ -984,7 +1028,15 @@ const SidebarNav = ({
                                             <span className="absolute -left-[16.5px] top-1/2 h-2 w-2 -translate-y-1/2 rounded-full bg-indigo-600 ring-[3px] ring-white dark:bg-indigo-400 dark:ring-slate-900" />
                                           ))}
 
-                                        <span className="relative z-10 truncate">{item.name}</span>
+                                        <span className="relative z-10 flex min-w-0 items-center gap-2">
+                                          <MiniIconBadge
+                                            icon={itemIconSpec.icon}
+                                            toneClass={itemIconSpec.toneClass}
+                                            size="sm"
+                                            active={active}
+                                          />
+                                          <span className="truncate">{stripLeadingEmoji(item.name)}</span>
+                                        </span>
 
                                         <AnimatePresence initial={false}>
                                           {badgeCount > 0 && (
@@ -1033,44 +1085,70 @@ const SidebarNav = ({
           >
             {activeFlyout.type === 'link' ? (
               <div
-                className={`rounded-xl border px-3 py-2 text-xs font-semibold shadow-xl backdrop-blur-xl ${
+                className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold shadow-xl backdrop-blur-xl ${
                   activeFlyout.accent === 'rose'
                     ? 'border-rose-200 bg-white/95 text-rose-700 dark:border-rose-900/50 dark:bg-slate-900/95 dark:text-rose-400'
                     : 'border-slate-200 bg-white/95 text-slate-800 dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-100'
                 }`}
               >
-                {activeFlyout.label}
+                {activeFlyout.iconSpec && (
+                  <MiniIconBadge
+                    icon={activeFlyout.iconSpec.icon}
+                    toneClass={activeFlyout.iconSpec.toneClass}
+                    size="sm"
+                  />
+                )}
+                <span>{activeFlyout.label}</span>
               </div>
             ) : (
-              <div className="w-60 overflow-hidden rounded-2xl border border-slate-200/90 border-l-4 border-l-indigo-500 bg-white/95 py-2 shadow-2xl backdrop-blur-xl dark:border-slate-800 dark:border-l-indigo-400 dark:bg-slate-900/95">
-                <div className="mb-1 flex items-center justify-between border-b border-slate-100 px-3.5 py-2 dark:border-slate-800">
+              <div className="w-64 overflow-hidden rounded-2xl border border-slate-200/90 border-l-4 border-l-indigo-500 bg-white/95 py-2 shadow-2xl backdrop-blur-xl dark:border-slate-800 dark:border-l-indigo-400 dark:bg-slate-900/95">
+                <div className="mb-1 flex items-center justify-between gap-2 border-b border-slate-100 px-3.5 py-2 dark:border-slate-800">
                   <span className="truncate text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-slate-100">
                     {activeFlyout.group.title}
                   </span>
-                  <activeFlyout.group.icon className="h-4 w-4 flex-shrink-0 text-indigo-500 dark:text-indigo-400" />
+                  {activeFlyout.iconSpec && (
+                    <MiniIconBadge
+                      icon={activeFlyout.iconSpec.icon}
+                      toneClass={activeFlyout.iconSpec.toneClass}
+                      size="sm"
+                    />
+                  )}
                 </div>
                 <div className="scrollbar-thin max-h-72 space-y-0.5 overflow-y-auto px-2 py-1">
                   {activeFlyout.group.filteredItems.map((item) => {
                     if (item.isNested) {
+                      const nestedIconSpec = getGroupIconSpec(item.id);
                       return (
                         <div key={item.id || item.name} className="py-1">
-                          <div className="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                            {item.name}
+                          <div className="flex items-center gap-1.5 px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                            <MiniIconBadge
+                              icon={nestedIconSpec.icon}
+                              toneClass={nestedIconSpec.toneClass}
+                              size="sm"
+                            />
+                            <span className="truncate">{stripLeadingEmoji(item.name)}</span>
                           </div>
                           {item.children.map((child) => {
                             const active = isItemActive(child.path);
+                            const childIconSpec = getItemIconSpec(child.path);
                             return (
                               <Link
                                 key={child.path}
                                 to={child.path}
                                 onClick={handleLinkClick}
-                                className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition-colors ${
+                                className={`group/btn flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs transition-colors ${
                                   active
                                     ? 'bg-indigo-50 font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-400'
                                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200'
                                 }`}
                               >
-                                <span className="truncate">{child.name}</span>
+                                <MiniIconBadge
+                                  icon={childIconSpec.icon}
+                                  toneClass={childIconSpec.toneClass}
+                                  size="sm"
+                                  active={active}
+                                />
+                                <span className="truncate">{stripLeadingEmoji(child.name)}</span>
                               </Link>
                             );
                           })}
@@ -1079,19 +1157,28 @@ const SidebarNav = ({
                     }
 
                     const active = isItemActive(item.path);
+                    const itemIconSpec = getItemIconSpec(item.path);
                     const badgeCount = item.badgeKey ? getItemBadgeCount(item.badgeKey) : 0;
                     return (
                       <Link
                         key={item.path}
                         to={item.path}
                         onClick={handleLinkClick}
-                        className={`flex items-center justify-between rounded-lg px-2.5 py-2 text-xs transition-colors ${
+                        className={`group/btn flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs transition-colors ${
                           active
                             ? 'bg-indigo-50 font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-400'
                             : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200'
                         }`}
                       >
-                        <span className="truncate">{item.name}</span>
+                        <span className="flex min-w-0 items-center gap-2">
+                          <MiniIconBadge
+                            icon={itemIconSpec.icon}
+                            toneClass={itemIconSpec.toneClass}
+                            size="sm"
+                            active={active}
+                          />
+                          <span className="truncate">{stripLeadingEmoji(item.name)}</span>
+                        </span>
                         {badgeCount > 0 && (
                           <span
                             className={`ml-2 flex-shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold tabular-nums ${getCollapsedBadgeTone(
