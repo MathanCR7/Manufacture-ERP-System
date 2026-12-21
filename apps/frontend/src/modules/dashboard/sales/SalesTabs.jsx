@@ -83,23 +83,23 @@ export function OverviewSalesTab({ model, loading, isDark, onNavigate, onSelectT
       {/* Row 1: Two primary trend/comparison charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-4">
         <SalesChartCard
-          title="Sales Billing vs Cost vs Sample Trend"
-          subtitle="Daily billed value (With GST) vs landed COGS & free sample cost (exact Rs)"
+          title="Sales Billing vs Invoice Cost vs Paid Credit"
+          subtitle="Daily billed value (With GST), invoice-only COGS & PAID-status credit (exact Rs)"
           data={charts.dailySalesTrend || []}
           defaultType="area"
           pieKey="withGst"
           series={[
             { key: 'withGst', label: 'Billing With GST', color: SALES_CHART_COLORS.emerald },
-            { key: 'costWithTax', label: 'COGS Cost', color: SALES_CHART_COLORS.indigo },
-            { key: 'sampleCostWithTax', label: 'Sample Cost', color: SALES_CHART_COLORS.rose },
+            { key: 'costWithTax', label: 'Invoice Cost', color: SALES_CHART_COLORS.indigo },
+            { key: 'creditAmount', label: 'Credit (PAID Only)', color: SALES_CHART_COLORS.blue },
           ]}
           csvFileName="overview-sales-daily-trend.csv"
           tableColumns={[
             { key: 'name', header: 'Date' },
             { key: 'docs', header: 'Docs', align: 'right' },
             { key: 'withGst', header: 'Billing With GST', align: 'right', render: (r) => fmtInrExact(r.withGst) },
-            { key: 'costWithTax', header: 'COGS Cost', align: 'right', render: (r) => fmtInrExact(r.costWithTax) },
-            { key: 'sampleCostWithTax', header: 'Sample Cost', align: 'right', render: (r) => fmtInrExact(r.sampleCostWithTax) },
+            { key: 'costWithTax', header: 'Invoice Cost', align: 'right', render: (r) => fmtInrExact(r.costWithTax) },
+            { key: 'creditAmount', header: 'Credit (PAID)', align: 'right', render: (r) => fmtInrExact(r.creditAmount) },
           ]}
           loading={loading}
           isDark={isDark}
@@ -258,7 +258,7 @@ export function OverviewSalesTab({ model, loading, isDark, onNavigate, onSelectT
                         {toNum(p.withGst) > 0 ? fmtInrExact(p.withGst) : fmtInrExact(p.sampleCostWithTax)}
                       </div>
                       <div className="text-[10px] text-slate-400">
-                        {toNum(p.withGst) > 0 ? 'Billed' : 'Sample cost'}
+                        {toNum(p.withGst) > 0 ? 'Billed' : 'No costing'}
                       </div>
                     </div>
                   </div>
@@ -273,22 +273,22 @@ export function OverviewSalesTab({ model, loading, isDark, onNavigate, onSelectT
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-4">
         <SalesChartCard
           title="Payment Settlement & Sample Mix"
-          subtitle="Paid vs Partial vs Pending receivables vs Free Sample cost"
+          subtitle="Credit counted ONLY on PAID status; free samples show notional MRP (no costing)"
           data={charts.paymentStatusMix || []}
           defaultType="pie"
           pieKey="withGst"
           series={[
-            { key: 'paidAmount', label: 'Paid', color: SALES_CHART_COLORS.emerald },
-            { key: 'dueAmount', label: 'Due', color: SALES_CHART_COLORS.rose },
-            { key: 'withGst', label: 'Total / Sample Cost', color: SALES_CHART_COLORS.blue },
+            { key: 'paidAmount', label: 'Credit (PAID Only)', color: SALES_CHART_COLORS.emerald },
+            { key: 'dueAmount', label: 'Due / Unpaid', color: SALES_CHART_COLORS.rose },
+            { key: 'withGst', label: 'Doc Value / MRP', color: SALES_CHART_COLORS.blue },
           ]}
           csvFileName="overview-payment-mix.csv"
           tableColumns={[
             { key: 'name', header: 'Status' },
             { key: 'docs', header: 'Docs', align: 'right' },
-            { key: 'paidAmount', header: 'Paid', align: 'right', render: (r) => fmtInrExact(r.paidAmount) },
-            { key: 'dueAmount', header: 'Due', align: 'right', render: (r) => fmtInrExact(r.dueAmount) },
-            { key: 'withGst', header: 'Total / Cost', align: 'right', render: (r) => fmtInrExact(r.withGst) },
+            { key: 'paidAmount', header: 'Credit (PAID)', align: 'right', render: (r) => fmtInrExact(r.paidAmount) },
+            { key: 'dueAmount', header: 'Due / Unpaid', align: 'right', render: (r) => fmtInrExact(r.dueAmount) },
+            { key: 'withGst', header: 'Total / MRP', align: 'right', render: (r) => fmtInrExact(r.withGst) },
           ]}
           loading={loading}
           isDark={isDark}
@@ -768,18 +768,15 @@ export function SamplesReturnsTab({ model, loading, isDark, onOpenOrder }) {
   return (
     <div className="space-y-3">
       <SalesChartCard
-        title="Sample Orders Product Cost vs Notional MRP Value"
-        subtitle="Cost Excl Tax, Cost GST Tax, Cost With Tax vs retail price of free samples (exact Rs)"
+        title="Sample Orders Notional MRP (No Costing)"
+        subtitle="Non-invoice free samples carry Rs 0 costing; displays notional retail MRP"
         data={model?.charts?.sampleCostBreakdown || []}
         layout="horizontal"
-        pieKey="costWithTax"
+        pieKey="notionalWithGst"
         series={[
-          { key: 'costExclTax', label: 'Sample Cost Excl', color: SALES_CHART_COLORS.cyan },
-          { key: 'costTaxAmt', label: 'Cost Tax', color: SALES_CHART_COLORS.amber },
-          { key: 'costWithTax', label: 'Cost With Tax', color: SALES_CHART_COLORS.rose },
-          { key: 'notionalWithGst', label: 'MRP Value', color: SALES_CHART_COLORS.indigo },
+          { key: 'notionalWithGst', label: 'Notional MRP Value', color: SALES_CHART_COLORS.indigo },
         ]}
-        csvFileName="sample-cost-breakdown.csv"
+        csvFileName="sample-mrp-breakdown.csv"
         loading={loading}
         isDark={isDark}
       />
@@ -929,24 +926,24 @@ export function Analytics9Tab({ model, loading, isDark }) {
         />
 
         <SalesChartCard
-          title="3. Daily Billing, COGS & Sample Cost Trend"
-          subtitle="Daily billed value With GST compared with COGS & Sample Cost"
+          title="3. Daily Billing, Invoice Cost & Paid Credit Trend"
+          subtitle="Daily billed value With GST, invoice-only COGS & PAID-status credit"
           data={c.dailySalesTrend || []}
           defaultType="area"
           globalSwitch={globalSwitch}
           pieKey="withGst"
           series={[
             { key: 'withGst', label: 'Billing With GST', color: SALES_CHART_COLORS.emerald },
-            { key: 'costWithTax', label: 'COGS Cost', color: SALES_CHART_COLORS.indigo },
-            { key: 'sampleCostWithTax', label: 'Sample Cost', color: SALES_CHART_COLORS.rose },
+            { key: 'costWithTax', label: 'Invoice Cost', color: SALES_CHART_COLORS.indigo },
+            { key: 'creditAmount', label: 'Credit (PAID Only)', color: SALES_CHART_COLORS.blue },
           ]}
           tableColumns={[
             { key: 'name', header: 'Date' },
             { key: 'docs', header: 'Docs', align: 'right' },
             { key: 'exclGst', header: 'Sales Excl', align: 'right', render: (r) => fmtInrExact(r.exclGst) },
             { key: 'withGst', header: 'Sales With', align: 'right', render: (r) => fmtInrExact(r.withGst) },
-            { key: 'costWithTax', header: 'COGS Cost', align: 'right', render: (r) => fmtInrExact(r.costWithTax) },
-            { key: 'sampleCostWithTax', header: 'Sample Cost', align: 'right', render: (r) => fmtInrExact(r.sampleCostWithTax) },
+            { key: 'costWithTax', header: 'Invoice Cost', align: 'right', render: (r) => fmtInrExact(r.costWithTax) },
+            { key: 'creditAmount', header: 'Credit (PAID)', align: 'right', render: (r) => fmtInrExact(r.creditAmount) },
           ]}
           csvFileName="chart-3-daily-sales-trend.csv"
           loading={loading}
@@ -1022,48 +1019,43 @@ export function Analytics9Tab({ model, loading, isDark }) {
         />
 
         <SalesChartCard
-          title="7. Sample Product Cost vs MRP"
-          subtitle="Cost Excl Tax, Cost GST Tax, Cost With Tax vs notional retail MRP"
+          title="7. Sample Orders Notional MRP (No Costing)"
+          subtitle="Non-invoice free samples carry Rs 0 costing; shows notional retail MRP"
           data={c.sampleCostBreakdown || []}
           layout="horizontal"
           globalSwitch={globalSwitch}
-          pieKey="costWithTax"
+          pieKey="notionalWithGst"
           series={[
-            { key: 'costExclTax', label: 'Sample Cost Excl', color: SALES_CHART_COLORS.cyan },
-            { key: 'costTaxAmt', label: 'Cost Tax', color: SALES_CHART_COLORS.amber },
-            { key: 'costWithTax', label: 'Cost With Tax', color: SALES_CHART_COLORS.rose },
-            { key: 'notionalWithGst', label: 'MRP Value', color: SALES_CHART_COLORS.indigo },
+            { key: 'notionalWithGst', label: 'Notional MRP Value', color: SALES_CHART_COLORS.indigo },
           ]}
           tableColumns={[
             { key: 'name', header: 'Product' },
             { key: 'qty', header: 'Sample Qty', align: 'right', render: (r) => fmtQtyExact(r.qty) },
-            { key: 'costExclTax', header: 'Cost Excl', align: 'right', render: (r) => fmtInrExact(r.costExclTax) },
-            { key: 'costWithTax', header: 'Cost With', align: 'right', render: (r) => fmtInrExact(r.costWithTax) },
             { key: 'notionalWithGst', header: 'MRP Value', align: 'right', render: (r) => fmtInrExact(r.notionalWithGst) },
           ]}
-          csvFileName="chart-7-sample-cost.csv"
+          csvFileName="chart-7-sample-mrp.csv"
           loading={loading}
           isDark={isDark}
         />
 
         <SalesChartCard
           title="8. Payment Settlement & Sample Mix"
-          subtitle="Paid vs Partial vs Pending receivables vs Free Sample cost"
+          subtitle="Credit counted ONLY when status = PAID; free samples show notional MRP"
           data={c.paymentStatusMix || []}
           defaultType="pie"
           globalSwitch={globalSwitch}
           pieKey="withGst"
           series={[
-            { key: 'paidAmount', label: 'Paid', color: SALES_CHART_COLORS.emerald },
-            { key: 'dueAmount', label: 'Due', color: SALES_CHART_COLORS.rose },
-            { key: 'withGst', label: 'Total / Sample Cost', color: SALES_CHART_COLORS.blue },
+            { key: 'paidAmount', label: 'Credit (PAID Only)', color: SALES_CHART_COLORS.emerald },
+            { key: 'dueAmount', label: 'Due / Unpaid', color: SALES_CHART_COLORS.rose },
+            { key: 'withGst', label: 'Total / MRP', color: SALES_CHART_COLORS.blue },
           ]}
           tableColumns={[
             { key: 'name', header: 'Payment Status' },
             { key: 'docs', header: 'Docs', align: 'right' },
-            { key: 'paidAmount', header: 'Paid', align: 'right', render: (r) => fmtInrExact(r.paidAmount) },
-            { key: 'dueAmount', header: 'Due', align: 'right', render: (r) => fmtInrExact(r.dueAmount) },
-            { key: 'withGst', header: 'Total / Cost', align: 'right', render: (r) => fmtInrExact(r.withGst) },
+            { key: 'paidAmount', header: 'Credit (PAID)', align: 'right', render: (r) => fmtInrExact(r.paidAmount) },
+            { key: 'dueAmount', header: 'Due / Unpaid', align: 'right', render: (r) => fmtInrExact(r.dueAmount) },
+            { key: 'withGst', header: 'Total / MRP', align: 'right', render: (r) => fmtInrExact(r.withGst) },
           ]}
           csvFileName="chart-8-payment-status.csv"
           loading={loading}

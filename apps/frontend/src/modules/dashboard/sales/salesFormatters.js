@@ -442,6 +442,79 @@ function summarizeDocs(docs = []) {
  * multi-select client-side dimension filters (customer, stage, payment, channel)
  * so every KPI card, reconciliation pill, table, and all 9 charts stay 100% consistent.
  */
+/**
+ * Rule 1: Only active Tax Invoice / Retail POS sales bills carry costing.
+ * All other documents (Sales Orders, Quotations, Sample Orders, Cancelled, Deleted)
+ * have costing forced to 0.
+ */
+export function isInvoiceSalesBill(doc) {
+  if (!doc || doc.isDeleted || doc.isCancelled || doc.isSample) return false;
+  const cls = String(doc.classification || '').toUpperCase();
+  return Boolean(doc.isInvoice || cls === 'INVOICE' || cls === 'POS');
+}
+
+/**
+ * Rule 2: Only documents whose paymentStatus is strictly 'PAID' count their full
+ * amount (withGst) as credit/collected. All other statuses contribute 0 credit.
+ */
+export function isPaidSalesDoc(doc) {
+  if (!doc || doc.isDeleted || doc.isCancelled || doc.isSample) return false;
+  return String(doc.paymentStatus || '').trim().toUpperCase() === 'PAID';
+}
+
+function sanitizeDocumentRow(d) {
+  const withGst = d.isSample ? 0 : round2(toNum(d.withGst));
+  const exclGst = d.isSample ? 0 : round2(toNum(d.exclGst));
+  const invoiceBill = isInvoiceSalesBill(d);
+  const paid = isPaidSalesDoc(d);
+
+  // Costing ONLY on invoice sales bills
+  const costExclTax = invoiceBill ? round2(toNum(d.costExclTax)) : 0;
+  const costTaxAmt = invoiceBill ? round2(toNum(d.costTaxAmt)) : 0;
+  const costWithTax = invoiceBill ? round2(toNum(d.costWithTax)) : 0;
+  const profitAmount = invoiceBill ? round2(exclGst - costWithTax) : 0;
+  const marginPct = invoiceBill && exclGst > 0 ? round2((profitAmount / exclGst) * 100) : 0;
+
+  // Credit (paidAmount) = FULL withGst ONLY if paymentStatus === 'PAID'; otherwise 0
+  const paidAmount = paid ? withGst : 0;
+  const dueAmount = (d.isSample || d.isDeleted || d.isCancelled) ? 0 : (paid ? 0 : withGst);
+
+  return {
+    ...d,
+    exclGst,
+    withGst,
+    costExclTax,
+    costTaxAmt,
+    costWithTax,
+    profitAmount,
+    marginPct,
+    paidAmount,
+    dueAmount,
+  };
+}
+
+function sanitizeLineItemRow(li) {
+  const invoiceBill = isInvoiceSalesBill(li);
+  const withoutGst = li.isSample ? 0 : round2(toNum(li.withoutGst));
+  const costExclTax = invoiceBill ? round2(toNum(li.costExclTax)) : 0;
+  const costTaxAmt = invoiceBill ? round2(toNum(li.costTaxAmt)) : 0;
+  const costWithTax = invoiceBill ? round2(toNum(li.costWithTax)) : 0;
+  const fifoUnitCost = invoiceBill ? round2(toNum(li.fifoUnitCost)) : 0;
+  const profitAmount = invoiceBill ? round2(withoutGst - costWithTax) : 0;
+  const marginPct = invoiceBill && withoutGst > 0 ? round2((profitAmount / withoutGst) * 100) : 0;
+
+  return {
+    ...li,
+    withoutGst,
+    fifoUnitCost,
+    costExclTax,
+    costTaxAmt,
+    costWithTax,
+    profitAmount,
+    marginPct,
+  };
+}
+
 export function buildSalesSparklines(model) {
   const docs = (model?.documents || []).filter((d) => !d.isDeleted && !d.isCancelled && d.date);
   const byDay = new Map();
@@ -456,16 +529,19 @@ export function buildSalesSparklines(model) {
       cogs: 0,
       collected: 0,
     };
-    if (d.isInvoice) {
+    if (isInvoiceSalesBill(d)) {
       cur.netSales = round2(cur.netSales + toNum(d.exclGst));
       cur.cogs = round2(cur.cogs + toNum(d.costWithTax));
-      cur.collected = round2(cur.collected + toNum(d.paidAmount));
     } else if (d.classification === 'WAITING_SALES_ORDER' || d.classification === 'INVOICED_SO') {
       cur.so = round2(cur.so + toNum(d.withGst));
     } else if (d.classification === 'WAITING_QUOTATION' || d.classification === 'CONVERTED_QT') {
       cur.qt = round2(cur.qt + toNum(d.withGst));
     } else if (d.isSample) {
-      cur.samples = round2(cur.samples + toNum(d.costWithTax));
+      cur.samples = round2(cur.samples + toNum(d.notionalWithGst));
+    }
+    // Credit sparkline: ONLY status === 'PAID' counts all amount as credit
+    if (isPaidSalesDoc(d)) {
+      cur.collected = round2(cur.collected + toNum(d.withGst));
     }
     byDay.set(day, cur);
   }
@@ -517,9 +593,9 @@ export function buildSalesAlerts(model) {
     alerts.push({
       key: 'customer_due',
       severity: 'CRITICAL',
-      title: `Outstanding receivables: ${fmtInrExact(totalDue)}`,
-      note: `${dueDocsCount} unpaid / partially paid document(s)`,
-      targetTab: 'items',
+      title: `Unpaid amount (excl. non-PAID credit): ${fmtInrExact(totalDue)}`,
+      note: `${dueDocsCount} document(s) without PAID status`,
+      targetTab: 'products',
     });
   }
 
@@ -529,7 +605,7 @@ export function buildSalesAlerts(model) {
       key: 'open_so_unbilled',
       severity: 'WARNING',
       title: `${openSoCount} active sales order(s) awaiting invoice`,
-      note: `Value ${fmtInrExact(s.salesOrders?.open?.withGst)} · ${fmtQtyExact(s.salesOrders?.open?.qty || 0)} units`,
+      note: `Value ${fmtInrExact(s.salesOrders?.open?.withGst)} · ${fmtQtyExact(s.salesOrders?.open?.qty || 0)} units (no costing until invoiced)`,
       targetTab: 'ledger',
     });
   }
@@ -556,13 +632,13 @@ export function buildSalesAlerts(model) {
     });
   }
 
-  const sampleCost = toNum(s.sampleOrders?.costWithTax);
-  if (sampleCost > 0) {
+  const sampleCount = toNum(s.sampleOrders?.count);
+  if (sampleCount > 0) {
     alerts.push({
-      key: 'sample_cost',
-      severity: 'WARNING',
-      title: `Free sample cost impact: ${fmtInrExact(sampleCost)}`,
-      note: `${s.sampleOrders?.count || 0} sample order(s) · MRP ${fmtInrExact(s.sampleOrders?.notionalWithGst)}`,
+      key: 'sample_orders_info',
+      severity: 'INFO',
+      title: `${sampleCount} free sample order(s) issued`,
+      note: `Notional MRP ${fmtInrExact(s.sampleOrders?.notionalWithGst)} · Costing: Rs 0 (non-invoice)`,
       targetTab: 'samples',
     });
   }
@@ -573,7 +649,7 @@ export function buildSalesAlerts(model) {
       key: 'no_invoices',
       severity: 'INFO',
       title: 'No Tax Invoices or POS bills posted in this period',
-      note: 'Net sales shows No data yet until invoices are billed',
+      note: 'Costing applies only to invoice sales bills',
       targetTab: 'stages',
     });
   }
@@ -598,6 +674,13 @@ export function buildSalesAlerts(model) {
   return { alerts, counts };
 }
 
+/**
+ * Normalizes raw `/reports/sales_reports` response, ALWAYS enforces:
+ *   1. Costing ONLY on Invoice sales bills (Tax Invoice / Retail POS).
+ *   2. Credit (paidAmount) = full amount ONLY when paymentStatus === 'PAID'; otherwise 0.
+ * Also applies optional multi-select dimension filters so KPI cards, alerts,
+ * sparklines, tables, and all 9 charts stay 100% consistent.
+ */
 export function buildFilteredSalesModel(rawPayload, dims = {}) {
   const base = normalizeSalesReportsPayload(rawPayload);
   const selCustomers = Array.isArray(dims.customer) ? dims.customer : [];
@@ -608,52 +691,63 @@ export function buildFilteredSalesModel(rawPayload, dims = {}) {
   const hasDimFilter =
     selCustomers.length > 0 || selStages.length > 0 || selPayments.length > 0 || selChannels.length > 0;
 
-  if (!hasDimFilter) {
-    return { ...base, hasDimFilter: false };
-  }
-
   const custSet = new Set(selCustomers);
   const stageSet = new Set(selStages);
   const paySet = new Set(selPayments);
   const chSet = new Set(selChannels);
 
-  const documents = base.documents.filter((d) => {
-    if (custSet.size > 0 && !custSet.has(d.customerName)) return false;
-    if (stageSet.size > 0 && !stageSet.has(d.classification)) return false;
-    if (paySet.size > 0 && !paySet.has(d.paymentStatus)) return false;
-    if (chSet.size > 0 && !chSet.has(d.orderSource)) return false;
-    return true;
-  });
+  const sanitizedDocs = base.documents.map(sanitizeDocumentRow);
+  const sanitizedLines = base.lineItems.map(sanitizeLineItemRow);
+  const sanitizedSampleDocs = base.sampleOrdersDetail.map(sanitizeDocumentRow);
+  const sanitizedSampleLines = base.sampleLineItems.map(sanitizeLineItemRow);
+  const sanitizedDeleted = base.deletedAuditRecords.map((rec) => ({
+    ...rec,
+    costWithTax: 0,
+  }));
+
+  const documents = hasDimFilter
+    ? sanitizedDocs.filter((d) => {
+        if (custSet.size > 0 && !custSet.has(d.customerName)) return false;
+        if (stageSet.size > 0 && !stageSet.has(d.classification)) return false;
+        if (paySet.size > 0 && !paySet.has(d.paymentStatus)) return false;
+        if (chSet.size > 0 && !chSet.has(d.orderSource)) return false;
+        return true;
+      })
+    : sanitizedDocs;
 
   const allowedOrderIds = new Set(documents.map((d) => d.id));
   const allowedDocNos = new Set(documents.map((d) => d.docNo));
 
-  const lineItems = base.lineItems.filter(
-    (li) => allowedOrderIds.has(li.orderId) || allowedDocNos.has(li.docNo)
-  );
-  const sampleOrdersDetail = base.sampleOrdersDetail.filter(
-    (d) => allowedOrderIds.has(d.id) || allowedDocNos.has(d.docNo)
-  );
-  const sampleLineItems = base.sampleLineItems.filter(
-    (li) => allowedOrderIds.has(li.orderId) || allowedDocNos.has(li.docNo)
-  );
-  const returns = base.returns.filter((r) => {
-    if (custSet.size > 0 && !custSet.has(r.customerName)) return false;
-    if (stageSet.size > 0 || paySet.size > 0 || chSet.size > 0) {
-      return allowedOrderIds.has(r.orderId) || allowedDocNos.has(r.invoiceDocNo);
-    }
-    return true;
-  });
-  const deletedAuditRecords = base.deletedAuditRecords.filter((rec) => {
-    if (custSet.size > 0 && !custSet.has(rec.customerName)) return false;
-    if (stageSet.size > 0 && !stageSet.has('DELETED') && !stageSet.has('CANCELLED')) return false;
-    return true;
-  });
+  const lineItems = hasDimFilter
+    ? sanitizedLines.filter((li) => allowedOrderIds.has(li.orderId) || allowedDocNos.has(li.docNo))
+    : sanitizedLines;
+  const sampleOrdersDetail = hasDimFilter
+    ? sanitizedSampleDocs.filter((d) => allowedOrderIds.has(d.id) || allowedDocNos.has(d.docNo))
+    : sanitizedSampleDocs;
+  const sampleLineItems = hasDimFilter
+    ? sanitizedSampleLines.filter((li) => allowedOrderIds.has(li.orderId) || allowedDocNos.has(li.docNo))
+    : sanitizedSampleLines;
+  const returns = hasDimFilter
+    ? base.returns.filter((r) => {
+        if (custSet.size > 0 && !custSet.has(r.customerName)) return false;
+        if (stageSet.size > 0 || paySet.size > 0 || chSet.size > 0) {
+          return allowedOrderIds.has(r.orderId) || allowedDocNos.has(r.invoiceDocNo);
+        }
+        return true;
+      })
+    : base.returns;
+  const deletedAuditRecords = hasDimFilter
+    ? sanitizedDeleted.filter((rec) => {
+        if (custSet.size > 0 && !custSet.has(rec.customerName)) return false;
+        if (stageSet.size > 0 && !stageSet.has('DELETED') && !stageSet.has('CANCELLED')) return false;
+        return true;
+      })
+    : sanitizedDeleted;
 
   const activeDocs = documents.filter((d) => !d.isDeleted && !d.isCancelled);
   const taxInvoiceDocs = activeDocs.filter((d) => d.classification === 'INVOICE');
   const posDocs = activeDocs.filter((d) => d.classification === 'POS');
-  const invoiceAndPosDocs = activeDocs.filter((d) => d.isInvoice);
+  const invoiceAndPosDocs = activeDocs.filter((d) => isInvoiceSalesBill(d));
   const soOpenDocs = activeDocs.filter((d) => d.classification === 'WAITING_SALES_ORDER');
   const soInvoicedDocs = activeDocs.filter((d) => d.classification === 'INVOICED_SO');
   const soAllDocs = [...soOpenDocs, ...soInvoicedDocs];
@@ -687,7 +781,7 @@ export function buildFilteredSalesModel(rawPayload, dims = {}) {
   const netExclAfterReturns = round2(revOutSum.exclGst - retExcl);
   const netGstAfterReturns = round2(revOutSum.gstAmt - retTax);
   const netWithGstAfterReturns = round2(revOutSum.withGst - retIncl);
-  const netProfitAfterSampleAndReturns = round2(revOutSum.profitAmount - retExcl - sampleSum.costWithTax);
+  const netProfitAfterSampleAndReturns = round2(revOutSum.profitAmount - retExcl);
 
   const documentStageMatrix = [
     { stageKey: 'INVOICE', stageLabel: 'Tax Invoices (Stock OUT)', redirectType: 'Invoice', ...taxInvSum },
@@ -696,11 +790,11 @@ export function buildFilteredSalesModel(rawPayload, dims = {}) {
     { stageKey: 'SALES_ORDER_CONVERTED', stageLabel: 'Standard Sales Orders (Invoiced)', redirectType: 'Sales Order', ...soInvoicedSum },
     { stageKey: 'QUOTATION_OPEN', stageLabel: 'Quotations (Open Pipeline)', redirectType: 'Quotation', ...qtOpenSum },
     { stageKey: 'QUOTATION_CONVERTED', stageLabel: 'Quotations (Converted to SO)', redirectType: 'Quotation', ...qtConvertedSum },
-    { stageKey: 'SAMPLE_ORDER', stageLabel: 'Sample Orders (Free / Cost Impact)', redirectType: 'Sample Order', ...sampleSum },
+    { stageKey: 'SAMPLE_ORDER', stageLabel: 'Sample Orders (Free / No Costing)', redirectType: 'Sample Order', ...sampleSum },
     { stageKey: 'DELETED_CANCELLED', stageLabel: 'Deleted / Cancelled Documents', redirectType: 'ALL', ...delCancelSum },
   ];
 
-  // Recompute product ranking from filtered lineItems
+  // Recompute product ranking from sanitized lineItems (costing ONLY from Invoice/POS bills)
   const prodMap = new Map();
   for (const li of lineItems) {
     const isSup = li.classification === 'INVOICED_SO' || li.classification === 'CONVERTED_QT';
@@ -729,11 +823,9 @@ export function buildFilteredSalesModel(rawPayload, dims = {}) {
       docsCount: 0,
       _docs: new Set(),
     };
-    const isInv = li.classification === 'INVOICE' || li.classification === 'POS';
     if (li.isSample) {
       prev.sampleQty = round6(prev.sampleQty + toNum(li.qty));
-      prev.sampleCostWithTax = round2(prev.sampleCostWithTax + toNum(li.costWithTax));
-    } else if (isInv) {
+    } else if (isInvoiceSalesBill(li)) {
       prev.invoicedQty = round6(prev.invoicedQty + toNum(li.qty));
       prev.exclGst = round2(prev.exclGst + toNum(li.withoutGst));
       prev.gstAmt = round2(prev.gstAmt + toNum(li.gstAmt));
@@ -745,7 +837,7 @@ export function buildFilteredSalesModel(rawPayload, dims = {}) {
       prev.waitingQty = round6(prev.waitingQty + toNum(li.qty));
     }
     prev.totalQty = round6(prev.invoicedQty + prev.waitingQty + prev.sampleQty);
-    prev.profitAmount = round2(prev.exclGst - prev.costWithTax - prev.sampleCostWithTax);
+    prev.profitAmount = round2(prev.exclGst - prev.costWithTax);
     prev.marginPct = prev.exclGst > 0 ? round2((prev.profitAmount / prev.exclGst) * 100) : 0;
     prev._docs.add(li.docNo);
     prev.docsCount = prev._docs.size;
@@ -761,7 +853,7 @@ export function buildFilteredSalesModel(rawPayload, dims = {}) {
     .sort((a, b) => (b.withGst - a.withGst) || (b.totalQty - a.totalQty))
     .map((r, i) => ({ rank: i + 1, ...r }));
 
-  // Recompute customer rollup from filtered activeDocs
+  // Recompute customer rollup from sanitized activeDocs
   const custMeta = new Map(base.customers.map((c) => [c.name, c]));
   const custMap = new Map();
   for (const d of activeDocs) {
@@ -793,10 +885,10 @@ export function buildFilteredSalesModel(rawPayload, dims = {}) {
       returnCount: 0,
       returnAmount: 0,
     };
+    const isSuperseded = d.classification === 'INVOICED_SO' || d.classification === 'CONVERTED_QT';
     if (d.isSample) {
       prev.sampleCount += 1;
-      prev.sampleCostWithTax = round2(prev.sampleCostWithTax + toNum(d.costWithTax));
-    } else if (d.isPos) {
+    } else if (d.classification === 'POS') {
       prev.posCount += 1;
       prev.exclGst = round2(prev.exclGst + toNum(d.exclGst));
       prev.gstAmt = round2(prev.gstAmt + toNum(d.gstAmt));
@@ -804,9 +896,7 @@ export function buildFilteredSalesModel(rawPayload, dims = {}) {
       prev.costExclTax = round2(prev.costExclTax + toNum(d.costExclTax));
       prev.costTaxAmt = round2(prev.costTaxAmt + toNum(d.costTaxAmt));
       prev.costWithTax = round2(prev.costWithTax + toNum(d.costWithTax));
-      prev.paidAmount = round2(prev.paidAmount + toNum(d.paidAmount));
-      prev.dueAmount = round2(prev.dueAmount + toNum(d.dueAmount));
-    } else if (d.isInvoice) {
+    } else if (isInvoiceSalesBill(d)) {
       prev.invoiceCount += 1;
       prev.exclGst = round2(prev.exclGst + toNum(d.exclGst));
       prev.gstAmt = round2(prev.gstAmt + toNum(d.gstAmt));
@@ -814,8 +904,6 @@ export function buildFilteredSalesModel(rawPayload, dims = {}) {
       prev.costExclTax = round2(prev.costExclTax + toNum(d.costExclTax));
       prev.costTaxAmt = round2(prev.costTaxAmt + toNum(d.costTaxAmt));
       prev.costWithTax = round2(prev.costWithTax + toNum(d.costWithTax));
-      prev.paidAmount = round2(prev.paidAmount + toNum(d.paidAmount));
-      prev.dueAmount = round2(prev.dueAmount + toNum(d.dueAmount));
     } else if (d.classification === 'WAITING_SALES_ORDER') {
       prev.salesOrderCount += 1;
       prev.waitingWithGst = round2(prev.waitingWithGst + toNum(d.withGst));
@@ -827,15 +915,20 @@ export function buildFilteredSalesModel(rawPayload, dims = {}) {
     } else if (d.classification === 'CONVERTED_QT') {
       prev.quotationCount += 1;
     }
-    prev.profitAmount = round2(prev.exclGst - prev.costWithTax - prev.sampleCostWithTax);
+    // Paid-only credit across active non-superseded docs (avoid double counting converted QT/SO)
+    if (!d.isSample && !isSuperseded) {
+      prev.paidAmount = round2(prev.paidAmount + toNum(d.paidAmount));
+      prev.dueAmount = round2(prev.dueAmount + toNum(d.dueAmount));
+    }
+    prev.profitAmount = round2(prev.exclGst - prev.costWithTax);
     prev.marginPct = prev.exclGst > 0 ? round2((prev.profitAmount / prev.exclGst) * 100) : 0;
     custMap.set(d.customerName, prev);
   }
   const customers = [...custMap.values()].sort(
-    (a, b) => (b.withGst - a.withGst) || (b.waitingWithGst - a.waitingWithGst) || (b.sampleCostWithTax - a.sampleCostWithTax)
+    (a, b) => (b.withGst - a.withGst) || (b.waitingWithGst - a.waitingWithGst) || (b.paidAmount - a.paidAmount)
   );
 
-  // Recompute daily trend from filtered activeDocs
+  // Recompute daily trend from sanitized activeDocs
   const dailyMap = new Map();
   for (const d of activeDocs) {
     if (!d.date) continue;
@@ -846,18 +939,18 @@ export function buildFilteredSalesModel(rawPayload, dims = {}) {
       gstAmt: 0,
       withGst: 0,
       costWithTax: 0,
-      sampleCostWithTax: 0,
+      creditAmount: 0,
       docs: 0,
     };
-    if (d.isInvoice) {
+    if (isInvoiceSalesBill(d)) {
       t.exclGst = round2(t.exclGst + toNum(d.exclGst));
       t.gstAmt = round2(t.gstAmt + toNum(d.gstAmt));
       t.withGst = round2(t.withGst + toNum(d.withGst));
       t.costWithTax = round2(t.costWithTax + toNum(d.costWithTax));
       t.docs += 1;
-    } else if (d.isSample) {
-      t.sampleCostWithTax = round2(t.sampleCostWithTax + toNum(d.costWithTax));
-      t.docs += 1;
+    }
+    if (isPaidSalesDoc(d)) {
+      t.creditAmount = round2(t.creditAmount + toNum(d.withGst));
     }
     dailyMap.set(dayKey, t);
   }
@@ -874,9 +967,6 @@ export function buildFilteredSalesModel(rawPayload, dims = {}) {
       notionalWithGst: 0,
     };
     prev.qty = round6(prev.qty + toNum(li.qty));
-    prev.costExclTax = round2(prev.costExclTax + toNum(li.costExclTax));
-    prev.costTaxAmt = round2(prev.costTaxAmt + toNum(li.costTaxAmt));
-    prev.costWithTax = round2(prev.costWithTax + toNum(li.costWithTax));
     prev.notionalWithGst = round2(prev.notionalWithGst + toNum(li.notionalRate) * toNum(li.qty) * (1 + toNum(li.gstPct) / 100));
     sampleProdMap.set(key, prev);
   }
@@ -910,16 +1000,15 @@ export function buildFilteredSalesModel(rawPayload, dims = {}) {
       { name: 'Invoices & POS (Sales)', exclTax: revOutSum.exclGst, taxAmt: revOutSum.gstAmt, withTax: revOutSum.withGst },
       { name: 'Invoices & POS (Cost)', exclTax: revOutSum.costExclTax, taxAmt: revOutSum.costTaxAmt, withTax: revOutSum.costWithTax },
       { name: 'Active SO Pipeline', exclTax: soOpenSum.exclGst, taxAmt: soOpenSum.gstAmt, withTax: soOpenSum.withGst },
-      { name: 'Active SO Cost', exclTax: soOpenSum.costExclTax, taxAmt: soOpenSum.costTaxAmt, withTax: soOpenSum.costWithTax },
       { name: 'Open Quotations', exclTax: qtOpenSum.exclGst, taxAmt: qtOpenSum.gstAmt, withTax: qtOpenSum.withGst },
-      { name: 'Sample Cost (Free)', exclTax: sampleSum.costExclTax, taxAmt: sampleSum.costTaxAmt, withTax: sampleSum.costWithTax },
+      { name: 'Paid Credit (Status=PAID)', exclTax: nonSupersededSum.paidAmount, taxAmt: 0, withTax: nonSupersededSum.paidAmount },
     ],
     dailySalesTrend: [...dailyMap.values()].sort((a, b) => a.name.localeCompare(b.name)),
     pipelineFunnel: [
-      { name: 'Quotations (All)', docs: qtAllSum.count, withGst: qtAllSum.withGst, costWithTax: qtAllSum.costWithTax },
-      { name: 'Sales Orders (All)', docs: soAllSum.count, withGst: soAllSum.withGst, costWithTax: soAllSum.costWithTax },
+      { name: 'Quotations (All)', docs: qtAllSum.count, withGst: qtAllSum.withGst, costWithTax: 0 },
+      { name: 'Sales Orders (All)', docs: soAllSum.count, withGst: soAllSum.withGst, costWithTax: 0 },
       { name: 'Invoices & POS', docs: revOutSum.count, withGst: revOutSum.withGst, costWithTax: revOutSum.costWithTax },
-      { name: 'Sample Orders', docs: sampleSum.count, withGst: sampleSum.notionalWithGst, costWithTax: sampleSum.costWithTax },
+      { name: 'Sample Orders', docs: sampleSum.count, withGst: sampleSum.notionalWithGst, costWithTax: 0 },
     ],
     topProductsRevenueCost: productSalesRanking.slice(0, 12).map((p) => ({
       name: p.code && p.code !== '—' ? `${p.code} ${p.name}` : p.name,
@@ -929,7 +1018,7 @@ export function buildFilteredSalesModel(rawPayload, dims = {}) {
       withGst: p.withGst,
     })),
     topCustomersSales: customers
-      .filter((c) => c.withGst > 0 || c.waitingWithGst > 0 || c.sampleCostWithTax > 0)
+      .filter((c) => c.withGst > 0 || c.waitingWithGst > 0 || c.paidAmount > 0)
       .slice(0, 12)
       .map((c) => ({
         name: c.name,
@@ -949,7 +1038,7 @@ export function buildFilteredSalesModel(rawPayload, dims = {}) {
       return {
         name: st === 'FREE_SAMPLE' ? 'Free Sample' : st,
         docs: agg.count,
-        withGst: st === 'FREE_SAMPLE' ? agg.costWithTax : agg.withGst,
+        withGst: st === 'FREE_SAMPLE' ? agg.notionalWithGst : agg.withGst,
         paidAmount: agg.paidAmount,
         dueAmount: agg.dueAmount,
       };
@@ -976,7 +1065,7 @@ export function buildFilteredSalesModel(rawPayload, dims = {}) {
 
   return {
     ...base,
-    hasDimFilter: true,
+    hasDimFilter,
     summary: {
       totalDocsCount: activeDocs.length,
       totalAllIncludingDeleted: documents.length,
