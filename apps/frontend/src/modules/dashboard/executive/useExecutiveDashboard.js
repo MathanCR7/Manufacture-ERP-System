@@ -4,6 +4,7 @@ import { api } from '@/lib/axios';
 import { DIMENSION_META } from './formatters';
 
 const DIM_KEYS = DIMENSION_META.filter((d) => !d.disabled).map((d) => d.key);
+const AUTO_REFRESH_MS = 30000;
 
 export function useExecutiveDashboard() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -94,10 +95,6 @@ export function useExecutiveDashboard() {
     });
   }, [updateUrl]);
 
-  const resetAll = useCallback(() => {
-    setSearchParams({ preset: 'this_fy', compare: 'previous', tab: activeTab }, { replace: true });
-  }, [setSearchParams, activeTab]);
-
   // Fetch filter options once
   useEffect(() => {
     let mounted = true;
@@ -107,44 +104,41 @@ export function useExecutiveDashboard() {
     return () => { mounted = false; };
   }, []);
 
-  const fetchSummary = useCallback(async () => {
+  const queryKey = useMemo(() => JSON.stringify(queryParams), [queryParams]);
+  const inFlightRef = useRef(false);
+
+  const loadSummarySilent = useCallback(async (isInitial = false) => {
     const rid = ++reqIdRef.current;
-    setLoadingSummary(true);
-    setError(null);
     try {
       const res = await api.get('/dashboard/executive/summary', { params: queryParams });
       if (rid === reqIdRef.current) {
         setSummary(res.data);
+        if (isInitial) setTabData({});
         setLastUpdated(new Date());
+        setError(null);
       }
     } catch (err) {
       if (rid === reqIdRef.current) {
-        const msg = err.response?.data?.error || err.message || 'Failed to load executive summary.';
-        setError({ status: err.response?.status, message: msg });
+        setError({ status: err.response?.status, message: err.response?.data?.error || err.message || 'Failed to load executive summary.' });
       }
     } finally {
-      if (rid === reqIdRef.current) setLoadingSummary(false);
+      if (rid === reqIdRef.current && isInitial) setLoadingSummary(false);
     }
   }, [queryParams]);
 
-  const fetchTab = useCallback(async (tabKey, extraParams = {}) => {
+  const loadTabSilent = useCallback(async (tabKey) => {
     if (!tabKey || tabKey === 'overview') return;
-    setLoadingTab(true);
     try {
-      const res = await api.get(`/dashboard/executive/${tabKey}`, {
-        params: { ...queryParams, ...extraParams },
-      });
-      setTabData((prev) => ({ ...prev, [tabKey]: res.data }));
+      const res = await api.get(`/dashboard/executive/${tabKey}`, { params: queryParams });
+      setTabData((prev) => ({ ...prev, [tabKey]: { ...res.data, __qk: queryKey } }));
     } catch (err) {
       setError({ status: err.response?.status, message: err.response?.data?.error || err.message });
     } finally {
       setLoadingTab(false);
     }
-  }, [queryParams]);
+  }, [queryParams, queryKey]);
 
-  // Re-fetch summary & lazily reset cached tabs via query-keyed map when filters change
-  const queryKey = useMemo(() => JSON.stringify(queryParams), [queryParams]);
-
+  // Initial load & re-load when filters change
   useEffect(() => {
     let cancelled = false;
     const rid = ++reqIdRef.current;
@@ -189,11 +183,34 @@ export function useExecutiveDashboard() {
     return () => { cancelled = true; };
   }, [activeTab, cachedTabEntry, queryKey, queryParams]);
 
-  const refreshAll = useCallback(() => {
-    setTabData({});
-    fetchSummary();
-    if (activeTab !== 'overview') fetchTab(activeTab);
-  }, [activeTab, fetchSummary, fetchTab]);
+  // Silent auto-refresh every 30s + on tab visibility/focus (no skeleton flicker)
+  useEffect(() => {
+    const tick = async () => {
+      if (document.visibilityState === 'hidden' || inFlightRef.current) return;
+      inFlightRef.current = true;
+      try {
+        await loadSummarySilent(false);
+        if (activeTab !== 'overview') {
+          await loadTabSilent(activeTab);
+        }
+      } finally {
+        inFlightRef.current = false;
+      }
+    };
+
+    const timer = window.setInterval(tick, AUTO_REFRESH_MS);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') tick();
+    };
+    window.addEventListener('focus', tick);
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', tick);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [activeTab, loadSummarySilent, loadTabSilent]);
 
   const exportFile = useCallback(async (format) => {
     setExporting(format);
@@ -239,9 +256,6 @@ export function useExecutiveDashboard() {
     setCustomRange,
     toggleDimValue,
     removeChip,
-    resetAll,
-    refreshAll,
-    fetchTab,
     exportFile,
   };
 }

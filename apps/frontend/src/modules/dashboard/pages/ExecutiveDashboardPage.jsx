@@ -52,38 +52,18 @@ export default function ExecutiveDashboardPage() {
   };
 
   return (
-    <div className="space-y-4 bg-slate-50 dark:bg-slate-950 -m-3 sm:-m-5 lg:-m-6 p-3 sm:p-5 lg:p-6 min-h-screen">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-            Executive Dashboard
-          </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            {exec.summary?.range?.label || 'FY 2026-27'} · Asia/Kolkata (April–March FY) · Live PostgreSQL data (no hardcoded targets or OEE)
-          </p>
-        </div>
-        {exec.summary?.queryMs !== undefined && (
-          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500">
-            Loaded in {(exec.summary.queryMs / 1000).toFixed(2)}s
-          </span>
-        )}
-      </div>
-
-      {/* 1. Sticky Global Filter Bar */}
+    <div className="w-full space-y-3 bg-slate-50 dark:bg-slate-950 -m-3 sm:-m-5 lg:-m-6 px-3 sm:px-4 pb-6 min-h-screen overflow-x-clip">
+      {/* 1. Sticky Global Filter Bar (Full Width, Auto-Refresh) */}
       <FilterBar
         filters={exec.filters}
         range={exec.summary?.range}
         filterOptions={exec.filterOptions}
-        loading={exec.loadingSummary || exec.loadingTab}
         exporting={exec.exporting}
         lastUpdated={exec.lastUpdated}
         onParamChange={exec.setParam}
         onCustomRange={exec.setCustomRange}
         onToggleDim={exec.toggleDimValue}
         onRemoveChip={exec.removeChip}
-        onReset={exec.resetAll}
-        onRefresh={exec.refreshAll}
         onExport={exec.exportFile}
       />
 
@@ -126,7 +106,7 @@ export default function ExecutiveDashboardPage() {
       </div>
 
       {/* Active Tab Content */}
-      <div className="pb-6">{renderActiveTab()}</div>
+      <div className="pb-4">{renderActiveTab()}</div>
 
       {/* Paginated Drilldown Drawer */}
       <DrilldownDrawer
