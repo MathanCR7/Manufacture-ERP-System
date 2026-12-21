@@ -21,10 +21,10 @@ export default function FioriStatusPill({ status, type, size = 'sm', className =
     Icon = Clock;
   }
 
-  const px = size === 'xs' ? 'px-1.5 py-0.2 text-[9px]' : size === 'md' ? 'px-2.5 py-1 text-[11px]' : 'px-2 py-0.5 text-[10px]';
+  const px = size === 'xs' ? 'px-1.5 py-0.5 text-[9px] leading-tight' : size === 'md' ? 'px-2.5 py-1 text-[11px]' : 'px-2 py-0.5 text-[10px]';
 
   return (
-    <span className={`inline-flex items-center gap-1 font-semibold rounded-full border ${px} ${colors} ${className}`}>
+    <span className={`inline-flex items-center gap-1 max-w-full min-w-0 font-semibold rounded-full border ${px} ${colors} ${className}`}>
       <Icon className="w-2.5 h-2.5 shrink-0" />
       <span className="truncate">{status || type}</span>
     </span>

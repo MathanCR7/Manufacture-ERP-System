@@ -404,14 +404,15 @@ export default function KpiBand({ data, isLoading }) {
                   {tile.extraSub}
                 </div>
               )}
-              <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-1 pt-0.5">
-                <span className="text-[9px] text-slate-400 dark:text-slate-500 font-mono shrink-0">
+              <div className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-1 pt-0.5 min-w-0">
+                <span className="text-[9px] text-slate-400 dark:text-slate-500 font-mono min-w-0 truncate">
                   {tile.badgeText || (tile.isModal ? 'Traceability' : 'Live')}
                 </span>
                 <FioriStatusPill
                   status={typeof tile.pill?.status === 'object' ? 'Active' : (tile.pill?.status || 'Active')}
                   type={tile.pill?.type || 'neutral'}
                   size="xs"
+                  className={tile.isModal ? 'max-w-full shrink-0 transition-shadow group-hover:shadow-sm' : 'max-w-full shrink-0'}
                 />
               </div>
             </>
