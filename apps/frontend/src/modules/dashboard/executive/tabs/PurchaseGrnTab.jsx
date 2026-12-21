@@ -34,8 +34,17 @@ export default function PurchaseGrnTab({ data, loading, onOpenDrilldown }) {
         ].map((c) => (
           <div key={c.label} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 sm:p-3 min-w-0">
             <div className="text-[10px] font-bold uppercase text-slate-400 truncate">{c.label}</div>
-            <div className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 mt-1 truncate" title={String(c.text)}>{c.text}</div>
-            <div className="text-[10px] text-slate-500 truncate" title={String(c.sub)}>{c.sub}</div>
+            {loading ? (
+              <div className="space-y-1.5 mt-1.5 animate-pulse">
+                <div className="h-5 w-20 bg-slate-200 dark:bg-slate-800 rounded" />
+                <div className="h-2.5 w-24 bg-slate-100 dark:bg-slate-800/70 rounded" />
+              </div>
+            ) : (
+              <>
+                <div className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 mt-1 truncate" title={String(c.text)}>{c.text}</div>
+                <div className="text-[10px] text-slate-500 truncate" title={String(c.sub)}>{c.sub}</div>
+              </>
+            )}
           </div>
         ))}
       </div>
@@ -57,13 +66,13 @@ export default function PurchaseGrnTab({ data, loading, onOpenDrilldown }) {
           onExportCsv={() => exportCsv('purchase-po-trend', [{ key: 'period', label: 'Period' }, { key: 'value', label: 'Value' }, { key: 'count', label: 'Count' }], data?.poTrend || [])}
         >
           <div className="h-[220px] sm:h-[240px]">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <BarChart data={data?.poTrend || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                 <XAxis dataKey="period" tick={{ fontSize: 10 }} />
                 <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} width={60} />
                 <Tooltip formatter={(v) => formatInr(v)} />
-                <Bar dataKey="value" name="PO Value" fill="#8b5cf6" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="value" name="PO Value" fill="#8b5cf6" radius={[4, 4, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -71,9 +80,9 @@ export default function PurchaseGrnTab({ data, loading, onOpenDrilldown }) {
 
         <ChartCard title="GRN QC Status" units="Count of GRNReceive rows" loading={loading} empty={(data?.qcStatusDonut || []).length === 0}>
           <div className="h-[220px] sm:h-[240px]">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <PieChart>
-                <Pie data={data?.qcStatusDonut || []} dataKey="value" nameKey="name" innerRadius={48} outerRadius={78}>
+                <Pie data={data?.qcStatusDonut || []} dataKey="value" nameKey="name" innerRadius={48} outerRadius={78} isAnimationActive={false}>
                   {(data?.qcStatusDonut || []).map((_, i) => <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
                 </Pie>
                 <Tooltip />
@@ -88,13 +97,13 @@ export default function PurchaseGrnTab({ data, loading, onOpenDrilldown }) {
         <ChartCard title="Top 10 Suppliers" units="Rs incl. tax" loading={loading} empty={(data?.top10Suppliers || []).length === 0}
           onExportCsv={() => exportCsv('purchase-top-suppliers', [{ key: 'name', label: 'Supplier' }, { key: 'count', label: 'POs' }, { key: 'value', label: 'Value' }], data?.top10Suppliers || [])}>
           <div className="h-[230px] sm:h-[260px]">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <BarChart data={data?.top10Suppliers || []} layout="vertical">
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                 <XAxis type="number" tick={{ fontSize: 9 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} />
                 <YAxis type="category" dataKey="name" tick={{ fontSize: 9 }} width={120} />
                 <Tooltip formatter={(v) => formatInr(v)} />
-                <Bar dataKey="value" fill="#0A6ED1" radius={[0, 4, 4, 0]} />
+                <Bar dataKey="value" fill="#0A6ED1" radius={[0, 4, 4, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -103,13 +112,13 @@ export default function PurchaseGrnTab({ data, loading, onOpenDrilldown }) {
         <ChartCard title="Top 10 Materials by Purchase Value" units="Rs (quantities never summed across units)" loading={loading} empty={(data?.top10Materials || []).length === 0}
           onExportCsv={() => exportCsv('purchase-top-materials', [{ key: 'name', label: 'Material' }, { key: 'value', label: 'Value' }, { key: 'lineCount', label: 'Lines' }], data?.top10Materials || [])}>
           <div className="h-[230px] sm:h-[260px]">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <BarChart data={data?.top10Materials || []} layout="vertical">
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                 <XAxis type="number" tick={{ fontSize: 9 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} />
                 <YAxis type="category" dataKey="name" tick={{ fontSize: 9 }} width={120} />
                 <Tooltip formatter={(v) => formatInr(v)} />
-                <Bar dataKey="value" fill="#10b981" radius={[0, 4, 4, 0]} />
+                <Bar dataKey="value" fill="#10b981" radius={[0, 4, 4, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -120,14 +129,14 @@ export default function PurchaseGrnTab({ data, loading, onOpenDrilldown }) {
         <ChartCard title="Price Variance vs Master Rate" units="Rs (PO rate − RawMaterial.ratePerUnit) × qty" note={m.priceVarianceTotal?.note} loading={loading} empty={(data?.priceVarianceChart || []).length === 0}
           onExportCsv={() => exportCsv('purchase-price-variance', [{ key: 'poRef', label: 'PO' }, { key: 'material', label: 'Material' }, { key: 'qty', label: 'Qty' }, { key: 'uom', label: 'UOM' }, { key: 'poRate', label: 'PO Rate' }, { key: 'masterRate', label: 'Master Rate' }, { key: 'variance', label: 'Variance (Rs)' }], data?.priceVarianceChart || [])}>
           <div className="h-[220px] sm:h-[250px]">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <BarChart data={data?.priceVarianceChart || []} layout="vertical">
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                 <XAxis type="number" tick={{ fontSize: 9 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} />
                 <YAxis type="category" dataKey="material" tick={{ fontSize: 9 }} width={115} />
                 <ReferenceLine x={0} stroke="#64748b" />
                 <Tooltip formatter={(v) => formatInr(v)} />
-                <Bar dataKey="variance" name="Variance (Rs)">
+                <Bar dataKey="variance" name="Variance (Rs)" isAnimationActive={false}>
                   {(data?.priceVarianceChart || []).map((entry, idx) => (
                     <Cell key={idx} fill={entry.variance > 0 ? '#ef4444' : '#10b981'} />
                   ))}
@@ -139,13 +148,13 @@ export default function PurchaseGrnTab({ data, loading, onOpenDrilldown }) {
 
         <ChartCard title="Supplier On-Time Delivery %" units="receivedDate <= expectedDelivery" loading={loading} empty={(data?.supplierOnTime || []).length === 0}>
           <div className="h-[220px] sm:h-[250px]">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <BarChart data={data?.supplierOnTime || []} layout="vertical">
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                 <XAxis type="number" domain={[0, 100]} tick={{ fontSize: 9 }} unit="%" />
                 <YAxis type="category" dataKey="supplier" tick={{ fontSize: 9 }} width={120} />
                 <Tooltip formatter={(v) => `${v}%`} />
-                <Bar dataKey="onTimePct" name="On-Time %" fill="#f59e0b" radius={[0, 4, 4, 0]} />
+                <Bar dataKey="onTimePct" name="On-Time %" fill="#f59e0b" radius={[0, 4, 4, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>

@@ -32,8 +32,17 @@ export default function ProductionTab({ data, loading, onOpenDrilldown }) {
         ].map((c) => (
           <div key={c.label} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 sm:p-3 min-w-0">
             <div className="text-[10px] font-bold uppercase text-slate-400 truncate">{c.label}</div>
-            <div className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 mt-1 truncate" title={String(c.text)}>{c.text}</div>
-            <div className="text-[10px] text-slate-500 truncate" title={c.sub}>{c.sub}</div>
+            {loading ? (
+              <div className="space-y-1.5 mt-1.5 animate-pulse">
+                <div className="h-5 w-20 bg-slate-200 dark:bg-slate-800 rounded" />
+                <div className="h-2.5 w-24 bg-slate-100 dark:bg-slate-800/70 rounded" />
+              </div>
+            ) : (
+              <>
+                <div className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 mt-1 truncate" title={String(c.text)}>{c.text}</div>
+                <div className="text-[10px] text-slate-500 truncate" title={c.sub}>{c.sub}</div>
+              </>
+            )}
           </div>
         ))}
       </div>
@@ -54,7 +63,7 @@ export default function ProductionTab({ data, loading, onOpenDrilldown }) {
           ], data?.plannedVsActual || [])}
         >
           <div className="h-[220px] sm:h-[260px]">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <ComposedChart data={data?.plannedVsActual || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                 <XAxis dataKey="period" tick={{ fontSize: 10 }} />
@@ -62,9 +71,9 @@ export default function ProductionTab({ data, loading, onOpenDrilldown }) {
                 <YAxis yAxisId="right" orientation="right" domain={[0, 100]} tick={{ fontSize: 10 }} unit="%" width={40} />
                 <Tooltip />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Bar yAxisId="left" dataKey="planned" name="Planned" fill="#cbd5e1" radius={[4, 4, 0, 0]} />
-                <Bar yAxisId="left" dataKey="actual" name="Actual Good" fill="#0A6ED1" radius={[4, 4, 0, 0]} />
-                <Line yAxisId="right" type="monotone" dataKey="yieldPct" name="Yield %" stroke="#10b981" strokeWidth={2} />
+                <Bar yAxisId="left" dataKey="planned" name="Planned" fill="#cbd5e1" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                <Bar yAxisId="left" dataKey="actual" name="Actual Good" fill="#0A6ED1" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                <Line yAxisId="right" type="monotone" dataKey="yieldPct" name="Yield %" stroke="#10b981" strokeWidth={2} isAnimationActive={false} />
               </ComposedChart>
             </ResponsiveContainer>
           </div>
@@ -72,9 +81,9 @@ export default function ProductionTab({ data, loading, onOpenDrilldown }) {
 
         <ChartCard title="Batches by Status" units="Count" loading={loading} empty={(data?.batchesByStatusDonut || []).length === 0}>
           <div className="h-[220px] sm:h-[260px]">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <PieChart>
-                <Pie data={data?.batchesByStatusDonut || []} dataKey="value" nameKey="name" innerRadius={48} outerRadius={80}>
+                <Pie data={data?.batchesByStatusDonut || []} dataKey="value" nameKey="name" innerRadius={48} outerRadius={80} isAnimationActive={false}>
                   {(data?.batchesByStatusDonut || []).map((_, i) => <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
                 </Pie>
                 <Tooltip />

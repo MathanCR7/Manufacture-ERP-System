@@ -26,17 +26,17 @@ export default function OverviewTab({ summary, loading, onSelectTab }) {
           ], ov.salesVsPurchaseVsExpense || [])}
         >
           <div className="h-[220px] sm:h-[260px]">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <LineChart data={ov.salesVsPurchaseVsExpense || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                 <XAxis dataKey="period" tick={{ fontSize: 10 }} />
                 <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} width={60} />
                 <Tooltip formatter={(v) => formatInr(v)} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Line type="monotone" dataKey="sales" name="Net Sales (Invoices)" stroke="#0A6ED1" strokeWidth={2.5} dot={false} />
-                <Line type="monotone" dataKey="salesOrders" name="Sales Orders" stroke="#6366f1" strokeWidth={2} strokeDasharray="4 4" dot={false} />
-                <Line type="monotone" dataKey="purchase" name="Approved POs" stroke="#8b5cf6" strokeWidth={2} dot={false} />
-                <Line type="monotone" dataKey="expense" name="Expenses" stroke="#f97316" strokeWidth={2} dot={false} />
+                <Line type="monotone" dataKey="sales" name="Net Sales (Invoices)" stroke="#0A6ED1" strokeWidth={2.5} dot={false} isAnimationActive={false} />
+                <Line type="monotone" dataKey="salesOrders" name="Sales Orders" stroke="#6366f1" strokeWidth={2} strokeDasharray="4 4" dot={false} isAnimationActive={false} />
+                <Line type="monotone" dataKey="purchase" name="Approved POs" stroke="#8b5cf6" strokeWidth={2} dot={false} isAnimationActive={false} />
+                <Line type="monotone" dataKey="expense" name="Expenses" stroke="#f97316" strokeWidth={2} dot={false} isAnimationActive={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -56,15 +56,15 @@ export default function OverviewTab({ summary, loading, onSelectTab }) {
           ], ov.cashInVsOut || [])}
         >
           <div className="h-[220px] sm:h-[260px]">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <BarChart data={ov.cashInVsOut || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                 <XAxis dataKey="period" tick={{ fontSize: 10 }} />
                 <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} width={60} />
                 <Tooltip formatter={(v) => formatInr(v)} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Bar dataKey="cashIn" name="Cash In" fill="#10b981" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="cashOut" name="Cash Out" fill="#ef4444" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="cashIn" name="Cash In" fill="#10b981" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="cashOut" name="Cash Out" fill="#ef4444" radius={[4, 4, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -86,15 +86,15 @@ export default function OverviewTab({ summary, loading, onSelectTab }) {
           ], ov.productionPlannedVsActual || [])}
         >
           <div className="h-[210px] sm:h-[240px]">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <BarChart data={ov.productionPlannedVsActual || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                 <XAxis dataKey="period" tick={{ fontSize: 10 }} />
                 <YAxis tick={{ fontSize: 10 }} width={50} />
                 <Tooltip formatter={(v) => formatNumber(v)} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Bar dataKey="planned" name="Planned" fill="#94a3b8" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="actual" name="Actual" fill="#0A6ED1" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="planned" name="Planned" fill="#94a3b8" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="actual" name="Actual" fill="#0A6ED1" radius={[4, 4, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>

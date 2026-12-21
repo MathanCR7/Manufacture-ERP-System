@@ -38,8 +38,17 @@ export default function SalesTab({ data, loading, onOpenDrilldown }) {
         ].map((card) => (
           <div key={card.label} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 sm:p-3 min-w-0">
             <div className="text-[10px] font-bold uppercase text-slate-400 truncate">{card.label}</div>
-            <div className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 mt-1 truncate" title={String(card.text)}>{card.text}</div>
-            <div className="text-[10px] text-slate-500 truncate" title={String(card.sub)}>{card.sub}</div>
+            {loading ? (
+              <div className="space-y-1.5 mt-1.5 animate-pulse">
+                <div className="h-5 w-20 bg-slate-200 dark:bg-slate-800 rounded" />
+                <div className="h-2.5 w-24 bg-slate-100 dark:bg-slate-800/70 rounded" />
+              </div>
+            ) : (
+              <>
+                <div className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 mt-1 truncate" title={String(card.text)}>{card.text}</div>
+                <div className="text-[10px] text-slate-500 truncate" title={String(card.sub)}>{card.sub}</div>
+              </>
+            )}
           </div>
         ))}
       </div>
@@ -60,15 +69,15 @@ export default function SalesTab({ data, loading, onOpenDrilldown }) {
           ], data?.trend || [])}
         >
           <div className="h-[220px] sm:h-[250px]">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <ComposedChart data={data?.trend || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                 <XAxis dataKey="period" tick={{ fontSize: 10 }} />
                 <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} width={60} />
                 <Tooltip formatter={(v) => formatInr(v)} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Bar dataKey="orderValue" name="Sales Orders" fill="#93c5fd" radius={[4, 4, 0, 0]} />
-                <Line type="monotone" dataKey="netSales" name="Net Sales (Invoices)" stroke="#0A6ED1" strokeWidth={2.5} />
+                <Bar dataKey="orderValue" name="Sales Orders" fill="#93c5fd" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                <Line type="monotone" dataKey="netSales" name="Net Sales (Invoices)" stroke="#0A6ED1" strokeWidth={2.5} isAnimationActive={false} />
               </ComposedChart>
             </ResponsiveContainer>
           </div>
@@ -82,9 +91,9 @@ export default function SalesTab({ data, loading, onOpenDrilldown }) {
           notFilteredBy={nf}
         >
           <div className="h-[220px] sm:h-[250px]">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <PieChart>
-                <Pie data={data?.orderStatusDonut || []} dataKey="value" nameKey="name" innerRadius={48} outerRadius={80} paddingAngle={2}>
+                <Pie data={data?.orderStatusDonut || []} dataKey="value" nameKey="name" innerRadius={48} outerRadius={80} paddingAngle={2} isAnimationActive={false}>
                   {(data?.orderStatusDonut || []).map((_, i) => <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
                 </Pie>
                 <Tooltip />
@@ -105,13 +114,13 @@ export default function SalesTab({ data, loading, onOpenDrilldown }) {
           onExportCsv={() => exportCsv('sales-top-customers', [{ key: 'name', label: 'Customer' }, { key: 'count', label: 'Count' }, { key: 'value', label: 'Value' }], custRows)}
         >
           <div className="h-[220px] sm:h-[240px]">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <BarChart data={custRows} layout="vertical" margin={{ left: 10 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                 <XAxis type="number" tick={{ fontSize: 9 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} />
                 <YAxis type="category" dataKey="name" tick={{ fontSize: 9 }} width={95} />
                 <Tooltip formatter={(v) => formatInr(v)} />
-                <Bar dataKey="value" fill="#0A6ED1" radius={[0, 4, 4, 0]} />
+                <Bar dataKey="value" fill="#0A6ED1" radius={[0, 4, 4, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -126,13 +135,13 @@ export default function SalesTab({ data, loading, onOpenDrilldown }) {
           onExportCsv={() => exportCsv('sales-top-products', [{ key: 'name', label: 'Product' }, { key: 'count', label: 'Lines' }, { key: 'value', label: 'Value' }], prodRows)}
         >
           <div className="h-[220px] sm:h-[240px]">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <BarChart data={prodRows} layout="vertical" margin={{ left: 10 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                 <XAxis type="number" tick={{ fontSize: 9 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} />
                 <YAxis type="category" dataKey="name" tick={{ fontSize: 9 }} width={95} />
                 <Tooltip formatter={(v) => formatInr(v)} />
-                <Bar dataKey="value" fill="#10b981" radius={[0, 4, 4, 0]} />
+                <Bar dataKey="value" fill="#10b981" radius={[0, 4, 4, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -147,13 +156,13 @@ export default function SalesTab({ data, loading, onOpenDrilldown }) {
           onExportCsv={() => exportCsv('sales-by-state', [{ key: 'name', label: 'State' }, { key: 'value', label: 'Value' }], stateRows)}
         >
           <div className="h-[220px] sm:h-[240px]">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <BarChart data={stateRows}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                 <XAxis dataKey="name" tick={{ fontSize: 9 }} />
                 <YAxis tick={{ fontSize: 9 }} width={55} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} />
                 <Tooltip formatter={(v) => formatInr(v)} />
-                <Bar dataKey="value" fill="#6366f1" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="value" fill="#6366f1" radius={[4, 4, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -194,6 +203,7 @@ export default function SalesTab({ data, loading, onOpenDrilldown }) {
       <ChartCard
         title="Salesperson Ranking (Invoices)"
         units="Rs excl. tax"
+        loading={loading}
         empty={(data?.salespersonRanking || []).length === 0}
         emptyText="No data yet (no Tax Invoices posted)"
       />

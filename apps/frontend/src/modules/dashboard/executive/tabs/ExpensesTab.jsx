@@ -30,8 +30,17 @@ export default function ExpensesTab({ data, loading, onOpenDrilldown }) {
         ].map((c) => (
           <div key={c.label} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 sm:p-3 min-w-0">
             <div className="text-[10px] font-bold uppercase text-slate-400 truncate">{c.label}</div>
-            <div className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 mt-1 truncate" title={String(c.text)}>{c.text}</div>
-            <div className="text-[10px] text-slate-500 truncate" title={String(c.sub)}>{c.sub}</div>
+            {loading ? (
+              <div className="space-y-1.5 mt-1.5 animate-pulse">
+                <div className="h-5 w-20 bg-slate-200 dark:bg-slate-800 rounded" />
+                <div className="h-2.5 w-24 bg-slate-100 dark:bg-slate-800/70 rounded" />
+              </div>
+            ) : (
+              <>
+                <div className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 mt-1 truncate" title={String(c.text)}>{c.text}</div>
+                <div className="text-[10px] text-slate-500 truncate" title={String(c.sub)}>{c.sub}</div>
+              </>
+            )}
           </div>
         ))}
       </div>
@@ -40,13 +49,13 @@ export default function ExpensesTab({ data, loading, onOpenDrilldown }) {
         <ChartCard title="Expense Trend" units="Rs (by Expense.date)" loading={loading} empty={(data?.trend || []).length === 0}
           onExportCsv={() => exportCsv('expenses-trend', [{ key: 'period', label: 'Period' }, { key: 'total', label: 'Total' }, { key: 'gst', label: 'GST' }], data?.trend || [])}>
           <div className="h-[220px] sm:h-[240px]">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <LineChart data={data?.trend || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                 <XAxis dataKey="period" tick={{ fontSize: 10 }} />
                 <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} width={55} />
                 <Tooltip formatter={(v) => formatInr(v)} />
-                <Line type="monotone" dataKey="total" name="Total (Incl GST)" stroke="#f97316" strokeWidth={2.5} />
+                <Line type="monotone" dataKey="total" name="Total (Incl GST)" stroke="#f97316" strokeWidth={2.5} isAnimationActive={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -54,9 +63,9 @@ export default function ExpensesTab({ data, loading, onOpenDrilldown }) {
 
         <ChartCard title="Category Split" units="Rs incl. GST" loading={loading} empty={(data?.categorySplitDonut || []).length === 0}>
           <div className="h-[220px] sm:h-[240px]">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <PieChart>
-                <Pie data={data?.categorySplitDonut || []} dataKey="value" nameKey="name" innerRadius={45} outerRadius={78}>
+                <Pie data={data?.categorySplitDonut || []} dataKey="value" nameKey="name" innerRadius={45} outerRadius={78} isAnimationActive={false}>
                   {(data?.categorySplitDonut || []).map((_, i) => <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
                 </Pie>
                 <Tooltip formatter={(v) => formatInr(v)} />
@@ -68,13 +77,13 @@ export default function ExpensesTab({ data, loading, onOpenDrilldown }) {
 
         <ChartCard title="Top Categories" units="Rs incl. GST" loading={loading} empty={(data?.topCategories || []).length === 0}>
           <div className="h-[220px] sm:h-[240px]">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <BarChart data={data?.topCategories || []} layout="vertical">
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                 <XAxis type="number" tick={{ fontSize: 9 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} />
                 <YAxis type="category" dataKey="name" tick={{ fontSize: 8.5 }} width={115} />
                 <Tooltip formatter={(v) => formatInr(v)} />
-                <Bar dataKey="value" fill="#f97316" radius={[0, 4, 4, 0]} />
+                <Bar dataKey="value" fill="#f97316" radius={[0, 4, 4, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -96,15 +105,15 @@ export default function ExpensesTab({ data, loading, onOpenDrilldown }) {
         ], data?.departmentCapexBudgets || [])}
       >
         <div className="h-[220px] sm:h-[240px]">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <BarChart data={data?.departmentCapexBudgets || []}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
               <XAxis dataKey="department" tick={{ fontSize: 10 }} />
               <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} width={60} />
               <Tooltip formatter={(v) => formatInr(v)} />
               <Legend wrapperStyle={{ fontSize: 11 }} />
-              <Bar dataKey="allocated" name="Allocated CapEx" fill="#cbd5e1" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="utilized" name="Utilized (Asset POs)" fill="#0A6ED1" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="allocated" name="Allocated CapEx" fill="#cbd5e1" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+              <Bar dataKey="utilized" name="Utilized (Asset POs)" fill="#0A6ED1" radius={[4, 4, 0, 0]} isAnimationActive={false} />
             </BarChart>
           </ResponsiveContainer>
         </div>

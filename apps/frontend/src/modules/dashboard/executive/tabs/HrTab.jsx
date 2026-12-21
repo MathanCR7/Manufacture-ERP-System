@@ -19,8 +19,17 @@ export default function HrTab({ data, loading }) {
         ].map((c) => (
           <div key={c.label} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 sm:p-3 min-w-0">
             <div className="text-[10px] font-bold uppercase text-slate-400 truncate">{c.label}</div>
-            <div className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 mt-1 truncate" title={String(c.text)}>{c.text}</div>
-            <div className="text-[10px] text-slate-500 truncate" title={c.sub}>{c.sub}</div>
+            {loading ? (
+              <div className="space-y-1.5 mt-1.5 animate-pulse">
+                <div className="h-5 w-20 bg-slate-200 dark:bg-slate-800 rounded" />
+                <div className="h-2.5 w-24 bg-slate-100 dark:bg-slate-800/70 rounded" />
+              </div>
+            ) : (
+              <>
+                <div className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 mt-1 truncate" title={String(c.text)}>{c.text}</div>
+                <div className="text-[10px] text-slate-500 truncate" title={c.sub}>{c.sub}</div>
+              </>
+            )}
           </div>
         ))}
       </div>
@@ -28,9 +37,9 @@ export default function HrTab({ data, loading }) {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-4">
         <ChartCard title="Headcount by Role" units="Active & inactive User records" loading={loading} empty={(data?.headcountByRoleDonut || []).length === 0}>
           <div className="h-[230px] sm:h-[260px]">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <PieChart>
-                <Pie data={data?.headcountByRoleDonut || []} dataKey="value" nameKey="name" innerRadius={50} outerRadius={85}>
+                <Pie data={data?.headcountByRoleDonut || []} dataKey="value" nameKey="name" innerRadius={50} outerRadius={85} isAnimationActive={false}>
                   {(data?.headcountByRoleDonut || []).map((_, i) => <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
                 </Pie>
                 <Tooltip />
@@ -40,7 +49,7 @@ export default function HrTab({ data, loading }) {
           </div>
         </ChartCard>
 
-        <ChartCard title="Compensation Summary" units="Server-enforced role restriction" status={pay.restricted ? 'missing' : 'available'}>
+        <ChartCard title="Compensation Summary" units="Server-enforced role restriction" status={loading ? undefined : (pay.restricted ? 'missing' : 'available')} loading={loading}>
           {pay.restricted ? (
             <div className="h-[260px] flex flex-col items-center justify-center gap-2 text-center text-slate-500">
               <Lock className="w-6 h-6 text-slate-400" />

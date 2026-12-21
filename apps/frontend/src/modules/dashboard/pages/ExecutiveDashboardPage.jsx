@@ -25,29 +25,29 @@ export default function ExecutiveDashboardPage() {
 
   const renderActiveTab = () => {
     const tab = exec.activeTab;
-    const data = exec.tabData[tab];
-    const loading = exec.loadingTab && !data;
+    const data = exec.currentTabData;
+    const loading = exec.loadingTab;
 
     switch (tab) {
       case 'sales':
-        return <SalesTab data={data} loading={loading} onOpenDrilldown={openDrilldown} />;
+        return <SalesTab key={`sales-${exec.queryKey}`} data={data} loading={loading} onOpenDrilldown={openDrilldown} />;
       case 'purchase':
-        return <PurchaseGrnTab data={data} loading={loading} onOpenDrilldown={openDrilldown} />;
+        return <PurchaseGrnTab key={`purchase-${exec.queryKey}`} data={data} loading={loading} onOpenDrilldown={openDrilldown} />;
       case 'inventory':
-        return <InventoryTab data={data} loading={loading} onOpenDrilldown={openDrilldown} />;
+        return <InventoryTab key={`inventory-${exec.queryKey}`} data={data} loading={loading} onOpenDrilldown={openDrilldown} />;
       case 'production':
-        return <ProductionTab data={data} loading={loading} onOpenDrilldown={openDrilldown} />;
+        return <ProductionTab key={`production-${exec.queryKey}`} data={data} loading={loading} onOpenDrilldown={openDrilldown} />;
       case 'quality':
-        return <QualityDispatchTab data={data} loading={loading} />;
+        return <QualityDispatchTab key={`quality-${exec.queryKey}`} data={data} loading={loading} />;
       case 'expenses':
-        return <ExpensesTab data={data} loading={loading} onOpenDrilldown={openDrilldown} />;
+        return <ExpensesTab key={`expenses-${exec.queryKey}`} data={data} loading={loading} onOpenDrilldown={openDrilldown} />;
       case 'finance':
-        return <FinanceTab data={data} loading={loading} />;
+        return <FinanceTab key={`finance-${exec.queryKey}`} data={data} loading={loading} />;
       case 'hr':
-        return <HrTab data={data} loading={loading} />;
+        return <HrTab key={`hr-${exec.queryKey}`} data={data} loading={loading} />;
       case 'overview':
       default:
-        return <OverviewTab summary={exec.summary} loading={exec.loadingSummary} onSelectTab={exec.setActiveTab} />;
+        return <OverviewTab key={`overview-${exec.queryKey}`} summary={exec.summary} loading={exec.loadingSummary} onSelectTab={exec.setActiveTab} />;
     }
   };
 

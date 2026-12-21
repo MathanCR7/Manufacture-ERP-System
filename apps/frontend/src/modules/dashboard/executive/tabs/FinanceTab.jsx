@@ -19,8 +19,17 @@ export default function FinanceTab({ data, loading }) {
         ].map((c) => (
           <div key={c.label} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 sm:p-3 min-w-0">
             <div className="text-[10px] font-bold uppercase text-slate-400 truncate">{c.label}</div>
-            <div className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 mt-1 truncate" title={String(c.text)}>{c.text}</div>
-            <div className="text-[10px] text-slate-500 truncate" title={c.sub}>{c.sub}</div>
+            {loading ? (
+              <div className="space-y-1.5 mt-1.5 animate-pulse">
+                <div className="h-5 w-20 bg-slate-200 dark:bg-slate-800 rounded" />
+                <div className="h-2.5 w-24 bg-slate-100 dark:bg-slate-800/70 rounded" />
+              </div>
+            ) : (
+              <>
+                <div className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 mt-1 truncate" title={String(c.text)}>{c.text}</div>
+                <div className="text-[10px] text-slate-500 truncate" title={c.sub}>{c.sub}</div>
+              </>
+            )}
           </div>
         ))}
       </div>
@@ -29,15 +38,15 @@ export default function FinanceTab({ data, loading }) {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3">
           <div className="text-[10px] font-bold uppercase text-slate-400">AP Gross Payables</div>
-          <div className="text-lg font-black text-rose-600">{formatInr(m.payablesGross?.value)}</div>
+          {loading ? <div className="h-6 w-28 mt-1 rounded bg-slate-200 dark:bg-slate-800 animate-pulse" /> : <div className="text-lg font-black text-rose-600">{formatInr(m.payablesGross?.value)}</div>}
         </div>
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3">
-          <div className="text-[10px] font-bold uppercase text-slate-400">Overpaid / Credit Rows ({m.payablesCredits?.count || 0})</div>
-          <div className="text-lg font-black text-emerald-600">{formatInr(m.payablesCredits?.value)}</div>
+          <div className="text-[10px] font-bold uppercase text-slate-400">Overpaid / Credit Rows ({loading ? '—' : (m.payablesCredits?.count || 0)})</div>
+          {loading ? <div className="h-6 w-28 mt-1 rounded bg-slate-200 dark:bg-slate-800 animate-pulse" /> : <div className="text-lg font-black text-emerald-600">{formatInr(m.payablesCredits?.value)}</div>}
         </div>
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3">
           <div className="text-[10px] font-bold uppercase text-slate-400">AP Net Balance</div>
-          <div className="text-lg font-black text-slate-900 dark:text-slate-100">{formatInr(m.payablesNet?.value)}</div>
+          {loading ? <div className="h-6 w-28 mt-1 rounded bg-slate-200 dark:bg-slate-800 animate-pulse" /> : <div className="text-lg font-black text-slate-900 dark:text-slate-100">{formatInr(m.payablesNet?.value)}</div>}
         </div>
       </div>
 
@@ -45,15 +54,15 @@ export default function FinanceTab({ data, loading }) {
         <ChartCard title="AR (Invoices Only) & AP Ageing" units="Rs (As of today)" loading={loading} empty={(data?.ageingStacked || []).length === 0}
           onExportCsv={() => exportCsv('finance-ageing', [{ key: 'bucket', label: 'Bucket' }, { key: 'receivablesInvoicesOnly', label: 'AR (Invoices Only)' }, { key: 'payablesGross', label: 'AP Gross' }], data?.ageingStacked || [])}>
           <div className="h-[220px] sm:h-[240px]">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <BarChart data={data?.ageingStacked || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                 <XAxis dataKey="bucket" tick={{ fontSize: 10 }} />
                 <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} width={60} />
                 <Tooltip formatter={(v) => formatInr(v)} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Bar dataKey="receivablesInvoicesOnly" name="AR (Invoices)" fill="#0A6ED1" stackId="a" />
-                <Bar dataKey="payablesGross" name="AP (Gross)" fill="#ef4444" stackId="b" />
+                <Bar dataKey="receivablesInvoicesOnly" name="AR (Invoices)" fill="#0A6ED1" stackId="a" isAnimationActive={false} />
+                <Bar dataKey="payablesGross" name="AP (Gross)" fill="#ef4444" stackId="b" isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -61,15 +70,15 @@ export default function FinanceTab({ data, loading }) {
 
         <ChartCard title="Collections vs Payments" units="Rs (payments.pay_date)" loading={loading} empty={(data?.collectionsVsPayments || []).length === 0}>
           <div className="h-[220px] sm:h-[240px]">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <BarChart data={data?.collectionsVsPayments || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                 <XAxis dataKey="period" tick={{ fontSize: 10 }} />
                 <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} width={60} />
                 <Tooltip formatter={(v) => formatInr(v)} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Bar dataKey="collections" name="Collections (IN)" fill="#10b981" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="paymentsOut" name="Payments (OUT)" fill="#f97316" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="collections" name="Collections (IN)" fill="#10b981" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="paymentsOut" name="Payments (OUT)" fill="#f97316" radius={[4, 4, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -79,15 +88,15 @@ export default function FinanceTab({ data, loading }) {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-4">
         <ChartCard title="GST Input (ITC) vs Output Liability" units="Rs (v_gst_register)" loading={loading} empty={(data?.gstRegister || []).length === 0}>
           <div className="h-[220px] sm:h-[240px]">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <BarChart data={data?.gstRegister || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                 <XAxis dataKey="month" tick={{ fontSize: 10 }} />
                 <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => formatInrShort(v).replace('Rs ', '')} width={60} />
                 <Tooltip formatter={(v) => formatInr(v)} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Bar dataKey="inputItc" name="Input ITC" fill="#6366f1" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="outputGst" name="Output GST" fill="#f59e0b" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="inputItc" name="Input ITC" fill="#6366f1" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="outputGst" name="Output GST" fill="#f59e0b" radius={[4, 4, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>

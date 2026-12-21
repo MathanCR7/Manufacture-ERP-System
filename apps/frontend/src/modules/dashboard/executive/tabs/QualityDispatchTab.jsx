@@ -28,8 +28,17 @@ export default function QualityDispatchTab({ data, loading }) {
         ].map((c) => (
           <div key={c.label} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-2.5 sm:p-3 min-w-0">
             <div className="text-[10px] font-bold uppercase text-slate-400 truncate">{c.label}</div>
-            <div className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 mt-1 truncate" title={String(c.text)}>{c.text}</div>
-            <div className="text-[10px] text-slate-500 truncate" title={c.sub}>{c.sub}</div>
+            {loading ? (
+              <div className="space-y-1.5 mt-1.5 animate-pulse">
+                <div className="h-5 w-20 bg-slate-200 dark:bg-slate-800 rounded" />
+                <div className="h-2.5 w-24 bg-slate-100 dark:bg-slate-800/70 rounded" />
+              </div>
+            ) : (
+              <>
+                <div className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 mt-1 truncate" title={String(c.text)}>{c.text}</div>
+                <div className="text-[10px] text-slate-500 truncate" title={c.sub}>{c.sub}</div>
+              </>
+            )}
           </div>
         ))}
       </div>
@@ -37,15 +46,15 @@ export default function QualityDispatchTab({ data, loading }) {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 lg:gap-4">
         <ChartCard title="QC Pass vs Fail" units="Production QC & GRN Lab kept separate" loading={loading} empty={(data?.passVsFail || []).every((x) => x.pass === 0 && x.fail === 0)}>
           <div className="h-[220px] sm:h-[240px]">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <BarChart data={data?.passVsFail || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                 <XAxis dataKey="source" tick={{ fontSize: 9 }} />
                 <YAxis tick={{ fontSize: 10 }} width={40} />
                 <Tooltip />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Bar dataKey="pass" name="Pass" fill="#10b981" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="fail" name="Fail" fill="#ef4444" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="pass" name="Pass" fill="#10b981" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="fail" name="Fail" fill="#ef4444" radius={[4, 4, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -53,9 +62,9 @@ export default function QualityDispatchTab({ data, loading }) {
 
         <ChartCard title="Dispatch Status (Sales Orders)" units="Excludes Quotations" note={m.onTimeDispatchPct?.note} loading={loading} empty={(data?.dispatchStatusDonut || []).length === 0}>
           <div className="h-[220px] sm:h-[240px]">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <PieChart>
-                <Pie data={data?.dispatchStatusDonut || []} dataKey="value" nameKey="name" innerRadius={48} outerRadius={80}>
+                <Pie data={data?.dispatchStatusDonut || []} dataKey="value" nameKey="name" innerRadius={48} outerRadius={80} isAnimationActive={false}>
                   {(data?.dispatchStatusDonut || []).map((_, i) => <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
                 </Pie>
                 <Tooltip />
@@ -67,13 +76,13 @@ export default function QualityDispatchTab({ data, loading }) {
 
         <ChartCard title="On-Time Dispatch Trend" units="% Delivered on or before promised date" loading={loading} empty={(data?.onTimeTrend || []).length === 0} emptyText="No delivered Sales Orders yet">
           <div className="h-[220px] sm:h-[240px]">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <LineChart data={data?.onTimeTrend || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                 <XAxis dataKey="period" tick={{ fontSize: 10 }} />
                 <YAxis domain={[0, 100]} unit="%" tick={{ fontSize: 10 }} width={45} />
                 <Tooltip />
-                <Line type="monotone" dataKey="onTimePct" name="On-Time %" stroke="#0A6ED1" strokeWidth={2.5} />
+                <Line type="monotone" dataKey="onTimePct" name="On-Time %" stroke="#0A6ED1" strokeWidth={2.5} isAnimationActive={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>

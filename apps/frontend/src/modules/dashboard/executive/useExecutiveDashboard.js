@@ -10,14 +10,15 @@ export function useExecutiveDashboard() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTabState] = useState(() => searchParams.get('tab') || 'overview');
   const [filterOptions, setFilterOptions] = useState({});
-  const [summary, setSummary] = useState(null);
-  const [tabData, setTabData] = useState({});
-  const [loadingSummary, setLoadingSummary] = useState(true);
-  const [loadingTab, setLoadingTab] = useState(false);
-  const [error, setError] = useState(null);
+  const [summaryState, setSummaryState] = useState(null); // { data, qk }
+  const [tabData, setTabData] = useState({}); // { [tabKey]: { ...data, __qk } }
+  const [tabErrors, setTabErrors] = useState({}); // { [tabKey]: { qk, status, message } }
+  const [summaryError, setSummaryError] = useState(null); // { qk, status, message }
   const [exporting, setExporting] = useState(null);
   const [lastUpdated, setLastUpdated] = useState(null);
-  const reqIdRef = useRef(0);
+  const summaryReqIdRef = useRef(0);
+  const tabReqIdRef = useRef(0);
+  const activeQueryKeyRef = useRef('');
 
   const filters = useMemo(() => {
     const preset = searchParams.get('preset') || 'this_fy';
@@ -43,6 +44,11 @@ export function useExecutiveDashboard() {
     }
     return p;
   }, [filters]);
+
+  const queryKey = useMemo(() => JSON.stringify(queryParams), [queryParams]);
+  useEffect(() => {
+    activeQueryKeyRef.current = queryKey;
+  }, [queryKey]);
 
   const updateUrl = useCallback((mutator) => {
     setSearchParams((prev) => {
@@ -126,84 +132,110 @@ export function useExecutiveDashboard() {
     return () => { mounted = false; };
   }, []);
 
-  const queryKey = useMemo(() => JSON.stringify(queryParams), [queryParams]);
   const inFlightRef = useRef(false);
 
-  const loadSummarySilent = useCallback(async (isInitial = false) => {
-    const rid = ++reqIdRef.current;
+  const loadSummarySilent = useCallback(async () => {
+    const qk = queryKey;
+    const rid = ++summaryReqIdRef.current;
     try {
       const res = await api.get('/dashboard/executive/summary', { params: queryParams });
-      if (rid === reqIdRef.current) {
-        setSummary(res.data);
-        if (isInitial) setTabData({});
+      if (rid === summaryReqIdRef.current && activeQueryKeyRef.current === qk) {
+        setSummaryState({ data: res.data, qk });
+        setSummaryError(null);
         setLastUpdated(new Date());
-        setError(null);
       }
     } catch (err) {
-      if (rid === reqIdRef.current) {
-        setError({ status: err.response?.status, message: err.response?.data?.error || err.message || 'Failed to load executive summary.' });
+      if (rid === summaryReqIdRef.current && activeQueryKeyRef.current === qk) {
+        setSummaryError({
+          qk,
+          status: err.response?.status,
+          message: err.response?.data?.error || err.message || 'Failed to load executive summary.',
+        });
       }
-    } finally {
-      if (rid === reqIdRef.current && isInitial) setLoadingSummary(false);
-    }
-  }, [queryParams]);
-
-  const loadTabSilent = useCallback(async (tabKey) => {
-    if (!tabKey || tabKey === 'overview') return;
-    try {
-      const res = await api.get(`/dashboard/executive/${tabKey}`, { params: queryParams });
-      setTabData((prev) => ({ ...prev, [tabKey]: { ...res.data, __qk: queryKey } }));
-    } catch (err) {
-      setError({ status: err.response?.status, message: err.response?.data?.error || err.message });
-    } finally {
-      setLoadingTab(false);
     }
   }, [queryParams, queryKey]);
 
-  // Initial load & re-load when filters change
+  const loadTabSilent = useCallback(async (tabKey) => {
+    if (!tabKey || tabKey === 'overview') return;
+    const qk = queryKey;
+    const rid = ++tabReqIdRef.current;
+    try {
+      const res = await api.get(`/dashboard/executive/${tabKey}`, { params: queryParams });
+      if (rid === tabReqIdRef.current && activeQueryKeyRef.current === qk) {
+        setTabData((prev) => ({ ...prev, [tabKey]: { ...res.data, __qk: qk } }));
+        setTabErrors((prev) => {
+          if (!prev[tabKey]) return prev;
+          const next = { ...prev };
+          delete next[tabKey];
+          return next;
+        });
+      }
+    } catch (err) {
+      if (rid === tabReqIdRef.current && activeQueryKeyRef.current === qk) {
+        setTabErrors((prev) => ({
+          ...prev,
+          [tabKey]: { qk, status: err.response?.status, message: err.response?.data?.error || err.message },
+        }));
+      }
+    }
+  }, [queryParams, queryKey]);
+
+  // Initial load & re-load summary whenever filters change
   useEffect(() => {
     let cancelled = false;
-    const rid = ++reqIdRef.current;
+    const qk = queryKey;
+    const rid = ++summaryReqIdRef.current;
     api.get('/dashboard/executive/summary', { params: queryParams })
       .then((res) => {
-        if (!cancelled && rid === reqIdRef.current) {
-          setSummary(res.data);
-          setTabData({});
+        if (!cancelled && rid === summaryReqIdRef.current && activeQueryKeyRef.current === qk) {
+          setSummaryState({ data: res.data, qk });
+          setSummaryError(null);
           setLastUpdated(new Date());
-          setError(null);
         }
       })
       .catch((err) => {
-        if (!cancelled && rid === reqIdRef.current) {
-          setError({ status: err.response?.status, message: err.response?.data?.error || err.message || 'Failed to load executive summary.' });
+        if (!cancelled && rid === summaryReqIdRef.current && activeQueryKeyRef.current === qk) {
+          setSummaryError({
+            qk,
+            status: err.response?.status,
+            message: err.response?.data?.error || err.message || 'Failed to load executive summary.',
+          });
         }
-      })
-      .finally(() => {
-        if (!cancelled && rid === reqIdRef.current) setLoadingSummary(false);
       });
     return () => { cancelled = true; };
   }, [queryKey, queryParams]);
 
   // Lazy-load active tab whenever tab or filters change
   const cachedTabEntry = tabData[activeTab];
+  const isTabFresh = activeTab === 'overview' || (cachedTabEntry && cachedTabEntry.__qk === queryKey);
   useEffect(() => {
-    if (activeTab === 'overview' || (cachedTabEntry && cachedTabEntry.__qk === queryKey)) return;
+    if (isTabFresh) return;
     let cancelled = false;
-    api.get(`/dashboard/executive/${activeTab}`, { params: queryParams })
+    const targetTab = activeTab;
+    const qk = queryKey;
+    const rid = ++tabReqIdRef.current;
+    api.get(`/dashboard/executive/${targetTab}`, { params: queryParams })
       .then((res) => {
-        if (!cancelled) {
-          setTabData((prev) => ({ ...prev, [activeTab]: { ...res.data, __qk: queryKey } }));
-          setLoadingTab(false);
+        if (!cancelled && rid === tabReqIdRef.current && activeQueryKeyRef.current === qk) {
+          setTabData((prev) => ({ ...prev, [targetTab]: { ...res.data, __qk: qk } }));
+          setTabErrors((prev) => {
+            if (!prev[targetTab]) return prev;
+            const next = { ...prev };
+            delete next[targetTab];
+            return next;
+          });
         }
       })
       .catch((err) => {
-        if (!cancelled) {
-          setError({ status: err.response?.status, message: err.response?.data?.error || err.message });
-          setLoadingTab(false);
+        if (!cancelled && rid === tabReqIdRef.current && activeQueryKeyRef.current === qk) {
+          setTabErrors((prev) => ({
+            ...prev,
+            [targetTab]: { qk, status: err.response?.status, message: err.response?.data?.error || err.message },
+          }));
         }
       });
     return () => { cancelled = true; };
-  }, [activeTab, cachedTabEntry, queryKey, queryParams]);
+  }, [activeTab, isTabFresh, queryKey, queryParams]);
 
   // Silent auto-refresh every 30s + on tab visibility/focus (no skeleton flicker)
   useEffect(() => {
@@ -211,7 +243,7 @@ export function useExecutiveDashboard() {
       if (document.visibilityState === 'hidden' || inFlightRef.current) return;
       inFlightRef.current = true;
       try {
-        await loadSummarySilent(false);
+        await loadSummarySilent();
         if (activeTab !== 'overview') {
           await loadTabSilent(activeTab);
         }
@@ -266,20 +298,31 @@ export function useExecutiveDashboard() {
           // keep default message
         }
       }
-      setError({ status: err.response?.status, message: `PDF export failed: ${msg}` });
+      setSummaryError({ qk: queryKey, status: err.response?.status, message: `PDF export failed: ${msg}` });
     } finally {
       setExporting(null);
     }
-  }, [queryParams, filters.preset, filters.from, filters.to, filters.dims]);
+  }, [queryParams, queryKey, filters.preset, filters.from, filters.to, filters.dims]);
+
+  // Derived fresh state — guarantees skeletons render immediately on tab/filter switch (zero fake "No data yet" or stale data flash)
+  const summary = summaryState?.qk === queryKey ? summaryState.data : null;
+  const activeSummaryError = summaryError?.qk === queryKey ? summaryError : null;
+  const activeTabError = activeTab !== 'overview' && tabErrors[activeTab]?.qk === queryKey ? tabErrors[activeTab] : null;
+  const currentTabData = activeTab === 'overview' ? null : (isTabFresh ? cachedTabEntry : null);
+  const loadingSummary = !summary && !activeSummaryError;
+  const loadingTab = activeTab !== 'overview' && !currentTabData && !activeTabError;
+  const error = activeTabError || activeSummaryError;
 
   return {
     activeTab,
     setActiveTab,
     filters,
     queryParams,
+    queryKey,
     filterOptions,
     summary,
     tabData,
+    currentTabData,
     loadingSummary,
     loadingTab,
     error,
