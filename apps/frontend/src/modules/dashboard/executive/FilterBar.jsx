@@ -98,6 +98,7 @@ export default function FilterBar({
   filterOptions,
   exporting,
   lastUpdated,
+  onPresetChange,
   onParamChange,
   onCustomRange,
   onToggleDim,
@@ -105,8 +106,26 @@ export default function FilterBar({
   onExport,
 }) {
   const [showDims, setShowDims] = useState(false);
-  const [customFrom, setCustomFrom] = useState(filters.from || '');
-  const [customTo, setCustomTo] = useState(filters.to || '');
+  const [customDraft, setCustomDraft] = useState(null);
+  const customFrom = customDraft?.from ?? (filters.from || range?.from || '');
+  const customTo = customDraft?.to ?? (filters.to || range?.to || '');
+
+  const handlePresetChange = (nextPreset) => {
+    if (nextPreset === 'custom') {
+      const f = filters.from || range?.from || '';
+      const t = filters.to || range?.to || '';
+      setCustomDraft({ from: f, to: t });
+      onPresetChange(nextPreset, f, t);
+    } else {
+      setCustomDraft(null);
+      onPresetChange(nextPreset);
+    }
+  };
+
+  const handleApplyCustom = () => {
+    onCustomRange(customFrom, customTo);
+    setCustomDraft(null);
+  };
 
   const activeChips = useMemo(() => {
     const chips = [];
@@ -131,7 +150,7 @@ export default function FilterBar({
             <Calendar className="w-3.5 h-3.5 text-[#0A6ED1]" />
             <select
               value={filters.preset}
-              onChange={(e) => onParamChange('preset', e.target.value)}
+              onChange={(e) => handlePresetChange(e.target.value)}
               className="text-xs font-semibold bg-transparent text-slate-800 dark:text-slate-100 focus:outline-none cursor-pointer"
               aria-label="Date preset"
             >
@@ -146,20 +165,23 @@ export default function FilterBar({
               <input
                 type="date"
                 value={customFrom}
-                onChange={(e) => setCustomFrom(e.target.value)}
+                onChange={(e) => setCustomDraft({ from: e.target.value, to: customTo })}
                 className="text-xs bg-transparent text-slate-800 dark:text-slate-100 focus:outline-none"
+                aria-label="From date"
               />
               <span className="text-xs text-slate-400">to</span>
               <input
                 type="date"
                 value={customTo}
-                onChange={(e) => setCustomTo(e.target.value)}
+                onChange={(e) => setCustomDraft({ from: customFrom, to: e.target.value })}
                 className="text-xs bg-transparent text-slate-800 dark:text-slate-100 focus:outline-none"
+                aria-label="To date"
               />
               <button
                 type="button"
-                onClick={() => onCustomRange(customFrom, customTo)}
-                className="px-2 py-0.5 text-[11px] font-bold rounded bg-[#0A6ED1] text-white cursor-pointer hover:bg-blue-700"
+                onClick={handleApplyCustom}
+                disabled={!customFrom || !customTo}
+                className="px-2 py-0.5 text-[11px] font-bold rounded bg-[#0A6ED1] text-white cursor-pointer hover:bg-blue-700 disabled:opacity-50"
               >
                 Apply
               </button>
@@ -168,13 +190,16 @@ export default function FilterBar({
 
           {/* Compare with */}
           <select
-            value={filters.compare}
+            value={filters.preset === 'all_time' ? 'none' : filters.compare}
+            disabled={filters.preset === 'all_time'}
             onChange={(e) => onParamChange('compare', e.target.value)}
-            className="text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 text-slate-700 dark:text-slate-200 cursor-pointer"
+            className="text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 text-slate-700 dark:text-slate-200 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             aria-label="Compare with"
           >
             {COMPARE_OPTIONS.map((opt) => (
-              <option key={opt.key} value={opt.key}>vs {opt.label}</option>
+              <option key={opt.key} value={opt.key}>
+                {opt.key === 'none' ? opt.label : `vs ${opt.label}`}
+              </option>
             ))}
           </select>
 
@@ -203,6 +228,17 @@ export default function FilterBar({
             <Filter className="w-3.5 h-3.5" />
             Filters{activeChips.length > 0 ? ` (${activeChips.length})` : ''}
           </button>
+          {range?.from && range?.to && (
+            <span
+              className="hidden xl:inline-flex items-center gap-1 px-2 py-1 rounded-md bg-blue-50/80 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900 text-[10.5px] font-medium text-[#0A6ED1] dark:text-blue-300 whitespace-nowrap"
+              title="Active IST date range and comparison period"
+            >
+              <span>{range.from} to {range.to}</span>
+              {range.prevFrom && range.prevTo && (
+                <span className="text-slate-500 dark:text-slate-400">· vs {range.prevFrom} to {range.prevTo}</span>
+              )}
+            </span>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">

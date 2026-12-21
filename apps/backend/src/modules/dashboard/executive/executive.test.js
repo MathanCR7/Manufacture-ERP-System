@@ -35,14 +35,31 @@ console.log('Running Executive Dashboard Unit Tests...');
   assert.strictEqual(r.prevTo, '2026-10-31');
 }
 
-// 3. Quarters (Indian FY Q1=Apr-Jun, Q2=Jul-Sep, Q3=Oct-Dec, Q4=Jan-Mar)
+// 3. Quarters (Indian FY Q1=Apr-Jun, Q2=Jul-Sep, Q3=Oct-Dec, Q4=Jan-Mar) & exact previous comparisons
 {
   const dec = new Date('2026-12-21T05:00:00Z');
   const q = resolveDateRange({ preset: 'this_quarter' }, dec);
   assert.strictEqual(q.from, '2026-10-01');
-  const lq = resolveDateRange({ preset: 'last_quarter' }, dec);
+  const lq = resolveDateRange({ preset: 'last_quarter', compare: 'previous' }, dec);
   assert.strictEqual(lq.from, '2026-07-01');
   assert.strictEqual(lq.to, '2026-09-30');
+  assert.strictEqual(lq.prevFrom, '2026-04-01'); // Exact Q1, NOT Mar 31
+  assert.strictEqual(lq.prevTo, '2026-06-30');
+
+  const lm = resolveDateRange({ preset: 'last_month', compare: 'previous' }, dec);
+  assert.strictEqual(lm.from, '2026-11-01');
+  assert.strictEqual(lm.to, '2026-11-30');
+  assert.strictEqual(lm.prevFrom, '2026-10-01'); // Exact Oct 1-31, NOT Oct 2-31
+  assert.strictEqual(lm.prevTo, '2026-10-31');
+
+  const fy = resolveDateRange({ preset: 'this_fy', compare: 'previous' }, dec);
+  assert.strictEqual(fy.prevFrom, '2025-04-01');
+  assert.strictEqual(fy.prevTo, '2026-03-31');
+
+  const allTime = resolveDateRange({ preset: 'all_time', compare: 'previous' }, dec);
+  assert.strictEqual(allTime.compare, 'none');
+  assert.strictEqual(allTime.prevFrom, null);
+
   assert.strictEqual(bucketKey('2026-11-10T00:00:00Z', 'quarter'), 'FY26-27 Q3');
   assert.strictEqual(bucketKey('2027-02-10T00:00:00Z', 'quarter'), 'FY26-27 Q4');
 }

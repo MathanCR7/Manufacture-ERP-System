@@ -430,7 +430,7 @@ class ExecutiveService {
       () => prisma.$queryRawUnsafe(`SELECT product_id, remaining_qty, unit_cost FROM finished_product_stock_lots WHERE remaining_qty > 0`),
       () => prisma.productStockLevel.findMany({ select: { productId: true, reorderPoint: true } }),
       () => prisma.$queryRawUnsafe(`SELECT id, status, machine_line, start_date, quantity, good_quantity, actual_output, partially_done_quantity, total_cost, grand_total FROM production_batches WHERE deleted_at IS NULL`),
-      () => prisma.$queryRawUnsafe(`SELECT batch_id, production_date, total_output_qty, total_rejected_qty, day_grand_total FROM production_batch_days`),
+      () => prisma.$queryRawUnsafe(`SELECT id, batch_id, production_date, total_output_qty, total_rejected_qty, day_grand_total FROM production_batch_days`),
       () => prisma.$queryRawUnsafe(`SELECT batch_id, day_id, product_id, theoretical_qty, actual_yield, reject_output, total_cost, created_at FROM production_batch_day_outputs`),
       () => prisma.expense.findMany({ select: { category: true, amount: true, taxableAmount: true, totalAmount: true, cgstAmount: true, sgstAmount: true, igstAmount: true, paymentStatus: true, supplierId: true, date: true } }),
       () => prisma.$queryRawUnsafe(`SELECT name, type, opening_balance, current_balance FROM bank_accounts WHERE is_active = true`),
@@ -485,27 +485,31 @@ class ExecutiveService {
     const fgSalePriceValue = r2(finishedProducts.reduce((s, p) => s + num(p.currentStock) * num(p.salePrice), 0));
     const fgMasterCostValue = r2(finishedProducts.reduce((s, p) => s + num(p.currentStock) * num(p.totalCost), 0));
 
-    // Production
+    // Production — map by day_id (production_batch_days.id), NOT batch_id, so multi-day batches filter accurately
     const batchMap = new Map(batches.map((b) => [b.id, b]));
-    const dayDateByBatch = new Map();
-    for (const bd of batchDays) {
-      dayDateByBatch.set(bd.batch_id, bd.production_date);
-    }
+    const dayDateByDayId = new Map(batchDays.map((bd) => [bd.id, bd.production_date]));
     const batchesCur = batches.filter((b) =>
       matchSet(dims.productionLine, b.machine_line || 'Unassigned') &&
       matchSet(dims.batchStatus, b.status) &&
       inDateRange(b.start_date, start, end)
     );
-    const bCurIds = new Set(batchesCur.map((b) => b.id));
-    const outputsCur = batchDayOutputs.filter((o) => {
+    const matchOutputDims = (o) => {
       const b = batchMap.get(o.batch_id);
       if (!b) return false;
       if (!matchSet(dims.productionLine, b.machine_line || 'Unassigned')) return false;
       if (!matchSet(dims.batchStatus, b.status)) return false;
-      const bDate = dayDateByBatch.get(o.batch_id) || o.created_at;
-      return inDateRange(bDate, start, end);
-    });
+      return true;
+    };
+    const outputsCur = batchDayOutputs.filter((o) =>
+      matchOutputDims(o) && inDateRange(dayDateByDayId.get(o.day_id) || o.created_at, start, end)
+    );
+    const outputsPrev = prevStart
+      ? batchDayOutputs.filter((o) =>
+          matchOutputDims(o) && inDateRange(dayDateByDayId.get(o.day_id) || o.created_at, prevStart, prevEnd)
+        )
+      : [];
     const outGoodCur = r2(outputsCur.reduce((s, o) => s + num(o.actual_yield), 0));
+    const outGoodPrev = prevStart ? r2(outputsPrev.reduce((s, o) => s + num(o.actual_yield), 0)) : null;
     const outPlanCur = r2(outputsCur.reduce((s, o) => s + num(o.theoretical_qty), 0));
     const batchPlanCur = r2(batchesCur.reduce((s, b) => s + num(b.quantity), 0));
     const planPctDay = outPlanCur > 0 ? r2((outGoodCur / outPlanCur) * 100) : null;
@@ -560,9 +564,6 @@ class ExecutiveService {
 
     const prodBuckets = {};
     for (const bd of batchDays) {
-      if (!bCurIds.has(bd.batch_id) && batchesCur.length === batches.length) {
-        // include even if batch started outside period when day date is in range
-      }
       const b = batchMap.get(bd.batch_id);
       if (!b) continue;
       if (!matchSet(dims.productionLine, b.machine_line || 'Unassigned')) continue;
@@ -574,7 +575,7 @@ class ExecutiveService {
       prodBuckets[k].actual += num(bd.total_output_qty);
     }
     for (const o of outputsCur) {
-      const k = bucketKey(dayDateByBatch.get(o.batch_id) || o.created_at, groupBy);
+      const k = bucketKey(dayDateByDayId.get(o.day_id) || o.created_at, groupBy);
       if (!k) continue;
       if (!prodBuckets[k]) prodBuckets[k] = { planned: 0, actual: 0 };
       prodBuckets[k].planned += num(o.theoretical_qty);
@@ -701,7 +702,7 @@ class ExecutiveService {
         }),
         productionOutput: makeMetric({
           value: outGoodCur,
-          previousValue: null,
+          previousValue: outGoodPrev,
           status: outputsCur.length > 0 ? 'available' : 'empty',
           note: `Day-output plan: ${planPctDay !== null ? `${planPctDay}%` : '—'} · Batch header plan: ${planPctHeader !== null ? `${planPctHeader}%` : '—'} (${batchesCur.filter((b) => String(b.status).toLowerCase().includes('progress')).length} in progress)`,
           goodQty: outGoodCur,
@@ -771,13 +772,18 @@ class ExecutiveService {
     const invCur = filtered.filter((o) => isInvoiceDoc(o) && inDateRange(o.created_at, start, end));
     const invPrev = prevStart ? filtered.filter((o) => isInvoiceDoc(o) && inDateRange(o.created_at, prevStart, prevEnd)) : [];
     const soCur = filtered.filter((o) => isSalesOrderDoc(o) && inDateRange(o.created_at, start, end));
+    const soPrev = prevStart ? filtered.filter((o) => isSalesOrderDoc(o) && inDateRange(o.created_at, prevStart, prevEnd)) : [];
     const retCur = returns.filter((r) => inDateRange(r.createdAt, start, end));
+    const retPrev = prevStart ? returns.filter((r) => inDateRange(r.createdAt, prevStart, prevEnd)) : [];
 
     const invoiceExclTax = r2(invCur.reduce((s, o) => s + num(o.total_subtotal), 0));
     const invoiceWithTax = r2(invCur.reduce((s, o) => s + num(o.grand_total), 0));
     const returnsValue = r2(retCur.reduce((s, r) => s + num(r.refundAmount), 0));
     const netSales = r2(invoiceExclTax - returnsValue);
-    const prevNetSales = prevStart ? r2(invPrev.reduce((s, o) => s + num(o.total_subtotal), 0)) : null;
+    const prevNetSales = prevStart
+      ? r2(invPrev.reduce((s, o) => s + num(o.total_subtotal), 0) - retPrev.reduce((s, r) => s + num(r.refundAmount), 0))
+      : null;
+    const prevSoValue = prevStart ? r2(soPrev.reduce((s, o) => s + num(o.grand_total), 0)) : null;
 
     // Trend (net sales excl tax + Sales Order value bar)
     const trendMap = {};
@@ -873,7 +879,7 @@ class ExecutiveService {
       notFilteredBy: getNotFilteredKeys('sales', activeDimKeys),
       metrics: {
         netSales: makeMetric({ value: netSales, previousValue: prevNetSales, status: invCur.length > 0 ? 'available' : 'empty', note: invCur.length > 0 ? 'Invoice/Tax Invoice/POS excl. tax minus returns' : 'No data yet (0 invoices posted)' }),
-        salesOrdersReceived: makeMetric({ value: r2(soCur.reduce((s, o) => s + num(o.grand_total), 0)), status: soCur.length > 0 ? 'available' : 'empty', count: soCur.length, valueExclTax: r2(soCur.reduce((s, o) => s + num(o.total_subtotal), 0)) }),
+        salesOrdersReceived: makeMetric({ value: r2(soCur.reduce((s, o) => s + num(o.grand_total), 0)), previousValue: prevSoValue, status: soCur.length > 0 ? 'available' : 'empty', count: soCur.length, valueExclTax: r2(soCur.reduce((s, o) => s + num(o.total_subtotal), 0)) }),
         returnsPct: makeMetric({ value: invoiceWithTax > 0 ? r2((returnsValue / invoiceWithTax) * 100) : null, status: returns.length > 0 ? 'available' : 'empty', note: returns.length === 0 ? 'No data yet (sales_returns table has 0 rows)' : null }),
         creditNotes: makeMetric({ value: null, status: 'missing', note: 'Not tracked (no standalone credit note table)' }),
         salesTarget: makeMetric({ value: null, status: 'missing', note: 'Not tracked (no sales target table; hardcoded 15k/450k removed)' }),
@@ -907,6 +913,7 @@ class ExecutiveService {
     const poCur = filteredPos.filter((p) => isApprovedPoStatus(p.status) && inDateRange(p.supplier_invoice_date || p.createdAt, start, end));
     const poPrev = prevStart ? filteredPos.filter((p) => isApprovedPoStatus(p.status) && inDateRange(p.supplier_invoice_date || p.createdAt, prevStart, prevEnd)) : [];
     const grnCur = filteredGrns.filter((g) => inDateRange(g.receivedDate || g.createdAt, start, end));
+    const grnPrev = prevStart ? filteredGrns.filter((g) => inDateRange(g.receivedDate || g.createdAt, prevStart, prevEnd)) : [];
 
     const trendMap = {};
     for (const p of poCur) {
@@ -994,7 +1001,7 @@ class ExecutiveService {
     // True open & overdue POs (using SUM(GRNReceiveItem.actualReceivedQty), NEVER stale total_received_qty!)
     const now = new Date();
     const staleColumnPos = [];
-    const poRows = filteredPos.map((p) => {
+    const allPoRows = filteredPos.map((p) => {
       const grnSum = num(grnReceivedByPo.get(p.id) || 0);
       const qty = num(p.quantity);
       const staleCol = num(p.total_received_qty);
@@ -1024,10 +1031,14 @@ class ExecutiveService {
         isFullyReceived,
         isOverdue,
       };
-    }).filter((row) => safeSearchMatch([row.ref, row.supplier, row.material, row.status], search));
+    });
 
-    const openPos = poRows.filter((p) => !p.isFullyReceived);
+    // Open / overdue PO counts are current operational status (as of today); Register table respects the selected date range
+    const openPos = allPoRows.filter((p) => !p.isFullyReceived);
     const overduePos = openPos.filter((p) => p.isOverdue);
+    const poRows = allPoRows
+      .filter((row) => inDateRange(row.invoiceDate, start, end))
+      .filter((row) => safeSearchMatch([row.ref, row.supplier, row.material, row.status], search));
     const pendingApprovalPos = filteredPos.filter((p) => String(p.status).toUpperCase() === 'PENDING');
 
     // GRN QC status donut & supplier on-time %
@@ -1081,7 +1092,7 @@ class ExecutiveService {
         pendingApprovals: makeMetric({ value: pendingApprovalPos.length, status: 'available', valueAmount: r2(pendingApprovalPos.reduce((s, p) => s + buildPoValue(p), 0)) }),
         openPos: makeMetric({ value: openPos.length, status: 'available', note: staleColumnPos.length ? `${staleColumnPos.length} PO(s) have stale total_received_qty=0 (${staleColumnPos.slice(0, 10).join(', ')}); computed using SUM(GRNReceiveItem.actualReceivedQty)` : null }),
         overduePos: makeMetric({ value: overduePos.length, status: 'available' }),
-        grnCount: makeMetric({ value: grnCur.length, status: grnCur.length > 0 ? 'available' : 'empty', dedupPoValue: r2(dedupLinkedPoValue), rawJoinedPoValue: r2(rawLinkedPoValueSum), duplicatePoJoinDiff: r2(rawLinkedPoValueSum - dedupLinkedPoValue) }),
+        grnCount: makeMetric({ value: grnCur.length, previousValue: prevStart ? grnPrev.length : null, status: grnCur.length > 0 ? 'available' : 'empty', dedupPoValue: r2(dedupLinkedPoValue), rawJoinedPoValue: r2(rawLinkedPoValueSum), duplicatePoJoinDiff: r2(rawLinkedPoValueSum - dedupLinkedPoValue) }),
         pendingPurchaseBills: makeMetric({ value: pendingBills, status: 'available' }),
         rejectionPct: makeMetric({ value: totalReceivedGrn > 0 ? r2((totalRejectedGrn / totalReceivedGrn) * 100) : null, status: grnCur.length > 0 ? 'available' : 'empty', note: `Lab item tests failed: ${labResCur.filter((x) => !x.passed).length}/${labResCur.length}` }),
         supplierOnTimePct: makeMetric({ value: grnWithExpected > 0 ? r2((grnOnTime / grnWithExpected) * 100) : null, status: grnWithExpected > 0 ? 'available' : 'empty', onTime: grnOnTime, total: grnWithExpected }),
@@ -1302,7 +1313,7 @@ class ExecutiveService {
         WHERE pb.deleted_at IS NULL
         ORDER BY pb.start_date DESC
       `),
-      prisma.$queryRawUnsafe(`SELECT batch_id, production_date, status, total_output_qty, total_rejected_qty, opening_mix_ml, allocated_mix_ml, waste_ml, remaining_mix_ml, day_grand_total FROM production_batch_days`),
+      prisma.$queryRawUnsafe(`SELECT id, batch_id, production_date, status, total_output_qty, total_rejected_qty, opening_mix_ml, allocated_mix_ml, waste_ml, remaining_mix_ml, day_grand_total FROM production_batch_days`),
       prisma.$queryRawUnsafe(`SELECT batch_id, day_id, product_id, product_name, theoretical_qty, actual_yield, reject_output, total_cost, unit_cost, created_at FROM production_batch_day_outputs`),
       prisma.$queryRawUnsafe(`
         SELECT u.batch_id, u.rm_id, u.required_qty, u.actual_used_qty, u.total_cost, u.selected_uom,
@@ -1333,7 +1344,7 @@ class ExecutiveService {
       if (!daysByBatch.has(bd.batch_id)) daysByBatch.set(bd.batch_id, []);
       daysByBatch.get(bd.batch_id).push(bd);
     }
-    const dayDateById = new Map(batchDays.map((d) => [d.batch_id + '_' + (d.day_id || ''), d.production_date]));
+    const dayDateByDayId = new Map(batchDays.map((d) => [d.id, d.production_date]));
     const outputsFiltered = batchDayOutputs.filter((o) => bIds.has(o.batch_id));
     const usagesFiltered = rmUsages.filter((u) => bIds.has(u.batch_id));
     const outDetFiltered = outputDetails.filter((o) => bIds.has(o.batch_id));
@@ -1356,8 +1367,7 @@ class ExecutiveService {
       dailyMap[k].cost += num(bd.day_grand_total);
     }
     for (const o of outputsFiltered) {
-      const bdList = daysByBatch.get(o.batch_id) || [];
-      const dt = bdList[0]?.production_date || o.created_at;
+      const dt = dayDateByDayId.get(o.day_id) || o.created_at;
       const k = bucketKey(dt, groupBy);
       if (!k) continue;
       if (!dailyMap[k]) dailyMap[k] = { planned: 0, actual: 0, rejected: 0, cost: 0 };
@@ -1673,13 +1683,13 @@ class ExecutiveService {
   // ─────────────────────────── 8. FINANCE TAB ───────────────────────────
   async getFinance(filters) {
     const { range, dims, activeDimKeys } = filters;
-    const { start, end, days, groupBy } = range;
+    const { start, end, prevStart, prevEnd, days, groupBy } = range;
     const [
       ordersBundle, expenses, bankAccounts, stmtBalances,
       payments, payRecon, financeDocs, apAgingRows, liveArRows, gstRows,
     ] = await Promise.all([
       this._fetchOrdersAndItems(),
-      prisma.expense.findMany({ select: { amount: true, totalAmount: true, date: true } }),
+      prisma.expense.findMany({ select: { category: true, supplierId: true, supplierName: true, paymentStatus: true, amount: true, totalAmount: true, date: true } }),
       prisma.$queryRawUnsafe(`SELECT name, type, opening_balance, current_balance, is_active FROM bank_accounts WHERE is_active = true ORDER BY type, name`),
       prisma.$queryRawUnsafe(`
         SELECT a.account_name, a.bank_name, t.txn_date, t.balance
@@ -1714,11 +1724,26 @@ class ExecutiveService {
 
     const filteredOrders = this._filterOrders(ordersBundle.orders, ordersBundle.itemsByOrder, dims);
     const invCur = filteredOrders.filter((o) => isInvoiceDoc(o) && inDateRange(o.created_at, start, end));
+    const invPrev = prevStart ? filteredOrders.filter((o) => isInvoiceDoc(o) && inDateRange(o.created_at, prevStart, prevEnd)) : [];
     const retCur = ordersBundle.returns.filter((r) => inDateRange(r.createdAt, start, end));
+    const retPrev = prevStart ? ordersBundle.returns.filter((r) => inDateRange(r.createdAt, prevStart, prevEnd)) : [];
     const netSales = r2(invCur.reduce((s, o) => s + num(o.total_subtotal), 0) - retCur.reduce((s, x) => s + num(x.refundAmount), 0));
+    const prevNetSales = prevStart ? r2(invPrev.reduce((s, o) => s + num(o.total_subtotal), 0) - retPrev.reduce((s, x) => s + num(x.refundAmount), 0)) : null;
     const cogs = r2(invCur.reduce((s, o) => s + num(o.total_cost), 0));
+    const prevCogs = prevStart ? r2(invPrev.reduce((s, o) => s + num(o.total_cost), 0)) : null;
     const grossProfit = r2(netSales - cogs);
-    const totalExp = r2(expenses.filter((e) => inDateRange(e.date, start, end)).reduce((s, e) => s + (num(e.totalAmount) || num(e.amount)), 0));
+    const prevGrossProfit = prevStart ? r2(prevNetSales - prevCogs) : null;
+    const expFiltered = expenses.filter((e) => {
+      if (!matchSet(dims.expenseCategory, e.category)) return false;
+      if (!matchIdOrName(dims.supplier, e.supplierId, e.supplierName)) return false;
+      if (dims.paymentStatus.length > 0) {
+        const ps = String(e.paymentStatus || 'PAID').toUpperCase();
+        const normPs = ps.includes('PARTIAL') ? 'PARTIAL' : ps === 'PAID' ? 'PAID' : 'UNPAID';
+        if (!matchSet(dims.paymentStatus, normPs) && !matchSet(dims.paymentStatus, ps)) return false;
+      }
+      return true;
+    });
+    const totalExp = r2(expFiltered.filter((e) => inDateRange(e.date, start, end)).reduce((s, e) => s + (num(e.totalAmount) || num(e.amount)), 0));
     const creditSales = r2(invCur.filter((o) => String(o.payment_mode || '').toUpperCase() === 'CREDIT' || num(o.amount_paid) < num(o.grand_total)).reduce((s, o) => s + num(o.grand_total), 0));
 
     // AR (Invoices ONLY) vs Live DB view drift
@@ -1748,15 +1773,22 @@ class ExecutiveService {
     const cashBuckets = {};
     let collections = 0;
     let payouts = 0;
-    for (const p of payments.filter((x) => inDateRange(x.pay_date, start, end))) {
-      const k = bucketKey(p.pay_date, groupBy);
-      if (k) {
-        if (!cashBuckets[k]) cashBuckets[k] = { collections: 0, paymentsOut: 0 };
-        if (p.direction === 'IN') cashBuckets[k].collections += num(p.amount);
-        else cashBuckets[k].paymentsOut += num(p.amount);
+    let prevCollections = prevStart ? 0 : null;
+    let prevPayouts = prevStart ? 0 : null;
+    for (const p of payments) {
+      if (inDateRange(p.pay_date, start, end)) {
+        const k = bucketKey(p.pay_date, groupBy);
+        if (k) {
+          if (!cashBuckets[k]) cashBuckets[k] = { collections: 0, paymentsOut: 0 };
+          if (p.direction === 'IN') cashBuckets[k].collections += num(p.amount);
+          else cashBuckets[k].paymentsOut += num(p.amount);
+        }
+        if (p.direction === 'IN') collections += num(p.amount);
+        else payouts += num(p.amount);
+      } else if (prevStart && inDateRange(p.pay_date, prevStart, prevEnd)) {
+        if (p.direction === 'IN') prevCollections += num(p.amount);
+        else prevPayouts += num(p.amount);
       }
-      if (p.direction === 'IN') collections += num(p.amount);
-      else payouts += num(p.amount);
     }
 
     const cashByAccount = bankAccounts.map((b) => ({
@@ -1787,7 +1819,7 @@ class ExecutiveService {
       range,
       notFilteredBy: getNotFilteredKeys('finance', activeDimKeys),
       metrics: {
-        grossProfit: makeMetric({ value: grossProfit, status: invCur.length > 0 ? 'available' : 'empty' }),
+        grossProfit: makeMetric({ value: grossProfit, previousValue: prevGrossProfit, status: invCur.length > 0 ? 'available' : 'empty' }),
         grossMarginPct: makeMetric({ value: netSales > 0 ? r2((grossProfit / netSales) * 100) : null, status: netSales > 0 ? 'available' : 'empty' }),
         operatingApproximation: makeMetric({ value: r2(grossProfit - totalExp), status: 'partial', note: 'Operating approximation only (gross profit − expenses). NOT net profit (excludes interest & income tax).' }),
         netProfit: makeMetric({ value: null, status: 'missing', note: 'Not tracked (no chart of accounts, interest, or income tax tables)' }),
@@ -1796,8 +1828,8 @@ class ExecutiveService {
         payablesGross: makeMetric({ value: apGrossTotal, status: 'available', note: `Overpaid credits: ₹${apCreditsTotal.toLocaleString('en-IN')} (${apCredits.length} row(s)) · Net AP: ₹${apNetTotal.toLocaleString('en-IN')}` }),
         payablesCredits: makeMetric({ value: apCreditsTotal, status: 'available', count: apCredits.length }),
         payablesNet: makeMetric({ value: apNetTotal, status: 'available' }),
-        collectionsInPeriod: makeMetric({ value: r2(collections), status: 'available' }),
-        paymentsOutInPeriod: makeMetric({ value: r2(payouts), status: 'available' }),
+        collectionsInPeriod: makeMetric({ value: r2(collections), previousValue: prevCollections !== null ? r2(prevCollections) : null, status: 'available' }),
+        paymentsOutInPeriod: makeMetric({ value: r2(payouts), previousValue: prevPayouts !== null ? r2(prevPayouts) : null, status: 'available' }),
         dsoDays: makeMetric({ value: days && creditSales > 0 ? r2((ar.total / creditSales) * days) : null, status: creditSales > 0 ? 'available' : 'empty', note: creditSales === 0 ? 'No data yet (0 credit sales invoices)' : null }),
       },
       cashByAccount,

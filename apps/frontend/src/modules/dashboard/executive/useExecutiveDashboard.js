@@ -57,6 +57,28 @@ export function useExecutiveDashboard() {
     updateUrl((p) => p.set('tab', tabKey));
   }, [updateUrl]);
 
+  const setPreset = useCallback((presetKey, fallbackFrom = '', fallbackTo = '') => {
+    updateUrl((p) => {
+      p.set('preset', presetKey);
+      if (presetKey === 'custom') {
+        const curFrom = p.get('from') || fallbackFrom;
+        const curTo = p.get('to') || fallbackTo;
+        if (curFrom) p.set('from', curFrom);
+        else p.delete('from');
+        if (curTo) p.set('to', curTo);
+        else p.delete('to');
+      } else {
+        p.delete('from');
+        p.delete('to');
+      }
+      if (presetKey === 'all_time') {
+        p.set('compare', 'none');
+      } else if (p.get('compare') === 'none') {
+        p.set('compare', 'previous');
+      }
+    });
+  }, [updateUrl]);
+
   const setParam = useCallback((key, value) => {
     updateUrl((p) => {
       if (!value) p.delete(key);
@@ -263,6 +285,7 @@ export function useExecutiveDashboard() {
     error,
     exporting,
     lastUpdated,
+    setPreset,
     setParam,
     setCustomRange,
     toggleDimValue,

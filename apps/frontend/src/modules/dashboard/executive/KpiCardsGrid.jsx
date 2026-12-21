@@ -2,9 +2,13 @@ import { Area, AreaChart, ResponsiveContainer } from 'recharts';
 import { ArrowDownRight, ArrowUpRight, Info } from 'lucide-react';
 import { formatGrowth, formatInrShort, formatMetricValue, formatNumber } from './formatters';
 
-function KpiCard({ title, metric, valueText, subText, accent = '#0A6ED1', sparkline, onClick, loading, notFiltered = false }) {
+function KpiCard({ title, metric, valueText, prevValueText, range, subText, accent = '#0A6ED1', sparkline, onClick, loading, notFiltered = false }) {
   const chg = metric?.changePct;
   const hasSpark = Array.isArray(sparkline) && sparkline.length > 1;
+  const showCompare = Boolean(!metric?.asOfToday && range?.prevFrom && metric?.previousValue !== null && metric?.previousValue !== undefined);
+  const compareTip = showCompare
+    ? `Previous (${range.prevFrom} to ${range.prevTo}): ${prevValueText || metric.previousValue}${chg !== null && chg !== undefined ? ` · Change: ${formatGrowth(chg)}` : ''}`
+    : '';
 
   return (
     <button
@@ -53,21 +57,27 @@ function KpiCard({ title, metric, valueText, subText, accent = '#0A6ED1', sparkl
         <span className="text-[10px] text-slate-500 dark:text-slate-400 truncate" title={subText}>
           {subText}
         </span>
-        {chg !== undefined && (
+        {showCompare && (
           <span
+            title={compareTip}
             className={`inline-flex items-center gap-0.5 text-[10px] font-bold shrink-0 ${
-              chg === null
+              chg === null || chg === undefined
                 ? 'text-slate-400'
                 : chg >= 0
                   ? 'text-emerald-600 dark:text-emerald-400'
                   : 'text-rose-600 dark:text-rose-400'
             }`}
           >
-            {chg !== null && (chg >= 0 ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />)}
+            {chg !== null && chg !== undefined && (chg >= 0 ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />)}
             {formatGrowth(chg)}
           </span>
         )}
       </div>
+      {showCompare && prevValueText && (
+        <div className="text-[9.5px] text-slate-400 dark:text-slate-500 mt-0.5 truncate" title={compareTip}>
+          Prev: {prevValueText}
+        </div>
+      )}
       {notFiltered && (
         <span className="mt-1 text-[9px] text-slate-400 italic">Not filtered by selected dimension(s)</span>
       )}
@@ -84,6 +94,7 @@ export default function KpiCardsGrid({ summary, loading, onSelectTab }) {
       title: '1. Net Sales (Excl. Tax)',
       metric: k.netSales,
       valueText: formatMetricValue(k.netSales, { currency: true }),
+      prevValueText: k.netSales?.previousValue !== null && k.netSales?.previousValue !== undefined ? formatInrShort(k.netSales.previousValue) : null,
       subText: k.netSales?.status === 'empty' ? '0 invoices posted' : `${k.netSales?.invoiceCount || 0} invoices`,
       accent: '#0A6ED1',
       sparkline: k.netSales?.sparkline,
@@ -94,6 +105,7 @@ export default function KpiCardsGrid({ summary, loading, onSelectTab }) {
       title: '2. Sales Orders Received',
       metric: k.salesOrdersReceived,
       valueText: formatMetricValue(k.salesOrdersReceived, { currency: true }),
+      prevValueText: k.salesOrdersReceived?.previousValue !== null && k.salesOrdersReceived?.previousValue !== undefined ? formatInrShort(k.salesOrdersReceived.previousValue) : null,
       subText: `${k.salesOrdersReceived?.count || 0} orders (incl. tax)`,
       accent: '#6366f1',
       sparkline: k.salesOrdersReceived?.sparkline,
@@ -104,6 +116,7 @@ export default function KpiCardsGrid({ summary, loading, onSelectTab }) {
       title: '3. Approved RM PO Value',
       metric: k.approvedPoValue,
       valueText: formatMetricValue(k.approvedPoValue, { currency: true }),
+      prevValueText: k.approvedPoValue?.previousValue !== null && k.approvedPoValue?.previousValue !== undefined ? formatInrShort(k.approvedPoValue.previousValue) : null,
       subText: `${k.approvedPoValue?.count || 0} approved POs`,
       accent: '#8b5cf6',
       sparkline: k.approvedPoValue?.sparkline,
@@ -114,6 +127,7 @@ export default function KpiCardsGrid({ summary, loading, onSelectTab }) {
       title: '4. GRNs Received',
       metric: k.grnsReceived,
       valueText: k.grnsReceived ? `${formatNumber(k.grnsReceived.value, 0)} GRNs` : '—',
+      prevValueText: k.grnsReceived?.previousValue !== null && k.grnsReceived?.previousValue !== undefined ? `${formatNumber(k.grnsReceived.previousValue, 0)} GRNs` : null,
       subText: `QC pend: ${k.grnsReceived?.pendingQc ?? 0} · No bill: ${k.grnsReceived?.missingBills ?? 0}`,
       accent: '#0ea5e9',
       tab: 'purchase',
@@ -143,6 +157,7 @@ export default function KpiCardsGrid({ summary, loading, onSelectTab }) {
       valueText: k.productionOutput?.status === 'empty'
         ? 'No data yet'
         : `${formatNumber(k.productionOutput?.goodQty, 1)} units`,
+      prevValueText: k.productionOutput?.previousValue !== null && k.productionOutput?.previousValue !== undefined ? `${formatNumber(k.productionOutput.previousValue, 1)} units` : null,
       subText: `Day plan: ${k.productionOutput?.planPctDay ?? '—'}% · Header: ${k.productionOutput?.planPctHeader ?? '—'}%`,
       accent: '#f59e0b',
       sparkline: k.productionOutput?.sparkline,
@@ -153,6 +168,7 @@ export default function KpiCardsGrid({ summary, loading, onSelectTab }) {
       title: '8. Total Expenses',
       metric: k.totalExpenses,
       valueText: formatMetricValue(k.totalExpenses, { currency: true }),
+      prevValueText: k.totalExpenses?.previousValue !== null && k.totalExpenses?.previousValue !== undefined ? formatInrShort(k.totalExpenses.previousValue) : null,
       subText: `${k.totalExpenses?.count || 0} entries (incl. GST)`,
       accent: '#f97316',
       sparkline: k.totalExpenses?.sparkline,
@@ -191,6 +207,8 @@ export default function KpiCardsGrid({ summary, loading, onSelectTab }) {
           title={c.title}
           metric={c.metric}
           valueText={c.valueText}
+          prevValueText={c.prevValueText}
+          range={summary?.range}
           subText={c.subText}
           accent={c.accent}
           sparkline={c.sparkline}

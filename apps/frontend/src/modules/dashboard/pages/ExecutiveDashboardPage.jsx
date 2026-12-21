@@ -60,6 +60,7 @@ export default function ExecutiveDashboardPage() {
         filterOptions={exec.filterOptions}
         exporting={exec.exporting}
         lastUpdated={exec.lastUpdated}
+        onPresetChange={exec.setPreset}
         onParamChange={exec.setParam}
         onCustomRange={exec.setCustomRange}
         onToggleDim={exec.toggleDimValue}

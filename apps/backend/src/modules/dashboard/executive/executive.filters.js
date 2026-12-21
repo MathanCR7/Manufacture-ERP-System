@@ -201,12 +201,43 @@ function resolveDateRange({ preset = 'this_fy', from, to, compare = 'previous', 
   let prevTo = null;
 
   if (validCompare === 'previous') {
-    const pEnd = addDaysYMD(startParts.y, startParts.m, startParts.d, -1);
-    const pStart = addDaysYMD(pEnd.y, pEnd.m, pEnd.d, -(days - 1));
-    prevStart = kolkataBoundary(pStart.y, pStart.m, pStart.d, false);
-    prevEnd = kolkataBoundary(pEnd.y, pEnd.m, pEnd.d, true);
-    prevFrom = formatParts(pStart);
-    prevTo = formatParts(pEnd);
+    if (key === 'last_month') {
+      // Exact full calendar month prior to last_month (e.g. Nov 1–30 vs Oct 1–31, never Oct 2–31)
+      const pmY = startParts.m === 1 ? startParts.y - 1 : startParts.y;
+      const pmM = startParts.m === 1 ? 12 : startParts.m - 1;
+      const pStart = { y: pmY, m: pmM, d: 1 };
+      const pEnd = { y: pmY, m: pmM, d: daysInMonth(pmY, pmM) };
+      prevStart = kolkataBoundary(pStart.y, pStart.m, pStart.d, false);
+      prevEnd = kolkataBoundary(pEnd.y, pEnd.m, pEnd.d, true);
+      prevFrom = formatParts(pStart);
+      prevTo = formatParts(pEnd);
+    } else if (key === 'last_quarter') {
+      // Exact previous Indian FY quarter (e.g. Q2 Jul–Sep vs Q1 Apr–Jun, never Mar 31–Jun 30)
+      const pqStartM = startParts.m === 1 ? 10 : startParts.m - 3;
+      const pqY = startParts.m === 1 ? startParts.y - 1 : startParts.y;
+      const pqEndM = pqStartM + 2;
+      const pStart = { y: pqY, m: pqStartM, d: 1 };
+      const pEnd = { y: pqY, m: pqEndM, d: daysInMonth(pqY, pqEndM) };
+      prevStart = kolkataBoundary(pStart.y, pStart.m, pStart.d, false);
+      prevEnd = kolkataBoundary(pEnd.y, pEnd.m, pEnd.d, true);
+      prevFrom = formatParts(pStart);
+      prevTo = formatParts(pEnd);
+    } else if (key === 'this_fy' || key === 'last_fy') {
+      // Exact previous April–March Indian Financial Year (handles leap years accurately)
+      const pStart = { y: startParts.y - 1, m: 4, d: 1 };
+      const pEnd = { y: endParts.y - 1, m: 3, d: 31 };
+      prevStart = kolkataBoundary(pStart.y, pStart.m, pStart.d, false);
+      prevEnd = kolkataBoundary(pEnd.y, pEnd.m, pEnd.d, true);
+      prevFrom = formatParts(pStart);
+      prevTo = formatParts(pEnd);
+    } else {
+      const pEnd = addDaysYMD(startParts.y, startParts.m, startParts.d, -1);
+      const pStart = addDaysYMD(pEnd.y, pEnd.m, pEnd.d, -(days - 1));
+      prevStart = kolkataBoundary(pStart.y, pStart.m, pStart.d, false);
+      prevEnd = kolkataBoundary(pEnd.y, pEnd.m, pEnd.d, true);
+      prevFrom = formatParts(pStart);
+      prevTo = formatParts(pEnd);
+    }
   } else if (validCompare === 'last_year') {
     const pStart = { y: startParts.y - 1, m: startParts.m, d: Math.min(startParts.d, daysInMonth(startParts.y - 1, startParts.m)) };
     const pEnd = { y: endParts.y - 1, m: endParts.m, d: Math.min(endParts.d, daysInMonth(endParts.y - 1, endParts.m)) };
