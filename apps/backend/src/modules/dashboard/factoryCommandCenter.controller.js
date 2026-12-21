@@ -791,7 +791,19 @@ class FactoryCommandCenterController {
         take: 20
       });
 
-      const STAGES = [
+      const creatorIds = [...new Set(activeBatches.map(b => b.createdBy).filter(Boolean))];
+      const userNameMap = new Map();
+      if (creatorIds.length > 0 && prisma.user?.findMany) {
+        try {
+          const users = await prisma.user.findMany({
+            where: { id: { in: creatorIds } },
+            select: { id: true, name: true }
+          });
+          users.forEach(u => userNameMap.set(u.id, u.name));
+        } catch (_) {}
+      }
+
+      const DEFAULT_STAGES = [
         'Mixing & Heating (VAT)',
         'Aging Tank (4°C)',
         'Continuous Freezer',
@@ -810,22 +822,93 @@ class FactoryCommandCenterController {
         } catch (_) {}
 
         const totalDays = dayRecords.length || 1;
-        const currentDay = dayRecords.find(d => d.status === 'IN_PROGRESS') || dayRecords[dayRecords.length - 1] || null;
+        const currentDay =
+          dayRecords.find(d => String(d.status || '').toUpperCase() === 'IN_PROGRESS') ||
+          dayRecords.find(d => ['PAUSED', 'ON_HOLD', 'ON HOLD', 'HOLD'].includes(String(d.status || '').toUpperCase())) ||
+          dayRecords[dayRecords.length - 1] ||
+          null;
         const activeDayNo = currentDay ? Number(currentDay.day_no) : 1;
         const dayBatchCode = currentDay?.day_batch_code || (b.batchNo || 'LIVE');
 
         const openingMixMl = currentDay ? fmtNum(currentDay.opening_mix_ml) : (fmtNum(b.quantity) * 1000);
         const allocatedMixMl = currentDay ? fmtNum(currentDay.allocated_mix_ml) : 0;
         const remainingMixMl = currentDay ? fmtNum(currentDay.remaining_mix_ml) : Math.max(0, openingMixMl - allocatedMixMl);
+        const totalDayOutput = dayRecords.reduce((sum, d) => sum + fmtNum(d.total_output_qty), 0);
+        const completedDaysCount = dayRecords.filter(d => String(d.status || '').toUpperCase() === 'COMPLETED').length;
 
-        // Derive stage index from timeline stages or default to Continuous Freezer (2)
-        let currentStageIndex = 2; // Default Continuous Freezer
-        if (currentDay?.timeline_stages && Array.isArray(currentDay.timeline_stages)) {
-          const completedCount = currentDay.timeline_stages.filter(s => s.status === 'COMPLETED').length;
-          currentStageIndex = Math.min(6, completedCount);
+        // Use real configured stages from the batch day when present
+        const rawTimeline = Array.isArray(currentDay?.timeline_stages) ? currentDay.timeline_stages : [];
+        const stageNames = rawTimeline.length > 0
+          ? rawTimeline.map((s, idx) => s?.name || s?.stage || s?.label || `Stage ${idx + 1}`)
+          : DEFAULT_STAGES;
+
+        const batchStatusNorm = String(b.status || '').trim().toUpperCase().replace(/\s+/g, '_');
+        const dayStatusNorm = String(currentDay?.status || '').trim().toUpperCase().replace(/\s+/g, '_');
+        const allDaysCompleted = dayRecords.length > 0 && completedDaysCount === dayRecords.length;
+
+        const isCompleted =
+          ['COMPLETED', 'DONE', 'QC_PASSED'].includes(batchStatusNorm) ||
+          (allDaysCompleted && !['PAUSED', 'ON_HOLD', 'HOLD', 'CANCELLED', 'CANCELED', 'QC_FAILED', 'FAILED'].includes(batchStatusNorm));
+        const isPaused =
+          !isCompleted && (
+            ['PAUSED', 'ON_HOLD', 'HOLD'].includes(batchStatusNorm) ||
+            ['PAUSED', 'ON_HOLD', 'HOLD'].includes(dayStatusNorm) ||
+            Boolean(currentDay?.paused_at)
+          );
+        const isCancelled = ['CANCELLED', 'CANCELED', 'QC_FAILED', 'FAILED'].includes(batchStatusNorm);
+        const isPlanned = !isCompleted && !isPaused && !isCancelled && ['PLANNED', 'DRAFT'].includes(batchStatusNorm);
+
+        let stageProgressPercent = 0;
+        let currentStageIndex = 0;
+        let completedStageCount = 0;
+        let displayStatus = b.status || 'In Progress';
+
+        if (isCompleted) {
+          stageProgressPercent = 100;
+          completedStageCount = stageNames.length;
+          currentStageIndex = Math.max(0, stageNames.length - 1);
+          displayStatus = b.status || 'Completed';
+        } else if (isPaused) {
+          // Paused / On Hold displays exactly 50% progress
+          stageProgressPercent = 50;
+          completedStageCount = Math.floor(stageNames.length / 2);
+          currentStageIndex = Math.min(stageNames.length - 1, Math.max(0, completedStageCount));
+          displayStatus = batchStatusNorm === 'ON_HOLD' ? 'On Hold' : 'Paused';
+        } else if (isCancelled) {
+          stageProgressPercent = 0;
+          completedStageCount = 0;
+          currentStageIndex = 0;
+        } else if (isPlanned) {
+          stageProgressPercent = 0;
+          completedStageCount = 0;
+          currentStageIndex = -1;
+        } else {
+          // Live in-progress calculation from explicit stage status or real day/mix progress
+          const hasExplicitStageStatus = rawTimeline.some(s => typeof s?.status === 'string' && s.status.length > 0);
+          if (hasExplicitStageStatus) {
+            completedStageCount = rawTimeline.filter(s => String(s?.status || '').toUpperCase() === 'COMPLETED').length;
+            currentStageIndex = Math.min(stageNames.length - 1, completedStageCount);
+            stageProgressPercent = Math.min(95, Math.round((completedStageCount / stageNames.length) * 100));
+          } else {
+            const currentDayMixRatio =
+              openingMixMl > 0
+                ? Math.min(1, Math.max(0, allocatedMixMl / openingMixMl))
+                : (remainingMixMl === 0 && allocatedMixMl > 0 ? 1 : 0);
+            const overallRatio =
+              dayRecords.length > 0
+                ? Math.min(1, (completedDaysCount + (dayStatusNorm === 'COMPLETED' ? 0 : currentDayMixRatio)) / dayRecords.length)
+                : currentDayMixRatio;
+            stageProgressPercent = Math.min(95, Math.round(overallRatio * 100));
+            completedStageCount = Math.min(
+              stageNames.length - 1,
+              Math.floor((stageProgressPercent / 100) * stageNames.length)
+            );
+            currentStageIndex = Math.min(stageNames.length - 1, completedStageCount);
+          }
+          displayStatus = 'In Progress';
         }
 
-        const stageProgressPercent = Math.round(((currentStageIndex + 1) / STAGES.length) * 100);
+        const doneQty = Math.max(fmtNum(b.partiallyDoneQty), fmtNum(b.actualOutput), totalDayOutput);
 
         return {
           id: b.id,
@@ -834,6 +917,8 @@ class FactoryCommandCenterController {
           productCode: b.product?.code || 'FP',
           quantity: fmtNum(b.quantity),
           partiallyDoneQty: fmtNum(b.partiallyDoneQty),
+          actualOutput: fmtNum(b.actualOutput),
+          doneQty,
           totalDays,
           activeDayNo,
           dayBatchCode,
@@ -848,12 +933,21 @@ class FactoryCommandCenterController {
           remainingMixMl,
           evaporationPct: 7.0, // Base pasteurization evaporation standard
           currentStageIndex,
-          currentStageName: STAGES[currentStageIndex],
-          stages: STAGES,
+          completedStageCount,
+          currentStageName:
+            currentStageIndex >= 0 ? stageNames[currentStageIndex] : (stageNames[0] || 'Planned'),
+          stages: stageNames,
           stageProgressPercent,
-          assignedOperator: currentDay?.completed_by || 'Mathan',
+          isCompleted,
+          isPaused,
+          assignedOperator:
+            currentDay?.completed_by ||
+            userNameMap.get(b.createdBy) ||
+            (b.createdBy && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(b.createdBy)
+              ? b.createdBy
+              : 'Unassigned'),
           startDate: b.startDate,
-          status: b.status
+          status: displayStatus
         };
       }));
 

@@ -77,16 +77,74 @@ export default function ActiveBatchesPanel({
         <div className="space-y-3">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
             {visibleBatches.map((batch) => {
-            const stages = batch.stages || [
-              'Mixing & Heating (VAT)',
-              'Aging Tank (4°C)',
-              'Continuous Freezer',
-              'Mould Filling & Sticks',
-              'Blast Hardening (-30°C)',
-              'Flow-wrap Packaging',
-              'Cold Room Storage'
-            ];
-            const currentIdx = batch.currentStageIndex ?? 2;
+            const stages = Array.isArray(batch.stages) && batch.stages.length > 0
+              ? batch.stages
+              : [
+                  'Mixing & Heating (VAT)',
+                  'Aging Tank (4°C)',
+                  'Continuous Freezer',
+                  'Mould Filling & Sticks',
+                  'Blast Hardening (-30°C)',
+                  'Flow-wrap Packaging',
+                  'Cold Room Storage'
+                ];
+            const totalStages = stages.length;
+            const rawStatus = String(batch.status || '').trim();
+            const normStatus = rawStatus.toUpperCase().replace(/\s+/g, '_');
+            const isCompleted = Boolean(batch.isCompleted) || ['COMPLETED', 'DONE', 'QC_PASSED'].includes(normStatus);
+            const isPaused = !isCompleted && (Boolean(batch.isPaused) || ['PAUSED', 'ON_HOLD', 'HOLD'].includes(normStatus));
+            const isCancelled = ['CANCELLED', 'CANCELED', 'QC_FAILED', 'FAILED'].includes(normStatus);
+            const isPlanned = !isCompleted && !isPaused && !isCancelled && ['PLANNED', 'DRAFT'].includes(normStatus);
+
+            const progressPct = isCompleted
+              ? 100
+              : isPaused
+              ? 50
+              : isCancelled || isPlanned
+              ? 0
+              : Math.max(0, Math.min(100, Number(batch.stageProgressPercent ?? 0)));
+
+            const currentIdx = isCompleted
+              ? totalStages - 1
+              : isPlanned
+              ? -1
+              : Math.max(0, Math.min(totalStages - 1, Number(batch.currentStageIndex ?? 0)));
+
+            const doneQty = Number(batch.doneQty ?? batch.actualOutput ?? batch.partiallyDoneQty ?? 0);
+
+            const pillConfig = isCompleted
+              ? { label: 'Completed', type: 'good' }
+              : isPaused
+              ? { label: normStatus === 'ON_HOLD' ? 'On Hold' : 'Paused', type: 'warning' }
+              : isCancelled
+              ? { label: rawStatus || 'Cancelled', type: 'critical' }
+              : isPlanned
+              ? { label: rawStatus || 'Planned', type: 'neutral' }
+              : { label: 'In Execution', type: 'in-progress' };
+
+            const stageSummaryLabel = isCompleted
+              ? `Completed (${totalStages}/${totalStages}): ${batch.currentStageName || stages[totalStages - 1]}`
+              : isPaused
+              ? `Paused (${progressPct}%): ${batch.currentStageName || stages[currentIdx]}`
+              : isPlanned
+              ? `Planned: ${stages[0]}`
+              : `Stage ${Math.max(1, currentIdx + 1)}/${totalStages}: ${batch.currentStageName || stages[currentIdx]}`;
+
+            const pctColorClass = isCompleted
+              ? 'text-[#107E3E] dark:text-emerald-400'
+              : isPaused
+              ? 'text-[#A65800] dark:text-amber-400'
+              : isCancelled
+              ? 'text-[#BB0000] dark:text-rose-400'
+              : 'text-[#0A6ED1] dark:text-blue-400';
+
+            const barFillClass = isCompleted
+              ? 'bg-[#107E3E]'
+              : isPaused
+              ? 'bg-amber-500'
+              : isCancelled
+              ? 'bg-rose-500'
+              : 'bg-[#0A6ED1]';
 
             return (
               <div
@@ -105,7 +163,7 @@ export default function ActiveBatchesPanel({
                       <span className="px-1.5 py-0.5 rounded font-mono text-[9px] font-black bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950 dark:text-indigo-300 dark:border-indigo-800">
                         Day {batch.activeDayNo} of {batch.totalDays} ({batch.dayBatchCode})
                       </span>
-                      <FioriStatusPill status="In Execution" type="in-progress" size="xs" />
+                      <FioriStatusPill status={pillConfig.label} type={pillConfig.type} size="xs" />
                     </div>
                   </div>
 
@@ -113,39 +171,35 @@ export default function ActiveBatchesPanel({
                     {batch.productName}
                   </div>
                   <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
-                    Planned Qty: <strong className="text-slate-700 dark:text-slate-300 font-mono">{batch.quantity?.toLocaleString('en-IN')} L</strong> • Done: <strong className="text-slate-700 dark:text-slate-300 font-mono">{batch.partiallyDoneQty?.toLocaleString('en-IN')} L</strong>
+                    Planned Qty: <strong className="text-slate-700 dark:text-slate-300 font-mono">{Number(batch.quantity || 0).toLocaleString('en-IN')} L</strong> • Done: <strong className="text-slate-700 dark:text-slate-300 font-mono">{doneQty.toLocaleString('en-IN')}</strong>
                   </div>
                 </div>
 
-                {/* 7-Segment Stage Stepper */}
+                {/* Live Stage Progress Bar & Stage Stepper */}
                 <div className="my-2.5">
-                  <div className="flex items-center justify-between text-[10px] mb-1">
-                    <span className="font-semibold text-slate-700 dark:text-slate-300 truncate">
-                      Stage {currentIdx + 1}/7: {batch.currentStageName}
+                  <div className="flex items-center justify-between gap-2 text-[10px] mb-1">
+                    <span className="font-semibold text-slate-700 dark:text-slate-300 truncate" title={stageSummaryLabel}>
+                      {stageSummaryLabel}
                     </span>
-                    <span className="font-mono font-bold text-[#0A6ED1] dark:text-blue-400">
-                      {batch.stageProgressPercent}%
+                    <span className={`font-mono font-bold shrink-0 ${pctColorClass}`}>
+                      {progressPct}%
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-7 gap-1" aria-label={`Stage stepper: currently at ${batch.currentStageName}`}>
-                    {stages.map((st, sIdx) => {
-                      const isPast = sIdx < currentIdx;
-                      const isCurrent = sIdx === currentIdx;
-                      return (
-                        <div
-                          key={sIdx}
-                          title={`${sIdx + 1}. ${st}`}
-                          className={`h-1.5 rounded-full transition-all ${
-                            isPast
-                              ? 'bg-[#107E3E]'
-                              : isCurrent
-                              ? 'bg-[#0A6ED1] animate-pulse'
-                              : 'bg-slate-200 dark:bg-slate-700'
-                          }`}
-                        />
-                      );
-                    })}
+                  {/* Single exact percentage progress bar (100% Completed / 50% Paused / live % Active) */}
+                  <div
+                    className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden"
+                    role="progressbar"
+                    aria-valuenow={progressPct}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label={stageSummaryLabel}
+                    title={stageSummaryLabel}
+                  >
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${barFillClass}`}
+                      style={{ width: `${progressPct}%` }}
+                    />
                   </div>
                 </div>
 
