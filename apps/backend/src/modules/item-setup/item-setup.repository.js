@@ -16,7 +16,7 @@ class ItemSetupRepository {
     }); 
   }
   async getRawMaterialById(id) { return prisma.rawMaterial.findUnique({ where: { id }, include: { category: true, uoms: true } }); }
-  async updateRawMaterial(id, data) { 
+  async updateRawMaterial(id, data, db = prisma) { 
     const { 
       category, 
       categoryId,
@@ -41,7 +41,7 @@ class ItemSetupRepository {
       updateData.category = { connect: { id: categoryId } };
     }
 
-    return prisma.rawMaterial.update({ where: { id }, data: updateData }); 
+    return db.rawMaterial.update({ where: { id }, data: updateData }); 
   }
   async deleteRawMaterial(id) { return prisma.rawMaterial.delete({ where: { id } }); }
 

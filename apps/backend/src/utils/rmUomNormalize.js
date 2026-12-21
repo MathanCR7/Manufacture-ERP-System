@@ -437,8 +437,16 @@ function enrichProductRmWithMaster(prm, master = null) {
     }
   }
 
+  const liveNamePatch = master?.name
+    ? {
+        ...(Object.prototype.hasOwnProperty.call(prm, 'rmName') ? { rmName: master.name } : {}),
+        ...(Object.prototype.hasOwnProperty.call(prm, 'rawMaterialName') ? { rawMaterialName: master.name } : {})
+      }
+    : {};
+
   return {
     ...prm,
+    ...liveNamePatch,
     primaryUom: baseUom,
     unitId: baseUom,
     hasAlternateUom: finalHasAlt,

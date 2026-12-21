@@ -561,7 +561,7 @@ async function buildRespectiveProductRMs(prisma, product, dayOutputRows, batches
         const totalCost = round2(prm.totalCost !== undefined ? Number(prm.totalCost) : (qty * unitCost));
         const rmUnit = prm.uom || prm.primaryUom || liveRm?.unitId || 'kg';
         const rmCode = prm.rmCode || prm.rawMaterialCode || liveRm?.code || 'RM';
-        const rmName = prm.rmName || prm.rawMaterialName || liveRm?.name || 'Raw Material';
+        const rmName = liveRm?.name || prm.rmName || prm.rawMaterialName || 'Raw Material';
         const currentStock = liveRm ? Number(liveRm.currentStock || 0) : Number(prm.currentStock || 0);
 
         batchWiseRMUsages.push({
