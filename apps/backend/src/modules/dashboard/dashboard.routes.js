@@ -12,6 +12,7 @@ router.get('/summary', authenticateToken, dashboardController.getDashboardSummar
 
 // Multi-Dashboard Endpoints
 router.get('/executive',   authenticateToken, dashboardController.getExecutiveDashboard);
+router.use('/executive',   require('./executive/executive.routes'));
 router.get('/sales',       authenticateToken, dashboardController.getSalesDashboard);
 router.get('/production',  authenticateToken, dashboardController.getProductionDashboard);
 router.get('/inventory',   authenticateToken, dashboardController.getInventoryDashboard);
