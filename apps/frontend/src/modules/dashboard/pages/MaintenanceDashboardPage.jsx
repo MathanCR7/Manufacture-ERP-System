@@ -5,8 +5,9 @@ import {
   ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import {
-  Activity, AlertCircle, CalendarClock, CheckCircle2, Clock, ExternalLink,
-  HardDrive, IndianRupee, Search, Shield, TrendingDown, Wrench,
+  Activity, AlertCircle, CalendarClock, CheckCircle2, ClipboardCheck,
+  Clock, ExternalLink, FileText, HardDrive, MapPin, PackageCheck,
+  Search, TrendingDown, Wrench,
 } from 'lucide-react';
 import { api } from '@/lib/axios';
 
@@ -36,11 +37,20 @@ const fmtDateIst = (val) => {
   }).format(d);
 };
 
+const toList = (payload) => {
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload?.data)) return payload.data;
+  if (Array.isArray(payload?.assets)) return payload.assets;
+  if (Array.isArray(payload?.orders)) return payload.orders;
+  if (Array.isArray(payload?.requests)) return payload.requests;
+  return [];
+};
+
 const getDueLabel = (dateVal) => {
-  if (!dateVal) return { text: '—', cls: 'text-slate-400' };
+  if (!dateVal) return { text: 'Not set', cls: 'bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700' };
   const days = Math.ceil((new Date(dateVal).getTime() - Date.now()) / 86400000);
   if (days <= 0) return { text: 'Overdue', cls: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800' };
-  if (days <= 7) return { text: `${days}d left`, cls: 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800' };
+  if (days <= 30) return { text: `${days}d left`, cls: 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800' };
   return { text: `${days}d left`, cls: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800' };
 };
 
@@ -84,8 +94,20 @@ function Panel({ title, sub, children }) {
   );
 }
 
+function StatusPill({ status }) {
+  const s = String(status || 'Unknown');
+  const u = s.toUpperCase();
+  const cls = u === 'ACTIVE' || u === 'APPROVED' || u === 'CLOSED' || u === 'PASSED'
+    ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
+    : u.includes('PEND') || u.includes('MAINT')
+      ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
+      : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700';
+  return <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${cls}`}>{s}</span>;
+}
+
 const TABS = [
   { key: 'overview', label: 'Overview' },
+  { key: 'procurement', label: 'Asset Procurement' },
   { key: 'schedules', label: 'Service & Warranties' },
   { key: 'assets', label: 'All Assets' },
 ];
@@ -95,7 +117,11 @@ export default function MaintenanceDashboardPage() {
 
   const [maintData, setMaintData] = useState(null);
   const [assetsList, setAssetsList] = useState([]);
+  const [assetPos, setAssetPos] = useState([]);
+  const [assetPrs, setAssetPrs] = useState([]);
+  const [assetGrpos, setAssetGrpos] = useState([]);
   const [selectedDept, setSelectedDept] = useState('ALL');
+  const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [activeTab, setActiveTab] = useState('overview');
   const [search, setSearch] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -104,7 +130,7 @@ export default function MaintenanceDashboardPage() {
   const reqIdRef = useRef(0);
   const inFlightRef = useRef(false);
 
-  const applyResponses = useCallback((maintRes, assetsRes) => {
+  const applyResponses = useCallback(([maintRes, assetsRes, posRes, prsRes, grpoRes]) => {
     if (maintRes.status === 'fulfilled') {
       setMaintData(maintRes.value?.data || {});
       setErrorMsg('');
@@ -112,11 +138,10 @@ export default function MaintenanceDashboardPage() {
     } else {
       setErrorMsg(maintRes.reason?.response?.data?.message || maintRes.reason?.message || 'Failed to load maintenance dashboard');
     }
-    if (assetsRes.status === 'fulfilled') {
-      const payload = assetsRes.value?.data;
-      const rows = Array.isArray(payload) ? payload : (Array.isArray(payload?.data) ? payload.data : (Array.isArray(payload?.assets) ? payload.assets : []));
-      setAssetsList(rows);
-    }
+    if (assetsRes.status === 'fulfilled') setAssetsList(toList(assetsRes.value?.data));
+    if (posRes.status === 'fulfilled') setAssetPos(toList(posRes.value?.data));
+    if (prsRes.status === 'fulfilled') setAssetPrs(toList(prsRes.value?.data));
+    if (grpoRes.status === 'fulfilled') setAssetGrpos(toList(grpoRes.value?.data));
   }, []);
 
   useEffect(() => {
@@ -125,9 +150,12 @@ export default function MaintenanceDashboardPage() {
     Promise.allSettled([
       api.get('/dashboard/maintenance'),
       api.get('/asset-management/assets'),
-    ]).then(([maintRes, assetsRes]) => {
+      api.get('/asset-management/orders'),
+      api.get('/asset-management/requests'),
+      api.get('/asset-management/grpo'),
+    ]).then((results) => {
       if (cancelled || rid !== reqIdRef.current) return;
-      applyResponses(maintRes, assetsRes);
+      applyResponses(results);
     });
     return () => { cancelled = true; };
   }, [applyResponses]);
@@ -137,12 +165,15 @@ export default function MaintenanceDashboardPage() {
     inFlightRef.current = true;
     const rid = ++reqIdRef.current;
     try {
-      const [maintRes, assetsRes] = await Promise.allSettled([
+      const results = await Promise.allSettled([
         api.get('/dashboard/maintenance'),
         api.get('/asset-management/assets'),
+        api.get('/asset-management/orders'),
+        api.get('/asset-management/requests'),
+        api.get('/asset-management/grpo'),
       ]);
       if (rid !== reqIdRef.current) return;
-      applyResponses(maintRes, assetsRes);
+      applyResponses(results);
     } finally {
       inFlightRef.current = false;
     }
@@ -172,6 +203,11 @@ export default function MaintenanceDashboardPage() {
     return [...set].sort((a, b) => a.localeCompare(b));
   }, [d.assetsByDept, d.budgets, assetsList]);
 
+  const categoryOptions = useMemo(
+    () => [...new Set(assetsList.map((a) => a.category).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
+    [assetsList]
+  );
+
   const filteredAssetsByDept = useMemo(() => {
     const list = (d.assetsByDept || []).map((x) => ({
       department: x.department || 'Unassigned',
@@ -197,15 +233,54 @@ export default function MaintenanceDashboardPage() {
     [d.assetsByCategory]
   );
 
+  const locationData = useMemo(() => {
+    const map = {};
+    assetsList.forEach((a) => {
+      if (selectedDept !== 'ALL' && (a.department || 'Unassigned') !== selectedDept) return;
+      const loc = a.location || 'Unassigned';
+      if (!map[loc]) map[loc] = { location: loc, count: 0, value: 0 };
+      map[loc].count += 1;
+      map[loc].value += Number(a.capitalizedCost ?? a.purchaseCost ?? 0);
+    });
+    return Object.values(map).sort((a, b) => b.value - a.value);
+  }, [assetsList, selectedDept]);
+
+  const vendorData = useMemo(() => {
+    const map = {};
+    assetsList.forEach((a) => {
+      if (selectedDept !== 'ALL' && (a.department || 'Unassigned') !== selectedDept) return;
+      const vendor = a.vendorName || 'Unassigned';
+      if (!map[vendor]) map[vendor] = { vendor, count: 0, value: 0 };
+      map[vendor].count += 1;
+      map[vendor].value += Number(a.capitalizedCost ?? a.purchaseCost ?? 0);
+    });
+    return Object.values(map).sort((a, b) => b.value - a.value).slice(0, 8);
+  }, [assetsList, selectedDept]);
+
+  const totalPoValue = useMemo(
+    () => assetPos.reduce((sum, p) => sum + Number(p.grandTotal || 0), 0),
+    [assetPos]
+  );
+
+  const warrantyCount = useMemo(
+    () => assetsList.filter((a) => Boolean(a.warrantyExpiry)).length,
+    [assetsList]
+  );
+  const serviceScheduledCount = useMemo(
+    () => assetsList.filter((a) => Boolean(a.nextMaintenance)).length,
+    [assetsList]
+  );
+
   const filteredAssets = useMemo(() => {
     const q = search.trim().toLowerCase();
     return assetsList.filter((a) => {
       if (selectedDept !== 'ALL' && (a.department || 'Unassigned') !== selectedDept) return false;
+      if (selectedCategory !== 'ALL' && (a.category || '') !== selectedCategory) return false;
       if (!q) return true;
-      return [a.assetId, a.assetName, a.category, a.department, a.location, a.status]
+      return [a.assetId, a.assetName, a.category, a.department, a.location, a.vendorName, a.serialNo, a.status]
         .some((f) => String(f || '').toLowerCase().includes(q));
     });
-  }, [assetsList, selectedDept, search]);
+  }, [assetsList, selectedDept, selectedCategory, search]);
 
   const budgetOverruns = (d.budgets || []).filter((b) => Number(b.utilized || 0) > Number(b.allocated || 0));
   const timeStr = lastUpdated
@@ -252,7 +327,7 @@ export default function MaintenanceDashboardPage() {
         </div>
       </div>
 
-      {/* Scrollable Content */}
+      {/* Scrollable Body */}
       <div className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-5 py-3 space-y-3">
         {errorMsg && (
           <div className="flex items-center gap-2 p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs">
@@ -261,79 +336,38 @@ export default function MaintenanceDashboardPage() {
           </div>
         )}
 
-        {/* 6 Easy-to-Scan KPI Cards (Exact INR — NO K/L/Cr) */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-          <SimpleKpi
-            title="Total Assets"
-            value={loading ? '—' : String(s.totalAssets || 0)}
-            sub={`${s.activeAssets || 0} active`}
-            icon={HardDrive}
-            accent="#0A6ED1"
-            loading={loading}
-          />
-          <SimpleKpi
-            title="In Maintenance"
-            value={loading ? '—' : String(s.inMaintenanceAssets || 0)}
-            sub="Under repair / service"
-            icon={Wrench}
-            accent="#f59e0b"
-            loading={loading}
-          />
-          <SimpleKpi
-            title="Asset Availability"
-            value={loading ? '—' : `${s.availability ?? 0}%`}
-            sub={`${s.downtime ?? 0}% inactive / repair`}
-            icon={Activity}
-            accent="#10b981"
-            loading={loading}
-          />
-          <SimpleKpi
-            title="Asset Value"
-            value={loading ? '—' : fmtInrExact(s.totalAssetValue)}
-            sub={`Book: ${fmtInrExact(s.currentBookValue)}`}
-            icon={IndianRupee}
-            accent="#6366f1"
-            loading={loading}
-          />
-          <SimpleKpi
-            title="Depreciation"
-            value={loading ? '—' : fmtInrExact(s.totalDepreciation)}
-            sub={`Monthly: ${fmtInrExact(s.monthlyDepreciation)}`}
-            icon={TrendingDown}
-            accent="#8b5cf6"
-            loading={loading}
-          />
-          <SimpleKpi
-            title="Asset PO (Month)"
-            value={loading ? '—' : fmtInrExact(s.maintenanceCostMonth)}
-            sub="CapEx POs this month"
-            icon={Shield}
-            accent="#ec4899"
-            loading={loading}
-          />
+        {/* 8 Simple KPI Cards (Exact INR — NO K/L/Cr) */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+          <SimpleKpi title="Total Assets" value={loading ? '—' : String(s.totalAssets || 0)} sub={`${s.activeAssets || 0} active`} icon={HardDrive} accent="#0A6ED1" loading={loading} />
+          <SimpleKpi title="In Maintenance" value={loading ? '—' : String(s.inMaintenanceAssets || 0)} sub="Under repair" icon={Wrench} accent="#f59e0b" loading={loading} />
+          <SimpleKpi title="Availability" value={loading ? '—' : `${s.availability ?? 0}%`} sub={`${s.downtime ?? 0}% downtime`} icon={Activity} accent="#10b981" loading={loading} />
+          <SimpleKpi title="Asset Value" value={loading ? '—' : fmtInrExact(s.totalAssetValue)} sub={`Book: ${fmtInrExact(s.currentBookValue)}`} icon={HardDrive} accent="#6366f1" loading={loading} />
+          <SimpleKpi title="Depreciation" value={loading ? '—' : fmtInrExact(s.totalDepreciation)} sub={`Mo: ${fmtInrExact(s.monthlyDepreciation)}`} icon={TrendingDown} accent="#8b5cf6" loading={loading} />
+          <SimpleKpi title="Asset POs" value={fmtInrExact(totalPoValue)} sub={`${assetPos.length} total PO(s)`} icon={FileText} accent="#ec4899" loading={loading} />
+          <SimpleKpi title="Asset PRs" value={String(assetPrs.length)} sub="Purchase requests" icon={ClipboardCheck} accent="#0ea5e9" loading={loading} />
+          <SimpleKpi title="Asset GRPOs" value={String(assetGrpos.length)} sub="Goods receipts" icon={PackageCheck} accent="#14b8a6" loading={loading} />
         </div>
 
         {/* Simple Status Strip */}
         {!loading && (
           <div className="flex flex-wrap items-center gap-2 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-300">
             <span className="font-bold text-slate-800 dark:text-slate-100">Quick Status:</span>
-            <span className={`px-2 py-0.5 rounded-full border ${
-              (d.upcomingMaintenance || []).length > 0
-                ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
-                : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
-            }`}>
-              {(d.upcomingMaintenance || []).length} service due in 7 days
+            <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800">
+              Warranties tracked: {warrantyCount}/{assetsList.length || s.totalAssets || 0}
+            </span>
+            <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800">
+              Service dates set: {serviceScheduledCount}/{assetsList.length || s.totalAssets || 0}
             </span>
             <span className={`px-2 py-0.5 rounded-full border ${
               (d.warrantyExpiring || []).length > 0
                 ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800'
                 : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
             }`}>
-              {(d.warrantyExpiring || []).length} warranty expiring in 30 days
+              {(d.warrantyExpiring || []).length} warranty expiring in 30d
             </span>
             {budgetOverruns.length > 0 && (
               <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800">
-                {budgetOverruns.length} department budget overrun(s)
+                {budgetOverruns.length} budget overrun(s)
               </span>
             )}
             <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
@@ -342,7 +376,7 @@ export default function MaintenanceDashboardPage() {
           </div>
         )}
 
-        {/* 3 Simple Tabs */}
+        {/* 4 Simple Tabs */}
         <div className="flex items-center gap-1 overflow-x-auto border-b border-slate-200 dark:border-slate-800">
           {TABS.map((t) => {
             const active = activeTab === t.key;
@@ -367,7 +401,7 @@ export default function MaintenanceDashboardPage() {
         {activeTab === 'overview' && (
           <div className="space-y-3 pb-4">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-              <Panel title="Assets by Category" sub="Share of capitalized asset value (exact INR)">
+              <Panel title="Assets by Category" sub="Capitalized asset value (exact INR)">
                 {categoryData.length === 0 && !loading ? (
                   <p className="py-10 text-center text-xs text-slate-400">No assets found</p>
                 ) : (
@@ -375,17 +409,7 @@ export default function MaintenanceDashboardPage() {
                     <div className="h-[190px]">
                       <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                         <PieChart>
-                          <Pie
-                            data={categoryData}
-                            dataKey="value"
-                            nameKey="name"
-                            cx="50%"
-                            cy="50%"
-                            innerRadius={44}
-                            outerRadius={76}
-                            paddingAngle={2}
-                            isAnimationActive={false}
-                          >
+                          <Pie data={categoryData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={44} outerRadius={76} paddingAngle={2} isAnimationActive={false}>
                             {categoryData.map((_, i) => (
                               <Cell key={i} fill={COLORS[i % COLORS.length]} />
                             ))}
@@ -402,9 +426,7 @@ export default function MaintenanceDashboardPage() {
                             <span className="w-2 h-2 rounded-full shrink-0" style={{ background: COLORS[i % COLORS.length] }} />
                             <span className="text-slate-600 dark:text-slate-300 truncate">{c.name} ({c.count})</span>
                           </span>
-                          <span className="font-bold text-slate-800 dark:text-slate-100 tabular-nums shrink-0">
-                            {fmtInrExact(c.value)}
-                          </span>
+                          <span className="font-bold text-slate-800 dark:text-slate-100 tabular-nums shrink-0">{fmtInrExact(c.value)}</span>
                         </div>
                       ))}
                     </div>
@@ -412,11 +434,11 @@ export default function MaintenanceDashboardPage() {
                 )}
               </Panel>
 
-              <Panel title="Assets by Department" sub="Capitalized value across plant departments">
+              <Panel title="Assets by Department" sub="Capitalized value across departments">
                 {filteredAssetsByDept.length === 0 && !loading ? (
                   <p className="py-10 text-center text-xs text-slate-400">No department data</p>
                 ) : (
-                  <div className="h-[260px]">
+                  <div className="h-[250px]">
                     <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                       <BarChart data={filteredAssetsByDept} layout="vertical" margin={{ top: 4, right: 16, left: 6, bottom: 4 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.2)" horizontal={false} />
@@ -426,6 +448,50 @@ export default function MaintenanceDashboardPage() {
                         <Bar dataKey="value" fill="#0A6ED1" radius={[0, 4, 4, 0]} isAnimationActive={false} />
                       </BarChart>
                     </ResponsiveContainer>
+                  </div>
+                )}
+              </Panel>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              <Panel title="Assets by Location" sub="Physical deployment sites across plant">
+                {locationData.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-slate-400">No location data</p>
+                ) : (
+                  <div className="space-y-2">
+                    {locationData.map((l, i) => (
+                      <div key={l.location} className="flex items-center justify-between p-2.5 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/30">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <MapPin className="w-4 h-4 shrink-0" style={{ color: COLORS[i % COLORS.length] }} />
+                          <div>
+                            <div className="text-xs font-bold text-slate-800 dark:text-slate-100">{l.location}</div>
+                            <div className="text-[10.5px] text-slate-500">{l.count} asset(s)</div>
+                          </div>
+                        </div>
+                        <span className="text-xs font-black text-slate-900 dark:text-slate-100 tabular-nums">{fmtInrExact(l.value)}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Panel>
+
+              <Panel title="Top Asset Vendors" sub="Suppliers by capitalized asset value">
+                {vendorData.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-slate-400">No vendor data</p>
+                ) : (
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                    {vendorData.map((v, i) => (
+                      <div key={v.vendor} className="py-2 flex items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="w-5 h-5 rounded-full bg-blue-50 dark:bg-blue-950/50 text-[#0A6ED1] text-[10px] font-bold flex items-center justify-center shrink-0">
+                            {i + 1}
+                          </span>
+                          <span className="font-semibold text-slate-800 dark:text-slate-100 truncate">{v.vendor}</span>
+                          <span className="text-[10.5px] text-slate-400 shrink-0">({v.count})</span>
+                        </div>
+                        <span className="font-bold tabular-nums text-slate-900 dark:text-slate-100 shrink-0">{fmtInrExact(v.value)}</span>
+                      </div>
+                    ))}
                   </div>
                 )}
               </Panel>
@@ -448,10 +514,7 @@ export default function MaintenanceDashboardPage() {
                           <span className={`font-bold tabular-nums ${over ? 'text-rose-600' : 'text-[#0A6ED1]'}`}>{pct}%</span>
                         </div>
                         <div className="h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden mb-1.5">
-                          <div
-                            className={`h-full rounded-full ${over ? 'bg-rose-500' : 'bg-[#0A6ED1]'}`}
-                            style={{ width: `${pct}%` }}
-                          />
+                          <div className={`h-full rounded-full ${over ? 'bg-rose-500' : 'bg-[#0A6ED1]'}`} style={{ width: `${pct}%` }} />
                         </div>
                         <div className="flex items-center justify-between text-[10.5px] text-slate-500 dark:text-slate-400 tabular-nums">
                           <span>Used: {fmtInrExact(utilized)}</span>
@@ -466,14 +529,121 @@ export default function MaintenanceDashboardPage() {
           </div>
         )}
 
+        {/* ASSET PROCUREMENT TAB */}
+        {activeTab === 'procurement' && (
+          <div className="space-y-3 pb-4">
+            <Panel title={`Asset Purchase Orders (${assetPos.length})`} sub={`Total PO value: ${fmtInrExact(totalPoValue)}`}>
+              {assetPos.length === 0 ? (
+                <p className="py-6 text-center text-xs text-slate-400">No Asset POs found</p>
+              ) : (
+                <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+                  <table className="w-full text-xs text-left border-collapse">
+                    <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 border-b border-slate-200 dark:border-slate-800">
+                      <tr>
+                        <th className="px-3 py-2 font-bold">PO No</th>
+                        <th className="px-3 py-2 font-bold">Date</th>
+                        <th className="px-3 py-2 font-bold">Vendor</th>
+                        <th className="px-3 py-2 font-bold">Payment Terms</th>
+                        <th className="px-3 py-2 font-bold">Status</th>
+                        <th className="px-3 py-2 font-bold text-right">Grand Total</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                      {assetPos.map((po) => (
+                        <tr key={po.id || po.poNo} onClick={() => navigate(`/asset-management/orders?id=${encodeURIComponent(po.id || '')}`)} className="hover:bg-blue-50/50 dark:hover:bg-blue-950/20 cursor-pointer">
+                          <td className="px-3 py-2 font-bold text-[#0A6ED1] whitespace-nowrap">{po.poNo}</td>
+                          <td className="px-3 py-2 tabular-nums whitespace-nowrap">{fmtDateIst(po.poDate)}</td>
+                          <td className="px-3 py-2 whitespace-nowrap">{po.vendorName || '—'}</td>
+                          <td className="px-3 py-2 whitespace-nowrap text-slate-500">{po.paymentTerms || '—'}</td>
+                          <td className="px-3 py-2 whitespace-nowrap"><StatusPill status={po.status} /></td>
+                          <td className="px-3 py-2 text-right font-bold tabular-nums whitespace-nowrap">{fmtInrExact(po.grandTotal)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Panel>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              <Panel title={`Asset Purchase Requests (${assetPrs.length})`} sub="Approved & pending machinery requests">
+                {assetPrs.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-slate-400">No requests found</p>
+                ) : (
+                  <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+                    <table className="w-full text-xs text-left border-collapse">
+                      <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 border-b border-slate-200 dark:border-slate-800">
+                        <tr>
+                          <th className="px-3 py-2 font-bold">PR No</th>
+                          <th className="px-3 py-2 font-bold">Asset / Dept</th>
+                          <th className="px-3 py-2 font-bold">Status</th>
+                          <th className="px-3 py-2 font-bold text-right">Est. Cost</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                        {assetPrs.map((pr) => (
+                          <tr key={pr.id || pr.prNo}>
+                            <td className="px-3 py-2 font-bold text-[#0A6ED1] whitespace-nowrap">{pr.prNo}</td>
+                            <td className="px-3 py-2">
+                              <div className="font-semibold text-slate-800 dark:text-slate-100">{pr.assetName || '—'}</div>
+                              <div className="text-[10.5px] text-slate-500">{pr.department || '—'} · {pr.requesterName || '—'}</div>
+                            </td>
+                            <td className="px-3 py-2 whitespace-nowrap"><StatusPill status={pr.status} /></td>
+                            <td className="px-3 py-2 text-right font-bold tabular-nums whitespace-nowrap">{fmtInrExact(pr.estimatedTotalCost)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Panel>
+
+              <Panel title={`Asset Goods Receipts — GRPO (${assetGrpos.length})`} sub="Machinery received & inspected">
+                {assetGrpos.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-slate-400">No GRPOs found</p>
+                ) : (
+                  <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+                    <table className="w-full text-xs text-left border-collapse">
+                      <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 border-b border-slate-200 dark:border-slate-800">
+                        <tr>
+                          <th className="px-3 py-2 font-bold">GRPO No</th>
+                          <th className="px-3 py-2 font-bold">PO / Vendor</th>
+                          <th className="px-3 py-2 font-bold">Date</th>
+                          <th className="px-3 py-2 font-bold">QC</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                        {assetGrpos.map((g) => (
+                          <tr key={g.id || g.grpoNo}>
+                            <td className="px-3 py-2 font-bold text-[#0A6ED1] whitespace-nowrap">{g.grpoNo}</td>
+                            <td className="px-3 py-2">
+                              <div className="font-semibold text-slate-800 dark:text-slate-100">{g.poNo || '—'}</div>
+                              <div className="text-[10.5px] text-slate-500">{g.vendorName || '—'}</div>
+                            </td>
+                            <td className="px-3 py-2 tabular-nums whitespace-nowrap">{fmtDateIst(g.grpoDate)}</td>
+                            <td className="px-3 py-2 whitespace-nowrap"><StatusPill status={g.qcStatus || 'Received'} /></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Panel>
+            </div>
+          </div>
+        )}
+
         {/* SCHEDULES & WARRANTIES TAB */}
         {activeTab === 'schedules' && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pb-4">
-            <Panel title="Upcoming Maintenance (Next 7 Days)" sub="Scheduled preventive maintenance due soon">
+            <Panel title="Upcoming Maintenance (Next 7 Days)" sub={`${serviceScheduledCount} of ${assetsList.length} assets have service dates scheduled`}>
               {(d.upcomingMaintenance || []).length === 0 ? (
                 <div className="py-8 text-center text-xs text-emerald-600 flex flex-col items-center gap-1">
                   <CheckCircle2 className="w-5 h-5" />
                   <span>No maintenance due in the next 7 days</span>
+                  {serviceScheduledCount === 0 && (
+                    <span className="text-[11px] text-slate-400">Tip: Set Next Maintenance dates in Asset Management to activate reminders.</span>
+                  )}
                 </div>
               ) : (
                 <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
@@ -498,9 +668,7 @@ export default function MaintenanceDashboardPage() {
                             <td className="px-3 py-2 text-slate-500">{a.location || '—'}</td>
                             <td className="px-3 py-2 tabular-nums">{fmtDateIst(a.nextMaintenance)}</td>
                             <td className="px-3 py-2 text-right">
-                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${due.cls}`}>
-                                {due.text}
-                              </span>
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${due.cls}`}>{due.text}</span>
                             </td>
                           </tr>
                         );
@@ -511,7 +679,7 @@ export default function MaintenanceDashboardPage() {
               )}
             </Panel>
 
-            <Panel title="Warranties Expiring (Next 30 Days)" sub="Plan renewals before coverage ends">
+            <Panel title="Warranties Expiring (Next 30 Days)" sub={`${warrantyCount} of ${assetsList.length} assets have warranty dates tracked`}>
               {(d.warrantyExpiring || []).length === 0 ? (
                 <div className="py-8 text-center text-xs text-emerald-600 flex flex-col items-center gap-1">
                   <CalendarClock className="w-5 h-5" />
@@ -540,9 +708,7 @@ export default function MaintenanceDashboardPage() {
                             <td className="px-3 py-2 text-slate-500">{a.department || '—'}</td>
                             <td className="px-3 py-2 tabular-nums">{fmtDateIst(a.warrantyExpiry)}</td>
                             <td className="px-3 py-2 text-right">
-                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${due.cls}`}>
-                                {due.text}
-                              </span>
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${due.cls}`}>{due.text}</span>
                             </td>
                           </tr>
                         );
@@ -558,62 +724,81 @@ export default function MaintenanceDashboardPage() {
         {/* ALL ASSETS TAB */}
         {activeTab === 'assets' && (
           <div className="pb-4">
-            <Panel title={`Asset Register (${filteredAssets.length})`} sub="Click any asset row to open Asset Management">
-              <div className="relative w-full sm:w-72 mb-3">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search ID, name, category, location..."
-                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:border-[#0A6ED1] focus:outline-none"
-                />
+            <Panel title={`Asset Register (${filteredAssets.length})`} sub="Includes serial numbers, vendors & warranty dates — click any row to open Asset Management">
+              <div className="flex flex-wrap items-center gap-2 mb-3">
+                <div className="relative w-full sm:w-72">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Search ID, name, serial, vendor..."
+                    className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:border-[#0A6ED1] focus:outline-none"
+                  />
+                </div>
+                <select
+                  value={selectedCategory}
+                  onChange={(e) => setSelectedCategory(e.target.value)}
+                  className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
+                >
+                  <option value="ALL">All Categories</option>
+                  {categoryOptions.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
               </div>
 
               <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
                 <table className="w-full text-xs text-left border-collapse">
                   <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 border-b border-slate-200 dark:border-slate-800">
                     <tr>
-                      <th className="px-3 py-2 font-bold">Asset ID</th>
-                      <th className="px-3 py-2 font-bold">Name</th>
-                      <th className="px-3 py-2 font-bold">Category</th>
-                      <th className="px-3 py-2 font-bold">Department</th>
-                      <th className="px-3 py-2 font-bold">Location</th>
-                      <th className="px-3 py-2 font-bold">Status</th>
-                      <th className="px-3 py-2 font-bold text-right">Asset Value</th>
-                      <th className="px-3 py-2 font-bold">Next Service</th>
+                      <th className="px-3 py-2 font-bold whitespace-nowrap">Asset ID</th>
+                      <th className="px-3 py-2 font-bold whitespace-nowrap">Name</th>
+                      <th className="px-3 py-2 font-bold whitespace-nowrap">Serial No</th>
+                      <th className="px-3 py-2 font-bold whitespace-nowrap">Category</th>
+                      <th className="px-3 py-2 font-bold whitespace-nowrap">Vendor</th>
+                      <th className="px-3 py-2 font-bold whitespace-nowrap">Location</th>
+                      <th className="px-3 py-2 font-bold whitespace-nowrap">Status</th>
+                      <th className="px-3 py-2 font-bold text-right whitespace-nowrap">Asset Value</th>
+                      <th className="px-3 py-2 font-bold whitespace-nowrap">Warranty</th>
+                      <th className="px-3 py-2 font-bold whitespace-nowrap">Next Service</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
                     {filteredAssets.length === 0 ? (
-                      <tr><td colSpan={8} className="py-8 text-center text-slate-400">No assets found</td></tr>
+                      <tr><td colSpan={10} className="py-8 text-center text-slate-400">No assets found</td></tr>
                     ) : (
-                      filteredAssets.map((a) => (
-                        <tr
-                          key={a.id || a.assetId}
-                          onClick={() => navigate(`/asset-management?search=${encodeURIComponent(a.assetId || a.assetName || '')}`)}
-                          className="hover:bg-blue-50/50 dark:hover:bg-blue-950/20 cursor-pointer"
-                        >
-                          <td className="px-3 py-2 font-bold text-[#0A6ED1] whitespace-nowrap">{a.assetId || '—'}</td>
-                          <td className="px-3 py-2 font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">{a.assetName || '—'}</td>
-                          <td className="px-3 py-2 text-slate-600 dark:text-slate-300 whitespace-nowrap">{a.category || '—'}</td>
-                          <td className="px-3 py-2 text-slate-600 dark:text-slate-300 whitespace-nowrap">{a.department || '—'}</td>
-                          <td className="px-3 py-2 text-slate-500 whitespace-nowrap">{a.location || '—'}</td>
-                          <td className="px-3 py-2 whitespace-nowrap">
-                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                              a.status === 'Active'
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
-                                : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
-                            }`}>
-                              {a.status || 'Unknown'}
-                            </span>
-                          </td>
-                          <td className="px-3 py-2 text-right font-bold tabular-nums whitespace-nowrap">
-                            {fmtInrExact(a.capitalizedCost ?? a.purchaseCost ?? 0)}
-                          </td>
-                          <td className="px-3 py-2 tabular-nums whitespace-nowrap">{fmtDateIst(a.nextMaintenance)}</td>
-                        </tr>
-                      ))
+                      filteredAssets.map((a) => {
+                        const warDue = getDueLabel(a.warrantyExpiry);
+                        return (
+                          <tr
+                            key={a.id || a.assetId}
+                            onClick={() => navigate(`/asset-management?search=${encodeURIComponent(a.assetId || a.assetName || '')}`)}
+                            className="hover:bg-blue-50/50 dark:hover:bg-blue-950/20 cursor-pointer"
+                          >
+                            <td className="px-3 py-2 font-bold text-[#0A6ED1] whitespace-nowrap">{a.assetId || '—'}</td>
+                            <td className="px-3 py-2 font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">{a.assetName || '—'}</td>
+                            <td className="px-3 py-2 text-slate-500 whitespace-nowrap tabular-nums">{a.serialNo || '—'}</td>
+                            <td className="px-3 py-2 text-slate-600 dark:text-slate-300 whitespace-nowrap">{a.category || '—'}</td>
+                            <td className="px-3 py-2 text-slate-600 dark:text-slate-300 whitespace-nowrap max-w-[180px] truncate" title={a.vendorName}>{a.vendorName || '—'}</td>
+                            <td className="px-3 py-2 text-slate-500 whitespace-nowrap">{a.location || '—'}</td>
+                            <td className="px-3 py-2 whitespace-nowrap"><StatusPill status={a.status} /></td>
+                            <td className="px-3 py-2 text-right font-bold tabular-nums whitespace-nowrap">
+                              {fmtInrExact(a.capitalizedCost ?? a.purchaseCost ?? 0)}
+                            </td>
+                            <td className="px-3 py-2 whitespace-nowrap tabular-nums">
+                              {a.warrantyExpiry ? (
+                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${warDue.cls}`}>
+                                  {fmtDateIst(a.warrantyExpiry)}
+                                </span>
+                              ) : '—'}
+                            </td>
+                            <td className="px-3 py-2 whitespace-nowrap tabular-nums text-slate-500">
+                              {a.nextMaintenance ? fmtDateIst(a.nextMaintenance) : 'Not set'}
+                            </td>
+                          </tr>
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
