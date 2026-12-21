@@ -1,10 +1,13 @@
-import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Factory, Play, PlusCircle, ArrowRight, User, Layers, Flame, Droplets } from 'lucide-react';
 import FioriCard from './FioriCard';
 import FioriStatusPill from './FioriStatusPill';
 import { FioriSkeleton, FioriEmptyState, FioriErrorRetry } from './FioriStateHandlers';
 import DashboardDatePeriodFilter from './DashboardDatePeriodFilter';
+
+const MAX_ROWS = 2;
+const DESKTOP_COLS = 3;
+const MAX_FULL_GRID = MAX_ROWS * DESKTOP_COLS; // 6 cards = 2 rows on desktop
 
 export default function ActiveBatchesPanel({
   data,
@@ -20,6 +23,11 @@ export default function ActiveBatchesPanel({
 }) {
   const navigate = useNavigate();
   const batchList = (Array.isArray(data) && data.length > 0) ? data : (Array.isArray(batches) ? batches : []);
+  const hasOverflow = batchList.length > MAX_FULL_GRID;
+  // Strictly cap to 2 rows on desktop: show 5 batch cards + View All card when > 6 batches
+  const visibleBatches = hasOverflow ? batchList.slice(0, MAX_FULL_GRID - 1) : batchList;
+  const hiddenCount = batchList.length - visibleBatches.length;
+  const showViewAllCard = hasOverflow || visibleBatches.length % DESKTOP_COLS !== 0;
 
   return (
     <FioriCard
@@ -66,8 +74,9 @@ export default function ActiveBatchesPanel({
           }
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          {batchList.map((batch) => {
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {visibleBatches.map((batch) => {
             const stages = batch.stages || [
               'Mixing & Heating (VAT)',
               'Aging Tank (4°C)',
@@ -93,7 +102,7 @@ export default function ActiveBatchesPanel({
                       {batch.referenceNo}
                     </span>
                     <div className="flex flex-wrap items-center gap-1">
-                      <span className="px-1.5 py-0.2 rounded font-mono text-[9px] font-black bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950 dark:text-indigo-300 dark:border-indigo-800">
+                      <span className="px-1.5 py-0.5 rounded font-mono text-[9px] font-black bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950 dark:text-indigo-300 dark:border-indigo-800">
                         Day {batch.activeDayNo} of {batch.totalDays} ({batch.dayBatchCode})
                       </span>
                       <FioriStatusPill status="In Execution" type="in-progress" size="xs" />
@@ -188,11 +197,12 @@ export default function ActiveBatchesPanel({
             );
           })}
 
-          {/* Filler Card to complete grid row (eliminates empty space) */}
-          {batchList.length % 3 !== 0 && (
-            <div
+          {/* View All card completes the 2-row grid cleanly whenever there is overflow or an open slot */}
+          {showViewAllCard && (
+            <button
+              type="button"
               onClick={() => navigate('/production/batches')}
-              className="bg-slate-50/40 dark:bg-slate-800/20 border-2 border-dashed border-slate-200 dark:border-slate-800 hover:border-[#0A6ED1] dark:hover:border-blue-500 rounded-lg p-4 flex flex-col items-center justify-center text-center cursor-pointer transition-colors group min-h-[170px]"
+              className="bg-slate-50/40 dark:bg-slate-800/20 border-2 border-dashed border-slate-200 dark:border-slate-800 hover:border-[#0A6ED1] dark:hover:border-blue-500 rounded-lg p-4 flex flex-col items-center justify-center text-center cursor-pointer transition-colors group min-h-[170px] w-full"
             >
               <div className="p-2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 group-hover:text-[#0A6ED1] dark:group-hover:text-blue-400 transition-colors mb-2">
                 <PlusCircle className="w-6 h-6" />
@@ -201,10 +211,29 @@ export default function ActiveBatchesPanel({
                 View All Production Orders
               </div>
               <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
-                Check scheduled recipes or start next sequence
+                {hiddenCount > 0
+                  ? `+${hiddenCount} more active batch${hiddenCount === 1 ? '' : 'es'} (${batchList.length} total)`
+                  : 'Check scheduled recipes or start next sequence'}
               </div>
-            </div>
+            </button>
           )}
+          </div>
+
+          {/* Always-visible compact footer bar with count & View All Production Orders button */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+              Showing <strong className="text-slate-700 dark:text-slate-200 font-mono">{visibleBatches.length}</strong> of{' '}
+              <strong className="text-slate-700 dark:text-slate-200 font-mono">{batchList.length}</strong> active production batch{batchList.length === 1 ? '' : 'es'}
+            </span>
+            <button
+              type="button"
+              onClick={() => navigate('/production/batches')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#0A6ED1]/30 bg-[#0A6ED1]/5 hover:bg-[#0A6ED1] text-[#0A6ED1] hover:text-white dark:border-blue-500/40 dark:bg-blue-950/40 dark:text-blue-400 dark:hover:bg-blue-600 dark:hover:text-white text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <span>View All Production Orders ({batchList.length})</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       )}
     </FioriCard>

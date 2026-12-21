@@ -331,7 +331,7 @@ export default function KpiBand({ data, isLoading }) {
       <div
         key={tile.id}
         onClick={handleClick}
-        className="group bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-[#0A6ED1] dark:hover:border-blue-500 rounded-lg p-3 sm:p-3.5 shadow-2xs hover:shadow-md transition-all duration-200 cursor-pointer flex flex-col justify-between relative overflow-hidden min-h-[142px]"
+        className="group bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-[#0A6ED1] dark:hover:border-blue-500 rounded-lg p-2.5 shadow-2xs hover:shadow-md transition-all duration-200 cursor-pointer flex flex-col gap-1 relative overflow-hidden h-full min-w-0"
         role="button"
         tabIndex={0}
         onKeyDown={(e) => { if (e.key === 'Enter') handleClick(); }}
@@ -340,21 +340,21 @@ export default function KpiBand({ data, isLoading }) {
         {/* Top Accent Line */}
         <div className="absolute top-0 left-0 right-0 h-0.5 bg-slate-200 dark:bg-slate-800 group-hover:bg-[#0A6ED1] dark:group-hover:bg-blue-400 transition-colors" />
 
-        {/* Top Header: Title & Icon */}
-        <div className="flex items-start justify-between gap-1 mb-1">
-          <span className="text-[10px] sm:text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
+        {/* Top Header: Full Title & Compact Icon */}
+        <div className="flex items-start justify-between gap-1 min-w-0">
+          <span className="text-[9.5px] font-bold uppercase tracking-wide leading-[1.2] text-slate-500 dark:text-slate-400 break-words min-w-0">
             {tile.title}
           </span>
           <div className="p-1 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 group-hover:text-[#0A6ED1] group-hover:bg-blue-50 dark:group-hover:bg-blue-950 transition-colors shrink-0">
-            <Icon className="w-3.5 h-3.5" />
+            <Icon className="w-3 h-3" />
           </div>
         </div>
 
-        {/* Value Row */}
-        <div className="flex items-baseline justify-between gap-2 my-0.5">
-          <span className="font-mono text-lg sm:text-xl font-black text-slate-900 dark:text-slate-100 tracking-tight tabular-nums truncate">
+        {/* Full Value Row (Zero Truncation) */}
+        <div className="flex flex-wrap items-baseline justify-between gap-x-1.5 gap-y-0.5 min-w-0">
+          <span className="font-mono text-[13.5px] sm:text-[14.5px] leading-[1.2] font-black text-slate-900 dark:text-slate-100 tracking-tight tabular-nums break-words min-w-0">
             {isLoading ? (
-              <span className="inline-block w-16 h-6 bg-slate-200 dark:bg-slate-800 rounded animate-pulse" />
+              <span className="inline-block w-16 h-5 bg-slate-200 dark:bg-slate-800 rounded animate-pulse" />
             ) : (
               typeof tile.value === 'object' && tile.value !== null
                 ? (tile.value.count ?? tile.value.actual ?? tile.value.readyForShipment ?? 0)
@@ -363,13 +363,13 @@ export default function KpiBand({ data, isLoading }) {
           </span>
 
           {tile.sparkline && !isLoading && (
-            <FioriSparkline data={tile.sparkline} color="#0A6ED1" width={56} height={20} />
+            <FioriSparkline data={tile.sparkline} color="#0A6ED1" width={48} height={18} />
           )}
         </div>
 
         {/* Mini Progress Bar for Output */}
         {tile.progress !== undefined && !isLoading && (
-          <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-1 my-0.5 overflow-hidden">
+          <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-1 overflow-hidden">
             <div
               className="bg-[#107E3E] h-1 rounded-full transition-all duration-500"
               style={{ width: `${Math.min(100, Number(tile.progress) || 100)}%` }}
@@ -377,44 +377,47 @@ export default function KpiBand({ data, isLoading }) {
           </div>
         )}
 
-        {/* Subtitles & Status Bottom Row */}
-        <div className="mt-1 space-y-0.5">
+        {/* Full Subtitles (Zero Truncation / Zero Clamping) */}
+        <div className="space-y-0.5 min-w-0">
           {isLoading ? (
             <>
-              <div className="h-3 w-3/4 bg-slate-100 dark:bg-slate-800 rounded animate-pulse" />
-              <div className="h-2.5 w-1/2 bg-slate-100 dark:bg-slate-800/70 rounded animate-pulse mt-1" />
-              <div className="flex items-center justify-between pt-1">
-                <div className="h-2.5 w-8 bg-slate-100 dark:bg-slate-800 rounded animate-pulse" />
-                <div className="h-4 w-16 bg-slate-100 dark:bg-slate-800 rounded-full animate-pulse" />
-              </div>
+              <div className="h-2.5 w-3/4 bg-slate-100 dark:bg-slate-800 rounded animate-pulse" />
+              <div className="h-2.5 w-1/2 bg-slate-100 dark:bg-slate-800/70 rounded animate-pulse" />
             </>
           ) : (
             <>
-              <div
-                className="text-[10px] text-slate-500 dark:text-slate-400 font-medium line-clamp-2 lg:line-clamp-none lg:truncate"
-                title={typeof tile.sub === 'string' ? tile.sub : ''}
-              >
-                {typeof tile.sub === 'object' && tile.sub !== null ? '' : (tile.sub || '')}
-              </div>
+              {tile.sub && typeof tile.sub !== 'object' && (
+                <div className="text-[9.5px] leading-[1.28] text-slate-600 dark:text-slate-300 font-medium break-words">
+                  {tile.sub}
+                </div>
+              )}
               {tile.extraSub && (
-                <div
-                  className="text-[9.5px] text-slate-400 dark:text-slate-500 font-mono line-clamp-2 lg:line-clamp-none lg:truncate"
-                  title={typeof tile.extraSub === 'string' ? tile.extraSub : ''}
-                >
+                <div className="text-[9px] leading-[1.28] text-slate-400 dark:text-slate-500 font-mono break-words">
                   {tile.extraSub}
                 </div>
               )}
-              <div className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-1 pt-0.5 min-w-0">
-                <span className="text-[9px] text-slate-400 dark:text-slate-500 font-mono min-w-0 truncate">
-                  {tile.badgeText || (tile.isModal ? 'Traceability' : 'Live')}
-                </span>
-                <FioriStatusPill
-                  status={typeof tile.pill?.status === 'object' ? 'Active' : (tile.pill?.status || 'Active')}
-                  type={tile.pill?.type || 'neutral'}
-                  size="xs"
-                  className={tile.isModal ? 'max-w-full shrink-0 transition-shadow group-hover:shadow-sm' : 'max-w-full shrink-0'}
-                />
-              </div>
+            </>
+          )}
+        </div>
+
+        {/* Status Footer Pinned to Bottom */}
+        <div className="mt-auto pt-1 flex flex-wrap items-center justify-between gap-x-1 gap-y-0.5 min-w-0 border-t border-slate-100/80 dark:border-slate-800/70">
+          {isLoading ? (
+            <>
+              <div className="h-2.5 w-8 bg-slate-100 dark:bg-slate-800 rounded animate-pulse" />
+              <div className="h-4 w-14 bg-slate-100 dark:bg-slate-800 rounded-full animate-pulse" />
+            </>
+          ) : (
+            <>
+              <span className="text-[8.5px] leading-none text-slate-400 dark:text-slate-500 font-mono min-w-0">
+                {tile.badgeText || (tile.isModal ? 'Traceability' : 'Live')}
+              </span>
+              <FioriStatusPill
+                status={typeof tile.pill?.status === 'object' ? 'Active' : (tile.pill?.status || 'Active')}
+                type={tile.pill?.type || 'neutral'}
+                size="xs"
+                className={tile.isModal ? 'max-w-full shrink-0 transition-shadow group-hover:shadow-sm' : 'max-w-full shrink-0'}
+              />
             </>
           )}
         </div>
@@ -423,15 +426,15 @@ export default function KpiBand({ data, isLoading }) {
   };
 
   return (
-    <div className="space-y-3" aria-label="Enterprise Master and Operational KPI Bands">
+    <div className="space-y-2" aria-label="Enterprise Master and Operational KPI Bands">
       
       {/* ── ROW 1: 8 ENTERPRISE MASTER DATA & COMMERCIAL KPI CARDS (FIRST 8 CARDS) ── */}
-      <div className="grid grid-cols-1 min-[360px]:grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2.5 sm:gap-3">
+      <div className="grid grid-cols-1 min-[360px]:grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2">
         {enterpriseTiles.map(renderTile)}
       </div>
 
       {/* ── ROW 2: 8 EXECUTIVE OPERATIONAL KPI CARDS (DISPLAYED BELOW) ── */}
-      <div className="grid grid-cols-1 min-[360px]:grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2.5 sm:gap-3">
+      <div className="grid grid-cols-1 min-[360px]:grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2">
         {operationalTiles.map(renderTile)}
       </div>
 
