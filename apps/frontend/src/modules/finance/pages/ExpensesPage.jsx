@@ -1440,6 +1440,7 @@ export default function ExpensesPage() {
   const [isMultiModalOpen, setIsMultiModalOpen] = useState(false);
   const [isMultiModalFullScreen, setIsMultiModalFullScreen] = useState(true);
   const [editingExpense, setEditingExpense] = useState(null);
+  const [isSavingMixed, setIsSavingMixed] = useState(false);
   const [viewingExpense, setViewingExpense] = useState(null);
   const [isViewFullScreen, setIsViewFullScreen] = useState(false);
   const [showAddSupplierModal, setShowAddSupplierModal] = useState(false);
@@ -1593,6 +1594,9 @@ export default function ExpensesPage() {
 
     return {
       id: `row_${Date.now()}_${rowCounterRef.current++}_${idOffset}`,
+      isExisting: false,
+      existingId: null,
+      expenseNumber: '',
       date: new Date().toISOString().split('T')[0],
       categoryId: defaultCat?.id || '',
       category: defaultCat?.name || 'Office Supplies',
@@ -1621,6 +1625,9 @@ export default function ExpensesPage() {
   const [batchRows, setBatchRows] = useState(() =>
     [1, 2, 3].map((num) => ({
       id: `row_${num}`,
+      isExisting: false,
+      existingId: null,
+      expenseNumber: '',
       date: new Date().toISOString().split('T')[0],
       categoryId: '',
       category: 'Office Supplies',
@@ -1855,18 +1862,32 @@ export default function ExpensesPage() {
   };
 
   const handleDuplicateBatchRow = (idx) => {
+    const sourceRow = batchRows[idx];
+    const hadFiles = Boolean(sourceRow?.attachments?.length || sourceRow?.paymentImage);
     setBatchRows(prev => {
       const target = prev[idx];
+      if (!target) return prev;
       const duplicated = {
         ...target,
-        id: `row_${Date.now()}_${Math.random()}`,
-        attachments: [...(target.attachments || [])]
+        id: `row_${Date.now()}_${rowCounterRef.current++}`,
+        isExisting: false,
+        existingId: null,
+        expenseNumber: '',
+        attachments: [],
+        paymentImage: null
       };
       const copy = [...prev];
       copy.splice(idx + 1, 0, duplicated);
       return copy;
     });
     setActiveBatchRowIdx(idx + 1);
+    if (hadFiles) {
+      showCustomToast(
+        'Row Duplicated',
+        'Created a new row copy. Attachments/payment proof were cleared so files stay linked to the original row.',
+        'info'
+      );
+    }
   };
 
   const handleRemoveBatchRow = (idx) => {
@@ -2029,105 +2050,189 @@ export default function ExpensesPage() {
 
   const batchSummary = useMemo(() => {
     let validCount = 0;
+    let existingValidCount = 0;
+    let newValidCount = 0;
+    let existingTotal = 0;
     let grandTotal = 0;
     let totalPaid = 0;
     let totalDue = 0;
 
     batchRows.forEach((row, i) => {
       const taxable = parseFloat(row.taxableAmount) || 0;
-      const isTitleFilled = row.title && row.title.trim().length > 0;
+      const isTitleFilled = Boolean(row.title && row.title.trim().length > 0);
       const isCatValid = Boolean(row.category || row.categoryId);
-      if (taxable > 0 && isTitleFilled && isCatValid) {
+      const isDateValid = Boolean(row.date);
+      if (taxable > 0 && isTitleFilled && isCatValid && isDateValid) {
         validCount++;
         const fin = rowSummaries[i] || computeExpenseFinancials(row, i);
         grandTotal += fin.grandTotal;
         totalPaid += fin.paidAmountNum;
         totalDue += fin.balanceDue;
+        if (editingExpense && row.isExisting && row.existingId === editingExpense.id) {
+          existingValidCount++;
+          existingTotal += fin.grandTotal;
+        } else {
+          newValidCount++;
+        }
       }
     });
 
-    return { validCount, grandTotal, totalPaid, totalDue };
-  }, [batchRows, rowSummaries]);
+    return { validCount, existingValidCount, newValidCount, existingTotal, grandTotal, totalPaid, totalDue };
+  }, [batchRows, rowSummaries, editingExpense]);
 
-  // Save Batch Expenses to Database (Each row keeps its own Charges, Financial Summary & Payment Details)
-  const handleSaveBatchExpenses = () => {
-    const validRows = batchRows.filter(row => {
-      const isTitleFilled = row.title && row.title.trim().length > 0;
+  // Save Batch Expenses to Database (Supports Create Multi, Edit Single, and Edit + Add/Duplicate New Rows)
+  const handleSaveBatchExpenses = async () => {
+    const isRowValid = (row) => {
+      const isTitleFilled = Boolean(row.title && row.title.trim().length > 0);
+      const isCatValid = Boolean(row.category || row.categoryId);
       const numTaxable = parseFloat(row.taxableAmount);
-      return isTitleFilled && !isNaN(numTaxable) && numTaxable > 0 && Boolean(row.date);
+      return isTitleFilled && isCatValid && !isNaN(numTaxable) && numTaxable > 0 && Boolean(row.date);
+    };
+
+    const isRowPartiallyFilled = (row) => {
+      const hasTitle = Boolean(row.title && row.title.trim().length > 0);
+      const numTaxable = parseFloat(row.taxableAmount);
+      const hasAmount = !isNaN(numTaxable) && numTaxable > 0;
+      return hasTitle || hasAmount;
+    };
+
+    const invalidFilledRowNumbers = [];
+    const validEntries = [];
+
+    batchRows.forEach((row, idx) => {
+      if (isRowValid(row)) {
+        const fin = computeExpenseFinancials(row, idx);
+        const combinedNotes = [row.notes, row.remarks]
+          .map(s => (typeof s === 'string' ? s.trim() : ''))
+          .filter(Boolean)
+          .join(' | ') || null;
+
+        const isExistingRow = Boolean(editingExpense && row.isExisting && row.existingId === editingExpense.id);
+
+        validEntries.push({
+          isExistingRow,
+          data: {
+            date: row.date,
+            categoryId: row.categoryId || undefined,
+            category: row.category,
+            title: (row.title || '').trim().toUpperCase(),
+            amount: fin.grandTotal,
+            taxableAmount: fin.taxable,
+            isSupplierExpense: Boolean(row.isSupplierExpense),
+            supplierId: row.supplierId || row.selectedSupplier?.id || null,
+            supplierName: row.supplierName || row.selectedSupplier?.name || null,
+            supplierGstin: row.supplierGstin || row.selectedSupplier?.gstin || null,
+            invoiceNo: row.invoiceNo ? row.invoiceNo.trim() : null,
+            invoiceDate: row.invoiceDate ? row.invoiceDate : null,
+            gstPercentage: fin.gstRate,
+            cgstAmount: fin.cgstAmount,
+            sgstAmount: fin.sgstAmount,
+            igstAmount: fin.igstAmount,
+            totalAmount: fin.grandTotal,
+            isInterState: fin.isInterState,
+            hsnSacCode: row.hsnSacCode ? row.hsnSacCode.trim() : null,
+            notes: combinedNotes,
+            attachments: row.attachments && row.attachments.length > 0 ? row.attachments : (isExistingRow ? [] : undefined),
+            // Per-Row Payment & Settlement Details
+            paymentMode: fin.paymentMode,
+            paymentStatus: fin.paymentStatus,
+            paidAmount: fin.paidAmountNum,
+            paymentRef: row.paymentRef ? String(row.paymentRef).trim() : null,
+            paymentImage: row.paymentImage || null,
+            paymentNotes: row.paymentNotes ? String(row.paymentNotes).trim() : null,
+            // Per-Row Individual Charges & Tax Rates
+            shippingAmount: fin.shipping,
+            shippingGstApplicable: Boolean(row.shippingGstApplicable),
+            shippingGstRate: fin.shippingGstRate,
+            packingAmount: fin.packing,
+            packingGstApplicable: Boolean(row.packingGstApplicable),
+            packingGstRate: fin.packingGstRate,
+            loadingAmount: fin.loading,
+            loadingGstApplicable: Boolean(row.loadingGstApplicable),
+            loadingGstRate: fin.loadingGstRate,
+            otherCharges: fin.otherCharges,
+            otherChargesLabel: row.otherChargesLabel ? String(row.otherChargesLabel).trim() : null,
+            otherChargesGstApplicable: Boolean(row.otherChargesGstApplicable),
+            otherChargesGstRate: fin.otherChargesGstRate,
+            discountAmount: fin.discount,
+            roundOff: fin.roundOff
+          }
+        });
+      } else if (isRowPartiallyFilled(row)) {
+        invalidFilledRowNumbers.push(`#${idx + 1}`);
+      }
     });
 
-    if (validRows.length === 0) {
+    if (invalidFilledRowNumbers.length > 0) {
+      showCustomToast(
+        'Incomplete Row(s)',
+        `Row ${invalidFilledRowNumbers.join(', ')} is missing required fields (Date, Category, Title, or Taxable Amount > 0).`,
+        'error'
+      );
+      return;
+    }
+
+    if (validEntries.length === 0) {
       showCustomToast('Validation Warning', 'Please fill in required fields (Date, Category, Title, Taxable Amount > 0).', 'error');
       return;
     }
 
-    const payload = validRows.map((row, i) => {
-      const fin = computeExpenseFinancials(row, i);
-      const combinedNotes = [row.notes, row.remarks]
-        .map(s => (typeof s === 'string' ? s.trim() : ''))
-        .filter(Boolean)
-        .join(' | ') || null;
-
-      return {
-        date: row.date,
-        categoryId: row.categoryId || undefined,
-        category: row.category,
-        title: (row.title || '').trim().toUpperCase(),
-        amount: fin.grandTotal,
-        taxableAmount: fin.taxable,
-        isSupplierExpense: Boolean(row.isSupplierExpense),
-        supplierId: row.supplierId || row.selectedSupplier?.id || null,
-        supplierName: row.supplierName || row.selectedSupplier?.name || null,
-        supplierGstin: row.supplierGstin || row.selectedSupplier?.gstin || null,
-        invoiceNo: row.invoiceNo ? row.invoiceNo.trim() : null,
-        invoiceDate: row.invoiceDate ? row.invoiceDate : null,
-        gstPercentage: fin.gstRate,
-        cgstAmount: fin.cgstAmount,
-        sgstAmount: fin.sgstAmount,
-        igstAmount: fin.igstAmount,
-        totalAmount: fin.grandTotal,
-        isInterState: fin.isInterState,
-        hsnSacCode: row.hsnSacCode ? row.hsnSacCode.trim() : null,
-        notes: combinedNotes,
-        attachments: row.attachments && row.attachments.length > 0 ? row.attachments : undefined,
-        // Per-Row Payment & Settlement Details
-        paymentMode: fin.paymentMode,
-        paymentStatus: fin.paymentStatus,
-        paidAmount: fin.paidAmountNum,
-        paymentRef: row.paymentRef ? String(row.paymentRef).trim() : null,
-        paymentImage: row.paymentImage || null,
-        paymentNotes: row.paymentNotes ? String(row.paymentNotes).trim() : null,
-        // Per-Row Individual Charges & Tax Rates
-        shippingAmount: fin.shipping,
-        shippingGstApplicable: Boolean(row.shippingGstApplicable),
-        shippingGstRate: fin.shippingGstRate,
-        packingAmount: fin.packing,
-        packingGstApplicable: Boolean(row.packingGstApplicable),
-        packingGstRate: fin.packingGstRate,
-        loadingAmount: fin.loading,
-        loadingGstApplicable: Boolean(row.loadingGstApplicable),
-        loadingGstRate: fin.loadingGstRate,
-        otherCharges: fin.otherCharges,
-        otherChargesLabel: row.otherChargesLabel ? String(row.otherChargesLabel).trim() : null,
-        otherChargesGstApplicable: Boolean(row.otherChargesGstApplicable),
-        otherChargesGstRate: fin.otherChargesGstRate,
-        discountAmount: fin.discount,
-        roundOff: fin.roundOff
-      };
-    });
-
     if (editingExpense) {
-      updateMutation.mutate({
-        id: editingExpense.id,
-        data: payload[0]
-      }, {
-        onSuccess: () => {
-          handleCloseMultiModal();
+      const existingEntry = validEntries.find(e => e.isExistingRow);
+      const newEntries = validEntries.filter(e => !e.isExistingRow);
+
+      if (newEntries.length === 0 && existingEntry) {
+        updateMutation.mutate(
+          { id: editingExpense.id, data: existingEntry.data },
+          { onSuccess: () => handleCloseMultiModal() }
+        );
+        return;
+      }
+
+      setIsSavingMixed(true);
+      let updatedOriginal = false;
+      try {
+        if (existingEntry) {
+          await api.put(`/finance/expenses/${editingExpense.id}`, existingEntry.data);
+          updatedOriginal = true;
         }
-      });
+        const bulkRes = await api.post('/finance/expenses/bulk', {
+          expenses: newEntries.map(e => e.data)
+        });
+        const createdCount = bulkRes.data?.count || bulkRes.data?.expenses?.length || newEntries.length;
+
+        queryClient.invalidateQueries({ queryKey: ['expenses'] });
+        queryClient.invalidateQueries({ queryKey: ['expenses-summary'] });
+        queryClient.invalidateQueries({ queryKey: ['expense-categories'] });
+        queryClient.invalidateQueries({ queryKey: ['expense-next-number'] });
+
+        showCustomToast(
+          updatedOriginal ? 'Updated & Added!' : 'Expenses Saved!',
+          updatedOriginal
+            ? `Updated ${editingExpense.expenseNumber || 'expense'} and created ${createdCount} new expense(s).`
+            : `Successfully recorded ${createdCount} new expense(s).`,
+          'success'
+        );
+        handleCloseMultiModal();
+      } catch (err) {
+        if (updatedOriginal) {
+          queryClient.invalidateQueries({ queryKey: ['expenses'] });
+          queryClient.invalidateQueries({ queryKey: ['expenses-summary'] });
+          queryClient.invalidateQueries({ queryKey: ['expense-categories'] });
+          queryClient.invalidateQueries({ queryKey: ['expense-next-number'] });
+        }
+        showCustomToast(
+          updatedOriginal ? 'Partial Save' : 'Save Failed',
+          updatedOriginal
+            ? `Original expense updated, but adding new row(s) failed: ${err.response?.data?.error || err.message}`
+            : (err.response?.data?.error || err.message || 'Failed to save expenses.'),
+          'error'
+        );
+      } finally {
+        setIsSavingMixed(false);
+      }
     } else {
-      bulkCreateMutation.mutate(payload);
+      bulkCreateMutation.mutate(validEntries.map(e => e.data));
     }
   };
 
@@ -2223,6 +2328,8 @@ export default function ExpensesPage() {
 
     const editRow = {
       id: expense.id,
+      isExisting: true,
+      existingId: expense.id,
       expenseNumber: expense.expenseNumber || '',
       date: expense.date ? new Date(expense.date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
       categoryId: expense.categoryId || activeMasterCategories.find(c => c.name === expense.category)?.id || '',
@@ -4848,42 +4955,39 @@ export default function ExpensesPage() {
             {/* Quick Action Bar */}
             <div className="px-4 py-1.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
               <div className="flex items-center gap-1.5 flex-wrap">
-                {editingExpense ? (
+                {editingExpense && (
                   <span className="text-xs font-bold text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 px-2.5 py-1 rounded-lg flex items-center gap-1.5">
                     <Edit2 className="w-3.5 h-3.5" />
-                    Editing Record: {editingExpense.expenseNumber || 'EXP'} • {editingExpense.title}
+                    Editing: {editingExpense.expenseNumber || 'EXP'}
                   </span>
-                ) : (
-                  <>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={handleAddBatchRow}
-                      className="h-7 px-2.5 rounded-lg border-indigo-200 dark:border-indigo-800/80 font-bold text-[11px] bg-indigo-50/60 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 shadow-2xs"
-                    >
-                      <Plus className="w-3 h-3 mr-1" />
-                      Add Row
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => handleAddMultipleBatchRows(3)}
-                      className="h-7 px-2.5 rounded-lg border-slate-200 dark:border-slate-700 font-bold text-[11px] hover:border-indigo-300"
-                    >
-                      <PlusCircle className="w-3 h-3 mr-1 text-slate-400" />
-                      +3 Rows
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => handleAddMultipleBatchRows(5)}
-                      className="h-7 px-2.5 rounded-lg border-slate-200 dark:border-slate-700 font-bold text-[11px] hover:border-indigo-300 hidden sm:inline-flex"
-                    >
-                      <PlusCircle className="w-3 h-3 mr-1 text-slate-400" />
-                      +5 Rows
-                    </Button>
-                  </>
                 )}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleAddBatchRow}
+                  className="h-7 px-2.5 rounded-lg border-indigo-200 dark:border-indigo-800/80 font-bold text-[11px] bg-indigo-50/60 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 shadow-2xs"
+                >
+                  <Plus className="w-3 h-3 mr-1" />
+                  Add Row
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => handleAddMultipleBatchRows(3)}
+                  className="h-7 px-2.5 rounded-lg border-slate-200 dark:border-slate-700 font-bold text-[11px] hover:border-indigo-300"
+                >
+                  <PlusCircle className="w-3 h-3 mr-1 text-slate-400" />
+                  +3 Rows
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => handleAddMultipleBatchRows(5)}
+                  className="h-7 px-2.5 rounded-lg border-slate-200 dark:border-slate-700 font-bold text-[11px] hover:border-indigo-300 hidden sm:inline-flex"
+                >
+                  <PlusCircle className="w-3 h-3 mr-1 text-slate-400" />
+                  +5 Rows
+                </Button>
               </div>
 
               <div className="flex items-center gap-2 flex-wrap">
@@ -4935,6 +5039,15 @@ export default function ExpensesPage() {
                           >
                             Row #{idx + 1}
                           </button>
+                          {editingExpense && (
+                            <span className={`px-1.5 py-0.5 rounded text-[8.5px] font-extrabold uppercase tracking-wider ${
+                              row.isExisting && row.existingId === editingExpense.id
+                                ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
+                                : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300'
+                            }`}>
+                              {row.isExisting && row.existingId === editingExpense.id ? 'EDIT' : 'NEW'}
+                            </span>
+                          )}
                           <span className="font-mono font-black text-xs text-slate-900 dark:text-white truncate">
                             ₹{rowFin.grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </span>
@@ -5207,6 +5320,15 @@ export default function ExpensesPage() {
                             >
                               <span>{idx + 1}</span>
                             </button>
+                            {editingExpense && (
+                              <div className={`mt-0.5 text-[7.5px] font-black uppercase leading-none ${
+                                row.isExisting && row.existingId === editingExpense.id
+                                  ? 'text-amber-600 dark:text-amber-400'
+                                  : 'text-emerald-600 dark:text-emerald-400'
+                              }`}>
+                                {row.isExisting && row.existingId === editingExpense.id ? 'EDIT' : 'NEW'}
+                              </div>
+                            )}
                           </td>
 
                           {/* 2. Date */}
@@ -5615,20 +5737,30 @@ export default function ExpensesPage() {
                 <Button
                   type="button"
                   onClick={handleSaveBatchExpenses}
-                  disabled={bulkCreateMutation.isPending || updateMutation.isPending || batchSummary.validCount === 0}
+                  disabled={bulkCreateMutation.isPending || updateMutation.isPending || isSavingMixed || batchSummary.validCount === 0}
                   className="rounded-xl text-xs font-black h-8.5 px-4 sm:px-5 bg-gradient-to-r from-indigo-600 via-indigo-700 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white shadow-md hover:shadow-indigo-500/25 transition-all flex items-center justify-center gap-1.5 w-full sm:w-auto"
                 >
-                  {bulkCreateMutation.isPending || updateMutation.isPending ? (
+                  {bulkCreateMutation.isPending || updateMutation.isPending || isSavingMixed ? (
                     <>
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>{editingExpense ? 'Updating Expense...' : 'Saving Expenses...'}</span>
+                      <span>
+                        {isSavingMixed
+                          ? 'Updating & Saving...'
+                          : editingExpense
+                          ? 'Updating Expense...'
+                          : 'Saving Expenses...'}
+                      </span>
                     </>
                   ) : (
                     <>
                       <ShieldCheck className="w-3.5 h-3.5" />
                       <span>
                         {editingExpense
-                          ? `Update Expense • ₹${(rowSummaries[0] || computeExpenseFinancials(batchRows[0], 0)).grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                          ? batchSummary.newValidCount > 0 && batchSummary.existingValidCount > 0
+                            ? `Update 1 + Add ${batchSummary.newValidCount} New • ₹${batchSummary.grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                            : batchSummary.newValidCount > 0
+                            ? `Save ${batchSummary.newValidCount} New Expense${batchSummary.newValidCount !== 1 ? 's' : ''} • ₹${batchSummary.grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                            : `Update Expense • ₹${batchSummary.existingTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
                           : `Save (${batchSummary.validCount} Expense${batchSummary.validCount !== 1 ? 's' : ''}) • ₹${batchSummary.grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
                         }
                       </span>
@@ -6702,8 +6834,7 @@ export default function ExpensesPage() {
             if (targetRowIdxForNewSupplier !== null) {
               handleUpdateBatchRow(targetRowIdxForNewSupplier, 'supplierSelect', newSupplier);
               setTargetRowIdxForNewSupplier(null);
-            }
-            if (editingExpense) {
+            } else if (editingExpense) {
               handleUpdateBatchRow(0, 'supplierSelect', newSupplier);
             }
             showCustomToast('Supplier Added', `${newSupplier.name} registered and selected.`, 'success');
