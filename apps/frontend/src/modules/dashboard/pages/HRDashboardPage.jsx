@@ -1,314 +1,571 @@
-import React, { useEffect, useState } from 'react';
-import { api } from '@/lib/axios';
-import { useIsCompactScreen } from '@/hooks/useIsCompactScreen';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
-  LineChart, Line, AreaChart, Area, PieChart, Pie, Cell
+  Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart,
+  ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
-import { Users, UserCheck, UserX, Clock, TrendingUp, RefreshCw, Activity, Shield, Calendar, Search } from 'lucide-react';
+import {
+  Activity, AlertCircle, Clock, IndianRupee, Search, Shield,
+  UserCheck, Users, UserX,
+} from 'lucide-react';
+import { api } from '@/lib/axios';
+import useAuthStore from '@/app/store/authStore';
 
-const COLORS = ['#6366f1','#10b981','#f59e0b','#ef4444','#3b82f6','#ec4899','#14b8a6','#8b5cf6'];
+const AUTO_REFRESH_MS = 30000;
+const EXEC_ROLES = ['MAIN_MASTER', 'SUPERVISOR', 'ADMIN'];
+const COLORS = ['#0A6ED1', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444', '#14b8a6', '#6366f1', '#ec4899'];
+
 const ROLE_COLORS = {
-  MAIN_MASTER: '#6366f1', SUPERVISOR: '#8b5cf6', PURCHASE_ACCOUNTANT: '#10b981',
-  MATERIALS_RECEIVER: '#3b82f6', LAB_ASSISTANT: '#f59e0b',
-  PRODUCTION_STAFF: '#ec4899', SALES_TEAM: '#14b8a6', DELIVERY_STAFF: '#0ea5e9'
-};
-const TT = {
-  contentStyle: { background: '#1e293b', border: '1px solid #334155', borderRadius: 8, fontSize: 12 },
-  itemStyle: { color: '#e2e8f0' }, labelStyle: { color: '#94a3b8' }
+  MAIN_MASTER: '#0A6ED1',
+  ADMIN: '#4f46e5',
+  SUPERVISOR: '#8b5cf6',
+  PURCHASE_ACCOUNTANT: '#10b981',
+  MATERIALS_RECEIVER: '#0ea5e9',
+  LAB_ASSISTANT: '#f59e0b',
+  PRODUCTION_STAFF: '#ec4899',
+  SALES_TEAM: '#14b8a6',
+  DELIVERY_STAFF: '#6366f1',
 };
 
-function KPICard({ title, value, sub, icon: Icon, accent, loading }) {
+const formatRole = (role) =>
+  String(role || 'Unknown')
+    .replace(/_/g, ' ')
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+
+const fmtInrExact = (value) => {
+  if (value === null || value === undefined || Number.isNaN(Number(value))) return '—';
+  const n = Number(value);
+  const abs = Math.abs(n);
+  const hasDecimals = Math.abs(abs - Math.round(abs)) > 0.004;
+  return `${n < 0 ? '-' : ''}Rs ${new Intl.NumberFormat('en-IN', {
+    minimumFractionDigits: hasDecimals ? 2 : 0,
+    maximumFractionDigits: hasDecimals ? 2 : 0,
+  }).format(abs)}`;
+};
+
+const fmtDuration = (secs) => {
+  if (!secs || Number(secs) <= 0) return '—';
+  const s = Math.floor(Number(secs));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+};
+
+const fmtDateTimeIst = (val) => {
+  if (!val) return '—';
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return '—';
+  return new Intl.DateTimeFormat('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+    timeZone: 'Asia/Kolkata',
+  }).format(d);
+};
+
+function SimpleKpi({ title, value, sub, icon: Icon, accent = '#0A6ED1', loading = false, tooltip }) {
   return (
-    <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 p-3.5 sm:p-4 md:p-5 flex flex-col justify-between relative overflow-hidden hover:shadow-md transition-all hover:-translate-y-0.5 min-w-0">
+    <div
+      title={tooltip}
+      className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3 sm:p-3.5 relative overflow-hidden min-w-0 hover:shadow-sm transition"
+    >
       <div className="absolute top-0 left-0 right-0 h-0.5" style={{ background: accent }} />
-      <div className="flex justify-between items-start mb-2 sm:mb-3">
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 truncate mr-1">{title}</span>
-        <div className="p-1.5 sm:p-2 rounded-xl flex-shrink-0" style={{ background: accent + '22' }}>
-          <Icon size={14} style={{ color: accent }} />
+      <div className="flex items-start justify-between gap-2 mb-1.5">
+        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 leading-tight">
+          {title}
+        </span>
+        <div className="p-1.5 rounded-lg shrink-0" style={{ background: `${accent}18` }}>
+          <Icon className="w-3.5 h-3.5" style={{ color: accent }} />
         </div>
       </div>
-      <div className="text-lg sm:text-xl md:text-2xl font-black text-slate-800 dark:text-slate-100 mb-1 truncate" title={typeof value === 'string' ? value : undefined}>
-        {loading ? <span className="inline-block h-6 sm:h-7 w-20 sm:w-24 bg-slate-100 dark:bg-slate-800 animate-pulse rounded-lg" /> : value}
-      </div>
-      {sub && <div className="text-[11px] sm:text-xs text-slate-400 dark:text-slate-500 truncate">{sub}</div>}
+      {loading ? (
+        <div className="h-6 w-20 rounded bg-slate-100 dark:bg-slate-800 animate-pulse my-1" />
+      ) : (
+        <div className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100 tabular-nums leading-tight truncate">
+          {value}
+        </div>
+      )}
+      {sub && (
+        <div className="text-[10.5px] text-slate-500 dark:text-slate-400 mt-1 truncate" title={sub}>
+          {sub}
+        </div>
+      )}
     </div>
   );
 }
 
-function Card({ title, accent = '#6366f1', children }) {
+function Panel({ title, sub, children }) {
   return (
-    <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 p-3.5 sm:p-4 md:p-5 min-w-0 overflow-hidden">
-      <div className="flex items-center gap-2 mb-4 pb-3 border-b border-slate-100 dark:border-slate-800">
-        <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: accent }} />
-        <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200 min-w-0 leading-snug">{title}</h3>
+    <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 sm:p-4 min-w-0 shadow-xs">
+      <div className="mb-3 pb-2 border-b border-slate-100 dark:border-slate-800">
+        <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100">{title}</h3>
+        {sub && <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{sub}</p>}
       </div>
       {children}
     </div>
   );
 }
 
-const fmtDur = s => { if (!s) return '—'; const h = Math.floor(s/3600), m = Math.floor((s%3600)/60); return h > 0 ? `${h}h ${m}m` : `${m}m`; };
+const TABS = [
+  { key: 'overview', label: 'Overview' },
+  { key: 'team', label: 'Team & Attendance' },
+  { key: 'sessions', label: 'Login Activity' },
+];
 
 export default function HRDashboardPage() {
-  const isCompact = useIsCompactScreen();
-  const [data, setData]       = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError]     = useState(null);
-  const [busy, setBusy]       = useState(false);
-  const [users, setUsers]     = useState([]);
+  const userRole = useAuthStore((s) => s.user?.role || '');
+  const canUseExecHr = EXEC_ROLES.includes(userRole);
+
+  const [hrData, setHrData] = useState(null);
+  const [execHr, setExecHr] = useState(null);
+  const [users, setUsers] = useState([]);
   const [selectedUser, setSelectedUser] = useState('');
+  const [activeTab, setActiveTab] = useState('overview');
+  const [search, setSearch] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+  const [lastUpdated, setLastUpdated] = useState(null);
 
-  const load = async (refresh = false) => {
-    refresh ? setBusy(true) : setLoading(true);
-    try {
-      const params = selectedUser ? { userId: selectedUser } : {};
-      const r = await api.get('/dashboard/hr', { params });
-      setData(r.data);
-    }
-    catch (e) { setError(e.message); }
-    finally { setLoading(false); setBusy(false); }
-  };
+  const reqIdRef = useRef(0);
+  const inFlightRef = useRef(false);
 
+  // Load filter user list once
   useEffect(() => {
     api.get('/attendance/users')
-      .then(res => setUsers(res.data))
-      .catch(() => {});
+      .then((res) => setUsers(Array.isArray(res.data) ? res.data : []))
+      .catch(() => setUsers([]));
   }, []);
 
+  // Load HR dashboard data whenever filter changes
   useEffect(() => {
-    load();
-  }, [selectedUser]);
+    let cancelled = false;
+    const rid = ++reqIdRef.current;
+    const params = selectedUser ? { userId: selectedUser } : {};
 
-  const d   = data || {};
+    Promise.allSettled([
+      api.get('/dashboard/hr', { params }),
+      canUseExecHr ? api.get('/dashboard/executive/hr', { params: { preset: 'all_time' } }) : Promise.resolve({ skipped: true }),
+    ]).then(([hrRes, execRes]) => {
+      if (cancelled || rid !== reqIdRef.current) return;
+      if (hrRes.status === 'fulfilled') {
+        setHrData(hrRes.value?.data || {});
+        setErrorMsg('');
+        setLastUpdated(new Date());
+      } else {
+        setErrorMsg(hrRes.reason?.response?.data?.message || hrRes.reason?.message || 'Failed to load HR dashboard');
+      }
+      if (execRes.status === 'fulfilled' && !execRes.value?.skipped) {
+        setExecHr(execRes.value?.data || null);
+      }
+    });
+
+    return () => { cancelled = true; };
+  }, [selectedUser, canUseExecHr]);
+
+  // Silent auto-refresh every 30s + on window focus
+  const refreshSilent = useCallback(async () => {
+    if (document.visibilityState === 'hidden' || inFlightRef.current) return;
+    inFlightRef.current = true;
+    const rid = ++reqIdRef.current;
+    try {
+      const params = selectedUser ? { userId: selectedUser } : {};
+      const [hrRes, execRes] = await Promise.allSettled([
+        api.get('/dashboard/hr', { params }),
+        canUseExecHr ? api.get('/dashboard/executive/hr', { params: { preset: 'all_time' } }) : Promise.resolve({ skipped: true }),
+      ]);
+      if (rid !== reqIdRef.current) return;
+      if (hrRes.status === 'fulfilled') {
+        setHrData(hrRes.value?.data || {});
+        setLastUpdated(new Date());
+      }
+      if (execRes.status === 'fulfilled' && !execRes.value?.skipped) {
+        setExecHr(execRes.value?.data || null);
+      }
+    } finally {
+      inFlightRef.current = false;
+    }
+  }, [selectedUser, canUseExecHr]);
+
+  useEffect(() => {
+    const id = setInterval(refreshSilent, AUTO_REFRESH_MS);
+    const onVis = () => { if (document.visibilityState === 'visible') refreshSilent(); };
+    window.addEventListener('focus', onVis);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener('focus', onVis);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [refreshSilent]);
+
+  const loading = !hrData;
+  const d = hrData || {};
   const att = d.attendance || {};
+  const paySummary = execHr?.paySummary || null;
+  const totalDaysLogged = (d.userStats || []).reduce((s, u) => s + Number(u.daysPresent || 0), 0);
+  const overtimeVal = execHr?.metrics?.overtimeHours?.value;
+
+  const rolePieData = useMemo(
+    () => (d.roleDistribution || []).map((r) => ({
+      name: formatRole(r.role),
+      role: r.role,
+      value: Number(r.count || 0),
+    })).sort((a, b) => b.value - a.value),
+    [d.roleDistribution]
+  );
+
+  const filteredTeam = useMemo(() => {
+    const list = [...(d.userStats || [])].sort((a, b) => Number(b.daysPresent || 0) - Number(a.daysPresent || 0));
+    const q = search.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((u) =>
+      String(u.name || '').toLowerCase().includes(q) ||
+      formatRole(u.role).toLowerCase().includes(q)
+    );
+  }, [d.userStats, search]);
+
+  const filteredSessions = useMemo(() => {
+    const list = d.recentSessions || [];
+    const q = search.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((s) =>
+      String(s.name || '').toLowerCase().includes(q) ||
+      formatRole(s.role).toLowerCase().includes(q)
+    );
+  }, [d.recentSessions, search]);
+
+  const timeStr = lastUpdated
+    ? new Intl.DateTimeFormat('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }).format(lastUpdated)
+    : null;
 
   return (
-    <div className="space-y-4 sm:space-y-6 overflow-x-clip bg-[#F4F3FF] dark:bg-slate-950 -m-4 sm:-m-6 lg:-m-8 p-4 sm:p-6 lg:p-8 min-h-screen">
-
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-        <div className="min-w-0">
-          <h1 className="text-xl sm:text-2xl font-black text-slate-800 dark:text-white tracking-tight">HR & Attendance Dashboard</h1>
-          <p className="text-xs text-slate-400 mt-0.5 font-medium">Workforce metrics, real-time presence and login sessions</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 self-stretch sm:self-auto justify-between sm:justify-end min-w-0">
-          <div className="flex items-center gap-2 bg-white/70 dark:bg-slate-900/70 backdrop-blur-sm px-3 py-1.5 rounded-xl border border-slate-200/60 dark:border-slate-800/60 shadow-sm flex-1 sm:flex-initial min-w-0">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 flex-shrink-0">Filter:</span>
-            <select
-              value={selectedUser}
-              onChange={e => setSelectedUser(e.target.value)}
-              className="w-full sm:w-auto min-w-0 px-2 py-1 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 outline-none focus:ring-1 focus:ring-indigo-400 font-medium truncate"
-            >
-              <option value="">All Team Overview</option>
-              {users.map(u => (
-                <option key={u.id} value={u.id}>{u.name} ({u.role.replace(/_/g, ' ')})</option>
-              ))}
-            </select>
-          </div>
-          <button
-            onClick={() => load(true)}
-            disabled={busy}
-            className="flex items-center gap-2 px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 transition shadow-sm cursor-pointer flex-shrink-0"
+    <div className="-m-4 sm:-m-6 lg:-m-8 flex flex-col bg-slate-50 dark:bg-slate-950 h-[calc(100vh-4rem)] supports-[height:100dvh]:h-[calc(100dvh-4rem)] overflow-hidden">
+      {/* Slim Pinned Top Bar */}
+      <div className="shrink-0 px-3 sm:px-5 py-2.5 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <h1 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 whitespace-nowrap">
+            HR Dashboard
+          </h1>
+          <select
+            value={selectedUser}
+            onChange={(e) => setSelectedUser(e.target.value)}
+            aria-label="Filter by employee"
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none cursor-pointer max-w-[230px]"
           >
-            <RefreshCw size={13} className={busy ? 'animate-spin' : ''} />
-            <span>Refresh</span>
-          </button>
-        </div>
-      </div>
-
-      {error && <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 text-sm">⚠️ {error}</div>}
-
-      {/* KPIs */}
-      <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3">
-        <KPICard title="Total Employees"  value={d.totalEmployees || 0}        sub={`${d.activeEmployees || 0} active`}    icon={Users}      accent="#8b5cf6" loading={loading} />
-        <KPICard title="Today Present"    value={att.todayPresent || 0}         sub="Checked in"                             icon={UserCheck}   accent="#10b981" loading={loading} />
-        <KPICard title="Currently Out"    value={att.todayOut || 0}             sub="Checked out"                            icon={UserX}       accent="#f59e0b" loading={loading} />
-        <KPICard title="Attendance Rate"  value={`${att.attendanceRate || 0}%`} sub="This month"                            icon={TrendingUp}  accent="#6366f1" loading={loading} />
-        <KPICard title="Absenteeism"      value={`${att.absenteeismRate || 0}%`} sub="This month"                           icon={Activity}    accent="#ef4444" loading={loading} />
-        <KPICard title="Avg Daily Hours"  value={`${att.avgDailyHours || 0}h`}  sub="Per employee"                         icon={Clock}       accent="#14b8a6" loading={loading} />
-      </div>
-
-      {/* Weekly Chart + Role Distribution */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-5">
-        <div className="lg:col-span-2 min-w-0">
-          <Card title={selectedUser ? "User Weekly Attendance (Last 7 Days)" : "Weekly Attendance (Last 7 Days)"} accent="#6366f1">
-            <ResponsiveContainer width="100%" height={isCompact ? 200 : 230}>
-              <BarChart data={Array.isArray(d?.weeklyAttendance) ? d.weeklyAttendance : []} margin={isCompact ? { top: 5, right: 4, bottom: 0, left: -16 } : { top: 5, right: 5, bottom: 0, left: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.1)" />
-                <XAxis dataKey="day" tick={{ fill: '#94a3b8', fontSize: isCompact ? 10 : 12 }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fill: '#94a3b8', fontSize: isCompact ? 10 : 11 }} width={isCompact ? 30 : 60} axisLine={false} tickLine={false} />
-                <Tooltip {...TT} />
-                <Legend wrapperStyle={{ fontSize: isCompact ? 10 : 12, color: '#94a3b8' }} />
-                <Bar dataKey="present" name="Present" fill="#10b981" radius={[4,4,0,0]} />
-                <Bar dataKey="absent"  name="Absent"  fill="#ef444460" radius={[4,4,0,0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </Card>
+            <option value="">All Team Members</option>
+            {users.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name} ({formatRole(u.role)})
+              </option>
+            ))}
+          </select>
         </div>
 
-        <Card title="Role Distribution" accent="#8b5cf6">
-          <div className="space-y-3">
-            {(d.roleDistribution || []).map((r, i) => {
-              const total = d.totalEmployees || 1;
-              const pct   = Math.round((r.count / total) * 100);
-              const color = ROLE_COLORS[r.role] || COLORS[i % COLORS.length];
-              const label = r.role?.replace(/_/g,' ').replace(/\b\w/g, l => l.toUpperCase()) || 'Unknown';
-              return (
-                <div key={r.role}>
-                  <div className="flex justify-between text-xs mb-1">
-                    <span className="text-slate-500 dark:text-slate-400 truncate">{label}</span>
-                    <span className="font-semibold flex-shrink-0 ml-2" style={{ color }}>{r.count} ({pct}%)</span>
-                  </div>
-                  <div className="h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                    <div className="h-full rounded-full transition-all duration-700" style={{ width: `${pct}%`, background: color }} />
-                  </div>
+        {timeStr && (
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <Clock className="w-3 h-3 text-slate-400" />
+            <span>Live · {timeStr} IST</span>
+          </span>
+        )}
+      </div>
+
+      {/* Scrollable Content */}
+      <div className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-5 py-3 space-y-3">
+        {errorMsg && (
+          <div className="flex items-center gap-2 p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
+
+        {/* 6 Easy-to-Scan KPI Cards */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          <SimpleKpi
+            title="Total Team"
+            value={loading ? '—' : String(d.totalEmployees || 0)}
+            sub={`${d.activeEmployees || 0} active · ${d.inactiveEmployees || 0} inactive`}
+            icon={Users}
+            accent="#0A6ED1"
+            loading={loading}
+          />
+          <SimpleKpi
+            title="Present Today"
+            value={loading ? '—' : String(att.todayPresent || 0)}
+            sub="Checked in today"
+            icon={UserCheck}
+            accent="#10b981"
+            loading={loading}
+          />
+          <SimpleKpi
+            title="Checked Out"
+            value={loading ? '—' : String(att.todayOut || 0)}
+            sub="Checked out today"
+            icon={UserX}
+            accent="#f59e0b"
+            loading={loading}
+          />
+          <SimpleKpi
+            title="Attendance Rate"
+            value={loading ? '—' : (totalDaysLogged > 0 ? `${att.attendanceRate}%` : 'No data yet')}
+            sub={totalDaysLogged > 0 ? `${att.absenteeismRate}% absent this month` : 'No check-ins this month'}
+            icon={Activity}
+            accent="#6366f1"
+            loading={loading}
+          />
+          <SimpleKpi
+            title="Overtime Hours"
+            value={overtimeVal !== null && overtimeVal !== undefined ? `${overtimeVal} hrs` : 'No data yet'}
+            sub="From production labour logs"
+            icon={Clock}
+            accent="#14b8a6"
+            loading={loading}
+          />
+          <SimpleKpi
+            title="Monthly Payroll"
+            value={
+              paySummary && !paySummary.restricted
+                ? fmtInrExact(paySummary.totalMonthlyGrossPay)
+                : (canUseExecHr ? 'Restricted' : 'Admin only')
+            }
+            sub={
+              paySummary && !paySummary.restricted
+                ? `Yearly CTC: ${fmtInrExact(paySummary.totalYearlyCtc)}`
+                : 'Visible to Admin / Master'
+            }
+            icon={IndianRupee}
+            accent="#8b5cf6"
+            loading={loading}
+            tooltip="Compensation data is restricted by the server to MAIN_MASTER / ADMIN roles."
+          />
+        </div>
+
+        {/* Simple Data Notes Strip */}
+        {!loading && (
+          <div className="flex flex-wrap items-center gap-2 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-300">
+            <span className="font-bold text-slate-800 dark:text-slate-100">Quick Notes:</span>
+            {totalDaysLogged === 0 && (
+              <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800">
+                No attendance check-ins recorded this month
+              </span>
+            )}
+            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+              Overtime logs: {overtimeVal !== null && overtimeVal !== undefined ? 'Active' : 'No data yet'}
+            </span>
+            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+              Safety incidents: Not tracked
+            </span>
+          </div>
+        )}
+
+        {/* 3 Simple Tabs */}
+        <div className="flex items-center gap-1 overflow-x-auto border-b border-slate-200 dark:border-slate-800">
+          {TABS.map((t) => {
+            const active = activeTab === t.key;
+            return (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => setActiveTab(t.key)}
+                className={`px-3 py-2 text-xs font-bold whitespace-nowrap rounded-t-lg border-b-2 transition cursor-pointer shrink-0 ${
+                  active
+                    ? 'border-[#0A6ED1] text-[#0A6ED1] bg-white dark:bg-slate-900'
+                    : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                }`}
+              >
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* OVERVIEW TAB */}
+        {activeTab === 'overview' && (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 pb-4">
+            <div className="lg:col-span-2">
+              <Panel title="Weekly Attendance (Last 7 Days)" sub="Daily present vs absent employees">
+                <div className="h-[250px]">
+                  <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                    <BarChart data={Array.isArray(d.weeklyAttendance) ? d.weeklyAttendance : []} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.2)" />
+                      <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
+                      <Tooltip />
+                      <Legend wrapperStyle={{ fontSize: 11 }} />
+                      <Bar dataKey="present" name="Present" fill="#10b981" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                      <Bar dataKey="absent" name="Absent" fill="#fca5a5" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                    </BarChart>
+                  </ResponsiveContainer>
                 </div>
-              );
-            })}
-            {(!d.roleDistribution || d.roleDistribution.length === 0) && !loading && (
-              <p className="text-xs text-slate-400 text-center py-4">No data</p>
-            )}
-          </div>
-        </Card>
-      </div>
+              </Panel>
+            </div>
 
-      {/* workforce comparison report */}
-      <div className="grid grid-cols-1 gap-4 sm:gap-5">
-        <Card title="Workforce Engagement Comparison Report (Days Present vs. Avg Shift Hours)" accent="#f59e0b">
-          <ResponsiveContainer width="100%" height={isCompact ? 235 : 230}>
-            <BarChart
-              data={Array.isArray(d?.userStats) ? d.userStats : []}
-              margin={isCompact ? { top: 8, right: 0, bottom: 8, left: -14 } : { top: 10, right: 5, bottom: 0, left: 0 }}
-            >
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.1)" />
-              <XAxis
-                dataKey="name"
-                tick={{ fill: '#94a3b8', fontSize: isCompact ? 9 : 11 }}
-                interval={isCompact ? 'preserveStartEnd' : undefined}
-                angle={isCompact ? -28 : 0}
-                textAnchor={isCompact ? 'end' : 'middle'}
-                height={isCompact ? 48 : 30}
-                axisLine={false}
-                tickLine={false}
-              />
-              <YAxis
-                yAxisId="left"
-                orientation="left"
-                stroke="#10b981"
-                width={isCompact ? 32 : 60}
-                tick={{ fill: '#94a3b8', fontSize: isCompact ? 10 : 11 }}
-                axisLine={false}
-                tickLine={false}
-                label={isCompact ? undefined : { value: 'Days Present', angle: -90, position: 'insideLeft', style: { fill: '#94a3b8', fontSize: 10 } }}
-              />
-              <YAxis
-                yAxisId="right"
-                orientation="right"
-                stroke="#6366f1"
-                width={isCompact ? 32 : 60}
-                tick={{ fill: '#94a3b8', fontSize: isCompact ? 10 : 11 }}
-                axisLine={false}
-                tickLine={false}
-                label={isCompact ? undefined : { value: 'Avg Hours/Day', angle: 90, position: 'insideRight', style: { fill: '#94a3b8', fontSize: 10 } }}
-              />
-              <Tooltip {...TT} />
-              <Legend wrapperStyle={{ fontSize: isCompact ? 10 : 12, color: '#94a3b8' }} />
-              <Bar yAxisId="left" dataKey="daysPresent" name="Days Present" fill="#10b981" radius={[4,4,0,0]} />
-              <Bar yAxisId="right" dataKey="avgHours" name="Avg Hours/Day" fill="#6366f1" radius={[4,4,0,0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </Card>
-      </div>
-
-      {/* Employee Stats + Recent Sessions */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
-        <Card title={selectedUser ? "User Attendance Details" : "Top Attendance (This Month)"} accent="#10b981">
-          {/* Mobile Stacked Cards (< md) */}
-          <div className="md:hidden space-y-2">
-            {loading && (!d.userStats || d.userStats.length === 0) ? (
-              Array.from({ length: 4 }).map((_, idx) => (
-                <div key={idx} className="h-14 rounded-xl bg-slate-100 dark:bg-slate-800 animate-pulse" />
-              ))
-            ) : (!d.userStats || d.userStats.length === 0) ? (
-              <p className="py-6 text-center text-slate-400 text-xs">No attendance data</p>
-            ) : (
-              [...(d.userStats || [])].sort((a,b) => b.daysPresent - a.daysPresent).map(u => {
-                const c = ROLE_COLORS[u.role] || '#6366f1';
-                return (
-                  <div key={`mob-${u.id}`} className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 truncate">{u.name}</div>
-                      <span className="inline-block mt-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold" style={{ background: c + '22', color: c }}>
-                        {u.role?.replace(/_/g,' ')}
-                      </span>
-                    </div>
-                    <div className="text-right shrink-0 font-mono">
-                      <div className="text-xs font-bold text-emerald-600 dark:text-emerald-400">{u.daysPresent} days</div>
-                      <div className="text-[11px] text-slate-400 dark:text-slate-500">{u.avgHours}h avg</div>
-                    </div>
+            <Panel title="Team by Role" sub={`${d.totalEmployees || 0} employees across ${rolePieData.length} roles`}>
+              {rolePieData.length === 0 && !loading ? (
+                <p className="py-10 text-center text-xs text-slate-400">No data yet</p>
+              ) : (
+                <>
+                  <div className="h-[165px]">
+                    <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                      <PieChart>
+                        <Pie
+                          data={rolePieData}
+                          dataKey="value"
+                          nameKey="name"
+                          cx="50%"
+                          cy="50%"
+                          innerRadius={38}
+                          outerRadius={68}
+                          paddingAngle={2}
+                          isAnimationActive={false}
+                        >
+                          {rolePieData.map((r, i) => (
+                            <Cell key={r.role} fill={ROLE_COLORS[r.role] || COLORS[i % COLORS.length]} />
+                          ))}
+                        </Pie>
+                        <Tooltip formatter={(v) => [`${v} staff`, 'Count']} />
+                      </PieChart>
+                    </ResponsiveContainer>
                   </div>
-                );
-              })
-            )}
+                  <div className="space-y-1.5 mt-2">
+                    {rolePieData.map((r, i) => {
+                      const pct = d.totalEmployees > 0 ? Math.round((r.value / d.totalEmployees) * 100) : 0;
+                      const color = ROLE_COLORS[r.role] || COLORS[i % COLORS.length];
+                      return (
+                        <div key={r.role} className="flex items-center justify-between text-xs gap-2">
+                          <span className="flex items-center gap-2 min-w-0">
+                            <span className="w-2 h-2 rounded-full shrink-0" style={{ background: color }} />
+                            <span className="text-slate-600 dark:text-slate-300 truncate">{r.name}</span>
+                          </span>
+                          <span className="font-bold text-slate-800 dark:text-slate-100 tabular-nums shrink-0">
+                            {r.value} ({pct}%)
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </Panel>
           </div>
+        )}
 
-          {/* Tablet & Desktop Table (>= md) */}
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-slate-100 dark:border-slate-800">
-                  {['Name','Role','Days Present','Avg Hours'].map(h => (
-                    <th key={h} className="pb-2 px-3 text-left text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {[...(d.userStats || [])].sort((a,b) => b.daysPresent - a.daysPresent).map(u => {
-                  const c = ROLE_COLORS[u.role] || '#6366f1';
-                  return (
-                    <tr key={u.id} className="border-b border-slate-50 dark:border-slate-800/50 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
-                      <td className="py-2 px-3 text-slate-700 dark:text-slate-300 font-medium">{u.name}</td>
-                      <td className="py-2 px-3">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold" style={{ background: c + '22', color: c }}>
-                          {u.role?.replace(/_/g,' ')}
-                        </span>
-                      </td>
-                      <td className="py-2 px-3 text-emerald-600 dark:text-emerald-400 font-bold">{u.daysPresent}</td>
-                      <td className="py-2 px-3 text-slate-400 dark:text-slate-500">{u.avgHours}h</td>
+        {/* TEAM & ATTENDANCE TAB */}
+        {activeTab === 'team' && (
+          <div className="pb-4">
+            <Panel title="Team Directory & This Month's Attendance" sub="Shows '—' for average hours when no check-ins are logged">
+              <div className="relative w-full sm:w-64 mb-3">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search name or role..."
+                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:border-[#0A6ED1] focus:outline-none"
+                />
+              </div>
+
+              <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+                <table className="w-full text-xs text-left border-collapse">
+                  <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 border-b border-slate-200 dark:border-slate-800">
+                    <tr>
+                      <th className="px-3 py-2 font-bold">Employee</th>
+                      <th className="px-3 py-2 font-bold">Role</th>
+                      <th className="px-3 py-2 font-bold text-right">Days Present</th>
+                      <th className="px-3 py-2 font-bold text-right">Avg Hours / Day</th>
                     </tr>
-                  );
-                })}
-                {(!d.userStats || d.userStats.length === 0) && !loading && (
-                  <tr><td colSpan={4} className="py-6 text-center text-slate-400 text-xs">No attendance data</td></tr>
-                )}
-              </tbody>
-            </table>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                    {filteredTeam.length === 0 ? (
+                      <tr><td colSpan={4} className="py-8 text-center text-slate-400">No employees found</td></tr>
+                    ) : (
+                      filteredTeam.map((u) => {
+                        const color = ROLE_COLORS[u.role] || '#0A6ED1';
+                        const days = Number(u.daysPresent || 0);
+                        return (
+                          <tr key={u.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                            <td className="px-3 py-2 font-semibold text-slate-800 dark:text-slate-100">{u.name}</td>
+                            <td className="px-3 py-2">
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold" style={{ background: `${color}18`, color }}>
+                                {formatRole(u.role)}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2 text-right font-bold tabular-nums text-emerald-600 dark:text-emerald-400">{days}</td>
+                            <td className="px-3 py-2 text-right tabular-nums text-slate-600 dark:text-slate-300">
+                              {days > 0 ? `${u.avgHours}h` : '—'}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </Panel>
           </div>
-        </Card>
+        )}
 
-        <Card title={selectedUser ? "User Recent Login Activity" : "Recent Login Activity"} accent="#ec4899">
-          <div className="space-y-2 max-h-[280px] overflow-y-auto pr-1">
-            {(d.recentSessions || []).map((s, i) => {
-              const c = ROLE_COLORS[s.role] || '#6366f1';
-              return (
-                <div key={i} className="flex items-center gap-3 py-2 border-b border-slate-50 dark:border-slate-800/50">
-                  <div className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: c + '22' }}>
-                    <Shield size={14} style={{ color: c }} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm text-slate-700 dark:text-slate-300 font-medium truncate">{s.name}</div>
-                    <div className="text-[10px] text-slate-400 break-words">{s.role?.replace(/_/g,' ')} · {s.loginAt ? new Date(s.loginAt).toLocaleString('en-IN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short' }) : '—'}</div>
-                  </div>
-                  <span className="text-xs text-teal-500 dark:text-teal-400 flex-shrink-0">{fmtDur(s.duration)}</span>
-                </div>
-              );
-            })}
-            {(!d.recentSessions || d.recentSessions.length === 0) && !loading && (
-              <p className="text-xs text-slate-400 text-center py-4">No session data</p>
-            )}
+        {/* LOGIN ACTIVITY TAB */}
+        {activeTab === 'sessions' && (
+          <div className="pb-4">
+            <Panel title="Recent Login Activity" sub="Latest ERP login and logout sessions (IST)">
+              <div className="relative w-full sm:w-64 mb-3">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search user or role..."
+                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:border-[#0A6ED1] focus:outline-none"
+                />
+              </div>
+
+              <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+                <table className="w-full text-xs text-left border-collapse">
+                  <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 border-b border-slate-200 dark:border-slate-800">
+                    <tr>
+                      <th className="px-3 py-2 font-bold">User</th>
+                      <th className="px-3 py-2 font-bold">Role</th>
+                      <th className="px-3 py-2 font-bold">Login Time</th>
+                      <th className="px-3 py-2 font-bold">Logout Time</th>
+                      <th className="px-3 py-2 font-bold text-right">Duration</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                    {filteredSessions.length === 0 ? (
+                      <tr><td colSpan={5} className="py-8 text-center text-slate-400">No login sessions yet</td></tr>
+                    ) : (
+                      filteredSessions.map((s, i) => {
+                        const color = ROLE_COLORS[s.role] || '#0A6ED1';
+                        return (
+                          <tr key={`${s.name}-${s.loginAt}-${i}`} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                            <td className="px-3 py-2 font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 whitespace-nowrap">
+                              <Shield className="w-3.5 h-3.5 shrink-0" style={{ color }} />
+                              <span>{s.name}</span>
+                            </td>
+                            <td className="px-3 py-2 whitespace-nowrap text-slate-600 dark:text-slate-300">{formatRole(s.role)}</td>
+                            <td className="px-3 py-2 whitespace-nowrap tabular-nums">{fmtDateTimeIst(s.loginAt)}</td>
+                            <td className="px-3 py-2 whitespace-nowrap tabular-nums">
+                              {s.logoutAt ? fmtDateTimeIst(s.logoutAt) : (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                                  Active / Open
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-3 py-2 text-right tabular-nums text-slate-600 dark:text-slate-300">
+                              {fmtDuration(s.duration)}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </Panel>
           </div>
-        </Card>
+        )}
       </div>
     </div>
   );
