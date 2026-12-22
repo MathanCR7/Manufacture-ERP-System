@@ -46,6 +46,7 @@ import AttentionStrip from '../components/AttentionStrip';
 import { Pagination } from '@/components/ui/Pagination';
 import { formatIndian, formatMlWithLtr, formatQtyWithLtr } from '@/modules/production/utils/productionCalculation';
 import { useIsCompactScreen } from '@/hooks/useIsCompactScreen';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const TT = {
   contentStyle: { background: '#0f172a', border: '1px solid #334155', borderRadius: 10, fontSize: 12 },
@@ -572,7 +573,7 @@ export default function ProductionDashboardPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
-          <select
+          <SearchableSelect
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
             className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer min-w-0 max-w-full"
@@ -581,7 +582,7 @@ export default function ProductionDashboardPage() {
             {TYPE_FILTERS.map((t) => (
               <option key={t.id} value={t.id}>{t.label}</option>
             ))}
-          </select>
+          </SearchableSelect>
 
           <div className="inline-flex flex-wrap items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
             {STATUS_FILTERS.map((sf) => (

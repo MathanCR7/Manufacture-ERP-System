@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { api } from '@/lib/axios';
 import { fuzzyMatch } from '@/utils/fuzzySearch';
 import { formatIndian } from '../utils/productionCalculation';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const DEFAULT_CATEGORY_TABS = [
   { id: 'ALL', label: 'All Active Moulds' },
@@ -234,14 +235,14 @@ export default function ProductionMouldPickerModal({
 
             <div className="flex items-center gap-2 shrink-0">
               <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Status:</span>
-              <select
+              <SearchableSelect
                 value={statusFilter}
                 onChange={e => setStatusFilter(e.target.value)}
                 className="text-xs border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 bg-white dark:bg-slate-950 font-semibold text-slate-700 dark:text-slate-300 focus:outline-hidden focus:ring-1 focus:ring-indigo-500"
               >
                 <option value="ALL">All Statuses</option>
                 <option value="VERIFIED">Verified Specifications</option>
-              </select>
+              </SearchableSelect>
             </div>
           </div>
 

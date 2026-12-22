@@ -8,6 +8,7 @@ import {
   SALES_DATE_PRESETS,
   STAGE_FILTER_OPTIONS,
 } from './salesFormatters';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 function MultiSelectDim({ label, options = [], selected = [], onToggle }) {
   const [open, setOpen] = useState(false);
@@ -143,7 +144,7 @@ export default function SalesFilterBar({
             <>
               <div className="inline-flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 min-w-0">
                 <Calendar className="w-3.5 h-3.5 text-[#0A6ED1] shrink-0" />
-                <select
+                <SearchableSelect
                   value={preset}
                   onChange={(e) => {
                     const next = e.target.value;
@@ -159,7 +160,7 @@ export default function SalesFilterBar({
                       {opt.label}
                     </option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
 
               {preset === 'custom' && (

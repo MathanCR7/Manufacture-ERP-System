@@ -19,6 +19,7 @@ import useAuthStore from '@/app/store/authStore';
 import useCompanyStore from '@/app/store/companyStore';
 import QuickAddCustomerModal from '@/components/forms/QuickAddCustomerModal';
 import { fuzzyMatch } from '@/utils/fuzzySearch';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const DEFAULT_GTC = `1. Acceptance of Order: The vendor must confirm acceptance of the Purchase Order (PO) in writing via email or signed acknowledgment within 03 working days from the date of issue. If no written confirmation is received within this window, the Buyer reserves the right to cancel the order without any financial liability.
 2. Price and Taxes: Prices stated in this PO are firm, fixed, and non-escalating. Prices are inclusive of all packing, forwarding, freight, transit insurance, and handling charges up to the delivery site. All taxes, specifically GST, must be clearly itemized on the invoice in strict accordance with CGST, SGST, and IGST rules. Any future tax benefits or Input Tax Credit (ITC) changes must be passed on to the Buyer.
@@ -1526,7 +1527,7 @@ export default function AddOrderPage() {
                         { value: 'Quotation', label: 'Quotation' },
                         { value: 'Invoice', label: 'Invoice' }
                       ]}
-                      showSearch={false}
+                      showSearch={true}
                       placeholder="Select Type..."
                       required
                       triggerClassName="h-9 text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white"
@@ -1543,7 +1544,7 @@ export default function AddOrderPage() {
                         { value: 'Advance Payment', label: 'Advance Payment' },
                         { value: 'Not Paid', label: 'Not Paid' }
                       ]}
-                      showSearch={false}
+                      showSearch={true}
                       placeholder="Payment Option..."
                       required
                       triggerClassName={`h-9 text-xs font-bold border rounded-xl transition-all ${
@@ -1726,7 +1727,7 @@ export default function AddOrderPage() {
                           <div className="flex items-center justify-between pt-1 border-t border-slate-200/60 dark:border-slate-900 text-[10px] font-mono">
                             <div className="flex items-center gap-1.5">
                               <span className="text-slate-400">GST:</span>
-                              <select
+                              <SearchableSelect
                                 value={item.gstRate !== undefined ? item.gstRate : selectedGstRate}
                                 onChange={(e) => handleItemChange(idx, 'gstRate', Number(e.target.value))}
                                 className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded px-1.5 py-0.5 text-[10px] font-mono font-bold text-slate-800 dark:text-slate-200 focus:outline-none cursor-pointer"
@@ -1734,7 +1735,7 @@ export default function AddOrderPage() {
                                 {gstRateOptions.map(r => (
                                   <option key={r} value={r}>{r}%</option>
                                 ))}
-                              </select>
+                              </SearchableSelect>
                               {sufficiency && (
                                 <span className={`px-1.5 py-0.5 text-[8px] font-black rounded uppercase ml-1 ${
                                   sufficiency.status === 'Sufficient'

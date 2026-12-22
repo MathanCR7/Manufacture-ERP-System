@@ -13,6 +13,7 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import useAuthStore from '@/app/store/authStore';
 import DashboardBackButton from '@/components/ui/DashboardBackButton';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const GRN_STATUS_CONFIG = {
   PENDING_LAB:    { label: 'Pending Lab',    color: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20', icon: FlaskConical },
@@ -631,7 +632,7 @@ export default function LabTestPage() {
                           </span>
                         </div>
                         <div className="relative">
-                          <select
+                          <SearchableSelect
                             disabled={!canEditDecision}
                             value={results[idx]?.rmLabCategoryId || ''}
                             onChange={e => handleItemCategoryChange(idx, e.target.value)}
@@ -645,8 +646,8 @@ export default function LabTestPage() {
                             {rmLabCategories.map(c => (
                               <option key={c.id} value={c.id}>{c.name} ({c.code})</option>
                             ))}
-                          </select>
-                          <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          </SearchableSelect>
+                          
                         </div>
                         {validationErrors[`${idx}_category`] && (
                           <p className="text-[11px] text-rose-600 font-bold flex items-center gap-1">

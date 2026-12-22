@@ -19,6 +19,7 @@ import ProductSelectCombobox from '../components/ProductSelectCombobox';
 import LiveBOMPanel, { getCleanUomLabel } from '../components/LiveBOMPanel';
 import LiveSOPPanel from '../components/LiveSOPPanel';
 import ScheduleConfirmationModal from '../components/ScheduleConfirmationModal';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 // Preset Occasions for Seasonal / Manual mode
 const OCCASION_PRESETS = [
@@ -1078,7 +1079,7 @@ export default function AddProductionPage() {
                 <label className="text-[10px] font-extrabold text-slate-600 dark:text-slate-300 uppercase block">
                   Select Confirmed Sales Order *
                 </label>
-                <select
+                <SearchableSelect
                   value={selectedOrderId}
                   onChange={(e) => setSelectedOrderId(e.target.value)}
                   className={`w-full bg-white dark:bg-slate-900 border rounded-xl px-3 py-2 text-xs text-slate-850 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 h-11 cursor-pointer ${
@@ -1091,7 +1092,7 @@ export default function AddProductionPage() {
                       {o.orderNumber || o.orderCode || 'ORD'} - {o.customer?.name || 'Client'} ({o.status})
                     </option>
                   ))}
-                </select>
+                </SearchableSelect>
                 {formErrors.order && (
                   <p className="text-[10px] text-rose-500">{formErrors.order}</p>
                 )}
@@ -1187,7 +1188,7 @@ export default function AddProductionPage() {
                   Occasion / Season *
                 </label>
                 {!isCustomOccasion ? (
-                  <select
+                  <SearchableSelect
                     value={occasion}
                     onChange={(e) => {
                       if (e.target.value === '__CUSTOM__') {
@@ -1208,7 +1209,7 @@ export default function AddProductionPage() {
                     <option value="__CUSTOM__" className="font-bold text-indigo-600">
                       + Add Custom Reason...
                     </option>
-                  </select>
+                  </SearchableSelect>
                 ) : (
                   <div className="flex items-center gap-1.5">
                     <Input
@@ -1240,7 +1241,7 @@ export default function AddProductionPage() {
                 <label className="text-[10px] font-extrabold text-slate-600 dark:text-slate-300 uppercase block">
                   Authorized By *
                 </label>
-                <select
+                <SearchableSelect
                   value={authorizedBy}
                   onChange={(e) => setAuthorizedBy(e.target.value)}
                   className={`w-full bg-white dark:bg-slate-900 border rounded-xl px-3 py-2 text-xs text-slate-850 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 h-11 cursor-pointer ${
@@ -1253,7 +1254,7 @@ export default function AddProductionPage() {
                       {u.name} ({u.role || 'Staff'})
                     </option>
                   ))}
-                </select>
+                </SearchableSelect>
                 {formErrors.authorizedBy && (
                   <p className="text-[10px] text-rose-500">{formErrors.authorizedBy}</p>
                 )}

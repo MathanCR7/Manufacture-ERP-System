@@ -31,6 +31,7 @@ import {
 import { api } from '@/lib/axios';
 import GstHubCharts from '../components/GstHubCharts';
 import { exportGstHubExcel, exportGstHubPdf } from '../utils/gstHubExports';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const UNIFIED_ACCENT_HEX = '#1B365D';
 const UNIFIED_BANNER_CLASS = 'from-[#1B365D] via-[#1E3A6E] to-[#132645]';
@@ -822,7 +823,7 @@ export default function GstFilingPage() {
             })}
 
             {periodMode === 'fy' && filterOptions.fys.length > 0 && (
-              <select
+              <SearchableSelect
                 value={effectiveFy}
                 onChange={(e) => { setSelectedFy(e.target.value); setPage(1); }}
                 className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11.5px] font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
@@ -830,11 +831,11 @@ export default function GstFilingPage() {
                 {filterOptions.fys.map((fy) => (
                   <option key={fy} value={fy}>{fy}</option>
                 ))}
-              </select>
+              </SearchableSelect>
             )}
 
             {periodMode === 'year' && filterOptions.years.length > 0 && (
-              <select
+              <SearchableSelect
                 value={effectiveYear}
                 onChange={(e) => { setSelectedYear(e.target.value); setPage(1); }}
                 className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11.5px] font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
@@ -842,11 +843,11 @@ export default function GstFilingPage() {
                 {filterOptions.years.map((y) => (
                   <option key={y} value={y}>{y}</option>
                 ))}
-              </select>
+              </SearchableSelect>
             )}
 
             {periodMode === 'month' && filterOptions.months.length > 0 && (
-              <select
+              <SearchableSelect
                 value={effectiveMonth}
                 onChange={(e) => { setSelectedMonth(e.target.value); setPage(1); }}
                 className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11.5px] font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
@@ -854,7 +855,7 @@ export default function GstFilingPage() {
                 {filterOptions.months.map((m) => (
                   <option key={m.value} value={m.value}>{m.label}</option>
                 ))}
-              </select>
+              </SearchableSelect>
             )}
 
             {periodMode === 'day' && (
@@ -983,7 +984,7 @@ export default function GstFilingPage() {
           <div className="grid grid-cols-1 gap-2 rounded-lg border border-slate-100 bg-slate-50/80 p-2.5 sm:grid-cols-3 lg:grid-cols-4 dark:border-slate-800 dark:bg-slate-800/40">
             <label className="flex flex-col gap-1 text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               <span className="flex items-center gap-1"><Filter className="h-3 w-3" /> Status</span>
-              <select
+              <SearchableSelect
                 value={statusFilter}
                 onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
                 className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs font-semibold normal-case text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
@@ -991,12 +992,12 @@ export default function GstFilingPage() {
                 {STATUS_OPTIONS.map((st) => (
                   <option key={st} value={st}>{st === 'ALL' ? 'All Statuses' : st}</option>
                 ))}
-              </select>
+              </SearchableSelect>
             </label>
 
             <label className="flex flex-col gap-1 text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               <span>GST Rate</span>
-              <select
+              <SearchableSelect
                 value={rateFilter}
                 onChange={(e) => { setRateFilter(e.target.value); setPage(1); }}
                 className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs font-semibold normal-case text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
@@ -1005,12 +1006,12 @@ export default function GstFilingPage() {
                 {filterOptions.rates.map((r) => (
                   <option key={r} value={r}>GST @ {r}%</option>
                 ))}
-              </select>
+              </SearchableSelect>
             </label>
 
             <label className="flex flex-col gap-1 text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               <span className="flex items-center gap-1"><MapPin className="h-3 w-3" /> Place of Supply</span>
-              <select
+              <SearchableSelect
                 value={stateFilter}
                 onChange={(e) => { setStateFilter(e.target.value); setPage(1); }}
                 className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs font-semibold normal-case text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
@@ -1019,12 +1020,12 @@ export default function GstFilingPage() {
                 {filterOptions.states.map((st) => (
                   <option key={st} value={st}>{st}</option>
                 ))}
-              </select>
+              </SearchableSelect>
             </label>
 
             <label className="flex flex-col gap-1 text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               <span>Sort Invoices By</span>
-              <select
+              <SearchableSelect
                 value={`${sortConfig.key}:${sortConfig.dir}`}
                 onChange={(e) => {
                   const [k, d] = e.target.value.split(':');
@@ -1042,7 +1043,7 @@ export default function GstFilingPage() {
                 <option value="taxableValue:desc">Taxable (High → Low)</option>
                 <option value="tradeName:asc">Party Name (A → Z)</option>
                 <option value="gstRate:desc">GST Rate (High → Low)</option>
-              </select>
+              </SearchableSelect>
             </label>
           </div>
         )}
@@ -1507,7 +1508,7 @@ export default function GstFilingPage() {
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs dark:border-slate-800 dark:bg-slate-900/70">
               <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400">
                 <span>Rows:</span>
-                <select
+                <SearchableSelect
                   value={String(pageSize)}
                   onChange={(e) => {
                     const v = e.target.value;
@@ -1519,7 +1520,7 @@ export default function GstFilingPage() {
                   {PAGE_SIZES.map((sz) => (
                     <option key={String(sz)} value={String(sz)}>{sz === 'ALL' ? 'All' : sz}</option>
                   ))}
-                </select>
+                </SearchableSelect>
                 <span>
                   Page <strong className="text-slate-800 dark:text-slate-100">{safePage}</strong> of{' '}
                   <strong className="text-slate-800 dark:text-slate-100">{totalPages}</strong>

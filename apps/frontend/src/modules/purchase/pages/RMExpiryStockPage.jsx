@@ -32,6 +32,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Pagination } from '@/components/ui/Pagination';
 import Swal from 'sweetalert2';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const DEPLETED_STATUSES = new Set(['DEPLETED', 'EXHAUSTED', 'CONSUMED', 'WASTED']);
 
@@ -604,7 +605,7 @@ export default function RMExpiryStockPage() {
             <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5">
               {/* Category */}
               <div className="relative flex items-center">
-                <select
+                <SearchableSelect
                   value={categoryFilter}
                   onChange={(e) => { setCategoryFilter(e.target.value); setCurrentPage(1); }}
                   aria-label="Filter by category"
@@ -614,13 +615,13 @@ export default function RMExpiryStockPage() {
                   {categoryOptions.map(cat => (
                     <option key={cat} value={cat}>{cat}</option>
                   ))}
-                </select>
-                <ChevronDown className="w-3 h-3 absolute right-2 pointer-events-none text-slate-400" />
+                </SearchableSelect>
+                
               </div>
 
               {/* Horizon */}
               <div className="relative flex items-center">
-                <select
+                <SearchableSelect
                   value={daysHorizon}
                   onChange={(e) => { setDaysHorizon(e.target.value); setCurrentPage(1); }}
                   aria-label="Filter by days horizon"
@@ -631,13 +632,13 @@ export default function RMExpiryStockPage() {
                   <option value="30">Next 30 Days</option>
                   <option value="60">Next 60 Days</option>
                   <option value="90">Next 90 Days</option>
-                </select>
-                <ChevronDown className="w-3 h-3 absolute right-2 pointer-events-none text-slate-400" />
+                </SearchableSelect>
+                
               </div>
 
               {/* Sort By */}
               <div className="relative flex items-center">
-                <select
+                <SearchableSelect
                   value={sortBy}
                   onChange={(e) => { setSortBy(e.target.value); setCurrentPage(1); }}
                   aria-label="Sort batches"
@@ -648,13 +649,13 @@ export default function RMExpiryStockPage() {
                   <option value="VALUE_DESC">Sort: Highest Value</option>
                   <option value="QTY_DESC">Sort: Highest Stock</option>
                   <option value="NAME_ASC">Sort: Material A–Z</option>
-                </select>
-                <ChevronDown className="w-3 h-3 absolute right-2 pointer-events-none text-slate-400" />
+                </SearchableSelect>
+                
               </div>
 
               {/* Rows per Page */}
               <div className="relative flex items-center">
-                <select
+                <SearchableSelect
                   value={itemsPerPage}
                   onChange={(e) => { setItemsPerPage(Number(e.target.value)); setCurrentPage(1); }}
                   aria-label="Rows per page"
@@ -663,8 +664,8 @@ export default function RMExpiryStockPage() {
                   {[15, 25, 50, 100].map((n) => (
                     <option key={n} value={n}>{n} / page</option>
                   ))}
-                </select>
-                <ChevronDown className="w-3 h-3 absolute right-2 pointer-events-none text-slate-400" />
+                </SearchableSelect>
+                
               </div>
 
               {hasActiveFilter && (

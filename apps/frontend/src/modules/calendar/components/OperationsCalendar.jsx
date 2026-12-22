@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { api } from '@/lib/axios';
 import { fuzzyMatch } from '@/utils/fuzzySearch';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 // ============================================================================
 // 1. MODULE & STATUS CONFIGURATION (4 ERP PILLARS)
@@ -2226,7 +2227,7 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
 
                 <div className="space-y-1">
                   <label className="font-bold text-slate-600 dark:text-slate-300">Status</label>
-                  <select
+                  <SearchableSelect
                     value={formData.status}
                     onChange={e => setFormData(p => ({ ...p, status: e.target.value }))}
                     className="w-full px-2.5 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg outline-none focus:border-indigo-500 text-xs text-slate-900 dark:text-white"
@@ -2234,7 +2235,7 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
                     {Object.keys(EVENT_STATUSES).map(s => (
                       <option key={s} value={s}>{s}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
               </div>
 
@@ -2373,7 +2374,7 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
                         )}
                       </div>
                     ) : f.type === 'select' ? (
-                      <select
+                      <SearchableSelect
                         value={formData[f.key] || ''}
                         onChange={e => {
                           const updated = { ...formData, [f.key]: e.target.value };
@@ -2389,7 +2390,7 @@ export default function OperationsCalendar({ operationalMilestones = EMPTY_MILES
                         {f.options.map(opt => (
                           <option key={opt} value={opt}>{opt}</option>
                         ))}
-                      </select>
+                      </SearchableSelect>
                     ) : (
                       <input
                         type={f.type}

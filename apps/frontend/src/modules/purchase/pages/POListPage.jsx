@@ -49,6 +49,7 @@ import {
 import { Card, CardContent } from '@/components/ui/card';
 import { Pagination } from '@/components/ui/Pagination';
 import DashboardBackButton from '@/components/ui/DashboardBackButton';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const STATUS_ORDER = ['PENDING', 'ORDERED', 'RECEIVED'];
 const STATUS_LABELS = {
@@ -1219,7 +1220,7 @@ export default function POListPage() {
 
               {/* Status Filter */}
               <div className="relative flex items-center w-full sm:w-auto sm:min-w-[145px] min-w-0">
-                <select
+                <SearchableSelect
                   value={statusFilter}
                   onChange={(e) => {
                     setStatusFilter(e.target.value);
@@ -1233,13 +1234,13 @@ export default function POListPage() {
                   <option value="RECEIVED">Received</option>
                   <option value="APPROVED">Approved</option>
                   <option value="REJECTED">Rejected</option>
-                </select>
-                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
+                </SearchableSelect>
+                
               </div>
 
               {/* Payment Filter */}
               <div className="relative flex items-center w-full sm:w-auto sm:min-w-[145px] min-w-0">
-                <select
+                <SearchableSelect
                   value={paymentFilter}
                   onChange={(e) => {
                     setPaymentFilter(e.target.value);
@@ -1252,8 +1253,8 @@ export default function POListPage() {
                   <option value="PAID">Paid Only</option>
                   <option value="PARTIALLY_PAID">Partial Only</option>
                   <option value="UNPAID">Unpaid Only</option>
-                </select>
-                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
+                </SearchableSelect>
+                
               </div>
 
               {/* Sort Dropdown (Styled identically to Date Range & /setup/raw-material) */}
@@ -1261,7 +1262,7 @@ export default function POListPage() {
                 <span className="absolute left-2.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-indigo-600 dark:text-indigo-400">
                   <ArrowUpDown className="w-3.5 h-3.5" />
                 </span>
-                <select
+                <SearchableSelect
                   value={sortBy}
                   onChange={(e) => {
                     setSortBy(e.target.value);
@@ -1282,8 +1283,8 @@ export default function POListPage() {
                   <option value="total_asc">Sort: Grand Total (Low to High)</option>
                   <option value="due_desc">Sort: Due Amount (High to Low)</option>
                   <option value="due_asc">Sort: Due Amount (Low to High)</option>
-                </select>
-                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
+                </SearchableSelect>
+                
               </div>
 
               {/* Quick Reset */}
@@ -2169,7 +2170,7 @@ export default function POListPage() {
               <span className="hidden sm:inline">Page {currentPage} of {totalPages}</span>
               <div className="flex items-center gap-1 sm:border-l sm:border-slate-200 sm:dark:border-slate-800 sm:pl-2">
                 <span>Per page:</span>
-                <select
+                <SearchableSelect
                   value={itemsPerPage}
                   onChange={(e) => {
                     setItemsPerPage(Number(e.target.value));
@@ -2181,7 +2182,7 @@ export default function POListPage() {
                   <option value={25}>25</option>
                   <option value={50}>50</option>
                   <option value={100}>100</option>
-                </select>
+                </SearchableSelect>
               </div>
             </div>
           </div>

@@ -6,6 +6,7 @@ import Swal from 'sweetalert2';
 import { api } from '@/lib/axios';
 import { CrmDataTable, CrmModal, CrmNotesAttachmentsModal, CrmStatusBadge } from '../components/CrmShared';
 import { formatDateShort } from '../utils/crmUtils';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const EMPTY_ITEM = { description: '', partNo: '', drawingNo: '', revision: 'A', materialName: '', qty: 1, uom: 'PCS', annualVolume: '', deliveryDate: '', finishTests: '' };
 
@@ -96,16 +97,16 @@ export default function CrmEnquiriesPage({ bootstrap }) {
           <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <label className="space-y-1"><span className="font-bold">Customer *</span>
-                <select value={form.customerId} onChange={(e) => setForm((p) => ({ ...p, customerId: e.target.value }))} className="w-full h-9 px-3 rounded-xl border bg-white dark:bg-slate-950">
+                <SearchableSelect value={form.customerId} onChange={(e) => setForm((p) => ({ ...p, customerId: e.target.value }))} className="w-full h-9 px-3 rounded-xl border bg-white dark:bg-slate-950">
                   <option value="">Select customer</option>
                   {(bootstrap?.customers || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
+                </SearchableSelect>
               </label>
               <label className="space-y-1"><span className="font-bold">Subcontract / Raw Material Supplier</span>
-                <select value={form.supplierId} onChange={(e) => setForm((p) => ({ ...p, supplierId: e.target.value }))} className="w-full h-9 px-3 rounded-xl border bg-white dark:bg-slate-950">
+                <SearchableSelect value={form.supplierId} onChange={(e) => setForm((p) => ({ ...p, supplierId: e.target.value }))} className="w-full h-9 px-3 rounded-xl border bg-white dark:bg-slate-950">
                   <option value="">In-house / Optional supplier</option>
                   {(bootstrap?.suppliers || []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
+                </SearchableSelect>
               </label>
               <label className="space-y-1"><span className="font-bold">Drawing Rev</span>
                 <input value={form.drawingRevision} onChange={(e) => setForm((p) => ({ ...p, drawingRevision: e.target.value }))} className="w-full h-9 px-3 rounded-xl border bg-white dark:bg-slate-950" />

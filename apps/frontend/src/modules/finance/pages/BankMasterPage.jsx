@@ -7,6 +7,7 @@ import {
 import { api } from '@/lib/axios';
 import { formatINRBank } from '../components/bank-statement/bankStatementHelpers';
 import { fuzzyMatch } from '@/utils/fuzzySearch';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const ACCOUNT_TYPES = [
   { id: 'BANK', label: 'Bank Account' },
@@ -375,7 +376,7 @@ export default function BankMasterPage() {
             </div>
 
             <div className="grid grid-cols-2 gap-2 w-full sm:contents">
-              <select
+              <SearchableSelect
                 value={typeFilter}
                 onChange={(e) => setTypeFilter(e.target.value)}
                 aria-label="Filter by account type"
@@ -383,9 +384,9 @@ export default function BankMasterPage() {
               >
                 <option value="ALL">All Types</option>
                 {ACCOUNT_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-              </select>
+              </SearchableSelect>
 
-              <select
+              <SearchableSelect
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
                 aria-label="Filter by status"
@@ -394,7 +395,7 @@ export default function BankMasterPage() {
                 <option value="ACTIVE">Active Only</option>
                 <option value="INACTIVE">Inactive Only</option>
                 <option value="ALL">All Statuses</option>
-              </select>
+              </SearchableSelect>
             </div>
           </div>
         </div>
@@ -816,13 +817,13 @@ export default function BankMasterPage() {
 
               <div>
                 <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Account Type</label>
-                <select
+                <SearchableSelect
                   value={formModal.data.accountType}
                   onChange={(e) => setFormModal({ ...formModal, data: { ...formModal.data, accountType: e.target.value } })}
                   className="w-full h-9 px-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
                 >
                   {ACCOUNT_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-                </select>
+                </SearchableSelect>
               </div>
 
               <div>
@@ -966,7 +967,7 @@ export default function BankMasterPage() {
               </div>
               <div>
                 <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Destination Bank / Cash Account *</label>
-                <select
+                <SearchableSelect
                   required
                   value={moveModal.targetAccountId}
                   onChange={(e) => setMoveModal({ ...moveModal, targetAccountId: e.target.value })}
@@ -980,7 +981,7 @@ export default function BankMasterPage() {
                         {a.account_name} ({a.account_number || a.account_type})
                       </option>
                     ))}
-                </select>
+                </SearchableSelect>
               </div>
             </div>
 
@@ -1040,7 +1041,7 @@ export default function BankMasterPage() {
                 )}
 
                 {deleteModal.mode === 'MOVE' && (
-                  <select
+                  <SearchableSelect
                     value={deleteModal.moveToAccountId}
                     onChange={(e) => setDeleteModal({ ...deleteModal, moveToAccountId: e.target.value })}
                     className="w-full h-9 px-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
@@ -1053,7 +1054,7 @@ export default function BankMasterPage() {
                           {a.account_name} ({a.account_number || a.account_type})
                         </option>
                       ))}
-                  </select>
+                  </SearchableSelect>
                 )}
 
                 <label className="flex items-center gap-2 font-bold text-[#B4232F] dark:text-rose-400 cursor-pointer">

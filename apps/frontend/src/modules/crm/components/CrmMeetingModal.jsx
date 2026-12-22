@@ -21,6 +21,7 @@ import {
   CrmOverlapAlert,
 } from './CrmActivityPickers';
 import { CrmLocationPickerModal } from './CrmLocationPickerModal';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const toIstDateAndTime = (iso, fallbackHourOffset = 1) => {
   const base = iso ? new Date(iso) : new Date(Date.now() + fallbackHourOffset * 3600000);
@@ -179,9 +180,9 @@ export default function CrmMeetingModal({ meeting = null, bootstrap, onClose, on
           {/* Meeting Venue */}
           <div className="flex flex-col sm:flex-row sm:items-center gap-1">
             <label className={labelCls}>Meeting Venue</label>
-            <select value={form.meetingVenue} onChange={(e) => setField('meetingVenue', e.target.value)} className={reqCls}>
+            <SearchableSelect value={form.meetingVenue} onChange={(e) => setField('meetingVenue', e.target.value)} className={reqCls}>
               {MEETING_VENUE_OPTIONS.map((v) => <option key={v} value={v}>{v}</option>)}
-            </select>
+            </SearchableSelect>
           </div>
 
           {/* Location (URL for Online, Map Picker for Client location / Offline / In-office) */}
@@ -235,9 +236,9 @@ export default function CrmMeetingModal({ meeting = null, bootstrap, onClose, on
             <div className="flex flex-1 min-w-0 gap-1.5">
               <input type="date" value={form.fromDate} onChange={(e) => setField('fromDate', e.target.value)} className={reqCls} />
               {!form.allDay && (
-                <select value={form.fromTime} onChange={(e) => setField('fromTime', e.target.value)} className={`${inputCls} w-32 shrink-0`}>
+                <SearchableSelect value={form.fromTime} onChange={(e) => setField('fromTime', e.target.value)} className={`${inputCls} w-32 shrink-0`}>
                   {TIME_SLOTS_15.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-                </select>
+                </SearchableSelect>
               )}
             </div>
           </div>
@@ -248,9 +249,9 @@ export default function CrmMeetingModal({ meeting = null, bootstrap, onClose, on
             <div className="flex flex-1 min-w-0 gap-1.5">
               <input type="date" value={form.toDate} onChange={(e) => setField('toDate', e.target.value)} className={reqCls} />
               {!form.allDay && (
-                <select value={form.toTime} onChange={(e) => setField('toTime', e.target.value)} className={`${inputCls} w-32 shrink-0`}>
+                <SearchableSelect value={form.toTime} onChange={(e) => setField('toTime', e.target.value)} className={`${inputCls} w-32 shrink-0`}>
                   {TIME_SLOTS_15.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-                </select>
+                </SearchableSelect>
               )}
             </div>
           </div>
@@ -258,10 +259,10 @@ export default function CrmMeetingModal({ meeting = null, bootstrap, onClose, on
           {/* Host */}
           <div className="flex flex-col sm:flex-row sm:items-center gap-1">
             <label className={labelCls}>Host</label>
-            <select value={form.hostId} onChange={(e) => setField('hostId', e.target.value)} className={inputCls}>
+            <SearchableSelect value={form.hostId} onChange={(e) => setField('hostId', e.target.value)} className={inputCls}>
               <option value="">Select host</option>
               {(bootstrap?.users || []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-            </select>
+            </SearchableSelect>
           </div>
 
           {/* Live Overlap Conflict Alert matching Screenshot 6! */}
@@ -322,9 +323,9 @@ export default function CrmMeetingModal({ meeting = null, bootstrap, onClose, on
               </label>
               {form.repeatEnabled && (
                 <>
-                  <select value={form.repeatFreq} onChange={(e) => setField('repeatFreq', e.target.value)} className={`${inputCls} w-28`}>
+                  <SearchableSelect value={form.repeatFreq} onChange={(e) => setField('repeatFreq', e.target.value)} className={`${inputCls} w-28`}>
                     {['Daily', 'Weekly', 'Monthly', 'Yearly'].map((f) => <option key={f} value={f}>{f}</option>)}
-                  </select>
+                  </SearchableSelect>
                   <input type="date" value={form.repeatUntil} onChange={(e) => setField('repeatUntil', e.target.value)} className={`${inputCls} w-36`} />
                 </>
               )}
@@ -334,9 +335,9 @@ export default function CrmMeetingModal({ meeting = null, bootstrap, onClose, on
           {/* Participants Reminder */}
           <div className="flex flex-col sm:flex-row sm:items-center gap-1">
             <label className={labelCls}>Participants Reminder</label>
-            <select value={form.reminderMinutes} onChange={(e) => setField('reminderMinutes', e.target.value)} className={inputCls}>
+            <SearchableSelect value={form.reminderMinutes} onChange={(e) => setField('reminderMinutes', e.target.value)} className={inputCls}>
               {REMINDER_OPTIONS.map((r) => <option key={r.label} value={r.minutes}>{r.label}</option>)}
-            </select>
+            </SearchableSelect>
           </div>
 
           {/* Expanded More Details */}
@@ -344,9 +345,9 @@ export default function CrmMeetingModal({ meeting = null, bootstrap, onClose, on
             <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center gap-1">
                 <label className={labelCls}>Status</label>
-                <select value={form.status} onChange={(e) => setField('status', e.target.value)} className={inputCls}>
+                <SearchableSelect value={form.status} onChange={(e) => setField('status', e.target.value)} className={inputCls}>
                   {['Scheduled', 'Completed', 'Cancelled'].map((s) => <option key={s} value={s}>{s}</option>)}
-                </select>
+                </SearchableSelect>
               </div>
               <div className="flex flex-col sm:flex-row sm:items-center gap-1">
                 <label className={labelCls}>Email Invite</label>

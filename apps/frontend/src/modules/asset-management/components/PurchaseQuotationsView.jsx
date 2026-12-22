@@ -565,6 +565,7 @@ const CATEGORY_MAP = {
 };
 
 import QuickAddSupplierModal from '@/components/forms/QuickAddSupplierModal';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 const AddSupplierInline = QuickAddSupplierModal;
 
 // Searchable Supplier Dropdown Component
@@ -1262,7 +1263,7 @@ function CreatePQForm({ onBack, isReadOnly, editPQId }) {
             </h4>
             <div className="space-y-1.5">
               <Label className="text-xs">GST Rate (%)</Label>
-              <select
+              <SearchableSelect
                 value={chargeGstStates[activeChargeGstEdit]?.rate || 18}
                 onChange={e => {
                   const val = Number(e.target.value);
@@ -1274,7 +1275,7 @@ function CreatePQForm({ onBack, isReadOnly, editPQId }) {
                 className="w-full h-10 px-3 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               >
                 {[0, 5, 12, 18, 28].map(r => <option key={r} value={r}>{r}%</option>)}
-              </select>
+              </SearchableSelect>
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <Button size="sm" onClick={() => setActiveChargeGstEdit(null)} className="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl px-5 h-9">Done</Button>
@@ -1385,11 +1386,11 @@ function CreatePQForm({ onBack, isReadOnly, editPQId }) {
             <div className="space-y-1.5">
               <Label>Currency</Label>
               <div className="relative">
-                <select value={form.currency} onChange={e => update('currency', e.target.value)}
+                <SearchableSelect value={form.currency} onChange={e => update('currency', e.target.value)}
                   className="w-full h-10 px-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
                   {CURRENCIES.map(c => <option key={c}>{c}</option>)}
-                </select>
-                <ChevronDown className="w-4 h-4 text-slate-400 absolute right-2.5 top-3 pointer-events-none" />
+                </SearchableSelect>
+                
               </div>
             </div>
           </div>
@@ -1416,21 +1417,21 @@ function CreatePQForm({ onBack, isReadOnly, editPQId }) {
             <div className="space-y-1.5">
               <Label>Payment Terms</Label>
               <div className="relative">
-                <select value={form.paymentTerms} onChange={e => update('paymentTerms', e.target.value)}
+                <SearchableSelect value={form.paymentTerms} onChange={e => update('paymentTerms', e.target.value)}
                   className="w-full h-10 px-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
                   {['Net 30', 'Net 45', 'Net 60', '100% Advance', '50% Advance', 'LC/Bank'].map(t => <option key={t}>{t}</option>)}
-                </select>
-                <ChevronDown className="w-4 h-4 text-slate-400 absolute right-2.5 top-3 pointer-events-none" />
+                </SearchableSelect>
+                
               </div>
             </div>
             <div className="space-y-1.5">
               <Label>Payment Mode</Label>
               <div className="relative">
-                <select value={form.paymentMode} onChange={e => update('paymentMode', e.target.value)}
+                <SearchableSelect value={form.paymentMode} onChange={e => update('paymentMode', e.target.value)}
                   className="w-full h-10 px-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
                   {PAYMENT_MODES.map(m => <option key={m}>{m}</option>)}
-                </select>
-                <ChevronDown className="w-4 h-4 text-slate-400 absolute right-2.5 top-3 pointer-events-none" />
+                </SearchableSelect>
+                
               </div>
             </div>
             <div className="space-y-1.5">
@@ -1465,14 +1466,14 @@ function CreatePQForm({ onBack, isReadOnly, editPQId }) {
                     <div className="space-y-1">
                       <Label className="text-xs">Category</Label>
                       <div className="relative">
-                        <select
+                        <SearchableSelect
                           disabled={isPrLinked}
                           value={item.category || 'IT Equipment'}
                           onChange={e => handleCategoryChange(idx, e.target.value)}
                           className="w-full h-9 px-2 pr-7 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-60 disabled:cursor-not-allowed disabled:bg-slate-100/50 dark:disabled:bg-slate-800/50"
                         >
                           {['IT Equipment', 'Machinery & Plant', 'Furniture & Fixtures', 'Vehicles', 'Infrastructure', 'Office Equipment', 'Intangible Assets'].map(c => <option key={c}>{c}</option>)}
-                        </select>
+                        </SearchableSelect>
                         {!isPrLinked && <ChevronDown className="w-3 h-3 text-slate-400 absolute right-2 top-3 pointer-events-none" />}
                       </div>
                     </div>
@@ -1499,14 +1500,14 @@ function CreatePQForm({ onBack, isReadOnly, editPQId }) {
                     <div className="space-y-1">
                       <Label className="text-xs">Unit</Label>
                       <div className="relative">
-                        <select
+                        <SearchableSelect
                           disabled={isPrLinked}
                           value={item.unit}
                           onChange={e => updateItem(idx, 'unit', e.target.value)}
                           className="w-full h-9 px-2 pr-7 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-60 disabled:cursor-not-allowed disabled:bg-slate-100/50 dark:disabled:bg-slate-800/50"
                         >
                           {['Nos', 'Pcs', 'Set', 'Kg', 'Ltr', 'Mtr', 'Box'].map(u => <option key={u}>{u}</option>)}
-                        </select>
+                        </SearchableSelect>
                         {!isPrLinked && <ChevronDown className="w-3 h-3 text-slate-400 absolute right-2 top-3 pointer-events-none" />}
                       </div>
                     </div>
@@ -1539,14 +1540,14 @@ function CreatePQForm({ onBack, isReadOnly, editPQId }) {
                     <div className="space-y-1">
                       <Label className="text-xs">GST Rate</Label>
                       <div className="relative">
-                        <select
+                        <SearchableSelect
                           disabled={isInterState}
                           value={item.gstRate}
                           onChange={e => updateItem(idx, 'gstRate', Number(e.target.value))}
                           className="w-full h-9 px-2 pr-7 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-60 disabled:cursor-not-allowed disabled:bg-slate-100/50 dark:disabled:bg-slate-800/50"
                         >
                           {GST_RATES.map(r => <option key={r} value={r}>{r}%</option>)}
-                        </select>
+                        </SearchableSelect>
                         {!isInterState && <ChevronDown className="w-3 h-3 text-slate-400 absolute right-2 top-3 pointer-events-none" />}
                       </div>
                     </div>
@@ -1565,7 +1566,7 @@ function CreatePQForm({ onBack, isReadOnly, editPQId }) {
                     <div className="space-y-1 md:col-span-1">
                       <Label className="text-xs font-semibold text-slate-500">Spec Compliance</Label>
                       <div className="relative">
-                        <select
+                        <SearchableSelect
                           disabled={isReadOnly}
                           value={item.specMatch || 'Yes'}
                           onChange={e => updateItem(idx, 'specMatch', e.target.value)}
@@ -1574,7 +1575,7 @@ function CreatePQForm({ onBack, isReadOnly, editPQId }) {
                           <option value="Yes">Compliant (Yes)</option>
                           <option value="No">Non-Compliant (No)</option>
                           <option value="Partial">Partially Compliant</option>
-                        </select>
+                        </SearchableSelect>
                         {!isReadOnly && <ChevronDown className="w-3 h-3 text-slate-400 absolute right-2 top-3 pointer-events-none" />}
                       </div>
                     </div>
@@ -1817,7 +1818,7 @@ function CompareQuotationsView({ onBack }) {
         <div className="max-w-md space-y-1.5">
           <Label className="text-xs font-bold text-slate-400 uppercase tracking-wider">Select Purchase Request (PR) to Compare</Label>
           <div className="relative">
-            <select
+            <SearchableSelect
               value={selectedPrNo}
               onChange={e => setSelectedPrNo(e.target.value)}
               className="w-full h-[42px] pl-4 pr-10 border border-slate-200 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
@@ -1826,8 +1827,8 @@ function CompareQuotationsView({ onBack }) {
               {prs.map(p => (
                 <option key={p.id} value={p.prNo}>{p.prNo} — {p.itemName || p.description || 'Asset Request'}</option>
               ))}
-            </select>
-            <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-3.5 pointer-events-none" />
+            </SearchableSelect>
+            
           </div>
         </div>
       </div>

@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/axios';
 import { formatINRBank, formatBankDisplayDate, deriveMonthAndFY } from './bankStatementHelpers';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const PREVIEW_FILTERS = [
   { id: 'ALL', label: 'All rows' },
@@ -374,7 +375,7 @@ export default function BankStatementUploadTab({
           <div className="flex items-center gap-2 flex-1 max-w-lg">
             <div className="relative flex-1">
               <Building2 className="w-4 h-4 text-slate-400 dark:text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <select
+              <SearchableSelect
                 id="bs-account-select"
                 aria-label="Bank account"
                 value={selectedAccountId}
@@ -392,7 +393,7 @@ export default function BankStatementUploadTab({
                     {a.account_name} {a.account_number ? `(${a.account_number})` : ''} — Bal: {formatINRBank(a.latest_balance)}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
             {canUpload && (
               <button
@@ -567,7 +568,7 @@ export default function BankStatementUploadTab({
 
           <div className="bg-white dark:bg-slate-900 rounded-[14px] border border-[#E3E8F0] dark:border-slate-800 p-2.5 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
-              <select
+              <SearchableSelect
                 value={rowFilter}
                 onChange={(e) => setRowFilter(e.target.value)}
                 aria-label="Filter preview rows"
@@ -576,7 +577,7 @@ export default function BankStatementUploadTab({
                 {PREVIEW_FILTERS.map((f) => (
                   <option key={f.id} value={f.id}>{f.label}</option>
                 ))}
-              </select>
+              </SearchableSelect>
 
               <button
                 type="button"

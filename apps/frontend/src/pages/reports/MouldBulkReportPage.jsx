@@ -39,6 +39,7 @@ import {
   sliceMouldDetailData,
   toNum,
 } from '@/utils/mouldBulkReportUtils';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const NAV_SECTIONS = [
   {
@@ -1209,7 +1210,7 @@ export default function MouldBulkReportPage() {
             </div>
 
             {/* Specific Mould Filter */}
-            <select
+            <SearchableSelect
               value={mouldFilter}
               onChange={(e) => setMouldFilter(e.target.value)}
               aria-label="Filter by mould code"
@@ -1219,10 +1220,10 @@ export default function MouldBulkReportPage() {
               {filterOptions.mouldCodes.map((code) => (
                 <option key={code} value={code}>{code}</option>
               ))}
-            </select>
+            </SearchableSelect>
 
             {/* Status Filter */}
-            <select
+            <SearchableSelect
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               aria-label="Filter by batch status"
@@ -1232,7 +1233,7 @@ export default function MouldBulkReportPage() {
               {filterOptions.statuses.map((st) => (
                 <option key={st} value={st}>{st}</option>
               ))}
-            </select>
+            </SearchableSelect>
 
             <button
               type="button"

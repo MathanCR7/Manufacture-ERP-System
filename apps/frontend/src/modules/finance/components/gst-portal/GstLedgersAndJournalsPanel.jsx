@@ -4,6 +4,7 @@ import {
 } from 'lucide-react';
 import { formatINRBank, formatBankDisplayDate } from '../bank-statement/bankStatementHelpers';
 import { fuzzyMatch } from '@/utils/fuzzySearch';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 /**
  * Displays:
@@ -206,7 +207,7 @@ export default function GstLedgersAndJournalsPanel({
                 </div>
                 <div>
                   <label className="block font-bold text-[10.5px] mb-1">Tax Head</label>
-                  <select
+                  <SearchableSelect
                     value={challanForm.taxHead}
                     onChange={(e) => setChallanForm({ ...challanForm, taxHead: e.target.value })}
                     className="w-full h-8 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 font-bold"
@@ -215,7 +216,7 @@ export default function GstLedgersAndJournalsPanel({
                     <option value="SGST">SGST</option>
                     <option value="IGST">IGST</option>
                     <option value="COMBINED">Combined Challan</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
                 <div>
                   <label className="block font-bold text-[10.5px] mb-1">Amount (₹)</label>

@@ -41,6 +41,7 @@ import {
   normalizeReportFilterOption,
   paginateReportRows,
 } from '@/utils/reportTablePagination';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 /**
  * Compact hook to tune Recharts axis widths & pie proportions on narrow phones (<640px)
@@ -334,7 +335,7 @@ function TablePaginationBar({ pagination, pageSize, onPageChange, onPageSizeChan
     <div className="flex flex-col gap-2 max-w-full overflow-x-clip rounded-xl border border-slate-200/90 bg-slate-50/75 px-2.5 py-1.5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900/70">
       <div className="flex items-center justify-center sm:justify-start gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">
         <span>Rows / page:</span>
-        <select
+        <SearchableSelect
           value={String(pageSize)}
           onChange={(e) => {
             const val = e.target.value;
@@ -348,7 +349,7 @@ function TablePaginationBar({ pagination, pageSize, onPageChange, onPageSizeChan
               {opt === 'ALL' ? `All (${pagination.totalRecords})` : opt}
             </option>
           ))}
-        </select>
+        </SearchableSelect>
       </div>
 
       <Pagination
@@ -526,7 +527,7 @@ export function ReportDataTable({
           {filters.map((f) => {
             const opts = Array.isArray(f.options) ? f.options : [];
             return (
-              <select
+              <SearchableSelect
                 key={f.key}
                 value={filterVals[f.key] || 'ALL'}
                 onChange={(e) => {
@@ -545,7 +546,7 @@ export function ReportDataTable({
                     </option>
                   );
                 })}
-              </select>
+              </SearchableSelect>
             );
           })}
 
@@ -607,7 +608,7 @@ export function ReportDataTable({
         <div className="lg:hidden flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/80 px-2 py-1.5 dark:border-slate-800 dark:bg-slate-900/60">
           {sortableCols.length > 0 ? (
             <div className="flex items-center gap-1 min-w-0 flex-1">
-              <select
+              <SearchableSelect
                 value={sortKey || ''}
                 onChange={(e) => {
                   const val = e.target.value;
@@ -629,7 +630,7 @@ export function ReportDataTable({
                     Sort: {c.header}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
               {sortKey ? (
                 <button
                   type="button"

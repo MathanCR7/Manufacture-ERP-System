@@ -20,6 +20,7 @@ import ProductionFloorCockpitModal from '../components/ProductionFloorCockpitMod
 import { analyzeProductionBatchNumber } from '../utils/batchNumberUtil';
 import useAuthStore from '@/app/store/authStore';
 import Swal from 'sweetalert2';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 export default function StandardProductionListPage() {
   const navigate = useNavigate();
@@ -755,7 +756,7 @@ export default function StandardProductionListPage() {
               
               {/* Status Filter */}
               <div className="relative min-w-0 sm:flex-none sm:min-w-[125px] flex items-center">
-                <select
+                <SearchableSelect
                   value={statusFilter}
                   onChange={(e) => {
                     setStatusFilter(e.target.value);
@@ -771,15 +772,13 @@ export default function StandardProductionListPage() {
                   <option value="Lab Test In Progress">In QC Queue</option>
                   <option value="Paused">Paused</option>
                   <option value="Cancelled">Cancelled</option>
-                </select>
-                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-slate-400">
-                  <ChevronDown className="w-3.5 h-3.5" />
-                </span>
+                </SearchableSelect>
+                
               </div>
 
               {/* Base Master Filter */}
               <div className="relative min-w-0 sm:flex-none sm:min-w-[140px] flex items-center">
-                <select
+                <SearchableSelect
                   value={baseFilter}
                   onChange={(e) => {
                     setBaseFilter(e.target.value);
@@ -792,15 +791,13 @@ export default function StandardProductionListPage() {
                   {baseOptions.map(base => (
                     <option key={base} value={base}>{base}</option>
                   ))}
-                </select>
-                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-slate-400">
-                  <ChevronDown className="w-3.5 h-3.5" />
-                </span>
+                </SearchableSelect>
+                
               </div>
 
               {/* Shift Filter */}
               <div className="relative min-w-0 sm:flex-none sm:min-w-[115px] flex items-center">
-                <select
+                <SearchableSelect
                   value={shiftFilter}
                   onChange={(e) => {
                     setShiftFilter(e.target.value);
@@ -814,15 +811,13 @@ export default function StandardProductionListPage() {
                   <option value="Evening">Evening</option>
                   <option value="Night">Night</option>
                   <option value="General">General</option>
-                </select>
-                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-slate-400">
-                  <ChevronDown className="w-3.5 h-3.5" />
-                </span>
+                </SearchableSelect>
+                
               </div>
 
               {/* Date Preset Filter */}
               <div className="relative min-w-0 sm:flex-none sm:min-w-[115px] flex items-center">
-                <select
+                <SearchableSelect
                   value={datePreset}
                   onChange={(e) => {
                     setDatePreset(e.target.value);
@@ -835,10 +830,8 @@ export default function StandardProductionListPage() {
                   <option value="TODAY">Today</option>
                   <option value="THIS_WEEK">This Week</option>
                   <option value="THIS_MONTH">This Month</option>
-                </select>
-                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-slate-400">
-                  <ChevronDown className="w-3.5 h-3.5" />
-                </span>
+                </SearchableSelect>
+                
               </div>
 
               {/* Reset Filters Button */}
@@ -888,7 +881,7 @@ export default function StandardProductionListPage() {
                     />
                     <span>Select all on page ({paginatedBatches.length})</span>
                   </label>
-                  <select
+                  <SearchableSelect
                     value={sortBy}
                     onChange={(e) => {
                       setSortBy(e.target.value);
@@ -905,7 +898,7 @@ export default function StandardProductionListPage() {
                     <option value="status_asc">Sort: Status</option>
                     {canViewCosting && <option value="cost_desc">Sort: Highest Cost</option>}
                     {canViewCosting && <option value="cost_asc">Sort: Lowest Cost</option>}
-                  </select>
+                  </SearchableSelect>
                 </div>
                 {paginatedBatches.map((b) => {
                   const batchAnalysis = analyzeProductionBatchNumber(b.referenceNo || b.batchNo, b.startDate || b.createdAt);
@@ -1548,7 +1541,7 @@ export default function StandardProductionListPage() {
               <span>Page {currentPage} of {totalPages}</span>
               <div className="flex items-center gap-1 border-l border-slate-200 dark:border-slate-800 pl-2">
                 <span>Per page:</span>
-                <select
+                <SearchableSelect
                   value={itemsPerPage}
                   onChange={(e) => {
                     setItemsPerPage(Number(e.target.value));
@@ -1560,7 +1553,7 @@ export default function StandardProductionListPage() {
                   <option value={25}>25</option>
                   <option value={50}>50</option>
                   <option value={100}>100</option>
-                </select>
+                </SearchableSelect>
               </div>
             </div>
           </div>

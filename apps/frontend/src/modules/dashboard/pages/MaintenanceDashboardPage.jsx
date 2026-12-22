@@ -10,6 +10,7 @@ import {
   Search, TrendingDown, Wrench,
 } from 'lucide-react';
 import { api } from '@/lib/axios';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const AUTO_REFRESH_MS = 30000;
 const COLORS = ['#0A6ED1', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444', '#14b8a6', '#6366f1', '#ec4899'];
@@ -295,7 +296,7 @@ export default function MaintenanceDashboardPage() {
           <h1 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 whitespace-nowrap">
             Maintenance &amp; Assets
           </h1>
-          <select
+          <SearchableSelect
             value={selectedDept}
             onChange={(e) => setSelectedDept(e.target.value)}
             aria-label="Filter by department"
@@ -305,7 +306,7 @@ export default function MaintenanceDashboardPage() {
             {deptOptions.map((dept) => (
               <option key={dept} value={dept}>{dept}</option>
             ))}
-          </select>
+          </SearchableSelect>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -736,7 +737,7 @@ export default function MaintenanceDashboardPage() {
                     className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:border-[#0A6ED1] focus:outline-none"
                   />
                 </div>
-                <select
+                <SearchableSelect
                   value={selectedCategory}
                   onChange={(e) => setSelectedCategory(e.target.value)}
                   className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
@@ -745,7 +746,7 @@ export default function MaintenanceDashboardPage() {
                   {categoryOptions.map((c) => (
                     <option key={c} value={c}>{c}</option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
 
               <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">

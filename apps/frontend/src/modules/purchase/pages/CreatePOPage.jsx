@@ -131,6 +131,7 @@ function SupplierSelect({ suppliers, value, onChange, onAddNew }) {
 }
 
 import RawMaterialSelect from '../components/SearchableItemSelect';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 /* ─────────────────────────────────────────────────────────────────────────────
    Main CreatePOPage Component
@@ -1450,7 +1451,7 @@ export default function CreatePOPage({ onBack }) {
               Purchase Status <span className="text-rose-500">*</span>
             </Label>
             <div className="relative">
-              <select 
+              <SearchableSelect 
                 value={formData.purchaseStatus}
                 onChange={(e) => {
                   const newStatus = e.target.value;
@@ -1476,8 +1477,8 @@ export default function CreatePOPage({ onBack }) {
                 <option value="Draft">Draft (Pending)</option>
                 <option value="Ordered">Ordered (Awaiting Delivery)</option>
                 <option value="Received">Received (Direct Receive)</option>
-              </select>
-              <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
+              </SearchableSelect>
+              
             </div>
           </div>
 
@@ -1611,7 +1612,7 @@ export default function CreatePOPage({ onBack }) {
               Transport Mode
             </Label>
             <div className="relative">
-              <select
+              <SearchableSelect
                 value={formData.transportMode}
                 onChange={(e) => setFormData({ ...formData, transportMode: e.target.value })}
                 className="w-full h-9 px-3 py-1.5 text-xs border rounded-xl bg-slate-50/70 dark:bg-slate-900/90 border-slate-300 dark:border-slate-700 hover:border-indigo-400 focus:outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-500/20 text-slate-800 dark:text-slate-200 font-medium cursor-pointer appearance-none shadow-2xs"
@@ -1621,8 +1622,8 @@ export default function CreatePOPage({ onBack }) {
                 <option value="AIR">✈️ Air Freight</option>
                 <option value="SHIP">🚢 Ship / Maritime</option>
                 <option value="OTHER">📦 Other / Courier</option>
-              </select>
-              <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
+              </SearchableSelect>
+              
             </div>
           </div>
 
@@ -1926,7 +1927,7 @@ export default function CreatePOPage({ onBack }) {
                               ? baseGstSlabs
                               : [...baseGstSlabs, selectedGst].sort((a, b) => a - b);
                             return (
-                              <select
+                              <SearchableSelect
                                 disabled={!item.gstApplicable}
                                 value={selectedGst}
                                 onChange={(e) => {
@@ -1938,7 +1939,7 @@ export default function CreatePOPage({ onBack }) {
                                 {gstOptions.map(rateVal => (
                                   <option key={rateVal} value={rateVal}>{rateVal}%</option>
                                 ))}
-                              </select>
+                              </SearchableSelect>
                             );
                           })()}
                         </td>
@@ -2346,7 +2347,7 @@ export default function CreatePOPage({ onBack }) {
                 {formData.shippingGstApplicable && (
                   <div className="flex items-center justify-between gap-1 pt-0.5">
                     <span className="text-[10px] text-slate-500 font-medium">Rate:</span>
-                    <select
+                    <SearchableSelect
                       value={formData.shippingGstPercentage}
                       onChange={(e) => setFormData({ ...formData, shippingGstPercentage: Number(e.target.value) })}
                       className="h-6 text-[11px] px-1.5 rounded-md border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 font-bold focus:outline-none"
@@ -2356,7 +2357,7 @@ export default function CreatePOPage({ onBack }) {
                       <option value={12}>12%</option>
                       <option value={18}>18%</option>
                       <option value={28}>28%</option>
-                    </select>
+                    </SearchableSelect>
                     {shipping > 0 && (
                       <span className="text-[10px] font-mono text-indigo-600 dark:text-indigo-400 font-bold">
                         +₹{shippingGstAmount.toFixed(2)}
@@ -2400,7 +2401,7 @@ export default function CreatePOPage({ onBack }) {
                 {formData.otherChargesGstApplicable && (
                   <div className="flex items-center justify-between gap-1 pt-0.5">
                     <span className="text-[10px] text-slate-500 font-medium">Rate:</span>
-                    <select
+                    <SearchableSelect
                       value={formData.otherChargesGstPercentage}
                       onChange={(e) => setFormData({ ...formData, otherChargesGstPercentage: Number(e.target.value) })}
                       className="h-6 text-[11px] px-1.5 rounded-md border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 font-bold focus:outline-none"
@@ -2410,7 +2411,7 @@ export default function CreatePOPage({ onBack }) {
                       <option value={12}>12%</option>
                       <option value={18}>18%</option>
                       <option value={28}>28%</option>
-                    </select>
+                    </SearchableSelect>
                     {otherCharges > 0 && (
                       <span className="text-[10px] font-mono text-indigo-600 dark:text-indigo-400 font-bold">
                         +₹{otherChargesGstAmount.toFixed(2)}

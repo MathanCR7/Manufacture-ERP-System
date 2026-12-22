@@ -17,6 +17,7 @@ import {
 import DashboardBackButton from '@/components/ui/DashboardBackButton';
 import Swal from 'sweetalert2';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const STATUS_BADGE = {
   REQUESTED: { label: 'Requested', cls: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800' },
@@ -494,7 +495,7 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
             </div>
 
             <div className="flex items-center flex-wrap gap-1.5">
-              <select
+              <SearchableSelect
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
                 className="h-8 px-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
@@ -508,9 +509,9 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                 <option value="DELIVERED">Delivered</option>
                 <option value="INVOICED">Invoiced</option>
                 <option value="QUOTATION_REJECTED">Rejected</option>
-              </select>
+              </SearchableSelect>
 
-              <select
+              <SearchableSelect
                 value={paymentFilter}
                 onChange={(e) => setPaymentFilter(e.target.value)}
                 className="h-8 px-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
@@ -521,7 +522,7 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                 <option value="PENDING">Pending</option>
                 <option value="PARTIAL">Partial</option>
                 <option value="FAILED">Failed</option>
-              </select>
+              </SearchableSelect>
             </div>
           </div>
 
@@ -1089,7 +1090,7 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
             <div className="p-4 space-y-2.5">
               <div>
                 <Label className="text-[10px]">Payment Status</Label>
-                <select
+                <SearchableSelect
                   value={paymentForm.paymentStatus}
                   onChange={(e) => setPaymentForm({ ...paymentForm, paymentStatus: e.target.value })}
                   className="w-full h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-bold"
@@ -1100,12 +1101,12 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                   <option value="PENDING">PENDING</option>
                   <option value="UNPAID">UNPAID</option>
                   <option value="FAILED">FAILED</option>
-                </select>
+                </SearchableSelect>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <Label className="text-[10px]">Channel / Mode</Label>
-                  <select
+                  <SearchableSelect
                     value={paymentForm.paymentChannel}
                     onChange={(e) => setPaymentForm({ ...paymentForm, paymentChannel: e.target.value, paymentMethod: e.target.value })}
                     className="w-full h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold"
@@ -1117,7 +1118,7 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                     <option value="NET_BANKING">NetBanking</option>
                     <option value="BANK_TRANSFER">Bank / NEFT / RTGS</option>
                     <option value="CASH">Cash</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
                 <div>
                   <Label className="text-[10px]">Paid Amount (₹)</Label>
@@ -1199,7 +1200,7 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
               {accountForm.mode === 'existing' ? (
                 <div>
                   <Label className="text-[10px]">Select Customer</Label>
-                  <select
+                  <SearchableSelect
                     value={accountForm.customerId}
                     onChange={(e) => {
                       const sel = accounts.find((a) => a.customerId === e.target.value);
@@ -1217,7 +1218,7 @@ export default function CustomerPortalAdminPage({ defaultTab = 'orders' }) {
                         {a.name} {a.phone ? `(${a.phone})` : ''} {a.portalAccount ? '✓ Has Portal' : ''}
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

@@ -23,6 +23,7 @@ import {
 
 // Safely import QRCode
 import _QRCode from 'react-qr-code';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 const QRCode = typeof _QRCode === 'function' ? _QRCode : (_QRCode?.default || _QRCode?.QRCode || 'div');
 
 const LAB_STATUS_CONFIG = {
@@ -446,7 +447,7 @@ const GRNListPage = () => {
 
               {/* Lab Status Filter */}
               <div className="relative w-full sm:w-auto sm:min-w-[120px]">
-                <select
+                <SearchableSelect
                   value={filterLabStatus}
                   onChange={(e) => {
                     setFilterLabStatus(e.target.value);
@@ -460,13 +461,13 @@ const GRNListPage = () => {
                   <option value="LAB_EXEMPT">Lab Exempt</option>
                   <option value="LAB_REJECTED">Rejected</option>
                   <option value="LAB_RESAMPLE">Re-sample</option>
-                </select>
-                <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-400 pointer-events-none" />
+                </SearchableSelect>
+                
               </div>
 
               {/* Inventory Filter */}
               <div className="relative w-full sm:w-auto sm:min-w-[120px]">
-                <select
+                <SearchableSelect
                   value={filterInvStatus}
                   onChange={(e) => {
                     setFilterInvStatus(e.target.value);
@@ -477,8 +478,8 @@ const GRNListPage = () => {
                   <option value="ALL">Inventory: All</option>
                   <option value="UPLOADED">Stock In Only</option>
                   <option value="NOT_UPLOADED">Not Uploaded</option>
-                </select>
-                <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-400 pointer-events-none" />
+                </SearchableSelect>
+                
               </div>
 
               {/* Date Pickers */}
@@ -507,7 +508,7 @@ const GRNListPage = () => {
                   <span className="absolute left-2.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-indigo-600 dark:text-indigo-400">
                     <ArrowUpDown className="w-3.5 h-3.5" />
                   </span>
-                  <select
+                  <SearchableSelect
                     value={sortBy}
                     onChange={(e) => {
                       setSortBy(e.target.value);
@@ -526,8 +527,8 @@ const GRNListPage = () => {
                     <option value="supplier_desc">Sort: Supplier (Z → A)</option>
                     <option value="qty_desc">Sort: Quantity (High to Low)</option>
                     <option value="qty_asc">Sort: Quantity (Low to High)</option>
-                  </select>
-                  <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-400 pointer-events-none" />
+                  </SearchableSelect>
+                  
                 </div>
 
                 {/* Quick Reset */}

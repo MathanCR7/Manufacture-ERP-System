@@ -73,6 +73,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Pagination } from '@/components/ui/Pagination';
 import RMHistoryDrawer from '@/modules/purchase/components/RMHistoryDrawer';
 import RMStockQueryModal from '@/modules/purchase/components/RMStockQueryModal';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 // Reusable Searchable Dropdown Component for Category & Code Filters
 function SearchableFilterDropdown({
@@ -1744,7 +1745,7 @@ export default function RMINOUTStockPage() {
         <div className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-2 px-3 flex flex-col sm:flex-row items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs text-slate-500">
             <span className="font-medium text-[11px]">Per page:</span>
-            <select
+            <SearchableSelect
               value={itemsPerPage}
               onChange={(e) => {
                 setItemsPerPage(Number(e.target.value));
@@ -1757,7 +1758,7 @@ export default function RMINOUTStockPage() {
               <option value={25}>25</option>
               <option value={50}>50</option>
               <option value={100}>100</option>
-            </select>
+            </SearchableSelect>
           </div>
 
           <div className="flex-1 w-full sm:w-auto">
@@ -3021,7 +3022,7 @@ export default function RMINOUTStockPage() {
 
           {/* 5. Movement / Stock Filter */}
           <div>
-            <select
+            <SearchableSelect
               value={movementFilter}
               onChange={(e) => setMovementFilter(e.target.value)}
               className="w-full text-xs px-2 py-1 rounded-md bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-1 focus:ring-emerald-500 outline-hidden cursor-pointer font-medium"
@@ -3037,12 +3038,12 @@ export default function RMINOUTStockPage() {
               <option value="NET_NEGATIVE">⬇️ Net Drawdown (- Movement)</option>
               <option value="LOW_STOCK">⚠️ Low Stock Warning</option>
               <option value="OUT_OF_STOCK">⛔ Out of Stock (Zero)</option>
-            </select>
+            </SearchableSelect>
           </div>
 
           {/* 6. Sorting Selector Dropdown & Reset */}
           <div className="flex items-center gap-1">
-            <select
+            <SearchableSelect
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
               className="w-full text-xs px-2 py-1 rounded-md bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-1 focus:ring-emerald-500 outline-hidden cursor-pointer"
@@ -3065,7 +3066,7 @@ export default function RMINOUTStockPage() {
               <option value="valuation_desc">Valuation (High → Low)</option>
               <option value="rate_desc">Standard Rate (High → Low)</option>
               <option value="qc_desc">QC Rejections First</option>
-            </select>
+            </SearchableSelect>
 
             {(searchTerm || categoryFilter !== 'ALL' || codeFilter !== 'ALL' || movementFilter !== 'ALL' || period !== 'all' || sortBy !== 'code_asc') && (
               <Button

@@ -6,6 +6,7 @@ import {
   StructuredAddressInput,
 } from '@/components/forms/SupplierFormFields';
 import { formatDateToLocalYmd } from '@/utils/customerFormUtils';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 /**
  * Reusable Customer Form Fields used across:
@@ -95,7 +96,7 @@ export default function CustomerFormFields({
   const customerTypeInput = (
     <div className="space-y-1">
       <label className={labelCls}>Customer Type</label>
-      <select
+      <SearchableSelect
         value={form.customerType}
         onChange={(e) => setField('customerType', e.target.value)}
         className={inputCls}
@@ -104,7 +105,7 @@ export default function CustomerFormFields({
         <option value="RETAIL">Customer / Retail (Individual / Walk-In)</option>
         <option value="WHOLESALE">Wholesale Client</option>
         <option value="DISTRIBUTOR">Distributor</option>
-      </select>
+      </SearchableSelect>
     </div>
   );
 

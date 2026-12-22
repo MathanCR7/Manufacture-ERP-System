@@ -5,6 +5,7 @@ import Swal from 'sweetalert2';
 import { api } from '@/lib/axios';
 import { CrmDataTable, CrmModal, CrmStatusBadge } from '../components/CrmShared';
 import { formatDateTimeShort, todayYmd } from '../utils/crmUtils';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 export default function CrmActivitiesPage({ bootstrap }) {
   const qc = useQueryClient();
@@ -121,9 +122,9 @@ export default function CrmActivitiesPage({ bootstrap }) {
       {showNew && (
         <CrmModal title="Log / Schedule Activity" subtitle="Auto number ACT-XXXX" onClose={() => setShowNew(false)} maxWidth="max-w-lg">
           <div className="grid grid-cols-2 gap-3">
-            <label className="space-y-1"><span className="font-bold">Type</span><select value={form.activityType} onChange={(e) => setForm((p) => ({ ...p, activityType: e.target.value }))} className="w-full h-9 px-3 rounded-xl border bg-white dark:bg-slate-950">{['Call', 'Visit', 'Meeting', 'Email', 'Task'].map((t) => <option key={t}>{t}</option>)}</select></label>
-            <label className="space-y-1"><span className="font-bold">Priority</span><select value={form.priority} onChange={(e) => setForm((p) => ({ ...p, priority: e.target.value }))} className="w-full h-9 px-3 rounded-xl border bg-white dark:bg-slate-950">{['High', 'Normal', 'Low'].map((t) => <option key={t}>{t}</option>)}</select></label>
-            <label className="space-y-1"><span className="font-bold">Related Type</span><select value={form.relatedType} onChange={(e) => setForm((p) => ({ ...p, relatedType: e.target.value }))} className="w-full h-9 px-3 rounded-xl border bg-white dark:bg-slate-950">{['Lead', 'Customer', 'Opportunity', 'Enquiry', 'Quotation', 'Order', 'Complaint'].map((t) => <option key={t}>{t}</option>)}</select></label>
+            <label className="space-y-1"><span className="font-bold">Type</span><SearchableSelect value={form.activityType} onChange={(e) => setForm((p) => ({ ...p, activityType: e.target.value }))} className="w-full h-9 px-3 rounded-xl border bg-white dark:bg-slate-950">{['Call', 'Visit', 'Meeting', 'Email', 'Task'].map((t) => <option key={t}>{t}</option>)}</SearchableSelect></label>
+            <label className="space-y-1"><span className="font-bold">Priority</span><SearchableSelect value={form.priority} onChange={(e) => setForm((p) => ({ ...p, priority: e.target.value }))} className="w-full h-9 px-3 rounded-xl border bg-white dark:bg-slate-950">{['High', 'Normal', 'Low'].map((t) => <option key={t}>{t}</option>)}</SearchableSelect></label>
+            <label className="space-y-1"><span className="font-bold">Related Type</span><SearchableSelect value={form.relatedType} onChange={(e) => setForm((p) => ({ ...p, relatedType: e.target.value }))} className="w-full h-9 px-3 rounded-xl border bg-white dark:bg-slate-950">{['Lead', 'Customer', 'Opportunity', 'Enquiry', 'Quotation', 'Order', 'Complaint'].map((t) => <option key={t}>{t}</option>)}</SearchableSelect></label>
             <label className="space-y-1"><span className="font-bold">Related Customer / Label</span>
               <input list="crm-act-cust" value={form.relatedLabel} onChange={(e) => {
                 const c = (bootstrap?.customers || []).find((x) => x.name === e.target.value);
@@ -133,7 +134,7 @@ export default function CrmActivitiesPage({ bootstrap }) {
             </label>
             <label className="col-span-2 space-y-1"><span className="font-bold">Subject *</span><input value={form.subject} onChange={(e) => setForm((p) => ({ ...p, subject: e.target.value }))} className="w-full h-9 px-3 rounded-xl border bg-white dark:bg-slate-950" /></label>
             <label className="space-y-1"><span className="font-bold">Due Date &amp; Time *</span><input type="datetime-local" value={form.dueAt} onChange={(e) => setForm((p) => ({ ...p, dueAt: e.target.value }))} className="w-full h-9 px-3 rounded-xl border bg-white dark:bg-slate-950" /></label>
-            <label className="space-y-1"><span className="font-bold">Assigned To</span><select value={form.assignedTo} onChange={(e) => setForm((p) => ({ ...p, assignedTo: e.target.value }))} className="w-full h-9 px-3 rounded-xl border bg-white dark:bg-slate-950">{(bootstrap?.users || []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
+            <label className="space-y-1"><span className="font-bold">Assigned To</span><SearchableSelect value={form.assignedTo} onChange={(e) => setForm((p) => ({ ...p, assignedTo: e.target.value }))} className="w-full h-9 px-3 rounded-xl border bg-white dark:bg-slate-950">{(bootstrap?.users || []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</SearchableSelect></label>
           </div>
           <div className="mt-4 flex justify-end"><button type="button" onClick={() => createAct.mutate()} className="h-9 px-4 rounded-xl bg-indigo-600 text-white font-bold cursor-pointer">Schedule</button></div>
         </CrmModal>

@@ -7,6 +7,7 @@ import {
 import { api } from '@/lib/axios';
 import { formatINRBank, formatBankDisplayDate, downloadAuthenticatedExcel } from './bankStatementHelpers';
 import BankStatementPagination from './BankStatementPagination';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const DATE_PRESETS = [
   { id: 'all', label: 'All' },
@@ -626,7 +627,7 @@ export default function BankStatementTransactionsTab({
             </>
           )}
 
-          <select
+          <SearchableSelect
             value={accountId}
             aria-label="Account filter"
             onChange={(e) => { setAccountId(e.target.value); setPage(1); }}
@@ -636,9 +637,9 @@ export default function BankStatementTransactionsTab({
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>{a.account_name}</option>
             ))}
-          </select>
+          </SearchableSelect>
 
-          <select
+          <SearchableSelect
             value={dcFilter}
             aria-label="Debit or Credit filter"
             onChange={(e) => { setDcFilter(e.target.value); setPage(1); }}
@@ -647,9 +648,9 @@ export default function BankStatementTransactionsTab({
             <option value="ALL">Debit &amp; Credit</option>
             <option value="DEBIT">Debit Only</option>
             <option value="CREDIT">Credit Only</option>
-          </select>
+          </SearchableSelect>
 
-          <select
+          <SearchableSelect
             value={txnType}
             aria-label="Type filter"
             onChange={(e) => { setTxnType(e.target.value); setPage(1); }}
@@ -659,7 +660,7 @@ export default function BankStatementTransactionsTab({
             {availableTypes.map((t) => (
               <option key={t} value={t}>{t}</option>
             ))}
-          </select>
+          </SearchableSelect>
 
           <div className={preset === 'custom' ? '' : 'lg:col-span-3'}>
             <div className="relative">
@@ -1104,14 +1105,14 @@ export default function BankStatementTransactionsTab({
 
                 <div>
                   <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Bank / Cash Account *</label>
-                  <select
+                  <SearchableSelect
                     required
                     value={editingRow.bankAccountId}
                     onChange={(e) => setEditingRow({ ...editingRow, bankAccountId: e.target.value })}
                     className="w-full h-9 px-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 bg-white dark:bg-slate-950 dark:text-slate-100 font-semibold"
                   >
                     {accounts.map((a) => <option key={a.id} value={a.id}>{a.account_name}</option>)}
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5">
@@ -1405,7 +1406,7 @@ export default function BankStatementTransactionsTab({
               {auditTab === 'LOGS' && (
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <select
+                    <SearchableSelect
                       value={auditActionFilter}
                       onChange={(e) => setAuditActionFilter(e.target.value)}
                       className="h-8 px-2.5 rounded-lg border border-[#E3E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-bold text-[#14213D] dark:text-slate-100 dark:bg-slate-950 dark:text-slate-100"
@@ -1422,7 +1423,7 @@ export default function BankStatementTransactionsTab({
                       <option value="ACCOUNT_CREATE">ACCOUNT_CREATE</option>
                       <option value="ACCOUNT_UPDATE">ACCOUNT_UPDATE</option>
                       <option value="ACCOUNT_DELETE">ACCOUNT_DELETE</option>
-                    </select>
+                    </SearchableSelect>
 
                     <div className="relative w-full sm:w-auto sm:min-w-[260px]">
                       <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />

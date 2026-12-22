@@ -9,7 +9,6 @@ import {
   ChevronRight,
   Download,
   ExternalLink,
-  Filter,
   LayoutGrid,
   List,
   MapPin,
@@ -17,10 +16,8 @@ import {
   Phone,
   Plus,
   RefreshCw,
-  Search,
   Table2,
   Trash2,
-  X,
 } from 'lucide-react';
 import { api } from '@/lib/axios';
 import { CrmNotesAttachmentsModal, CrmStatusBadge } from '../components/CrmShared';
@@ -37,6 +34,13 @@ import {
   CrmRecordsMapView,
 } from '../components/CrmLocationPickerModal';
 import { exportRowsToExcel, formatINR } from '../utils/crmUtils';
+import SearchableSelect from '@/components/ui/SearchableSelect';
+import {
+  CrmActionToolbar,
+  CrmHorizontalFilterPanel,
+  CrmPageHeaderBar,
+  CrmPaginationBar,
+} from '../components/CrmCollapsibleFilterLayout';
 
 const SYSTEM_FILTERS = [
   { key: 'linked_erp', label: 'Linked ERP Customers' },
@@ -74,7 +78,7 @@ export default function CrmAccountsPage({ bootstrap }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
 
-  const [showFilter, setShowFilter] = useState(true);
+  const [showFilter, setShowFilter] = useState(false);
   const [filterQuery, setFilterQuery] = useState('');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('newest');
@@ -177,14 +181,9 @@ export default function CrmAccountsPage({ bootstrap }) {
   const toggleAllPage = (checked) => setSelectedIds(checked ? pageRows.map((r) => r.id) : []);
   const toggleOne = (id) => setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
-  const filteredFieldDefs = FIELD_FILTERS.filter((f) => f.label.toLowerCase().includes(filterQuery.trim().toLowerCase()));
-  const filteredSystemDefs = SYSTEM_FILTERS.filter((f) => f.label.toLowerCase().includes(filterQuery.trim().toLowerCase()));
-
-  const hasActiveFilters = Boolean(
-    search.trim() ||
-    activeSystemFilter ||
-    Object.entries(enabledFields).some(([k, v]) => v && fieldValues[k])
-  );
+  const activeFieldFilterCount = Object.entries(enabledFields).filter(([k, on]) => on && fieldValues[k]).length;
+  const activeFilterCount = (activeSystemFilter ? 1 : 0) + activeFieldFilterCount;
+  const hasActiveFilters = Boolean(search.trim() || activeFilterCount > 0);
 
   const resetFilters = () => {
     setSearch('');
@@ -201,21 +200,21 @@ export default function CrmAccountsPage({ bootstrap }) {
       setFieldValues((p) => ({ ...p, [def.key]: v }));
       setPage(1);
     };
-    const cls = 'mt-1.5 w-full h-8 px-2.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs';
+    const cls = 'w-full h-8 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs';
     if (def.type === 'owner') {
-      return <select value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">Any owner</option>{(bootstrap?.users || []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>;
+      return <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">Any owner</option>{(bootstrap?.users || []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</SearchableSelect>;
     }
     if (def.type === 'accountType') {
-      return <select value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">Any type</option>{typeOptions.map((o) => <option key={o} value={o}>{o}</option>)}</select>;
+      return <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">Any type</option>{typeOptions.map((o) => <option key={o} value={o}>{o}</option>)}</SearchableSelect>;
     }
     if (def.type === 'industry') {
-      return <select value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">Any industry</option>{industryOptions.map((o) => <option key={o} value={o}>{o}</option>)}</select>;
+      return <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">Any industry</option>{industryOptions.map((o) => <option key={o} value={o}>{o}</option>)}</SearchableSelect>;
     }
     if (def.type === 'ownership') {
-      return <select value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">Any ownership</option>{ownershipOptions.map((o) => <option key={o} value={o}>{o}</option>)}</select>;
+      return <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">Any ownership</option>{ownershipOptions.map((o) => <option key={o} value={o}>{o}</option>)}</SearchableSelect>;
     }
     if (def.type === 'rating') {
-      return <select value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">Any rating</option>{ratingOptions.map((o) => <option key={o} value={o}>{o}</option>)}</select>;
+      return <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">Any rating</option>{ratingOptions.map((o) => <option key={o} value={o}>{o}</option>)}</SearchableSelect>;
     }
     return <input type="text" value={val} onChange={(e) => onChange(e.target.value)} placeholder="Contains..." className={cls} />;
   };
@@ -224,48 +223,56 @@ export default function CrmAccountsPage({ bootstrap }) {
 
   return (
     <div className="pt-2 pb-6 space-y-2.5">
-      {/* Top View Pill */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-2">
-          <span className="px-3 py-1 rounded-md bg-slate-200/80 dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100">
-            All Accounts
-          </span>
-          {hasActiveFilters && (
+      <CrmPageHeaderBar
+        title="All Accounts"
+        subtitle="Click any account name to edit or sync live ERP customers"
+        actions={
+          <>
+            {erpCustCount > 0 && (
+              <button
+                type="button"
+                disabled={syncErpMutation.isPending}
+                onClick={() => syncErpMutation.mutate()}
+                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300 text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${syncErpMutation.isPending ? 'animate-spin' : ''}`} />
+                Sync ERP Customers ({erpCustCount})
+              </button>
+            )}
             <button
               type="button"
-              onClick={resetFilters}
-              className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-0.5 cursor-pointer"
+              onClick={() => handleExport(selectedIds.length ? accounts.filter((a) => selectedIds.includes(a.id)) : accounts)}
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer shadow-2xs"
             >
-              <X className="h-3 w-3" /> Clear filters
+              <Download className="h-3.5 w-3.5 text-blue-600" /> Export
             </button>
-          )}
-        </div>
-        <span className="text-[11px] text-slate-400 hidden sm:inline">
-          Click any account name to edit or sync live ERP customers
-        </span>
-      </div>
+            <button
+              type="button"
+              onClick={() => navigate('/crm/accounts/create')}
+              className="inline-flex items-center gap-1.5 h-8 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" /> Create Account
+            </button>
+          </>
+        }
+      />
 
-      {/* Zoho-style Toolbar */}
-      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 flex flex-wrap items-center justify-between gap-2 shadow-xs">
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowFilter((p) => !p)}
-            className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-md border text-xs font-semibold cursor-pointer ${
-              showFilter
-                ? 'border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-300'
-                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200'
-            }`}
-          >
-            <Filter className="h-3.5 w-3.5" /> Filter
-          </button>
-
+      <CrmActionToolbar
+        showFilter={showFilter}
+        onToggleFilter={() => setShowFilter((p) => !p)}
+        activeFilterCount={activeFilterCount}
+        search={search}
+        onSearchChange={(v) => { setSearch(v); setPage(1); }}
+        searchPlaceholder="Search accounts..."
+        onRefresh={() => refetch()}
+        isFetching={isFetching}
+        sortControl={
           <div className="relative inline-flex items-center">
-            <ArrowUpDown className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
-            <select
+            <ArrowUpDown className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 pointer-events-none z-10" />
+            <SearchableSelect
               value={sort}
               onChange={(e) => setSort(e.target.value)}
-              className="h-8 pl-7 pr-6 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+              className="h-8 pl-7 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
             >
               <option value="newest">Sort: Newest</option>
               <option value="oldest">Sort: Oldest</option>
@@ -273,12 +280,11 @@ export default function CrmAccountsPage({ bootstrap }) {
               <option value="name_desc">Account Name Z–A</option>
               <option value="owner_asc">Owner A–Z</option>
               <option value="revenue_desc">Revenue High–Low</option>
-            </select>
+            </SearchableSelect>
           </div>
-
-          <div className="h-5 w-px bg-slate-200 dark:bg-slate-700 hidden sm:block" />
-
-          <div className="relative flex items-center gap-1">
+        }
+        viewControls={
+          <div className="relative flex items-center gap-0.5">
             {[
               { id: 'list', label: 'Custom List View', Icon: List },
               { id: 'tile', label: 'Tile View', Icon: LayoutGrid },
@@ -290,7 +296,7 @@ export default function CrmAccountsPage({ bootstrap }) {
                 type="button"
                 title={label}
                 onClick={() => setViewMode(id)}
-                className={`h-8 w-8 rounded-md flex items-center justify-center cursor-pointer ${
+                className={`h-8 w-8 rounded-lg flex items-center justify-center cursor-pointer ${
                   viewMode === id
                     ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
                     : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -303,7 +309,7 @@ export default function CrmAccountsPage({ bootstrap }) {
             <button
               type="button"
               onClick={() => setShowViewMenu((p) => !p)}
-              className="h-8 px-1.5 rounded-md text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              className="h-8 px-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
             >
               <ChevronDown className="h-3.5 w-3.5" />
             </button>
@@ -311,7 +317,7 @@ export default function CrmAccountsPage({ bootstrap }) {
             {showViewMenu && (
               <div
                 onMouseLeave={() => setShowViewMenu(false)}
-                className="absolute left-0 top-full mt-1 z-30 w-44 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl py-1"
+                className="absolute right-0 top-full mt-1 z-30 w-44 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl py-1"
               >
                 {[
                   { id: 'list', label: 'Custom List View', Icon: List },
@@ -331,126 +337,35 @@ export default function CrmAccountsPage({ bootstrap }) {
                 ))}
               </div>
             )}
-
-            <button
-              type="button"
-              onClick={() => refetch()}
-              title="Refresh accounts"
-              className="h-8 w-8 rounded-md text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin text-blue-600' : ''}`} />
-            </button>
           </div>
-        </div>
+        }
+      />
 
-        <div className="flex flex-wrap items-center gap-2">
-          {erpCustCount > 0 && (
-            <button
-              type="button"
-              disabled={syncErpMutation.isPending}
-              onClick={() => syncErpMutation.mutate()}
-              className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300 text-xs font-semibold cursor-pointer disabled:opacity-50"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${syncErpMutation.isPending ? 'animate-spin' : ''}`} />
-              Sync ERP Customers ({erpCustCount})
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => handleExport(selectedIds.length ? accounts.filter((a) => selectedIds.includes(a.id)) : accounts)}
-            className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
-          >
-            <Download className="h-3.5 w-3.5 text-blue-600" /> Export
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate('/crm/accounts/create')}
-            className="inline-flex items-center gap-1.5 h-8 px-4 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer"
-          >
-            <Plus className="h-3.5 w-3.5" /> Create Account
-          </button>
-        </div>
-      </div>
+      {showFilter && (
+        <CrmHorizontalFilterPanel
+          title="Filter Accounts by"
+          systemFilters={SYSTEM_FILTERS}
+          activeSystemFilter={activeSystemFilter}
+          onToggleSystemFilter={(next) => { setActiveSystemFilter(next); setPage(1); }}
+          fieldDefs={FIELD_FILTERS}
+          filterQuery={filterQuery}
+          onFilterQueryChange={setFilterQuery}
+          enabledFields={enabledFields}
+          onToggleField={(key, wasChecked) => {
+            setEnabledFields((p) => ({ ...p, [key]: !wasChecked }));
+            if (wasChecked) setFieldValues((p) => ({ ...p, [key]: '' }));
+            setPage(1);
+          }}
+          fieldValues={fieldValues}
+          renderFieldInput={renderFieldInput}
+          hasActiveFilters={hasActiveFilters}
+          onClearAll={resetFilters}
+          onClose={() => setShowFilter(false)}
+        />
+      )}
 
-      {/* Main Split */}
-      <div className="flex flex-col lg:flex-row gap-3 items-start">
-        {showFilter && (
-          <aside className="w-full lg:w-60 shrink-0 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-4 lg:sticky lg:top-2 max-h-[78vh] overflow-y-auto shadow-xs">
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-bold text-slate-800 dark:text-slate-100">Filter Accounts by</h3>
-                <button type="button" onClick={() => setShowFilter(false)} className="lg:hidden p-1 text-slate-400">
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-              <div className="relative">
-                <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-                  placeholder="Search accounts..."
-                  className="w-full h-8 pl-8 pr-2.5 rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs focus:outline-none focus:border-blue-500"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <p className="text-[11px] font-bold text-slate-700 dark:text-slate-200">System Defined Filters</p>
-              <div className="space-y-1">
-                {filteredSystemDefs.map((sf) => {
-                  const active = activeSystemFilter === sf.key;
-                  return (
-                    <label key={sf.key} className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer py-0.5 hover:text-blue-600">
-                      <input
-                        type="checkbox"
-                        checked={active}
-                        onChange={() => { setActiveSystemFilter(active ? '' : sf.key); setPage(1); }}
-                        className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600"
-                      />
-                      <span className="truncate">{sf.label}</span>
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="space-y-1.5 border-t border-slate-100 dark:border-slate-800 pt-3">
-              <p className="text-[11px] font-bold text-slate-700 dark:text-slate-200">Filter By Fields</p>
-              <input
-                type="text"
-                value={filterQuery}
-                onChange={(e) => setFilterQuery(e.target.value)}
-                placeholder="Find filter field..."
-                className="w-full h-7 px-2 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-[11px]"
-              />
-              <div className="space-y-1.5 pt-1">
-                {filteredFieldDefs.map((def) => {
-                  const checked = Boolean(enabledFields[def.key]);
-                  return (
-                    <div key={def.key}>
-                      <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer py-0.5 hover:text-blue-600">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => {
-                            setEnabledFields((p) => ({ ...p, [def.key]: !p[def.key] }));
-                            if (checked) setFieldValues((p) => ({ ...p, [def.key]: '' }));
-                          }}
-                          className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600"
-                        />
-                        <span className="truncate">{def.label}</span>
-                      </label>
-                      {checked && renderFieldInput(def)}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </aside>
-        )}
-
-        <div className="flex-1 min-w-0 w-full space-y-2">
+      {/* Full-Width Content */}
+      <div className="w-full space-y-2">
           {selectedIds.length > 0 && (
             <div className="rounded-lg bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-bold text-blue-800 dark:text-blue-200">{selectedIds.length} account(s) selected</span>
@@ -723,43 +638,19 @@ export default function CrmAccountsPage({ bootstrap }) {
                 </table>
               </div>
 
-              <div className="px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
-                <div className="flex items-center gap-3">
-                  <span>Total Records <strong className="text-slate-900 dark:text-white">{accounts.length}</strong></span>
-                  <select
-                    value={pageSize}
-                    onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}
-                    className="h-7 px-2 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
-                  >
-                    {[10, 25, 50, 100].map((n) => <option key={n} value={n}>{n} / page</option>)}
-                  </select>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={safePage <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="p-1 rounded border border-slate-200 dark:border-slate-700 disabled:opacity-40 cursor-pointer"
-                  >
-                    <ChevronLeft className="h-3.5 w-3.5" />
-                  </button>
-                  <span className="font-semibold">
-                    {accounts.length === 0 ? '0 to 0' : `${(safePage - 1) * pageSize + 1} to ${Math.min(accounts.length, safePage * pageSize)}`}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={safePage >= totalPages}
-                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    className="p-1 rounded border border-slate-200 dark:border-slate-700 disabled:opacity-40 cursor-pointer"
-                  >
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
+              <CrmPaginationBar
+                total={accounts.length}
+                pageSize={pageSize}
+                onPageSizeChange={(n) => { setPageSize(n); setPage(1); }}
+                safePage={safePage}
+                totalPages={totalPages}
+                onPageChange={setPage}
+                ChevronLeftIcon={ChevronLeft}
+                ChevronRightIcon={ChevronRight}
+              />
             </div>
           )}
         </div>
-      </div>
 
       {mapPreview && (
         <CrmLocationPickerModal

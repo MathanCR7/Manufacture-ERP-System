@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import BatchDateInput from '@/modules/purchase/components/BatchDateInput';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 function QRDisplay({ text, onDragStart }) {
   const canvasRef = useRef(null);
@@ -868,7 +869,7 @@ export default function ReceiveDeliveryPage() {
 
               <div className="space-y-1.5">
                 <Label className="text-xs font-medium">Transport Mode</Label>
-                <select 
+                <SearchableSelect 
                   className="w-full h-9 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1 text-xs focus:ring-2 focus:ring-indigo-500"
                   value={transportForm.transportMode}
                   onChange={e => setTransportForm(p => ({ ...p, transportMode: e.target.value }))}
@@ -877,7 +878,7 @@ export default function ReceiveDeliveryPage() {
                   <option value="RAIL">🚆 Rail Freight</option>
                   <option value="AIR">✈️ Air Cargo</option>
                   <option value="SHIP">🚢 Maritime / Ship</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               <div className="space-y-1.5">
@@ -1339,7 +1340,7 @@ export default function ReceiveDeliveryPage() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-xs pt-1">
                       <div className="space-y-1.5">
                         <Label className="text-xs font-medium">Inspection Status</Label>
-                        <select 
+                        <SearchableSelect 
                           className="w-full h-8 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-semibold focus:ring-2 focus:ring-indigo-500"
                           value={item.inspectionStatus}
                           onChange={e => updateItem(idx, 'inspectionStatus', e.target.value)}
@@ -1347,7 +1348,7 @@ export default function ReceiveDeliveryPage() {
                           <option value="ACCEPTED">✅ Accepted</option>
                           <option value="QUARANTINE">⚠️ Quarantine</option>
                           <option value="REJECTED">❌ Rejected</option>
-                        </select>
+                        </SearchableSelect>
                       </div>
                     </div>
 

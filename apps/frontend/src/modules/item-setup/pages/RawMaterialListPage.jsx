@@ -40,6 +40,7 @@ import UniversalUomSelect from '@/components/ui/UniversalUomSelect';
 import HsnSelect from '@/components/forms/HsnSelect';
 import { Pagination } from '@/components/ui/Pagination';
 import { Button } from '@/components/ui/button';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const UOM_OPTIONS = [
   // Weight
@@ -424,7 +425,7 @@ function RawMaterialForm({ editId, onBack }) {
             {/* Category Select */}
             <div className="space-y-1">
               <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Category *</label>
-              <select
+              <SearchableSelect
                 {...register('categoryId', { required: 'Category is required' })}
                 value={watch('categoryId') || ''}
                 onChange={(e) => setValue('categoryId', e.target.value, { shouldValidate: true })}
@@ -440,7 +441,7 @@ function RawMaterialForm({ editId, onBack }) {
                 {categories?.map((cat) => (
                   <option key={cat.id} value={cat.id}>{cat.name}</option>
                 ))}
-              </select>
+              </SearchableSelect>
               {errors.categoryId && <span className="text-[11px] text-rose-500 font-medium block">{errors.categoryId.message}</span>}
             </div>
 
@@ -1240,7 +1241,7 @@ export default function RawMaterialListPage() {
                 <span className="absolute left-2.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-indigo-600 dark:text-indigo-400">
                   <ArrowUpDown className="w-3.5 h-3.5" />
                 </span>
-                <select
+                <SearchableSelect
                   value={sortBy}
                   onChange={(e) => {
                     setSortBy(e.target.value);
@@ -1257,10 +1258,8 @@ export default function RawMaterialListPage() {
                   <option value="oldest">Sort: Oldest First</option>
                   <option value="rate_desc">Sort: Rate (High to Low)</option>
                   <option value="rate_asc">Sort: Rate (Low to High)</option>
-                </select>
-                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-slate-400">
-                  <ChevronDown className="w-3 h-3" />
-                </span>
+                </SearchableSelect>
+                
               </div>
 
               {/* Quick Reset */}

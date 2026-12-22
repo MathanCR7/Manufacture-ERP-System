@@ -16,6 +16,7 @@ import { Pagination } from '@/components/ui/Pagination';
 
 // Safely import QRCode
 import _QRCode from 'react-qr-code';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 const QRCode = typeof _QRCode === 'function' ? _QRCode : (_QRCode?.default || _QRCode?.QRCode || 'div');
 
 const STATUS_CONFIG = {
@@ -332,23 +333,23 @@ const PurchaseReturnListPage = () => {
         </div>
         
         <div className="grid grid-cols-2 sm:contents gap-2">
-          <select
+          <SearchableSelect
             value={filterStatus}
             onChange={e => setFilterStatus(e.target.value)}
             className="w-full sm:w-auto border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-orange-500/20 font-bold h-9 pr-7 sm:pr-8"
           >
             <option value="">All Statuses</option>
             {Object.entries(STATUS_CONFIG).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-          </select>
+          </SearchableSelect>
 
-          <select
+          <SearchableSelect
             value={filterReason}
             onChange={e => setFilterReason(e.target.value)}
             className="w-full sm:w-auto border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-orange-500/20 font-bold h-9 pr-7 sm:pr-8"
           >
             <option value="">All Reasons</option>
             {Object.entries(REASON_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
+          </SearchableSelect>
         </div>
 
         <SortSelect

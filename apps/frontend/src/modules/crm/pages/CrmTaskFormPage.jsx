@@ -6,6 +6,7 @@ import { Loader2, UserCog } from 'lucide-react';
 import { api } from '@/lib/axios';
 import { CrmEntityLookupField } from '../components/CrmActivityPickers';
 import { TASK_PRIORITY_OPTIONS, TASK_STATUS_OPTIONS } from '../utils/crmOptions';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const buildEmptyTask = (defaultOwnerId = '') => ({
   ownerId: defaultOwnerId,
@@ -168,10 +169,10 @@ function CrmTaskFormInner({ id, isEdit, existingTask, bootstrap }) {
           <div className="flex flex-col sm:flex-row sm:items-center gap-1">
             <label className={labelCls}>Task Owner</label>
             <div className="flex flex-1 min-w-0">
-              <select value={effectiveOwnerId} onChange={(e) => setField('ownerId', e.target.value)} className={`${inputCls} rounded-r-none border-r-0`}>
+              <SearchableSelect value={effectiveOwnerId} onChange={(e) => setField('ownerId', e.target.value)} className={`${inputCls} rounded-r-none border-r-0`}>
                 <option value="">Select owner</option>
                 {(bootstrap?.users || []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-              </select>
+              </SearchableSelect>
               <span className="h-9 w-9 shrink-0 rounded-r-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 flex items-center justify-center text-slate-500">
                 <UserCog className="h-4 w-4" />
               </span>
@@ -217,16 +218,16 @@ function CrmTaskFormInner({ id, isEdit, existingTask, bootstrap }) {
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-1">
             <label className={labelCls}>Status</label>
-            <select value={form.status} onChange={(e) => setField('status', e.target.value)} className={inputCls}>
+            <SearchableSelect value={form.status} onChange={(e) => setField('status', e.target.value)} className={inputCls}>
               {TASK_STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
+            </SearchableSelect>
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-1">
             <label className={labelCls}>Priority</label>
-            <select value={form.priority} onChange={(e) => setField('priority', e.target.value)} className={inputCls}>
+            <SearchableSelect value={form.priority} onChange={(e) => setField('priority', e.target.value)} className={inputCls}>
               {TASK_PRIORITY_OPTIONS.map((p) => <option key={p} value={p}>{p}</option>)}
-            </select>
+            </SearchableSelect>
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-1">
@@ -238,9 +239,9 @@ function CrmTaskFormInner({ id, isEdit, existingTask, bootstrap }) {
               </label>
               {form.repeatEnabled && (
                 <>
-                  <select value={form.repeatFreq} onChange={(e) => setField('repeatFreq', e.target.value)} className={`${inputCls} w-28`}>
+                  <SearchableSelect value={form.repeatFreq} onChange={(e) => setField('repeatFreq', e.target.value)} className={`${inputCls} w-28`}>
                     {['Daily', 'Weekly', 'Monthly', 'Yearly'].map((f) => <option key={f} value={f}>{f}</option>)}
-                  </select>
+                  </SearchableSelect>
                   <input type="date" value={form.repeatUntil} onChange={(e) => setField('repeatUntil', e.target.value)} className={`${inputCls} w-36`} />
                 </>
               )}
@@ -257,9 +258,9 @@ function CrmTaskFormInner({ id, isEdit, existingTask, bootstrap }) {
               {form.reminderEnabled && (
                 <>
                   <input type="datetime-local" value={form.reminderAt} onChange={(e) => setField('reminderAt', e.target.value)} className={`${inputCls} w-48`} />
-                  <select value={form.reminderType} onChange={(e) => setField('reminderType', e.target.value)} className={`${inputCls} w-28`}>
+                  <SearchableSelect value={form.reminderType} onChange={(e) => setField('reminderType', e.target.value)} className={`${inputCls} w-28`}>
                     {['Pop-up', 'Email', 'Both'].map((t) => <option key={t} value={t}>{t}</option>)}
-                  </select>
+                  </SearchableSelect>
                 </>
               )}
             </div>

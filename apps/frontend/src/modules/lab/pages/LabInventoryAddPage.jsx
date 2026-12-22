@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import DatePicker from '@/components/ui/DatePicker';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const CATEGORIES = ['REAGENT', 'CHEMICAL', 'CONSUMABLE', 'EQUIPMENT', 'GLASSWARE', 'SAFETY'];
 const STORAGE_CONDITIONS = [
@@ -107,14 +108,14 @@ const LabInventoryAddPage = () => {
             {field('name', 'Item Name', 'text', true, 'e.g., Gerber Acid, pH Buffer Solution 7.0')}
             <div>
               <Label className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5 block">Category *</Label>
-              <select
+              <SearchableSelect
                 value={form.itemCategory}
                 onChange={e => setForm(p => ({ ...p, itemCategory: e.target.value }))}
                 className="w-full border border-slate-200 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
               >
                 <option value="">Select category...</option>
                 {CATEGORIES.map(c => <option key={c} value={c}>{c.charAt(0) + c.slice(1).toLowerCase()}</option>)}
-              </select>
+              </SearchableSelect>
             </div>
             <div>
               <Label className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5 block">Quantity Received *</Label>
@@ -130,14 +131,14 @@ const LabInventoryAddPage = () => {
             </div>
             <div>
               <Label className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5 block">Unit of Measure *</Label>
-              <select
+              <SearchableSelect
                 value={form.uom}
                 onChange={e => setForm(p => ({ ...p, uom: e.target.value }))}
                 className="w-full border border-slate-200 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
               >
                 <option value="">Select UOM...</option>
                 {UOMS.map(u => <option key={u} value={u}>{u}</option>)}
-              </select>
+              </SearchableSelect>
             </div>
             <div>
               <Label className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5 block">Minimum Stock Level</Label>
@@ -154,14 +155,14 @@ const LabInventoryAddPage = () => {
             </div>
             <div>
               <Label className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5 block">Storage Condition</Label>
-              <select
+              <SearchableSelect
                 value={form.storageCondition}
                 onChange={e => setForm(p => ({ ...p, storageCondition: e.target.value }))}
                 className="w-full border border-slate-200 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
               >
                 <option value="">Select condition...</option>
                 {STORAGE_CONDITIONS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
-              </select>
+              </SearchableSelect>
             </div>
           </div>
         </div>

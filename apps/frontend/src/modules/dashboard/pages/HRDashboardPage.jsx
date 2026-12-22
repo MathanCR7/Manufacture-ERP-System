@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/axios';
 import useAuthStore from '@/app/store/authStore';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const AUTO_REFRESH_MS = 30000;
 const EXEC_ROLES = ['MAIN_MASTER', 'SUPERVISOR', 'ADMIN'];
@@ -355,7 +356,7 @@ export default function HRDashboardPage() {
           <h1 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 whitespace-nowrap">
             HR Workforce Dashboard
           </h1>
-          <select
+          <SearchableSelect
             value={selectedUser}
             onChange={(e) => setSelectedUser(e.target.value)}
             aria-label="Filter by employee"
@@ -367,7 +368,7 @@ export default function HRDashboardPage() {
                 {u.name} ({formatRole(u.role)})
               </option>
             ))}
-          </select>
+          </SearchableSelect>
         </div>
 
         {timeStr && (
@@ -557,7 +558,7 @@ export default function HRDashboardPage() {
                     className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:border-[#0A6ED1] focus:outline-none"
                   />
                 </div>
-                <select
+                <SearchableSelect
                   value={selectedRole}
                   onChange={(e) => setSelectedRole(e.target.value)}
                   className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
@@ -566,7 +567,7 @@ export default function HRDashboardPage() {
                   {roleOptions.map((r) => (
                     <option key={r} value={r}>{formatRole(r)}</option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
 
               <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">

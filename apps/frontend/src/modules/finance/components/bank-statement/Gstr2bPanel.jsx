@@ -8,6 +8,7 @@ import {
   formatINRBank,
   validateGstinClient
 } from './bankStatementHelpers';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 /**
  * GSTR-2B Portal Register view (Mobile Cards + Desktop Table),
@@ -521,18 +522,18 @@ export function Gstr2bRightSidebar({
             <div className="grid grid-cols-2 gap-2.5">
               <div>
                 <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">ITC Availability</label>
-                <select
+                <SearchableSelect
                   value={editingRow.itcAvailability}
                   onChange={(e) => setEditingRow({ ...editingRow, itcAvailability: e.target.value })}
                   className="w-full h-9 px-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 bg-white dark:bg-slate-950 dark:text-slate-100 font-bold"
                 >
                   <option value="Yes">Yes (Eligible)</option>
                   <option value="No">No (Ineligible)</option>
-                </select>
+                </SearchableSelect>
               </div>
               <div>
                 <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">IMS Status</label>
-                <select
+                <SearchableSelect
                   value={editingRow.imsStatus}
                   onChange={(e) => setEditingRow({ ...editingRow, imsStatus: e.target.value })}
                   className="w-full h-9 px-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 bg-white dark:bg-slate-950 dark:text-slate-100 font-bold"
@@ -540,7 +541,7 @@ export function Gstr2bRightSidebar({
                   {IMS_STATUS_OPTION_ITEMS.map((opt) => (
                     <option key={opt.value} value={opt.value}>{opt.label}</option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
             </div>
           </div>

@@ -507,7 +507,7 @@ export default function BulkStorageUnitMasterListPage() {
             <div className="w-full sm:w-36 min-w-0">
               <SearchSelect
                 size="sm"
-                showSearch={false}
+                showSearch={true}
                 value={statusFilter}
                 onChange={(val) => {
                   setStatusFilter(val || 'ALL');
@@ -1100,7 +1100,7 @@ export default function BulkStorageUnitMasterListPage() {
                           <label className="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">Packaging Role</label>
                           <SearchSelect
                             size="sm"
-                            showSearch={false}
+                            showSearch={true}
                             value={rm.role}
                             onChange={(val) => handleUpdateLinkedRm(idx, 'role', val)}
                             options={PACKAGING_ROLE_OPTIONS.map(r => ({ value: r, label: r }))}
@@ -1166,7 +1166,7 @@ export default function BulkStorageUnitMasterListPage() {
                   </label>
                   <SearchSelect
                     size="sm"
-                    showSearch={false}
+                    showSearch={true}
                     value={formData.status}
                     onChange={(val) => setFormData(prev => ({ ...prev, status: val }))}
                     options={[

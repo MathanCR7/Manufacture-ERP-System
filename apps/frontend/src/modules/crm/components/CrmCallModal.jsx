@@ -11,6 +11,7 @@ import {
   TIME_SLOTS_15,
 } from '../utils/crmOptions';
 import { CrmEntityLookupField, CrmOverlapAlert } from './CrmActivityPickers';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const toIstDateAndTime = (iso, fallbackHourOffset = 1) => {
   const base = iso ? new Date(iso) : new Date(Date.now() + fallbackHourOffset * 3600000);
@@ -157,25 +158,25 @@ export default function CrmCallModal({ call = null, bootstrap, onClose, onSaved 
 
             <div className="flex flex-col sm:flex-row sm:items-center gap-1">
               <label className={labelCls}>Call Type</label>
-              <select value={form.callType} onChange={(e) => setField('callType', e.target.value)} className={reqCls}>
+              <SearchableSelect value={form.callType} onChange={(e) => setField('callType', e.target.value)} className={reqCls}>
                 {CALL_TYPE_OPTIONS.map((t) => <option key={t} value={t}>{t}</option>)}
-              </select>
+              </SearchableSelect>
             </div>
 
             <div className="flex flex-col sm:flex-row sm:items-center gap-1">
               <label className={labelCls}>Outgoing Call Status</label>
-              <select value={form.callStatus} onChange={(e) => setField('callStatus', e.target.value)} className={inputCls}>
+              <SearchableSelect value={form.callStatus} onChange={(e) => setField('callStatus', e.target.value)} className={inputCls}>
                 {CALL_STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
-              </select>
+              </SearchableSelect>
             </div>
 
             <div className="flex flex-col sm:flex-row sm:items-center gap-1">
               <label className={labelCls}>Call Start Time</label>
               <div className="flex flex-1 min-w-0 gap-1.5">
                 <input type="date" value={form.startDate} onChange={(e) => setField('startDate', e.target.value)} className={reqCls} />
-                <select value={form.startTime} onChange={(e) => setField('startTime', e.target.value)} className={`${inputCls} w-32 shrink-0`}>
+                <SearchableSelect value={form.startTime} onChange={(e) => setField('startTime', e.target.value)} className={`${inputCls} w-32 shrink-0`}>
                   {TIME_SLOTS_15.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-                </select>
+                </SearchableSelect>
               </div>
             </div>
 
@@ -184,10 +185,10 @@ export default function CrmCallModal({ call = null, bootstrap, onClose, onSaved 
 
             <div className="flex flex-col sm:flex-row sm:items-center gap-1">
               <label className={labelCls}>Call Owner</label>
-              <select value={form.ownerId} onChange={(e) => setField('ownerId', e.target.value)} className={inputCls}>
+              <SearchableSelect value={form.ownerId} onChange={(e) => setField('ownerId', e.target.value)} className={inputCls}>
                 <option value="">Select owner</option>
                 {(bootstrap?.users || []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-              </select>
+              </SearchableSelect>
             </div>
 
             <div className="flex flex-col sm:flex-row sm:items-center gap-1">
@@ -202,9 +203,9 @@ export default function CrmCallModal({ call = null, bootstrap, onClose, onSaved 
 
             <div className="flex flex-col sm:flex-row sm:items-center gap-1">
               <label className={labelCls}>Reminder</label>
-              <select value={form.reminderMinutes} onChange={(e) => setField('reminderMinutes', e.target.value)} className={inputCls}>
+              <SearchableSelect value={form.reminderMinutes} onChange={(e) => setField('reminderMinutes', e.target.value)} className={inputCls}>
                 {REMINDER_OPTIONS.map((r) => <option key={r.label} value={r.minutes}>{r.label}</option>)}
-              </select>
+              </SearchableSelect>
             </div>
           </div>
 
@@ -212,9 +213,9 @@ export default function CrmCallModal({ call = null, bootstrap, onClose, onSaved 
             <h3 className="text-xs font-bold text-slate-800 dark:text-slate-100">Purpose Of Outgoing Call</h3>
             <div className="flex flex-col sm:flex-row sm:items-center gap-1">
               <label className={labelCls}>Call Purpose</label>
-              <select value={form.callPurpose} onChange={(e) => setField('callPurpose', e.target.value)} className={inputCls}>
+              <SearchableSelect value={form.callPurpose} onChange={(e) => setField('callPurpose', e.target.value)} className={inputCls}>
                 {CALL_PURPOSE_OPTIONS.map((p) => <option key={p} value={p}>{p}</option>)}
-              </select>
+              </SearchableSelect>
             </div>
             <div className="flex flex-col sm:flex-row sm:items-center gap-1">
               <label className={labelCls}>Call Agenda</label>

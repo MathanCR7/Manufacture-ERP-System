@@ -21,6 +21,7 @@ import { getProductionMasters, peekProductionMasters } from '../services/product
 import { getProductionDraft, saveProductionDraft, flushProductionDraft, clearProductionDraft } from '../services/productionDraftStore';
 import { formatCleanUom } from '../utils/productionCalculation';
 import Swal from 'sweetalert2';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const isUuid = (val) => typeof val === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
 
@@ -1362,7 +1363,7 @@ export default function StockUpdateProductionFormPage() {
                   <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
                     Adjustment Reason <span className="text-rose-500">*</span>
                   </Label>
-                  <select
+                  <SearchableSelect
                     value={adjustmentReason}
                     onChange={(e) => setAdjustmentReason(e.target.value)}
                     className="w-full h-[44px] px-3 bg-white dark:bg-slate-900 border border-[#E3E6EC] dark:border-slate-800 rounded-[10px] text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#4F46E5] cursor-pointer"
@@ -1371,7 +1372,7 @@ export default function StockUpdateProductionFormPage() {
                     <option value="Buffer Safety Build">Buffer Safety Build</option>
                     <option value="Seasonal Demand Surge">Seasonal Demand Surge</option>
                     <option value="Inventory Reconciliation">Inventory Reconciliation</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div className="space-y-1.5">
@@ -1390,7 +1391,7 @@ export default function StockUpdateProductionFormPage() {
                   <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
                     Floor Shift <span className="text-rose-500">*</span>
                   </Label>
-                  <select
+                  <SearchableSelect
                     value={shift}
                     onChange={(e) => setShift(e.target.value)}
                     className="w-full h-[44px] px-3 bg-white dark:bg-slate-900 border border-[#E3E6EC] dark:border-slate-800 rounded-[10px] text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#4F46E5] cursor-pointer"
@@ -1398,7 +1399,7 @@ export default function StockUpdateProductionFormPage() {
                     <option value="Morning">Morning (06:00 - 14:00)</option>
                     <option value="Evening">Evening (14:00 - 22:00)</option>
                     <option value="Night">Night (22:00 - 06:00)</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div className="space-y-1.5">

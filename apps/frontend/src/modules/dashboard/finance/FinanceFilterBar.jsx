@@ -10,6 +10,7 @@ import {
   GROUP_BY_OPTIONS,
   PAYMENT_STATUS_OPTIONS,
 } from './financeFormatters';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 function MultiSelectDim({ label, options = [], selected = [], onToggle }) {
   const [open, setOpen] = useState(false);
@@ -160,7 +161,7 @@ export default function FinanceFilterBar({
           {/* Date Preset */}
           <div className="inline-flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 min-w-0">
             <Calendar className="w-3.5 h-3.5 text-[#0A6ED1] shrink-0" />
-            <select
+            <SearchableSelect
               value={preset}
               onChange={(e) => {
                 const next = e.target.value;
@@ -176,7 +177,7 @@ export default function FinanceFilterBar({
                   {opt.label}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           {preset === 'custom' && (
@@ -205,7 +206,7 @@ export default function FinanceFilterBar({
           )}
 
           {/* Compare */}
-          <select
+          <SearchableSelect
             value={compare}
             onChange={(e) => onCompareChange(e.target.value)}
             aria-label="Comparison period"
@@ -214,10 +215,10 @@ export default function FinanceFilterBar({
             {COMPARE_OPTIONS.map((o) => (
               <option key={o.key} value={o.key}>{o.label}</option>
             ))}
-          </select>
+          </SearchableSelect>
 
           {/* Group By */}
-          <select
+          <SearchableSelect
             value={groupBy}
             onChange={(e) => onGroupByChange(e.target.value)}
             aria-label="Group trend by"
@@ -226,7 +227,7 @@ export default function FinanceFilterBar({
             {GROUP_BY_OPTIONS.map((o) => (
               <option key={o.key} value={o.key}>{o.label}</option>
             ))}
-          </select>
+          </SearchableSelect>
 
           {/* Filters Toggle */}
           <button

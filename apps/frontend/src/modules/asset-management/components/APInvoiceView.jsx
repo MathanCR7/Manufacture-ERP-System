@@ -36,6 +36,7 @@ import AssetDraftBanner from './AssetDraftBanner';
 import { readAssetDraft, useAssetFormDraft, useAssetPageSession } from '../utils/assetDraftStore';
 import AssetInvoicePaymentModal from './AssetInvoicePaymentModal';
 import AssetInvoiceAttachmentsSection from './AssetInvoiceAttachmentsSection';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const INVOICE_DATE_FIELDS = ['invoiceDate', 'dueDate'];
 
@@ -2973,7 +2974,7 @@ function CreateAPInvoiceForm({ onBack, isReadOnly, invoicesCount = 0, editInvoic
             </h4>
             <div className="space-y-1.5">
               <Label className="text-xs">GST Rate (%)</Label>
-              <select
+              <SearchableSelect
                 value={chargeGstStates[activeChargeGstEdit]?.rate || 18}
                 onChange={e => {
                   const val = Number(e.target.value);
@@ -2985,7 +2986,7 @@ function CreateAPInvoiceForm({ onBack, isReadOnly, invoicesCount = 0, editInvoic
                 className="w-full h-10 px-3 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               >
                 {[0, 5, 12, 18, 28].map(r => <option key={r} value={r}>{r}%</option>)}
-              </select>
+              </SearchableSelect>
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <Button size="sm" onClick={() => setActiveChargeGstEdit(null)} className="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl px-5 h-9">Done</Button>
@@ -3308,7 +3309,7 @@ function CreateAPInvoiceForm({ onBack, isReadOnly, invoicesCount = 0, editInvoic
             <div className="space-y-1.5">
               <Label>Payment Status</Label>
               <div className="relative">
-                <select
+                <SearchableSelect
                   disabled={isReadOnly}
                   value={form.paymentStatus || 'UNPAID'}
                   onChange={e => {
@@ -3329,8 +3330,8 @@ function CreateAPInvoiceForm({ onBack, isReadOnly, invoicesCount = 0, editInvoic
                   <option value="UNPAID">Unpaid</option>
                   <option value="PARTIALLY_PAID">Partially Paid</option>
                   <option value="PAID">Paid</option>
-                </select>
-                <ChevronDown className="w-4 h-4 text-slate-400 absolute right-2.5 top-3 pointer-events-none" />
+                </SearchableSelect>
+                
               </div>
               {form.paymentStatus === 'PARTIALLY_PAID' && (
                 <div className="pt-1.5">
@@ -3351,14 +3352,14 @@ function CreateAPInvoiceForm({ onBack, isReadOnly, invoicesCount = 0, editInvoic
             <div className="space-y-1.5">
               <Label>Payment Method <span className="text-rose-500">*</span></Label>
               <div className="relative">
-                <select 
+                <SearchableSelect 
                   disabled={isFormFieldsDisabled}
                   value={form.paymentMethod} 
                   onChange={e => handlePaymentMethodChange(e.target.value)}
                   className="w-full h-10 px-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-60"
                 >
                   {Object.keys(PAYMENT_METHODS_MAP).map(m => <option key={m}>{m}</option>)}
-                </select>
+                </SearchableSelect>
                 {!isFormFieldsDisabled && <ChevronDown className="w-4 h-4 text-slate-400 absolute right-2.5 top-3 pointer-events-none" />}
               </div>
             </div>
@@ -3366,14 +3367,14 @@ function CreateAPInvoiceForm({ onBack, isReadOnly, invoicesCount = 0, editInvoic
             <div className="space-y-1.5">
               <Label>Payment Type <span className="text-rose-500">*</span></Label>
               <div className="relative">
-                <select 
+                <SearchableSelect 
                   disabled={isFormFieldsDisabled}
                   value={form.paymentType} 
                   onChange={e => handlePaymentTypeChange(e.target.value)}
                   className="w-full h-10 px-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-60"
                 >
                   {PAYMENT_METHODS_MAP[form.paymentMethod]?.map(t => <option key={t}>{t}</option>)}
-                </select>
+                </SearchableSelect>
                 {!isFormFieldsDisabled && <ChevronDown className="w-4 h-4 text-slate-400 absolute right-2.5 top-3 pointer-events-none" />}
               </div>
             </div>
@@ -3554,7 +3555,7 @@ function CreateAPInvoiceForm({ onBack, isReadOnly, invoicesCount = 0, editInvoic
                       <div className="space-y-1.5">
                         <Label>Asset Category <span className="text-rose-500">*</span></Label>
                         <div className="relative">
-                          <select
+                          <SearchableSelect
                             required
                             disabled={!!editInvoiceId}
                             value={item.category}
@@ -3562,8 +3563,8 @@ function CreateAPInvoiceForm({ onBack, isReadOnly, invoicesCount = 0, editInvoic
                             className="w-full h-10 px-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-950 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                           >
                             {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
-                          </select>
-                          <ChevronDown className="w-4 h-4 text-slate-400 absolute right-2.5 top-3 pointer-events-none" />
+                          </SearchableSelect>
+                          
                         </div>
                       </div>
                     </div>
@@ -3690,14 +3691,14 @@ function CreateAPInvoiceForm({ onBack, isReadOnly, invoicesCount = 0, editInvoic
                       <div className="flex gap-4">
                         <div>
                           <span className="text-slate-400">GST Rate: </span>
-                          <select
+                          <SearchableSelect
                             disabled={isInterState && (isGrpoLinked || !!editInvoiceId)}
                             value={item.gstRate}
                             onChange={e => updateItem(idx, 'gstRate', Number(e.target.value))}
                             className="inline-block ml-1 h-6 px-1 border border-slate-200 dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-xs font-bold text-slate-700 dark:text-slate-300 focus:outline-none disabled:opacity-75 disabled:cursor-not-allowed"
                           >
                             {GST_RATES.map(r => <option key={r} value={r}>{r}%</option>)}
-                          </select>
+                          </SearchableSelect>
                         </div>
                         <div>
                           <span className="text-slate-400">{isInterState ? 'IGST' : 'CGST+SGST'}: </span>
@@ -3737,14 +3738,14 @@ function CreateAPInvoiceForm({ onBack, isReadOnly, invoicesCount = 0, editInvoic
                     <div className="space-y-1">
                       <Label className="text-xs">Unit</Label>
                       <div className="relative">
-                        <select
+                        <SearchableSelect
                           disabled={isGrpoLinked || !!editInvoiceId}
                           value={item.unit}
                           onChange={e => updateItem(idx, 'unit', e.target.value)}
                           className="w-full h-9 px-2 pr-7 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed disabled:bg-slate-100/50 dark:disabled:bg-slate-800/50"
                         >
                           {['Nos', 'Pcs', 'Set', 'Kg', 'Ltr', 'Mtr', 'Box'].map(u => <option key={u}>{u}</option>)}
-                        </select>
+                        </SearchableSelect>
                         {!isGrpoLinked && !editInvoiceId && <ChevronDown className="w-3 h-3 text-slate-400 absolute right-2 top-3 pointer-events-none" />}
                       </div>
                     </div>
@@ -3785,14 +3786,14 @@ function CreateAPInvoiceForm({ onBack, isReadOnly, invoicesCount = 0, editInvoic
                     <div className="space-y-1">
                       <Label className="text-xs">GST%</Label>
                       <div className="relative">
-                        <select
+                        <SearchableSelect
                           disabled={isInterState && (isGrpoLinked || !!editInvoiceId)}
                           value={item.gstRate}
                           onChange={e => updateItem(idx, 'gstRate', Number(e.target.value))}
                           className="w-full h-9 px-2 pr-7 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed disabled:bg-slate-100/50 dark:disabled:bg-slate-800/50"
                         >
                           {GST_RATES.map(r => <option key={r} value={r}>{r}%</option>)}
-                        </select>
+                        </SearchableSelect>
                         {!(isInterState && (isGrpoLinked || !!editInvoiceId)) && <ChevronDown className="w-3 h-3 text-slate-400 absolute right-2 top-3 pointer-events-none" />}
                       </div>
                     </div>
@@ -4244,21 +4245,21 @@ export default function APInvoiceView() {
           <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by invoice no, vendor..." className="pl-9 h-9 rounded-xl bg-white dark:bg-slate-900" />
         </div>
         <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
-          <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}
+          <SearchableSelect value={statusFilter} onChange={e => setStatusFilter(e.target.value)}
             className="w-full sm:w-auto h-9 px-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none text-slate-700 dark:text-slate-350">
             <option value="ALL">All Status</option>
             {['Draft', 'Pending Approval', 'Posted', 'Partially Paid', 'Paid', 'Overdue', 'Cancelled'].map(s => <option key={s}>{s}</option>)}
-          </select>
+          </SearchableSelect>
           <div className="relative w-full sm:w-48">
-            <select value={sortBy} onChange={e => setSortBy(e.target.value)}
+            <SearchableSelect value={sortBy} onChange={e => setSortBy(e.target.value)}
               className="w-full h-9 pl-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-700 dark:text-slate-350">
               <option value="recent">Recent first</option>
               <option value="oldest">Oldest first</option>
               <option value="priceLowHigh">Price: Low to High</option>
               <option value="priceHighLow">Price: High to Low</option>
               <option value="alphabetical">Alphabetical</option>
-            </select>
-            <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-2.5 pointer-events-none" />
+            </SearchableSelect>
+            
           </div>
         </div>
       </div>

@@ -249,29 +249,31 @@ export default function SearchSelect({
       )}
     >
       {showSearch && (
-        <div className="p-2 border-b border-slate-100 dark:border-slate-800 relative bg-slate-50/80 dark:bg-slate-950/80">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
-          <input
-            ref={searchInputRef}
-            type="text"
-            value={search}
-            onChange={e => {
-              setSearch(e.target.value);
-              setFocusedIndex(0);
-            }}
-            onKeyDown={handleKeyDown}
-            placeholder={searchPlaceholder}
-            className="w-full pl-8 pr-7 py-1 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/20 text-slate-800 dark:text-slate-100 font-medium placeholder:text-slate-400"
-          />
-          {search && (
-            <button
-              type="button"
-              onClick={() => setSearch('')}
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-            >
-              <X className="w-3 h-3" />
-            </button>
-          )}
+        <div className="p-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/80">
+          <div className="relative flex items-center">
+            <Search className="absolute left-3 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={search}
+              onChange={e => {
+                setSearch(e.target.value);
+                setFocusedIndex(0);
+              }}
+              onKeyDown={handleKeyDown}
+              placeholder={searchPlaceholder}
+              className="w-full h-9 pl-9 pr-8 text-xs sm:text-[13px] border-2 border-blue-500/80 dark:border-blue-500 rounded-lg bg-white dark:bg-slate-900 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 text-slate-800 dark:text-slate-100 font-medium placeholder:text-slate-400 transition-all"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                className="absolute right-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
         </div>
       )}
 

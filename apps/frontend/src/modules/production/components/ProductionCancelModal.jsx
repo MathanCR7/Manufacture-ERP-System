@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/axios';
 import Swal from 'sweetalert2';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const COMMON_CANCELLATION_REASONS = [
   'Equipment Breakdown / Machine Failure',
@@ -411,7 +412,7 @@ export default function ProductionCancelModal({
               <label className="text-[10px] font-black uppercase tracking-wider text-slate-500 block mb-1">
                 Cancellation / Failure Reason:
               </label>
-              <select
+              <SearchableSelect
                 value={reasonCategory}
                 onChange={(e) => setReasonCategory(e.target.value)}
                 className="w-full text-xs font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500 cursor-pointer shadow-2xs"
@@ -419,7 +420,7 @@ export default function ProductionCancelModal({
                 {COMMON_CANCELLATION_REASONS.map((r) => (
                   <option key={r} value={r}>{r}</option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
 
             <div>
@@ -528,7 +529,7 @@ export default function ProductionCancelModal({
 
                               {/* Base vs Alt UOM Selector */}
                               {m.hasAlt ? (
-                                <select
+                                <SearchableSelect
                                   value={m.selectedUnitMode}
                                   onChange={(e) => handleUnitModeToggle(idx, e.target.value)}
                                   className="h-8 text-[11px] font-bold font-mono bg-slate-100 dark:bg-slate-800 rounded-xl px-1.5 border border-slate-200 dark:border-slate-700 cursor-pointer text-slate-700 dark:text-slate-300"
@@ -536,7 +537,7 @@ export default function ProductionCancelModal({
                                 >
                                   <option value="base">{m.baseUom}</option>
                                   <option value="alt">{m.altUom}</option>
-                                </select>
+                                </SearchableSelect>
                               ) : (
                                 <span className="text-[11px] font-mono font-bold text-slate-500 w-8 text-center uppercase">
                                   {m.baseUom}

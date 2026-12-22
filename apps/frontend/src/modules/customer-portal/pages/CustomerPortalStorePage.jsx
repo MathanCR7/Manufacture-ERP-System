@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import Swal from 'sweetalert2';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const fmtINR = (v) => `₹${Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -378,7 +379,7 @@ export default function CustomerPortalStorePage() {
                   </div>
 
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <select
+                    <SearchableSelect
                       value={sortBy}
                       onChange={(e) => setSortBy(e.target.value)}
                       className="h-9 px-2.5 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
@@ -389,7 +390,7 @@ export default function CustomerPortalStorePage() {
                       <option value="price_desc">Sort: Price High → Low</option>
                       <option value="name_asc">Sort: Name A → Z</option>
                       <option value="newest">Sort: Newest</option>
-                    </select>
+                    </SearchableSelect>
 
                     <div className="flex items-center gap-1">
                       <Input
@@ -448,7 +449,7 @@ export default function CustomerPortalStorePage() {
 
                 {/* Category & Cascading Subcategory Filters */}
                 <div className="flex items-center flex-wrap gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
-                  <select
+                  <SearchableSelect
                     value={categoryId}
                     onChange={(e) => {
                       setCategoryId(e.target.value);
@@ -460,9 +461,9 @@ export default function CustomerPortalStorePage() {
                     {categories.map((c) => (
                       <option key={c.id} value={c.id}>{c.name}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
 
-                  <select
+                  <SearchableSelect
                     value={subcategoryId}
                     onChange={(e) => setSubcategoryId(e.target.value)}
                     className="h-8 px-2.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
@@ -471,7 +472,7 @@ export default function CustomerPortalStorePage() {
                     {availableSubcategories.map((s) => (
                       <option key={s.id} value={s.id}>{s.name}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
 
                   {(categoryId !== 'ALL' || subcategoryId !== 'ALL' || quickFilter !== 'all' || searchTerm || minPrice || maxPrice) && (
                     <button

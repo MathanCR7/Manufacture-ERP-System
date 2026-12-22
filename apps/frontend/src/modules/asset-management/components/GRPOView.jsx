@@ -18,6 +18,7 @@ import Pagination from '@/components/ui/Pagination';
 import AssetDraftBanner from './AssetDraftBanner';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import { readAssetDraft, useAssetFormDraft, useAssetPageSession } from '../utils/assetDraftStore';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const GRPO_DATE_FIELDS = ['receivedDate'];
 
@@ -522,10 +523,10 @@ function CreateGRPOForm({ onBack, isReadOnly, editGRPOId }) {
                   <div className="space-y-1">
                     <Label className="text-xs">Condition</Label>
                     <div className="relative">
-                      <select value={item.condition} onChange={e => updateItem(idx, 'condition', e.target.value)} className="w-full h-9 px-2 pr-7 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none">
+                      <SearchableSelect value={item.condition} onChange={e => updateItem(idx, 'condition', e.target.value)} className="w-full h-9 px-2 pr-7 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none">
                         {['Good', 'Minor Damage', 'Major Damage', 'Not Received'].map(c => <option key={c}>{c}</option>)}
-                      </select>
-                      <ChevronDown className="w-3 h-3 text-slate-400 absolute right-2 top-3 pointer-events-none" />
+                      </SearchableSelect>
+                      
                     </div>
                   </div>
                   <div className="space-y-1">
@@ -729,7 +730,7 @@ export default function GRPOView() {
           <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by GRPO number, vendor or receiver..." className="pl-9 h-9 rounded-xl bg-white dark:bg-slate-900" />
         </div>
         <div className="relative w-full sm:w-64">
-          <select
+          <SearchableSelect
             value={sortBy}
             onChange={e => setSortBy(e.target.value)}
             className="w-full h-9 pl-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-700 dark:text-slate-350"
@@ -739,8 +740,8 @@ export default function GRPOView() {
             <option value="priceLowHigh">Price/Quantity: Low to High</option>
             <option value="priceHighLow">Price/Quantity: High to Low</option>
             <option value="alphabetical">Alphabetical</option>
-          </select>
-          <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-2.5 pointer-events-none" />
+          </SearchableSelect>
+          
         </div>
       </div>
 

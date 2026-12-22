@@ -7,6 +7,7 @@ import { api } from '@/lib/axios';
 import BankStatementUploadTab from '../components/bank-statement/BankStatementUploadTab';
 import BankStatementTransactionsTab from '../components/bank-statement/BankStatementTransactionsTab';
 import { formatINRBank } from '../components/bank-statement/bankStatementHelpers';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 export default function BankStatementPage() {
   const navigate = useNavigate();
@@ -392,7 +393,7 @@ export default function BankStatementPage() {
 
               <div>
                 <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Type</label>
-                <select
+                <SearchableSelect
                   value={newAcct.accountType}
                   onChange={(e) => setNewAcct({ ...newAcct, accountType: e.target.value })}
                   className="w-full h-9 px-2.5 rounded-xl border border-[#E3E8F0] dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
@@ -401,7 +402,7 @@ export default function BankStatementPage() {
                   <option value="CASH">Cash Register</option>
                   <option value="UPI">UPI Merchant</option>
                   <option value="OD">OD / CC Account</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               <div>

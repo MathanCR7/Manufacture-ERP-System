@@ -24,6 +24,7 @@ import {
   mergeUniqueOptions,
 } from '../utils/crmOptions';
 import { CrmLocationPickerModal } from '../components/CrmLocationPickerModal';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const buildEmptyAccount = (defaultOwnerId = '') => ({
   accountImage: '',
@@ -319,7 +320,7 @@ function CrmAccountFormInner({ id, isEdit, existingAccount, bootstrap }) {
               <div className="flex flex-col sm:flex-row sm:items-center gap-1">
                 <label className={labelCls}>Account Owner</label>
                 <div className="flex flex-1 min-w-0">
-                  <select
+                  <SearchableSelect
                     value={effectiveOwnerId}
                     onChange={(e) => setField('ownerId', e.target.value)}
                     className={`${inputCls} rounded-r-none border-r-0`}
@@ -328,7 +329,7 @@ function CrmAccountFormInner({ id, isEdit, existingAccount, bootstrap }) {
                     {(bootstrap?.users || []).map((u) => (
                       <option key={u.id} value={u.id}>{u.name}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                   <span className="h-9 w-9 shrink-0 rounded-r-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 flex items-center justify-center text-slate-500">
                     <UserCog className="h-4 w-4" />
                   </span>
@@ -386,16 +387,16 @@ function CrmAccountFormInner({ id, isEdit, existingAccount, bootstrap }) {
 
               <div className="flex flex-col sm:flex-row sm:items-center gap-1">
                 <label className={labelCls}>Account Type</label>
-                <select value={form.accountType} onChange={(e) => setField('accountType', e.target.value)} className={inputCls}>
+                <SearchableSelect value={form.accountType} onChange={(e) => setField('accountType', e.target.value)} className={inputCls}>
                   {ACCOUNT_TYPE_OPTIONS.map((o) => <option key={o} value={o}>{o}</option>)}
-                </select>
+                </SearchableSelect>
               </div>
 
               <div className="flex flex-col sm:flex-row sm:items-center gap-1">
                 <label className={labelCls}>Industry</label>
-                <select value={form.industry} onChange={(e) => setField('industry', e.target.value)} className={inputCls}>
+                <SearchableSelect value={form.industry} onChange={(e) => setField('industry', e.target.value)} className={inputCls}>
                   {industryOptions.map((o) => <option key={o} value={o}>{o}</option>)}
-                </select>
+                </SearchableSelect>
               </div>
 
               <div className="flex flex-col sm:flex-row sm:items-center gap-1">
@@ -427,9 +428,9 @@ function CrmAccountFormInner({ id, isEdit, existingAccount, bootstrap }) {
             <div className="space-y-3.5">
               <div className="flex flex-col sm:flex-row sm:items-center gap-1">
                 <label className={labelCls}>Rating</label>
-                <select value={form.rating} onChange={(e) => setField('rating', e.target.value)} className={inputCls}>
+                <SearchableSelect value={form.rating} onChange={(e) => setField('rating', e.target.value)} className={inputCls}>
                   {ACCOUNT_RATING_OPTIONS.map((o) => <option key={o} value={o}>{o}</option>)}
-                </select>
+                </SearchableSelect>
               </div>
 
               <div className="flex flex-col sm:flex-row sm:items-center gap-1">
@@ -454,9 +455,9 @@ function CrmAccountFormInner({ id, isEdit, existingAccount, bootstrap }) {
 
               <div className="flex flex-col sm:flex-row sm:items-center gap-1">
                 <label className={labelCls}>Ownership</label>
-                <select value={form.ownership} onChange={(e) => setField('ownership', e.target.value)} className={inputCls}>
+                <SearchableSelect value={form.ownership} onChange={(e) => setField('ownership', e.target.value)} className={inputCls}>
                   {ACCOUNT_OWNERSHIP_OPTIONS.map((o) => <option key={o} value={o}>{o}</option>)}
-                </select>
+                </SearchableSelect>
               </div>
 
               <div className="flex flex-col sm:flex-row sm:items-center gap-1">

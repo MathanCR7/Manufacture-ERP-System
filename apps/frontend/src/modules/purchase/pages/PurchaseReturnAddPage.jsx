@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import useAuthStore from '@/app/store/authStore';
 import PartyLookupSelect from '@/modules/sales/components/PartyLookupSelect';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const RETURN_REASONS = [
   { value: 'LAB_REJECTED', label: 'Lab Test Rejected' },
@@ -289,7 +290,7 @@ const PurchaseReturnAddPage = ({ onBack, prefillData }) => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <Label className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5 block">Purchase Order *</Label>
-              <select
+              <SearchableSelect
                 value={form.poId}
                 onChange={e => setForm(p => ({ ...p, poId: e.target.value, grnId: '' }))}
                 disabled={!!prefill.poId}
@@ -299,12 +300,12 @@ const PurchaseReturnAddPage = ({ onBack, prefillData }) => {
                 {filteredPOs.map(po => (
                   <option key={po.id} value={po.id}>{po.referenceNo} — {getPoDisplayName(po)}</option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
 
             <div>
               <Label className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5 block">GRN / Delivery Record *</Label>
-              <select
+              <SearchableSelect
                 value={form.grnId}
                 onChange={e => setForm(p => ({ ...p, grnId: e.target.value }))}
                 disabled={!form.poId || !!prefill.grnId}
@@ -314,7 +315,7 @@ const PurchaseReturnAddPage = ({ onBack, prefillData }) => {
                 {grnOptions.map(g => (
                   <option key={g.id} value={g.id}>{g.referenceNo} — {format(new Date(g.receivedDate), 'dd MMM yyyy')}</option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
           </div>
 
@@ -440,7 +441,7 @@ const PurchaseReturnAddPage = ({ onBack, prefillData }) => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <Label className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5 block">Return Reason *</Label>
-              <select
+              <SearchableSelect
                 value={form.returnReason}
                 onChange={e => setForm(p => ({ ...p, returnReason: e.target.value }))}
                 disabled={!!prefill.returnReason}
@@ -448,7 +449,7 @@ const PurchaseReturnAddPage = ({ onBack, prefillData }) => {
               >
                 <option value="">Select reason...</option>
                 {RETURN_REASONS.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
-              </select>
+              </SearchableSelect>
             </div>
             <div>
               <Label className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5 block">Return Date</Label>
@@ -474,14 +475,14 @@ const PurchaseReturnAddPage = ({ onBack, prefillData }) => {
 
           <div>
             <Label className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5 block">Responsible User</Label>
-            <select
+            <SearchableSelect
               value={form.responsibleUserId}
               onChange={e => setForm(p => ({ ...p, responsibleUserId: e.target.value }))}
               className="w-full border border-slate-200 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500"
             >
               <option value="">Select user...</option>
               {users.map(u => <option key={u.id} value={u.id}>{u.name} ({u.role?.replace('_', ' ')})</option>)}
-            </select>
+            </SearchableSelect>
           </div>
         </div>
 

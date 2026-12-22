@@ -218,6 +218,7 @@ function PRDetailModal({ pr, onClose }) {
 }
 
 import QuickAddSupplierModal from '@/components/forms/QuickAddSupplierModal';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 const AddSupplierInline = QuickAddSupplierModal;
 
 // Searchable Supplier Dropdown Component
@@ -681,11 +682,11 @@ function CreatePRForm({ onBack, isReadOnly, editPRId }) {
             <div className="space-y-1.5">
               <Label>Department <span className="text-rose-500">*</span></Label>
               <div className="relative">
-                <select value={form.department} onChange={e => { update('department', e.target.value); update('costCenter', `CC-${e.target.value}-001`); }}
+                <SearchableSelect value={form.department} onChange={e => { update('department', e.target.value); update('costCenter', `CC-${e.target.value}-001`); }}
                   className="w-full h-10 px-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
                   {DEPARTMENTS.map(d => <option key={d}>{d}</option>)}
-                </select>
-                <ChevronDown className="w-4 h-4 text-slate-400 absolute right-2.5 top-3 pointer-events-none" />
+                </SearchableSelect>
+                
               </div>
             </div>
           </div>
@@ -772,11 +773,11 @@ function CreatePRForm({ onBack, isReadOnly, editPRId }) {
                     <div className="space-y-1.5">
                       <Label>Asset Category <span className="text-rose-500">*</span></Label>
                       <div className="relative">
-                        <select value={item.category} onChange={e => updateItem(idx, 'category', e.target.value)}
+                        <SearchableSelect value={item.category} onChange={e => updateItem(idx, 'category', e.target.value)}
                           className="w-full h-10 px-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
                           {CATEGORIES.map(c => <option key={c}>{c}</option>)}
-                        </select>
-                        <ChevronDown className="w-4 h-4 text-slate-400 absolute right-2.5 top-3 pointer-events-none" />
+                        </SearchableSelect>
+                        
                       </div>
                     </div>
 
@@ -885,11 +886,11 @@ function CreatePRForm({ onBack, isReadOnly, editPRId }) {
             <div className="space-y-1.5">
               <Label>Priority <span className="text-rose-500">*</span></Label>
               <div className="relative">
-                <select value={form.priority} onChange={e => update('priority', e.target.value)}
+                <SearchableSelect value={form.priority} onChange={e => update('priority', e.target.value)}
                   className="w-full h-10 px-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
                   {PRIORITIES.map(p => <option key={p}>{p}</option>)}
-                </select>
-                <ChevronDown className="w-4 h-4 text-slate-400 absolute right-2.5 top-3 pointer-events-none" />
+                </SearchableSelect>
+                
               </div>
             </div>
             <div className="space-y-1.5">
@@ -1206,12 +1207,12 @@ export default function PurchaseRequestsView() {
           <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by PR no., asset name, requester..." className="w-full pl-10 h-11 rounded-xl bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-sm" />
         </div>
         <div className="relative w-full lg:w-48">
-          <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}
+          <SearchableSelect value={statusFilter} onChange={e => setStatusFilter(e.target.value)}
             className="w-full h-11 pl-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 appearance-none">
             <option value="ALL">All Status</option>
             {['Draft', 'Submitted', 'Under Review', 'Approved', 'Rejected'].map(s => <option key={s}>{s}</option>)}
-          </select>
-          <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          </SearchableSelect>
+          
         </div>
       </div>
 

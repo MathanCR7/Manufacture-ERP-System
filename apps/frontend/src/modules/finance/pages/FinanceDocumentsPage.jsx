@@ -13,6 +13,7 @@ import {
 import DocumentDetailDrawer from '../components/DocumentDetailDrawer';
 import RecordPaymentModal from '../components/RecordPaymentModal';
 import BankStatementPagination from '../components/bank-statement/BankStatementPagination';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const DATE_PRESETS = [
   { id: 'ALL', label: 'All Dates' },
@@ -706,7 +707,7 @@ export default function FinanceDocumentsPage() {
             </div>
 
             <div className="grid grid-cols-2 sm:contents gap-1.5 w-full sm:w-auto">
-              <select
+              <SearchableSelect
                 value={statusFilter}
                 onChange={(e) => handleStatusChange(e.target.value)}
                 aria-label="Filter by Payment Status"
@@ -719,9 +720,9 @@ export default function FinanceDocumentsPage() {
                 <option value="PAID">Fully Paid</option>
                 <option value="ADVANCE_PAID">Advance Paid</option>
                 <option value="OVERPAID">Overpaid</option>
-              </select>
+              </SearchableSelect>
 
-              <select
+              <SearchableSelect
                 value={fulfilmentFilter}
                 onChange={(e) => handleFulfilmentChange(e.target.value)}
                 aria-label="Filter by Fulfilment Status"
@@ -731,11 +732,11 @@ export default function FinanceDocumentsPage() {
                 <option value="COMPLETE">Complete</option>
                 <option value="PARTIAL">Partial</option>
                 <option value="PENDING">Pending</option>
-              </select>
+              </SearchableSelect>
             </div>
 
             <div className="flex items-center gap-1.5 w-full sm:w-auto">
-              <select
+              <SearchableSelect
                 value={`${sortBy}:${sortDir}`}
                 onChange={(e) => {
                   const [col, dir] = e.target.value.split(':');
@@ -755,7 +756,7 @@ export default function FinanceDocumentsPage() {
                 <option value="paid_amount:DESC">Sort: Highest Paid</option>
                 <option value="party_name:ASC">Sort: Party (A-Z)</option>
                 <option value="doc_no:ASC">Sort: Doc No</option>
-              </select>
+              </SearchableSelect>
 
               {hasActiveFilters && (
                 <button

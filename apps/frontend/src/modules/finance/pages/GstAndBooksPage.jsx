@@ -5,6 +5,7 @@ import {
   Building2, BookOpen, Download, RefreshCw, 
   CheckCircle2, AlertCircle, ArrowUpRight, ArrowDownLeft, Wallet
 } from 'lucide-react';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 export default function GstAndBooksPage() {
   const [activeTab, setActiveTab] = useState('GST'); // 'GST' or 'CASHBOOK'
@@ -166,7 +167,7 @@ export default function GstAndBooksPage() {
           <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
             <div className="flex items-center gap-2">
               <span className="font-bold text-slate-700 dark:text-slate-300">Account:</span>
-              <select
+              <SearchableSelect
                 value={selectedAccount}
                 onChange={(e) => setSelectedAccount(e.target.value)}
                 className="h-8 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold"
@@ -177,7 +178,7 @@ export default function GstAndBooksPage() {
                     {b.name} ({b.type}) - Balance: {formatINR(b.current_balance)}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
           </div>
 

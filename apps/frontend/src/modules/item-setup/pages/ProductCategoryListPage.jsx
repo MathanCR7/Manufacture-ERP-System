@@ -35,6 +35,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Pagination } from '@/components/ui/Pagination';
 import { Button } from '@/components/ui/button';
 import ProductSubcategoryManager from '../components/ProductSubcategoryManager';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 // Status Badge Component
 function StatusBadge({ status }) {
@@ -319,13 +320,13 @@ function ProductCategoryForm({ editId, onBack }) {
 
               <div className="space-y-1">
                 <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Status *</label>
-                <select
+                <SearchableSelect
                   {...register('status', { required: true })}
                   className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 dark:text-white focus:outline-none focus:ring-1.5 focus:ring-indigo-500/30 focus:border-indigo-500 font-medium h-8"
                 >
                   <option value="ACTIVE">Active</option>
                   <option value="INACTIVE">Inactive</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               <div className="space-y-1 sm:col-span-2 md:col-span-3">
@@ -854,7 +855,7 @@ export default function ProductCategoryListPage() {
             {/* Controls: Status, Sort, Refresh, Reset */}
             <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 w-full lg:w-auto justify-between sm:justify-end min-w-0">
               {/* Status Filter */}
-              <select
+              <SearchableSelect
                 value={statusFilter}
                 onChange={(e) => { setStatusFilter(e.target.value); setCurrentPage(1); }}
                 className="h-8 pl-2.5 pr-6 border border-slate-200 dark:border-slate-700/80 rounded-lg text-xs dark:bg-slate-950 dark:text-white bg-white focus:outline-none focus:ring-1.5 focus:ring-indigo-500/30 font-medium cursor-pointer flex-1 sm:flex-none min-w-0 truncate"
@@ -863,14 +864,14 @@ export default function ProductCategoryListPage() {
                 <option value="ALL">All Status</option>
                 <option value="ACTIVE">Active Only</option>
                 <option value="INACTIVE">Inactive Only</option>
-              </select>
+              </SearchableSelect>
 
               {/* Sort Dropdown */}
               <div className="relative flex items-center flex-1 sm:flex-none min-w-0">
                 <span className="absolute left-2.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-indigo-600 dark:text-indigo-400">
                   <ArrowUpDown className="w-3.5 h-3.5" />
                 </span>
-                <select
+                <SearchableSelect
                   value={sortBy}
                   onChange={(e) => {
                     setSortBy(e.target.value);
@@ -884,10 +885,8 @@ export default function ProductCategoryListPage() {
                   <option value="name_asc">Sort: Name (A → Z)</option>
                   <option value="name_desc">Sort: Name (Z → A)</option>
                   <option value="products_desc">Sort: Most Products</option>
-                </select>
-                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-slate-400">
-                  <ChevronDown className="w-3 h-3" />
-                </span>
+                </SearchableSelect>
+                
               </div>
 
               {/* Refresh Button */}

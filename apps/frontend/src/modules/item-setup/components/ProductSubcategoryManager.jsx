@@ -14,6 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const STANDARD_SECTIONS = [
   'PHYSICAL CHARACTERISTICS',
@@ -393,7 +394,7 @@ export default function ProductSubcategoryManager() {
       <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3 items-stretch sm:items-center justify-between bg-slate-50 dark:bg-slate-900/60 p-2.5 sm:p-3 rounded-xl border border-slate-200/80 dark:border-slate-800">
         <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 sm:gap-2 w-full sm:w-auto min-w-0">
           <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 shrink-0">Category Filter:</span>
-          <select
+          <SearchableSelect
             value={selectedCategoryId}
             onChange={(e) => setSelectedCategoryId(e.target.value)}
             className="w-full sm:w-auto max-w-full min-w-0 truncate text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500 uppercase"
@@ -402,7 +403,7 @@ export default function ProductSubcategoryManager() {
             {categories.map(c => (
               <option key={c.id} value={c.id}>{c.name?.toUpperCase()}</option>
             ))}
-          </select>
+          </SearchableSelect>
         </div>
 
         <div className="relative w-full sm:w-72 min-w-0">
@@ -723,7 +724,7 @@ export default function ProductSubcategoryManager() {
                 <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                   Main Category <span className="text-rose-500">*</span>
                 </Label>
-                <select
+                <SearchableSelect
                   value={subForm.categoryId}
                   onChange={e => setSubForm({ ...subForm, categoryId: e.target.value })}
                   className="w-full mt-1 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2 text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
@@ -733,7 +734,7 @@ export default function ProductSubcategoryManager() {
                   {categories.map(c => (
                     <option key={c.id} value={c.id}>{c.name?.toUpperCase()}</option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
 
               <div>
@@ -1374,7 +1375,7 @@ function SpecTemplateBuilderModal({ subcategory, onClose }) {
 
                   <div>
                     <Label className="text-xs font-semibold">Field Type *</Label>
-                    <select
+                    <SearchableSelect
                       value={fieldForm.fieldType}
                       onChange={e => setFieldForm({ ...fieldForm, fieldType: e.target.value })}
                       className="w-full mt-1 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg p-2 focus:ring-1 focus:ring-indigo-500"
@@ -1386,7 +1387,7 @@ function SpecTemplateBuilderModal({ subcategory, onClose }) {
                       <option value="MULTI_SELECT">Multi Select</option>
                       <option value="DATE">Date</option>
                       <option value="RANGE">Range (Min - Max)</option>
-                    </select>
+                    </SearchableSelect>
                   </div>
                 </div>
 

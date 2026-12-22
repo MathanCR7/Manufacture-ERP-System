@@ -20,6 +20,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { isVisibleToRole } from '@/config/notifications.config';
 import sseManager from '@/utils/sseManager';
 import { fuzzyMatch } from '@/utils/fuzzySearch';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const playNotificationChime = () => {
   try {
@@ -596,7 +597,7 @@ const QRScannerModal = ({ onClose, onScan }) => {
             <div className="w-full">
               <label className="block text-[11px] font-semibold text-slate-400 mb-1.5 text-left uppercase tracking-wider">Select Device</label>
               <div className="relative">
-                <select
+                <SearchableSelect
                   value={selectedCameraId}
                   onChange={(e) => setSelectedCameraId(e.target.value)}
                   className="w-full bg-slate-850 hover:bg-slate-800 text-slate-200 text-xs rounded-xl pl-4 pr-10 py-2.5 border border-slate-800/80 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 appearance-none cursor-pointer transition-colors"
@@ -606,8 +607,8 @@ const QRScannerModal = ({ onClose, onScan }) => {
                       {cam.label || `Camera ${cameras.indexOf(cam) + 1}`}
                     </option>
                   ))}
-                </select>
-                <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3.5 top-3 pointer-events-none" />
+                </SearchableSelect>
+                
               </div>
             </div>
           )}

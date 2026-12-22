@@ -20,6 +20,7 @@ import DatePicker from '@/components/ui/DatePicker';
 import BatchDetailDrawer from '../components/BatchDetailDrawer';
 import BatchCompletionModal from '../components/BatchCompletionModal';
 import ProductionCancelModal from '../components/ProductionCancelModal';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 // 5 Kanban Columns
 const PIPELINE_COLUMNS = [
@@ -675,7 +676,7 @@ export default function ProductionsPage() {
           {/* Desktop Filters Row */}
           <div className="hidden md:flex flex-wrap items-center gap-2 w-auto justify-end">
             {/* Status Filter */}
-            <select
+            <SearchableSelect
               value={statusFilter}
               onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
               className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500 h-9 font-semibold"
@@ -687,10 +688,10 @@ export default function ProductionsPage() {
               <option value="qc_passed">QC Passed</option>
               <option value="qc_failed">QC Failed</option>
               <option value="On Hold">On Hold</option>
-            </select>
+            </SearchableSelect>
 
             {/* Category Filter */}
-            <select
+            <SearchableSelect
               value={categoryFilter}
               onChange={(e) => { setCategoryFilter(e.target.value); setPage(1); }}
               className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500 h-9 font-semibold"
@@ -699,10 +700,10 @@ export default function ProductionsPage() {
               {availableCategories.map(cat => (
                 <option key={cat} value={cat}>{cat}</option>
               ))}
-            </select>
+            </SearchableSelect>
 
             {/* Date Preset */}
-            <select
+            <SearchableSelect
               value={datePreset}
               onChange={(e) => handlePresetChange(e.target.value)}
               className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500 h-9 font-semibold"
@@ -713,7 +714,7 @@ export default function ProductionsPage() {
               <option value="This Week">This Week</option>
               <option value="This Month">This Month</option>
               <option value="Date Range">Custom Date Range</option>
-            </select>
+            </SearchableSelect>
 
             {/* Custom Date Range Pickers */}
             {datePreset === 'Date Range' && (
@@ -1032,7 +1033,7 @@ export default function ProductionsPage() {
             </span>
             <div className="flex items-center gap-2">
               <span className="text-slate-400 font-medium">Sort by:</span>
-              <select
+              <SearchableSelect
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
                 className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1 text-xs text-slate-800 dark:text-slate-200 font-semibold"
@@ -1041,7 +1042,7 @@ export default function ProductionsPage() {
                 <option value="ref">Batch Reference</option>
                 <option value="product">Product Name</option>
                 <option value="status">Status</option>
-              </select>
+              </SearchableSelect>
             </div>
           </div>
 
@@ -1312,7 +1313,7 @@ export default function ProductionsPage() {
             <div className="space-y-3 text-xs">
               <div className="space-y-1">
                 <label className="font-bold text-slate-500 uppercase text-[10px]">Status</label>
-                <select
+                <SearchableSelect
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
                   className="w-full bg-slate-50 dark:bg-slate-800 border rounded-xl p-2.5"
@@ -1323,12 +1324,12 @@ export default function ProductionsPage() {
                   <option value="Completed">Completed</option>
                   <option value="qc_passed">Passed QC</option>
                   <option value="qc_failed">Failed QC</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               <div className="space-y-1">
                 <label className="font-bold text-slate-500 uppercase text-[10px]">Category</label>
-                <select
+                <SearchableSelect
                   value={categoryFilter}
                   onChange={(e) => setCategoryFilter(e.target.value)}
                   className="w-full bg-slate-50 dark:bg-slate-800 border rounded-xl p-2.5"
@@ -1337,12 +1338,12 @@ export default function ProductionsPage() {
                   {availableCategories.map(cat => (
                     <option key={cat} value={cat}>{cat}</option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
 
               <div className="space-y-1">
                 <label className="font-bold text-slate-500 uppercase text-[10px]">Date Range</label>
-                <select
+                <SearchableSelect
                   value={datePreset}
                   onChange={(e) => handlePresetChange(e.target.value)}
                   className="w-full bg-slate-50 dark:bg-slate-800 border rounded-xl p-2.5"
@@ -1352,7 +1353,7 @@ export default function ProductionsPage() {
                   <option value="Yesterday">Yesterday</option>
                   <option value="This Week">This Week</option>
                   <option value="This Month">This Month</option>
-                </select>
+                </SearchableSelect>
               </div>
             </div>
 

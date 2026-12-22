@@ -49,6 +49,7 @@ import StandardFactoryStagesPalette from './StandardFactoryStagesPalette';
 import ProductionLotAllocationModal from './ProductionLotAllocationModal';
 import SearchSelect from '@/components/ui/SearchSelect';
 import { getProductionDraft } from '../services/productionDraftStore';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const formatDateDMY = (dateVal) => {
   if (!dateVal) return 'dd-mm-yyyy';
@@ -7184,14 +7185,14 @@ export default function ProductionFloorCockpitModal({
                             </div>
 
                             {hasAlt && altUomClean && !step1And2Locked ? (
-                              <select
+                              <SearchableSelect
                                 value={isAltMode ? 'ALT' : 'BASE'}
                                 onChange={(e) => handleRmUomModeChange(idx, e.target.value)}
                                 className="text-[10px] font-bold font-mono bg-indigo-50/90 dark:bg-indigo-950/80 border border-indigo-200 dark:border-indigo-800 rounded-md px-2 py-1 text-indigo-700 dark:text-indigo-300 uppercase"
                               >
                                 <option value="BASE">{baseUomClean} (Base)</option>
                                 <option value="ALT">{altUomClean} (Alt)</option>
-                              </select>
+                              </SearchableSelect>
                             ) : (
                               <span className="font-mono font-bold bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded text-[10px] uppercase">
                                 {cleanUom}
@@ -7434,7 +7435,7 @@ export default function ProductionFloorCockpitModal({
                               <td className="py-1 px-2 text-center">
                                 {hasAlt && altUomClean && !step1And2Locked ? (
                                   <div className="flex flex-col items-center gap-1">
-                                    <select
+                                    <SearchableSelect
                                       value={isAltMode ? 'ALT' : 'BASE'}
                                       onChange={(e) => handleRmUomModeChange(idx, e.target.value)}
                                       className="text-[10px] font-bold font-mono bg-indigo-50/90 dark:bg-indigo-950/80 border border-indigo-200 dark:border-indigo-800 rounded-md px-1.5 py-0.5 text-indigo-700 dark:text-indigo-300 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer shadow-3xs hover:bg-indigo-100/70 transition-all uppercase"
@@ -7442,7 +7443,7 @@ export default function ProductionFloorCockpitModal({
                                     >
                                       <option value="BASE">{baseUomClean} (Base)</option>
                                       <option value="ALT">{altUomClean} (Alt)</option>
-                                    </select>
+                                    </SearchableSelect>
 
                                     <span
                                       className="inline-flex items-center gap-0.5 text-[8.5px] font-mono font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800/80 px-1 py-0.2 rounded border border-slate-200/80 dark:border-slate-700/80 select-none whitespace-nowrap"
@@ -7688,7 +7689,7 @@ export default function ProductionFloorCockpitModal({
                           <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1">
                             1. Merge Stage
                           </label>
-                          <select
+                          <SearchableSelect
                             value={
                               ['After heating', 'After freezing', 'Other Method'].includes(mergeStage)
                                 ? mergeStage
@@ -7701,7 +7702,7 @@ export default function ProductionFloorCockpitModal({
                             <option value="After heating">After heating</option>
                             <option value="After freezing">After freezing</option>
                             <option value="Other Method">Other Method</option>
-                          </select>
+                          </SearchableSelect>
                         </div>
 
                         {/* Evaporation % */}
@@ -8762,7 +8763,7 @@ export default function ProductionFloorCockpitModal({
                                                 />
                                               )}
                                               {hasAlt && !isViewMode ? (
-                                                <select
+                                                <SearchableSelect
                                                   value={
                                                     [baseUom, altUom].find(v => v && uomTokensMatch(v, prm.uom)) || prm.uom || baseUom
                                                   }
@@ -8773,7 +8774,7 @@ export default function ProductionFloorCockpitModal({
                                                   {altUom && !uomTokensMatch(altUom, baseUom) && (
                                                     <option value={altUom}>{altUom.toUpperCase()}</option>
                                                   )}
-                                                </select>
+                                                </SearchableSelect>
                                               ) : (
                                                 <span className="font-mono text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase px-1">
                                                   {prm.uom || baseUom}
@@ -8926,7 +8927,7 @@ export default function ProductionFloorCockpitModal({
 
                                                   const selectVal = options.find(o => uomTokensMatch(o.value, prm.uom))?.value || prm.uom || baseUom;
                                                   return (
-                                                    <select
+                                                    <SearchableSelect
                                                       value={selectVal}
                                                       onChange={(e) => handleUpdateProductRm(idx, prmIdx, 'uom', e.target.value)}
                                                       className="h-5 text-[9.5px] font-bold font-mono bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 rounded px-1 cursor-pointer focus:ring-1 focus:ring-indigo-500 uppercase"
@@ -8937,7 +8938,7 @@ export default function ProductionFloorCockpitModal({
                                                           {opt.label}
                                                         </option>
                                                       ))}
-                                                    </select>
+                                                    </SearchableSelect>
                                                   );
                                                 }
 
@@ -9193,7 +9194,7 @@ export default function ProductionFloorCockpitModal({
                                     Waste ({alloc.wasteMode === 'PERCENT' ? '%' : 'ml'})
                                   </label>
                                   <div className="flex items-center gap-1">
-                                    <select
+                                    <SearchableSelect
                                       value={alloc.wasteMode}
                                       disabled={isViewMode}
                                       onChange={(e) => handleUpdateAllocation(idx, 'wasteMode', e.target.value)}
@@ -9201,7 +9202,7 @@ export default function ProductionFloorCockpitModal({
                                     >
                                       <option value="PERCENT">%</option>
                                       <option value="FIXED_ML_PER_TRAY">ml</option>
-                                    </select>
+                                    </SearchableSelect>
                                     <Input
                                       type="number"
                                       step="0.1"
@@ -9350,7 +9351,7 @@ export default function ProductionFloorCockpitModal({
                                     Waste ({alloc.wasteMode === 'FIXED_ML_PER_TRAY' || alloc.wasteMode === 'FIXED_ML' || alloc.wasteMode === 'ml' ? 'ml' : '%'})
                                   </label>
                                   <div className="flex items-center gap-1">
-                                    <select
+                                    <SearchableSelect
                                       value={alloc.wasteMode === 'FIXED_ML_PER_TRAY' || alloc.wasteMode === 'FIXED_ML' || alloc.wasteMode === 'ml' ? 'FIXED_ML' : 'PERCENT'}
                                       disabled={isViewMode}
                                       onChange={(e) => handleUpdateAllocation(idx, 'wasteMode', e.target.value)}
@@ -9358,7 +9359,7 @@ export default function ProductionFloorCockpitModal({
                                     >
                                       <option value="PERCENT">%</option>
                                       <option value="FIXED_ML">ml</option>
-                                    </select>
+                                    </SearchableSelect>
                                     <Input
                                       type="number"
                                       step="0.1"

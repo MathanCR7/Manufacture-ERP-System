@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import DatePicker from '@/components/ui/DatePicker';
 import Swal from 'sweetalert2';
 import { Pagination } from '@/components/ui/Pagination';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 export default function SalesDashboard() {
   const [data, setData] = useState(null);
@@ -306,7 +307,7 @@ export default function SalesDashboard() {
               </div>
               <div className="space-y-1">
                 <label className="text-[9px] uppercase font-bold text-slate-500 block">Product</label>
-                <select
+                <SearchableSelect
                   required
                   value={campaignProductId}
                   onChange={(e) => setCampaignProductId(e.target.value)}
@@ -316,7 +317,7 @@ export default function SalesDashboard() {
                   {productsList.map(p => (
                     <option key={p.id} value={p.id}>{p.name}</option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
 
               <div className="grid grid-cols-3 gap-2">
@@ -353,7 +354,7 @@ export default function SalesDashboard() {
               <form onSubmit={handleBookOrder} className="space-y-3 text-xs">
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-slate-500 block">Select Campaign</label>
-                  <select
+                  <SearchableSelect
                     required
                     value={selectedCampaignId}
                     onChange={(e) => {
@@ -370,7 +371,7 @@ export default function SalesDashboard() {
                     {campaignsList.map(c => (
                       <option key={c.id} value={c.id}>{c.name} (₹{c.price}/pc)</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div className="space-y-1">

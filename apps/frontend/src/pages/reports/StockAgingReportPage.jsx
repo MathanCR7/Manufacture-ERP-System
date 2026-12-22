@@ -18,6 +18,7 @@ import useCompanyStore from '@/app/store/companyStore';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import { useIsCompactScreen } from '@/hooks/useIsCompactScreen';
 import { useAutoRefresh } from '@/hooks/useAutoRefresh';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const BUCKET_COLORS = {
   '0-30': '#10b981',
@@ -374,7 +375,7 @@ export default function StockAgingReportPage() {
       {/* Filters Bar */}
       <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5 bg-white dark:bg-slate-900 p-2 sm:p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
         <div className="flex flex-wrap items-center gap-2 min-w-0">
-          <select
+          <SearchableSelect
             value={selectedCategory}
             onChange={(e) => setSelectedCategory(e.target.value)}
             aria-label="Filter by product category"
@@ -384,7 +385,7 @@ export default function StockAgingReportPage() {
             {categories.map((c) => (
               <option key={c.id} value={c.id}>{c.name}</option>
             ))}
-          </select>
+          </SearchableSelect>
 
           <div className="flex w-full sm:w-auto items-center overflow-x-auto no-scrollbar bg-slate-100 dark:bg-slate-800/80 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
             {['All', '0-30', '31-60', '61-90', '90+'].map((b) => (

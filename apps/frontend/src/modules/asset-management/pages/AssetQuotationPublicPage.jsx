@@ -14,6 +14,7 @@ import {
   hydrateLineItemDiscount,
   allocateLegacyHeaderDiscount,
 } from '../utils/assetLinePricing';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const PAYMENT_MODES = [
   'Bank Transfer (NEFT)', 
@@ -797,7 +798,7 @@ export default function AssetQuotationPublicPage() {
                           </td>
                           {applyGst && (
                             <td className="py-4 px-4">
-                              <select
+                              <SearchableSelect
                                 value={item.gstRate}
                                 disabled={!item.gstApplicable || isReadOnly}
                                 onChange={e => updateItem(idx, 'gstRate', Number(e.target.value))}
@@ -808,11 +809,11 @@ export default function AssetQuotationPublicPage() {
                                 <option value="12">{isInterState ? '12% IGST' : '12% (6% CGST + 6% SGST)'}</option>
                                 <option value="18">{isInterState ? '18% IGST' : '18% (9% CGST + 9% SGST)'}</option>
                                 <option value="28">{isInterState ? '28% IGST' : '28% (14% CGST + 14% SGST)'}</option>
-                              </select>
+                              </SearchableSelect>
                             </td>
                           )}
                           <td className="py-4 px-4 text-center">
-                            <select
+                            <SearchableSelect
                               value={item.specMatch}
                               disabled={isReadOnly}
                               onChange={e => updateItem(idx, 'specMatch', e.target.value)}
@@ -820,7 +821,7 @@ export default function AssetQuotationPublicPage() {
                             >
                               <option value="Yes">Yes</option>
                               <option value="No / Deviated">No / Deviated</option>
-                            </select>
+                            </SearchableSelect>
                           </td>
                           <td className="py-4 px-4">
                             <input
@@ -917,7 +918,7 @@ export default function AssetQuotationPublicPage() {
                     </div>
                     <div>
                       <label className="text-xs text-slate-500 font-bold block mb-1">Payment Mode Preferred</label>
-                      <select
+                      <SearchableSelect
                         value={paymentMode}
                         disabled={isReadOnly}
                         onChange={e => setPaymentMode(e.target.value)}
@@ -926,7 +927,7 @@ export default function AssetQuotationPublicPage() {
                         {PAYMENT_MODES.map(mode => (
                           <option key={mode} value={mode}>{mode}</option>
                         ))}
-                      </select>
+                      </SearchableSelect>
                     </div>
                     <div>
                       <label className="text-xs text-slate-500 font-bold block mb-1">Delivery Terms</label>
@@ -1224,7 +1225,7 @@ export default function AssetQuotationPublicPage() {
             </h4>
             <div className="space-y-1.5">
               <label className="text-xs text-slate-400 font-semibold block">GST Rate (%)</label>
-              <select
+              <SearchableSelect
                 value={chargeGstStates[activeChargeGstEdit]?.rate || 18}
                 onChange={e => {
                   const val = Number(e.target.value);
@@ -1236,7 +1237,7 @@ export default function AssetQuotationPublicPage() {
                 className="w-full h-10 px-3 border border-slate-800 rounded-xl bg-slate-950 text-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               >
                 {[0, 5, 12, 18, 28].map(r => <option key={r} value={r}>{r}%</option>)}
-              </select>
+              </SearchableSelect>
             </div>
             <button type="button" onClick={() => setActiveChargeGstEdit(null)} className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-xs shadow-lg shadow-indigo-650/15">Done</button>
           </div>

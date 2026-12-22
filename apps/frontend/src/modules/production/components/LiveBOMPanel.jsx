@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { api } from '@/lib/axios';
 import SearchableItemSelect from '@/modules/purchase/components/SearchableItemSelect';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 // Centralized helper to resolve human-readable UOM text and NEVER display raw UUIDs
 export const getCleanUomLabel = (val, allUoms = []) => {
@@ -956,14 +957,14 @@ export default function LiveBOMPanel({
 
                         {/* UOM Selector: Only shows dropdown if hasAlternateUom is enabled in /setup/raw-material */}
                         {hasAlt ? (
-                          <select
+                          <SearchableSelect
                             value={selectedUomClean}
                             onChange={(e) => handleUomChange(index, e.target.value)}
                             className="h-8 px-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold text-indigo-700 dark:text-indigo-300 cursor-pointer focus:outline-none focus:ring-1 focus:ring-indigo-500 shadow-2xs"
                           >
                             <option value={baseUomClean}>{baseUomClean} (Base)</option>
                             <option value={altUomClean}>{altUomClean} (Alt ×{item.conversionFactor || 1})</option>
-                          </select>
+                          </SearchableSelect>
                         ) : (
                           <span className="px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-bold font-mono text-xs text-slate-700 dark:text-slate-300 shadow-2xs">
                             {baseUomClean}

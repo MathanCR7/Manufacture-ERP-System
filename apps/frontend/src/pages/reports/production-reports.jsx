@@ -37,6 +37,7 @@ import {
   REPORT_CHART_COLORS,
   sliceBatchDrilldownData,
 } from '@/utils/productionBatchReportUtils';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const NAV_SECTIONS = [
   {
@@ -917,7 +918,7 @@ export default function ProductionReportsPage() {
         <div className="mt-3 flex flex-col gap-2 border-t border-slate-100 pt-2.5 lg:flex-row lg:items-center lg:justify-between dark:border-slate-800">
           <div className="flex flex-wrap items-center gap-1.5 min-w-0">
             <DateRangeFilter value={dateFilter} onChange={setDateFilter} />
-            <select
+            <SearchableSelect
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               aria-label="Filter by batch status"
@@ -927,8 +928,8 @@ export default function ProductionReportsPage() {
               {(opts.statuses.length ? opts.statuses : ['Completed', 'In Progress', 'Planned']).map((st) => (
                 <option key={st} value={st}>{st}</option>
               ))}
-            </select>
-            <select
+            </SearchableSelect>
+            <SearchableSelect
               value={baseFilter}
               onChange={(e) => setBaseFilter(e.target.value)}
               aria-label="Filter by base recipe"
@@ -938,8 +939,8 @@ export default function ProductionReportsPage() {
               {opts.baseNames.map((bn) => (
                 <option key={bn} value={bn}>{bn}</option>
               ))}
-            </select>
-            <select
+            </SearchableSelect>
+            <SearchableSelect
               value={qcFilter}
               onChange={(e) => setQcFilter(e.target.value)}
               aria-label="Filter by QC status"
@@ -949,7 +950,7 @@ export default function ProductionReportsPage() {
               {opts.qcStatuses.map((q) => (
                 <option key={q} value={q}>{q}</option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           <div className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-800/80">

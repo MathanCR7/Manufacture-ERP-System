@@ -11,6 +11,7 @@ import {
   CrmStatusBadge,
 } from '../components/CrmShared';
 import { formatDateShort, formatINR } from '../utils/crmUtils';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const DEFAULT_STAGES = [
   { key: 'Qualification', probability: 10, color: '#64748b' },
@@ -173,10 +174,10 @@ export default function CrmOpportunitiesPage({ bootstrap }) {
         <CrmModal title="New Opportunity" subtitle="Auto number OPP-XXXX" onClose={() => setShowNew(false)} maxWidth="max-w-xl">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <label className="md:col-span-2 space-y-1"><span className="font-bold">Customer *</span>
-              <select value={form.customerId} onChange={(e) => setForm((p) => ({ ...p, customerId: e.target.value }))} className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950">
+              <SearchableSelect value={form.customerId} onChange={(e) => setForm((p) => ({ ...p, customerId: e.target.value }))} className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950">
                 <option value="">Select live ERP customer</option>
                 {(bootstrap?.customers || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
+              </SearchableSelect>
             </label>
             <label className="md:col-span-2 space-y-1"><span className="font-bold">Title *</span>
               <input value={form.title} onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))} placeholder="e.g. Pump Housing Bracket — 5,000 pcs" className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950" />
@@ -185,9 +186,9 @@ export default function CrmOpportunitiesPage({ bootstrap }) {
               <input type="number" value={form.value} onChange={(e) => setForm((p) => ({ ...p, value: e.target.value }))} className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950" />
             </label>
             <label className="space-y-1"><span className="font-bold">Stage</span>
-              <select value={form.stage} onChange={(e) => setForm((p) => ({ ...p, stage: e.target.value }))} className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950">
+              <SearchableSelect value={form.stage} onChange={(e) => setForm((p) => ({ ...p, stage: e.target.value }))} className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950">
                 {stages.map((s) => <option key={s.key} value={s.key}>{s.label || s.key} ({s.probability}%)</option>)}
-              </select>
+              </SearchableSelect>
             </label>
             <label className="space-y-1"><span className="font-bold">Expected Close</span>
               <input type="date" value={form.expectedClose} onChange={(e) => setForm((p) => ({ ...p, expectedClose: e.target.value }))} className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950" />

@@ -5,6 +5,7 @@ import {
 import Pagination from '@/components/ui/Pagination';
 import { Skeleton } from '@/components/ui/skeleton';
 import { exportFinanceCsv } from './financeFormatters';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const PAGE_SIZES = [15, 25, 50, 100, 'ALL'];
 
@@ -121,7 +122,7 @@ export default function FinanceDataTable({
           </div>
 
           {filters.map((f) => (
-            <select
+            <SearchableSelect
               key={f.key}
               value={filterVals[f.key] || 'ALL'}
               onChange={(e) => { setFilterVals((prev) => ({ ...prev, [f.key]: e.target.value })); setPage(1); }}
@@ -131,7 +132,7 @@ export default function FinanceDataTable({
               {(f.options || []).map((opt) => (
                 <option key={opt.value} value={opt.value}>{opt.label}</option>
               ))}
-            </select>
+            </SearchableSelect>
           ))}
         </div>
 
@@ -139,7 +140,7 @@ export default function FinanceDataTable({
           <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
             {filtered.length} row(s)
           </span>
-          <select
+          <SearchableSelect
             value={pageSize}
             onChange={(e) => {
               const v = e.target.value === 'ALL' ? 'ALL' : Number(e.target.value);
@@ -152,7 +153,7 @@ export default function FinanceDataTable({
             {PAGE_SIZES.map((s) => (
               <option key={s} value={s}>{s === 'ALL' ? 'All' : `${s} / page`}</option>
             ))}
-          </select>
+          </SearchableSelect>
           <button
             type="button"
             disabled={filtered.length === 0}

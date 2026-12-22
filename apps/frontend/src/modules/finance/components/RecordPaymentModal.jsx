@@ -6,6 +6,7 @@ import {
   CreditCard, Banknote, Building2, HelpCircle 
 } from 'lucide-react';
 import Swal from 'sweetalert2';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 export default function RecordPaymentModal({ isOpen, onClose, onSuccess, initialPartyId, initialDoc }) {
   const [direction, setDirection] = useState('OUT'); // 'OUT' (Payable) or 'IN' (Receivable)
@@ -251,7 +252,7 @@ export default function RecordPaymentModal({ isOpen, onClose, onSuccess, initial
               <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1">
                 {direction === 'OUT' ? 'Supplier / Payee *' : 'Customer / Payer *'}
               </label>
-              <select
+              <SearchableSelect
                 value={selectedPartyId}
                 onChange={(e) => setSelectedPartyId(e.target.value)}
                 className="w-full h-8 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium focus:ring-1 focus:ring-primary focus:outline-hidden"
@@ -265,7 +266,7 @@ export default function RecordPaymentModal({ isOpen, onClose, onSuccess, initial
                       {p.name} {p.gstin ? `(${p.gstin})` : ''}
                     </option>
                   ))}
-              </select>
+              </SearchableSelect>
             </div>
           </div>
 
@@ -304,7 +305,7 @@ export default function RecordPaymentModal({ isOpen, onClose, onSuccess, initial
               <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1">
                 Bank / Cash Book *
               </label>
-              <select
+              <SearchableSelect
                 value={selectedBankId}
                 onChange={(e) => setSelectedBankId(e.target.value)}
                 className="w-full h-8 px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
@@ -315,14 +316,14 @@ export default function RecordPaymentModal({ isOpen, onClose, onSuccess, initial
                     {b.name} ({b.type}) - Bal: {formatINR(b.current_balance)}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
 
             <div>
               <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1">
                 Payment Mode *
               </label>
-              <select
+              <SearchableSelect
                 value={mode}
                 onChange={(e) => setMode(e.target.value)}
                 className="w-full h-8 px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
@@ -331,7 +332,7 @@ export default function RecordPaymentModal({ isOpen, onClose, onSuccess, initial
                 <option value="UPI">UPI / QR Code</option>
                 <option value="CASH">Cash Register</option>
                 <option value="CHEQUE">Cheque</option>
-              </select>
+              </SearchableSelect>
             </div>
           </div>
 

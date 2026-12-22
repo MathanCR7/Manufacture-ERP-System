@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 /**
  * Builds page numbers with ellipsis tokens (e.g. [1, '...', 4, 5, 6, '...', 12])
@@ -58,7 +59,7 @@ export default function BankStatementPagination({
         {typeof onPageSizeChange === 'function' && (
           <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400">
             <span>Rows:</span>
-            <select
+            <SearchableSelect
               value={pageSize}
               onChange={(e) => onPageSizeChange(Number(e.target.value))}
               aria-label="Rows per page"
@@ -69,7 +70,7 @@ export default function BankStatementPagination({
                   {opt} / page
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </label>
         )}
       </div>

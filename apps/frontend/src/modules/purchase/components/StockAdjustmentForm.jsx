@@ -16,6 +16,7 @@ import StockRMSearchSelect from './StockRMSearchSelect';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import BatchDateInput, { validateAndParseDate } from './BatchDateInput';
 import { STOCK_ADJUSTMENT_REASONS, ALL_REASON_OPTIONS } from '../constants/adjustmentReasons';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 export default function StockAdjustmentForm({ editData = null, onBack }) {
   const navigate = useNavigate();
@@ -1141,7 +1142,7 @@ export default function StockAdjustmentForm({ editData = null, onBack }) {
             </span>
           </Label>
 
-          <select
+          <SearchableSelect
             value={form.reason}
             onChange={(e) => setForm(prev => ({ ...prev, reason: e.target.value }))}
             className="w-full h-11 px-3 py-2 text-xs border rounded-2xl bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white font-medium focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 cursor-pointer shadow-2xs"
@@ -1156,7 +1157,7 @@ export default function StockAdjustmentForm({ editData = null, onBack }) {
                 ))}
               </optgroup>
             ))}
-          </select>
+          </SearchableSelect>
         </div>
 
         {/* Section 6: Additional Remarks / Notes */}

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Pagination } from '@/components/ui/Pagination';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 export default function ProductionRequirementPage() {
   const navigate = useNavigate();
@@ -584,7 +585,7 @@ export default function ProductionRequirementPage() {
               
               {/* Category Filter */}
               <div className="relative min-w-0 flex items-center sm:flex-none">
-                <select
+                <SearchableSelect
                   value={selectedCategory}
                   onChange={(e) => {
                     setSelectedCategory(e.target.value);
@@ -596,13 +597,13 @@ export default function ProductionRequirementPage() {
                   {categoryOptions.map(c => (
                     <option key={c} value={c}>{c}</option>
                   ))}
-                </select>
-                <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 h-3 w-3 text-slate-400 pointer-events-none" />
+                </SearchableSelect>
+                
               </div>
 
               {/* Urgency / Due Date Filter */}
               <div className="relative min-w-0 flex items-center sm:flex-none">
-                <select
+                <SearchableSelect
                   value={urgencyFilter}
                   onChange={(e) => {
                     setUrgencyFilter(e.target.value);
@@ -615,14 +616,14 @@ export default function ProductionRequirementPage() {
                   <option value="TODAY">⚡ Due Today / Tomorrow</option>
                   <option value="WEEK">⏱ Due This Week</option>
                   <option value="LATER">📅 Due Later (&gt; 7d)</option>
-                </select>
-                <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 h-3 w-3 text-slate-400 pointer-events-none" />
+                </SearchableSelect>
+                
               </div>
 
               <div className="col-span-2 sm:col-span-1 flex items-center gap-2 min-w-0 sm:flex-none">
                 {/* Sort By Dropdown */}
                 <div className="relative flex-1 sm:flex-none min-w-0 flex items-center">
-                  <select
+                  <SearchableSelect
                     value={sortBy}
                     onChange={(e) => {
                       setSortBy(e.target.value);
@@ -640,8 +641,8 @@ export default function ProductionRequirementPage() {
                     <option value="name_asc">Product Name (A - Z)</option>
                     <option value="name_desc">Product Name (Z - A)</option>
                     <option value="category_asc">Category (A - Z)</option>
-                  </select>
-                  <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 h-3 w-3 text-slate-400 pointer-events-none" />
+                  </SearchableSelect>
+                  
                 </div>
 
                 {/* Reset Filters */}
@@ -1628,7 +1629,7 @@ export default function ProductionRequirementPage() {
 
               <div className="flex items-center gap-1.5 text-slate-500 text-[10px] font-medium sm:border-l border-slate-200 dark:border-slate-800 sm:pl-3">
                 <span>Per page:</span>
-                <select
+                <SearchableSelect
                   value={itemsPerPage}
                   onChange={(e) => {
                     setItemsPerPage(Number(e.target.value));
@@ -1640,7 +1641,7 @@ export default function ProductionRequirementPage() {
                   <option value={20}>20</option>
                   <option value={50}>50</option>
                   <option value={100}>100</option>
-                </select>
+                </SearchableSelect>
               </div>
             </div>
           </div>

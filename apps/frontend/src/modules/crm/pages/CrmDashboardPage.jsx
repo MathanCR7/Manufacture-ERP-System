@@ -33,6 +33,7 @@ import {
 import { api } from '@/lib/axios';
 import { CrmKpiCard, CrmStatusBadge } from '../components/CrmShared';
 import { formatDateShort, formatDateTimeShort, formatINR } from '../utils/crmUtils';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const STATE_COLORS = ['#4f46e5', '#10b981', '#0ea5e9', '#f59e0b', '#ec4899', '#8b5cf6'];
 const ACT_COLORS = ['#4f46e5', '#10b981', '#0ea5e9', '#f59e0b', '#8b5cf6'];
@@ -83,7 +84,7 @@ export default function CrmDashboardPage({ bootstrap }) {
             title="To date"
             aria-label="To date"
           />
-          <select
+          <SearchableSelect
             value={filters.ownerId}
             onChange={(e) => setFilters((p) => ({ ...p, ownerId: e.target.value }))}
             className="h-8 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
@@ -93,8 +94,8 @@ export default function CrmDashboardPage({ bootstrap }) {
             {(bootstrap?.users || []).map((u) => (
               <option key={u.id} value={u.id}>{u.name}</option>
             ))}
-          </select>
-          <select
+          </SearchableSelect>
+          <SearchableSelect
             value={filters.region}
             onChange={(e) => setFilters((p) => ({ ...p, region: e.target.value }))}
             className="h-8 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
@@ -104,7 +105,7 @@ export default function CrmDashboardPage({ bootstrap }) {
             {(bootstrap?.states || []).map((s) => (
               <option key={s.code} value={s.name}>{s.name}</option>
             ))}
-          </select>
+          </SearchableSelect>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 shrink-0">

@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 export default function DynamicProductSpecPanel({
   template,
@@ -210,7 +211,7 @@ export default function DynamicProductSpecPanel({
 
               <div>
                 <Label className="text-[11px] font-semibold text-slate-500">Dimension Unit</Label>
-                <select
+                <SearchableSelect
                   value={dimensionUnit || 'cm'}
                   onChange={e => setDimensionUnit(e.target.value)}
                   className="w-full mt-1 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg p-2 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500"
@@ -218,7 +219,7 @@ export default function DynamicProductSpecPanel({
                   <option value="cm">cm (Centimeter)</option>
                   <option value="inches">inches</option>
                   <option value="mm">mm (Millimeter)</option>
-                </select>
+                </SearchableSelect>
               </div>
             </div>
 
@@ -237,7 +238,7 @@ export default function DynamicProductSpecPanel({
 
               <div>
                 <Label className="text-[11px] font-semibold text-slate-500">Weight Unit</Label>
-                <select
+                <SearchableSelect
                   value={weightUnit || 'kg'}
                   onChange={e => setWeightUnit(e.target.value)}
                   className="w-full mt-1 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg p-2 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500"
@@ -246,7 +247,7 @@ export default function DynamicProductSpecPanel({
                   <option value="g">g (Grams)</option>
                   <option value="lbs">lbs (Pounds)</option>
                   <option value="oz">oz (Ounces)</option>
-                </select>
+                </SearchableSelect>
               </div>
             </div>
           </div>
@@ -400,7 +401,7 @@ export default function DynamicProductSpecPanel({
                               </label>
                             </div>
                           ) : ['SELECT', 'MULTI_SELECT'].includes(f.fieldType) && Array.isArray(f.options) && f.options.length > 0 ? (
-                            <select
+                            <SearchableSelect
                               value={currentValue}
                               onChange={e => handleSpecChange(f.fieldKey, e.target.value)}
                               className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 rounded-xl focus:ring-indigo-500 focus:border-indigo-500 h-10 px-3 py-2 text-xs focus:outline-none uppercase font-semibold"
@@ -409,7 +410,7 @@ export default function DynamicProductSpecPanel({
                               {f.options.map(opt => (
                                 <option key={opt} value={opt}>{String(opt).toUpperCase()}</option>
                               ))}
-                            </select>
+                            </SearchableSelect>
                           ) : (
                             <Input
                               type={f.fieldType === 'NUMBER' ? 'number' : f.fieldType === 'DATE' ? 'date' : 'text'}

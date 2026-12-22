@@ -1,5 +1,6 @@
 import { FileJson, ShieldCheck, AlertTriangle, ArrowRight } from 'lucide-react';
 import { formatINRBank } from '../bank-statement/bankStatementHelpers';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 /**
  * Official Indian GST Portal Form GSTR-3B (Monthly Summary Return & Rule 88A Cross-Utilization Set-Off Engine).
@@ -45,14 +46,14 @@ export default function Gstr3bOfficialPanel({
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {canReview && (
-            <select
+            <SearchableSelect
               value={itcClaimMode || t4.mode || 'STRICT_GSTR2B'}
               onChange={(e) => onToggleItcMode?.(e.target.value)}
               className="h-8 px-2.5 rounded-lg bg-white/10 border border-white/20 text-white text-xs font-bold cursor-pointer"
             >
               <option className="text-slate-900" value="STRICT_GSTR2B">Strict GSTR-2B Verified ITC</option>
               <option className="text-slate-900" value="BOOKS_PROVISIONAL">Provisional Books Preview</option>
-            </select>
+            </SearchableSelect>
           )}
           <button
             type="button"

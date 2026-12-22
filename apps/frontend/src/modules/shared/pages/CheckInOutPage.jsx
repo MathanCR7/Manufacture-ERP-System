@@ -4,6 +4,7 @@ import { api } from '@/lib/axios';
 import useAuthStore from '@/app/store/authStore';
 import DashboardBackButton from '@/components/ui/DashboardBackButton';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const fmt = (dt) => dt ? new Date(dt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : '—';
 const fmtDate = (dt) => dt ? new Date(dt).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—';
@@ -237,11 +238,11 @@ const CheckInOutPage = () => {
           {isAdmin && (
             <div>
               <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Filter by User</label>
-              <select value={filterUser} onChange={e => setFilterUser(e.target.value)}
+              <SearchableSelect value={filterUser} onChange={e => setFilterUser(e.target.value)}
                 className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-sm text-slate-700 dark:text-slate-300 outline-none focus:ring-2 focus:ring-indigo-400">
                 <option value="">All Users</option>
                 {allUsers.map(u => <option key={u.id} value={u.id}>{u.name} ({u.role.replace(/_/g, ' ')})</option>)}
-              </select>
+              </SearchableSelect>
             </div>
           )}
           <button onClick={() => { fetchLogs(); fetchSessions(); }}

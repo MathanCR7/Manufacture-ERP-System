@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import DashboardBackButton from '@/components/ui/DashboardBackButton';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const LabInventoryUsagePage = () => {
   const navigate = useNavigate();
@@ -183,7 +184,7 @@ const LabInventoryUsagePage = () => {
                 )}
               </div>
 
-              <select
+              <SearchableSelect
                 disabled={eligibleTestItems.length === 0}
                 value={selectedKey}
                 onChange={e => {
@@ -206,7 +207,7 @@ const LabInventoryUsagePage = () => {
                     {item.grnReference} — Material: {item.rmName} ({item.rmId}) — Result: {item.passed ? 'Pass' : 'Fail'}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
               <p className="text-[10px] text-slate-400 mt-1">
                 Note: Raw materials with "No Testing Required / Exempt" are automatically excluded.
               </p>
@@ -267,7 +268,7 @@ const LabInventoryUsagePage = () => {
               <Label className="text-[10px] uppercase font-bold text-slate-400 mb-1 block">
                 Lab Chemical / Reagent Used *
               </Label>
-              <select
+              <SearchableSelect
                 value={form.labItemId}
                 onChange={e => setForm(p => ({ ...p, labItemId: e.target.value }))}
                 className="w-full border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-1.5 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/20 h-9 font-semibold"
@@ -278,7 +279,7 @@ const LabInventoryUsagePage = () => {
                     {i.name} ({i.itemCategory}) — Stock: {Number(i.currentStock).toFixed(2)} {i.uom}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
 
             {/* Selected Lab Item Preview */}

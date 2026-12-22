@@ -2,7 +2,9 @@ import * as React from "react"
 import { Select as SelectPrimitive } from "@base-ui/react/select"
 
 import { cn } from "@/lib/utils"
-import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react"
+import { ChevronDownIcon, CheckIcon, ChevronUpIcon, Search, X } from "lucide-react"
+
+const SelectSearchContext = React.createContext({ search: "", setSearch: () => {} });
 
 const Select = SelectPrimitive.Root
 
@@ -62,8 +64,12 @@ function SelectContent({
   align = "center",
   alignOffset = 0,
   alignItemWithTrigger = true,
+  searchPlaceholder = "Search options...",
   ...props
 }) {
+  const [search, setSearch] = React.useState("");
+  const inputRef = React.useRef(null);
+
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Positioner
@@ -77,13 +83,42 @@ function SelectContent({
           data-slot="select-content"
           data-align-trigger={alignItemWithTrigger}
           className={cn(
-            "relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 data-[align-trigger=true]:animate-none data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+            "relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-52 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-xl bg-popover text-popover-foreground shadow-xl border border-blue-200 dark:border-slate-700 duration-100 data-[align-trigger=true]:animate-none data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
             className
           )}
           {...props}>
-          <SelectScrollUpButton />
-          <SelectPrimitive.List>{children}</SelectPrimitive.List>
-          <SelectScrollDownButton />
+          <div className="sticky top-0 z-20 p-2 bg-slate-50/95 dark:bg-slate-950/95 border-b border-slate-100 dark:border-slate-800">
+            <div className="relative flex items-center">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
+              <input
+                ref={inputRef}
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => e.stopPropagation()}
+                placeholder={searchPlaceholder}
+                className="w-full h-8 pl-8 pr-7 text-xs font-medium rounded-lg border-2 border-blue-500/80 dark:border-blue-500 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    setSearch("");
+                    inputRef.current?.focus();
+                  }}
+                  className="absolute right-2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+          </div>
+          <SelectSearchContext.Provider value={{ search, setSearch }}>
+            <SelectScrollUpButton />
+            <SelectPrimitive.List className="p-1">{children}</SelectPrimitive.List>
+            <SelectScrollDownButton />
+          </SelectSearchContext.Provider>
         </SelectPrimitive.Popup>
       </SelectPrimitive.Positioner>
     </SelectPrimitive.Portal>
@@ -107,6 +142,19 @@ function SelectItem({
   children,
   ...props
 }) {
+  const { search } = React.useContext(SelectSearchContext);
+  const query = String(search || "").trim().toLowerCase();
+  if (query) {
+    const extractText = (node) => {
+      if (node === null || node === undefined || typeof node === "boolean") return "";
+      if (typeof node === "string" || typeof node === "number") return String(node);
+      if (Array.isArray(node)) return node.map(extractText).join(" ");
+      if (React.isValidElement(node)) return extractText(node.props?.children);
+      return "";
+    };
+    const haystack = `${extractText(children)} ${props.value ?? ""}`.toLowerCase();
+    if (!haystack.includes(query)) return null;
+  }
   return (
     <SelectPrimitive.Item
       data-slot="select-item"

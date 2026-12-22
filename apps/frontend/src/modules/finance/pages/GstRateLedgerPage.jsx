@@ -24,6 +24,7 @@ import {
   parseGstLedgerUrlState,
   resolveFilterPeriodLabel,
 } from '../utils/gstRateLedgerUtils';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 /**
  * TallyPrime-Style GST Rate-Wise Ledger Display & Transaction Report.
@@ -520,7 +521,7 @@ export default function GstRateLedgerPage() {
             {/* Financial Year */}
             <label className="block">
               <span className="block text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-1">Financial Year (Apr–Mar)</span>
-              <select
+              <SearchableSelect
                 value={filters.financialYear}
                 onChange={(e) => updateFilter({
                   financialYear: e.target.value,
@@ -534,13 +535,13 @@ export default function GstRateLedgerPage() {
                 {availableFinYears.map((fy) => (
                   <option key={fy} value={fy}>FY {fy}</option>
                 ))}
-              </select>
+              </SearchableSelect>
             </label>
 
             {/* Month (April - March order) */}
             <label className="block">
               <span className="block text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-1">Month</span>
-              <select
+              <SearchableSelect
                 value={filters.month}
                 onChange={(e) => updateFilter({
                   month: e.target.value,
@@ -553,13 +554,13 @@ export default function GstRateLedgerPage() {
                 {INDIAN_FY_MONTHS.map((m) => (
                   <option key={m.value} value={m.value}>{m.label}</option>
                 ))}
-              </select>
+              </SearchableSelect>
             </label>
 
             {/* Quick Range */}
             <label className="block">
               <span className="block text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-1">Quick Period</span>
-              <select
+              <SearchableSelect
                 value={filters.quickFilter}
                 onChange={(e) => updateFilter({
                   quickFilter: e.target.value,
@@ -573,7 +574,7 @@ export default function GstRateLedgerPage() {
                 {QUICK_FILTER_OPTIONS.map((q) => (
                   <option key={q.value} value={q.value}>{q.label}</option>
                 ))}
-              </select>
+              </SearchableSelect>
             </label>
 
             {/* From Date */}
@@ -1031,7 +1032,7 @@ export default function GstRateLedgerPage() {
                       className="w-full h-8 pl-8 pr-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                     />
                   </div>
-                  <select
+                  <SearchableSelect
                     value={filters.voucherType}
                     onChange={(e) => updateFilter({ voucherType: e.target.value })}
                     aria-label="Filter by Voucher Type"
@@ -1041,7 +1042,7 @@ export default function GstRateLedgerPage() {
                     {voucherTypes.map((vt) => (
                       <option key={vt} value={vt}>{vt}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
               </div>
 

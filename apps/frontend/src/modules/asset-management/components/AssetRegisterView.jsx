@@ -19,6 +19,7 @@ import Pagination from '@/components/ui/Pagination';
 import AssetDraftBanner from './AssetDraftBanner';
 import { fuzzyMatch, fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import { readAssetDraft, useAssetFormDraft, useAssetPageSession } from '../utils/assetDraftStore';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const REGISTER_DATE_FIELDS = ['purchaseDate', 'warrantyExpiry'];
 
@@ -413,21 +414,21 @@ function CapitalizeAssetForm({ onBack, isReadOnly }) {
             <div className="space-y-1.5">
               <Label>Category <span className="text-rose-500">*</span></Label>
               <div className="relative">
-                <select value={form.category} onChange={e => update('category', e.target.value)}
+                <SearchableSelect value={form.category} onChange={e => update('category', e.target.value)}
                   className="w-full h-10 px-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
                   {CATEGORIES.map(c => <option key={c}>{c}</option>)}
-                </select>
-                <ChevronDown className="w-4 h-4 text-slate-400 absolute right-2.5 top-3 pointer-events-none" />
+                </SearchableSelect>
+                
               </div>
             </div>
             <div className="space-y-1.5">
               <Label>Condition</Label>
               <div className="relative">
-                <select value={form.condition} onChange={e => update('condition', e.target.value)}
+                <SearchableSelect value={form.condition} onChange={e => update('condition', e.target.value)}
                   className="w-full h-10 px-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
                   {CONDITIONS.map(c => <option key={c}>{c}</option>)}
-                </select>
-                <ChevronDown className="w-4 h-4 text-slate-400 absolute right-2.5 top-3 pointer-events-none" />
+                </SearchableSelect>
+                
               </div>
             </div>
           </div>
@@ -442,11 +443,11 @@ function CapitalizeAssetForm({ onBack, isReadOnly }) {
             <div className="space-y-1.5">
               <Label>Department <span className="text-rose-500">*</span></Label>
               <div className="relative">
-                <select value={form.department} onChange={e => update('department', e.target.value)}
+                <SearchableSelect value={form.department} onChange={e => update('department', e.target.value)}
                   className="w-full h-10 px-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
                   {DEPARTMENTS.map(d => <option key={d}>{d}</option>)}
-                </select>
-                <ChevronDown className="w-4 h-4 text-slate-400 absolute right-2.5 top-3 pointer-events-none" />
+                </SearchableSelect>
+                
               </div>
             </div>
             <div className="space-y-1.5">
@@ -491,11 +492,11 @@ function CapitalizeAssetForm({ onBack, isReadOnly }) {
             <div className="space-y-1.5">
               <Label>Depreciation Method</Label>
               <div className="relative">
-                <select value={form.depreciationMethod} onChange={e => update('depreciationMethod', e.target.value)}
+                <SearchableSelect value={form.depreciationMethod} onChange={e => update('depreciationMethod', e.target.value)}
                   className="w-full h-10 px-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
                   {DEPRECIATION_METHODS.map(m => <option key={m}>{m}</option>)}
-                </select>
-                <ChevronDown className="w-4 h-4 text-slate-400 absolute right-2.5 top-3 pointer-events-none" />
+                </SearchableSelect>
+                
               </div>
             </div>
             <div className="space-y-1.5">
@@ -716,26 +717,26 @@ export default function AssetRegisterView() {
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by code, name, tag, department, assigned to..." className="pl-9 h-9 rounded-xl bg-white dark:bg-slate-900" />
         </div>
-        <select value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)}
+        <SearchableSelect value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)}
           className="w-full sm:w-auto h-9 px-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none text-slate-700 dark:text-slate-350">
           <option value="ALL">All Categories</option>
           {CATEGORIES.map(c => <option key={c}>{c}</option>)}
-        </select>
-        <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}
+        </SearchableSelect>
+        <SearchableSelect value={statusFilter} onChange={e => setStatusFilter(e.target.value)}
           className="w-full sm:w-auto h-9 px-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none text-slate-700 dark:text-slate-350">
           <option value="ALL">All Status</option>
           {['Active', 'Under Maintenance', 'In Transit', 'Idle', 'Disposed', 'Scrapped'].map(s => <option key={s}>{s}</option>)}
-        </select>
+        </SearchableSelect>
         <div className="relative w-full sm:w-48">
-          <select value={sortBy} onChange={e => setSortBy(e.target.value)}
+          <SearchableSelect value={sortBy} onChange={e => setSortBy(e.target.value)}
             className="w-full h-9 pl-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-700 dark:text-slate-350">
             <option value="recent">Recent first</option>
             <option value="oldest">Oldest first</option>
             <option value="priceLowHigh">Value: Low to High</option>
             <option value="priceHighLow">Value: High to Low</option>
             <option value="alphabetical">Alphabetical</option>
-          </select>
-          <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-2.5 pointer-events-none" />
+          </SearchableSelect>
+          
         </div>
       </div>
 

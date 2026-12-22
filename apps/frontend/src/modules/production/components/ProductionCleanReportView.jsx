@@ -62,6 +62,7 @@ function ProductMetaPills({ code, category, onDark = false }) {
 }
 import { usePrintScope, triggerScopedPrint } from '@/utils/printTarget';
 import { fuzzyMatch } from '@/utils/fuzzySearch';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const formatDateDMY = (dateVal, fallback = '—') => {
   if (!dateVal) return fallback;
@@ -2546,7 +2547,7 @@ export default function ProductionCleanReportView({
                 <div className="inline-flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1 font-mono text-[11px] max-w-full min-w-0 flex-1 sm:flex-none">
                   <ArrowUpDown className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                   <span className="font-sans text-[10.5px] font-bold text-slate-500 uppercase">Sort:</span>
-                  <select
+                  <SearchableSelect
                     value={rmLedgerSortBy}
                     onChange={(e) => handleRmLedgerSort(e.target.value)}
                     aria-label="Sort raw material ledger"
@@ -2559,7 +2560,7 @@ export default function ProductionCleanReportView({
                     <option value="materialType" className="dark:bg-slate-900">Material Type</option>
                     <option value="usageCount" className="dark:bg-slate-900">Products / Usage Count</option>
                     <option value="dayDate" className="dark:bg-slate-900">Day &amp; Date</option>
-                  </select>
+                  </SearchableSelect>
                   <button
                     type="button"
                     onClick={() => setRmLedgerSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}

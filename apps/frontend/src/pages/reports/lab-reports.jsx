@@ -45,6 +45,7 @@ import {
   ReportDataTable,
   TaxBreakdownKpiCard,
 } from '@/components/reports/RawMaterialsReportParts';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const AUTO_REFRESH_INTERVAL_MS = 30000;
 
@@ -985,7 +986,7 @@ export default function LabReportsPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 justify-start lg:justify-end">
-            <select
+            <SearchableSelect
               value={datePreset}
               onChange={(e) => setDatePreset(e.target.value)}
               aria-label="Report period preset"
@@ -996,7 +997,7 @@ export default function LabReportsPage() {
                   {p.label}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
 
             <ReportChartTableToggleBar
               showCharts={showCharts}

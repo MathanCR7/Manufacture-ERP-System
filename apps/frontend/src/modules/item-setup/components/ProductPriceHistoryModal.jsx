@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/axios';
 import Swal from 'sweetalert2';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 export default function ProductPriceHistoryModal({ 
   productId, 
@@ -303,7 +304,7 @@ export default function ProductPriceHistoryModal({
           {activeTab === 'revisions' && (
             <div className="flex items-center gap-1.5 py-2">
               <span className="text-[11px] text-slate-400 font-medium">Filter Docs:</span>
-              <select
+              <SearchableSelect
                 value={docFilter}
                 onChange={(e) => setDocFilter(e.target.value)}
                 className="text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 font-medium"
@@ -312,7 +313,7 @@ export default function ProductPriceHistoryModal({
                 <option value="INVOICE">Tax Invoices Only</option>
                 <option value="SALES_ORDER">Sales Orders Only</option>
                 <option value="QUOTATION">Quotations Only</option>
-              </select>
+              </SearchableSelect>
             </div>
           )}
         </div>

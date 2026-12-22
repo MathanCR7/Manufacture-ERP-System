@@ -14,6 +14,7 @@ import ProductionSearchSelect from '../components/ProductionSearchSelect';
 import UomSearchSelect from '@/components/ui/UomSearchSelect';
 import useAuthStore from '@/app/store/authStore';
 import Swal from 'sweetalert2';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const formatCurrency = (val) => {
   return Number(val || 0).toLocaleString('en-IN', {
@@ -616,14 +617,14 @@ export default function ProductionTemplateFormPage() {
           {/* Status */}
           <div className="space-y-1">
             <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">Status</Label>
-            <select
+            <SearchableSelect
               value={formData.status}
               onChange={(e) => setFormData(prev => ({ ...prev, status: e.target.value }))}
               className="w-full h-10 px-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold"
             >
               <option value="ACTIVE">ACTIVE</option>
               <option value="INACTIVE">INACTIVE</option>
-            </select>
+            </SearchableSelect>
           </div>
 
           {/* Output Qty */}

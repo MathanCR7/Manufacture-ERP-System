@@ -13,6 +13,7 @@ import { Label } from '@/components/ui/label';
 import Swal from 'sweetalert2';
 import StockProductSearchSelect from './StockProductSearchSelect';
 import { PRODUCT_STOCK_ADJUSTMENT_REASONS, ALL_PRODUCT_REASON_OPTIONS } from '../constants/productAdjustmentReasons';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 export default function ProductStockAdjustmentForm({ editData = null, onBack }) {
   const navigate = useNavigate();
@@ -385,7 +386,7 @@ export default function ProductStockAdjustmentForm({ editData = null, onBack }) 
             </span>
           </div>
 
-          <select
+          <SearchableSelect
             value={form.reason}
             onChange={(e) => setForm(prev => ({ ...prev, reason: e.target.value }))}
             className="w-full h-10 px-3 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 font-semibold cursor-pointer"
@@ -401,7 +402,7 @@ export default function ProductStockAdjustmentForm({ editData = null, onBack }) 
                 ))}
               </optgroup>
             ))}
-          </select>
+          </SearchableSelect>
         </div>
 
         {/* Section 5: Remarks / Detailed Audit Notes */}

@@ -22,6 +22,7 @@ import {
   mergeUniqueOptions,
 } from '../utils/crmOptions';
 import { CrmLocationPickerModal } from '../components/CrmLocationPickerModal';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const buildEmptyLead = (defaultOwnerId = '') => ({
   leadImage: '',
@@ -292,7 +293,7 @@ function CrmLeadFormInner({ id, isEdit, existingLead, bootstrap }) {
               <div className="flex flex-col sm:flex-row sm:items-center gap-1">
                 <label className={labelCls}>Lead Owner</label>
                 <div className="flex flex-1 min-w-0">
-                  <select
+                  <SearchableSelect
                     value={effectiveOwnerId}
                     onChange={(e) => setField('ownerId', e.target.value)}
                     className={`${inputCls} rounded-r-none border-r-0`}
@@ -301,7 +302,7 @@ function CrmLeadFormInner({ id, isEdit, existingLead, bootstrap }) {
                     {(bootstrap?.users || []).map((u) => (
                       <option key={u.id} value={u.id}>{u.name}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                   <span className="h-9 w-9 shrink-0 rounded-r-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 flex items-center justify-center text-slate-500">
                     <UserCog className="h-4 w-4" />
                   </span>
@@ -311,13 +312,13 @@ function CrmLeadFormInner({ id, isEdit, existingLead, bootstrap }) {
               <div className="flex flex-col sm:flex-row sm:items-center gap-1">
                 <label className={labelCls}>First Name</label>
                 <div className="flex flex-1 min-w-0">
-                  <select
+                  <SearchableSelect
                     value={form.salutation}
                     onChange={(e) => setField('salutation', e.target.value)}
                     className="h-9 w-24 shrink-0 px-2 rounded-l-md border border-r-0 border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-500"
                   >
                     {SALUTATIONS.map((s) => <option key={s} value={s}>{s}</option>)}
-                  </select>
+                  </SearchableSelect>
                   <input
                     type="text"
                     value={form.firstName}
@@ -344,16 +345,16 @@ function CrmLeadFormInner({ id, isEdit, existingLead, bootstrap }) {
 
               <div className="flex flex-col sm:flex-row sm:items-center gap-1">
                 <label className={labelCls}>Lead Source</label>
-                <select value={form.source} onChange={(e) => setField('source', e.target.value)} className={inputCls}>
+                <SearchableSelect value={form.source} onChange={(e) => setField('source', e.target.value)} className={inputCls}>
                   {sourceOptions.map((s) => <option key={s} value={s}>{s}</option>)}
-                </select>
+                </SearchableSelect>
               </div>
 
               <div className="flex flex-col sm:flex-row sm:items-center gap-1">
                 <label className={labelCls}>Industry</label>
-                <select value={form.industry} onChange={(e) => setField('industry', e.target.value)} className={inputCls}>
+                <SearchableSelect value={form.industry} onChange={(e) => setField('industry', e.target.value)} className={inputCls}>
                   {industryOptions.map((s) => <option key={s} value={s}>{s}</option>)}
-                </select>
+                </SearchableSelect>
               </div>
 
               <div className="flex flex-col sm:flex-row sm:items-center gap-1">
@@ -435,9 +436,9 @@ function CrmLeadFormInner({ id, isEdit, existingLead, bootstrap }) {
 
               <div className="flex flex-col sm:flex-row sm:items-center gap-1">
                 <label className={labelCls}>Lead Status</label>
-                <select value={form.status} onChange={(e) => setField('status', e.target.value)} className={inputCls}>
+                <SearchableSelect value={form.status} onChange={(e) => setField('status', e.target.value)} className={inputCls}>
                   {LEAD_STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
-                </select>
+                </SearchableSelect>
               </div>
 
               <div className="flex flex-col sm:flex-row sm:items-center gap-1">
@@ -447,9 +448,9 @@ function CrmLeadFormInner({ id, isEdit, existingLead, bootstrap }) {
 
               <div className="flex flex-col sm:flex-row sm:items-center gap-1">
                 <label className={labelCls}>Rating</label>
-                <select value={form.rating} onChange={(e) => setField('rating', e.target.value)} className={inputCls}>
+                <SearchableSelect value={form.rating} onChange={(e) => setField('rating', e.target.value)} className={inputCls}>
                   {LEAD_RATING_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
-                </select>
+                </SearchableSelect>
               </div>
 
               <div className="flex flex-col sm:flex-row sm:items-center gap-1">
@@ -610,10 +611,10 @@ function CrmLeadFormInner({ id, isEdit, existingLead, bootstrap }) {
             {form.status === 'Dropped' && (
               <label className="space-y-1 text-xs">
                 <span className="font-semibold text-rose-600">Drop Reason *</span>
-                <select value={form.dropReason} onChange={(e) => setField('dropReason', e.target.value)} className={requiredInputCls}>
+                <SearchableSelect value={form.dropReason} onChange={(e) => setField('dropReason', e.target.value)} className={requiredInputCls}>
                   <option value="">Select drop reason</option>
                   {dropReasons.map((r) => <option key={r} value={r}>{r}</option>)}
-                </select>
+                </SearchableSelect>
               </label>
             )}
           </div>

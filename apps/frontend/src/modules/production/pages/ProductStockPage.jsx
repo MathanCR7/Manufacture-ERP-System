@@ -49,6 +49,7 @@ import {
   exportProductMatrixToExcel,
   exportProductMatrixToPdf
 } from '@/modules/production/utils/exportProductInOutReport';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const PERIOD_LABELS = {
   all: { label: 'All Time', badge: 'All Time' },
@@ -776,7 +777,7 @@ export default function ProductStockPage() {
           {/* 2. Period Selector */}
           <div className="relative flex items-center min-w-0">
             <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
-            <select
+            <SearchableSelect
               value={period}
               onChange={(e) => handlePeriodChange(e.target.value)}
               className="w-full h-9 pl-8 pr-2 text-xs font-semibold rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-emerald-500"
@@ -790,7 +791,7 @@ export default function ProductStockPage() {
               <option value="last_month">Last Month</option>
               <option value="this_year">This Year</option>
               <option value="custom">Custom Range</option>
-            </select>
+            </SearchableSelect>
           </div>
 
           {/* 3. Category Searchable Filter (Fuzzy Logic) */}
@@ -845,7 +846,7 @@ export default function ProductStockPage() {
                   : 'text-slate-400'
               }`}
             />
-            <select
+            <SearchableSelect
               aria-label="Movement status filter"
               value={movementFilter}
               onChange={(e) => updateMovementFilter(e.target.value)}
@@ -862,13 +863,13 @@ export default function ProductStockPage() {
                   {opt.label}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           {/* 6. Sort Order */}
           <div className="relative flex items-center min-w-0">
             <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
-            <select
+            <SearchableSelect
               value={sortBy}
               onChange={(e) => {
                 setSortBy(e.target.value);
@@ -890,7 +891,7 @@ export default function ProductStockPage() {
               <option value="rate_desc">Sale Price (Highest)</option>
               <option value="valuation_desc">Total Value (Highest)</option>
               <option value="deviation_desc">Deviation (Highest)</option>
-            </select>
+            </SearchableSelect>
           </div>
         </div>
 
@@ -1736,7 +1737,7 @@ export default function ProductStockPage() {
           <div className="flex flex-wrap items-center justify-center sm:justify-end gap-3 w-full sm:w-auto">
             <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
               <span className="font-medium">Per page:</span>
-              <select
+              <SearchableSelect
                 aria-label="Rows per page"
                 value={String(itemsPerPage)}
                 onChange={(e) => {
@@ -1751,7 +1752,7 @@ export default function ProductStockPage() {
                     {opt === 'ALL' ? 'All' : opt}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
             {totalPages > 1 && (
               <div className="max-w-full overflow-x-auto">

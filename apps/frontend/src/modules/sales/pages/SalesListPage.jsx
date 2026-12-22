@@ -43,6 +43,7 @@ import {
   getSalesOrderFilterDate,
   formatSalesPeriodDisplay
 } from '@/modules/sales/utils/salesDateFilterUtils';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 // Official WhatsApp SVG Logo Icon
 const WhatsAppIcon = ({ className = "w-3.5 h-3.5" }) => (
@@ -2913,7 +2914,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                 
                 <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0">
                   <label className="sm:w-36 text-slate-500 font-bold shrink-0">Shipping Method</label>
-                  <select
+                  <SearchableSelect
                     disabled={!isEditing}
                     value={editForm.shippingMethod}
                     onChange={(e) => setEditForm(prev => ({ ...prev, shippingMethod: e.target.value }))}
@@ -2924,7 +2925,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                     <option value="Air Cargo">Air Cargo</option>
                     <option value="Express Courier">Express Courier</option>
                     <option value="Customer Self-Pickup">Customer Self-Pickup</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0">
@@ -3029,7 +3030,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
 
                 <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0">
                   <label className="sm:w-36 text-slate-500 font-bold shrink-0">Payment Terms</label>
-                  <select
+                  <SearchableSelect
                     disabled={!isEditing}
                     value={editForm.paymentTerms}
                     onChange={(e) => setEditForm(prev => ({ ...prev, paymentTerms: e.target.value }))}
@@ -3040,12 +3041,12 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                     <option value="Net 15">Net 15 Days</option>
                     <option value="Net 30">Net 30 Days</option>
                     <option value="Advance Received">Advance Received</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0">
                   <label className="sm:w-36 text-slate-500 font-bold shrink-0">Payment Mode</label>
-                  <select
+                  <SearchableSelect
                     disabled={!isEditing}
                     value={editForm.paymentMethod}
                     onChange={(e) => setEditForm(prev => ({ ...prev, paymentMethod: e.target.value }))}
@@ -3056,7 +3057,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                     <option value="UPI / QR">UPI / QR</option>
                     <option value="Credit / Debit Card">Credit / Debit Card</option>
                     <option value="Cheque">Cheque</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 {/* Dynamic Bank Account Details */}
@@ -3244,7 +3245,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                       </div>
                       <div>
                         <label className="block text-[10.5px] text-slate-500 font-medium mb-0.5">Card Network</label>
-                        <select
+                        <SearchableSelect
                           disabled={!isEditing}
                           value={paymentDetails.cardNetwork}
                           onChange={(e) => setPaymentDetails(prev => ({ ...prev, cardNetwork: e.target.value }))}
@@ -3255,7 +3256,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                           <option value="RuPay">RuPay</option>
                           <option value="American Express">American Express</option>
                           <option value="Maestro">Maestro</option>
-                        </select>
+                        </SearchableSelect>
                       </div>
                     </div>
                     <div>
@@ -3274,7 +3275,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
 
                 <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0">
                   <label className="sm:w-36 text-slate-500 font-bold shrink-0">Payment Status</label>
-                  <select
+                  <SearchableSelect
                     disabled={!isEditing}
                     value={editForm.paymentStatus}
                     onChange={(e) => setEditForm(prev => ({ ...prev, paymentStatus: e.target.value }))}
@@ -3283,7 +3284,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                     <option value="PAID">PAID</option>
                     <option value="PARTIAL">PARTIAL</option>
                     <option value="PENDING">PENDING</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0">
@@ -3412,7 +3413,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
 
                 <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0">
                   <label className="sm:w-36 text-slate-500 font-bold shrink-0">Place of Supply</label>
-                  <select
+                  <SearchableSelect
                     disabled={!isEditing}
                     value={editForm.placeOfSupply}
                     onChange={(e) => setEditForm(prev => ({ ...prev, placeOfSupply: e.target.value }))}
@@ -3423,7 +3424,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                         {st.code} - {st.name}
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div className="p-3 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 rounded-xl text-blue-900 dark:text-blue-300">
@@ -4879,7 +4880,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
 
             <div className="flex items-center gap-1.5 flex-1 sm:flex-none min-w-0">
               <Filter className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <select
+              <SearchableSelect
                 value={paymentStatusFilter}
                 onChange={(e) => setPaymentStatusFilter(e.target.value)}
                 className="w-full sm:w-auto min-w-0 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1 text-xs text-slate-700 dark:text-slate-300 font-semibold h-9 focus:outline-none focus:ring-1 focus:ring-indigo-500"
@@ -4888,12 +4889,12 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                 <option value="PAID">PAID</option>
                 <option value="PARTIAL">PARTIAL</option>
                 <option value="PENDING">PENDING</option>
-              </select>
+              </SearchableSelect>
             </div>
 
             <div className="flex items-center gap-1.5 flex-1 sm:flex-none min-w-0">
               <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <select
+              <SearchableSelect
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
                 className="w-full sm:w-auto min-w-0 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1 text-xs text-slate-700 dark:text-slate-300 font-semibold h-9 focus:outline-none focus:ring-1 focus:ring-indigo-500"
@@ -4905,12 +4906,12 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                 <option value="party_asc">Party Name (A → Z)</option>
                 <option value="amount_desc">Grand Total (Highest)</option>
                 <option value="amount_asc">Grand Total (Lowest)</option>
-              </select>
+              </SearchableSelect>
             </div>
 
             <div className="flex items-center gap-1.5">
               <span className="text-[11px] font-bold text-slate-500 shrink-0">Show:</span>
-              <select
+              <SearchableSelect
                 value={pageSize}
                 onChange={(e) => { setPageSize(e.target.value); setCurrentPage(1); }}
                 className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-2 py-1 text-xs text-slate-700 dark:text-slate-300 font-semibold h-9 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
@@ -4919,7 +4920,7 @@ For queries, contact ${activeSettings?.companyMobile || '+91 99404 54154'}`;
                 <option value="10">10</option>
                 <option value="25">25</option>
                 <option value="50">50</option>
-              </select>
+              </SearchableSelect>
             </div>
 
             {/* Group by Document Flow Toggle */}

@@ -12,6 +12,7 @@ import BankStatementPagination from '../components/bank-statement/BankStatementP
 import { exportPartyLedgerPdf, exportAgingPdf } from '../utils/partyLedgerPdfGenerator';
 import PaymentAdvicePanel from '../components/payment-advice/PaymentAdvicePanel';
 import { filterAndRankFuzzy } from '@/utils/smartFuzzyMatch';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const DATE_PRESETS = [
   { id: 'all', label: 'All Dates' },
@@ -793,7 +794,7 @@ export default function PartyLedgerAgingPage() {
 
               {/* Secondary Filter Strip: Txn Type & Bill/Particular Search */}
               <div className="flex flex-wrap items-center gap-2 pt-1.5 border-t border-[#E2E8F0] dark:border-slate-800">
-                <select
+                <SearchableSelect
                   value={txnTypeFilter}
                   onChange={(e) => { setTxnTypeFilter(e.target.value); setLedgerPage(1); }}
                   aria-label="Filter by Transaction Type"
@@ -803,7 +804,7 @@ export default function PartyLedgerAgingPage() {
                   {availableTxnTypes.map((t) => (
                     <option key={t} value={t}>{t}</option>
                   ))}
-                </select>
+                </SearchableSelect>
 
                 <div className="relative w-full sm:flex-1 sm:min-w-[200px] min-w-0">
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -1178,7 +1179,7 @@ export default function PartyLedgerAgingPage() {
                   </button>
                 </div>
 
-                <select
+                <SearchableSelect
                   value={agingRiskFilter}
                   onChange={(e) => { setAgingRiskFilter(e.target.value); setAgingPage(1); }}
                   aria-label="Filter by Overdue Bucket"
@@ -1187,7 +1188,7 @@ export default function PartyLedgerAgingPage() {
                   <option value="ALL">All Outstanding Balances</option>
                   <option value="OVERDUE_30">Overdue 30+ Days</option>
                   <option value="CRITICAL_90">Critical 90+ Days</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               <div className="relative w-full sm:flex-1 sm:min-w-[220px] sm:max-w-md min-w-0">

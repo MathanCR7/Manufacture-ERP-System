@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import DatePicker from '@/components/ui/DatePicker';
 import { Pagination } from '@/components/ui/Pagination';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const CATEGORY_COLORS = {
   REAGENT:    'bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20',
@@ -125,14 +126,14 @@ function LabInventoryAddForm({ onBack }) {
             {field('name', 'Item Name', 'text', true, 'e.g., Gerber Acid, Buffer Solution')}
             <div>
               <Label className="text-[10px] uppercase font-bold text-slate-400 mb-1 block">Category *</Label>
-              <select
+              <SearchableSelect
                 value={form.itemCategory}
                 onChange={e => setForm(p => ({ ...p, itemCategory: e.target.value }))}
                 className="w-full border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-1.5 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500/20 h-9 font-semibold"
               >
                 <option value="">Select category...</option>
                 {CATEGORIES.map(c => <option key={c} value={c}>{c.charAt(0) + c.slice(1).toLowerCase()}</option>)}
-              </select>
+              </SearchableSelect>
             </div>
             <div>
               <Label className="text-[10px] uppercase font-bold text-slate-400 mb-1 block">Quantity Received *</Label>
@@ -148,14 +149,14 @@ function LabInventoryAddForm({ onBack }) {
             </div>
             <div>
               <Label className="text-[10px] uppercase font-bold text-slate-400 mb-1 block">Unit of Measure *</Label>
-              <select
+              <SearchableSelect
                 value={form.uom}
                 onChange={e => setForm(p => ({ ...p, uom: e.target.value }))}
                 className="w-full border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-1.5 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500/20 h-9 font-semibold"
               >
                 <option value="">Select UOM...</option>
                 {UOMS.map(u => <option key={u} value={u}>{u}</option>)}
-              </select>
+              </SearchableSelect>
             </div>
             <div>
               <Label className="text-[10px] uppercase font-bold text-slate-400 mb-1 block">Minimum Alert Level</Label>
@@ -171,14 +172,14 @@ function LabInventoryAddForm({ onBack }) {
             </div>
             <div>
               <Label className="text-[10px] uppercase font-bold text-slate-400 mb-1 block">Storage Condition</Label>
-              <select
+              <SearchableSelect
                 value={form.storageCondition}
                 onChange={e => setForm(p => ({ ...p, storageCondition: e.target.value }))}
                 className="w-full border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-1.5 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500/20 h-9 font-semibold"
               >
                 <option value="">Select condition...</option>
                 {STORAGE_CONDITIONS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
-              </select>
+              </SearchableSelect>
             </div>
           </div>
         </div>
@@ -359,23 +360,23 @@ const LabInventoryListPage = () => {
           />
         </div>
         
-        <select
+        <SearchableSelect
           value={filterCategory}
           onChange={e => setFilterCategory(e.target.value)}
           className="w-full sm:w-auto border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-1.5 text-xs bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-purple-500/20 font-bold h-9 pr-8"
         >
           <option value="">All Categories</option>
           {Object.keys(CATEGORY_COLORS).map(c => <option key={c} value={c}>{c.charAt(0) + c.slice(1).toLowerCase()}</option>)}
-        </select>
+        </SearchableSelect>
 
-        <select
+        <SearchableSelect
           value={filterStatus}
           onChange={e => setFilterStatus(e.target.value)}
           className="w-full sm:w-auto border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-1.5 text-xs bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-purple-500/20 font-bold h-9 pr-8"
         >
           <option value="">All Statuses</option>
           {Object.entries(STATUS_CONFIG).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-        </select>
+        </SearchableSelect>
       </div>
 
       {/* Table Section */}

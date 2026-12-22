@@ -23,6 +23,7 @@ import AddSupplierPage from './AddSupplierPage';
 import { Pagination } from '@/components/ui/Pagination';
 import Swal from 'sweetalert2';
 import { fuzzyMatch } from '@/utils/fuzzySearch';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 export default function SupplierListPage() {
   const queryClient = useQueryClient();
@@ -284,7 +285,7 @@ export default function SupplierListPage() {
 
               {/* Balance Type Filter */}
               <div className="relative min-w-0">
-                <select
+                <SearchableSelect
                   value={balanceTypeFilter}
                   onChange={(e) => {
                     setBalanceTypeFilter(e.target.value);
@@ -295,13 +296,13 @@ export default function SupplierListPage() {
                   <option value="ALL">Balance: All</option>
                   <option value="CREDIT">Credit Only</option>
                   <option value="DEBIT">Debit Only</option>
-                </select>
-                <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-400 pointer-events-none" />
+                </SearchableSelect>
+                
               </div>
 
               {/* Status Filter */}
               <div className="relative min-w-0">
-                <select
+                <SearchableSelect
                   value={statusFilter}
                   onChange={(e) => {
                     setStatusFilter(e.target.value);
@@ -312,8 +313,8 @@ export default function SupplierListPage() {
                   <option value="ALL">Status: All</option>
                   <option value="ACTIVE">Active</option>
                   <option value="INACTIVE">Inactive</option>
-                </select>
-                <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-400 pointer-events-none" />
+                </SearchableSelect>
+                
               </div>
 
               {/* Sort Dropdown + Quick Reset */}
@@ -322,7 +323,7 @@ export default function SupplierListPage() {
                   <span className="absolute left-2.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-indigo-600 dark:text-indigo-400">
                     <ArrowUpDown className="w-3.5 h-3.5" />
                   </span>
-                  <select
+                  <SearchableSelect
                     value={sortBy}
                     onChange={(e) => {
                       setSortBy(e.target.value);
@@ -343,8 +344,8 @@ export default function SupplierListPage() {
                     <option value="balance_asc">Sort: Balance (Low to High)</option>
                     <option value="latest">Sort: Latest Added</option>
                     <option value="oldest">Sort: Oldest First</option>
-                  </select>
-                  <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-400 pointer-events-none" />
+                  </SearchableSelect>
+                  
                 </div>
 
                 {/* Quick Reset Button */}
@@ -728,7 +729,7 @@ export default function SupplierListPage() {
               <span>Page {currentPage} of {totalPages}</span>
               <div className="flex items-center gap-1 border-l border-slate-200 dark:border-slate-800 pl-2">
                 <span>Per page:</span>
-                <select
+                <SearchableSelect
                   value={itemsPerPage}
                   onChange={(e) => {
                     setItemsPerPage(Number(e.target.value));
@@ -740,7 +741,7 @@ export default function SupplierListPage() {
                   <option value={25}>25</option>
                   <option value={50}>50</option>
                   <option value={100}>100</option>
-                </select>
+                </SearchableSelect>
               </div>
             </div>
           </div>

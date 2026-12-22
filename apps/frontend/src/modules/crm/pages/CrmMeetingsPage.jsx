@@ -5,20 +5,18 @@ import {
   ArrowUpDown,
   Building2,
   Calendar,
+  ChevronLeft,
+  ChevronRight,
   Download,
   ExternalLink,
-  Filter,
   LayoutGrid,
   List,
   Mail,
   MapPin,
   Plus,
-  RefreshCw,
-  Search,
   Trash2,
   Users,
   Video,
-  X,
 } from 'lucide-react';
 import { api } from '@/lib/axios';
 import CrmMeetingModal from '../components/CrmMeetingModal';
@@ -26,6 +24,13 @@ import { CrmLocationPickerModal } from '../components/CrmLocationPickerModal';
 import { CrmStatusBadge } from '../components/CrmShared';
 import { MEETING_VENUE_OPTIONS, formatDateTimeIST } from '../utils/crmOptions';
 import { exportRowsToExcel } from '../utils/crmUtils';
+import SearchableSelect from '@/components/ui/SearchableSelect';
+import {
+  CrmActionToolbar,
+  CrmHorizontalFilterPanel,
+  CrmPageHeaderBar,
+  CrmPaginationBar,
+} from '../components/CrmCollapsibleFilterLayout';
 
 const SYSTEM_FILTERS = [
   { key: 'upcoming', label: 'Upcoming' },
@@ -37,15 +42,23 @@ const SYSTEM_FILTERS = [
   { key: 'with_participants', label: 'With Participants' },
 ];
 
+const FIELD_FILTERS = [
+  { key: 'venue', label: 'Meeting Venue', type: 'venue' },
+  { key: 'hostId', label: 'Host', type: 'host' },
+];
+
 export default function CrmMeetingsPage({ bootstrap }) {
   const qc = useQueryClient();
-  const [showFilter, setShowFilter] = useState(true);
+  const [showFilter, setShowFilter] = useState(false);
+  const [filterQuery, setFilterQuery] = useState('');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('start_desc');
   const [viewMode, setViewMode] = useState('list'); // 'list' | 'tile' | 'calendar'
   const [activeSystemFilter, setActiveSystemFilter] = useState('');
-  const [venueFilter, setVenueFilter] = useState('');
-  const [hostFilter, setHostFilter] = useState('');
+  const [enabledFields, setEnabledFields] = useState({});
+  const [fieldValues, setFieldValues] = useState({});
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [modalMeeting, setModalMeeting] = useState(null); // {} for create, row for edit
   const [mapPreview, setMapPreview] = useState(null);
 
@@ -53,15 +66,20 @@ export default function CrmMeetingsPage({ bootstrap }) {
     const p = { sort };
     if (search.trim()) p.search = search.trim();
     if (activeSystemFilter) p.systemFilter = activeSystemFilter;
-    if (venueFilter) p.venue = venueFilter;
-    if (hostFilter) p.hostId = hostFilter;
+    Object.entries(enabledFields).forEach(([k, on]) => {
+      if (on && fieldValues[k]) p[k] = fieldValues[k];
+    });
     return p;
-  }, [sort, search, activeSystemFilter, venueFilter, hostFilter]);
+  }, [sort, search, activeSystemFilter, enabledFields, fieldValues]);
 
   const { data: meetings = [], isLoading, isFetching, refetch } = useQuery({
     queryKey: ['crm-meetings', queryParams],
     queryFn: async () => (await api.get('/crm/meetings', { params: queryParams })).data,
   });
+
+  const totalPages = Math.max(1, Math.ceil(meetings.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pageMeetings = meetings.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   const sendInvitesMutation = useMutation({
     mutationFn: async (id) => (await api.post(`/crm/meetings/${id}/send-invites`)).data,
@@ -109,48 +127,71 @@ export default function CrmMeetingsPage({ bootstrap }) {
     );
   };
 
-  const hasFilters = Boolean(search || activeSystemFilter || venueFilter || hostFilter);
+  const resetFilters = () => {
+    setSearch('');
+    setActiveSystemFilter('');
+    setEnabledFields({});
+    setFieldValues({});
+    setFilterQuery('');
+    setPage(1);
+  };
+
+  const activeFieldFilterCount = Object.entries(enabledFields).filter(([k, on]) => on && fieldValues[k]).length;
+  const activeFilterCount = (activeSystemFilter ? 1 : 0) + activeFieldFilterCount;
+  const hasFilters = Boolean(search.trim() || activeFilterCount > 0);
+
+  const renderFieldInput = (def) => {
+    const val = fieldValues[def.key] || '';
+    const onChange = (v) => {
+      setFieldValues((p) => ({ ...p, [def.key]: v }));
+      setPage(1);
+    };
+    const cls = 'w-full h-8 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs';
+    if (def.type === 'venue') {
+      return <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">All Venues</option>{MEETING_VENUE_OPTIONS.map((v) => <option key={v} value={v}>{v}</option>)}</SearchableSelect>;
+    }
+    return <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">All Hosts</option>{(bootstrap?.users || []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</SearchableSelect>;
+  };
 
   return (
     <div className="pt-2 pb-6 space-y-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-2">
-          <span className="px-3 py-1 rounded-md bg-slate-200/80 dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100">
-            All Meetings
-          </span>
-          {hasFilters && (
-            <button type="button" onClick={() => { setSearch(''); setActiveSystemFilter(''); setVenueFilter(''); setHostFilter(''); }} className="text-[11px] font-semibold text-blue-600 hover:underline inline-flex items-center gap-0.5 cursor-pointer">
-              <X className="h-3 w-3" /> Clear filters
+      <CrmPageHeaderBar
+        title="All Meetings"
+        subtitle="Overlap conflict detection & live email invites enabled"
+        actions={
+          <>
+            <button type="button" onClick={handleExport} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold cursor-pointer shadow-2xs">
+              <Download className="h-3.5 w-3.5 text-blue-600" /> Export
             </button>
-          )}
-        </div>
-        <span className="text-[11px] text-slate-400 hidden sm:inline">Overlap conflict detection &amp; live email invites enabled</span>
-      </div>
+            <button type="button" onClick={() => setModalMeeting({})} className="inline-flex items-center gap-1.5 h-8 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer">
+              <Plus className="h-3.5 w-3.5" /> Create Meeting
+            </button>
+          </>
+        }
+      />
 
-      {/* Toolbar */}
-      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 flex flex-wrap items-center justify-between gap-2 shadow-xs">
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowFilter((p) => !p)}
-            className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-md border text-xs font-semibold cursor-pointer ${
-              showFilter ? 'border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-300' : 'border-slate-200 dark:border-slate-700'
-            }`}
-          >
-            <Filter className="h-3.5 w-3.5" /> Filter
-          </button>
-
+      <CrmActionToolbar
+        showFilter={showFilter}
+        onToggleFilter={() => setShowFilter((p) => !p)}
+        activeFilterCount={activeFilterCount}
+        search={search}
+        onSearchChange={(v) => { setSearch(v); setPage(1); }}
+        searchPlaceholder="Search meetings..."
+        onRefresh={() => refetch()}
+        isFetching={isFetching}
+        sortControl={
           <div className="relative inline-flex items-center">
-            <ArrowUpDown className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
-            <select value={sort} onChange={(e) => setSort(e.target.value)} className="h-8 pl-7 pr-6 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold">
+            <ArrowUpDown className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 pointer-events-none z-10" />
+            <SearchableSelect value={sort} onChange={(e) => setSort(e.target.value)} className="h-8 pl-7 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold">
               <option value="start_desc">Sort: Latest First</option>
               <option value="start_asc">Upcoming Soonest</option>
               <option value="title_asc">Title A–Z</option>
               <option value="newest">Created Newest</option>
-            </select>
+            </SearchableSelect>
           </div>
-
-          <div className="flex items-center gap-1">
+        }
+        viewControls={
+          <>
             {[
               { id: 'list', label: 'List View', Icon: List },
               { id: 'tile', label: 'Tile View', Icon: LayoutGrid },
@@ -161,69 +202,42 @@ export default function CrmMeetingsPage({ bootstrap }) {
                 type="button"
                 title={label}
                 onClick={() => setViewMode(id)}
-                className={`h-8 w-8 rounded-md flex items-center justify-center cursor-pointer ${
+                className={`h-8 w-8 rounded-lg flex items-center justify-center cursor-pointer ${
                   viewMode === id ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`}
               >
                 <Icon className="h-4 w-4" />
               </button>
             ))}
-            <button type="button" onClick={() => refetch()} title="Refresh" className="h-8 w-8 rounded-md text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer">
-              <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin text-blue-600' : ''}`} />
-            </button>
-          </div>
-        </div>
+          </>
+        }
+      />
 
-        <div className="flex items-center gap-2">
-          <button type="button" onClick={handleExport} className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer">
-            <Download className="h-3.5 w-3.5 text-blue-600" /> Export
-          </button>
-          <button type="button" onClick={() => setModalMeeting({})} className="inline-flex items-center gap-1.5 h-8 px-4 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer">
-            <Plus className="h-3.5 w-3.5" /> Create Meeting
-          </button>
-        </div>
-      </div>
+      {showFilter && (
+        <CrmHorizontalFilterPanel
+          title="Filter Meetings by"
+          systemFilters={SYSTEM_FILTERS}
+          activeSystemFilter={activeSystemFilter}
+          onToggleSystemFilter={(next) => { setActiveSystemFilter(next); setPage(1); }}
+          fieldDefs={FIELD_FILTERS}
+          filterQuery={filterQuery}
+          onFilterQueryChange={setFilterQuery}
+          enabledFields={enabledFields}
+          onToggleField={(key, wasChecked) => {
+            setEnabledFields((p) => ({ ...p, [key]: !wasChecked }));
+            if (wasChecked) setFieldValues((p) => ({ ...p, [key]: '' }));
+            setPage(1);
+          }}
+          fieldValues={fieldValues}
+          renderFieldInput={renderFieldInput}
+          hasActiveFilters={hasFilters}
+          onClearAll={resetFilters}
+          onClose={() => setShowFilter(false)}
+        />
+      )}
 
-      {/* Main Split */}
-      <div className="flex flex-col lg:flex-row gap-3 items-start">
-        {showFilter && (
-          <aside className="w-full lg:w-56 shrink-0 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-4 lg:sticky lg:top-2 shadow-xs">
-            <div className="space-y-2">
-              <h3 className="text-xs font-bold text-slate-800 dark:text-slate-100">Filter Meetings by</h3>
-              <div className="relative">
-                <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search meetings..." className="w-full h-8 pl-8 pr-2 rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs" />
-              </div>
-            </div>
-            <div className="space-y-1">
-              <p className="text-[11px] font-bold text-slate-700 dark:text-slate-200">System Defined Filters</p>
-              {SYSTEM_FILTERS.map((sf) => (
-                <label key={sf.key} className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 py-0.5 cursor-pointer">
-                  <input type="checkbox" checked={activeSystemFilter === sf.key} onChange={() => setActiveSystemFilter(activeSystemFilter === sf.key ? '' : sf.key)} className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600" />
-                  <span>{sf.label}</span>
-                </label>
-              ))}
-            </div>
-            <div className="space-y-2.5 border-t border-slate-100 dark:border-slate-800 pt-3 text-xs">
-              <label className="block space-y-1">
-                <span className="text-[11px] text-slate-500">Meeting Venue</span>
-                <select value={venueFilter} onChange={(e) => setVenueFilter(e.target.value)} className="w-full h-8 px-2 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
-                  <option value="">All Venues</option>
-                  {MEETING_VENUE_OPTIONS.map((v) => <option key={v} value={v}>{v}</option>)}
-                </select>
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[11px] text-slate-500">Host</span>
-                <select value={hostFilter} onChange={(e) => setHostFilter(e.target.value)} className="w-full h-8 px-2 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
-                  <option value="">All Hosts</option>
-                  {(bootstrap?.users || []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-                </select>
-              </label>
-            </div>
-          </aside>
-        )}
-
-        <div className="flex-1 min-w-0 w-full">
+      {/* Full-Width Content */}
+      <div className="w-full">
           {viewMode === 'tile' || viewMode === 'calendar' ? (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
               {isLoading ? (
@@ -282,10 +296,10 @@ export default function CrmMeetingsPage({ bootstrap }) {
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {isLoading ? (
                       <tr><td colSpan={8} className="px-4 py-12 text-center text-slate-400">Loading meetings...</td></tr>
-                    ) : meetings.length === 0 ? (
+                    ) : pageMeetings.length === 0 ? (
                       <tr><td colSpan={8} className="px-4 py-12 text-center text-slate-400">No meetings yet. Click &ldquo;Create Meeting&rdquo; to schedule one.</td></tr>
                     ) : (
-                      meetings.map((m) => {
+                      pageMeetings.map((m) => {
                         const pCount = (Array.isArray(m.participants) ? m.participants.length : 0) + (Array.isArray(m.invite_emails) ? m.invite_emails.length : 0);
                         return (
                           <tr key={m.id} className="hover:bg-blue-50/40 dark:hover:bg-slate-800/50">
@@ -355,12 +369,18 @@ export default function CrmMeetingsPage({ bootstrap }) {
                   </tbody>
                 </table>
               </div>
-              <div className="px-4 py-2 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500">
-                Total Records <strong className="text-slate-900 dark:text-white">{meetings.length}</strong>
-              </div>
+              <CrmPaginationBar
+                total={meetings.length}
+                pageSize={pageSize}
+                onPageSizeChange={(n) => { setPageSize(n); setPage(1); }}
+                safePage={safePage}
+                totalPages={totalPages}
+                onPageChange={setPage}
+                ChevronLeftIcon={ChevronLeft}
+                ChevronRightIcon={ChevronRight}
+              />
             </div>
           )}
-        </div>
       </div>
 
       {modalMeeting !== null && (

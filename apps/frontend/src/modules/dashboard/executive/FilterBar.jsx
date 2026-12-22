@@ -8,6 +8,7 @@ import {
   DIMENSION_META,
   GROUP_BY_OPTIONS,
 } from './formatters';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 function MultiSelectFilter({ meta, options = [], selected = [], onToggle }) {
   const [open, setOpen] = useState(false);
@@ -159,7 +160,7 @@ export default function FilterBar({
           {/* Date preset */}
           <div className="inline-flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 sm:py-1 min-w-0">
             <Calendar className="w-3.5 h-3.5 text-[#0A6ED1] shrink-0" />
-            <select
+            <SearchableSelect
               value={filters.preset}
               onChange={(e) => handlePresetChange(e.target.value)}
               className="w-full sm:w-auto text-xs font-semibold bg-transparent text-slate-800 dark:text-slate-100 focus:outline-none cursor-pointer truncate"
@@ -168,7 +169,7 @@ export default function FilterBar({
               {DATE_PRESET_OPTIONS.map((opt) => (
                 <option key={opt.key} value={opt.key} className="bg-white dark:bg-slate-900">{opt.label}</option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           {filters.preset === 'custom' && (
@@ -200,7 +201,7 @@ export default function FilterBar({
           )}
 
           {/* Compare with */}
-          <select
+          <SearchableSelect
             value={filters.preset === 'all_time' ? 'none' : filters.compare}
             disabled={filters.preset === 'all_time'}
             onChange={(e) => onParamChange('compare', e.target.value)}
@@ -212,10 +213,10 @@ export default function FilterBar({
                 {opt.key === 'none' ? opt.label : `vs ${opt.label}`}
               </option>
             ))}
-          </select>
+          </SearchableSelect>
 
           {/* Group trend by */}
-          <select
+          <SearchableSelect
             value={filters.groupBy || range?.groupBy || 'month'}
             onChange={(e) => onParamChange('groupBy', e.target.value)}
             className="w-full sm:w-auto min-w-0 text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 text-slate-700 dark:text-slate-200 cursor-pointer truncate"
@@ -224,7 +225,7 @@ export default function FilterBar({
             {GROUP_BY_OPTIONS.map((opt) => (
               <option key={opt.key} value={opt.key}>By {opt.label}</option>
             ))}
-          </select>
+          </SearchableSelect>
 
           {/* Dimension filters drawer toggle */}
           <button

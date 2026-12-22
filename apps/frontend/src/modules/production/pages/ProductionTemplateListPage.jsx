@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import useAuthStore from '@/app/store/authStore';
 import Swal from 'sweetalert2';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 export default function ProductionTemplateListPage() {
   const navigate = useNavigate();
@@ -194,7 +195,7 @@ export default function ProductionTemplateListPage() {
           <Filter className="w-4 h-4 text-slate-400 shrink-0" />
           
           {/* Base Dropdown */}
-          <select
+          <SearchableSelect
             value={selectedBaseId}
             onChange={(e) => setSelectedBaseId(e.target.value)}
             className="flex-1 sm:flex-none min-w-0 w-full sm:w-auto h-9 px-2.5 sm:px-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-indigo-500"
@@ -203,10 +204,10 @@ export default function ProductionTemplateListPage() {
             {bases.map(b => (
               <option key={b.id} value={b.id}>{b.name} ({b.code})</option>
             ))}
-          </select>
+          </SearchableSelect>
 
           {/* Status Dropdown */}
-          <select
+          <SearchableSelect
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             className="flex-1 sm:flex-none min-w-0 w-full sm:w-auto h-9 px-2.5 sm:px-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-indigo-500"
@@ -214,7 +215,7 @@ export default function ProductionTemplateListPage() {
             <option value="ALL">All Status</option>
             <option value="ACTIVE">Active</option>
             <option value="INACTIVE">Inactive</option>
-          </select>
+          </SearchableSelect>
         </div>
       </div>
 

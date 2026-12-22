@@ -21,6 +21,7 @@ import { Input } from '@/components/ui/input';
 import { api } from '@/lib/axios';
 import { fuzzyMatch } from '@/utils/fuzzySearch';
 import Swal from 'sweetalert2';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 // Helper: Format date to DD-MM-YYYY
 function formatDateDMY(d) {
@@ -901,7 +902,7 @@ export default function ProductionLotAllocationModal({
                 <Layers className="w-3 h-3 text-indigo-500" />
                 Filter by GRN:
               </label>
-              <select
+              <SearchableSelect
                 value={selectedGrnFilter}
                 onChange={(e) => setSelectedGrnFilter(e.target.value)}
                 className="w-full text-xs font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer shadow-2xs"
@@ -912,7 +913,7 @@ export default function ProductionLotAllocationModal({
                     {g.grnNumber} ({g.count} lot{g.count === 1 ? '' : 's'} • {Number(g.totalQtyInMode.toFixed(2)).toLocaleString()} {activeUom})
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
 
             {/* Search Bar */}

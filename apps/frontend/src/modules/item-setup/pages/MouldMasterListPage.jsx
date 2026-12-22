@@ -30,6 +30,7 @@ import { Input } from '@/components/ui/input';
 import { Pagination } from '@/components/ui/Pagination';
 import SearchSelect from '@/components/ui/SearchSelect';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const MOULD_CATEGORIES = [
   '2000 Series',
@@ -663,7 +664,7 @@ export default function MouldMasterListPage() {
             <div className="w-full sm:w-36 min-w-0">
               <SearchSelect
                 size="sm"
-                showSearch={false}
+                showSearch={true}
                 value={specStatusFilter}
                 onChange={(val) => {
                   setSpecStatusFilter(val || 'ALL');
@@ -680,7 +681,7 @@ export default function MouldMasterListPage() {
             <div className="w-full sm:w-36 min-w-0">
               <SearchSelect
                 size="sm"
-                showSearch={false}
+                showSearch={true}
                 value={statusFilter}
                 onChange={(val) => {
                   setStatusFilter(val || 'ALL');
@@ -1168,7 +1169,7 @@ export default function MouldMasterListPage() {
                   </label>
                   <SearchSelect
                     size="sm"
-                    showSearch={false}
+                    showSearch={true}
                     value={formData.specificationStatus}
                     onChange={(val) => setFormData(prev => ({ ...prev, specificationStatus: val }))}
                     options={SPEC_STATUS_OPTIONS}
@@ -1368,7 +1369,7 @@ export default function MouldMasterListPage() {
                               <label className="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">Role / Purpose</label>
                               <SearchSelect
                                 size="sm"
-                                showSearch={false}
+                                showSearch={true}
                                 value={rm.role}
                                 onChange={(val) => handleUpdateLinkedRm(idx, 'role', val)}
                                 options={ROLE_OPTIONS.map(r => ({ value: r, label: r }))}
@@ -1397,7 +1398,7 @@ export default function MouldMasterListPage() {
                               <div className="flex-1 min-w-0 sm:col-span-2">
                                 <label className="block text-[9px] font-bold text-slate-400 uppercase mb-0.5">Unit</label>
                                 {uomMeta.options.length > 1 ? (
-                                  <select
+                                  <SearchableSelect
                                     value={currentUom}
                                     onChange={(e) => handleUpdateLinkedRm(idx, 'uom', e.target.value)}
                                     className="w-full h-7.5 text-[10.5px] font-bold font-mono bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 rounded-md px-1.5 cursor-pointer focus:ring-1 focus:ring-indigo-500 uppercase"
@@ -1408,7 +1409,7 @@ export default function MouldMasterListPage() {
                                         {opt.label}{opt.isAlt ? ' (ALT)' : ''}
                                       </option>
                                     ))}
-                                  </select>
+                                  </SearchableSelect>
                                 ) : (
                                   <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 block text-center pt-1.5 text-xs uppercase truncate">
                                     {currentUom}
@@ -1455,7 +1456,7 @@ export default function MouldMasterListPage() {
                   </label>
                   <SearchSelect
                     size="sm"
-                    showSearch={false}
+                    showSearch={true}
                     value={formData.status}
                     onChange={(val) => setFormData(prev => ({ ...prev, status: val }))}
                     options={[

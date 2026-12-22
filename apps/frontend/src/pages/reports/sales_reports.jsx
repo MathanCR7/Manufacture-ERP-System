@@ -45,6 +45,7 @@ import {
   ReportDataTable,
   TaxBreakdownKpiCard,
 } from '@/components/reports/RawMaterialsReportParts';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const NAV_SECTIONS = [
   {
@@ -684,7 +685,7 @@ export default function SalesReportsPage() {
             <div className="flex flex-wrap items-center justify-between gap-2 lg:justify-end">
               <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
                 <Calendar className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400 shrink-0" aria-hidden="true" />
-                <select
+                <SearchableSelect
                   aria-label="Report Date Period"
                   value={datePreset}
                   onChange={(e) => setDatePreset(e.target.value)}
@@ -695,7 +696,7 @@ export default function SalesReportsPage() {
                       {p.label}
                     </option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
 
               <nav aria-label="Sales report sections" className="flex max-w-full items-center gap-1.5 overflow-x-auto pb-0.5 lg:flex-wrap lg:pb-0">

@@ -42,6 +42,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import Pagination from '@/components/ui/Pagination';
+import GlobalSearchableSelect from '@/components/ui/SearchableSelect';
 
 // Helper to resolve backend upload URLs
 export const getFileUrl = (url) => {
@@ -2581,7 +2582,7 @@ export default function UserManagementPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap items-center gap-2 sm:gap-2.5 w-full lg:w-auto justify-start lg:justify-end">
           {/* Access Filter (All, With App Access, Staff Master Only) */}
           <div className="relative min-w-0 lg:min-w-[160px]">
-            <select
+            <GlobalSearchableSelect
               value={selectedAccess}
               onChange={(e) => {
                 setSelectedAccess(e.target.value);
@@ -2592,13 +2593,13 @@ export default function UserManagementPage() {
               <option value="ALL">All Access Types</option>
               <option value="WITH_APP">With Login Access</option>
               <option value="NO_APP">Staff Master (No Login)</option>
-            </select>
-            <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
+            </GlobalSearchableSelect>
+            
           </div>
 
           {/* Role Filter */}
           <div className="relative min-w-0 lg:min-w-[150px]">
-            <select
+            <GlobalSearchableSelect
               value={selectedRole}
               onChange={(e) => {
                 setSelectedRole(e.target.value);
@@ -2610,13 +2611,13 @@ export default function UserManagementPage() {
               {availableRoles.map(role => (
                 <option key={role} value={role}>{role.replace(/_/g, ' ')}</option>
               ))}
-            </select>
-            <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
+            </GlobalSearchableSelect>
+            
           </div>
 
           {/* Status Filter */}
           <div className="relative min-w-0 lg:min-w-[130px]">
-            <select
+            <GlobalSearchableSelect
               value={selectedStatus}
               onChange={(e) => {
                 setSelectedStatus(e.target.value);
@@ -2627,8 +2628,8 @@ export default function UserManagementPage() {
               <option value="ALL">All Status</option>
               <option value="ACTIVE">Active Only</option>
               <option value="INACTIVE">Inactive Only</option>
-            </select>
-            <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
+            </GlobalSearchableSelect>
+            
           </div>
 
           {/* Sort Dropdown + Quick Reset */}
@@ -2637,7 +2638,7 @@ export default function UserManagementPage() {
               <span className="absolute left-3 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-indigo-600">
                 <ArrowUpDown className="w-3.5 h-3.5" />
               </span>
-              <select
+              <GlobalSearchableSelect
                 value={sortBy}
                 onChange={(e) => {
                   setSortBy(e.target.value);
@@ -2655,8 +2656,8 @@ export default function UserManagementPage() {
                 <option value="status_inactive">Sort: Inactive First</option>
                 <option value="latest">Sort: Registered (Newest)</option>
                 <option value="oldest">Sort: Registered (Oldest)</option>
-              </select>
-              <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
+              </GlobalSearchableSelect>
+              
             </div>
 
             {isFilterActive && (
@@ -2971,7 +2972,7 @@ export default function UserManagementPage() {
         <div className="px-3 sm:px-4 py-3 sm:py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex flex-col sm:flex-row justify-between items-center gap-3 text-xs text-slate-500">
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 sm:gap-2.5">
             <span className="text-slate-500 font-medium">Rows per page:</span>
-            <select
+            <GlobalSearchableSelect
               value={itemsPerPage}
               onChange={(e) => {
                 setItemsPerPage(Number(e.target.value));
@@ -2984,7 +2985,7 @@ export default function UserManagementPage() {
               <option value={25}>25</option>
               <option value={50}>50</option>
               <option value={100}>100</option>
-            </select>
+            </GlobalSearchableSelect>
             <span className="text-slate-500 text-center sm:text-left">
               Showing <strong className="text-slate-800 dark:text-slate-200 font-bold">{sortedAndFiltered.length === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1}</strong> to <strong className="text-slate-800 dark:text-slate-200 font-bold">{Math.min(currentPage * itemsPerPage, sortedAndFiltered.length)}</strong> of <strong className="text-slate-800 dark:text-slate-200 font-bold">{sortedAndFiltered.length}</strong> employees
             </span>

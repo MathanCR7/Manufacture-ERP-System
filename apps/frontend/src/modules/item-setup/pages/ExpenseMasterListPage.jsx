@@ -36,6 +36,7 @@ import { Pagination } from '@/components/ui/Pagination';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 export default function ExpenseMasterListPage() {
   const queryClient = useQueryClient();
@@ -1068,7 +1069,7 @@ export default function ExpenseMasterListPage() {
                     <Label className="text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 block">
                       Expense Nature
                     </Label>
-                    <select
+                    <SearchableSelect
                       {...register('expenseType')}
                       className="w-full h-10 px-2.5 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                     >
@@ -1076,7 +1077,7 @@ export default function ExpenseMasterListPage() {
                       <option value="DIRECT">DIRECT (Production / COGS)</option>
                       <option value="OPERATIONAL">OPERATIONAL</option>
                       <option value="FINANCIAL">FINANCIAL</option>
-                    </select>
+                    </SearchableSelect>
                   </div>
 
                   {/* Default GST Rate */}
@@ -1087,7 +1088,7 @@ export default function ExpenseMasterListPage() {
                         Default GST %
                       </span>
                     </Label>
-                    <select
+                    <SearchableSelect
                       {...register('defaultGstRate')}
                       className="w-full h-10 px-2.5 text-xs font-bold font-mono rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-indigo-600 dark:text-indigo-400"
                     >
@@ -1096,7 +1097,7 @@ export default function ExpenseMasterListPage() {
                       <option value="12">12% GST</option>
                       <option value="18">18% GST (Standard)</option>
                       <option value="28">28% GST</option>
-                    </select>
+                    </SearchableSelect>
                   </div>
 
                   {/* HSN / SAC Code */}

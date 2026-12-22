@@ -37,6 +37,7 @@ import {
   getExpenseTotalFileCount,
   compareExpensesByField,
 } from '../utils/expenseListUtils';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 // Helper to construct fully qualified static file URL
 const getFileUrl = (url) => {
@@ -1107,7 +1108,7 @@ function ExpenseChargesAndSummarySection({
                 </div>
                 {gstEnabled && (
                   <div className="flex items-center justify-between gap-1 pt-0.5">
-                    <select
+                    <SearchableSelect
                       value={rateVal}
                       onChange={(e) => onChangeField(card.rateField, Number(e.target.value))}
                       className="h-5 text-[9px] px-1 rounded border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 font-bold focus:outline-none"
@@ -1117,7 +1118,7 @@ function ExpenseChargesAndSummarySection({
                       <option value={12}>12%</option>
                       <option value={18}>18%</option>
                       <option value={28}>28%</option>
-                    </select>
+                    </SearchableSelect>
                     {Number(amountVal) > 0 && (
                       <span className="text-[9px] font-mono text-indigo-600 dark:text-indigo-400 font-bold">
                         +₹{card.gstAmount.toFixed(2)}
@@ -1163,7 +1164,7 @@ function ExpenseChargesAndSummarySection({
             </div>
             {Boolean(values.otherChargesGstApplicable) && (
               <div className="flex items-center justify-between gap-1 pt-0.5">
-                <select
+                <SearchableSelect
                   value={values.otherChargesGstRate ?? 18}
                   onChange={(e) => onChangeField('otherChargesGstRate', Number(e.target.value))}
                   className="h-5 text-[9px] px-1 rounded border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 font-bold focus:outline-none"
@@ -1173,7 +1174,7 @@ function ExpenseChargesAndSummarySection({
                   <option value={12}>12%</option>
                   <option value={18}>18%</option>
                   <option value={28}>28%</option>
-                </select>
+                </SearchableSelect>
                 {Number(values.otherCharges) > 0 && (
                   <span className="text-[9px] font-mono text-indigo-600 dark:text-indigo-400 font-bold">
                     +₹{summary.otherGst.toFixed(2)}
@@ -3226,7 +3227,7 @@ export default function ExpensesPage() {
 
           {/* Date Preset, Advanced Filter Toggle, Sort & Reset */}
           <div className="flex items-center flex-wrap gap-2 justify-between sm:justify-start lg:justify-end">
-            <select
+            <SearchableSelect
               value={datePreset}
               onChange={(e) => {
                 setDatePreset(e.target.value);
@@ -3237,7 +3238,7 @@ export default function ExpensesPage() {
               {DATE_PRESETS.map(preset => (
                 <option key={preset.id} value={preset.id}>{preset.label}</option>
               ))}
-            </select>
+            </SearchableSelect>
 
             {datePreset === 'CUSTOM' && (
               <div className="flex items-center gap-1 w-full sm:w-auto">
@@ -3313,7 +3314,7 @@ export default function ExpensesPage() {
           <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 animate-in fade-in slide-in-from-top-1 duration-150">
             <div>
               <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Expense Type</label>
-              <select
+              <SearchableSelect
                 value={expenseTypeFilter}
                 onChange={(e) => { setExpenseTypeFilter(e.target.value); setCurrentPage(1); }}
                 className="w-full h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950 font-medium"
@@ -3321,12 +3322,12 @@ export default function ExpensesPage() {
                 <option value="ALL">All Types</option>
                 <option value="SUPPLIER">Vendor Linked Only</option>
                 <option value="INTERNAL">Internal Operational</option>
-              </select>
+              </SearchableSelect>
             </div>
 
             <div>
               <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Payment Status</label>
-              <select
+              <SearchableSelect
                 value={paymentStatusFilter}
                 onChange={(e) => { setPaymentStatusFilter(e.target.value); setCurrentPage(1); }}
                 className="w-full h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950 font-medium"
@@ -3336,12 +3337,12 @@ export default function ExpensesPage() {
                 <option value="DUE">Has Balance Due (Unpaid / Partial)</option>
                 <option value="PARTIALLY_PAID">Partially Paid</option>
                 <option value="UNPAID">Unpaid Only</option>
-              </select>
+              </SearchableSelect>
             </div>
 
             <div>
               <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Payment Mode</label>
-              <select
+              <SearchableSelect
                 value={paymentModeFilter}
                 onChange={(e) => { setPaymentModeFilter(e.target.value); setCurrentPage(1); }}
                 className="w-full h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950 font-medium"
@@ -3350,12 +3351,12 @@ export default function ExpensesPage() {
                 {paymentModeFilterOptions.map(modeId => (
                   <option key={modeId} value={modeId}>{getPaymentModeShortLabel(modeId)}</option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
 
             <div>
               <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">GST Classification</label>
-              <select
+              <SearchableSelect
                 value={gstTypeFilter}
                 onChange={(e) => { setGstTypeFilter(e.target.value); setCurrentPage(1); }}
                 className="w-full h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950 font-medium"
@@ -3365,12 +3366,12 @@ export default function ExpensesPage() {
                 <option value="INTRASTATE">Intrastate (CGST + SGST)</option>
                 <option value="INTERSTATE">Interstate (IGST)</option>
                 <option value="ZERO_GST">0% / Non-GST</option>
-              </select>
+              </SearchableSelect>
             </div>
 
             <div>
               <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Supplier</label>
-              <select
+              <SearchableSelect
                 value={supplierFilter}
                 onChange={(e) => { setSupplierFilter(e.target.value); setCurrentPage(1); }}
                 className="w-full h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950 font-medium"
@@ -3379,7 +3380,7 @@ export default function ExpensesPage() {
                 {supplierFilterOptions.map(name => (
                   <option key={name} value={name}>{name}</option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
 
             <div>
@@ -3650,7 +3651,7 @@ export default function ExpensesPage() {
 
               <div className="flex items-center border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden h-7 bg-white dark:bg-slate-900 max-w-full">
                 <span className="px-1.5 text-[9.5px] font-bold text-slate-400 uppercase border-r border-slate-200 dark:border-slate-700">Sort</span>
-                <select
+                <SearchableSelect
                   value={sortBy}
                   onChange={(e) => { setSortBy(e.target.value); setCurrentPage(1); }}
                   className="h-full px-1.5 text-[11px] bg-transparent font-semibold border-0 focus:ring-0 text-slate-700 dark:text-slate-200 max-w-[125px] sm:max-w-none truncate"
@@ -3666,7 +3667,7 @@ export default function ExpensesPage() {
                   <option value="paymentStatus">Payment Status</option>
                   <option value="paidAmount">Paid Amount</option>
                   <option value="attachments">Files</option>
-                </select>
+                </SearchableSelect>
                 <button
                   type="button"
                   onClick={() => setSortOrder(prev => (prev === 'asc' ? 'desc' : 'asc'))}
@@ -3677,7 +3678,7 @@ export default function ExpensesPage() {
                 </button>
               </div>
 
-              <select
+              <SearchableSelect
                 value={itemsPerPage}
                 onChange={(e) => {
                   setItemsPerPage(Number(e.target.value));
@@ -3689,7 +3690,7 @@ export default function ExpensesPage() {
                 <option value={10}>10 / page</option>
                 <option value={25}>25 / page</option>
                 <option value={50}>50 / page</option>
-              </select>
+              </SearchableSelect>
             </div>
           </div>
 
@@ -5099,7 +5100,7 @@ export default function ExpensesPage() {
                         </div>
                         <div>
                           <label className="text-[10px] font-bold text-slate-500 uppercase block mb-0.5">Category *</label>
-                          <select
+                          <SearchableSelect
                             value={row.categoryId || row.category}
                             onChange={(e) => handleUpdateBatchRow(idx, 'categorySelect', e.target.value)}
                             className="w-full h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-semibold"
@@ -5109,7 +5110,7 @@ export default function ExpensesPage() {
                                 {cat.name}{cat.expenseWithSupplier ? ' (Vendor)' : ''}
                               </option>
                             ))}
-                          </select>
+                          </SearchableSelect>
                         </div>
                       </div>
 
@@ -5195,7 +5196,7 @@ export default function ExpensesPage() {
                           <div>
                             <label className="text-[10px] font-bold text-slate-500 uppercase block mb-0.5">GST %</label>
                             {isSupp ? (
-                              <select
+                              <SearchableSelect
                                 value={row.gstPercentage}
                                 onChange={(e) => handleUpdateBatchRow(idx, 'gstPercentage', Number(e.target.value))}
                                 className="w-full h-8 px-2 text-xs rounded-lg border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-950 text-indigo-700 dark:text-indigo-300 font-bold text-center"
@@ -5205,7 +5206,7 @@ export default function ExpensesPage() {
                                 <option value={12}>12%</option>
                                 <option value={18}>18%</option>
                                 <option value={28}>28%</option>
-                              </select>
+                              </SearchableSelect>
                             ) : (
                               <div className="h-8 px-2 rounded-lg border border-dashed border-slate-200 dark:border-slate-800 flex items-center justify-center text-xs text-slate-400 font-mono">
                                 0%
@@ -5343,7 +5344,7 @@ export default function ExpensesPage() {
 
                           {/* 3. Category */}
                           <td className="px-1 py-1">
-                            <select
+                            <SearchableSelect
                               value={row.categoryId || row.category}
                               onChange={(e) => handleUpdateBatchRow(idx, 'categorySelect', e.target.value)}
                               className="w-full h-7 px-1.5 text-[11px] rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-semibold truncate"
@@ -5353,7 +5354,7 @@ export default function ExpensesPage() {
                                   {cat.name}{cat.expenseWithSupplier ? ' (Vendor)' : ''}
                                 </option>
                               ))}
-                            </select>
+                            </SearchableSelect>
                           </td>
 
                           {/* 4. Vendor & Inv # (Single Horizontal Line) */}
@@ -5441,7 +5442,7 @@ export default function ExpensesPage() {
                           {/* 7. GST % */}
                           <td className="px-0.5 py-1 text-center">
                             {isSupp ? (
-                              <select
+                              <SearchableSelect
                                 value={row.gstPercentage}
                                 onChange={(e) => handleUpdateBatchRow(idx, 'gstPercentage', Number(e.target.value))}
                                 className="w-full h-7 px-0.5 text-[11px] rounded-md border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-950 text-indigo-700 dark:text-indigo-300 font-bold focus:outline-none text-center"
@@ -5451,7 +5452,7 @@ export default function ExpensesPage() {
                                 <option value={12}>12%</option>
                                 <option value={18}>18%</option>
                                 <option value={28}>28%</option>
-                              </select>
+                              </SearchableSelect>
                             ) : (
                               <span className="inline-flex h-7 items-center text-[10px] text-slate-400 font-mono">0%</span>
                             )}
@@ -5941,7 +5942,7 @@ export default function ExpensesPage() {
                   name="categoryId"
                   rules={{ required: 'Category is required' }}
                   render={({ field }) => (
-                    <select
+                    <SearchableSelect
                       value={field.value}
                       onChange={(e) => {
                         field.onChange(e.target.value);
@@ -5963,7 +5964,7 @@ export default function ExpensesPage() {
                           {cat.name} {cat.expenseWithSupplier ? '(Supplier)' : ''}
                         </option>
                       ))}
-                    </select>
+                    </SearchableSelect>
                   )}
                 />
                 {editErrors.categoryId && <span className="text-[10px] text-rose-500">{editErrors.categoryId.message}</span>}
@@ -6057,7 +6058,7 @@ export default function ExpensesPage() {
 
                 <div className="space-y-1">
                   <Label className="text-[10px] font-bold text-slate-500 uppercase">GST Rate %</Label>
-                  <select
+                  <SearchableSelect
                     {...registerEdit('gstPercentage')}
                     className="w-full h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-bold text-indigo-600"
                   >
@@ -6066,7 +6067,7 @@ export default function ExpensesPage() {
                     <option value={12}>12% GST</option>
                     <option value={18}>18% GST</option>
                     <option value={28}>28% GST</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
               </div>
 

@@ -26,6 +26,7 @@ import usePosHeaderData from '@/modules/sales/components/pos/usePosHeaderData';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import useAuthStore from '@/app/store/authStore';
 import Swal from 'sweetalert2';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 // Theme-adaptive Quantity Selector component with stock capacity limit
 const QuantitySelector = ({ value, onChange, max = Infinity }) => {
@@ -1559,7 +1560,7 @@ export default function SalesBillingPage() {
                       { value: 'UPI', label: 'UPI' },
                       { value: 'Card', label: 'Card' }
                     ]}
-                    showSearch={false}
+                    showSearch={true}
                     placeholder="Payment Option..."
                     required
                     triggerClassName={`h-9 text-xs font-bold border rounded-xl transition-all ${
@@ -1695,7 +1696,7 @@ export default function SalesBillingPage() {
                   </div>
                   <div className="space-y-1">
                     <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block uppercase">Place of Supply State</label>
-                    <select
+                    <SearchableSelect
                       value={placeOfSupply}
                       onChange={(e) => setPlaceOfSupply(e.target.value)}
                       className="w-full h-9 text-xs font-semibold bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-2 text-slate-900 dark:text-white focus:outline-indigo-500 cursor-pointer"
@@ -1705,7 +1706,7 @@ export default function SalesBillingPage() {
                           {state.code} - {state.name}
                         </option>
                       ))}
-                    </select>
+                    </SearchableSelect>
                   </div>
                 </div>
 
@@ -1918,7 +1919,7 @@ export default function SalesBillingPage() {
                         <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-slate-200/60 dark:border-slate-900 text-[10px] font-mono">
                           <div className="flex items-center gap-1.5">
                             <span className="text-slate-400">GST:</span>
-                            <select
+                            <SearchableSelect
                               value={item.gstRate !== undefined ? item.gstRate : selectedGstRate}
                               onChange={(e) => handleItemChange(idx, 'gstRate', Number(e.target.value))}
                               className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded px-1.5 py-0.5 text-[10px] font-mono font-bold text-slate-800 dark:text-slate-200 focus:outline-none cursor-pointer"
@@ -1926,7 +1927,7 @@ export default function SalesBillingPage() {
                               {gstRateOptions.map(r => (
                                 <option key={r} value={r}>{r}%</option>
                               ))}
-                            </select>
+                            </SearchableSelect>
                             <span className="text-[9px] text-slate-400">
                               ({isInterState ? `IGST: ₹${lineTaxVal.toFixed(2)}` : `C+S: ₹${lineTaxVal.toFixed(2)}`})
                             </span>

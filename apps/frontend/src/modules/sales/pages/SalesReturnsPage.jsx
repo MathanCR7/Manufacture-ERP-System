@@ -40,6 +40,7 @@ import SearchSelect from '@/components/ui/SearchSelect';
 import Swal from 'sweetalert2';
 import { Pagination } from '@/components/ui/Pagination';
 import useAuthStore from '@/app/store/authStore';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 export default function SalesReturnsPage() {
   const user = useAuthStore(s => s.user);
@@ -607,7 +608,7 @@ export default function SalesReturnsPage() {
             <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
               <div className="flex items-center gap-1.5 flex-1 sm:flex-none min-w-0">
                 <span className="text-[11px] font-bold text-slate-400 uppercase shrink-0">Scheme:</span>
-                <select
+                <SearchableSelect
                   value={schemeFilter}
                   onChange={e => {
                     setSchemeFilter(e.target.value);
@@ -620,12 +621,12 @@ export default function SalesReturnsPage() {
                   <option value="Cash Refund">Cash Refund</option>
                   <option value="Replacement">Replacement</option>
                   <option value="Bank Transfer">Bank Transfer</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               <div className="flex items-center gap-1.5 flex-1 sm:flex-none min-w-0">
                 <span className="text-[11px] font-bold text-slate-400 uppercase shrink-0">Status:</span>
-                <select
+                <SearchableSelect
                   value={statusFilter}
                   onChange={e => {
                     setStatusFilter(e.target.value);
@@ -637,7 +638,7 @@ export default function SalesReturnsPage() {
                   <option value="Completed">Completed</option>
                   <option value="Pending">Pending</option>
                   <option value="Cancelled">Cancelled</option>
-                </select>
+                </SearchableSelect>
               </div>
             </div>
           </div>
@@ -1121,7 +1122,7 @@ export default function SalesReturnsPage() {
                         <label className="text-[10px] font-extrabold text-slate-500 uppercase block">
                           Return Reason *
                         </label>
-                        <select
+                        <SearchableSelect
                           value={reason}
                           onChange={e => setReason(e.target.value)}
                           className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold h-10 outline-none focus:ring-2 focus:ring-indigo-500"
@@ -1133,14 +1134,14 @@ export default function SalesReturnsPage() {
                           <option value="Near Expiry">Near Expiry / Expired</option>
                           <option value="Customer Preference">Customer Preference / Unwanted</option>
                           <option value="Other">Other / Miscellaneous</option>
-                        </select>
+                        </SearchableSelect>
                       </div>
 
                       <div className="space-y-1">
                         <label className="text-[10px] font-extrabold text-slate-500 uppercase block">
                           Refund Settlement Scheme *
                         </label>
-                        <select
+                        <SearchableSelect
                           value={refundMethod}
                           onChange={e => setRefundMethod(e.target.value)}
                           className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold h-10 outline-none focus:ring-2 focus:ring-indigo-500 text-indigo-600 dark:text-indigo-400"
@@ -1149,7 +1150,7 @@ export default function SalesReturnsPage() {
                           <option value="Cash Refund">Immediate Cash Settlement Refund</option>
                           <option value="Replacement">Direct Counter Product Replacement</option>
                           <option value="Bank Transfer">Bank Transfer / NEFT</option>
-                        </select>
+                        </SearchableSelect>
                       </div>
                     </div>
 
@@ -1244,7 +1245,7 @@ export default function SalesReturnsPage() {
                                 {/* Condition */}
                                 <div className="flex items-center gap-1.5 max-w-full">
                                   <span className="text-[10px] font-bold text-slate-500 uppercase shrink-0">Condition:</span>
-                                  <select
+                                  <SearchableSelect
                                     value={item.condition}
                                     onChange={e => handleUpdateCondition(idx, e.target.value)}
                                     className="h-8 max-w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 text-[11px] font-semibold"
@@ -1252,7 +1253,7 @@ export default function SalesReturnsPage() {
                                     <option value="Resaleable">🟢 Resaleable (Restock)</option>
                                     <option value="Damaged">🟠 Damaged (Wastage)</option>
                                     <option value="Destroy">🔴 Destroy (Spoilage)</option>
-                                  </select>
+                                  </SearchableSelect>
                                 </div>
 
                                 {/* Editable Line Refund Amount */}
@@ -1633,7 +1634,7 @@ export default function SalesReturnsPage() {
 
               <div className="space-y-1">
                 <label className="text-[10px] font-bold text-slate-400 uppercase block">Return Reason</label>
-                <select
+                <SearchableSelect
                   value={editFormData.reason}
                   onChange={e => setEditFormData(prev => ({ ...prev, reason: e.target.value }))}
                   className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold outline-none"
@@ -1645,12 +1646,12 @@ export default function SalesReturnsPage() {
                   <option value="Near Expiry">Near Expiry / Expired</option>
                   <option value="Customer Preference">Customer Preference / Unwanted</option>
                   <option value="Other">Other / Miscellaneous</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               <div className="space-y-1">
                 <label className="text-[10px] font-bold text-slate-400 uppercase block">Refund Scheme</label>
-                <select
+                <SearchableSelect
                   value={editFormData.refundMethod}
                   onChange={e => setEditFormData(prev => ({ ...prev, refundMethod: e.target.value }))}
                   className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold outline-none text-indigo-600"
@@ -1659,12 +1660,12 @@ export default function SalesReturnsPage() {
                   <option value="Cash Refund">Cash Refund</option>
                   <option value="Replacement">Replacement</option>
                   <option value="Bank Transfer">Bank Transfer</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               <div className="space-y-1">
                 <label className="text-[10px] font-bold text-slate-400 uppercase block">Return Status</label>
-                <select
+                <SearchableSelect
                   value={editFormData.status}
                   onChange={e => setEditFormData(prev => ({ ...prev, status: e.target.value }))}
                   className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold outline-none"
@@ -1672,7 +1673,7 @@ export default function SalesReturnsPage() {
                   <option value="Completed">Completed</option>
                   <option value="Pending">Pending</option>
                   <option value="Cancelled">Cancelled</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               <div className="space-y-1">

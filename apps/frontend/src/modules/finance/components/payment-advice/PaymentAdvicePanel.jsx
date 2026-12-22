@@ -11,6 +11,7 @@ import { downloadAuthenticatedFile, formatBankDisplayDate } from '../bank-statem
 import BankStatementPagination from '../bank-statement/BankStatementPagination';
 import PaymentAdviceFormDrawer from './PaymentAdviceFormDrawer';
 import PaymentAdviceEmailModal from './PaymentAdviceEmailModal';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 function normalizeFallbackParty(p) {
   return {
@@ -480,7 +481,7 @@ export default function PaymentAdvicePanel({
               </button>
             ))}
 
-            <select
+            <SearchableSelect
               value={finYearFilter}
               onChange={(e) => { setFinYearFilter(e.target.value); setPage(1); }}
               className="h-7.5 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-950 text-[11px] font-bold"
@@ -489,9 +490,9 @@ export default function PaymentAdvicePanel({
               {availableFys.map((fy) => (
                 <option key={fy} value={fy}>FY {fy}</option>
               ))}
-            </select>
+            </SearchableSelect>
 
-            <select
+            <SearchableSelect
               value={statusFilter}
               onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
               className="h-7.5 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-950 text-[11px] font-bold"
@@ -501,7 +502,7 @@ export default function PaymentAdvicePanel({
               <option value="ISSUED">Issued</option>
               <option value="SENT">Sent / Emailed</option>
               <option value="ACKNOWLEDGED">Acknowledged</option>
-            </select>
+            </SearchableSelect>
 
             <input
               type="date"

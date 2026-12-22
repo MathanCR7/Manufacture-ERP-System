@@ -32,6 +32,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Skeleton } from '@/components/ui/skeleton';
 import { Pagination } from '@/components/ui/Pagination';
 import { Button } from '@/components/ui/button';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 // Custom Checkbox Component
 function TableCheckbox({ checked, onChange, indeterminate }) {
@@ -749,7 +750,7 @@ export default function RMCategoryListPage() {
                 <span className="absolute left-2.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-indigo-600 dark:text-indigo-400">
                   <ArrowUpDown className="w-3.5 h-3.5" />
                 </span>
-                <select
+                <SearchableSelect
                   value={sortBy}
                   onChange={(e) => {
                     setSortBy(e.target.value);
@@ -762,10 +763,8 @@ export default function RMCategoryListPage() {
                   <option value="oldest">Sort: Oldest First</option>
                   <option value="name_asc">Sort: Alphabetical (A → Z)</option>
                   <option value="name_desc">Sort: Alphabetical (Z → A)</option>
-                </select>
-                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-slate-400">
-                  <ChevronDown className="w-3 h-3" />
-                </span>
+                </SearchableSelect>
+                
               </div>
 
               {/* Quick Reset if filters active */}

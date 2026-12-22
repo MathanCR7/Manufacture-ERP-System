@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { formatINRBank } from '../bank-statement/bankStatementHelpers';
 import GstStepByStepGuide from './GstStepByStepGuide';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 /**
  * Displays the interactive Step-by-Step Guided GST Filing Process,
@@ -357,7 +358,7 @@ export default function GstWorkflowOverviewPanel({
                 <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">
                   Inventory Accounting Policy
                 </label>
-                <select
+                <SearchableSelect
                   disabled={!canReview}
                   value={invMode}
                   onChange={(e) => setInvMode(e.target.value)}
@@ -365,7 +366,7 @@ export default function GstWorkflowOverviewPanel({
                 >
                   <option value="PERPETUAL">Perpetual (Dr Raw Material Inventory A/c)</option>
                   <option value="PERIODIC">Periodic (Dr Raw Material Purchase A/c)</option>
-                </select>
+                </SearchableSelect>
                 <p className="text-[10px] text-slate-400 mt-0.5">
                   Prevents recording both Inventory &amp; Purchase A/c twice.
                 </p>
@@ -375,7 +376,7 @@ export default function GstWorkflowOverviewPanel({
                 <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">
                   GSTR-3B ITC Claim Mode
                 </label>
-                <select
+                <SearchableSelect
                   disabled={!canReview}
                   value={itcMode}
                   onChange={(e) => setItcMode(e.target.value)}
@@ -383,7 +384,7 @@ export default function GstWorkflowOverviewPanel({
                 >
                   <option value="STRICT_GSTR2B">Strict GSTR-2B Verified Only (Law Compliant)</option>
                   <option value="BOOKS_PROVISIONAL">Provisional Books Simulation (Preview Only)</option>
-                </select>
+                </SearchableSelect>
                 <p className="text-[10px] text-slate-400 mt-0.5">
                   Strict mode holds missing-in-2B tax in Table 4(D)(2).
                 </p>
@@ -437,7 +438,7 @@ export default function GstWorkflowOverviewPanel({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 border-t border-[#E3E8F0] dark:border-slate-800">
               <div className="space-y-1.5">
                 <label className="block font-bold text-slate-600 dark:text-slate-300">GSTR-1 Return Status</label>
-                <select
+                <SearchableSelect
                   disabled={!canReview}
                   value={g1Status}
                   onChange={(e) => setG1Status(e.target.value)}
@@ -446,7 +447,7 @@ export default function GstWorkflowOverviewPanel({
                   <option value="DRAFT">Draft / Working Paper</option>
                   <option value="VERIFIED">Accountant Verified</option>
                   <option value="FILED">Filed on GST Portal</option>
-                </select>
+                </SearchableSelect>
                 <input
                   disabled={!canReview}
                   type="text"
@@ -459,7 +460,7 @@ export default function GstWorkflowOverviewPanel({
 
               <div className="space-y-1.5">
                 <label className="block font-bold text-slate-600 dark:text-slate-300">GSTR-3B Return Status</label>
-                <select
+                <SearchableSelect
                   disabled={!canReview}
                   value={g3Status}
                   onChange={(e) => setG3Status(e.target.value)}
@@ -468,7 +469,7 @@ export default function GstWorkflowOverviewPanel({
                   <option value="DRAFT">Draft / Working Paper</option>
                   <option value="VERIFIED">Accountant Verified</option>
                   <option value="FILED">Filed &amp; Offset Paid</option>
-                </select>
+                </SearchableSelect>
                 <input
                   disabled={!canReview}
                   type="text"

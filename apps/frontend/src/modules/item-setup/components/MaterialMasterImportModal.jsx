@@ -9,6 +9,7 @@ import { api } from '@/lib/axios';
 
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 export default function MaterialMasterImportModal({ isOpen, onClose, onSuccess, subcategories = [] }) {
   const [selectedSubId, setSelectedSubId] = useState(subcategories[0]?.id || '');
@@ -178,7 +179,7 @@ export default function MaterialMasterImportModal({ isOpen, onClose, onSuccess, 
               Step 1: Download Formatted Template
             </span>
             <div className="flex flex-col sm:flex-row items-center gap-3">
-              <select
+              <SearchableSelect
                 value={selectedSubId}
                 onChange={e => setSelectedSubId(e.target.value)}
                 className="w-full sm:w-80 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg p-2 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500"
@@ -188,7 +189,7 @@ export default function MaterialMasterImportModal({ isOpen, onClose, onSuccess, 
                     {s.name} ({s.category?.name})
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
 
               <Button
                 type="button"

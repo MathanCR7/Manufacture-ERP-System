@@ -7,6 +7,7 @@ import { Package, Search, CheckCircle, Upload, Loader2, AlertTriangle, ArrowLeft
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const InventoryUploadPage = () => {
   const navigate = useNavigate();
@@ -97,7 +98,7 @@ const InventoryUploadPage = () => {
 
         <div>
           <Label className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5 block">Approved GRN *</Label>
-          <select
+          <SearchableSelect
             value={selectedGrnId}
             onChange={e => { setSelectedGrnId(e.target.value); setError(null); setSuccess(null); }}
             className="w-full border border-slate-200 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
@@ -108,7 +109,7 @@ const InventoryUploadPage = () => {
                 {g.referenceNo} — {g.po?.name || 'Unknown'} ({g.po?.supplier?.name || '?'}) — {format(new Date(g.receivedDate), 'dd MMM yyyy')}
               </option>
             ))}
-          </select>
+          </SearchableSelect>
           {approvedGrns.length === 0 && (
             <p className="text-xs text-amber-600 dark:text-amber-400 mt-2">No approved GRNs pending inventory upload.</p>
           )}

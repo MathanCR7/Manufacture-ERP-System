@@ -32,6 +32,7 @@ import {
 } from '../utils/assetLinePricing';
 import AssetDraftBanner from './AssetDraftBanner';
 import { readAssetDraft, useAssetFormDraft, useAssetPageSession } from '../utils/assetDraftStore';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const PO_DATE_FIELDS = ['poDate', 'deliveryDate'];
 
@@ -1697,7 +1698,7 @@ function CreatePOForm({ onBack, isReadOnly, prefillFromPQ, editPOId }) {
             </h4>
             <div className="space-y-1.5">
               <Label className="text-xs">GST Rate (%)</Label>
-              <select
+              <SearchableSelect
                 value={chargeGstStates[activeChargeGstEdit]?.rate || 18}
                 onChange={e => {
                   const val = Number(e.target.value);
@@ -1709,7 +1710,7 @@ function CreatePOForm({ onBack, isReadOnly, prefillFromPQ, editPOId }) {
                 className="w-full h-10 px-3 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               >
                 {[0, 5, 12, 18, 28].map(r => <option key={r} value={r}>{r}%</option>)}
-              </select>
+              </SearchableSelect>
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <Button size="sm" onClick={() => setActiveChargeGstEdit(null)} className="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl px-5 h-9">Done</Button>
@@ -1853,7 +1854,7 @@ function CreatePOForm({ onBack, isReadOnly, prefillFromPQ, editPOId }) {
                 <div className="space-y-1.5">
                   <Label className="text-xs font-medium">Department Budget Allocation <span className="text-rose-500">*</span></Label>
                   <div className="relative">
-                    <select
+                    <SearchableSelect
                       value={form.department || 'IT'}
                       onChange={e => {
                         const dept = e.target.value;
@@ -1863,8 +1864,8 @@ function CreatePOForm({ onBack, isReadOnly, prefillFromPQ, editPOId }) {
                       className="w-full h-10 px-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                     >
                       {DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}
-                    </select>
-                    <ChevronDown className="w-4 h-4 text-slate-400 absolute right-2.5 top-3 pointer-events-none" />
+                    </SearchableSelect>
+                    
                   </div>
                 </div>
                 <div className="space-y-1.5">
@@ -1975,10 +1976,10 @@ function CreatePOForm({ onBack, isReadOnly, prefillFromPQ, editPOId }) {
                       <div className="space-y-1">
                         <Label className="text-xs">Category</Label>
                         <div className="relative">
-                          <select value={item.category || 'IT Equipment'} disabled={isFinanceLocked} onChange={e => handleCategoryChange(idx, e.target.value)} className="w-full h-9 px-2 pr-7 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-60 disabled:cursor-not-allowed">
+                          <SearchableSelect value={item.category || 'IT Equipment'} disabled={isFinanceLocked} onChange={e => handleCategoryChange(idx, e.target.value)} className="w-full h-9 px-2 pr-7 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-60 disabled:cursor-not-allowed">
                             {Object.keys(CATEGORY_MAP).map(c => <option key={c}>{c}</option>)}
-                          </select>
-                          <ChevronDown className="w-3 h-3 text-slate-400 absolute right-2 top-3 pointer-events-none" />
+                          </SearchableSelect>
+                          
                         </div>
                       </div>
                       <div className="space-y-1">
@@ -2017,10 +2018,10 @@ function CreatePOForm({ onBack, isReadOnly, prefillFromPQ, editPOId }) {
                       <div className="space-y-1">
                         <Label className="text-xs">GST Rate</Label>
                         <div className="relative">
-                          <select value={item.gstRate} disabled={isFinanceLocked} onChange={e => updateItem(idx, 'gstRate', Number(e.target.value))} className="w-full h-9 px-2 pr-7 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-60 disabled:cursor-not-allowed">
+                          <SearchableSelect value={item.gstRate} disabled={isFinanceLocked} onChange={e => updateItem(idx, 'gstRate', Number(e.target.value))} className="w-full h-9 px-2 pr-7 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-60 disabled:cursor-not-allowed">
                             {GST_RATES.map(r => <option key={r} value={r}>{r}%</option>)}
-                          </select>
-                          <ChevronDown className="w-3 h-3 text-slate-400 absolute right-2 top-3 pointer-events-none" />
+                          </SearchableSelect>
+                          
                         </div>
                       </div>
                       <div className="space-y-1">
@@ -2389,14 +2390,14 @@ export default function PurchaseOrdersView() {
           <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by PO number, vendor or PR..." className="pl-9 h-9 rounded-xl bg-white dark:bg-slate-900" />
         </div>
         <div className="relative w-full sm:w-64">
-          <select value={sortBy} onChange={e => setSortBy(e.target.value)} className="w-full h-9 pl-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-700 dark:text-slate-300">
+          <SearchableSelect value={sortBy} onChange={e => setSortBy(e.target.value)} className="w-full h-9 pl-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-700 dark:text-slate-300">
             <option value="recent">Recent first</option>
             <option value="oldest">Oldest first</option>
             <option value="priceLowHigh">Price: Low to High</option>
             <option value="priceHighLow">Price: High to Low</option>
             <option value="alphabetical">Alphabetical</option>
-          </select>
-          <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-2.5 pointer-events-none" />
+          </SearchableSelect>
+          
         </div>
       </div>
 

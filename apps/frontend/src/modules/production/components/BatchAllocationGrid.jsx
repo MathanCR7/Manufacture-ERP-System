@@ -14,6 +14,7 @@ import Swal from 'sweetalert2';
 import ProductionLotAllocationModal from './ProductionLotAllocationModal';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import { computeMilkRawFormulationMap } from '../utils/productionCalculation';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 // Helper: Format date as dd-mm-yyyy
 const formatDateDMY = (dateVal) => {
@@ -862,7 +863,7 @@ export default function BatchAllocationGrid({
                     {hasAlt && altUomClean ? (
                       <div className="flex flex-col items-center gap-1">
                         {/* Dropdown with Base and Alternate UOM */}
-                        <select
+                        <SearchableSelect
                           disabled={disabled}
                           value={isAltMode ? 'ALT' : 'BASE'}
                           onChange={(e) => handleUomModeChange(index, e.target.value)}
@@ -875,7 +876,7 @@ export default function BatchAllocationGrid({
                           <option value="ALT">
                             {altUomClean} (Alt)
                           </option>
-                        </select>
+                        </SearchableSelect>
 
                         {/* Static non-clickable ratio equation badge */}
                         <span
@@ -1126,7 +1127,7 @@ export default function BatchAllocationGrid({
                     Unit / UOM:
                   </label>
                   {hasAlt && altUomClean ? (
-                    <select
+                    <SearchableSelect
                       disabled={disabled}
                       value={isAltMode ? 'ALT' : 'BASE'}
                       onChange={(e) => handleUomModeChange(index, e.target.value)}
@@ -1134,7 +1135,7 @@ export default function BatchAllocationGrid({
                     >
                       <option value="BASE">{baseUomClean} (Base)</option>
                       <option value="ALT">{altUomClean} (Alt)</option>
-                    </select>
+                    </SearchableSelect>
                   ) : (
                     <div className="h-8 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center font-mono font-bold text-xs text-slate-700 dark:text-slate-300">
                       {baseUomClean}

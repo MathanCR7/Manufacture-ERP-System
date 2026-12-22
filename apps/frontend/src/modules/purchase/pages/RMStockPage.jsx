@@ -30,6 +30,7 @@ import { Pagination } from '@/components/ui/Pagination';
 import RMHistoryDrawer from '@/modules/purchase/components/RMHistoryDrawer';
 import RMStockQueryModal from '@/modules/purchase/components/RMStockQueryModal';
 import { computeRmStockPageTotals, formatPageQty, formatFullINR } from '@/modules/purchase/utils/rmStockTotalsUtils';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 export default function RMStockPage() {
   const [searchParams] = useSearchParams();
@@ -840,7 +841,7 @@ export default function RMStockPage() {
             <div className="flex items-center gap-1.5 flex-wrap w-full lg:w-auto justify-start lg:justify-end">
               {/* Category Filter */}
               <div className="relative flex-1 sm:flex-none min-w-[120px] w-full sm:w-auto flex items-center">
-                <select
+                <SearchableSelect
                   value={categoryFilter}
                   onChange={(e) => {
                     setCategoryFilter(e.target.value);
@@ -853,15 +854,13 @@ export default function RMStockPage() {
                   {categoryOptions.map(cat => (
                     <option key={cat} value={cat}>{cat}</option>
                   ))}
-                </select>
-                <span className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-slate-400">
-                  <ChevronDown className="w-3 h-3" />
-                </span>
+                </SearchableSelect>
+                
               </div>
 
               {/* Stock Status Filter */}
               <div className="relative flex-1 sm:flex-none min-w-[120px] w-full sm:w-auto flex items-center">
-                <select
+                <SearchableSelect
                   value={statusFilter}
                   onChange={(e) => {
                     setStatusFilter(e.target.value);
@@ -874,15 +873,13 @@ export default function RMStockPage() {
                   <option value="OPTIMAL">Optimal Stock</option>
                   <option value="LOW">Low Stock Alert</option>
                   <option value="OUT">Out of Stock (0)</option>
-                </select>
-                <span className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-slate-400">
-                  <ChevronDown className="w-3 h-3" />
-                </span>
+                </SearchableSelect>
+                
               </div>
 
               {/* Valuation Filter */}
               <div className="relative flex-1 sm:flex-none min-w-[120px] w-full sm:w-auto flex items-center">
-                <select
+                <SearchableSelect
                   value={valuationFilter}
                   onChange={(e) => {
                     setValuationFilter(e.target.value);
@@ -894,10 +891,8 @@ export default function RMStockPage() {
                   <option value="ALL">All Valuation</option>
                   <option value="PRICED">PO Priced</option>
                   <option value="UNPRICED">Pending PO</option>
-                </select>
-                <span className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-slate-400">
-                  <ChevronDown className="w-3 h-3" />
-                </span>
+                </SearchableSelect>
+                
               </div>
 
               {/* Sort Dropdown matching /setup/raw-material */}
@@ -905,7 +900,7 @@ export default function RMStockPage() {
                 <span className="absolute left-2.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-indigo-600 dark:text-indigo-400">
                   <ArrowUpDown className="w-3.5 h-3.5" />
                 </span>
-                <select
+                <SearchableSelect
                   value={sortBy}
                   onChange={(e) => {
                     setSortBy(e.target.value);
@@ -928,10 +923,8 @@ export default function RMStockPage() {
                   <option value="value_without_tax_desc">Sort: Value (Excl. Tax: High to Low)</option>
                   <option value="latest">Sort: Latest Added</option>
                   <option value="oldest">Sort: Oldest First</option>
-                </select>
-                <span className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-slate-400">
-                  <ChevronDown className="w-3 h-3" />
-                </span>
+                </SearchableSelect>
+                
               </div>
 
               {/* Quick Reset Button matching /setup/raw-material */}
@@ -1680,7 +1673,7 @@ export default function RMStockPage() {
               <span>Page {currentPage} of {totalPages}</span>
               <div className="flex items-center gap-1 border-l border-slate-200 dark:border-slate-800 pl-2">
                 <span>Per page:</span>
-                <select
+                <SearchableSelect
                   value={itemsPerPage}
                   onChange={(e) => {
                     setItemsPerPage(Number(e.target.value));
@@ -1692,7 +1685,7 @@ export default function RMStockPage() {
                   <option value={25}>25</option>
                   <option value={50}>50</option>
                   <option value={100}>100</option>
-                </select>
+                </SearchableSelect>
               </div>
             </div>
           </div>

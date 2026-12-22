@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { X, Mail, Send, Loader2, FileText, AlertTriangle } from 'lucide-react';
 import { formatINR } from '@/utils/financeFormatters';
 import { formatBankDisplayDate } from '../bank-statement/bankStatementHelpers';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 /**
  * Interactive Modal to dispatch Payment / Receipt / Refund Advice PDF
@@ -122,14 +123,14 @@ export default function PaymentAdviceEmailModal({
             </div>
             <div>
               <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">PDF Stamp Copy</label>
-              <select
+              <SearchableSelect
                 value={copyType}
                 onChange={(e) => setCopyType(e.target.value)}
                 className="w-full h-8.5 px-2.5 rounded-xl border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-bold"
               >
                 <option value="ORIGINAL">Original for Recipient</option>
                 <option value="DUPLICATE">Duplicate Copy</option>
-              </select>
+              </SearchableSelect>
             </div>
           </div>
 

@@ -22,6 +22,7 @@ import {
   CrmStatusBadge,
 } from '../components/CrmShared';
 import { formatDateShort, formatINR } from '../utils/crmUtils';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const TABS_360 = [
   'Overview',
@@ -335,20 +336,20 @@ function Customer360View({ customerId, bootstrap }) {
           <div className="grid grid-cols-2 gap-3">
             <label className="space-y-1"><span className="font-bold">PAN</span><input value={profileForm.pan} onChange={(e) => setProfileForm((p) => ({ ...p, pan: e.target.value.toUpperCase() }))} maxLength={10} className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono uppercase" /></label>
             <label className="space-y-1"><span className="font-bold">Payment Terms</span>
-              <select value={profileForm.paymentTerms} onChange={(e) => setProfileForm((p) => ({ ...p, paymentTerms: e.target.value }))} className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950">
+              <SearchableSelect value={profileForm.paymentTerms} onChange={(e) => setProfileForm((p) => ({ ...p, paymentTerms: e.target.value }))} className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950">
                 {['Advance', '30 days', '45 days', '60 days'].map((t) => <option key={t} value={t}>{t}</option>)}
-              </select>
+              </SearchableSelect>
             </label>
             <label className="space-y-1"><span className="font-bold">CRM Status</span>
-              <select value={profileForm.crmStatus} onChange={(e) => setProfileForm((p) => ({ ...p, crmStatus: e.target.value }))} className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950">
+              <SearchableSelect value={profileForm.crmStatus} onChange={(e) => setProfileForm((p) => ({ ...p, crmStatus: e.target.value }))} className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950">
                 {['Active', 'On hold', 'Inactive'].map((t) => <option key={t} value={t}>{t}</option>)}
-              </select>
+              </SearchableSelect>
             </label>
             <label className="space-y-1"><span className="font-bold">Region / State</span>
-              <select value={profileForm.region} onChange={(e) => setProfileForm((p) => ({ ...p, region: e.target.value }))} className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950">
+              <SearchableSelect value={profileForm.region} onChange={(e) => setProfileForm((p) => ({ ...p, region: e.target.value }))} className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950">
                 <option value="">Select</option>
                 {(bootstrap?.states || []).map((s) => <option key={s.code} value={s.name}>{s.name}</option>)}
-              </select>
+              </SearchableSelect>
             </label>
           </div>
           <div className="mt-4 flex justify-end gap-2">
@@ -438,10 +439,10 @@ export default function CrmCustomersPage({ bootstrap }) {
         exportName="crm-customers-360"
         onRowClick={(r) => navigate(`/crm/customers/${r.id}`)}
         toolbarExtra={
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="h-9 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold">
+          <SearchableSelect value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="h-9 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold">
             <option value="">All Status</option>
             {['Active', 'On hold', 'Inactive'].map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
+          </SearchableSelect>
         }
       />
     </div>

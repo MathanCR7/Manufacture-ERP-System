@@ -28,6 +28,7 @@ import { Pagination } from '@/components/ui/Pagination';
 import MaterialMasterImportModal from '../components/MaterialMasterImportModal';
 import ProductPriceHistoryModal from '../components/ProductPriceHistoryModal';
 import DynamicProductSpecPanel from '../components/DynamicProductSpecPanel';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 // Standard Factory Workflow Stages for manufacturing
 const STANDARD_FACTORY_STAGES = [
@@ -1806,14 +1807,14 @@ function ProductForm({ editId, onBack }) {
                   </div>
                   <div className="space-y-1">
                     <label className="text-2xs font-bold text-slate-500 dark:text-slate-400 uppercase block">Stock Queue Method</label>
-                    <select
+                    <SearchableSelect
                       value={stockMethod}
                       onChange={(e) => setStockMethod(e.target.value)}
                       className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 rounded-xl focus:ring-indigo-500 focus:border-indigo-500 h-10 px-3 py-2 text-xs focus:outline-none"
                     >
                       <option value="FIFO">FIFO (First In First Out)</option>
                       <option value="LIFO">LIFO (Last In First Out)</option>
-                    </select>
+                    </SearchableSelect>
                   </div>
                   <div className="space-y-1">
                     <label className="text-2xs font-bold text-slate-500 dark:text-slate-400 uppercase block">HSN Code</label>
@@ -1825,7 +1826,7 @@ function ProductForm({ editId, onBack }) {
                   </div>
                   <div className="space-y-1">
                     <label className="text-2xs font-bold text-slate-500 dark:text-slate-400 uppercase block">GST Rate (%)</label>
-                    <select
+                    <SearchableSelect
                       value={igst || 5}
                       onChange={(e) => {
                         const r = Number(e.target.value) || 0;
@@ -1840,7 +1841,7 @@ function ProductForm({ editId, onBack }) {
                       <option value="12">12%</option>
                       <option value="18">18% (Standard Commercial)</option>
                       <option value="28">28%</option>
-                    </select>
+                    </SearchableSelect>
                   </div>
                   <div className="space-y-1">
                     <label className="text-2xs font-bold text-slate-500 dark:text-slate-400 uppercase block">Buffer Opening Stock</label>
@@ -2775,7 +2776,7 @@ export default function ProductListPage() {
                 <span className="absolute left-2.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-indigo-600 dark:text-indigo-400">
                   <ArrowUpDown className="w-3.5 h-3.5" />
                 </span>
-                <select
+                <SearchableSelect
                   value={sortBy}
                   onChange={(e) => {
                     setSortBy(e.target.value);
@@ -2794,10 +2795,8 @@ export default function ProductListPage() {
                   <option value="cost_asc">Sort: Total Cost (Low to High)</option>
                   <option value="latest">Sort: Latest Added (Newest)</option>
                   <option value="oldest">Sort: Oldest First</option>
-                </select>
-                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-slate-400">
-                  <ChevronDown className="w-3 h-3" />
-                </span>
+                </SearchableSelect>
+                
               </div>
 
               {/* Quick Reset */}

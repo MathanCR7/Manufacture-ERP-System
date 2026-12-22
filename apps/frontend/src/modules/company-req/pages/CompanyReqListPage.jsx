@@ -18,6 +18,7 @@ import {
 import { Pagination } from '@/components/ui/Pagination';
 import DashboardBackButton from '@/components/ui/DashboardBackButton';
 import { fuzzyMatch } from '@/utils/fuzzySearch';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 // Type Badge styling
 function TypeBadge({ type }) {
@@ -633,7 +634,7 @@ export default function CompanyReqListPage() {
 
               {/* Type Filter */}
               <div className="relative flex-1 sm:flex-none min-w-[120px] w-full sm:w-auto">
-                <select
+                <SearchableSelect
                   value={typeFilter}
                   onChange={(e) => {
                     setTypeFilter(e.target.value);
@@ -647,13 +648,13 @@ export default function CompanyReqListPage() {
                   <option value="Retailer">Retailer</option>
                   <option value="Supplier">Supplier</option>
                   <option value="Others">Others</option>
-                </select>
-                <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-400 pointer-events-none" />
+                </SearchableSelect>
+                
               </div>
 
               {/* Industry Filter */}
               <div className="relative flex-1 sm:flex-none min-w-[120px] w-full sm:w-auto">
-                <select
+                <SearchableSelect
                   value={industryFilter}
                   onChange={(e) => {
                     setIndustryFilter(e.target.value);
@@ -668,8 +669,8 @@ export default function CompanyReqListPage() {
                       <option key={i} value={name}>{name}</option>
                     );
                   })}
-                </select>
-                <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-400 pointer-events-none" />
+                </SearchableSelect>
+                
               </div>
 
               {/* Sort Dropdown (Styled identically to /purchase-orders) */}
@@ -677,7 +678,7 @@ export default function CompanyReqListPage() {
                 <span className="absolute left-2.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-indigo-600 dark:text-indigo-400">
                   <ArrowUpDown className="w-3.5 h-3.5" />
                 </span>
-                <select
+                <SearchableSelect
                   value={sortBy}
                   onChange={(e) => {
                     setSortBy(e.target.value);
@@ -695,8 +696,8 @@ export default function CompanyReqListPage() {
                   <option value="person_asc">Sort: Contact Person (A → Z)</option>
                   <option value="person_desc">Sort: Contact Person (Z → A)</option>
                   <option value="type_asc">Sort: Type (A → Z)</option>
-                </select>
-                <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-400 pointer-events-none" />
+                </SearchableSelect>
+                
               </div>
             </div>
           </div>
@@ -1175,7 +1176,7 @@ export default function CompanyReqListPage() {
             <div className="flex items-center gap-3">
               <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
                 <span>Per page:</span>
-                <select
+                <SearchableSelect
                   value={itemsPerPage}
                   onChange={(e) => {
                     setItemsPerPage(Number(e.target.value));
@@ -1187,7 +1188,7 @@ export default function CompanyReqListPage() {
                   <option value={25}>25</option>
                   <option value={50}>50</option>
                   <option value={100}>100</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               {totalPages > 1 && (

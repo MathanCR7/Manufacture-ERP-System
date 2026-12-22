@@ -39,6 +39,7 @@ import SearchSelect from '@/components/ui/SearchSelect';
 import UniversalUomSelect from '@/components/ui/UniversalUomSelect';
 import { Pagination } from '@/components/ui/Pagination';
 import { Button } from '@/components/ui/button';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const UOM_OPTIONS = [
   // Weight
@@ -1120,7 +1121,7 @@ export default function NonInventoryItemListPage() {
                 <span className="absolute left-2.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-indigo-600 dark:text-indigo-400">
                   <ArrowUpDown className="w-3.5 h-3.5" />
                 </span>
-                <select
+                <SearchableSelect
                   value={sortBy}
                   onChange={(e) => {
                     setSortBy(e.target.value);
@@ -1137,10 +1138,8 @@ export default function NonInventoryItemListPage() {
                   <option value="code_desc">Sort: Code (Descending)</option>
                   <option value="rate_desc">Sort: Rate (High to Low)</option>
                   <option value="rate_asc">Sort: Rate (Low to High)</option>
-                </select>
-                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-slate-400">
-                  <ChevronDown className="w-3 h-3" />
-                </span>
+                </SearchableSelect>
+                
               </div>
 
               {/* Quick Reset */}

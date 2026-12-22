@@ -4,6 +4,7 @@ import QRCodeLib from 'qrcode';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/axios';
 import { usePrintScope, triggerScopedPrint } from '@/utils/printTarget';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 export default function BatchLabelModal({
   isOpen = false,
@@ -173,7 +174,7 @@ export default function BatchLabelModal({
               <label className="block text-[10px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
                 Select Day &amp; Product Output Lot ({labelData.dayOutputs.length})
               </label>
-              <select
+              <SearchableSelect
                 value={selectedDayOutputId}
                 onChange={(e) => setSelectedDayOutputId(e.target.value)}
                 className="w-full h-8 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-900 px-2 text-xs font-mono font-bold text-slate-900 dark:text-white cursor-pointer"
@@ -183,7 +184,7 @@ export default function BatchLabelModal({
                     Day {opt.dayNo} • {opt.productName} • {opt.productBatchNo} • {opt.productSerialNo} ({opt.actualYield} {opt.uom})
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
           )}
 

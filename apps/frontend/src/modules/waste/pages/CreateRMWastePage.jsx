@@ -19,6 +19,7 @@ import DatePicker from '@/components/ui/DatePicker';
 import { Badge } from '@/components/ui/badge';
 import useAuthStore from '@/app/store/authStore';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 // Safe date formatter
 function formatSafeDate(dateVal, pattern = 'dd-MM-yyyy') {
@@ -414,7 +415,7 @@ function RowBatchSelector({ rawMaterialId, rawMaterialCode, currentBatchId, fefo
   }
 
   return (
-    <select
+    <SearchableSelect
       value={currentBatchId || ''}
       onChange={(e) => {
         const batch = batches.find(b => b.id === e.target.value);
@@ -433,7 +434,7 @@ function RowBatchSelector({ rawMaterialId, rawMaterialCode, currentBatchId, fefo
           </option>
         );
       })}
-    </select>
+    </SearchableSelect>
   );
 }
 

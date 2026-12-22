@@ -22,6 +22,7 @@ import {
   mergeUniqueOptions,
 } from '../utils/crmOptions';
 import { CrmLocationPickerModal } from '../components/CrmLocationPickerModal';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const buildEmptyContact = (defaultOwnerId = '') => ({
   contactImage: '',
@@ -333,7 +334,7 @@ function CrmContactFormInner({ id, isEdit, existingContact, bootstrap }) {
               <div className="flex flex-col sm:flex-row sm:items-center gap-1">
                 <label className={labelCls}>Contact Owner</label>
                 <div className="flex flex-1 min-w-0">
-                  <select
+                  <SearchableSelect
                     value={effectiveOwnerId}
                     onChange={(e) => setField('ownerId', e.target.value)}
                     className={`${inputCls} rounded-r-none border-r-0`}
@@ -342,7 +343,7 @@ function CrmContactFormInner({ id, isEdit, existingContact, bootstrap }) {
                     {(bootstrap?.users || []).map((u) => (
                       <option key={u.id} value={u.id}>{u.name}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                   <span className="h-9 w-9 shrink-0 rounded-r-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 flex items-center justify-center text-slate-500">
                     <UserCog className="h-4 w-4" />
                   </span>
@@ -352,13 +353,13 @@ function CrmContactFormInner({ id, isEdit, existingContact, bootstrap }) {
               <div className="flex flex-col sm:flex-row sm:items-center gap-1">
                 <label className={labelCls}>First Name</label>
                 <div className="flex flex-1 min-w-0">
-                  <select
+                  <SearchableSelect
                     value={form.salutation}
                     onChange={(e) => setField('salutation', e.target.value)}
                     className="h-9 w-24 shrink-0 px-2 rounded-l-md border border-r-0 border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-500"
                   >
                     {SALUTATIONS.map((s) => <option key={s} value={s}>{s}</option>)}
-                  </select>
+                  </SearchableSelect>
                   <input
                     type="text"
                     value={form.firstName}
@@ -420,9 +421,9 @@ function CrmContactFormInner({ id, isEdit, existingContact, bootstrap }) {
             <div className="space-y-3.5">
               <div className="flex flex-col sm:flex-row sm:items-center gap-1">
                 <label className={labelCls}>Lead Source</label>
-                <select value={form.leadSource} onChange={(e) => setField('leadSource', e.target.value)} className={inputCls}>
+                <SearchableSelect value={form.leadSource} onChange={(e) => setField('leadSource', e.target.value)} className={inputCls}>
                   {sourceOptions.map((s) => <option key={s} value={s}>{s}</option>)}
-                </select>
+                </SearchableSelect>
               </div>
 
               <div className="flex flex-col sm:flex-row sm:items-center gap-1">

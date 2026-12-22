@@ -11,6 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import Pagination from '@/components/ui/Pagination';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const CATEGORIES = [
   'IT Equipment', 'Machinery & Plant', 'Furniture & Fixtures',
@@ -286,7 +287,7 @@ export default function ReportsView() {
                   />
                 </div>
                 <div className="relative sm:w-48">
-                  <select
+                  <SearchableSelect
                     value={depSort}
                     onChange={e => setDepSort(e.target.value)}
                     className="w-full h-9 pl-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-700 dark:text-slate-350"
@@ -296,8 +297,8 @@ export default function ReportsView() {
                     <option value="priceLowHigh">Value: Low to High</option>
                     <option value="priceHighLow">Value: High to Low</option>
                     <option value="alphabetical">Alphabetical</option>
-                  </select>
-                  <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-2.5 pointer-events-none" />
+                  </SearchableSelect>
+                  
                 </div>
               </div>
             </div>
@@ -645,7 +646,7 @@ export default function ReportsView() {
                   />
                 </div>
                 <div className="relative sm:w-48">
-                  <select
+                  <SearchableSelect
                     value={procSort}
                     onChange={e => setProcSort(e.target.value)}
                     className="w-full h-9 pl-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-700 dark:text-slate-350"
@@ -655,8 +656,8 @@ export default function ReportsView() {
                     <option value="priceLowHigh">Price: Low to High</option>
                     <option value="priceHighLow">Price: High to Low</option>
                     <option value="alphabetical">Alphabetical</option>
-                  </select>
-                  <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-2.5 pointer-events-none" />
+                  </SearchableSelect>
+                  
                 </div>
               </div>
             </div>

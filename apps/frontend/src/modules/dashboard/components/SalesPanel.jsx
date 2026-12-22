@@ -32,6 +32,7 @@ import FioriCard from './FioriCard';
 import FioriStatusPill from './FioriStatusPill';
 import { FioriSkeleton, FioriEmptyState, FioriErrorRetry } from './FioriStateHandlers';
 import DashboardDatePeriodFilter from './DashboardDatePeriodFilter';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const formatRupees = (val) => {
   const num = Number(val || 0);
@@ -760,7 +761,7 @@ export default function SalesPanel({
 
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[11px] text-slate-400 font-medium">Status:</span>
-                <select
+                <SearchableSelect
                   value={modalStatusFilter}
                   onChange={(e) => setModalStatusFilter(e.target.value)}
                   className="text-xs px-2 py-1 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 focus:outline-hidden"
@@ -769,7 +770,7 @@ export default function SalesPanel({
                   <option value="RECEIVED">Received</option>
                   <option value="APPROVED">Approved</option>
                   <option value="PENDING">Pending</option>
-                </select>
+                </SearchableSelect>
                 <span className="text-[11px] font-mono font-bold text-slate-500">
                   {filteredOrderWiseRM.length} lines
                 </span>

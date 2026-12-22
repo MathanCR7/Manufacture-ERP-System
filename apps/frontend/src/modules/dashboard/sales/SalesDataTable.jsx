@@ -5,6 +5,7 @@ import {
 import Pagination from '@/components/ui/Pagination';
 import { Skeleton } from '@/components/ui/skeleton';
 import { exportSalesCsv } from './salesFormatters';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const PAGE_SIZES = [15, 25, 50, 100, 'ALL'];
 
@@ -124,7 +125,7 @@ export default function SalesDataTable({
           </div>
 
           {filters.map((f) => (
-            <select
+            <SearchableSelect
               key={f.key}
               value={filterVals[f.key] || 'ALL'}
               onChange={(e) => { setFilterVals((p) => ({ ...p, [f.key]: e.target.value })); setPage(1); }}
@@ -136,7 +137,7 @@ export default function SalesDataTable({
                 const l = typeof opt === 'string' ? opt : opt.label;
                 return <option key={v} value={v}>{l}</option>;
               })}
-            </select>
+            </SearchableSelect>
           ))}
         </div>
 
@@ -257,7 +258,7 @@ export default function SalesDataTable({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-900/70 px-3 py-1.5">
           <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">
             <span>Rows / page:</span>
-            <select
+            <SearchableSelect
               value={String(pageSize)}
               onChange={(e) => {
                 const v = e.target.value;
@@ -271,7 +272,7 @@ export default function SalesDataTable({
                   {sz === 'ALL' ? `All (${filtered.length})` : sz}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
           <Pagination
             currentPage={safePage}

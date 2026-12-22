@@ -27,6 +27,7 @@ import useAuthStore from '@/app/store/authStore';
 import { fuzzyFilterAndSort, scoreFuzzyMatch } from '@/utils/fuzzySearch';
 import useCompanyStore from '@/app/store/companyStore';
 import Swal from 'sweetalert2';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 // SAP B1 Style Color Variables & Full-Screen Inline Styles
 const sapStyles = `
@@ -5021,7 +5022,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
               Document No.
             </label>
             <div className="flex items-center gap-1.5 flex-1 max-w-[340px] w-full">
-              <select
+              <SearchableSelect
                 value={docSeries}
                 disabled={isDocumentLocked}
                 onChange={(e) => setDocSeries(e.target.value)}
@@ -5030,7 +5031,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                 <option value="Primary">Primary</option>
                 <option value="SO-2026">SO-2026</option>
                 <option value="WALK-IN">WALK-IN</option>
-              </select>
+              </SearchableSelect>
               <input
                 type="text"
                 value={docNo}
@@ -5048,7 +5049,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
               Status
             </label>
             <div className="flex items-center gap-2 flex-wrap">
-              <select
+              <SearchableSelect
                 value={docStatus}
                 disabled={isDocumentLocked}
                 onChange={(e) => setDocStatus(e.target.value)}
@@ -5057,7 +5058,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                 <option value="Open">Open</option>
                 <option value="Draft">Draft</option>
                 <option value="Closed">Closed</option>
-              </select>
+              </SearchableSelect>
               <span className={`inline-flex items-center px-2 py-0.5 rounded-xs text-[10.5px] font-bold ${
                 orderMode === 'SAMPLE'
                   ? 'bg-teal-100 text-teal-900 dark:bg-teal-900/40 dark:text-teal-300'
@@ -5579,7 +5580,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                           <span className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 font-mono font-bold text-[10.5px] text-[var(--sap-text-muted)] shrink-0">
                             #{line.rowNo}
                           </span>
-                          <select
+                          <SearchableSelect
                             value={isRaw ? 'RAW_MATERIAL' : 'PRODUCT'}
                             disabled={isDocumentLocked}
                             onChange={(e) => handleLineTypeChange(line.id, e.target.value)}
@@ -5591,7 +5592,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                           >
                             <option value="PRODUCT">Product</option>
                             <option value="RAW_MATERIAL">Raw Material</option>
-                          </select>
+                          </SearchableSelect>
                           {!isSampleMode && (
                             <span className="font-mono font-black text-xs text-[var(--sap-text)] truncate">
                               {line.lineTotal ? `₹${line.lineTotal.toFixed(2)}` : '₹0.00'}
@@ -5774,7 +5775,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                             </div>
                             <div className="space-y-0.5">
                               <label className="text-[9.5px] font-bold uppercase text-[var(--sap-text-muted)] block">Tax Code</label>
-                              <select
+                              <SearchableSelect
                                 value={line.taxCode}
                                 disabled={isDocumentLocked}
                                 onChange={(e) => {
@@ -5803,7 +5804,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                                     <option value="IGST28">IGST28 (28%)</option>
                                   </>
                                 )}
-                              </select>
+                              </SearchableSelect>
                             </div>
                           </>
                         )}
@@ -5937,7 +5938,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                       {/* Item Type (Product or Raw Material) */}
                       <td className="border-r border-[var(--sap-border-inner)] p-0 text-center">
                         <div className="flex items-center justify-center h-full px-1">
-                          <select
+                          <SearchableSelect
                             value={line.rawMaterialId || line.itemType === 'RAW_MATERIAL' ? 'RAW_MATERIAL' : 'PRODUCT'}
                             disabled={isDocumentLocked}
                             onChange={(e) => handleLineTypeChange(line.id, e.target.value)}
@@ -5950,7 +5951,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                           >
                             <option value="PRODUCT">Product</option>
                             <option value="RAW_MATERIAL">Raw Material</option>
-                          </select>
+                          </SearchableSelect>
                         </div>
                       </td>
 
@@ -6127,7 +6128,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                       {/* Tax Code */}
                       {!isSampleMode && (
                         <td className="border-r border-[var(--sap-border-inner)] p-0">
-                          <select
+                          <SearchableSelect
                             value={line.taxCode}
                             disabled={isDocumentLocked}
                             onChange={(e) => {
@@ -6158,7 +6159,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                                 <option value="IGST28">IGST28 (28% - Integrated GST)</option>
                               </>
                             )}
-                          </select>
+                          </SearchableSelect>
                         </td>
                       )}
 
@@ -6674,7 +6675,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
               </div>
               <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0">
                 <label className="w-full sm:w-36 text-[var(--sap-text-muted)] font-medium">Shipping Method</label>
-                <select
+                <SearchableSelect
                   value={shippingMethod}
                   onChange={(e) => setShippingMethod(e.target.value)}
                   className="flex-1 w-full h-[24px] px-2 text-[11.5px] border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] text-[var(--sap-text)] outline-none"
@@ -6684,7 +6685,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                   <option value="Air Cargo">Air Cargo</option>
                   <option value="Express Courier">Express Courier</option>
                   <option value="Self Pickup">Customer Self-Pickup</option>
-                </select>
+                </SearchableSelect>
               </div>
               <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0">
                 <label className="w-full sm:w-36 text-[var(--sap-text-muted)] font-medium">Transporter Name</label>
@@ -6850,7 +6851,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                       <label className="block text-slate-600 dark:text-slate-300 font-semibold mb-1 text-[11px]">
                         Payment Terms
                       </label>
-                      <select
+                      <SearchableSelect
                         value={paymentTerms}
                         onChange={(e) => {
                           const val = e.target.value;
@@ -6869,7 +6870,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                         <option value="Net 60">Net 60 Days (Credit)</option>
                         <option value="Advance Received">Advance Received (Partial)</option>
                         <option value="Not Paid">Not Paid (Due upon receipt)</option>
-                      </select>
+                      </SearchableSelect>
                     </div>
 
                     {/* Advance Paid Input with Quick Buttons */}
@@ -7162,7 +7163,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                         </div>
                         <div>
                           <label className="block text-slate-500 font-medium mb-1 text-[11px]">Card Network</label>
-                          <select
+                          <SearchableSelect
                             value={cardDetails.cardNetwork}
                             onChange={(e) => setCardDetails(prev => ({ ...prev, cardNetwork: e.target.value }))}
                             className="w-full h-8 px-2.5 text-xs border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:border-amber-500"
@@ -7172,7 +7173,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                             <option value="RuPay">RuPay</option>
                             <option value="American Express">American Express</option>
                             <option value="Maestro">Maestro</option>
-                          </select>
+                          </SearchableSelect>
                         </div>
                       </div>
                       <div>
@@ -7232,7 +7233,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                         </div>
                         <div>
                           <label className="block text-slate-500 font-medium mb-1 text-[11px]">Clearance Status</label>
-                          <select
+                          <SearchableSelect
                             value={chequeDetails.clearanceStatus}
                             onChange={(e) => setChequeDetails(prev => ({ ...prev, clearanceStatus: e.target.value }))}
                             className="w-full h-8 px-2.5 text-xs border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:border-indigo-500"
@@ -7240,7 +7241,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                             <option value="Pending">Pending Clearance</option>
                             <option value="Cleared">Cleared</option>
                             <option value="Bounced">Bounced / Returned</option>
-                          </select>
+                          </SearchableSelect>
                         </div>
                       </div>
                     </div>
@@ -7550,7 +7551,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                   <label className="block text-slate-600 dark:text-slate-300 font-semibold mb-1 text-[11px]">
                     Place of Supply (Delivery Destination)
                   </label>
-                  <select
+                  <SearchableSelect
                     value={placeOfSupply}
                     disabled={hasCustomerGstin}
                     onChange={(e) => handlePlaceOfSupplyChange(e.target.value)}
@@ -7565,7 +7566,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                         {st.code} - {st.name} {String(st.code) === String(supplierStateCode) ? '(Home State)' : ''}
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                   <div className="text-[10px] text-slate-400 mt-1">
                     {hasCustomerGstin ? '🔒 Auto-set from customer GSTIN' : 'Select buyer state of delivery'}
                   </div>
@@ -7795,7 +7796,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                       onChange={(e) => handleFreightAmountChange(parseFloat(e.target.value) || 0)}
                       className="w-32 h-8 px-2.5 text-right font-mono font-bold text-xs border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:border-indigo-500"
                     />
-                    <select
+                    <SearchableSelect
                       value={freightTaxCode}
                       onChange={(e) => handleFreightTaxCodeChange(e.target.value)}
                       className="flex-1 h-8 px-2 text-xs font-semibold border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-none cursor-pointer focus:border-indigo-500"
@@ -7819,7 +7820,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                           <option value="IGST28">IGST28 (28% - IGST 28%)</option>
                         </>
                       )}
-                    </select>
+                    </SearchableSelect>
                   </div>
                 </div>
 
@@ -7858,7 +7859,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                       onChange={(e) => handlePackingAmountChange(parseFloat(e.target.value) || 0)}
                       className="w-32 h-8 px-2.5 text-right font-mono font-bold text-xs border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:border-amber-500"
                     />
-                    <select
+                    <SearchableSelect
                       value={packingTaxCode}
                       onChange={(e) => handlePackingTaxCodeChange(e.target.value)}
                       className="flex-1 h-8 px-2 text-xs font-semibold border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-none cursor-pointer focus:border-amber-500"
@@ -7882,7 +7883,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                           <option value="IGST28">IGST28 (28% - IGST 28%)</option>
                         </>
                       )}
-                    </select>
+                    </SearchableSelect>
                   </div>
                 </div>
 
@@ -7904,7 +7905,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                       onChange={(e) => handleLoadingAmountChange(parseFloat(e.target.value) || 0)}
                       className="w-32 h-8 px-2.5 text-right font-mono font-bold text-xs border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:border-emerald-500"
                     />
-                    <select
+                    <SearchableSelect
                       value={loadingTaxCode}
                       onChange={(e) => handleLoadingTaxCodeChange(e.target.value)}
                       className="flex-1 h-8 px-2 text-xs font-semibold border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-none cursor-pointer focus:border-emerald-500"
@@ -7928,7 +7929,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                           <option value="IGST28">IGST28 (28% - IGST 28%)</option>
                         </>
                       )}
-                    </select>
+                    </SearchableSelect>
                   </div>
                 </div>
 
@@ -7950,7 +7951,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                       onChange={(e) => handleOtherAmountChange(parseFloat(e.target.value) || 0)}
                       className="w-32 h-8 px-2.5 text-right font-mono font-bold text-xs border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:border-purple-500"
                     />
-                    <select
+                    <SearchableSelect
                       value={otherTaxCode}
                       onChange={(e) => handleOtherTaxCodeChange(e.target.value)}
                       className="flex-1 h-8 px-2 text-xs font-semibold border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-none cursor-pointer focus:border-purple-500"
@@ -7974,7 +7975,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                           <option value="IGST28">IGST28 (28% - IGST 28%)</option>
                         </>
                       )}
-                    </select>
+                    </SearchableSelect>
                   </div>
                 </div>
               </div>
@@ -8203,7 +8204,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
             <label className="w-full sm:w-32 text-[var(--sap-text-muted)] font-semibold text-[11.5px] shrink-0">
               Buyer / Employee
             </label>
-            <select
+            <SearchableSelect
               value={salesEmployee}
               onChange={(e) => setSalesEmployee(e.target.value)}
               className="flex-1 max-w-[340px] w-full h-[24px] px-2 text-[11.5px] font-medium border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] text-[var(--sap-text)] outline-none"
@@ -8215,7 +8216,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                 </option>
               ))}
               <option value="Fran, Ambattur">Fran, Ambattur</option>
-            </select>
+            </SearchableSelect>
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-0">

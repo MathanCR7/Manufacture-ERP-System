@@ -8,6 +8,7 @@ import { api } from '@/lib/axios';
 import { formatINR } from '@/utils/financeFormatters';
 import { filterAndRankFuzzy } from '@/utils/smartFuzzyMatch';
 import { formatBankDisplayDate } from '../bank-statement/bankStatementHelpers';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 function round2(n) {
   return Math.round((Number(n) || 0) * 100) / 100;
@@ -622,7 +623,7 @@ export default function PaymentAdviceFormDrawer({
 
               <div>
                 <label className="block font-bold text-[10.5px] uppercase text-slate-500 mb-1">2. Money Flow Direction</label>
-                <select
+                <SearchableSelect
                   value={direction}
                   onChange={(e) => setDirection(e.target.value)}
                   className="w-full h-8 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 font-bold"
@@ -630,12 +631,12 @@ export default function PaymentAdviceFormDrawer({
                   <option value="PAY_OUT">Pay Out (Payment Dr Party)</option>
                   <option value="MONEY_IN">Money In (Receipt Cr Party)</option>
                   <option value="NO_CASH">No Cash (CN / DN Set-Off)</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               <div>
                 <label className="block font-bold text-[10.5px] uppercase text-slate-500 mb-1">3. Purpose</label>
-                <select
+                <SearchableSelect
                   value={purpose}
                   onChange={(e) => handlePurposeChange(e.target.value)}
                   className="w-full h-8 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 font-bold"
@@ -649,7 +650,7 @@ export default function PaymentAdviceFormDrawer({
                     <option value="REFUND_RECEIVED">Refund Received from Supplier</option>
                   )}
                   <option value="CREDIT_DEBIT_ADJUSTMENT">Credit / Debit Note Adjustment</option>
-                </select>
+                </SearchableSelect>
               </div>
             </div>
 
@@ -943,7 +944,7 @@ export default function PaymentAdviceFormDrawer({
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block font-bold text-[10.5px] uppercase text-slate-500 mb-0.5">Mode</label>
-                  <select
+                  <SearchableSelect
                     disabled={!rulePreview.cashMoves}
                     value={rulePreview.cashMoves ? paymentMode : 'ADJUSTMENT'}
                     onChange={(e) => setPaymentMode(e.target.value)}
@@ -957,7 +958,7 @@ export default function PaymentAdviceFormDrawer({
                     <option value="BANK">Bank Transfer</option>
                     <option value="CASH">Cash</option>
                     <option value="ADJUSTMENT">Adjustment</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
                 <div>
                   <label className="block font-bold text-[10.5px] uppercase text-slate-500 mb-0.5">UTR / Ref / Chq No</label>
@@ -973,7 +974,7 @@ export default function PaymentAdviceFormDrawer({
 
               <div>
                 <label className="block font-bold text-[10.5px] uppercase text-slate-500 mb-0.5">Live Bank / Cash Account</label>
-                <select
+                <SearchableSelect
                   disabled={!rulePreview.cashMoves}
                   value={resolvedBankAccountId}
                   onChange={(e) => setBankAccountId(e.target.value)}
@@ -993,7 +994,7 @@ export default function PaymentAdviceFormDrawer({
                       ))}
                     </>
                   )}
-                </select>
+                </SearchableSelect>
               </div>
             </div>
           </div>
@@ -1102,7 +1103,7 @@ export default function PaymentAdviceFormDrawer({
                   </div>
                   <div>
                     <label className="block font-bold text-[10px] uppercase text-slate-500 mb-0.5">Advance GST Rate (%)</label>
-                    <select
+                    <SearchableSelect
                       value={gstRate}
                       onChange={(e) => setGstRate(e.target.value)}
                       className="w-full h-8 px-2 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 font-mono font-bold"
@@ -1112,7 +1113,7 @@ export default function PaymentAdviceFormDrawer({
                       <option value="12">12% GST</option>
                       <option value="18">18% GST</option>
                       <option value="28">28% GST</option>
-                    </select>
+                    </SearchableSelect>
                   </div>
                   <div>
                     <label className="block font-bold text-[10px] uppercase text-slate-500 mb-0.5">GST Included in Payment</label>

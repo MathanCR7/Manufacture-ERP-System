@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/axios';
 import { NAME_ENTITY_TYPES, RELATED_ENTITY_TYPES } from '../utils/crmOptions';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 /**
  * Dual selector: searchable entity-type dropdown (Account, Customer, Vendor,
@@ -288,13 +289,13 @@ export function CrmAddParticipantsModal({
         <div className="p-5 space-y-4 overflow-y-auto flex-1">
           {/* Top Filters Row */}
           <div className="flex flex-wrap items-center gap-2">
-            <select
+            <SearchableSelect
               value={source}
               onChange={(e) => { setSource(e.target.value); setTab('all'); }}
               className="h-9 px-3 rounded-md border border-blue-400 bg-white dark:bg-slate-950 text-xs font-semibold text-slate-800 dark:text-slate-100 cursor-pointer"
             >
               {['Contacts', 'Leads', 'Users', 'Customer'].map((s) => <option key={s} value={s}>{s === 'Customer' ? 'Customers' : s}</option>)}
-            </select>
+            </SearchableSelect>
             <div className="relative flex-1 min-w-[160px]">
               <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input

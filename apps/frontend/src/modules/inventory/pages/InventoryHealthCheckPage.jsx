@@ -9,6 +9,7 @@ import { api } from '@/lib/axios';
 import { fuzzyMatch } from '@/utils/fuzzySearch';
 import Swal from 'sweetalert2';
 import * as XLSX from 'xlsx';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 export default function InventoryHealthCheckPage() {
   const [loading, setLoading] = useState(true);
@@ -630,7 +631,7 @@ export default function InventoryHealthCheckPage() {
 
           {/* Health Status Filter */}
           <div className="sm:col-span-1 lg:col-span-3">
-            <select
+            <SearchableSelect
               value={healthFilter}
               onChange={(e) => setHealthFilter(e.target.value)}
               className="w-full px-3.5 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
@@ -641,12 +642,12 @@ export default function InventoryHealthCheckPage() {
               <option value="LOW_STOCK">🟠 Under-Stock / Reorder Alert</option>
               <option value="HEALTHY">🟢 Healthy Stock Only</option>
               <option value="DEPLETED">⚪ Depleted / Wasted / Zero</option>
-            </select>
+            </SearchableSelect>
           </div>
 
           {/* Time Range Filter */}
           <div className="sm:col-span-1 lg:col-span-4 flex flex-col sm:flex-row lg:flex-row items-stretch sm:items-center gap-2">
-            <select
+            <SearchableSelect
               value={timeRange}
               onChange={(e) => setTimeRange(e.target.value)}
               className="w-full px-3.5 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
@@ -656,7 +657,7 @@ export default function InventoryHealthCheckPage() {
               <option value="7_DAYS">Last 7 Days</option>
               <option value="30_DAYS">Last 30 Days</option>
               <option value="CUSTOM">Custom Date Range...</option>
-            </select>
+            </SearchableSelect>
 
             {timeRange === 'CUSTOM' && (
               <div className="grid grid-cols-[1fr_auto_1fr] sm:flex items-center gap-1.5 w-full sm:w-auto">
@@ -696,7 +697,7 @@ export default function InventoryHealthCheckPage() {
                 Sorted by: <strong className="text-slate-600 dark:text-slate-300">{sortField}</strong> ({sortAsc ? 'Asc' : 'Desc'})
               </span>
               <div className="lg:hidden flex items-center gap-1">
-                <select
+                <SearchableSelect
                   value={sortField}
                   onChange={(e) => handleSort(e.target.value)}
                   className="h-7 px-2 text-[11px] font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
@@ -707,7 +708,7 @@ export default function InventoryHealthCheckPage() {
                   <option value="netQty">Sort: Net Qty</option>
                   <option value="receivedQty">Sort: Received</option>
                   <option value="mfgDate">Sort: MFG Date</option>
-                </select>
+                </SearchableSelect>
                 <button
                   type="button"
                   onClick={() => setSortAsc(a => !a)}

@@ -11,6 +11,7 @@ import { Pagination } from '@/components/ui/Pagination';
 import DashboardBackButton from '@/components/ui/DashboardBackButton';
 import { fuzzyFilterAndSort } from '@/utils/fuzzySearch';
 import { useAutoRefresh } from '@/hooks/useAutoRefresh';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 export default function QCQueuePage() {
   const [batches, setBatches] = useState([]);
@@ -612,7 +613,7 @@ export default function QCQueuePage() {
                 <div className="space-y-2 text-[11px] font-semibold">
                   <div className="space-y-0.5">
                     <label className="text-[9px] uppercase font-bold text-slate-400 block">Texture Consistency *</label>
-                    <select
+                    <SearchableSelect
                       value={texture}
                       onChange={(e) => setTexture(e.target.value)}
                       className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 py-1.5 font-bold h-9 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
@@ -620,11 +621,11 @@ export default function QCQueuePage() {
                       <option value="Smooth & Creamy">Smooth & Creamy (Passed)</option>
                       <option value="Slightly Icy">Slightly Icy (Conditional)</option>
                       <option value="Gritty">Gritty (Failed)</option>
-                    </select>
+                    </SearchableSelect>
                   </div>
                   <div className="space-y-0.5">
                     <label className="text-[9px] uppercase font-bold text-slate-400 block">Taste / Flavor profile *</label>
-                    <select
+                    <SearchableSelect
                       value={taste}
                       onChange={(e) => setTaste(e.target.value)}
                       className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 py-1.5 font-bold h-9 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
@@ -632,40 +633,40 @@ export default function QCQueuePage() {
                       <option value="Standard Rich Flavor">Standard Rich Flavor (Passed)</option>
                       <option value="Too Sweet / Artificial">Too Sweet (Passed)</option>
                       <option value="Sour / Off-flavor">Sour/Off-flavor (Failed)</option>
-                    </select>
+                    </SearchableSelect>
                   </div>
                   <div className="space-y-0.5">
                     <label className="text-[9px] uppercase font-bold text-slate-400 block">Chemical / Microbial Safety *</label>
-                    <select
+                    <SearchableSelect
                       value={safety}
                       onChange={(e) => setSafety(e.target.value)}
                       className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 py-1.5 font-bold h-9 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
                     >
                       <option value="Cleared (Microbial negative)">Cleared (Microbial negative)</option>
                       <option value="Failed (Biological positive)">Failed (Biological positive)</option>
-                    </select>
+                    </SearchableSelect>
                   </div>
                   <div className="space-y-0.5">
                     <label className="text-[9px] uppercase font-bold text-slate-400 block">Visual Appearance *</label>
-                    <select
+                    <SearchableSelect
                       value={appearance}
                       onChange={(e) => setAppearance(e.target.value)}
                       className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 py-1.5 font-bold h-9 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
                     >
                       <option value="Uniform light-cream color">Uniform light-cream color</option>
                       <option value="Discolored / Layered">Discolored / Layered (Failed)</option>
-                    </select>
+                    </SearchableSelect>
                   </div>
                   <div className="space-y-0.5">
                     <label className="text-[9px] uppercase font-bold text-slate-400 block">Portion Weight *</label>
-                    <select
+                    <SearchableSelect
                       value={weightPortion}
                       onChange={(e) => setWeightPortion(e.target.value)}
                       className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 py-1.5 font-bold h-9 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
                     >
                       <option value="85g (Standard Size)">85g (Standard Size)</option>
                       <option value="Underweight (< 80g)">Underweight (&lt; 80g)</option>
-                    </select>
+                    </SearchableSelect>
                   </div>
                 </div>
               </div>
@@ -675,14 +676,14 @@ export default function QCQueuePage() {
                 <div className="space-y-2">
                   <div className="space-y-0.5">
                     <label className="text-[9px] uppercase font-bold text-slate-400">Clearance Result</label>
-                    <select
+                    <SearchableSelect
                       value={result}
                       onChange={(e) => setResult(e.target.value)}
                       className="w-full bg-slate-100/50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 h-9 font-semibold text-slate-900 dark:text-white cursor-pointer"
                     >
                       <option value="Pass">Pass</option>
                       <option value="Partial Pass">Partial Pass</option>
-                    </select>
+                    </SearchableSelect>
                   </div>
 
                   <DatePicker

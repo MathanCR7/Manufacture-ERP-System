@@ -18,6 +18,7 @@ import BatchLabelModal from '../components/BatchLabelModal';
 import { analyzeProductionBatchNumber } from '../utils/batchNumberUtil';
 import useAuthStore from '@/app/store/authStore';
 import Swal from 'sweetalert2';
+import SearchableSelect from '@/components/ui/SearchableSelect';
 
 export default function StockUpdateProductionListPage() {
   const navigate = useNavigate();
@@ -481,7 +482,7 @@ export default function StockUpdateProductionListPage() {
               
               {/* Status Filter */}
               <div className="relative flex-1 sm:flex-none min-w-[125px] flex items-center">
-                <select
+                <SearchableSelect
                   value={statusFilter}
                   onChange={(e) => {
                     setStatusFilter(e.target.value);
@@ -497,14 +498,14 @@ export default function StockUpdateProductionListPage() {
                   <option value="Lab Test In Progress">In QC Queue</option>
                   <option value="Paused">Paused</option>
                   <option value="Cancelled">Cancelled</option>
-                </select>
-                <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 h-3 w-3 text-slate-400 pointer-events-none" />
+                </SearchableSelect>
+                
               </div>
 
               {/* Adjustment Reason Filter */}
               {reasonOptions.length > 0 && (
                 <div className="relative flex-1 sm:flex-none min-w-[135px] flex items-center">
-                  <select
+                  <SearchableSelect
                     value={reasonFilter}
                     onChange={(e) => {
                       setReasonFilter(e.target.value);
@@ -517,14 +518,14 @@ export default function StockUpdateProductionListPage() {
                     {reasonOptions.map(r => (
                       <option key={r} value={r}>{r}</option>
                     ))}
-                  </select>
-                  <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 h-3 w-3 text-slate-400 pointer-events-none" />
+                  </SearchableSelect>
+                  
                 </div>
               )}
 
               {/* Sort By Dropdown */}
               <div className="relative flex-1 sm:flex-none min-w-[130px] flex items-center">
-                <select
+                <SearchableSelect
                   value={sortBy}
                   onChange={(e) => {
                     setSortBy(e.target.value);
@@ -543,8 +544,8 @@ export default function StockUpdateProductionListPage() {
                   <option value="qty_asc">Qty: Low to High</option>
                   <option value="cost_desc">Cost: High to Low</option>
                   <option value="cost_asc">Cost: Low to High</option>
-                </select>
-                <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 h-3 w-3 text-slate-400 pointer-events-none" />
+                </SearchableSelect>
+                
               </div>
 
               {/* Reset Filter Button */}
@@ -862,7 +863,7 @@ export default function StockUpdateProductionListPage() {
 
               <div className="flex items-center gap-1.5 text-slate-500 text-[10px] font-medium border-l border-slate-200 dark:border-slate-800 pl-3">
                 <span>Per page:</span>
-                <select
+                <SearchableSelect
                   value={itemsPerPage}
                   onChange={(e) => {
                     setItemsPerPage(Number(e.target.value));
@@ -874,7 +875,7 @@ export default function StockUpdateProductionListPage() {
                   <option value={25}>25</option>
                   <option value={50}>50</option>
                   <option value={100}>100</option>
-                </select>
+                </SearchableSelect>
               </div>
             </div>
           </div>

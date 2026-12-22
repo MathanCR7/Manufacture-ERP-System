@@ -14,7 +14,6 @@ import {
   Navigation,
   Plus,
   Search,
-  Wifi,
   X,
 } from 'lucide-react';
 
@@ -26,12 +25,11 @@ const MAP_LAYER_OPTIONS = [
   { id: 'street', label: 'Street', hint: 'Standard road map', Icon: MapIcon },
   { id: 'satellite', label: 'Satellite', hint: 'High-res aerial imagery', Icon: Globe },
   { id: 'hybrid', label: 'Hybrid', hint: 'Satellite + road & place labels', Icon: Layers },
-  { id: 'lite', label: 'Lite', hint: 'Low-network fast light map', Icon: Wifi },
 ];
 
 const searchCache = new Map();
 
-function buildTileLayerGroup(mode, onPrimaryTileError) {
+function buildTileLayerGroup(mode) {
   if (mode === 'satellite') {
     return L.layerGroup([
       L.tileLayer(
@@ -52,40 +50,14 @@ function buildTileLayerGroup(mode, onPrimaryTileError) {
       ),
     ]);
   }
-  if (mode === 'lite') {
-    return L.layerGroup([
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        pane: 'tilePane',
-        updateWhenZooming: false,
-        updateWhenIdle: true,
-        keepBuffer: 1,
-        attribution: '&copy; OpenStreetMap &copy; CARTO',
-      }),
-    ]);
-  }
-  // Default: Street (OpenStreetMap) with automatic Lite fallback on repeated errors
-  const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
-    pane: 'tilePane',
-    attribution: '&copy; OpenStreetMap contributors',
-  });
-  if (onPrimaryTileError) {
-    let loadedAny = false;
-    let errorCount = 0;
-    let fired = false;
-    osm.on('tileload', () => {
-      loadedAny = true;
-    });
-    osm.on('tileerror', () => {
-      errorCount += 1;
-      if (!loadedAny && errorCount >= 4 && !fired) {
-        fired = true;
-        onPrimaryTileError();
-      }
-    });
-  }
-  return L.layerGroup([osm]);
+  // Default: Street (OpenStreetMap)
+  return L.layerGroup([
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      pane: 'tilePane',
+      attribution: '&copy; OpenStreetMap contributors',
+    }),
+  ]);
 }
 
 const createPinIcon = (color = '#ef4444') =>
@@ -203,7 +175,7 @@ function dedupeSuggestions(items) {
 
 /**
  * Interactive Map Location Picker Modal ("Click to Pick a Location")
- * Default center: Chennai, TN. Supports Street / Satellite / Hybrid / Lite (low-network)
+ * Default center: Chennai, TN. Supports Street / Satellite / Hybrid layers
  * plus fast Google-Maps-style search (Photon + Nominatim, coordinate paste, keyboard nav).
  */
 export function CrmLocationPickerModal({
@@ -239,7 +211,6 @@ export function CrmLocationPickerModal({
   const [searchError, setSearchError] = useState('');
   const [showDropdown, setShowDropdown] = useState(false);
   const [mapMode, setMapMode] = useState('street');
-  const [autoLiteNotice, setAutoLiteNotice] = useState(false);
   const [picked, setPicked] = useState(
     hasInitCoords
       ? {
@@ -330,10 +301,7 @@ export function CrmLocationPickerModal({
       attributionControl: true,
     });
 
-    const initialGroup = buildTileLayerGroup('street', () => {
-      setAutoLiteNotice(true);
-      setMapMode('lite');
-    }).addTo(map);
+    const initialGroup = buildTileLayerGroup('street').addTo(map);
     tileGroupRef.current = initialGroup;
     mapRef.current = map;
 
@@ -402,15 +370,7 @@ export function CrmLocationPickerModal({
       map.removeLayer(tileGroupRef.current);
       tileGroupRef.current = null;
     }
-    const nextGroup = buildTileLayerGroup(
-      mapMode,
-      mapMode === 'street'
-        ? () => {
-            setAutoLiteNotice(true);
-            setMapMode('lite');
-          }
-        : undefined
-    ).addTo(map);
+    const nextGroup = buildTileLayerGroup(mapMode).addTo(map);
     tileGroupRef.current = nextGroup;
   }, [mapMode]);
 
@@ -605,11 +565,6 @@ export function CrmLocationPickerModal({
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            {autoLiteNotice && mapMode === 'lite' && (
-              <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[10.5px] font-semibold">
-                <Wifi className="h-3 w-3" /> Low-network mode
-              </span>
-            )}
             <button
               type="button"
               onClick={onClose}
@@ -749,7 +704,7 @@ export function CrmLocationPickerModal({
             </div>
           )}
 
-          {/* Bottom-left Map Style Switcher (Street / Satellite / Hybrid / Lite) */}
+          {/* Bottom-left Map Style Switcher (Street / Satellite / Hybrid) */}
           <div className="absolute bottom-3 left-3 z-[1000]">
             <div className="inline-flex items-center gap-0.5 p-1 rounded-xl bg-white/95 backdrop-blur-sm border border-slate-200 shadow-lg">
               {MAP_LAYER_OPTIONS.map((opt) => {
@@ -759,16 +714,11 @@ export function CrmLocationPickerModal({
                   <button
                     key={opt.id}
                     type="button"
-                    onClick={() => {
-                      setAutoLiteNotice(false);
-                      setMapMode(opt.id);
-                    }}
+                    onClick={() => setMapMode(opt.id)}
                     title={opt.hint}
                     className={`h-7 px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer ${
                       active
-                        ? opt.id === 'lite'
-                          ? 'bg-emerald-600 text-white shadow-xs'
-                          : 'bg-blue-600 text-white shadow-xs'
+                        ? 'bg-blue-600 text-white shadow-xs'
                         : 'text-slate-600 hover:bg-slate-100'
                     }`}
                   >
@@ -888,7 +838,7 @@ export function CrmLocationPickerModal({
 
 /**
  * Embedded Map View plotting all filtered Leads / Contacts with saved lat/lng pins.
- * Supports Street / Satellite / Hybrid / Lite (low-network) layers, defaulting to Chennai.
+ * Supports Street / Satellite / Hybrid layers, defaulting to Chennai.
  */
 export function CrmRecordsMapView({ records = [], entityLabel = 'Lead', onSelect }) {
   const containerRef = useRef(null);
@@ -912,7 +862,7 @@ export function CrmRecordsMapView({ records = [], entityLabel = 'Lead', onSelect
       center: DEFAULT_CENTER,
       zoom: 11,
     });
-    const group = buildTileLayerGroup('street', () => setMapMode('lite')).addTo(map);
+    const group = buildTileLayerGroup('street').addTo(map);
     tileGroupRef.current = group;
     mapRef.current = map;
 
@@ -960,10 +910,7 @@ export function CrmRecordsMapView({ records = [], entityLabel = 'Lead', onSelect
       map.removeLayer(tileGroupRef.current);
       tileGroupRef.current = null;
     }
-    tileGroupRef.current = buildTileLayerGroup(
-      mapMode,
-      mapMode === 'street' ? () => setMapMode('lite') : undefined
-    ).addTo(map);
+    tileGroupRef.current = buildTileLayerGroup(mapMode).addTo(map);
   }, [mapMode]);
 
   return (
@@ -986,9 +933,7 @@ export function CrmRecordsMapView({ records = [], entityLabel = 'Lead', onSelect
                   title={opt.hint}
                   className={`h-6 px-2 rounded-md text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors ${
                     active
-                      ? opt.id === 'lite'
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-blue-600 text-white'
+                      ? 'bg-blue-600 text-white'
                       : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700'
                   }`}
                 >
