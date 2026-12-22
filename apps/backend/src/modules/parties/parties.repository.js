@@ -39,6 +39,10 @@ class PartiesRepository {
       name: true,
       contactPerson: true,
       phone: true,
+      phoneCountryCode: true,
+      whatsappSameAsPhone: true,
+      whatsappCountryCode: true,
+      whatsappNumber: true,
       email: true,
       gstin: true,
       customerType: true,
@@ -46,7 +50,15 @@ class PartiesRepository {
       openingBalance: true,
       balanceType: true,
       defaultDiscount: true,
-      address: true
+      address: true,
+      addressLine1: true,
+      addressLine2: true,
+      addressLine3: true,
+      sameAsDeliveryAddress: true,
+      deliveryAddress: true,
+      deliveryAddressLine1: true,
+      deliveryAddressLine2: true,
+      deliveryAddressLine3: true,
     };
 
     if (!q) {

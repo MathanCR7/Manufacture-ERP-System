@@ -515,13 +515,25 @@ model Supplier {
 }
 
 model Customer {
-  id              String    @id @default(uuid())
-  name            String
-  contactPerson   String?
-  email           String?
-  phone           String?
-  address         String?   @db.Text
-  gstin           String?
+  id                    String    @id @default(uuid())
+  name                  String
+  contactPerson         String?
+  email                 String?
+  phone                 String?
+  phoneCountryCode      String    @default("+91") @map("phone_country_code")
+  whatsappSameAsPhone   Boolean   @default(true) @map("whatsapp_same_as_phone")
+  whatsappCountryCode   String    @default("+91") @map("whatsapp_country_code")
+  whatsappNumber        String?   @map("whatsapp_number")
+  address               String?   @db.Text
+  addressLine1          String?   @map("address_line_1")
+  addressLine2          String?   @map("address_line_2")
+  addressLine3          String?   @map("address_line_3")
+  sameAsDeliveryAddress Boolean   @default(true) @map("same_as_delivery_address")
+  deliveryAddress       String?   @db.Text @map("delivery_address")
+  deliveryAddressLine1  String?   @map("delivery_address_line_1")
+  deliveryAddressLine2  String?   @map("delivery_address_line_2")
+  deliveryAddressLine3  String?   @map("delivery_address_line_3")
+  gstin                 String?
   openingBalance  Decimal   @default(0)
   balanceType     String    @default("DEBIT") // DEBIT or CREDIT
   creditLimit     Decimal   @default(0)

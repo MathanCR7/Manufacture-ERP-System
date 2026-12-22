@@ -415,7 +415,7 @@ export default function SalesBillingPage() {
           setPlaceOfSupply(derivedStateCode);
         }
       }
-      if (found.address) setDeliveryAddress(found.address);
+      if (found.deliveryAddress || found.address) setDeliveryAddress(found.deliveryAddress || found.address);
     }
   };
 

@@ -1916,7 +1916,7 @@ export default function AddOrderPage() {
             setCustomers(prev => [...prev, newCust]);
             setCustomerId(newCust.id);
             if (newCust.gstin) setTaxRegNo(newCust.gstin);
-            if (newCust.address) setDeliveryAddress(newCust.address);
+            if (newCust.deliveryAddress || newCust.address) setDeliveryAddress(newCust.deliveryAddress || newCust.address);
           }}
         />
       )}

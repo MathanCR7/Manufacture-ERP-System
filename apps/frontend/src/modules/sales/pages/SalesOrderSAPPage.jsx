@@ -1338,7 +1338,7 @@ export default function SalesOrderPage() {
     if (cust) {
       setSelectedCustomer(cust);
       setContactPerson(cust.contactPerson || cust.phone || '');
-      setShipToAddress(cust.shippingAddress || cust.address || '');
+      setShipToAddress(cust.shippingAddress || cust.deliveryAddress || cust.address || '');
       setBillToAddress(cust.billingAddress || cust.address || '');
       const cGstin = cust.gstin || cust.taxRegNo || '';
       setTaxRegNo(cGstin);

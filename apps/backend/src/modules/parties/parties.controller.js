@@ -137,17 +137,103 @@ function sanitizeDeliveryLocations(list) {
 class PartiesController {
   async createCustomer(req, res, next) {
     try {
-      const { name, phone, email, openingBalance, balanceType, creditLimit, defaultDiscount, customerType, dob, doa, address, note, gstin } = req.body;
+      const {
+        name,
+        contactPerson,
+        phone,
+        phoneCountryCode,
+        whatsappSameAsPhone,
+        whatsappCountryCode,
+        whatsappNumber,
+        email,
+        openingBalance,
+        balanceType,
+        creditLimit,
+        defaultDiscount,
+        customerType,
+        dob,
+        doa,
+        address,
+        addressLine1,
+        addressLine2,
+        addressLine3,
+        sameAsDeliveryAddress,
+        deliveryAddress,
+        deliveryAddressLine1,
+        deliveryAddressLine2,
+        deliveryAddressLine3,
+        note,
+        gstin,
+      } = req.body;
 
-      if (!name || !phone) {
+      if (!name || !String(name).trim() || !phone) {
         return res.status(400).json({ message: 'Name and Phone are required' });
       }
 
+      const phoneCheck = validateAndCleanSupplierPhone(phone, phoneCountryCode);
+      if (!phoneCheck.valid) {
+        return res.status(400).json({ message: phoneCheck.message });
+      }
+
+      const isWhatsappSame = whatsappSameAsPhone !== undefined ? Boolean(whatsappSameAsPhone) : true;
+      let finalWaCountryCode = phoneCheck.countryCode;
+      let finalWaNumber = phoneCheck.digits;
+      if (!isWhatsappSame) {
+        const rawWa = String(whatsappNumber || '').trim();
+        if (!rawWa) {
+          finalWaCountryCode = normalizeCountryCode(whatsappCountryCode);
+          finalWaNumber = null;
+        } else {
+          const waCheck = validateAndCleanSupplierPhone(rawWa, whatsappCountryCode);
+          if (!waCheck.valid) {
+            return res.status(400).json({ message: `WhatsApp: ${waCheck.message}` });
+          }
+          finalWaCountryCode = waCheck.countryCode;
+          finalWaNumber = waCheck.digits;
+        }
+      }
+
+      let cleanEmail = null;
+      if (email !== undefined && email !== null && String(email).trim() !== '') {
+        if (hasEmailWhitespace(email)) {
+          return res.status(400).json({ message: 'Spaces are not allowed in email address' });
+        }
+        if (!isValidEmailNoSpaces(email)) {
+          return res.status(400).json({ message: 'Invalid email format' });
+        }
+        cleanEmail = String(email).toLowerCase();
+      }
+
+      const cleanGstin = gstin ? String(gstin).trim().toUpperCase() : null;
+      if (cleanGstin) {
+        const gstinRegex = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+        if (!gstinRegex.test(cleanGstin)) {
+          return res.status(400).json({ message: 'Invalid GSTIN format' });
+        }
+      }
+
+      const cleanAddr1 = String(addressLine1 || '').trim();
+      const cleanAddr2 = String(addressLine2 || '').trim();
+      const cleanAddr3 = String(addressLine3 || '').trim();
+      const composedAddress = composeAddress(cleanAddr1, cleanAddr2, cleanAddr3, address);
+      const isSameDelivery = sameAsDeliveryAddress !== undefined ? Boolean(sameAsDeliveryAddress) : true;
+      const cleanDel1 = isSameDelivery ? cleanAddr1 : String(deliveryAddressLine1 || '').trim();
+      const cleanDel2 = isSameDelivery ? cleanAddr2 : String(deliveryAddressLine2 || '').trim();
+      const cleanDel3 = isSameDelivery ? cleanAddr3 : String(deliveryAddressLine3 || '').trim();
+      const composedDelivery = isSameDelivery
+        ? composedAddress
+        : composeAddress(cleanDel1, cleanDel2, cleanDel3, deliveryAddress);
+
+      const cleanName = String(name).trim();
       const customer = await PartiesRepository.createCustomer({
-        name,
-        contactPerson: name,
-        phone,
-        email,
+        name: cleanName,
+        contactPerson: String(contactPerson || '').trim() || cleanName,
+        phone: phoneCheck.digits,
+        phoneCountryCode: phoneCheck.countryCode,
+        whatsappSameAsPhone: isWhatsappSame,
+        whatsappCountryCode: finalWaCountryCode,
+        whatsappNumber: finalWaNumber,
+        email: cleanEmail,
         openingBalance: openingBalance ? parseFloat(openingBalance) : 0,
         balanceType: balanceType || 'DEBIT',
         creditLimit: creditLimit ? parseFloat(creditLimit) : 0,
@@ -155,9 +241,17 @@ class PartiesController {
         customerType: customerType || 'RETAIL',
         dob: dob ? new Date(dob) : null,
         doa: doa ? new Date(doa) : null,
-        address,
-        note,
-        gstin,
+        address: composedAddress || null,
+        addressLine1: cleanAddr1 || null,
+        addressLine2: cleanAddr2 || null,
+        addressLine3: cleanAddr3 || null,
+        sameAsDeliveryAddress: isSameDelivery,
+        deliveryAddress: composedDelivery || null,
+        deliveryAddressLine1: cleanDel1 || null,
+        deliveryAddressLine2: cleanDel2 || null,
+        deliveryAddressLine3: cleanDel3 || null,
+        note: note ? String(note).trim() : null,
+        gstin: cleanGstin,
         addedBy: req.user.id
       });
 
@@ -207,23 +301,121 @@ class PartiesController {
 
   async updateCustomer(req, res, next) {
     try {
-      const { name, phone, email, openingBalance, balanceType, creditLimit, defaultDiscount, customerType, dob, doa, address, note, gstin } = req.body;
-      
-      const updatedData = {
+      const {
         name,
-        contactPerson: name,
+        contactPerson,
         phone,
+        phoneCountryCode,
+        whatsappSameAsPhone,
+        whatsappCountryCode,
+        whatsappNumber,
         email,
-        openingBalance: openingBalance ? parseFloat(openingBalance) : 0,
-        balanceType: balanceType || 'DEBIT',
-        creditLimit: creditLimit ? parseFloat(creditLimit) : 0,
+        openingBalance,
+        balanceType,
+        creditLimit,
+        defaultDiscount,
+        customerType,
+        dob,
+        doa,
+        address,
+        addressLine1,
+        addressLine2,
+        addressLine3,
+        sameAsDeliveryAddress,
+        deliveryAddress,
+        deliveryAddressLine1,
+        deliveryAddressLine2,
+        deliveryAddressLine3,
+        note,
+        gstin,
+      } = req.body;
+
+      if (!name || !String(name).trim() || !phone) {
+        return res.status(400).json({ message: 'Name and Phone are required' });
+      }
+
+      const phoneCheck = validateAndCleanSupplierPhone(phone, phoneCountryCode);
+      if (!phoneCheck.valid) {
+        return res.status(400).json({ message: phoneCheck.message });
+      }
+
+      const isWhatsappSame = whatsappSameAsPhone !== undefined ? Boolean(whatsappSameAsPhone) : true;
+      let finalWaCountryCode = phoneCheck.countryCode;
+      let finalWaNumber = phoneCheck.digits;
+      if (!isWhatsappSame) {
+        const rawWa = String(whatsappNumber || '').trim();
+        if (!rawWa) {
+          finalWaCountryCode = normalizeCountryCode(whatsappCountryCode);
+          finalWaNumber = null;
+        } else {
+          const waCheck = validateAndCleanSupplierPhone(rawWa, whatsappCountryCode);
+          if (!waCheck.valid) {
+            return res.status(400).json({ message: `WhatsApp: ${waCheck.message}` });
+          }
+          finalWaCountryCode = waCheck.countryCode;
+          finalWaNumber = waCheck.digits;
+        }
+      }
+
+      let cleanEmail = null;
+      if (email !== undefined && email !== null && String(email).trim() !== '') {
+        if (hasEmailWhitespace(email)) {
+          return res.status(400).json({ message: 'Spaces are not allowed in email address' });
+        }
+        if (!isValidEmailNoSpaces(email)) {
+          return res.status(400).json({ message: 'Invalid email format' });
+        }
+        cleanEmail = String(email).toLowerCase();
+      }
+
+      const cleanGstin = gstin ? String(gstin).trim().toUpperCase() : null;
+      if (cleanGstin) {
+        const gstinRegex = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+        if (!gstinRegex.test(cleanGstin)) {
+          return res.status(400).json({ message: 'Invalid GSTIN format' });
+        }
+      }
+
+      const cleanAddr1 = String(addressLine1 || '').trim();
+      const cleanAddr2 = String(addressLine2 || '').trim();
+      const cleanAddr3 = String(addressLine3 || '').trim();
+      const composedAddress = composeAddress(cleanAddr1, cleanAddr2, cleanAddr3, address);
+      const isSameDelivery = sameAsDeliveryAddress !== undefined ? Boolean(sameAsDeliveryAddress) : true;
+      const cleanDel1 = isSameDelivery ? cleanAddr1 : String(deliveryAddressLine1 || '').trim();
+      const cleanDel2 = isSameDelivery ? cleanAddr2 : String(deliveryAddressLine2 || '').trim();
+      const cleanDel3 = isSameDelivery ? cleanAddr3 : String(deliveryAddressLine3 || '').trim();
+      const composedDelivery = isSameDelivery
+        ? composedAddress
+        : composeAddress(cleanDel1, cleanDel2, cleanDel3, deliveryAddress);
+
+      const cleanName = String(name).trim();
+      const updatedData = {
+        name: cleanName,
+        contactPerson: String(contactPerson || '').trim() || cleanName,
+        phone: phoneCheck.digits,
+        phoneCountryCode: phoneCheck.countryCode,
+        whatsappSameAsPhone: isWhatsappSame,
+        whatsappCountryCode: finalWaCountryCode,
+        whatsappNumber: finalWaNumber,
+        email: cleanEmail,
+        ...(openingBalance !== undefined ? { openingBalance: openingBalance ? parseFloat(openingBalance) : 0 } : {}),
+        ...(balanceType !== undefined ? { balanceType: balanceType || 'DEBIT' } : {}),
+        ...(creditLimit !== undefined ? { creditLimit: creditLimit ? parseFloat(creditLimit) : 0 } : {}),
         defaultDiscount: defaultDiscount ? parseFloat(defaultDiscount) : 0,
         customerType: customerType || 'RETAIL',
         dob: dob ? new Date(dob) : null,
         doa: doa ? new Date(doa) : null,
-        address,
-        note,
-        gstin
+        address: composedAddress || null,
+        addressLine1: cleanAddr1 || null,
+        addressLine2: cleanAddr2 || null,
+        addressLine3: cleanAddr3 || null,
+        sameAsDeliveryAddress: isSameDelivery,
+        deliveryAddress: composedDelivery || null,
+        deliveryAddressLine1: cleanDel1 || null,
+        deliveryAddressLine2: cleanDel2 || null,
+        deliveryAddressLine3: cleanDel3 || null,
+        note: note ? String(note).trim() : null,
+        gstin: cleanGstin
       };
 
       const customer = await PartiesRepository.updateCustomer(req.params.id, updatedData);
