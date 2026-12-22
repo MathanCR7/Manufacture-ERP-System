@@ -63,7 +63,18 @@ async function ensureExpenseAndAssetSchema(prisma = defaultPrisma, force = false
     `ALTER TABLE "asset_pq_items" ADD COLUMN IF NOT EXISTS "remarks" TEXT;`,
     `ALTER TABLE "asset_po_items" ADD COLUMN IF NOT EXISTS "remarks" TEXT;`,
     `ALTER TABLE "asset_grpo_items" ADD COLUMN IF NOT EXISTS "remarks" TEXT;`,
-    `ALTER TABLE "asset_ap_invoice_items" ADD COLUMN IF NOT EXISTS "remarks" TEXT;`
+    `ALTER TABLE "asset_ap_invoice_items" ADD COLUMN IF NOT EXISTS "remarks" TEXT;`,
+
+    // 4. Asset A/P Invoice payment settlement, installment log, and multi-attachment columns
+    `ALTER TABLE "asset_ap_invoices" ADD COLUMN IF NOT EXISTS "payment_status" TEXT NOT NULL DEFAULT 'UNPAID';`,
+    `ALTER TABLE "asset_ap_invoices" ADD COLUMN IF NOT EXISTS "paid_amount" DECIMAL(65,30) NOT NULL DEFAULT 0;`,
+    `ALTER TABLE "asset_ap_invoices" ADD COLUMN IF NOT EXISTS "payment_date" TIMESTAMP(3);`,
+    `ALTER TABLE "asset_ap_invoices" ADD COLUMN IF NOT EXISTS "payment_ref" TEXT;`,
+    `ALTER TABLE "asset_ap_invoices" ADD COLUMN IF NOT EXISTS "payment_image" TEXT;`,
+    `ALTER TABLE "asset_ap_invoices" ADD COLUMN IF NOT EXISTS "payment_notes" TEXT;`,
+    `ALTER TABLE "asset_ap_invoices" ADD COLUMN IF NOT EXISTS "payment_history" JSONB DEFAULT '[]'::jsonb;`,
+    `ALTER TABLE "asset_ap_invoices" ADD COLUMN IF NOT EXISTS "attachments" JSONB DEFAULT '[]'::jsonb;`,
+    `CREATE INDEX IF NOT EXISTS "asset_ap_invoices_payment_status_idx" ON "asset_ap_invoices"("payment_status");`
   ];
 
   let applied = 0;

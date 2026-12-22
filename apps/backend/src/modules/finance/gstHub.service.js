@@ -1143,7 +1143,10 @@ async function getAssetRows() {
         roundOff: num(inv.roundOff),
         gstSlabs,
         hasExplicitInvoiceDate: Boolean(inv.vendorInvoiceDate),
-        status: 'Unpaid',
+        status: normalizeStatus(
+          inv.paymentStatus || (num(inv.paidAmount) > 0 && num(inv.paidAmount) < invVal - 1 ? 'PARTIAL' : ''),
+          inv.status
+        ),
       })
     );
   }

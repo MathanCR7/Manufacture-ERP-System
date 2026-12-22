@@ -305,6 +305,8 @@ export default function FinanceDocumentsPage() {
         return `/purchase-orders/${docId}`;
       case 'ASSET_PO':
         return `/asset-management/orders?id=${docId}`;
+      case 'ASSET_AP_INVOICE':
+        return `/asset-management/invoice?id=${docId}`;
       case 'EXPENSE':
         return `/finance/expenses?id=${docId}&search=${encodeURIComponent(doc.doc_no || '')}`;
       case 'SALES_ORDER':
@@ -343,6 +345,9 @@ export default function FinanceDocumentsPage() {
         break;
       case 'ASSET_PO':
         navigate(`/asset-management/orders?id=${docId}&action=payment`, { state });
+        break;
+      case 'ASSET_AP_INVOICE':
+        navigate(`/asset-management/invoice?id=${docId}&action=payment`, { state });
         break;
       case 'EXPENSE':
         navigate(`/finance/expenses?id=${docId}&action=payment&search=${encodeURIComponent(docNo || '')}`, { state });
@@ -420,6 +425,7 @@ export default function FinanceDocumentsPage() {
     { id: 'ALL', label: 'All Documents', icon: Layers },
     { id: 'PURCHASE_ORDER', label: 'Raw Material POs', icon: ShoppingCart },
     { id: 'ASSET_PO', label: 'Asset POs', icon: HardDrive },
+    { id: 'ASSET_AP_INVOICE', label: 'Asset Invoices', icon: ReceiptIndianRupee },
     { id: 'EXPENSE', label: 'Expenses', icon: DollarSign },
     { id: 'SALES_INVOICE', label: 'Sales Invoices', icon: Package }
   ];

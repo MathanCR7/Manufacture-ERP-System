@@ -14,6 +14,8 @@ const {
 } = require('../../utils/communication');
 const { getTaxSettingsData } = require('../setup/tax.controller');
 const { filterAndRankFuzzy, preFilterFuzzyCandidates } = require('../../utils/smartFuzzyMatch');
+const assetInvoiceStorage = require('../../utils/assetInvoiceFileStorage');
+const paymentStorage = require('../../utils/paymentFileStorage');
 
 const hsnCodesPath = path.join(__dirname, '../../database/hsn_codes.json');
 let hsnList = [];
@@ -2439,6 +2441,23 @@ class AssetManagementService {
     const fallbackGstin = taxSettings?.companyGstin || 'BCLNU556863412';
     const fallbackPan = taxSettings?.companyPan || (fallbackGstin.length >= 12 ? fallbackGstin.substring(2, 12) : 'BCLNU55686');
 
+    const incomingAttachments = assetInvoiceStorage.normalizeAttachmentsList(data.attachments);
+    const initialPaid = Math.max(0, Number(data.paidAmount || 0));
+    const initialPayStatusRaw = String(data.paymentStatus || '').toUpperCase();
+    const initialPayStatus =
+      initialPayStatusRaw === 'PAID' || (initialPaid >= grandTotal - 0.01 && grandTotal > 0)
+        ? 'PAID'
+        : (initialPayStatusRaw === 'PARTIALLY_PAID' || initialPayStatusRaw === 'PARTIAL' || initialPaid > 0)
+        ? 'PARTIALLY_PAID'
+        : 'UNPAID';
+    const resolvedInitialPaid =
+      initialPayStatus === 'PAID'
+        ? grandTotal
+        : initialPayStatus === 'PARTIALLY_PAID'
+        ? Math.min(grandTotal, initialPaid)
+        : 0;
+    const initialStatus = initialPayStatus === 'PAID' ? 'Paid' : 'Posted';
+
     const res = await prisma.assetAPInvoice.create({
       data: {
         invoiceNo,
@@ -2492,13 +2511,38 @@ class AssetManagementService {
         lateInterestClause: 'Interest at 18% p.a. charged on overdue amounts.',
         contactQuery: 'accounts@company.com',
         signatoryBlock: 'For Company Authorized Signatory',
-        status: 'Posted',
+        status: initialStatus,
+        paymentStatus: initialPayStatus,
+        paidAmount: resolvedInitialPaid,
+        paymentDate: resolvedInitialPaid > 0 ? new Date() : null,
+        paymentHistory: resolvedInitialPaid > 0
+          ? [{
+              id: `inst_${Date.now()}`,
+              amount: resolvedInitialPaid,
+              paymentDate: new Date().toISOString(),
+              paymentMode: data.paymentMode || 'BANK_TRANSFER',
+              paymentRef: data.paymentRef || null,
+              paymentImage: null,
+              paymentNotes: data.paymentNotes || 'Initial settlement on invoice booking',
+              createdAt: new Date().toISOString(),
+            }]
+          : [],
+        attachments: incomingAttachments,
         items: {
           create: invoiceItemsForDb
         }
       },
       include: { items: true }
     });
+
+    if (incomingAttachments.length > 0) {
+      const organized = assetInvoiceStorage.organizeAttachmentsForAssetInvoice(res.id, incomingAttachments);
+      await prisma.assetAPInvoice.update({
+        where: { id: res.id },
+        data: { attachments: organized }
+      });
+      res.attachments = organized;
+    }
 
     const supplier = await prisma.supplier.findFirst({
       where: { name: { equals: res.vendorName, mode: 'insensitive' } },
@@ -2528,9 +2572,33 @@ class AssetManagementService {
   }
 
   async markInvoicePaid(id, userId = 'system', actorRole = 'PURCHASE_ACCOUNTANT', pdfBase64 = null) {
+    const existing = await prisma.assetAPInvoice.findUnique({ where: { id } });
+    if (!existing) throw new Error('AP Invoice not found');
+    const totalPayable = Number(existing.invoiceTotal || existing.netPayable || 0);
+    const existingHist = Array.isArray(existing.paymentHistory) ? existing.paymentHistory : [];
+    const nextHist =
+      existingHist.length > 0
+        ? existingHist
+        : [{
+            id: `inst_${Date.now()}`,
+            amount: totalPayable,
+            paymentDate: new Date().toISOString(),
+            paymentMode: existing.paymentMode || 'BANK_TRANSFER',
+            paymentRef: existing.paymentRef || null,
+            paymentImage: existing.paymentImage || null,
+            paymentNotes: 'Marked fully paid',
+            createdAt: new Date().toISOString(),
+          }];
+
     const res = await prisma.assetAPInvoice.update({
       where: { id },
-      data: { status: 'Paid' },
+      data: {
+        status: 'Paid',
+        paymentStatus: 'PAID',
+        paidAmount: totalPayable,
+        paymentDate: new Date(),
+        paymentHistory: nextHist,
+      },
       include: { items: true }
     });
 
@@ -2559,6 +2627,137 @@ class AssetManagementService {
       sendAPInvoiceAutomatedEmail(res, supplierData, pdfBase64);
     }).catch(err => console.error('Failed to send AP Invoice email/whatsapp on mark paid:', err));
 
+    return mapped;
+  }
+
+  async updateInvoiceAttachments(id, rawAttachments = []) {
+    const existing = await prisma.assetAPInvoice.findUnique({ where: { id } });
+    if (!existing) throw new Error('AP Invoice not found');
+    const incoming = assetInvoiceStorage.normalizeAttachmentsList(rawAttachments);
+    assetInvoiceStorage.pruneOrphanedAssetInvoiceAttachments(existing.attachments, incoming);
+    const organized = assetInvoiceStorage.organizeAttachmentsForAssetInvoice(id, incoming);
+    const res = await prisma.assetAPInvoice.update({
+      where: { id },
+      data: { attachments: organized },
+      include: { items: true }
+    });
+    const supplier = await prisma.supplier.findFirst({
+      where: { name: { equals: res.vendorName, mode: 'insensitive' } },
+      select: { name: true, signatureImage: true, companySealImage: true }
+    });
+    const mapped = mapInvoiceToFrontend(res);
+    if (mapped) mapped.supplier = supplier || null;
+    return mapped;
+  }
+
+  async updateInvoicePayment(id, data = {}, userId = 'system', actorRole = 'PURCHASE_ACCOUNTANT') {
+    const existing = await prisma.assetAPInvoice.findUnique({ where: { id } });
+    if (!existing) throw new Error('AP Invoice not found');
+    const totalPayable = Number(existing.invoiceTotal || existing.netPayable || 0);
+    const wasPaid = String(existing.paymentStatus || '').toUpperCase() === 'PAID' || existing.status === 'Paid';
+
+    // Handle Reset to Unpaid
+    if (data.installmentAction === 'UNPAID' || (String(data.paymentStatus || '').toUpperCase() === 'UNPAID' && (!Array.isArray(data.paymentHistory) || data.paymentHistory.length === 0))) {
+      const oldHist = Array.isArray(existing.paymentHistory) ? existing.paymentHistory : [];
+      for (const h of oldHist) {
+        if (h?.paymentImage) paymentStorage.deletePaymentImageFromDisk(h.paymentImage);
+      }
+      if (existing.paymentImage) paymentStorage.deletePaymentImageFromDisk(existing.paymentImage);
+      const res = await prisma.assetAPInvoice.update({
+        where: { id },
+        data: {
+          status: existing.status === 'Paid' ? 'Posted' : existing.status,
+          paymentStatus: 'UNPAID',
+          paidAmount: 0,
+          paymentDate: null,
+          paymentRef: null,
+          paymentImage: null,
+          paymentNotes: null,
+          paymentHistory: [],
+        },
+        include: { items: true }
+      });
+      const mapped = mapInvoiceToFrontend(res);
+      return mapped;
+    }
+
+    const oldHist = Array.isArray(existing.paymentHistory) ? existing.paymentHistory : [];
+    const oldImages = new Set(oldHist.map((h) => h?.paymentImage).filter(Boolean));
+    const rawHistory = Array.isArray(data.paymentHistory) ? data.paymentHistory : [];
+
+    const processedHistory = rawHistory
+      .filter((item) => Number(item?.amount || 0) > 0)
+      .map((item, idx) => {
+        const savedImg = item.paymentImage
+          ? paymentStorage.savePaymentImageToDisk(item.paymentImage, existing.invoiceNo || id, null, `asset_inv_${idx}_${Date.now()}`)
+          : null;
+        return {
+          id: item.id || `inst_${Date.now()}_${idx}`,
+          amount: Math.round(Number(item.amount || 0) * 100) / 100,
+          paymentDate: item.paymentDate || new Date().toISOString(),
+          paymentMode: item.paymentMode || 'BANK_TRANSFER',
+          paymentRef: item.paymentRef ? String(item.paymentRef).trim() : null,
+          paymentImage: savedImg,
+          paymentNotes: item.paymentNotes ? String(item.paymentNotes).trim() : null,
+          createdAt: item.createdAt || new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+      });
+
+    // Clean up orphaned receipt images removed by user
+    const keptImages = new Set(processedHistory.map((h) => h.paymentImage).filter(Boolean));
+    for (const imgUrl of oldImages) {
+      if (!keptImages.has(imgUrl)) paymentStorage.deletePaymentImageFromDisk(imgUrl);
+    }
+
+    const computedPaid = Math.round(processedHistory.reduce((s, h) => s + Number(h.amount || 0), 0) * 100) / 100;
+    const paidAmount = processedHistory.length > 0 ? computedPaid : Math.max(0, Math.round(Number(data.paidAmount || 0) * 100) / 100);
+
+    let paymentStatus = 'UNPAID';
+    if (totalPayable > 0 && paidAmount >= totalPayable - 0.01) paymentStatus = 'PAID';
+    else if (paidAmount > 0) paymentStatus = 'PARTIALLY_PAID';
+
+    const latest = [...processedHistory].sort((a, b) => new Date(b.paymentDate) - new Date(a.paymentDate))[0] || null;
+    const nextInvoiceStatus =
+      paymentStatus === 'PAID'
+        ? 'Paid'
+        : existing.status === 'Paid'
+        ? 'Posted'
+        : existing.status || 'Posted';
+
+    const res = await prisma.assetAPInvoice.update({
+      where: { id },
+      data: {
+        status: nextInvoiceStatus,
+        paymentStatus,
+        paidAmount,
+        paymentDate: latest?.paymentDate ? new Date(latest.paymentDate) : (data.paymentDate ? new Date(data.paymentDate) : null),
+        paymentRef: latest?.paymentRef ?? (data.paymentRef || null),
+        paymentImage: latest?.paymentImage ?? null,
+        paymentNotes: latest?.paymentNotes ?? (data.paymentNotes || null),
+        paymentHistory: processedHistory,
+        paymentMode: data.paymentModeLabel || existing.paymentMode || latest?.paymentMode || '',
+      },
+      include: { items: true }
+    });
+
+    if (paymentStatus === 'PAID' && !wasPaid) {
+      triggerAssetInvoicePaid({
+        invoiceNo: res.invoiceNo,
+        invoiceId: res.id,
+        vendorName: res.vendorName,
+        netPayable: res.netPayable,
+        actorId: userId,
+        actorRole,
+      }).catch(err => console.error('Asset invoice paid notification failed:', err.message));
+    }
+
+    const supplier = await prisma.supplier.findFirst({
+      where: { name: { equals: res.vendorName, mode: 'insensitive' } },
+      select: { name: true, signatureImage: true, companySealImage: true }
+    });
+    const mapped = mapInvoiceToFrontend(res);
+    if (mapped) mapped.supplier = supplier || null;
     return mapped;
   }
 
@@ -3946,6 +4145,13 @@ class AssetManagementService {
       where: { invoiceId: id }
     });
 
+    let finalAttachments = assetInvoiceStorage.normalizeAttachmentsList(existing.attachments);
+    if (data.attachments !== undefined) {
+      const incoming = assetInvoiceStorage.normalizeAttachmentsList(data.attachments);
+      assetInvoiceStorage.pruneOrphanedAssetInvoiceAttachments(existing.attachments, incoming);
+      finalAttachments = assetInvoiceStorage.organizeAttachmentsForAssetInvoice(id, incoming);
+    }
+
     const res = await prisma.assetAPInvoice.update({
       where: { id },
       data: {
@@ -3987,6 +4193,7 @@ class AssetManagementService {
         bankBranch: data.bankBranch || existing.bankBranch,
         bankUpi: data.bankUpi !== undefined ? data.bankUpi : existing.bankUpi,
         narration: data.narration || existing.narration,
+        attachments: finalAttachments,
         items: {
           create: invoiceItemsForDb
         }
@@ -4003,13 +4210,14 @@ class AssetManagementService {
     });
     if (!existing) throw new Error('AP Invoice not found');
 
-    if (existing.status === 'Paid') {
-      throw new Error('Cannot delete this AP Invoice because it has already been paid.');
+    if (existing.status === 'Paid' || Number(existing.paidAmount || 0) > 0) {
+      throw new Error('Cannot delete this AP Invoice because payments have been recorded against it.');
     }
 
     await prisma.assetAPInvoice.delete({
       where: { id }
     });
+    assetInvoiceStorage.deleteAssetInvoiceFolder(id);
     return { success: true };
   }
 }
@@ -4167,6 +4375,29 @@ function mapInvoiceToFrontend(inv) {
     igst: Number(inv.totalIgst || 0),
     tdsAmount: Number(inv.tdsAmount || 0),
     netPayable: Number(inv.netPayable || 0),
+    paymentStatus: (() => {
+      const ps = String(inv.paymentStatus || '').toUpperCase();
+      if (ps === 'PAID' || String(inv.status || '').toUpperCase() === 'PAID') return 'PAID';
+      if (ps === 'PARTIALLY_PAID' || ps === 'PARTIAL' || Number(inv.paidAmount || 0) > 0) return 'PARTIALLY_PAID';
+      return 'UNPAID';
+    })(),
+    paidAmount: (() => {
+      const total = Number(inv.invoiceTotal || inv.netPayable || 0);
+      const rawPaid = Number(inv.paidAmount || 0);
+      if (rawPaid > 0) return rawPaid;
+      return String(inv.status || '').toUpperCase() === 'PAID' ? total : 0;
+    })(),
+    balanceDue: (() => {
+      const total = Number(inv.invoiceTotal || inv.netPayable || 0);
+      const paid = Number(inv.paidAmount || 0) > 0 ? Number(inv.paidAmount || 0) : (String(inv.status || '').toUpperCase() === 'PAID' ? total : 0);
+      return Math.max(0, Math.round((total - paid) * 100) / 100);
+    })(),
+    paymentDate: inv.paymentDate || null,
+    paymentRef: inv.paymentRef || '',
+    paymentImage: inv.paymentImage || null,
+    paymentNotes: inv.paymentNotes || '',
+    paymentHistory: Array.isArray(inv.paymentHistory) ? inv.paymentHistory : [],
+    attachments: assetInvoiceStorage.normalizeAttachmentsList(inv.attachments),
     items: inv.items?.map(item => {
       const quantity = Number(item.quantity || 0);
       const unitPrice = Number(item.unitPrice || 0);

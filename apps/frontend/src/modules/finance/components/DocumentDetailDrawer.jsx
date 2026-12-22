@@ -95,6 +95,7 @@ export default function DocumentDetailDrawer({ isOpen, onClose, doc, onRecordPay
                 href={
                   header.doc_type === 'PURCHASE_ORDER' ? `/purchase-orders/${header.doc_id}` :
                   header.doc_type === 'ASSET_PO' ? `/asset-management/orders?id=${header.doc_id}` :
+                  header.doc_type === 'ASSET_AP_INVOICE' ? `/asset-management/invoice?id=${header.doc_id}` :
                   header.doc_type === 'EXPENSE' ? `/finance/expenses?search=${encodeURIComponent(header.doc_no || '')}` :
                   header.doc_type === 'SALES_ORDER' || header.doc_type === 'SALES_INVOICE'
                     ? `/sales/list?id=${header.doc_id}&search=${encodeURIComponent(header.doc_no || '')}` : '#'

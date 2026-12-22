@@ -1,7 +1,13 @@
 const express = require('express');
+const multer = require('multer');
 const router = express.Router();
 const assetController = require('./asset-management.controller');
 const authMiddleware = require('../../middlewares/auth.middleware');
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 25 * 1024 * 1024 } // 25 MB max per file
+});
 
 // Public supplier endpoints (bypass authentication)
 router.get('/public/quotations/:pqId/:token', assetController.getPublicQuotation);
@@ -51,6 +57,10 @@ router.put('/grpo/:id', assetController.updateGRPO);
 router.delete('/grpo/:id', assetController.deleteGRPO);
 
 // A/P Invoices — both /invoices and /ap-invoices (frontend alias)
+router.post('/invoices/upload-attachments', upload.array('files', 10), assetController.uploadInvoiceAttachments);
+router.delete('/invoices/attachments', assetController.removeInvoiceAttachmentFile);
+router.post('/ap-invoices/upload-attachments', upload.array('files', 10), assetController.uploadInvoiceAttachments);
+router.delete('/ap-invoices/attachments', assetController.removeInvoiceAttachmentFile);
 router.get('/invoices', assetController.getAllInvoices);
 router.post('/invoices', assetController.createInvoice);
 router.put('/invoices/:id', assetController.updateInvoice);
@@ -59,6 +69,10 @@ router.get('/ap-invoices', assetController.getAllInvoices);
 router.post('/ap-invoices', assetController.createInvoice);
 router.put('/ap-invoices/:id', assetController.updateInvoice);
 router.delete('/ap-invoices/:id', assetController.deleteInvoice);
+router.patch('/ap-invoices/:id/attachments', assetController.updateInvoiceAttachments);
+router.patch('/invoices/:id/attachments', assetController.updateInvoiceAttachments);
+router.patch('/ap-invoices/:id/payment', assetController.updateInvoicePayment);
+router.patch('/invoices/:id/payment', assetController.updateInvoicePayment);
 router.patch('/ap-invoices/:id/mark-paid', assetController.markInvoicePaid);
 router.patch('/invoices/:id/mark-paid', assetController.markInvoicePaid);
 

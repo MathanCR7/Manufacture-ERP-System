@@ -1734,6 +1734,16 @@ const getFinanceDocumentDetail = async (req, res, next) => {
         { title: 'Delivery & Inspection', date: apo?.deliveryDate, status: header.document_status === 'Closed' ? 'Completed' : 'Pending', details: apo?.status },
         { title: 'Asset Capitalization', date: apo?.updatedAt, status: header.document_status === 'Closed' ? 'Completed' : 'Pending', details: `Commissioning Complete` }
       ];
+    } else if (docType === 'ASSET_AP_INVOICE') {
+      const inv = await prisma.assetAPInvoice.findUnique({
+        where: { id },
+        include: { items: true }
+      });
+      lineItems = inv?.items || [];
+      linkedTimeline = [
+        { title: 'Asset AP Invoice Booked', date: inv?.vendorInvoiceDate || inv?.postingDate, status: 'Completed', details: `${inv?.vendorInvoiceNo || inv?.invoiceNo}` },
+        { title: 'Payment Settlement', date: inv?.paymentDate, status: header.payment_status === 'PAID' ? 'Completed' : (header.payment_status === 'PARTIALLY_PAID' ? 'In Progress' : 'Pending'), details: `Paid ₹${header.paid_amount} / ₹${header.grand_total}` }
+      ];
     } else if (docType === 'SALES_INVOICE') {
       const inv = await prisma.customerOrder.findUnique({
         where: { id },

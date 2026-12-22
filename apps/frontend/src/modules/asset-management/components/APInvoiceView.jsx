@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/axios';
 import useAuthStore from '@/app/store/authStore';
@@ -10,10 +11,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
-  Plus, Search, Receipt, CheckCircle2, X, Eye, ArrowLeft,
+  Plus, Search, Receipt, X, Eye, ArrowLeft,
   Loader2, AlertTriangle, ChevronDown, Building2, FileText,
   Banknote, Percent, Package, Trash2, Printer, Download, Edit,
-  Info, Mail, MessageSquare
+  Info, Mail, MessageSquare, Paperclip, CreditCard
 } from 'lucide-react';
 import Swal from 'sweetalert2';
 import { jsPDF } from 'jspdf';
@@ -33,6 +34,8 @@ import {
 } from '../utils/assetLinePricing';
 import AssetDraftBanner from './AssetDraftBanner';
 import { readAssetDraft, useAssetFormDraft, useAssetPageSession } from '../utils/assetDraftStore';
+import AssetInvoicePaymentModal from './AssetInvoicePaymentModal';
+import AssetInvoiceAttachmentsSection from './AssetInvoiceAttachmentsSection';
 
 const INVOICE_DATE_FIELDS = ['invoiceDate', 'dueDate'];
 
@@ -102,9 +105,37 @@ const STATUS_STYLES = {
   Draft: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 border-slate-200 dark:border-slate-700',
   'Pending Approval': 'bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400 border-amber-200 dark:border-amber-900/50',
   Posted: 'bg-blue-50 text-blue-700 dark:bg-blue-950/30 dark:text-blue-400 border-blue-200 dark:border-blue-900/50',
+  'Partially Paid': 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300 border-amber-200 dark:border-amber-800',
   Paid: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/50',
   Overdue: 'bg-rose-50 text-rose-700 dark:bg-rose-950/30 dark:text-rose-400 border-rose-200 dark:border-rose-900/50',
   Cancelled: 'bg-slate-50 text-slate-500 dark:bg-slate-800/30 dark:text-slate-500 border-slate-200 dark:border-slate-700',
+};
+
+const PAYMENT_STATUS_STYLES = {
+  PAID: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800',
+  PARTIALLY_PAID: 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800',
+  UNPAID: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800',
+};
+
+const getInvoicePaymentMeta = (inv) => {
+  const total = Number(inv?.grandTotal || inv?.invoiceTotal || inv?.netPayable || 0);
+  const rawStatus = String(inv?.paymentStatus || '').toUpperCase();
+  const paid =
+    Number(inv?.paidAmount || 0) > 0
+      ? Number(inv.paidAmount)
+      : rawStatus === 'PAID' || String(inv?.status || '').toUpperCase() === 'PAID'
+      ? total
+      : 0;
+  let status = 'UNPAID';
+  if (rawStatus === 'PAID' || String(inv?.status || '').toUpperCase() === 'PAID' || (total > 0 && paid >= total - 0.01)) {
+    status = 'PAID';
+  } else if (rawStatus === 'PARTIALLY_PAID' || rawStatus === 'PARTIAL' || paid > 0) {
+    status = 'PARTIALLY_PAID';
+  }
+  const balance = Math.max(0, Math.round((total - paid) * 100) / 100);
+  const label = status === 'PAID' ? 'PAID' : status === 'PARTIALLY_PAID' ? 'PARTIAL PAID' : 'UNPAID';
+  const pct = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
+  return { status, label, paid, total, balance, pct, cls: PAYMENT_STATUS_STYLES[status] };
 };
 
 const buildInvoiceTaxBreakdown = (invoice) => {
@@ -899,7 +930,9 @@ const handleDownloadPDF = (invoice, mode = 'download', pos = [], taxSettings = n
   }
 };
 
-function APInvoiceDetailModal({ invoice, onClose }) {
+function APInvoiceDetailModal({ invoice, onClose, onOpenPayment, onInvoiceUpdated, isReadOnly }) {
+  const payMeta = getInvoicePaymentMeta(invoice);
+  const qc = useQueryClient();
   const { data: pos = [] } = useQuery({
     queryKey: ['asset-pos'],
     queryFn: () => api.get('/asset-management/purchase-orders').then(r => r.data),
@@ -1089,6 +1122,17 @@ Accounts Department`;
             <Button variant="outline" size="sm" className="gap-1.5 h-8 rounded-lg text-xs border-indigo-200 dark:border-indigo-900 text-indigo-600 hover:text-indigo-700 bg-indigo-50/50 hover:bg-indigo-50 dark:bg-indigo-950/20" onClick={() => handleDownloadPDF(invoice, false, pos, taxSettings)}>
               <Download className="w-3.5 h-3.5" /> Download PDF
             </Button>
+            {!isReadOnly && onOpenPayment && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => onOpenPayment(invoice)}
+                className="gap-1.5 h-8 rounded-lg text-xs border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 bg-emerald-50/70 hover:bg-emerald-100 dark:bg-emerald-950/30 font-bold"
+              >
+                <CreditCard className="w-3.5 h-3.5" />
+                {payMeta.status === 'PAID' ? 'Payment Log' : 'Update Payment'}
+              </Button>
+            )}
             {invoice.status === 'Paid' && (
               <Button
                 variant="outline"
@@ -1415,8 +1459,33 @@ Accounts Department`;
                   <p className="text-xs text-slate-700 dark:text-slate-300 font-medium italic break-words">"{invoice.narration}"</p>
                 </div>
               )}
-              <div className="bg-slate-50/50 dark:bg-slate-800/20 border border-slate-200/60 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4 md:col-span-1 shadow-sm">
-                <p className="text-xs font-bold text-indigo-650 dark:text-indigo-400 uppercase tracking-wider mb-2">Payment Details ({invoice.paymentMode || 'N/A'})</p>
+              <div className="bg-slate-50/50 dark:bg-slate-800/20 border border-slate-200/60 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4 md:col-span-1 shadow-sm space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-bold text-indigo-650 dark:text-indigo-400 uppercase tracking-wider">Payment Details ({invoice.paymentMode || 'N/A'})</p>
+                  <span className={`px-2 py-0.5 rounded-full border text-[10px] font-extrabold uppercase tracking-wider ${payMeta.cls}`}>
+                    {payMeta.label}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-2 rounded-xl bg-white dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800 p-2 text-center text-[11px]">
+                  <div>
+                    <span className="block text-[9px] font-bold uppercase text-slate-400">Total</span>
+                    <span className="font-mono font-bold text-slate-800 dark:text-slate-100">₹{payMeta.total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[9px] font-bold uppercase text-emerald-600">Paid</span>
+                    <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300">₹{payMeta.paid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[9px] font-bold uppercase text-rose-500">Due</span>
+                    <span className="font-mono font-bold text-rose-600 dark:text-rose-400">₹{payMeta.balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                  </div>
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-slate-200/70 dark:bg-slate-800 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all ${payMeta.pct >= 100 ? 'bg-emerald-500' : payMeta.pct > 0 ? 'bg-amber-500' : 'bg-slate-300'}`}
+                    style={{ width: `${payMeta.pct}%` }}
+                  />
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
                   {(() => {
                     const parsed = parsePaymentMode(invoice.paymentMode);
@@ -1590,6 +1659,57 @@ Accounts Department`;
               </div>
             </div>
           </div>
+
+          {/* Vendor Invoice Attachments (Multiple Files — Always Updatable) */}
+          <AssetInvoiceAttachmentsSection
+            invoiceId={invoice.id}
+            attachments={invoice.attachments || []}
+            autoPersist={true}
+            disabled={isReadOnly}
+            title="Vendor Invoice Attachments"
+            onChange={(_nextList, updatedDoc) => {
+              qc.invalidateQueries({ queryKey: ['asset-ap-invoices'] });
+              if (updatedDoc && onInvoiceUpdated) onInvoiceUpdated(updatedDoc);
+            }}
+          />
+
+          {/* Payment Installments Log */}
+          {Array.isArray(invoice.paymentHistory) && invoice.paymentHistory.length > 0 && (
+            <div className="border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4 bg-slate-50/40 dark:bg-slate-900/30 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
+                  <CreditCard className="w-4 h-4 text-emerald-600" /> Payment Installments ({invoice.paymentHistory.length})
+                </p>
+                {!isReadOnly && onOpenPayment && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenPayment(invoice)}
+                    className="text-xs font-bold text-indigo-600 hover:underline cursor-pointer"
+                  >
+                    Manage / Edit
+                  </button>
+                )}
+              </div>
+              <div className="space-y-1.5">
+                {invoice.paymentHistory.map((h, i) => (
+                  <div key={h.id || i} className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                        ₹{Number(h.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-bold">
+                        {h.paymentMode || 'BANK_TRANSFER'}
+                      </span>
+                      {h.paymentRef && <span className="font-mono text-[10px] text-slate-500">Ref: {h.paymentRef}</span>}
+                    </div>
+                    <span className="text-[11px] text-slate-400">
+                      {h.paymentDate ? format(new Date(h.paymentDate), 'dd MMM yyyy, hh:mm a') : '—'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Communication History Logs Panel */}
           <div className="border border-slate-200/60 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5 bg-slate-50/50 dark:bg-slate-900/50 shadow-sm space-y-4">
@@ -1967,6 +2087,9 @@ function CreateAPInvoiceForm({ onBack, isReadOnly, invoicesCount = 0, editInvoic
     bankUpi: '',
     supplierQuoteRef: '',
     tds: '',
+    paymentStatus: 'UNPAID',
+    paidAmount: 0,
+    attachments: [],
   });
 
   const [isInterState, setIsInterState] = useState(() => savedDraft?.extras?.isInterState ?? false);
@@ -2150,6 +2273,9 @@ function CreateAPInvoiceForm({ onBack, isReadOnly, invoicesCount = 0, editInvoic
           bankUpi: found.bankUpi || '',
           supplierQuoteRef: found.supplierQuoteRef || '',
           tds: found.tdsAmount !== undefined ? String(found.tdsAmount) : '',
+          paymentStatus: found.paymentStatus || (found.status === 'Paid' ? 'PAID' : 'UNPAID'),
+          paidAmount: Number(found.paidAmount || 0),
+          attachments: Array.isArray(found.attachments) ? found.attachments : [],
         });
         setIsInterState(Boolean(found.isInterState));
         if (pos.length > 0) {
@@ -3158,10 +3284,70 @@ function CreateAPInvoiceForm({ onBack, isReadOnly, invoicesCount = 0, editInvoic
 
         {/* Payment Settlement Details */}
         <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5 bg-slate-50/20 dark:bg-slate-900/10 shadow-sm space-y-4">
-          <h3 className="text-xs font-bold text-indigo-650 dark:text-indigo-400 uppercase tracking-wider flex items-center gap-2">
-            <Banknote className="w-4 h-4" /> Payment Settlement Details
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xs font-bold text-indigo-650 dark:text-indigo-400 uppercase tracking-wider flex items-center gap-2">
+              <Banknote className="w-4 h-4" /> Payment Settlement Details
+            </h3>
+            {(() => {
+              const pStatus = String(form.paymentStatus || 'UNPAID').toUpperCase();
+              const cls = PAYMENT_STATUS_STYLES[pStatus] || PAYMENT_STATUS_STYLES.UNPAID;
+              const lbl = pStatus === 'PAID' ? 'PAID' : pStatus === 'PARTIALLY_PAID' ? 'PARTIAL PAID' : 'UNPAID';
+              return (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={`px-2.5 py-0.5 rounded-full border text-[10px] font-extrabold uppercase tracking-wider ${cls}`}>
+                    {lbl}
+                  </span>
+                  <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                    Paid: <strong className="text-emerald-600 dark:text-emerald-400">₹{Number(form.paidAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>
+                  </span>
+                </div>
+              );
+            })()}
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
+            <div className="space-y-1.5">
+              <Label>Payment Status</Label>
+              <div className="relative">
+                <select
+                  disabled={isReadOnly}
+                  value={form.paymentStatus || 'UNPAID'}
+                  onChange={e => {
+                    const nextSt = e.target.value;
+                    setForm(p => ({
+                      ...p,
+                      paymentStatus: nextSt,
+                      paidAmount:
+                        nextSt === 'PAID'
+                          ? grandTotal
+                          : nextSt === 'UNPAID'
+                          ? 0
+                          : Number(p.paidAmount || 0),
+                    }));
+                  }}
+                  className="w-full h-10 px-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-sm font-semibold appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-60"
+                >
+                  <option value="UNPAID">Unpaid</option>
+                  <option value="PARTIALLY_PAID">Partially Paid</option>
+                  <option value="PAID">Paid</option>
+                </select>
+                <ChevronDown className="w-4 h-4 text-slate-400 absolute right-2.5 top-3 pointer-events-none" />
+              </div>
+              {form.paymentStatus === 'PARTIALLY_PAID' && (
+                <div className="pt-1.5">
+                  <Label className="text-[10.5px] text-slate-500">Initial Paid Amount (₹)</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    disabled={isReadOnly}
+                    value={form.paidAmount ?? ''}
+                    onChange={e => update('paidAmount', e.target.value)}
+                    placeholder="0.00"
+                    className="h-9 mt-0.5 rounded-xl font-mono text-xs bg-white dark:bg-slate-950"
+                  />
+                </div>
+              )}
+            </div>
             <div className="space-y-1.5">
               <Label>Payment Method <span className="text-rose-500">*</span></Label>
               <div className="relative">
@@ -3191,8 +3377,6 @@ function CreateAPInvoiceForm({ onBack, isReadOnly, invoicesCount = 0, editInvoic
                 {!isFormFieldsDisabled && <ChevronDown className="w-4 h-4 text-slate-400 absolute right-2.5 top-3 pointer-events-none" />}
               </div>
             </div>
-
-            <div className="md:col-span-1"></div>
 
             {/* Bank Transfer or Net Banking fields */}
             {(form.paymentMethod === 'Bank Transfer' || (form.paymentMethod === 'Online Portal' && form.paymentType === 'Net Banking')) && (
@@ -3824,6 +4008,16 @@ function CreateAPInvoiceForm({ onBack, isReadOnly, invoicesCount = 0, editInvoic
           />
         </div>
 
+        {/* Vendor Invoice Attachments (Multiple Files) */}
+        <AssetInvoiceAttachmentsSection
+          invoiceId={editInvoiceId || null}
+          attachments={form.attachments || []}
+          autoPersist={false}
+          disabled={isReadOnly}
+          title="Vendor Invoice Attachments (Multiple Files)"
+          onChange={(nextList) => update('attachments', nextList)}
+        />
+
         {/* Narration */}
         <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5">
           <Label className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 block">Narration / Remarks</Label>
@@ -3846,6 +4040,7 @@ function CreateAPInvoiceForm({ onBack, isReadOnly, invoicesCount = 0, editInvoic
 export default function APInvoiceView() {
   const user = useAuthStore(s => s.user);
   const isReadOnly = user?.role === 'SUPERVISOR';
+  const [searchParams, setSearchParams] = useSearchParams();
   const {
     view,
     editId: editInvoiceId,
@@ -3859,6 +4054,7 @@ export default function APInvoiceView() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [selectedInvoice, setSelectedInvoice] = useState(null);
+  const [paymentModalInvoice, setPaymentModalInvoice] = useState(null);
   const [sortBy, setSortBy] = useState('recent');
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -3883,11 +4079,23 @@ export default function APInvoiceView() {
 
   const qc = useQueryClient();
 
-  const markPaidMutation = useMutation({
-    mutationFn: ({ id, pdfBase64 }) => api.patch(`/asset-management/ap-invoices/${id}/mark-paid`, { pdfBase64 }).then(r => r.data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['asset-ap-invoices'] }),
-    onError: err => Swal.fire({ icon: 'error', title: 'Error', text: err.response?.data?.error || 'Failed', confirmButtonColor: '#4f46e5' })
-  });
+  // Support deep link from /finance/documents, /finance/gst, /finance/gst-ledger (?id=...&action=payment)
+  useEffect(() => {
+    const deepId = searchParams.get('id');
+    const action = searchParams.get('action');
+    if (!deepId || invoices.length === 0) return;
+    const match = invoices.find((inv) => inv.id === deepId);
+    if (!match) return;
+    if (action === 'payment') {
+      setPaymentModalInvoice(match);
+    } else {
+      setSelectedInvoice(match);
+    }
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('id');
+    nextParams.delete('action');
+    setSearchParams(nextParams, { replace: true });
+  }, [invoices, searchParams, setSearchParams]);
 
   const deleteMutation = useMutation({
     mutationFn: id => api.delete(`/asset-management/ap-invoices/${id}`).then(r => r.data),
@@ -3932,7 +4140,12 @@ export default function APInvoiceView() {
       inv.vendorName,
       inv.vendorInvoiceNo,
     ], search);
-    const matchStatus = statusFilter === 'ALL' || inv.status === statusFilter;
+    const payMeta = getInvoicePaymentMeta(inv);
+    const matchStatus =
+      statusFilter === 'ALL' ||
+      inv.status === statusFilter ||
+      (statusFilter === 'Partially Paid' && payMeta.status === 'PARTIALLY_PAID') ||
+      (statusFilter === 'Paid' && payMeta.status === 'PAID');
     return matchSearch && matchStatus;
   });
 
@@ -3962,13 +4175,32 @@ export default function APInvoiceView() {
   if (view === 'create') return <CreateAPInvoiceForm key={editInvoiceId || 'new'} onBack={closeForm} isReadOnly={isReadOnly} invoicesCount={invoices.length} editInvoiceId={editInvoiceId} taxSettings={taxSettings} />;
 
   const totalInvoiced = invoices.reduce((s, i) => s + (Number(i.grandTotal) || 0), 0);
-  const totalPaid = invoices.filter(i => i.status === 'Paid').reduce((s, i) => s + (Number(i.grandTotal) || 0), 0);
-  const overdueCount = invoices.filter(i => i.status === 'Overdue').length;
+  const totalPaid = invoices.reduce((s, i) => s + getInvoicePaymentMeta(i).paid, 0);
+  const overdueCount = invoices.filter(i => i.dueDate && new Date(i.dueDate) < new Date() && getInvoicePaymentMeta(i).status !== 'PAID').length;
   const itcValue = invoices.reduce((s, i) => s + (Number(i.totalTax || i.totalGst) || 0), 0);
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      {selectedInvoice && <APInvoiceDetailModal invoice={selectedInvoice} onClose={() => setSelectedInvoice(null)} />}
+      {selectedInvoice && (
+        <APInvoiceDetailModal
+          invoice={selectedInvoice}
+          isReadOnly={isReadOnly}
+          onClose={() => setSelectedInvoice(null)}
+          onOpenPayment={(inv) => setPaymentModalInvoice(inv)}
+          onInvoiceUpdated={(updated) => setSelectedInvoice(updated)}
+        />
+      )}
+      {paymentModalInvoice && (
+        <AssetInvoicePaymentModal
+          invoice={paymentModalInvoice}
+          onClose={() => setPaymentModalInvoice(null)}
+          onUpdated={(updated) => {
+            qc.invalidateQueries({ queryKey: ['asset-ap-invoices'] });
+            qc.invalidateQueries({ queryKey: ['finance-documents'] });
+            if (selectedInvoice?.id === updated?.id) setSelectedInvoice(updated);
+          }}
+        />
+      )}
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
         <div>
@@ -4015,7 +4247,7 @@ export default function APInvoiceView() {
           <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}
             className="w-full sm:w-auto h-9 px-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none text-slate-700 dark:text-slate-350">
             <option value="ALL">All Status</option>
-            {['Draft', 'Pending Approval', 'Posted', 'Paid', 'Overdue', 'Cancelled'].map(s => <option key={s}>{s}</option>)}
+            {['Draft', 'Pending Approval', 'Posted', 'Partially Paid', 'Paid', 'Overdue', 'Cancelled'].map(s => <option key={s}>{s}</option>)}
           </select>
           <div className="relative w-full sm:w-48">
             <select value={sortBy} onChange={e => setSortBy(e.target.value)}
@@ -4052,16 +4284,24 @@ export default function APInvoiceView() {
             </div>
           </div>
         ) : paginatedItems.map(inv => {
-          const isOverdue = inv.dueDate && new Date(inv.dueDate) < new Date() && inv.status !== 'Paid';
+          const payMeta = getInvoicePaymentMeta(inv);
+          const isOverdue = inv.dueDate && new Date(inv.dueDate) < new Date() && payMeta.status !== 'PAID';
           return (
             <div key={inv.id} className={`rounded-2xl border border-slate-200/60 dark:border-slate-800/60 p-3.5 space-y-3 shadow-sm ${isOverdue ? 'bg-rose-50/30 dark:bg-rose-950/10' : 'bg-white dark:bg-slate-900'}`}>
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <button onClick={() => setSelectedInvoice(inv)} className="font-mono font-bold text-indigo-650 dark:text-indigo-400 text-xs hover:underline break-all text-left">{inv.apInvoiceNo}</button>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <button onClick={() => setSelectedInvoice(inv)} className="font-mono font-bold text-indigo-650 dark:text-indigo-400 text-xs hover:underline break-all text-left">{inv.apInvoiceNo}</button>
+                    {(inv.attachments?.length || 0) > 0 && (
+                      <span className="inline-flex items-center gap-0.5 rounded bg-indigo-50 dark:bg-indigo-950/50 px-1.5 py-0.5 text-[9.5px] font-bold text-indigo-600 dark:text-indigo-300">
+                        <Paperclip className="w-2.5 h-2.5" /> {inv.attachments.length}
+                      </span>
+                    )}
+                  </div>
                   <p className="font-semibold text-sm text-slate-800 dark:text-slate-200 mt-0.5 break-words">{inv.vendorName}</p>
                   <p className="font-mono text-[11px] text-slate-505 break-all">{inv.vendorInvoiceNo}</p>
                 </div>
-                <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border shrink-0 ${STATUS_STYLES[inv.status] || STATUS_STYLES.Draft}`}>{inv.status}</span>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border shrink-0 uppercase ${payMeta.cls}`}>{payMeta.label}</span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs pt-2 border-t border-slate-100 dark:border-slate-800/80">
                 <div>
@@ -4097,13 +4337,10 @@ export default function APInvoiceView() {
                 <Button variant="ghost" size="icon" onClick={() => handleDownloadPDF(inv, false, pos, taxSettings)} className="h-8 w-8 rounded-lg text-slate-400 hover:text-indigo-600" title="Download PDF">
                   <Download className="w-4 h-4" />
                 </Button>
-                {!isReadOnly && ['Posted', 'Pending Approval'].includes(inv.status) && (
-                  <Button variant="ghost" size="sm" onClick={() => {
-                    const pdfBase64 = handleDownloadPDF(inv, 'base64', pos, taxSettings);
-                    markPaidMutation.mutate({ id: inv.id, pdfBase64 });
-                  }} disabled={markPaidMutation.isPending}
-                    className="h-8 px-2.5 text-xs text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 rounded-lg gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> Mark Paid
+                {!isReadOnly && (
+                  <Button variant="ghost" size="sm" onClick={() => setPaymentModalInvoice(inv)}
+                    className="h-8 px-2.5 text-xs text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 rounded-lg gap-1 font-bold">
+                    <CreditCard className="w-3.5 h-3.5" /> {payMeta.status === 'PAID' ? 'Payment' : 'Pay / Installments'}
                   </Button>
                 )}
                 {!isReadOnly && (
@@ -4111,20 +4348,20 @@ export default function APInvoiceView() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      disabled={inv.status === 'Paid'}
+                      disabled={payMeta.status === 'PAID'}
                       onClick={() => openEdit(inv.id)}
                       className="h-8 w-8 rounded-lg text-slate-400 hover:text-indigo-650 disabled:opacity-40 disabled:cursor-not-allowed"
-                      title={inv.status === 'Paid' ? "Paid invoice cannot be edited" : "Edit Invoice"}
+                      title={payMeta.status === 'PAID' ? "Paid invoice cannot be edited" : "Edit Invoice"}
                     >
                       <Edit className="w-4 h-4" />
                     </Button>
                     <Button
                       variant="ghost"
                       size="icon"
-                      disabled={inv.status === 'Paid'}
+                      disabled={payMeta.status === 'PAID' || payMeta.paid > 0}
                       onClick={() => handleDeleteInvoice(inv)}
                       className="h-8 w-8 rounded-lg text-slate-400 hover:text-rose-600 disabled:opacity-40 disabled:cursor-not-allowed"
-                      title={inv.status === 'Paid' ? "Paid invoice cannot be deleted" : "Delete AP Invoice"}
+                      title={payMeta.paid > 0 ? "Invoice with payments cannot be deleted" : "Delete AP Invoice"}
                     >
                       <Trash2 className="w-4 h-4" />
                     </Button>
@@ -4161,11 +4398,19 @@ export default function APInvoiceView() {
                 </div>
               </td></tr>
             ) : paginatedItems.map(inv => {
-              const isOverdue = inv.dueDate && new Date(inv.dueDate) < new Date() && inv.status !== 'Paid';
+              const payMeta = getInvoicePaymentMeta(inv);
+              const isOverdue = inv.dueDate && new Date(inv.dueDate) < new Date() && payMeta.status !== 'PAID';
               return (
                 <tr key={inv.id} className={`hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-colors ${isOverdue ? 'bg-rose-50/30 dark:bg-rose-950/10' : ''}`}>
                   <td className="px-4 py-3">
-                    <button onClick={() => setSelectedInvoice(inv)} className="font-mono font-bold text-indigo-650 dark:text-indigo-400 text-xs hover:underline">{inv.apInvoiceNo}</button>
+                    <div className="flex items-center gap-1.5">
+                      <button onClick={() => setSelectedInvoice(inv)} className="font-mono font-bold text-indigo-650 dark:text-indigo-400 text-xs hover:underline">{inv.apInvoiceNo}</button>
+                      {(inv.attachments?.length || 0) > 0 && (
+                        <span className="inline-flex items-center gap-0.5 rounded bg-indigo-50 dark:bg-indigo-950/50 px-1.5 py-0.5 text-[9.5px] font-bold text-indigo-600 dark:text-indigo-300" title={`${inv.attachments.length} attachment(s)`}>
+                          <Paperclip className="w-2.5 h-2.5" /> {inv.attachments.length}
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="px-4 py-3 font-semibold text-slate-800 dark:text-slate-200">{inv.vendorName}</td>
                   <td className="px-4 py-3 font-mono text-xs text-slate-505">{inv.vendorInvoiceNo}</td>
@@ -4179,7 +4424,14 @@ export default function APInvoiceView() {
                   <td className="px-4 py-3 text-emerald-600 dark:emerald-400">₹{Number(inv.totalCgst + inv.totalSgst + inv.totalIgst || inv.totalGst || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</td>
                   <td className="px-4 py-3 font-bold text-slate-900 dark:text-white">₹{Number(inv.grandTotal || inv.invoiceTotal || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</td>
                   <td className="px-4 py-3">
-                    <span className={`px-2.5 py-1 rounded-full text-xs font-bold border ${STATUS_STYLES[inv.status] || STATUS_STYLES.Draft}`}>{inv.status}</span>
+                    <div className="space-y-0.5">
+                      <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold border uppercase ${payMeta.cls}`}>{payMeta.label}</span>
+                      {payMeta.paid > 0 && payMeta.balance > 0 && (
+                        <div className="text-[9.5px] font-mono text-slate-500">
+                          Paid ₹{payMeta.paid.toLocaleString('en-IN', { maximumFractionDigits: 0 })} · Due ₹{payMeta.balance.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                        </div>
+                      )}
+                    </div>
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-1">
@@ -4192,13 +4444,11 @@ export default function APInvoiceView() {
                       <Button variant="ghost" size="icon" onClick={() => handleDownloadPDF(inv, false, pos, taxSettings)} className="h-8 w-8 rounded-lg text-slate-400 hover:text-indigo-600" title="Download PDF">
                         <Download className="w-4 h-4" />
                       </Button>
-                      {!isReadOnly && ['Posted', 'Pending Approval'].includes(inv.status) && (
-                        <Button variant="ghost" size="sm" onClick={() => {
-                          const pdfBase64 = handleDownloadPDF(inv, 'base64', pos, taxSettings);
-                          markPaidMutation.mutate({ id: inv.id, pdfBase64 });
-                        }} disabled={markPaidMutation.isPending}
-                          className="h-8 px-3 text-xs text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 rounded-lg gap-1">
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Mark Paid
+                      {!isReadOnly && (
+                        <Button variant="ghost" size="sm" onClick={() => setPaymentModalInvoice(inv)}
+                          className="h-8 px-2.5 text-xs text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 rounded-lg gap-1 font-bold"
+                          title="Record / edit installment payments">
+                          <CreditCard className="w-3.5 h-3.5" /> {payMeta.status === 'PAID' ? 'Log' : 'Pay'}
                         </Button>
                       )}
                       {!isReadOnly && (
@@ -4206,20 +4456,20 @@ export default function APInvoiceView() {
                           <Button
                             variant="ghost"
                             size="icon"
-                            disabled={inv.status === 'Paid'}
+                            disabled={payMeta.status === 'PAID'}
                             onClick={() => openEdit(inv.id)}
                             className="h-8 w-8 rounded-lg text-slate-400 hover:text-indigo-650 disabled:opacity-40 disabled:cursor-not-allowed"
-                            title={inv.status === 'Paid' ? "Paid invoice cannot be edited" : "Edit Invoice"}
+                            title={payMeta.status === 'PAID' ? "Paid invoice cannot be edited" : "Edit Invoice"}
                           >
                             <Edit className="w-4 h-4" />
                           </Button>
                           <Button
                             variant="ghost"
                             size="icon"
-                            disabled={inv.status === 'Paid'}
+                            disabled={payMeta.status === 'PAID' || payMeta.paid > 0}
                             onClick={() => handleDeleteInvoice(inv)}
                             className="h-8 w-8 rounded-lg text-slate-400 hover:text-rose-600 disabled:opacity-40 disabled:cursor-not-allowed"
-                            title={inv.status === 'Paid' ? "Paid invoice cannot be deleted" : "Delete AP Invoice"}
+                            title={payMeta.paid > 0 ? "Invoice with payments cannot be deleted" : "Delete AP Invoice"}
                           >
                             <Trash2 className="w-4 h-4" />
                           </Button>

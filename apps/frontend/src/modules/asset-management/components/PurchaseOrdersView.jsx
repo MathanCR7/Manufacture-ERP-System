@@ -37,7 +37,6 @@ const PO_DATE_FIELDS = ['poDate', 'deliveryDate'];
 
 
 const GST_RATES = [0, 5, 12, 18, 28];
-const PAYMENT_MODES = ['Bank Transfer (NEFT)', 'Bank Transfer (RTGS)', 'Cheque', 'DD', 'Online Portal', 'Letter of Credit', 'Cash/Direct'];
 
 const UOM_OPTIONS = UNIVERSAL_UOM_STRING_LIST;
 
@@ -1932,28 +1931,10 @@ function CreatePOForm({ onBack, isReadOnly, prefillFromPQ, editPOId }) {
 
         <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-5">
           <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
-            <Truck className="w-4 h-4 text-indigo-500" /> Delivery & Payment
+            <Truck className="w-4 h-4 text-indigo-500" /> Delivery Details
           </h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <DatePicker label="Delivery Date" value={form.deliveryDate} onChange={d => update('deliveryDate', d)} placeholder="Expected delivery" />
-            <div className="space-y-1.5">
-              <Label>Payment Terms</Label>
-              <div className="relative">
-                <select value={form.paymentTerms} disabled={isFinanceLocked} onChange={e => update('paymentTerms', e.target.value)} className="w-full h-10 px-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-60 disabled:cursor-not-allowed">
-                  {['Net 30', 'Net 45', 'Net 60', '100% Advance', '50% Advance', 'LC/Bank'].map(t => <option key={t}>{t}</option>)}
-                </select>
-                <ChevronDown className="w-4 h-4 text-slate-400 absolute right-2.5 top-3 pointer-events-none" />
-              </div>
-            </div>
-            <div className="space-y-1.5">
-              <Label>Payment Mode</Label>
-              <div className="relative">
-                <select value={form.paymentMode} disabled={isFinanceLocked} onChange={e => update('paymentMode', e.target.value)} className="w-full h-10 px-3 pr-8 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-sm appearance-none focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-60 disabled:cursor-not-allowed">
-                  {PAYMENT_MODES.map(m => <option key={m}>{m}</option>)}
-                </select>
-                <ChevronDown className="w-4 h-4 text-slate-400 absolute right-2.5 top-3 pointer-events-none" />
-              </div>
-            </div>
             <div className="space-y-1.5">
               <Label>Delivery Address</Label>
               <Input value={form.deliveryAddress} onChange={e => update('deliveryAddress', e.target.value)} className="h-10 rounded-xl" />

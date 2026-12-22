@@ -1,6 +1,9 @@
+const fs = require('fs');
+const path = require('path');
 const assetService = require('./asset-management.service');
 const prisma = require('../../database/prisma');
 const { resendDocument } = require('../../utils/communication');
+const assetInvoiceStorage = require('../../utils/assetInvoiceFileStorage');
 
 const emailRateLimiter = {
   limits: new Map(),
@@ -264,6 +267,74 @@ class AssetManagementController {
       res.json(invoice);
     } catch (error) {
       res.status(400).json({ error: error.message });
+    }
+  }
+
+  async uploadInvoiceAttachments(req, res) {
+    try {
+      const files = req.files || (req.file ? [req.file] : []);
+      if (!files || files.length === 0) {
+        return res.status(400).json({ error: 'No files provided for upload.' });
+      }
+      const invoiceId = req.body?.invoiceId || `temp_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const { dir, safeId } = assetInvoiceStorage.getAssetInvoiceDir(invoiceId);
+      const savedFiles = [];
+      for (const f of files) {
+        const ext = path.extname(f.originalname) || '';
+        const base = path.basename(f.originalname, ext).replace(/[^a-zA-Z0-9_-]/g, '_');
+        const uniqueName = `${Date.now()}_${Math.random().toString(36).substring(2, 6)}_${base}${ext}`;
+        const filePath = path.join(dir, uniqueName);
+        fs.writeFileSync(filePath, f.buffer);
+        savedFiles.push({
+          id: `att_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+          name: f.originalname,
+          originalName: f.originalname,
+          url: `/uploads/asset-invoices/${safeId}/${uniqueName}`,
+          size: f.size,
+          type: f.mimetype,
+          uploadedAt: new Date().toISOString(),
+        });
+      }
+      return res.json({ success: true, files: savedFiles });
+    } catch (error) {
+      return res.status(400).json({ error: error.message || 'Failed to upload attachments.' });
+    }
+  }
+
+  async removeInvoiceAttachmentFile(req, res) {
+    try {
+      const url = req.body?.url || req.query?.url;
+      if (!url) {
+        return res.status(400).json({ error: 'Attachment url is required.' });
+      }
+      const deleted = assetInvoiceStorage.deleteAssetInvoiceAttachmentFile(url);
+      return res.json({ success: true, deleted });
+    } catch (error) {
+      return res.status(400).json({ error: error.message });
+    }
+  }
+
+  async updateInvoiceAttachments(req, res) {
+    try {
+      const attachments = Array.isArray(req.body?.attachments) ? req.body.attachments : [];
+      const invoice = await assetService.updateInvoiceAttachments(req.params.id, attachments);
+      return res.json(invoice);
+    } catch (error) {
+      return res.status(400).json({ error: error.message });
+    }
+  }
+
+  async updateInvoicePayment(req, res) {
+    try {
+      const invoice = await assetService.updateInvoicePayment(
+        req.params.id,
+        req.body || {},
+        req.user?.id || 'system',
+        req.user?.role || 'PURCHASE_ACCOUNTANT'
+      );
+      return res.json(invoice);
+    } catch (error) {
+      return res.status(400).json({ error: error.message });
     }
   }
 

@@ -741,7 +741,12 @@ async function loadUnifiedGstVouchers(db = prisma, options = {}) {
         isInterState,
         isReverseCharge: false,
         status: inv.status || 'Open',
-        paymentStatus: inv.status === 'Paid' ? 'PAID' : 'UNPAID',
+        paymentStatus: (() => {
+          const ps = String(inv.payment_status || '').toUpperCase();
+          if (ps === 'PAID' || String(inv.status || '').toUpperCase() === 'PAID') return 'PAID';
+          if (ps === 'PARTIALLY_PAID' || ps === 'PARTIAL' || Number(inv.paid_amount || 0) > 0) return 'PARTIALLY_PAID';
+          return 'UNPAID';
+        })(),
         taxablePaise: headerTaxablePaise || splits.reduce((a, b) => a + b.taxablePaise, 0),
         cgstPaise: storedCgst,
         sgstPaise: storedSgst,

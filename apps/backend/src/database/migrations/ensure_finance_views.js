@@ -91,6 +91,59 @@ const FINANCE_VIEW_DEFINITIONS = [
           ), 0)::numeric(14,2) AS advance_amount
         FROM asset_pos apo
         LEFT JOIN parties p ON p.id = apo.vendor_code OR p.id = ('V-' || MD5(apo.vendor_name))
+        WHERE NOT EXISTS (
+          SELECT 1
+          FROM asset_ap_invoices ai
+          WHERE ai.po_no = apo.po_no
+            AND UPPER(COALESCE(ai.status, '')) NOT IN ('CANCELLED', 'VOID', 'DELETED')
+        )
+
+        UNION ALL
+
+        -- 2b. Capital Asset A/P Invoices (reflects live PAID / PARTIALLY_PAID / UNPAID settlement status)
+        SELECT
+          'ASSET_AP_INVOICE'::text AS doc_type,
+          ai.id::text AS doc_id,
+          COALESCE(NULLIF(TRIM(ai.vendor_invoice_no), ''), ai.invoice_no)::text AS doc_no,
+          COALESCE(ai.vendor_invoice_date::date, ai.posting_date::date) AS doc_date,
+          COALESCE(ai.due_date::date, (ai.posting_date::date + 30)) AS due_date,
+          COALESCE(p.id, ai.vendor_code, 'V-' || MD5(ai.vendor_name))::text AS party_id,
+          COALESCE(p.name, ai.vendor_name, 'Unknown Vendor')::text AS party_name,
+          'PAYABLE'::text AS direction,
+          ROUND(COALESCE(ai.taxable_amount, 0), 2) AS subtotal,
+          ROUND(COALESCE(ai.total_cgst, 0), 2) AS tax_cgst,
+          ROUND(COALESCE(ai.total_sgst, 0), 2) AS tax_sgst,
+          ROUND(COALESCE(ai.total_igst, 0), 2) AS tax_igst,
+          ROUND(
+            COALESCE(ai.freight, 0) + COALESCE(ai.loading_charges, 0) + COALESCE(ai.unloading_charges, 0) +
+            COALESCE(ai.packing_charges, 0) + COALESCE(ai.insurance, 0) + COALESCE(ai.other_charges, 0),
+            2
+          ) AS other_charges,
+          ROUND(COALESCE(ai.round_off, 0), 2) AS round_off,
+          ROUND(COALESCE(ai.invoice_total, ai.net_payable, 0), 2) AS grand_total,
+          COALESCE(ai.status, 'Posted')::text AS document_status,
+          CASE
+            WHEN UPPER(COALESCE(ai.payment_status, '')) = 'PAID' OR UPPER(COALESCE(ai.status, '')) = 'PAID' THEN 'COMPLETE'
+            WHEN UPPER(COALESCE(ai.payment_status, '')) IN ('PARTIALLY_PAID', 'PARTIAL') OR COALESCE(ai.paid_amount, 0) > 0 THEN 'PARTIAL'
+            ELSE 'PENDING'
+          END::text AS fulfilment_status,
+          GREATEST(
+            COALESCE(ai.paid_amount, 0),
+            COALESCE((
+              SELECT SUM(pa.amount)
+              FROM payment_allocations pa
+              WHERE pa.doc_type = 'ASSET_AP_INVOICE' AND pa.doc_id = ai.id
+            ), 0),
+            CASE
+              WHEN UPPER(COALESCE(ai.status, '')) = 'PAID' OR UPPER(COALESCE(ai.payment_status, '')) = 'PAID'
+              THEN COALESCE(ai.invoice_total, ai.net_payable, 0)
+              ELSE 0
+            END
+          )::numeric(14,2) AS paid_amount,
+          0::numeric(14,2) AS advance_amount
+        FROM asset_ap_invoices ai
+        LEFT JOIN parties p ON p.id = ai.vendor_code OR p.id = ('V-' || MD5(ai.vendor_name))
+        WHERE UPPER(COALESCE(ai.status, '')) NOT IN ('CANCELLED', 'VOID', 'DELETED')
 
         UNION ALL
 
