@@ -1,4 +1,5 @@
 const { resolveDateRange } = require('../../../utils/dateRangePresets');
+const { isAutoInvoiceRmAdjustmentNote } = require('../../../utils/rmProductionUsage');
 
 const toNum = (v, fallback = 0) => {
   const n = Number(v);
@@ -989,8 +990,7 @@ async function buildSupplierVendorReport(
   const rmAdjustments = [];
   for (const adj of rmAdjustmentsRaw || []) {
     if (!inDateScope(adj.createdAt)) continue;
-    const notesLower = String(adj.notes || '').toLowerCase();
-    if (notesLower.includes('sold / dispatched in') || notesLower.includes('sold/dispatched in')) continue;
+    if (isAutoInvoiceRmAdjustmentNote(adj.notes)) continue;
 
     const m = rmById.get(adj.rawMaterialId);
     const qty = Math.abs(round4(adj.quantity));

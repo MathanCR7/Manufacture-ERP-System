@@ -427,6 +427,24 @@ function pickMatchingGrnBatch(grnBatches, rm) {
   return null;
 }
 
+/**
+ * Identifies auto-generated RMStockAdjustment rows created during Invoice / Tax Invoice / POS
+ * creation or editing so ledgers & reports do not double-count them alongside customer_order_items.
+ * Sample Order edits remain included because Sample Orders are excluded from invoice resale queries.
+ */
+function isAutoInvoiceRmAdjustmentNote(notes) {
+  const s = String(notes || '').toLowerCase();
+  if (!s) return false;
+  if (s.includes('sold / dispatched in') || s.includes('sold/dispatched in')) return true;
+  if (
+    (s.includes('additional issued during ') || s.includes('reduced/reverted during ')) &&
+    /\b(invoice|tax invoice|pos)\s+edit\b/.test(s)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 module.exports = {
   parseProductRmsJson,
   classifyProductionUsageStatus,
@@ -434,5 +452,6 @@ module.exports = {
   resolveNormalizedItemBaseQty,
   buildMergedProductionUsageLines,
   isBatchForRawMaterial,
-  pickMatchingGrnBatch
+  pickMatchingGrnBatch,
+  isAutoInvoiceRmAdjustmentNote
 };

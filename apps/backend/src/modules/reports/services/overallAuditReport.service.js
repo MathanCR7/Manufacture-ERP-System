@@ -6,7 +6,12 @@ const {
   classifyWaitingOrder,
 } = require('../../production/services/productStockQuery.service');
 const { ensureCustomerOrderSourceColumn } = require('../../../database/migrations/ensure_customer_portal_schema');
-const { buildMergedProductionUsageLines, classifyProductionUsageStatus, resolveNormalizedItemBaseQty } = require('../../../utils/rmProductionUsage');
+const {
+  buildMergedProductionUsageLines,
+  classifyProductionUsageStatus,
+  resolveNormalizedItemBaseQty,
+  isAutoInvoiceRmAdjustmentNote
+} = require('../../../utils/rmProductionUsage');
 
 const toNum = (v, fallback = 0) => {
   const n = Number(v);
@@ -735,8 +740,7 @@ async function buildOverallAuditReport(
   let rmAdjNetQty = 0; let rmAdjExcl = 0; let rmAdjTax = 0; let rmAdjIncl = 0;
   const rmAdjRows = [];
   for (const adj of rmAdjustmentsRaw || []) {
-    const notesLower = String(adj.notes || '').toLowerCase();
-    if (notesLower.includes('sold / dispatched in') || notesLower.includes('sold/dispatched in')) {
+    if (isAutoInvoiceRmAdjustmentNote(adj.notes)) {
       continue;
     }
     const m = rmById.get(adj.rawMaterialId);

@@ -12,7 +12,8 @@ const {
   resolveNormalizedItemBaseQty,
   buildMergedProductionUsageLines,
   isBatchForRawMaterial,
-  pickMatchingGrnBatch
+  pickMatchingGrnBatch,
+  isAutoInvoiceRmAdjustmentNote
 } = require('../../utils/rmProductionUsage');
 const { isInvoiceOrPosOrder } = require('../production/services/productStockQuery.service');
 const { filterAndRankFuzzy } = require('../../utils/smartFuzzyMatch');
@@ -2815,10 +2816,7 @@ exports.getMaterialHistory = async (req, res, next) => {
     });
 
     const formattedAdjustments = adjustments
-      .filter(a => {
-        const notesLower = String(a.notes || '').toLowerCase();
-        return !notesLower.includes('sold / dispatched in') && !notesLower.includes('sold/dispatched in');
-      })
+      .filter(a => !isAutoInvoiceRmAdjustmentNote(a.notes))
       .map(a => ({
         id: a.id,
         type: a.type,
@@ -4806,10 +4804,9 @@ async function computeRmStockCore(queryParams = {}) {
 
     // 4. Process RM Stock Adjustments (ADDITION = IN, SUBTRACTION = OUT)
     for (const adj of adjustments) {
-      // Prevent double counting of invoice sales: if the adjustment was auto-generated during invoice dispatch,
+      // Prevent double counting of invoice sales/edits: if the adjustment was auto-generated during invoice dispatch or edit,
       // it is processed with full customer & invoice context under resaleItems below.
-      const adjNotes = String(adj.notes || '').toLowerCase();
-      if (adjNotes.includes('sold / dispatched in') || adjNotes.includes('sold/dispatched in')) {
+      if (isAutoInvoiceRmAdjustmentNote(adj.notes)) {
         continue;
       }
 
