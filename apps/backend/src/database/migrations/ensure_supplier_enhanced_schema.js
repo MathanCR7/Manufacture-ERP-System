@@ -40,4 +40,18 @@ async function ensureSupplierEnhancedSchema(prisma = defaultPrisma, force = fals
   return { applied, errors };
 }
 
+if (require.main === module) {
+  ensureSupplierEnhancedSchema(defaultPrisma, true)
+    .then(async (res) => {
+      console.log(`Supplier enhanced schema check completed (${res.applied} statements executed, ${res.errors.length} warnings).`);
+      await defaultPrisma.$disconnect();
+      if (res.errors.length > 0) process.exit(1);
+    })
+    .catch(async (err) => {
+      console.error('Supplier enhanced schema migration failed:', err);
+      await defaultPrisma.$disconnect();
+      process.exit(1);
+    });
+}
+
 module.exports = { ensureSupplierEnhancedSchema };
