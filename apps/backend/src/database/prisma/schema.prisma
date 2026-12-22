@@ -3563,3 +3563,453 @@ model PaymentAdviceSeries {
 
   @@map("payment_advice_series")
 }
+
+// ─────────────────────────── CRM Module Models (Additive) ───────────────────────────
+
+model CrmSequence {
+  prefix      String   @id
+  label       String
+  nextNum     Int      @default(1) @map("next_num")
+  padding     Int      @default(4)
+  yearlyReset Boolean  @default(true) @map("yearly_reset")
+  lastYear    Int      @default(2026) @map("last_year")
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("crm_sequences")
+}
+
+model CrmSetting {
+  key       String   @id
+  valueJson Json     @default("{}") @map("value_json")
+  updatedBy String?  @map("updated_by")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("crm_settings")
+}
+
+model CrmAuditLog {
+  id         String   @id @default(uuid())
+  entityType String   @map("entity_type")
+  entityId   String?  @map("entity_id")
+  action     String
+  summary    String?
+  beforeJson Json?    @map("before_json")
+  afterJson  Json?    @map("after_json")
+  userId     String?  @map("user_id")
+  userName   String?  @map("user_name")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([entityType, entityId], map: "idx_crm_audit_entity")
+  @@index([createdAt(sort: Desc)], map: "idx_crm_audit_created")
+  @@map("crm_audit_logs")
+}
+
+model CrmPriceList {
+  id            String    @id @default(uuid())
+  name          String
+  financialYear String    @default("FY 2026-27") @map("financial_year")
+  validFrom     DateTime? @map("valid_from") @db.Date
+  validTo       DateTime? @map("valid_to") @db.Date
+  isDefault     Boolean   @default(false) @map("is_default")
+  items         Json      @default("[]")
+  isActive      Boolean   @default(true) @map("is_active")
+  createdBy     String?   @map("created_by")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedBy     String?   @map("updated_by")
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("crm_price_lists")
+}
+
+model CrmCustomerProfile {
+  customerId   String   @id @map("customer_id")
+  customerCode String?  @unique @map("customer_code")
+  pan          String?
+  paymentTerms String?  @default("30 days") @map("payment_terms")
+  crmStatus    String   @default("Active") @map("crm_status")
+  priceListId  String?  @map("price_list_id")
+  region       String?
+  industry     String?
+  ownerId      String?  @map("owner_id")
+  notes        String?
+  createdBy    String?  @map("created_by")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedBy    String?  @map("updated_by")
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("crm_customer_profiles")
+}
+
+model CrmContact {
+  id         String   @id @default(uuid())
+  customerId String   @map("customer_id")
+  name       String
+  role       String?
+  phone      String?
+  email      String?
+  isPrimary  Boolean  @default(false) @map("is_primary")
+  notes      String?
+  isActive   Boolean  @default(true) @map("is_active")
+  createdBy  String?  @map("created_by")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedBy  String?  @map("updated_by")
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([customerId], map: "idx_crm_contacts_cust")
+  @@map("crm_contacts")
+}
+
+model CrmAddress {
+  id           String   @id @default(uuid())
+  customerId   String   @map("customer_id")
+  plantName    String   @map("plant_name")
+  addressType  String   @default("Ship-to") @map("address_type")
+  addressLine1 String?  @map("address_line_1")
+  addressLine2 String?  @map("address_line_2")
+  addressLine3 String?  @map("address_line_3")
+  city         String?
+  state        String?
+  stateCode    String?  @map("state_code")
+  gstin        String?
+  isDefault    Boolean  @default(false) @map("is_default")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdBy    String?  @map("created_by")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedBy    String?  @map("updated_by")
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([customerId], map: "idx_crm_addresses_cust")
+  @@map("crm_addresses")
+}
+
+model CrmLead {
+  id                     String    @id @default(uuid())
+  leadNo                 String    @unique @map("lead_no")
+  companyName            String    @map("company_name")
+  contactPerson          String    @map("contact_person")
+  phone                  String?
+  email                  String?
+  city                   String?
+  state                  String?
+  industry               String    @default("Other")
+  source                 String    @default("Website")
+  productInterest        String?   @map("product_interest")
+  ownerId                String?   @map("owner_id")
+  status                 String    @default("New")
+  nextFollowUp           DateTime? @map("next_follow_up") @db.Date
+  dropReason             String?   @map("drop_reason")
+  convertedCustomerId    String?   @map("converted_customer_id")
+  convertedOpportunityId String?   @map("converted_opportunity_id")
+  convertedAt            DateTime? @map("converted_at") @db.Timestamptz(6)
+  notes                  String?
+  isActive               Boolean   @default(true) @map("is_active")
+  createdBy              String?   @map("created_by")
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedBy              String?   @map("updated_by")
+  updatedAt              DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status], map: "idx_crm_leads_status")
+  @@index([ownerId], map: "idx_crm_leads_owner")
+  @@map("crm_leads")
+}
+
+model CrmOpportunity {
+  id            String    @id @default(uuid())
+  oppNo         String    @unique @map("opp_no")
+  customerId    String    @map("customer_id")
+  leadId        String?   @map("lead_id")
+  title         String
+  value         Decimal   @default(0) @db.Decimal(15, 2)
+  stage         String    @default("Qualification")
+  probability   Decimal   @default(10) @db.Decimal(5, 2)
+  expectedClose DateTime? @map("expected_close") @db.Date
+  ownerId       String?   @map("owner_id")
+  region        String?
+  productGroup  String?   @map("product_group")
+  competitor    String?
+  lostReason    String?   @map("lost_reason")
+  notes         String?
+  closedAt      DateTime? @map("closed_at") @db.Timestamptz(6)
+  isActive      Boolean   @default(true) @map("is_active")
+  createdBy     String?   @map("created_by")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedBy     String?   @map("updated_by")
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([stage], map: "idx_crm_opps_stage")
+  @@index([customerId], map: "idx_crm_opps_cust")
+  @@map("crm_opportunities")
+}
+
+model CrmEnquiry {
+  id                   String    @id @default(uuid())
+  enqNo                String    @unique @map("enq_no")
+  enqDate              DateTime  @default(now()) @map("enq_date") @db.Date
+  customerId           String    @map("customer_id")
+  contactId            String?   @map("contact_id")
+  opportunityId        String?   @map("opportunity_id")
+  supplierId           String?   @map("supplier_id")
+  quoteDueDate         DateTime? @map("quote_due_date") @db.Date
+  requiredDeliveryDate DateTime? @map("required_delivery_date") @db.Date
+  finishToleranceTests String?   @map("finish_tolerance_tests")
+  drawingRevision      String?   @default("A") @map("drawing_revision")
+  items                Json      @default("[]")
+  drawings             Json      @default("[]")
+  status               String    @default("Open")
+  regretReason         String?   @map("regret_reason")
+  notes                String?
+  ownerId              String?   @map("owner_id")
+  isActive             Boolean   @default(true) @map("is_active")
+  createdBy            String?   @map("created_by")
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedBy            String?   @map("updated_by")
+  updatedAt            DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([customerId], map: "idx_crm_enq_cust")
+  @@index([status], map: "idx_crm_enq_status")
+  @@map("crm_enquiries")
+}
+
+model CrmCosting {
+  id                String    @id @default(uuid())
+  costingNo         String    @unique @map("costing_no")
+  costingDate       DateTime  @default(now()) @map("costing_date") @db.Date
+  enquiryId         String    @map("enquiry_id")
+  customerId        String?   @map("customer_id")
+  feasible          String    @default("Yes")
+  deviationNotes    String?   @map("deviation_notes")
+  bomLines          Json      @default("[]") @map("bom_lines")
+  routingLines      Json      @default("[]") @map("routing_lines")
+  orderQty          Decimal   @default(1) @map("order_qty") @db.Decimal(15, 3)
+  materialCost      Decimal   @default(0) @map("material_cost") @db.Decimal(15, 2)
+  machiningCost     Decimal   @default(0) @map("machining_cost") @db.Decimal(15, 2)
+  finishingCost     Decimal   @default(0) @map("finishing_cost") @db.Decimal(15, 2)
+  toolingCost       Decimal   @default(0) @map("tooling_cost") @db.Decimal(15, 2)
+  toolingMode       String    @default("Amortized") @map("tooling_mode")
+  toolingPerPiece   Decimal   @default(0) @map("tooling_per_piece") @db.Decimal(15, 2)
+  overheadCost      Decimal   @default(0) @map("overhead_cost") @db.Decimal(15, 2)
+  packingCost       Decimal   @default(0) @map("packing_cost") @db.Decimal(15, 2)
+  totalCostPerPiece Decimal   @default(0) @map("total_cost_per_piece") @db.Decimal(15, 2)
+  capacityCheck     String    @default("Available") @map("capacity_check")
+  leadTimeDays      Int       @default(15) @map("lead_time_days")
+  approvalStatus    String    @default("Draft") @map("approval_status")
+  returnComment     String?   @map("return_comment")
+  approvedBy        String?   @map("approved_by")
+  approvedAt        DateTime? @map("approved_at") @db.Timestamptz(6)
+  preparedBy        String?   @map("prepared_by")
+  notes             String?
+  isActive          Boolean   @default(true) @map("is_active")
+  createdBy         String?   @map("created_by")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedBy         String?   @map("updated_by")
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([enquiryId], map: "idx_crm_costing_enq")
+  @@index([approvalStatus], map: "idx_crm_costing_status")
+  @@map("crm_costings")
+}
+
+model CrmQuotation {
+  id               String    @id @default(uuid())
+  quoteNo          String    @map("quote_no")
+  revision         Int       @default(1)
+  parentQuoteId    String?   @map("parent_quote_id")
+  quoteDate        DateTime  @default(now()) @map("quote_date") @db.Date
+  customerId       String    @map("customer_id")
+  contactId        String?   @map("contact_id")
+  opportunityId    String?   @map("opportunity_id")
+  enquiryId        String?   @map("enquiry_id")
+  costingId        String?   @map("costing_id")
+  drawingFlagged   Boolean   @default(false) @map("drawing_flagged")
+  lines            Json      @default("[]")
+  priceBreaks      Json      @default("[]") @map("price_breaks")
+  toolingCharge    Decimal   @default(0) @map("tooling_charge") @db.Decimal(15, 2)
+  subtotal         Decimal   @default(0) @db.Decimal(15, 2)
+  taxTotal         Decimal   @default(0) @map("tax_total") @db.Decimal(15, 2)
+  grandTotal       Decimal   @default(0) @map("grand_total") @db.Decimal(15, 2)
+  marginPct        Decimal   @default(0) @map("margin_pct") @db.Decimal(8, 2)
+  requiredApprover String    @default("None") @map("required_approver")
+  paymentTerms     String?   @default("30 days") @map("payment_terms")
+  deliveryTerms    String?   @map("delivery_terms")
+  leadTimeDays     Int?      @default(30) @map("lead_time_days")
+  validUntil       DateTime? @map("valid_until") @db.Date
+  status           String    @default("Draft")
+  approvedBy       String?   @map("approved_by")
+  approvedAt       DateTime? @map("approved_at") @db.Timestamptz(6)
+  sentAt           DateTime? @map("sent_at") @db.Timestamptz(6)
+  decisionAt       DateTime? @map("decision_at") @db.Timestamptz(6)
+  decisionNote     String?   @map("decision_note")
+  ownerId          String?   @map("owner_id")
+  notes            String?
+  isActive         Boolean   @default(true) @map("is_active")
+  createdBy        String?   @map("created_by")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedBy        String?   @map("updated_by")
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([quoteNo, revision])
+  @@index([customerId], map: "idx_crm_quotes_cust")
+  @@index([status], map: "idx_crm_quotes_status")
+  @@map("crm_quotations")
+}
+
+model CrmSample {
+  id                  String    @id @default(uuid())
+  sampleNo            String    @unique @map("sample_no")
+  enquiryId           String?   @map("enquiry_id")
+  customerId          String    @map("customer_id")
+  productId           String?   @map("product_id")
+  partName            String    @map("part_name")
+  qty                 Decimal   @default(1) @db.Decimal(15, 3)
+  chargeType          String    @default("Free") @map("charge_type")
+  dueDate             DateTime? @map("due_date") @db.Date
+  status              String    @default("Requested")
+  dispatchedAt        DateTime? @map("dispatched_at") @db.Timestamptz(6)
+  courier             String?
+  trackingNo          String?   @map("tracking_no")
+  inspectionReportUrl String?   @map("inspection_report_url")
+  result              String    @default("Awaited")
+  customerRemarks     String?   @map("customer_remarks")
+  resultDate          DateTime? @map("result_date") @db.Date
+  parentSampleId      String?   @map("parent_sample_id")
+  ownerId             String?   @map("owner_id")
+  notes               String?
+  isActive            Boolean   @default(true) @map("is_active")
+  createdBy           String?   @map("created_by")
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedBy           String?   @map("updated_by")
+  updatedAt           DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([enquiryId], map: "idx_crm_samples_enq")
+  @@index([customerId], map: "idx_crm_samples_cust")
+  @@map("crm_samples")
+}
+
+model CrmSalesOrder {
+  id                 String    @id @default(uuid())
+  soNo               String    @unique @map("so_no")
+  soDate             DateTime  @default(now()) @map("so_date") @db.Date
+  customerId         String    @map("customer_id")
+  customerPoNo       String?   @map("customer_po_no")
+  customerPoDate     DateTime? @map("customer_po_date") @db.Date
+  customerPoFile     String?   @map("customer_po_file")
+  quotationId        String?   @map("quotation_id")
+  enquiryId          String?   @map("enquiry_id")
+  shipToAddress      String?   @map("ship_to_address")
+  lines              Json      @default("[]")
+  deliverySchedule   Json      @default("[]") @map("delivery_schedule")
+  subtotal           Decimal   @default(0) @db.Decimal(15, 2)
+  taxTotal           Decimal   @default(0) @map("tax_total") @db.Decimal(15, 2)
+  grandTotal         Decimal   @default(0) @map("grand_total") @db.Decimal(15, 2)
+  status             String    @default("Draft")
+  creditCheckedOk    Boolean   @default(false) @map("credit_checked_ok")
+  creditSnapshot     Json?     @map("credit_snapshot")
+  sampleOverrideNote String?   @map("sample_override_note")
+  linkedErpOrderId   String?   @map("linked_erp_order_id")
+  linkedBatchId      String?   @map("linked_batch_id")
+  amendNote          String?   @map("amend_note")
+  ownerId            String?   @map("owner_id")
+  notes              String?
+  isActive           Boolean   @default(true) @map("is_active")
+  createdBy          String?   @map("created_by")
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedBy          String?   @map("updated_by")
+  updatedAt          DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([customerId], map: "idx_crm_so_cust")
+  @@index([status], map: "idx_crm_so_status")
+  @@map("crm_sales_orders")
+}
+
+model CrmActivity {
+  id           String    @id @default(uuid())
+  actNo        String    @unique @map("act_no")
+  activityType String    @default("Call") @map("activity_type")
+  relatedType  String    @map("related_type")
+  relatedId    String    @map("related_id")
+  relatedLabel String?   @map("related_label")
+  subject      String
+  dueAt        DateTime  @map("due_at") @db.Timestamptz(6)
+  assignedTo   String?   @map("assigned_to")
+  priority     String    @default("Normal")
+  outcomeNotes String?   @map("outcome_notes")
+  status       String    @default("Open")
+  completedAt  DateTime? @map("completed_at") @db.Timestamptz(6)
+  isActive     Boolean   @default(true) @map("is_active")
+  createdBy    String?   @map("created_by")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedBy    String?   @map("updated_by")
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([dueAt], map: "idx_crm_act_due")
+  @@index([relatedType, relatedId], map: "idx_crm_act_related")
+  @@index([status], map: "idx_crm_act_status")
+  @@map("crm_activities")
+}
+
+model CrmComplaint {
+  id              String    @id @default(uuid())
+  cmpNo           String    @unique @map("cmp_no")
+  complaintDate   DateTime  @default(now()) @map("complaint_date") @db.Date
+  customerId      String    @map("customer_id")
+  orderRef        String?   @map("order_ref")
+  invoiceRef      String?   @map("invoice_ref")
+  productId       String?   @map("product_id")
+  productName     String?   @map("product_name")
+  batchNo         String?   @map("batch_no")
+  defectType      String    @default("Dimension") @map("defect_type")
+  defectQty       Decimal   @default(1) @map("defect_qty") @db.Decimal(15, 3)
+  severity        String    @default("Major")
+  containmentNote String?   @map("containment_note")
+  rootCause       String?   @map("root_cause")
+  capa            String?
+  resolution      String?
+  status          String    @default("Open")
+  photos          Json      @default("[]")
+  assignedTo      String?   @map("assigned_to")
+  linkedReturnNo  String?   @map("linked_return_no")
+  closedAt        DateTime? @map("closed_at") @db.Timestamptz(6)
+  notes           String?
+  isActive        Boolean   @default(true) @map("is_active")
+  createdBy       String?   @map("created_by")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedBy       String?   @map("updated_by")
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([customerId], map: "idx_crm_cmp_cust")
+  @@index([status], map: "idx_crm_cmp_status")
+  @@map("crm_complaints")
+}
+
+model CrmNote {
+  id            String   @id @default(uuid())
+  entityType    String   @map("entity_type")
+  entityId      String   @map("entity_id")
+  body          String
+  isActive      Boolean  @default(true) @map("is_active")
+  createdBy     String?  @map("created_by")
+  createdByName String?  @map("created_by_name")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([entityType, entityId], map: "idx_crm_notes_entity")
+  @@map("crm_notes")
+}
+
+model CrmAttachment {
+  id            String   @id @default(uuid())
+  entityType    String   @map("entity_type")
+  entityId      String   @map("entity_id")
+  fileName      String   @map("file_name")
+  fileUrl       String   @map("file_url")
+  mimeType      String?  @map("mime_type")
+  sizeBytes     Int?     @map("size_bytes")
+  category      String?  @default("General")
+  revision      String?
+  isActive      Boolean  @default(true) @map("is_active")
+  createdBy     String?  @map("created_by")
+  createdByName String?  @map("created_by_name")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([entityType, entityId], map: "idx_crm_att_entity")
+  @@map("crm_attachments")
+}

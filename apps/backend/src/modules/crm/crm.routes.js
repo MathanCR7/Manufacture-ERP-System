@@ -1,0 +1,102 @@
+const express = require('express');
+const fs = require('fs');
+const path = require('path');
+const multer = require('multer');
+const core = require('./crm.core.controller');
+const workflow = require('./crm.workflow.controller');
+const ops = require('./crm.ops.controller');
+
+const router = express.Router();
+
+// Store CRM attachments/drawings under existing static uploads dir so app.js serves them automatically
+const crmUploadDir = path.join(__dirname, '../../../uploads/crm');
+fs.mkdirSync(crmUploadDir, { recursive: true });
+
+const storage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, crmUploadDir),
+  filename: (_req, file, cb) => {
+    const safe = String(file.originalname || 'file').replace(/[^a-zA-Z0-9._-]/g, '_');
+    cb(null, `${Date.now()}_${safe}`);
+  },
+});
+
+const upload = multer({
+  storage,
+  limits: { fileSize: 15 * 1024 * 1024 },
+});
+
+// Bootstrap & Dashboard
+router.get('/bootstrap', (req, res, next) => core.getBootstrap(req, res, next));
+router.get('/dashboard', (req, res, next) => core.getDashboard(req, res, next));
+
+// Leads
+router.get('/leads', (req, res, next) => core.listLeads(req, res, next));
+router.post('/leads', (req, res, next) => core.createLead(req, res, next));
+router.post('/leads/import', (req, res, next) => core.importLeads(req, res, next));
+router.put('/leads/:id', (req, res, next) => core.updateLead(req, res, next));
+router.post('/leads/:id/convert', (req, res, next) => core.convertLead(req, res, next));
+
+// Customers (List & 360° View)
+router.get('/customers', (req, res, next) => core.listCustomers(req, res, next));
+router.get('/customers/:id/360', (req, res, next) => core.getCustomer360(req, res, next));
+router.put('/customers/:id/profile', (req, res, next) => core.upsertCustomerProfile(req, res, next));
+router.post('/customers/:id/contacts', (req, res, next) => core.addContact(req, res, next));
+router.delete('/customers/:id/contacts/:contactId', (req, res, next) => core.deactivateContact(req, res, next));
+router.post('/customers/:id/addresses', (req, res, next) => core.addAddress(req, res, next));
+router.delete('/customers/:id/addresses/:addressId', (req, res, next) => core.deactivateAddress(req, res, next));
+
+// Opportunities
+router.get('/opportunities', (req, res, next) => core.listOpportunities(req, res, next));
+router.post('/opportunities', (req, res, next) => core.createOpportunity(req, res, next));
+router.put('/opportunities/:id', (req, res, next) => core.updateOpportunity(req, res, next));
+
+// Enquiries / RFQs
+router.get('/enquiries', (req, res, next) => workflow.listEnquiries(req, res, next));
+router.post('/enquiries', (req, res, next) => workflow.createEnquiry(req, res, next));
+router.put('/enquiries/:id', (req, res, next) => workflow.updateEnquiry(req, res, next));
+router.post('/enquiries/:id/send-feasibility', (req, res, next) => workflow.sendEnquiryForFeasibility(req, res, next));
+
+// Feasibility & Costing
+router.get('/costings', (req, res, next) => workflow.listCostings(req, res, next));
+router.post('/costings', (req, res, next) => workflow.createCosting(req, res, next));
+router.put('/costings/:id', (req, res, next) => workflow.updateCosting(req, res, next));
+
+// Quotations
+router.get('/quotations', (req, res, next) => workflow.listQuotations(req, res, next));
+router.post('/quotations', (req, res, next) => workflow.createQuotation(req, res, next));
+router.put('/quotations/:id/action', (req, res, next) => workflow.updateQuotationAction(req, res, next));
+
+// Samples / Prototypes
+router.get('/samples', (req, res, next) => workflow.listSamples(req, res, next));
+router.post('/samples', (req, res, next) => workflow.createSample(req, res, next));
+router.put('/samples/:id', (req, res, next) => workflow.updateSample(req, res, next));
+
+// Sales Orders & Live Order Tracking
+router.get('/orders', (req, res, next) => ops.listOrders(req, res, next));
+router.post('/orders', (req, res, next) => ops.createOrder(req, res, next));
+router.put('/orders/:id/action', (req, res, next) => ops.updateOrderAction(req, res, next));
+router.get('/tracking', (req, res, next) => ops.getOrderTracking(req, res, next));
+
+// Activities
+router.get('/activities', (req, res, next) => ops.listActivities(req, res, next));
+router.post('/activities', (req, res, next) => ops.createActivity(req, res, next));
+router.put('/activities/:id', (req, res, next) => ops.updateActivity(req, res, next));
+
+// Complaints & Returns
+router.get('/complaints', (req, res, next) => ops.listComplaints(req, res, next));
+router.post('/complaints', (req, res, next) => ops.createComplaint(req, res, next));
+router.put('/complaints/:id', (req, res, next) => ops.updateComplaint(req, res, next));
+
+// Reports & Settings
+router.get('/reports', (req, res, next) => ops.getReports(req, res, next));
+router.get('/settings', (req, res, next) => ops.getSettings(req, res, next));
+router.put('/settings/:key', (req, res, next) => ops.updateSetting(req, res, next));
+router.put('/settings/sequences/:prefix', (req, res, next) => ops.updateSequence(req, res, next));
+router.post('/settings/price-lists', (req, res, next) => ops.savePriceList(req, res, next));
+
+// Shared Notes & Attachments on every CRM entity
+router.get('/records/:entityType/:entityId/meta', (req, res, next) => ops.listNotesAndAttachments(req, res, next));
+router.post('/records/:entityType/:entityId/notes', (req, res, next) => ops.addNote(req, res, next));
+router.post('/records/:entityType/:entityId/attachments', upload.single('file'), (req, res, next) => ops.uploadAttachment(req, res, next));
+
+module.exports = router;

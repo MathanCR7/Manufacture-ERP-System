@@ -759,6 +759,68 @@ const MENU_GROUPS = [
     ]
   },
   {
+    id: 'crm',
+    title: 'CRM',
+    icon: Users,
+    roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM', 'PRODUCTION_STAFF', 'LAB_ASSISTANT', 'DELIVERY_STAFF'],
+    items: [
+      { name: 'CRM Dashboard', path: '/crm', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM', 'PRODUCTION_STAFF', 'LAB_ASSISTANT', 'DELIVERY_STAFF'] },
+      {
+        id: 'crmPipeline',
+        name: 'Pipeline',
+        isNested: true,
+        roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'],
+        children: [
+          { name: 'Leads', path: '/crm/leads', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
+          { name: 'Opportunities', path: '/crm/opportunities', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
+          { name: 'Activities', path: '/crm/activities', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
+        ]
+      },
+      {
+        id: 'crmCustomers',
+        name: 'Customers',
+        isNested: true,
+        roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM', 'PRODUCTION_STAFF'],
+        children: [
+          { name: 'Customers 360°', path: '/crm/customers', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
+          { name: 'Enquiries / RFQs', path: '/crm/enquiries', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM', 'PRODUCTION_STAFF'] },
+        ]
+      },
+      {
+        id: 'crmPreSales',
+        name: 'Pre-Sales & Quotes',
+        isNested: true,
+        roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM', 'PRODUCTION_STAFF', 'LAB_ASSISTANT'],
+        children: [
+          { name: 'Feasibility & Costing', path: '/crm/costing', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM', 'PRODUCTION_STAFF', 'LAB_ASSISTANT'] },
+          { name: 'Quotations', path: '/crm/quotations', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
+          { name: 'Samples / Prototypes', path: '/crm/samples', roles: ['MAIN_MASTER', 'SUPERVISOR', 'SALES_TEAM', 'PRODUCTION_STAFF', 'LAB_ASSISTANT'] },
+        ]
+      },
+      {
+        id: 'crmOrdersService',
+        name: 'Orders & Service',
+        isNested: true,
+        roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM', 'PRODUCTION_STAFF', 'LAB_ASSISTANT', 'DELIVERY_STAFF'],
+        children: [
+          { name: 'Sales Orders', path: '/crm/orders', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM', 'PRODUCTION_STAFF'] },
+          { name: 'Order Tracking', path: '/crm/tracking', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM', 'PRODUCTION_STAFF', 'DELIVERY_STAFF'] },
+          { name: 'Complaints & Returns', path: '/crm/complaints', roles: ['MAIN_MASTER', 'SUPERVISOR', 'SALES_TEAM', 'LAB_ASSISTANT', 'DELIVERY_STAFF'] },
+        ]
+      },
+      {
+        id: 'crmAnalytics',
+        name: 'Reports & Settings',
+        isNested: true,
+        roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'],
+        children: [
+          { name: 'Reports', path: '/crm/reports', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
+          { name: 'Settings', path: '/crm/settings', roles: ['MAIN_MASTER', 'SUPERVISOR'] },
+        ]
+      }
+    ]
+  },
+  {
     id: 'production',
     title: 'Production',
     icon: Factory,
@@ -897,6 +959,7 @@ const SIDEBAR_LAYOUT = [
   { type: 'group', id: 'lab' },
   { type: 'group', id: 'salesAndOrders' },
   { type: 'group', id: 'customerPortalSection' },
+  { type: 'group', id: 'crm' },
   { type: 'group', id: 'production' },
   { type: 'group', id: 'rmStock' },
   { type: 'group', id: 'products' },

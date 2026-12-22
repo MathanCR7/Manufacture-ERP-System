@@ -1,0 +1,567 @@
+const defaultPrisma = require('../prisma');
+
+let isEnsured = false;
+
+const DEFAULT_STAGES = [
+  { key: 'Qualification', label: 'Qualification', probability: 10, color: '#64748b', order: 1 },
+  { key: 'Feasibility', label: 'Feasibility', probability: 25, color: '#0284c7', order: 2 },
+  { key: 'Quotation sent', label: 'Quotation sent', probability: 50, color: '#6366f1', order: 3 },
+  { key: 'Negotiation', label: 'Negotiation', probability: 75, color: '#f59e0b', order: 4 },
+  { key: 'Won', label: 'Won', probability: 100, color: '#10b981', order: 5 },
+  { key: 'Lost', label: 'Lost', probability: 0, color: '#ef4444', order: 6 },
+];
+
+const DEFAULT_DROPDOWNS = {
+  industries: ['Pumps', 'Valves', 'Automotive', 'Agriculture', 'Food & Dairy', 'Cold Chain', 'Other'],
+  sources: ['Trade fair', 'Website', 'Referral', 'Cold call', 'Portal'],
+  dropReasons: ['No need', 'Budget', 'No capability', 'Duplicate'],
+  lostReasons: ['Price', 'Lead time', 'Quality', 'Cancelled', 'Other'],
+  defectTypes: ['Dimension', 'Surface', 'Material', 'Packing', 'Short supply'],
+  paymentTerms: ['Advance', '30 days', '45 days', '60 days'],
+  activityTypes: ['Call', 'Visit', 'Meeting', 'Email', 'Task'],
+};
+
+const DEFAULT_MARGIN_RULES = [
+  { minMargin: 18, maxMargin: null, approver: 'None', label: '18% or more — Auto-approved' },
+  { minMargin: 12, maxMargin: 18, approver: 'Sales head', label: '12% to below 18% — Sales head approval' },
+  { minMargin: null, maxMargin: 12, approver: 'Director', label: 'Below 12% — Director approval' },
+];
+
+const DEFAULT_ROLE_MATRIX = [
+  { role: 'Sales executive', erpRoles: ['SALES_TEAM'], permissions: { view: true, create: true, edit: true, approve: false, export: true }, scope: 'Own leads, enquiries, quotes, activities' },
+  { role: 'Sales head', erpRoles: ['SUPERVISOR'], permissions: { view: true, create: true, edit: true, approve: true, export: true }, scope: 'All sales records, approvals, reports' },
+  { role: 'Engineering', erpRoles: ['PRODUCTION_STAFF', 'LAB_ASSISTANT'], permissions: { view: true, create: true, edit: true, approve: true, export: false }, scope: 'Feasibility, costing, samples' },
+  { role: 'Planning', erpRoles: ['MATERIALS_RECEIVER', 'PURCHASE_ACCOUNTANT'], permissions: { view: true, create: true, edit: true, approve: true, export: true }, scope: 'Sales order release, order tracking' },
+  { role: 'Quality', erpRoles: ['LAB_ASSISTANT', 'DELIVERY_STAFF'], permissions: { view: true, create: true, edit: true, approve: true, export: true }, scope: 'Complaints and returns' },
+  { role: 'Administrator', erpRoles: ['MAIN_MASTER'], permissions: { view: true, create: true, edit: true, approve: true, export: true }, scope: 'Settings and users' },
+];
+
+const DEFAULT_ALERTS = {
+  followUpDueInApp: true,
+  followUpDueEmail: false,
+  quoteExpiringDays: 7,
+  orderAtRiskDays: 3,
+  lateOrderInApp: true,
+};
+
+const DEFAULT_TEMPLATES = {
+  quoteHeaderTitle: 'QUOTATION',
+  quoteFooterNote: 'Subject to standard terms & conditions. GST extra as applicable. Payment against invoice terms.',
+  emailSignature: 'Best regards,\nSales & Engineering Team',
+};
+
+const DEFAULT_SEQUENCES = [
+  ['LD', 'Leads', 1, 4, true],
+  ['CUS', 'Customers', 1, 4, false],
+  ['OPP', 'Opportunities', 1, 4, true],
+  ['ENQ', 'Enquiries / RFQs', 1, 4, true],
+  ['FC', 'Feasibility & Costing', 1, 4, true],
+  ['QT', 'Quotations', 1, 4, true],
+  ['SMP', 'Samples / Prototypes', 1, 4, true],
+  ['SO', 'Sales Orders', 1, 4, true],
+  ['ACT', 'Activities', 1, 4, true],
+  ['CMP', 'Complaints & Returns', 1, 4, true],
+];
+
+/**
+ * Safely creates all additive CRM module tables (prefixed `crm_`) and seeds
+ * configuration defaults (sequences & settings) without touching any existing ERP table or data.
+ * Fully idempotent and non-destructive.
+ */
+async function ensureCrmSchema(prisma = defaultPrisma, force = false) {
+  if (isEnsured && !force) return { applied: 0, errors: [] };
+
+  const statements = [
+    `CREATE TABLE IF NOT EXISTS crm_sequences (
+      prefix TEXT PRIMARY KEY,
+      label TEXT NOT NULL,
+      next_num INTEGER NOT NULL DEFAULT 1,
+      padding INTEGER NOT NULL DEFAULT 4,
+      yearly_reset BOOLEAN NOT NULL DEFAULT true,
+      last_year INTEGER NOT NULL DEFAULT EXTRACT(YEAR FROM NOW())::int,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );`,
+
+    `CREATE TABLE IF NOT EXISTS crm_settings (
+      key TEXT PRIMARY KEY,
+      value_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+      updated_by TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );`,
+
+    `CREATE TABLE IF NOT EXISTS crm_audit_logs (
+      id TEXT PRIMARY KEY,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT,
+      action TEXT NOT NULL,
+      summary TEXT,
+      before_json JSONB,
+      after_json JSONB,
+      user_id TEXT,
+      user_name TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_audit_entity ON crm_audit_logs(entity_type, entity_id);`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_audit_created ON crm_audit_logs(created_at DESC);`,
+
+    `CREATE TABLE IF NOT EXISTS crm_price_lists (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      financial_year TEXT NOT NULL DEFAULT 'FY 2026-27',
+      valid_from DATE,
+      valid_to DATE,
+      is_default BOOLEAN NOT NULL DEFAULT false,
+      items JSONB NOT NULL DEFAULT '[]'::jsonb,
+      is_active BOOLEAN NOT NULL DEFAULT true,
+      created_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_by TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );`,
+
+    `CREATE TABLE IF NOT EXISTS crm_customer_profiles (
+      customer_id TEXT PRIMARY KEY,
+      customer_code TEXT UNIQUE,
+      pan TEXT,
+      payment_terms TEXT DEFAULT '30 days',
+      crm_status TEXT NOT NULL DEFAULT 'Active',
+      price_list_id TEXT,
+      region TEXT,
+      industry TEXT,
+      owner_id TEXT,
+      notes TEXT,
+      created_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_by TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );`,
+
+    `CREATE TABLE IF NOT EXISTS crm_contacts (
+      id TEXT PRIMARY KEY,
+      customer_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      role TEXT,
+      phone TEXT,
+      email TEXT,
+      is_primary BOOLEAN NOT NULL DEFAULT false,
+      notes TEXT,
+      is_active BOOLEAN NOT NULL DEFAULT true,
+      created_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_by TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_contacts_cust ON crm_contacts(customer_id);`,
+
+    `CREATE TABLE IF NOT EXISTS crm_addresses (
+      id TEXT PRIMARY KEY,
+      customer_id TEXT NOT NULL,
+      plant_name TEXT NOT NULL,
+      address_type TEXT NOT NULL DEFAULT 'Ship-to',
+      address_line_1 TEXT,
+      address_line_2 TEXT,
+      address_line_3 TEXT,
+      city TEXT,
+      state TEXT,
+      state_code TEXT,
+      gstin TEXT,
+      is_default BOOLEAN NOT NULL DEFAULT false,
+      is_active BOOLEAN NOT NULL DEFAULT true,
+      created_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_by TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_addresses_cust ON crm_addresses(customer_id);`,
+
+    `CREATE TABLE IF NOT EXISTS crm_leads (
+      id TEXT PRIMARY KEY,
+      lead_no TEXT UNIQUE NOT NULL,
+      company_name TEXT NOT NULL,
+      contact_person TEXT NOT NULL,
+      phone TEXT,
+      email TEXT,
+      city TEXT,
+      state TEXT,
+      industry TEXT NOT NULL DEFAULT 'Other',
+      source TEXT NOT NULL DEFAULT 'Website',
+      product_interest TEXT,
+      owner_id TEXT,
+      status TEXT NOT NULL DEFAULT 'New',
+      next_follow_up DATE,
+      drop_reason TEXT,
+      converted_customer_id TEXT,
+      converted_opportunity_id TEXT,
+      converted_at TIMESTAMPTZ,
+      notes TEXT,
+      is_active BOOLEAN NOT NULL DEFAULT true,
+      created_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_by TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_leads_status ON crm_leads(status);`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_leads_owner ON crm_leads(owner_id);`,
+
+    `CREATE TABLE IF NOT EXISTS crm_opportunities (
+      id TEXT PRIMARY KEY,
+      opp_no TEXT UNIQUE NOT NULL,
+      customer_id TEXT NOT NULL,
+      lead_id TEXT,
+      title TEXT NOT NULL,
+      value NUMERIC(15,2) NOT NULL DEFAULT 0,
+      stage TEXT NOT NULL DEFAULT 'Qualification',
+      probability NUMERIC(5,2) NOT NULL DEFAULT 10,
+      expected_close DATE,
+      owner_id TEXT,
+      region TEXT,
+      product_group TEXT,
+      competitor TEXT,
+      lost_reason TEXT,
+      notes TEXT,
+      closed_at TIMESTAMPTZ,
+      is_active BOOLEAN NOT NULL DEFAULT true,
+      created_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_by TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_opps_stage ON crm_opportunities(stage);`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_opps_cust ON crm_opportunities(customer_id);`,
+
+    `CREATE TABLE IF NOT EXISTS crm_enquiries (
+      id TEXT PRIMARY KEY,
+      enq_no TEXT UNIQUE NOT NULL,
+      enq_date DATE NOT NULL DEFAULT CURRENT_DATE,
+      customer_id TEXT NOT NULL,
+      contact_id TEXT,
+      opportunity_id TEXT,
+      supplier_id TEXT,
+      quote_due_date DATE,
+      required_delivery_date DATE,
+      finish_tolerance_tests TEXT,
+      drawing_revision TEXT DEFAULT 'A',
+      items JSONB NOT NULL DEFAULT '[]'::jsonb,
+      drawings JSONB NOT NULL DEFAULT '[]'::jsonb,
+      status TEXT NOT NULL DEFAULT 'Open',
+      regret_reason TEXT,
+      notes TEXT,
+      owner_id TEXT,
+      is_active BOOLEAN NOT NULL DEFAULT true,
+      created_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_by TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_enq_cust ON crm_enquiries(customer_id);`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_enq_status ON crm_enquiries(status);`,
+
+    `CREATE TABLE IF NOT EXISTS crm_costings (
+      id TEXT PRIMARY KEY,
+      costing_no TEXT UNIQUE NOT NULL,
+      costing_date DATE NOT NULL DEFAULT CURRENT_DATE,
+      enquiry_id TEXT NOT NULL,
+      customer_id TEXT,
+      feasible TEXT NOT NULL DEFAULT 'Yes',
+      deviation_notes TEXT,
+      bom_lines JSONB NOT NULL DEFAULT '[]'::jsonb,
+      routing_lines JSONB NOT NULL DEFAULT '[]'::jsonb,
+      order_qty NUMERIC(15,3) NOT NULL DEFAULT 1,
+      material_cost NUMERIC(15,2) NOT NULL DEFAULT 0,
+      machining_cost NUMERIC(15,2) NOT NULL DEFAULT 0,
+      finishing_cost NUMERIC(15,2) NOT NULL DEFAULT 0,
+      tooling_cost NUMERIC(15,2) NOT NULL DEFAULT 0,
+      tooling_mode TEXT NOT NULL DEFAULT 'Amortized',
+      tooling_per_piece NUMERIC(15,2) NOT NULL DEFAULT 0,
+      overhead_cost NUMERIC(15,2) NOT NULL DEFAULT 0,
+      packing_cost NUMERIC(15,2) NOT NULL DEFAULT 0,
+      total_cost_per_piece NUMERIC(15,2) NOT NULL DEFAULT 0,
+      capacity_check TEXT NOT NULL DEFAULT 'Available',
+      lead_time_days INTEGER NOT NULL DEFAULT 15,
+      approval_status TEXT NOT NULL DEFAULT 'Draft',
+      return_comment TEXT,
+      approved_by TEXT,
+      approved_at TIMESTAMPTZ,
+      prepared_by TEXT,
+      notes TEXT,
+      is_active BOOLEAN NOT NULL DEFAULT true,
+      created_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_by TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_costing_enq ON crm_costings(enquiry_id);`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_costing_status ON crm_costings(approval_status);`,
+
+    `CREATE TABLE IF NOT EXISTS crm_quotations (
+      id TEXT PRIMARY KEY,
+      quote_no TEXT NOT NULL,
+      revision INTEGER NOT NULL DEFAULT 1,
+      parent_quote_id TEXT,
+      quote_date DATE NOT NULL DEFAULT CURRENT_DATE,
+      customer_id TEXT NOT NULL,
+      contact_id TEXT,
+      opportunity_id TEXT,
+      enquiry_id TEXT,
+      costing_id TEXT,
+      drawing_flagged BOOLEAN NOT NULL DEFAULT false,
+      lines JSONB NOT NULL DEFAULT '[]'::jsonb,
+      price_breaks JSONB NOT NULL DEFAULT '[]'::jsonb,
+      tooling_charge NUMERIC(15,2) NOT NULL DEFAULT 0,
+      subtotal NUMERIC(15,2) NOT NULL DEFAULT 0,
+      tax_total NUMERIC(15,2) NOT NULL DEFAULT 0,
+      grand_total NUMERIC(15,2) NOT NULL DEFAULT 0,
+      margin_pct NUMERIC(8,2) NOT NULL DEFAULT 0,
+      required_approver TEXT NOT NULL DEFAULT 'None',
+      payment_terms TEXT DEFAULT '30 days',
+      delivery_terms TEXT,
+      lead_time_days INTEGER DEFAULT 30,
+      valid_until DATE,
+      status TEXT NOT NULL DEFAULT 'Draft',
+      approved_by TEXT,
+      approved_at TIMESTAMPTZ,
+      sent_at TIMESTAMPTZ,
+      decision_at TIMESTAMPTZ,
+      decision_note TEXT,
+      owner_id TEXT,
+      notes TEXT,
+      is_active BOOLEAN NOT NULL DEFAULT true,
+      created_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_by TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (quote_no, revision)
+    );`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_quotes_cust ON crm_quotations(customer_id);`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_quotes_status ON crm_quotations(status);`,
+
+    `CREATE TABLE IF NOT EXISTS crm_samples (
+      id TEXT PRIMARY KEY,
+      sample_no TEXT UNIQUE NOT NULL,
+      enquiry_id TEXT,
+      customer_id TEXT NOT NULL,
+      product_id TEXT,
+      part_name TEXT NOT NULL,
+      qty NUMERIC(15,3) NOT NULL DEFAULT 1,
+      charge_type TEXT NOT NULL DEFAULT 'Free',
+      due_date DATE,
+      status TEXT NOT NULL DEFAULT 'Requested',
+      dispatched_at TIMESTAMPTZ,
+      courier TEXT,
+      tracking_no TEXT,
+      inspection_report_url TEXT,
+      result TEXT NOT NULL DEFAULT 'Awaited',
+      customer_remarks TEXT,
+      result_date DATE,
+      parent_sample_id TEXT,
+      owner_id TEXT,
+      notes TEXT,
+      is_active BOOLEAN NOT NULL DEFAULT true,
+      created_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_by TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_samples_enq ON crm_samples(enquiry_id);`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_samples_cust ON crm_samples(customer_id);`,
+
+    `CREATE TABLE IF NOT EXISTS crm_sales_orders (
+      id TEXT PRIMARY KEY,
+      so_no TEXT UNIQUE NOT NULL,
+      so_date DATE NOT NULL DEFAULT CURRENT_DATE,
+      customer_id TEXT NOT NULL,
+      customer_po_no TEXT,
+      customer_po_date DATE,
+      customer_po_file TEXT,
+      quotation_id TEXT,
+      enquiry_id TEXT,
+      ship_to_address TEXT,
+      lines JSONB NOT NULL DEFAULT '[]'::jsonb,
+      delivery_schedule JSONB NOT NULL DEFAULT '[]'::jsonb,
+      subtotal NUMERIC(15,2) NOT NULL DEFAULT 0,
+      tax_total NUMERIC(15,2) NOT NULL DEFAULT 0,
+      grand_total NUMERIC(15,2) NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'Draft',
+      credit_checked_ok BOOLEAN NOT NULL DEFAULT false,
+      credit_snapshot JSONB,
+      sample_override_note TEXT,
+      linked_erp_order_id TEXT,
+      linked_batch_id TEXT,
+      amend_note TEXT,
+      owner_id TEXT,
+      notes TEXT,
+      is_active BOOLEAN NOT NULL DEFAULT true,
+      created_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_by TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_so_cust ON crm_sales_orders(customer_id);`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_so_status ON crm_sales_orders(status);`,
+
+    `CREATE TABLE IF NOT EXISTS crm_activities (
+      id TEXT PRIMARY KEY,
+      act_no TEXT UNIQUE NOT NULL,
+      activity_type TEXT NOT NULL DEFAULT 'Call',
+      related_type TEXT NOT NULL,
+      related_id TEXT NOT NULL,
+      related_label TEXT,
+      subject TEXT NOT NULL,
+      due_at TIMESTAMPTZ NOT NULL,
+      assigned_to TEXT,
+      priority TEXT NOT NULL DEFAULT 'Normal',
+      outcome_notes TEXT,
+      status TEXT NOT NULL DEFAULT 'Open',
+      completed_at TIMESTAMPTZ,
+      is_active BOOLEAN NOT NULL DEFAULT true,
+      created_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_by TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_act_due ON crm_activities(due_at);`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_act_related ON crm_activities(related_type, related_id);`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_act_status ON crm_activities(status);`,
+
+    `CREATE TABLE IF NOT EXISTS crm_complaints (
+      id TEXT PRIMARY KEY,
+      cmp_no TEXT UNIQUE NOT NULL,
+      complaint_date DATE NOT NULL DEFAULT CURRENT_DATE,
+      customer_id TEXT NOT NULL,
+      order_ref TEXT,
+      invoice_ref TEXT,
+      product_id TEXT,
+      product_name TEXT,
+      batch_no TEXT,
+      defect_type TEXT NOT NULL DEFAULT 'Dimension',
+      defect_qty NUMERIC(15,3) NOT NULL DEFAULT 1,
+      severity TEXT NOT NULL DEFAULT 'Major',
+      containment_note TEXT,
+      root_cause TEXT,
+      capa TEXT,
+      resolution TEXT,
+      status TEXT NOT NULL DEFAULT 'Open',
+      photos JSONB NOT NULL DEFAULT '[]'::jsonb,
+      assigned_to TEXT,
+      linked_return_no TEXT,
+      closed_at TIMESTAMPTZ,
+      notes TEXT,
+      is_active BOOLEAN NOT NULL DEFAULT true,
+      created_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_by TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_cmp_cust ON crm_complaints(customer_id);`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_cmp_status ON crm_complaints(status);`,
+
+    `CREATE TABLE IF NOT EXISTS crm_notes (
+      id TEXT PRIMARY KEY,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT NOT NULL,
+      body TEXT NOT NULL,
+      is_active BOOLEAN NOT NULL DEFAULT true,
+      created_by TEXT,
+      created_by_name TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_notes_entity ON crm_notes(entity_type, entity_id);`,
+
+    `CREATE TABLE IF NOT EXISTS crm_attachments (
+      id TEXT PRIMARY KEY,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT NOT NULL,
+      file_name TEXT NOT NULL,
+      file_url TEXT NOT NULL,
+      mime_type TEXT,
+      size_bytes INTEGER,
+      category TEXT DEFAULT 'General',
+      revision TEXT,
+      is_active BOOLEAN NOT NULL DEFAULT true,
+      created_by TEXT,
+      created_by_name TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_att_entity ON crm_attachments(entity_type, entity_id);`,
+  ];
+
+  let applied = 0;
+  const errors = [];
+  for (const sql of statements) {
+    try {
+      await prisma.$executeRawUnsafe(sql);
+      applied += 1;
+    } catch (err) {
+      errors.push({ sql: sql.slice(0, 80), message: err.message });
+      console.warn('[ensureCrmSchema] Statement warning:', err.message);
+    }
+  }
+
+  // Seed sequences & configuration defaults idempotently (no fake business records)
+  for (const [prefix, label, nextNum, padding, yearlyReset] of DEFAULT_SEQUENCES) {
+    try {
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO crm_sequences (prefix, label, next_num, padding, yearly_reset)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (prefix) DO NOTHING`,
+        prefix, label, nextNum, padding, yearlyReset
+      );
+      applied += 1;
+    } catch (err) {
+      errors.push({ sql: `seed seq ${prefix}`, message: err.message });
+    }
+  }
+
+  const defaultSettings = [
+    ['stages', DEFAULT_STAGES],
+    ['dropdowns', DEFAULT_DROPDOWNS],
+    ['margin_rules', DEFAULT_MARGIN_RULES],
+    ['role_matrix', DEFAULT_ROLE_MATRIX],
+    ['alerts', DEFAULT_ALERTS],
+    ['templates', DEFAULT_TEMPLATES],
+    ['sales_targets', { defaultMonthlyTarget: 0, byUser: {} }],
+  ];
+  for (const [key, val] of defaultSettings) {
+    try {
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO crm_settings (key, value_json)
+         VALUES ($1, $2::jsonb)
+         ON CONFLICT (key) DO NOTHING`,
+        key, JSON.stringify(val)
+      );
+      applied += 1;
+    } catch (err) {
+      errors.push({ sql: `seed setting ${key}`, message: err.message });
+    }
+  }
+
+  try {
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO crm_price_lists (id, name, financial_year, valid_from, valid_to, is_default, items)
+       VALUES ('pl-default-fy2627', 'FY 2026-27 Standard Price List', 'FY 2026-27', '2026-04-01', '2027-03-31', true, '[]'::jsonb)
+       ON CONFLICT (id) DO NOTHING`
+    );
+    applied += 1;
+  } catch (err) {
+    errors.push({ sql: 'seed default price list', message: err.message });
+  }
+
+  if (errors.length === 0) isEnsured = true;
+  return { applied, errors };
+}
+
+if (require.main === module) {
+  ensureCrmSchema(defaultPrisma, true)
+    .then(async (res) => {
+      console.log(`CRM schema check completed (${res.applied} statements executed, ${res.errors.length} warnings).`);
+      await defaultPrisma.$disconnect();
+      if (res.errors.length > 0) process.exit(1);
+    })
+    .catch(async (err) => {
+      console.error('CRM schema migration failed:', err);
+      await defaultPrisma.$disconnect();
+      process.exit(1);
+    });
+}
+
+module.exports = { ensureCrmSchema };

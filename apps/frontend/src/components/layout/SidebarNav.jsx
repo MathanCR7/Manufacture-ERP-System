@@ -51,6 +51,11 @@ const SIDEBAR_SECTIONS = [
     itemIds: ['salesAndOrders', 'customerPortalSection'],
   },
   {
+    id: 'crm',
+    label: 'CRM',
+    itemIds: ['crm'],
+  },
+  {
     id: 'production',
     label: 'PRODUCTION',
     itemIds: ['production'],

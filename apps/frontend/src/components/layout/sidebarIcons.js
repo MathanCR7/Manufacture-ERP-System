@@ -115,6 +115,12 @@ export const GROUP_ICON_MAP = {
   lab: iconSpec(FlaskConical, 'purple'),
   salesAndOrders: iconSpec(ShoppingBag, 'emerald'),
   customerPortalSection: iconSpec(Globe, 'teal'),
+  crm: iconSpec(Handshake, 'violet'),
+  crmPipeline: iconSpec(TrendingUp, 'sky'),
+  crmCustomers: iconSpec(Users, 'emerald'),
+  crmPreSales: iconSpec(MessageSquareQuote, 'amber'),
+  crmOrdersService: iconSpec(Truck, 'indigo'),
+  crmAnalytics: iconSpec(BarChart3, 'violet'),
   production: iconSpec(Factory, 'orange'),
   productionTemplateSubmenu: iconSpec(Layers, 'orange'),
   rmStock: iconSpec(Warehouse, 'amber'),
@@ -184,6 +190,22 @@ export const ITEM_ICON_MAP = {
   // Customer Portal
   '/customer-portal-admin': iconSpec(ShoppingBag, 'teal'),
   '/customer-portal-admin/accounts': iconSpec(Link2, 'sky'),
+
+  // CRM Module
+  '/crm': iconSpec(LayoutDashboard, 'violet'),
+  '/crm/leads': iconSpec(UserCheck, 'sky'),
+  '/crm/customers': iconSpec(Users, 'emerald'),
+  '/crm/opportunities': iconSpec(Briefcase, 'indigo'),
+  '/crm/enquiries': iconSpec(ClipboardList, 'blue'),
+  '/crm/costing': iconSpec(Scale, 'amber'),
+  '/crm/quotations': iconSpec(FileText, 'violet'),
+  '/crm/samples': iconSpec(FlaskConical, 'purple'),
+  '/crm/orders': iconSpec(ShoppingCart, 'emerald'),
+  '/crm/tracking': iconSpec(Truck, 'cyan'),
+  '/crm/activities': iconSpec(Activity, 'sky'),
+  '/crm/complaints': iconSpec(AlertTriangle, 'rose'),
+  '/crm/reports': iconSpec(BarChart3, 'indigo'),
+  '/crm/settings': iconSpec(Settings, 'slate'),
 
   // Production
   '/production/standard': iconSpec(Factory, 'orange'),

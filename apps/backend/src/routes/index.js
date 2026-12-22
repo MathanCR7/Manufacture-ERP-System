@@ -73,6 +73,9 @@ router.use('/forecasting', authMiddleware, require('../modules/forecasting/forec
 // Sales Module
 router.use('/sales', authMiddleware, require('../modules/sales/sales.routes'));
 
+// CRM Module (Additive — isolated under /crm)
+router.use('/crm', authMiddleware, require('../modules/crm/crm.routes'));
+
 // Customer Portal Module (Isolated Customer Auth + ERP Admin Management)
 router.use('/customer-portal', require('../modules/customer-portal/customerPortal.routes'));
 

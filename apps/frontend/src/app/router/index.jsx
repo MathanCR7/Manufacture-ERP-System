@@ -128,6 +128,9 @@ const CustomerPortalLoginPage = lazy(() => import('@/modules/customer-portal/pag
 const CustomerPortalStorePage = lazy(() => import('@/modules/customer-portal/pages/CustomerPortalStorePage'));
 const CustomerPortalAdminPage = lazy(() => import('@/modules/customer-portal/pages/CustomerPortalAdminPage'));
 
+// CRM Module (Lead -> Enquiry -> Costing -> Quote -> Order -> Dispatch -> Service)
+const CRMModule = lazy(() => import('@/modules/crm/CRMModule'));
+
 // Operations Calendar Module Pages
 const OperationsCalendarPage = lazy(() => import('@/modules/calendar/pages/OperationsCalendarPage'));
 
@@ -471,6 +474,11 @@ const AppRouter = () => {
             {/* Customer Portal Admin Accounts */}
             <Route element={<RoleGuard allowedRoles={['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM']} />}>
               <Route path="/customer-portal-admin/accounts" element={<CustomerPortalAdminPage defaultTab="accounts" />} />
+            </Route>
+
+            {/* CRM Module (Isolated Additive Module) */}
+            <Route element={<RoleGuard allowedRoles={['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM', 'PRODUCTION_STAFF', 'LAB_ASSISTANT', 'DELIVERY_STAFF']} />}>
+              <Route path="/crm/*" element={<CRMModule />} />
             </Route>
             {/* Products */}
             <Route element={<RoleGuard allowedRoles={['MAIN_MASTER', 'SUPERVISOR', 'LAB_ASSISTANT', 'MATERIALS_RECEIVER', 'PURCHASE_ACCOUNTANT', 'PRODUCTION_STAFF', 'SALES_TEAM']} />}>

@@ -1,0 +1,53 @@
+import { Route, Routes, Navigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '@/lib/axios';
+import CrmDashboardPage from './pages/CrmDashboardPage';
+import CrmLeadsPage from './pages/CrmLeadsPage';
+import CrmCustomersPage from './pages/CrmCustomersPage';
+import CrmOpportunitiesPage from './pages/CrmOpportunitiesPage';
+import CrmEnquiriesPage from './pages/CrmEnquiriesPage';
+import CrmCostingPage from './pages/CrmCostingPage';
+import CrmQuotationsPage from './pages/CrmQuotationsPage';
+import CrmSamplesPage from './pages/CrmSamplesPage';
+import CrmOrdersPage from './pages/CrmOrdersPage';
+import CrmTrackingPage from './pages/CrmTrackingPage';
+import CrmActivitiesPage from './pages/CrmActivitiesPage';
+import CrmComplaintsPage from './pages/CrmComplaintsPage';
+import CrmReportsPage from './pages/CrmReportsPage';
+import CrmSettingsPage from './pages/CrmSettingsPage';
+
+/**
+ * Self-contained CRM Module shell rendered inside the existing ERP AppShell.
+ * Navigation lives inside the grouped CRM sidebar dropdown (no top scrolling bar).
+ */
+export default function CRMModule() {
+  const { data: bootstrap } = useQuery({
+    queryKey: ['crm-bootstrap'],
+    queryFn: async () => (await api.get('/crm/bootstrap')).data,
+    staleTime: 60 * 1000,
+  });
+
+  return (
+    <div className="w-full max-w-full px-3 sm:px-5 lg:px-6 pb-8 min-h-full">
+      <Routes>
+        <Route index element={<CrmDashboardPage bootstrap={bootstrap} />} />
+        <Route path="dashboard" element={<CrmDashboardPage bootstrap={bootstrap} />} />
+        <Route path="leads" element={<CrmLeadsPage bootstrap={bootstrap} />} />
+        <Route path="customers" element={<CrmCustomersPage bootstrap={bootstrap} />} />
+        <Route path="customers/:id" element={<CrmCustomersPage bootstrap={bootstrap} />} />
+        <Route path="opportunities" element={<CrmOpportunitiesPage bootstrap={bootstrap} />} />
+        <Route path="enquiries" element={<CrmEnquiriesPage bootstrap={bootstrap} />} />
+        <Route path="costing" element={<CrmCostingPage bootstrap={bootstrap} />} />
+        <Route path="quotations" element={<CrmQuotationsPage bootstrap={bootstrap} />} />
+        <Route path="samples" element={<CrmSamplesPage bootstrap={bootstrap} />} />
+        <Route path="orders" element={<CrmOrdersPage bootstrap={bootstrap} />} />
+        <Route path="tracking" element={<CrmTrackingPage bootstrap={bootstrap} />} />
+        <Route path="activities" element={<CrmActivitiesPage bootstrap={bootstrap} />} />
+        <Route path="complaints" element={<CrmComplaintsPage bootstrap={bootstrap} />} />
+        <Route path="reports" element={<CrmReportsPage bootstrap={bootstrap} />} />
+        <Route path="settings" element={<CrmSettingsPage bootstrap={bootstrap} />} />
+        <Route path="*" element={<Navigate to="/crm" replace />} />
+      </Routes>
+    </div>
+  );
+}
