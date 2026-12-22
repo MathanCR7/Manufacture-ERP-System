@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Paperclip, Plus, Trash2 } from 'lucide-react';
 import Swal from 'sweetalert2';
@@ -11,7 +11,6 @@ const EMPTY_ITEM = { description: '', partNo: '', drawingNo: '', revision: 'A', 
 
 export default function CrmEnquiriesPage({ bootstrap }) {
   const qc = useQueryClient();
-  const navigate = useNavigate();
   const [params] = useSearchParams();
   const [showNew, setShowNew] = useState(Boolean(params.get('oppId')));
   const [metaTarget, setMetaTarget] = useState(null);
@@ -48,9 +47,7 @@ export default function CrmEnquiriesPage({ bootstrap }) {
       const res = (await api.post(`/crm/enquiries/${enq.id}/send-feasibility`)).data;
       qc.invalidateQueries({ queryKey: ['crm-enquiries'] });
       qc.invalidateQueries({ queryKey: ['crm-costings'] });
-      Swal.fire({ icon: 'success', title: 'Sent to Engineering', text: `Costing ${res.costingNo} ready.`, confirmButtonText: 'Open Costing', showCancelButton: true }).then((r) => {
-        if (r.isConfirmed) navigate('/crm/costing');
-      });
+      Swal.fire({ icon: 'success', title: 'Sent to Engineering', text: `Costing ${res.costingNo} logged successfully.`, confirmButtonColor: '#2563eb' });
     } catch (err) {
       Swal.fire({ icon: 'error', title: 'Failed', text: err.response?.data?.message || err.message });
     }

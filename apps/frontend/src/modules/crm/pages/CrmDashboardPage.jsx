@@ -123,11 +123,11 @@ export default function CrmDashboardPage({ bootstrap }) {
           <Link to="/crm/opportunities" className="h-8 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:border-indigo-400 text-[11px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1">
             <Briefcase className="h-3.5 w-3.5 text-indigo-500" /> Pipeline
           </Link>
-          <Link to="/crm/quotations" className="h-8 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:border-indigo-400 text-[11px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1">
-            <FileText className="h-3.5 w-3.5 text-violet-500" /> Quotes
+          <Link to="/crm/tasks" className="h-8 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:border-indigo-400 text-[11px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1">
+            <Activity className="h-3.5 w-3.5 text-violet-500" /> Tasks
           </Link>
-          <Link to="/crm/reports" className="h-8 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold inline-flex items-center gap-1 shadow-2xs">
-            <TrendingUp className="h-3.5 w-3.5" /> Reports
+          <Link to="/crm/meetings" className="h-8 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold inline-flex items-center gap-1 shadow-2xs">
+            <Clock className="h-3.5 w-3.5" /> Meetings
           </Link>
         </div>
       </div>
@@ -156,7 +156,7 @@ export default function CrmDashboardPage({ bootstrap }) {
           subtitle={`${kpis.expiringQuotesCount || 0} exp · ${kpis.pendingQuoteApprovals || 0} appr`}
           icon={FileText}
           tone="sky"
-          onClick={() => navigate('/crm/quotations')}
+          onClick={() => navigate('/crm/enquiries')}
         />
         <CrmKpiCard
           title="Follow-ups Today"
@@ -172,7 +172,7 @@ export default function CrmDashboardPage({ bootstrap }) {
           subtitle={`${kpis.wonCount || 0} / ${(kpis.wonCount || 0) + (kpis.lostCount || 0)} closed`}
           icon={Trophy}
           tone="emerald"
-          onClick={() => navigate('/crm/reports')}
+          onClick={() => navigate('/crm/opportunities')}
         />
         <CrmKpiCard
           title="Open Complaints"
@@ -180,7 +180,7 @@ export default function CrmDashboardPage({ bootstrap }) {
           subtitle="Status not closed"
           icon={AlertTriangle}
           tone={kpis.openComplaints > 0 ? 'rose' : 'emerald'}
-          onClick={() => navigate('/crm/complaints')}
+          onClick={() => navigate('/crm/customers')}
         />
       </div>
 
@@ -202,7 +202,7 @@ export default function CrmDashboardPage({ bootstrap }) {
           <span className="block mt-1 text-xl font-black text-slate-900 dark:text-white tabular-nums">{live.suppliersCount ?? 0}</span>
           <span className="text-[10px] font-medium text-blue-700/80 dark:text-blue-400">Costing &amp; RFQ link</span>
         </Link>
-        <Link to="/crm/orders" className="rounded-2xl border border-indigo-200/80 dark:border-indigo-900/50 bg-indigo-50/70 dark:bg-indigo-950/25 p-3 hover:shadow-sm transition-all">
+        <Link to="/sales/order" className="rounded-2xl border border-indigo-200/80 dark:border-indigo-900/50 bg-indigo-50/70 dark:bg-indigo-950/25 p-3 hover:shadow-sm transition-all">
           <span className="flex items-center justify-between text-indigo-700 dark:text-indigo-300 font-bold text-[10.5px] uppercase tracking-wide">
             <span className="inline-flex items-center gap-1"><Building2 className="h-3.5 w-3.5" /> Sales Orders</span>
             <ArrowUpRight className="h-3 w-3 opacity-70" />
@@ -427,7 +427,7 @@ export default function CrmDashboardPage({ bootstrap }) {
             <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white inline-flex items-center gap-1.5">
               <FileText className="h-4 w-4 text-amber-500" /> Expiring Quotes (7d)
             </h3>
-            <Link to="/crm/quotations" className="text-[11px] font-bold text-indigo-600 hover:underline">All</Link>
+            <Link to="/crm/enquiries" className="text-[11px] font-bold text-indigo-600 hover:underline">All</Link>
           </div>
           <div className="space-y-1.5 text-xs">
             {(highlights.expiringQuotes || []).slice(0, 5).map((q) => (
@@ -450,7 +450,7 @@ export default function CrmDashboardPage({ bootstrap }) {
             <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white inline-flex items-center gap-1.5">
               <AlertTriangle className="h-4 w-4 text-rose-500" /> Open Complaints
             </h3>
-            <Link to="/crm/complaints" className="text-[11px] font-bold text-indigo-600 hover:underline">All</Link>
+            <Link to="/crm/customers" className="text-[11px] font-bold text-indigo-600 hover:underline">All</Link>
           </div>
           <div className="space-y-1.5 text-xs">
             {(highlights.recentComplaints || []).slice(0, 5).map((cp) => (

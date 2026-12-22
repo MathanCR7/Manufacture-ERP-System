@@ -15,6 +15,7 @@ const {
   logCrmAudit,
   getStageProbability,
   fetchLiveCustomerMap,
+  promoteCrmUploadToRecordFolder,
 } = require('./crm.helpers');
 
 let schemaBootPromise = null;
@@ -59,7 +60,10 @@ class CrmCoreController {
   async uploadImage(req, res, next) {
     try {
       if (!req.file) return res.status(400).json({ message: 'No image file provided.' });
-      const url = `/uploads/crm/${req.file.filename}`;
+      const pathMod = require('path');
+      const uploadsRoot = pathMod.join(__dirname, '../../../uploads');
+      const relPath = pathMod.relative(uploadsRoot, req.file.path).replace(/\\/g, '/').replace(/^\/+/, '');
+      const url = `/uploads/${relPath}`;
       res.status(201).json({ url, fileName: req.file.originalname, mimeType: req.file.mimetype, size: req.file.size });
     } catch (err) {
       next(err);
@@ -566,7 +570,8 @@ class CrmCoreController {
           $31,$32,$33,$34,$35,$36::date,
           $37,$38,$39,$40,$40
         )`,
-        id, leadNo, String(companyName).trim(), resolvedName, optStr(leadImage),
+        id, leadNo, String(companyName).trim(), resolvedName,
+        promoteCrmUploadToRecordFolder(optStr(leadImage), 'leads', leadNo, 'image'),
         cleanSal, optStr(firstName), optStr(lastName) || resolvedName,
         optStr(title), optStr(phone), optStr(mobile), optStr(fax),
         cleanEm, cleanSecEm, optStr(website), optStr(skypeId),
@@ -648,7 +653,9 @@ class CrmCoreController {
         id,
         b.companyName !== undefined ? String(b.companyName).trim() : existing.company_name,
         nextContact || existing.contact_person,
-        b.leadImage !== undefined ? optStr(b.leadImage) : existing.lead_image,
+        b.leadImage !== undefined
+          ? promoteCrmUploadToRecordFolder(optStr(b.leadImage), 'leads', existing.lead_no, 'image')
+          : existing.lead_image,
         nextSal, nextFirst, nextLast,
         b.title !== undefined ? optStr(b.title) : existing.title,
         b.phone !== undefined ? optStr(b.phone) : existing.phone,
@@ -982,7 +989,7 @@ class CrmCoreController {
           $48,$49,$50,$51,$51
         )`,
         id, contactNo, optStr(b.customerId), resolvedName, optStr(b.title) || optStr(b.role),
-        optStr(b.contactImage), finalOwner, cleanSrc,
+        promoteCrmUploadToRecordFolder(optStr(b.contactImage), 'contacts', contactNo, 'image'), finalOwner, cleanSrc,
         cleanSal, optStr(b.firstName), optStr(b.lastName) || resolvedName,
         optStr(b.vendorId), optStr(b.vendorName), optStr(b.title), optStr(b.department),
         cleanEm, optStr(b.phone), optStr(b.otherPhone), optStr(b.homePhone), optStr(b.mobile),
@@ -1061,7 +1068,9 @@ class CrmCoreController {
         b.customerId !== undefined ? optStr(b.customerId) : existing.customer_id,
         nextName || existing.name,
         b.title !== undefined ? optStr(b.title) : (b.role !== undefined ? optStr(b.role) : existing.role),
-        b.contactImage !== undefined ? optStr(b.contactImage) : existing.contact_image,
+        b.contactImage !== undefined
+          ? promoteCrmUploadToRecordFolder(optStr(b.contactImage), 'contacts', existing.contact_no || id, 'image')
+          : existing.contact_image,
         b.ownerId !== undefined ? optStr(b.ownerId) : existing.owner_id,
         b.leadSource !== undefined ? (b.leadSource && b.leadSource !== '-None-' ? optStr(b.leadSource) : null) : existing.lead_source,
         nextSal, nextFirst, nextLast,
@@ -1268,7 +1277,8 @@ class CrmCoreController {
           $35,$36,$37,$38,
           $39,$40,$40
         )`,
-        id, accountNo, optStr(b.customerId), optStr(b.accountImage), finalOwner,
+        id, accountNo, optStr(b.customerId),
+        promoteCrmUploadToRecordFolder(optStr(b.accountImage), 'accounts', accountNo, 'logo'), finalOwner,
         optStr(b.accountName), optStr(b.accountSite), optStr(b.parentAccountId),
         optStr(b.accountNumber) || accountNo, cleanNone(b.accountType), cleanNone(b.industry),
         optDec(b.annualRevenue), cleanNone(b.rating), optStr(b.phone), optStr(b.fax),
@@ -1325,7 +1335,9 @@ class CrmCoreController {
          WHERE id = $1`,
         id,
         b.customerId !== undefined ? optStr(b.customerId) : existing.customer_id,
-        b.accountImage !== undefined ? optStr(b.accountImage) : existing.account_image,
+        b.accountImage !== undefined
+          ? promoteCrmUploadToRecordFolder(optStr(b.accountImage), 'accounts', existing.account_no, 'logo')
+          : existing.account_image,
         b.ownerId !== undefined ? optStr(b.ownerId) : existing.owner_id,
         b.accountName !== undefined ? (optStr(b.accountName) || existing.account_name) : existing.account_name,
         b.accountSite !== undefined ? optStr(b.accountSite) : existing.account_site,

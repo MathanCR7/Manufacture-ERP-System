@@ -11,19 +11,11 @@ import CrmAccountFormPage from './pages/CrmAccountFormPage';
 import CrmCustomersPage from './pages/CrmCustomersPage';
 import CrmOpportunitiesPage from './pages/CrmOpportunitiesPage';
 import CrmEnquiriesPage from './pages/CrmEnquiriesPage';
-import CrmCostingPage from './pages/CrmCostingPage';
-import CrmQuotationsPage from './pages/CrmQuotationsPage';
-import CrmSamplesPage from './pages/CrmSamplesPage';
-import CrmOrdersPage from './pages/CrmOrdersPage';
-import CrmTrackingPage from './pages/CrmTrackingPage';
 import CrmActivitiesPage from './pages/CrmActivitiesPage';
 import CrmTasksPage from './pages/CrmTasksPage';
 import CrmTaskFormPage from './pages/CrmTaskFormPage';
 import CrmMeetingsPage from './pages/CrmMeetingsPage';
 import CrmCallsPage from './pages/CrmCallsPage';
-import CrmComplaintsPage from './pages/CrmComplaintsPage';
-import CrmReportsPage from './pages/CrmReportsPage';
-import CrmSettingsPage from './pages/CrmSettingsPage';
 
 /**
  * Self-contained CRM Module shell rendered inside the existing ERP AppShell.
@@ -54,20 +46,12 @@ export default function CRMModule() {
         <Route path="customers/:id" element={<CrmCustomersPage bootstrap={bootstrap} />} />
         <Route path="opportunities" element={<CrmOpportunitiesPage bootstrap={bootstrap} />} />
         <Route path="enquiries" element={<CrmEnquiriesPage bootstrap={bootstrap} />} />
-        <Route path="costing" element={<CrmCostingPage bootstrap={bootstrap} />} />
-        <Route path="quotations" element={<CrmQuotationsPage bootstrap={bootstrap} />} />
-        <Route path="samples" element={<CrmSamplesPage bootstrap={bootstrap} />} />
-        <Route path="orders" element={<CrmOrdersPage bootstrap={bootstrap} />} />
-        <Route path="tracking" element={<CrmTrackingPage bootstrap={bootstrap} />} />
         <Route path="activities" element={<CrmActivitiesPage bootstrap={bootstrap} />} />
         <Route path="tasks" element={<CrmTasksPage bootstrap={bootstrap} />} />
         <Route path="tasks/create" element={<CrmTaskFormPage bootstrap={bootstrap} />} />
         <Route path="tasks/:id/edit" element={<CrmTaskFormPage bootstrap={bootstrap} />} />
         <Route path="meetings" element={<CrmMeetingsPage bootstrap={bootstrap} />} />
         <Route path="calls" element={<CrmCallsPage bootstrap={bootstrap} />} />
-        <Route path="complaints" element={<CrmComplaintsPage bootstrap={bootstrap} />} />
-        <Route path="reports" element={<CrmReportsPage bootstrap={bootstrap} />} />
-        <Route path="settings" element={<CrmSettingsPage bootstrap={bootstrap} />} />
         <Route path="*" element={<Navigate to="/crm" replace />} />
       </Routes>
     </div>

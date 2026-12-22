@@ -16,9 +16,13 @@ import { resolveMediaUrl } from '../utils/crmOptions';
 /**
  * Zoho-style circular Lead / Contact image uploader posting to /api/crm/upload-image.
  */
-export function CrmAvatarUploader({ value, onChange, label = 'Image' }) {
+export function CrmAvatarUploader({ value, onChange, label = 'Image', module = 'leads', recordNo = '' }) {
   const inputRef = useRef(null);
   const [uploading, setUploading] = useState(false);
+  const [failedUrl, setFailedUrl] = useState(null);
+
+  const imgSrc = resolveMediaUrl(value);
+  const imgError = Boolean(imgSrc && failedUrl === imgSrc);
 
   const handleFile = async (file) => {
     if (!file) return;
@@ -27,8 +31,11 @@ export function CrmAvatarUploader({ value, onChange, label = 'Image' }) {
       return;
     }
     setUploading(true);
+    setFailedUrl(null);
     try {
       const fd = new FormData();
+      fd.append('module', module);
+      if (recordNo) fd.append('recordNo', recordNo);
       fd.append('file', file);
       const res = await api.post('/crm/upload-image', fd);
       onChange?.(res.data?.url || '');
@@ -39,42 +46,51 @@ export function CrmAvatarUploader({ value, onChange, label = 'Image' }) {
     }
   };
 
-  const imgSrc = resolveMediaUrl(value);
-
   return (
     <div className="flex items-center gap-3">
       <button
         type="button"
         onClick={() => inputRef.current?.click()}
-        className="group relative h-14 w-14 rounded-full bg-slate-200/80 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 flex items-center justify-center overflow-hidden cursor-pointer shrink-0 hover:border-blue-500 transition-colors"
+        className="group relative h-16 w-16 rounded-full bg-slate-200/80 dark:bg-slate-800 border-2 border-slate-300 dark:border-slate-700 flex items-center justify-center overflow-hidden cursor-pointer shrink-0 hover:border-blue-500 transition-colors shadow-xs"
         title={`Upload ${label}`}
       >
-        {imgSrc ? (
-          <img src={imgSrc} alt={label} className="w-full h-full object-cover" />
+        {imgSrc && !imgError ? (
+          <img
+            src={imgSrc}
+            alt={label}
+            onError={() => setFailedUrl(imgSrc)}
+            className="w-full h-full object-cover"
+          />
         ) : (
-          <User className="h-8 w-8 text-white dark:text-slate-500" strokeWidth={1.6} />
+          <User className="h-8 w-8 text-slate-400 dark:text-slate-500" strokeWidth={1.6} />
         )}
         <span className="absolute inset-0 bg-slate-900/50 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity">
           {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
         </span>
       </button>
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-0.5">
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
           className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline text-left cursor-pointer"
         >
-          {uploading ? 'Uploading...' : imgSrc ? 'Change Image' : 'Upload Image'}
+          {uploading ? 'Uploading...' : imgSrc && !imgError ? 'Change Image' : 'Upload Image'}
         </button>
+        {imgError && (
+          <span className="text-[10.5px] text-amber-600">Image unavailable — please re-upload</span>
+        )}
         {imgSrc && (
           <button
             type="button"
-            onClick={() => onChange?.('')}
+            onClick={() => { setFailedUrl(null); onChange?.(''); }}
             className="text-[11px] font-medium text-rose-500 hover:underline text-left cursor-pointer"
           >
             Remove
           </button>
         )}
+        <span className="text-[10px] text-slate-400">
+          Stored in <code className="font-mono">/uploads/crm/{module}/{recordNo || '<auto-no>'}/</code>
+        </span>
       </div>
       <input
         ref={inputRef}

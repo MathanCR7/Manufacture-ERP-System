@@ -1,5 +1,80 @@
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 const prisma = require('../../database/prisma');
+
+const CRM_UPLOADS_ROOT = path.join(__dirname, '../../../uploads/crm');
+
+const safePathSeg = (v, fallback = 'general') => {
+  const clean = String(v || '').trim().replace(/[^a-zA-Z0-9_-]/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
+  return clean || fallback;
+};
+
+const MODULE_FOLDER_MAP = {
+  lead: 'leads',
+  leads: 'leads',
+  contact: 'contacts',
+  contacts: 'contacts',
+  account: 'accounts',
+  accounts: 'accounts',
+  customer: 'customers',
+  customers: 'customers',
+  task: 'tasks',
+  tasks: 'tasks',
+  meeting: 'meetings',
+  meetings: 'meetings',
+  call: 'calls',
+  calls: 'calls',
+  opportunity: 'opportunities',
+  opportunities: 'opportunities',
+  enquiry: 'enquiries',
+  quotation: 'quotations',
+  sample: 'samples',
+  salesorder: 'orders',
+  complaint: 'complaints',
+};
+
+const resolveCrmModuleFolder = (entityType) => {
+  const key = String(entityType || '').toLowerCase().replace(/[^a-z]/g, '');
+  return MODULE_FOLDER_MAP[key] || safePathSeg(key, 'misc');
+};
+
+/**
+ * Moves a draft/temp CRM upload (e.g. /uploads/crm/leads/draft/...) into its
+ * permanent running-number folder: /uploads/crm/leads/LD-0001/LD-0001-image-<ts>.<ext>.
+ * Returns the final public relative URL (/uploads/crm/...).
+ */
+const promoteCrmUploadToRecordFolder = (rawUrl, moduleFolder, recordNo, suffix = 'image') => {
+  if (!rawUrl || typeof rawUrl !== 'string') return rawUrl || null;
+  if (!rawUrl.startsWith('/uploads/crm/')) return rawUrl;
+  const relFromCrm = rawUrl.replace(/^\/uploads\/crm\//, '').split('?')[0];
+  const rootResolved = path.resolve(CRM_UPLOADS_ROOT);
+  const srcAbs = path.resolve(CRM_UPLOADS_ROOT, relFromCrm);
+  if (!srcAbs.startsWith(rootResolved + path.sep)) return rawUrl;
+  if (!fs.existsSync(srcAbs) || !fs.statSync(srcAbs).isFile()) return rawUrl;
+
+  const folder = resolveCrmModuleFolder(moduleFolder);
+  const safeNo = safePathSeg(recordNo, 'record');
+  const targetDir = path.join(CRM_UPLOADS_ROOT, folder, safeNo);
+  fs.mkdirSync(targetDir, { recursive: true });
+
+  // Already in target running-number folder
+  if (path.resolve(path.dirname(srcAbs)) === path.resolve(targetDir)) {
+    return rawUrl;
+  }
+
+  const ext = path.extname(srcAbs) || '.bin';
+  const safeSuffix = safePathSeg(suffix, 'file');
+  const newFilename = `${safeNo}-${safeSuffix}-${Date.now()}${ext}`;
+  const destAbs = path.join(targetDir, newFilename);
+  try {
+    fs.renameSync(srcAbs, destAbs);
+  } catch {
+    fs.copyFileSync(srcAbs, destAbs);
+    try { fs.unlinkSync(srcAbs); } catch { /* ignore cleanup warning */ }
+  }
+  return `/uploads/crm/${folder}/${safeNo}/${newFilename}`;
+};
 
 const sendCrmEmail = async ({ to, subject, html, text, documentType = 'CRM_ACTIVITY', documentNo = 'CRM' }) => {
   const nodemailer = require('nodemailer');
@@ -301,4 +376,8 @@ module.exports = {
   parsePeriodDays,
   fetchLiveCustomerMap,
   sendCrmEmail,
+  CRM_UPLOADS_ROOT,
+  safePathSeg,
+  resolveCrmModuleFolder,
+  promoteCrmUploadToRecordFolder,
 };

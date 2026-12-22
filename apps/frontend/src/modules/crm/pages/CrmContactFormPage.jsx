@@ -319,7 +319,7 @@ function CrmContactFormInner({ id, isEdit, existingContact, bootstrap }) {
         {/* Contact Image */}
         <section className="space-y-3">
           <h2 className="text-sm font-bold text-slate-800 dark:text-slate-100">Contact Image</h2>
-          <CrmAvatarUploader value={form.contactImage} onChange={(v) => setField('contactImage', v)} label="Contact Image" />
+          <CrmAvatarUploader value={form.contactImage} onChange={(v) => setField('contactImage', v)} label="Contact Image" module="contacts" recordNo={existingContact?.contact_no || ''} />
         </section>
 
         {/* Contact Information (exact 2-column Zoho layout) */}

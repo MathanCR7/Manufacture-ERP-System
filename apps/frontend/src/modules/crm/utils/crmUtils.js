@@ -2,17 +2,10 @@ import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import {
   Activity,
-  AlertTriangle,
-  BarChart3,
   Briefcase,
-  Calculator,
   ClipboardList,
   Compass,
-  FileText,
-  FlaskConical,
   LayoutDashboard,
-  Settings,
-  ShoppingCart,
   UserPlus,
   Users,
 } from 'lucide-react';
@@ -20,18 +13,15 @@ import {
 export const CRM_NAV_ITEMS = [
   { key: 'dashboard', label: 'Dashboard', path: '/crm', icon: LayoutDashboard },
   { key: 'leads', label: 'Leads', path: '/crm/leads', icon: UserPlus },
-  { key: 'customers', label: 'Customers 360°', path: '/crm/customers', icon: Users },
   { key: 'opportunities', label: 'Opportunities', path: '/crm/opportunities', icon: Briefcase },
-  { key: 'enquiries', label: 'Enquiries / RFQs', path: '/crm/enquiries', icon: ClipboardList },
-  { key: 'costing', label: 'Feasibility & Costing', path: '/crm/costing', icon: Calculator },
-  { key: 'quotations', label: 'Quotations', path: '/crm/quotations', icon: FileText },
-  { key: 'samples', label: 'Samples', path: '/crm/samples', icon: FlaskConical },
-  { key: 'orders', label: 'Sales Orders', path: '/crm/orders', icon: ShoppingCart },
-  { key: 'tracking', label: 'Order Tracking', path: '/crm/tracking', icon: Compass },
   { key: 'activities', label: 'Activities', path: '/crm/activities', icon: Activity },
-  { key: 'complaints', label: 'Complaints', path: '/crm/complaints', icon: AlertTriangle },
-  { key: 'reports', label: 'Reports', path: '/crm/reports', icon: BarChart3 },
-  { key: 'settings', label: 'Settings', path: '/crm/settings', icon: Settings },
+  { key: 'tasks', label: 'Tasks', path: '/crm/tasks', icon: ClipboardList },
+  { key: 'meetings', label: 'Meetings', path: '/crm/meetings', icon: Compass },
+  { key: 'calls', label: 'Calls', path: '/crm/calls', icon: Activity },
+  { key: 'accounts', label: 'Accounts', path: '/crm/accounts', icon: Briefcase },
+  { key: 'contacts', label: 'Contacts', path: '/crm/contacts', icon: Users },
+  { key: 'customers', label: 'Customers 360°', path: '/crm/customers', icon: Users },
+  { key: 'enquiries', label: 'Enquiries / RFQs', path: '/crm/enquiries', icon: ClipboardList },
 ];
 
 export const formatINR = (val, decimals = 0) => {

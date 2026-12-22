@@ -9,15 +9,29 @@ const activities = require('./crm.activities.controller');
 
 const router = express.Router();
 
-// Store CRM attachments/drawings under existing static uploads dir so app.js serves them automatically
+const { resolveCrmModuleFolder, safePathSeg } = require('./crm.helpers');
+
+// Store CRM images & attachments cleanly under uploads/crm/<module>/<recordNo|draft>/
 const crmUploadDir = path.join(__dirname, '../../../uploads/crm');
 fs.mkdirSync(crmUploadDir, { recursive: true });
 
 const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, crmUploadDir),
-  filename: (_req, file, cb) => {
-    const safe = String(file.originalname || 'file').replace(/[^a-zA-Z0-9._-]/g, '_');
-    cb(null, `${Date.now()}_${safe}`);
+  destination: (req, _file, cb) => {
+    const rawModule = req.body?.module || req.query?.module || req.params?.entityType || 'misc';
+    const moduleFolder = resolveCrmModuleFolder(rawModule);
+    const rawRec = req.body?.recordNo || req.query?.recordNo || '';
+    const subFolder = rawRec ? safePathSeg(rawRec, 'draft') : 'draft';
+    const dest = path.join(crmUploadDir, moduleFolder, subFolder);
+    fs.mkdirSync(dest, { recursive: true });
+    cb(null, dest);
+  },
+  filename: (req, file, cb) => {
+    const rawRec = req.body?.recordNo || req.query?.recordNo || '';
+    const prefix = rawRec ? `${safePathSeg(rawRec)}-` : '';
+    const orig = String(file.originalname || 'file');
+    const ext = path.extname(orig).replace(/[^a-zA-Z0-9.]/g, '') || '';
+    const base = path.basename(orig, path.extname(orig)).replace(/[^a-zA-Z0-9_-]/g, '_').replace(/_+/g, '_').slice(0, 60) || 'file';
+    cb(null, `${prefix}${base}-${Date.now()}${ext}`);
   },
 });
 

@@ -1,18 +1,92 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
   Crosshair,
   ExternalLink,
+  Globe,
+  Layers,
   Loader2,
+  Map as MapIcon,
   MapPin,
   Minus,
+  Navigation,
   Plus,
   Search,
+  Wifi,
   X,
 } from 'lucide-react';
 
-const DEFAULT_CENTER = [28.6139, 77.209]; // India default if no pin yet (matches reference map view)
+// Default map center: Chennai, Tamil Nadu
+const DEFAULT_CENTER = [13.0827, 80.2707];
+const DEFAULT_ZOOM = 12;
+
+const MAP_LAYER_OPTIONS = [
+  { id: 'street', label: 'Street', hint: 'Standard road map', Icon: MapIcon },
+  { id: 'satellite', label: 'Satellite', hint: 'High-res aerial imagery', Icon: Globe },
+  { id: 'hybrid', label: 'Hybrid', hint: 'Satellite + road & place labels', Icon: Layers },
+  { id: 'lite', label: 'Lite', hint: 'Low-network fast light map', Icon: Wifi },
+];
+
+const searchCache = new Map();
+
+function buildTileLayerGroup(mode, onPrimaryTileError) {
+  if (mode === 'satellite') {
+    return L.layerGroup([
+      L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        { maxZoom: 19, pane: 'tilePane', attribution: 'Tiles &copy; Esri' }
+      ),
+    ]);
+  }
+  if (mode === 'hybrid') {
+    return L.layerGroup([
+      L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        { maxZoom: 19, pane: 'tilePane', attribution: 'Tiles &copy; Esri' }
+      ),
+      L.tileLayer(
+        'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+        { maxZoom: 19, pane: 'tilePane', opacity: 0.95 }
+      ),
+    ]);
+  }
+  if (mode === 'lite') {
+    return L.layerGroup([
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        pane: 'tilePane',
+        updateWhenZooming: false,
+        updateWhenIdle: true,
+        keepBuffer: 1,
+        attribution: '&copy; OpenStreetMap &copy; CARTO',
+      }),
+    ]);
+  }
+  // Default: Street (OpenStreetMap) with automatic Lite fallback on repeated errors
+  const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    pane: 'tilePane',
+    attribution: '&copy; OpenStreetMap contributors',
+  });
+  if (onPrimaryTileError) {
+    let loadedAny = false;
+    let errorCount = 0;
+    let fired = false;
+    osm.on('tileload', () => {
+      loadedAny = true;
+    });
+    osm.on('tileerror', () => {
+      errorCount += 1;
+      if (!loadedAny && errorCount >= 4 && !fired) {
+        fired = true;
+        onPrimaryTileError();
+      }
+    });
+  }
+  return L.layerGroup([osm]);
+}
 
 const createPinIcon = (color = '#ef4444') =>
   L.divIcon({
@@ -36,7 +110,27 @@ function parseNominatimAddress(data) {
   const state = addr.state || '';
   const country = addr.country || 'India';
   const zipCode = addr.postcode || '';
+  const primary =
+    data?.name ||
+    addr.amenity ||
+    addr.building ||
+    addr.suburb ||
+    addr.neighbourhood ||
+    addr.road ||
+    city ||
+    String(data?.display_name || '').split(',')[0] ||
+    'Selected location';
+  const secondary = String(data?.display_name || '')
+    .split(',')
+    .map((p) => p.trim())
+    .filter((p) => p && p.toLowerCase() !== primary.toLowerCase())
+    .slice(0, 4)
+    .join(', ');
   return {
+    id: `nom-${data?.place_id || `${data?.lat}-${data?.lon}`}`,
+    primary,
+    secondary,
+    badge: String(data?.type || data?.class || 'place').replace(/_/g, ' '),
     formattedAddress: data?.display_name || [flatNo, street, city, state, zipCode, country].filter(Boolean).join(', '),
     flatNo,
     street,
@@ -44,15 +138,73 @@ function parseNominatimAddress(data) {
     state,
     country,
     zipCode,
-    lat: data?.lat ? Number(Number(data.lat).toFixed(6)) : null,
-    lng: data?.lon ? Number(Number(data.lon).toFixed(6)) : null,
+    lat: data?.lat !== undefined ? Number(Number(data.lat).toFixed(6)) : null,
+    lng: data?.lon !== undefined ? Number(Number(data.lon).toFixed(6)) : null,
+    source: 'nominatim',
   };
+}
+
+function parsePhotonFeature(feature) {
+  const p = feature?.properties || {};
+  const coords = feature?.geometry?.coordinates || [];
+  const lng = coords[0];
+  const lat = coords[1];
+  const street = [p.street, p.district, p.locality].filter(Boolean).join(', ');
+  const city = p.city || p.county || '';
+  const state = p.state || '';
+  const country = p.country || 'India';
+  const zipCode = p.postcode || '';
+  const primary = p.name || p.street || p.district || city || 'Selected location';
+  const secondaryParts = [p.street, p.district, city, state, zipCode, country]
+    .filter(Boolean)
+    .filter((v, i, arr) => v.toLowerCase() !== primary.toLowerCase() && arr.indexOf(v) === i);
+  const formattedAddress = [primary, ...secondaryParts].filter(Boolean).join(', ');
+  return {
+    id: `pho-${p.osm_id || `${lat}-${lng}`}`,
+    primary,
+    secondary: secondaryParts.slice(0, 4).join(', '),
+    badge: String(p.osm_value || p.type || 'place').replace(/_/g, ' '),
+    formattedAddress,
+    flatNo: p.housenumber || '',
+    street,
+    city,
+    state,
+    country,
+    zipCode,
+    lat: Number.isFinite(Number(lat)) ? Number(Number(lat).toFixed(6)) : null,
+    lng: Number.isFinite(Number(lng)) ? Number(Number(lng).toFixed(6)) : null,
+    source: 'photon',
+  };
+}
+
+function parseCoordInput(text) {
+  const m = String(text || '').trim().match(/^(-?\d{1,2}(?:\.\d+)?)\s*[, ]\s*(-?\d{1,3}(?:\.\d+)?)$/);
+  if (!m) return null;
+  const lat = Number(m[1]);
+  const lng = Number(m[2]);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+    return null;
+  }
+  return { lat, lng };
+}
+
+function dedupeSuggestions(items) {
+  const seen = new Set();
+  const out = [];
+  for (const it of items) {
+    if (it.lat === null || it.lng === null) continue;
+    const coordKey = `${Math.round(it.lat * 400)}:${Math.round(it.lng * 400)}:${it.primary.toLowerCase().slice(0, 12)}`;
+    if (seen.has(coordKey)) continue;
+    seen.add(coordKey);
+    out.push(it);
+  }
+  return out.slice(0, 8);
 }
 
 /**
  * Interactive Map Location Picker Modal ("Click to Pick a Location")
- * powered by Leaflet + OpenStreetMap + Nominatim (no API key required).
- * Works in both edit/pick mode and locate/view mode.
+ * Default center: Chennai, TN. Supports Street / Satellite / Hybrid / Lite (low-network)
+ * plus fast Google-Maps-style search (Photon + Nominatim, coordinate paste, keyboard nav).
  */
 export function CrmLocationPickerModal({
   title = 'Click to Pick a Location',
@@ -64,6 +216,10 @@ export function CrmLocationPickerModal({
   const mapElRef = useRef(null);
   const mapRef = useRef(null);
   const markerRef = useRef(null);
+  const tileGroupRef = useRef(null);
+  const searchBoxRef = useRef(null);
+  const abortRef = useRef(null);
+  const lastSelectedTextRef = useRef(initialValue?.formattedAddress || '');
 
   const hasInitCoords =
     initialValue?.lat !== null &&
@@ -77,10 +233,13 @@ export function CrmLocationPickerModal({
 
   const [query, setQuery] = useState(initialValue?.formattedAddress || '');
   const [results, setResults] = useState([]);
+  const [activeIndex, setActiveIndex] = useState(-1);
   const [searching, setSearching] = useState(false);
   const [revLoading, setRevLoading] = useState(false);
   const [searchError, setSearchError] = useState('');
   const [showDropdown, setShowDropdown] = useState(false);
+  const [mapMode, setMapMode] = useState('street');
+  const [autoLiteNotice, setAutoLiteNotice] = useState(false);
   const [picked, setPicked] = useState(
     hasInitCoords
       ? {
@@ -97,7 +256,7 @@ export function CrmLocationPickerModal({
       : null
   );
 
-  const reverseGeocode = async (lat, lng) => {
+  const reverseGeocode = useCallback(async (lat, lng) => {
     setRevLoading(true);
     setSearchError('');
     try {
@@ -109,10 +268,12 @@ export function CrmLocationPickerModal({
       const data = await resp.json();
       const parsed = parseNominatimAddress({ ...data, lat, lon: lng });
       setPicked(parsed);
+      lastSelectedTextRef.current = parsed.formattedAddress;
       setQuery(parsed.formattedAddress);
     } catch {
+      const fallbackAddr = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
       setPicked((prev) => ({
-        formattedAddress: prev?.formattedAddress || `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+        formattedAddress: prev?.formattedAddress || fallbackAddr,
         flatNo: prev?.flatNo || '',
         street: prev?.street || '',
         city: prev?.city || '',
@@ -126,36 +287,41 @@ export function CrmLocationPickerModal({
     } finally {
       setRevLoading(false);
     }
-  };
+  }, []);
 
-  const placePin = (lat, lng, shouldReverse = true, zoomTo = null) => {
-    const map = mapRef.current;
-    if (!map) return;
-    if (!markerRef.current) {
-      const marker = L.marker([lat, lng], {
-        draggable: !readOnly,
-        icon: createPinIcon(readOnly ? '#4f46e5' : '#ef4444'),
-      }).addTo(map);
-      if (!readOnly) {
-        marker.on('dragend', () => {
-          const pos = marker.getLatLng();
-          placePin(pos.lat, pos.lng, true);
-        });
+  const placePin = useCallback(
+    (lat, lng, shouldReverse = true, zoomTo = null) => {
+      const map = mapRef.current;
+      if (!map) return;
+      if (!markerRef.current) {
+        const marker = L.marker([lat, lng], {
+          draggable: !readOnly,
+          icon: createPinIcon(readOnly ? '#4f46e5' : '#ef4444'),
+        }).addTo(map);
+        if (!readOnly) {
+          marker.on('dragend', () => {
+            const pos = marker.getLatLng();
+            map.panTo([pos.lat, pos.lng], { animate: true });
+            reverseGeocode(pos.lat, pos.lng);
+          });
+        }
+        markerRef.current = marker;
+      } else {
+        markerRef.current.setLatLng([lat, lng]);
       }
-      markerRef.current = marker;
-    } else {
-      markerRef.current.setLatLng([lat, lng]);
-    }
-    if (zoomTo) map.setView([lat, lng], zoomTo, { animate: true });
-    else map.panTo([lat, lng], { animate: true });
+      if (zoomTo) map.setView([lat, lng], zoomTo, { animate: true });
+      else map.panTo([lat, lng], { animate: true });
 
-    if (shouldReverse) reverseGeocode(lat, lng);
-  };
+      if (shouldReverse) reverseGeocode(lat, lng);
+    },
+    [readOnly, reverseGeocode]
+  );
 
+  // Initialize Leaflet map once
   useEffect(() => {
-    if (!mapElRef.current || mapRef.current) return;
+    if (!mapElRef.current || mapRef.current) return undefined;
     const center = hasInitCoords ? [Number(initialValue.lat), Number(initialValue.lng)] : DEFAULT_CENTER;
-    const zoom = hasInitCoords ? 15 : 11;
+    const zoom = hasInitCoords ? 15 : DEFAULT_ZOOM;
 
     const map = L.map(mapElRef.current, {
       center,
@@ -164,11 +330,11 @@ export function CrmLocationPickerModal({
       attributionControl: true,
     });
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap',
+    const initialGroup = buildTileLayerGroup('street', () => {
+      setAutoLiteNotice(true);
+      setMapMode('lite');
     }).addTo(map);
-
+    tileGroupRef.current = initialGroup;
     mapRef.current = map;
 
     if (hasInitCoords) {
@@ -184,9 +350,8 @@ export function CrmLocationPickerModal({
       }
       markerRef.current = marker;
     } else if (initialValue?.formattedAddress) {
-      // Geocode text address automatically when viewing a record that has address text without saved lat/lng
       fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=1&q=${encodeURIComponent(initialValue.formattedAddress)}`,
+        `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&countrycodes=in&limit=1&q=${encodeURIComponent(initialValue.formattedAddress)}`,
         { headers: { 'Accept-Language': 'en' } }
       )
         .then((r) => (r.ok ? r.json() : []))
@@ -195,75 +360,197 @@ export function CrmLocationPickerModal({
             const parsed = parseNominatimAddress(arr[0]);
             if (parsed.lat !== null && parsed.lng !== null) {
               setPicked(parsed);
-              placePin(parsed.lat, parsed.lng, false, 14);
+              placePin(parsed.lat, parsed.lng, false, 15);
             }
           }
         })
-        .catch(() => { /* ignore geocoding network failure */ });
+        .catch(() => { /* ignore network errors */ });
     }
 
     if (!readOnly) {
       map.on('click', (e) => {
+        setShowDropdown(false);
         placePin(e.latlng.lat, e.latlng.lng, true);
       });
     }
 
-    setTimeout(() => map.invalidateSize(), 150);
+    const t1 = setTimeout(() => map.invalidateSize(), 100);
+    const t2 = setTimeout(() => map.invalidateSize(), 350);
+    const ro = typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(() => map.invalidateSize())
+      : null;
+    if (ro && mapElRef.current) ro.observe(mapElRef.current);
 
     return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      if (ro) ro.disconnect();
+      if (abortRef.current) abortRef.current.abort();
       map.remove();
       mapRef.current = null;
       markerRef.current = null;
+      tileGroupRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const runSearch = async (text) => {
-    const q = String(text || query).trim();
-    if (q.length < 2) {
-      setResults([]);
-      return;
+  // Switch tile layers smoothly without resetting zoom/pan/marker
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (tileGroupRef.current) {
+      map.removeLayer(tileGroupRef.current);
+      tileGroupRef.current = null;
     }
-    setSearching(true);
-    setSearchError('');
-    try {
-      const resp = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=6&q=${encodeURIComponent(q)}`,
-        { headers: { 'Accept-Language': 'en' } }
-      );
-      if (!resp.ok) throw new Error('Search failed');
-      const data = await resp.json();
-      setResults(Array.isArray(data) ? data : []);
-      setShowDropdown(true);
-      if (!data?.length) setSearchError('No matching places found.');
-    } catch {
-      setSearchError('Map search unavailable. Click directly on the map to drop a pin.');
-      setResults([]);
-    } finally {
-      setSearching(false);
-    }
-  };
+    const nextGroup = buildTileLayerGroup(
+      mapMode,
+      mapMode === 'street'
+        ? () => {
+            setAutoLiteNotice(true);
+            setMapMode('lite');
+          }
+        : undefined
+    ).addTo(map);
+    tileGroupRef.current = nextGroup;
+  }, [mapMode]);
 
+  // Close dropdown on outside click
+  useEffect(() => {
+    const onDocDown = (e) => {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target)) {
+        setShowDropdown(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocDown);
+    return () => document.removeEventListener('mousedown', onDocDown);
+  }, []);
+
+  const handleSelectSuggestion = useCallback(
+    (item) => {
+      setShowDropdown(false);
+      setResults([]);
+      setActiveIndex(-1);
+      setSearchError('');
+      lastSelectedTextRef.current = item.formattedAddress;
+      setPicked(item);
+      setQuery(item.formattedAddress);
+      if (item.lat !== null && item.lng !== null) {
+        placePin(item.lat, item.lng, false, 16);
+      }
+    },
+    [placePin]
+  );
+
+  const runSearch = useCallback(
+    async (text, { autoJumpFirst = false } = {}) => {
+      const q = String(text ?? query).trim();
+      if (q.length < 2) {
+        setResults([]);
+        setShowDropdown(false);
+        return;
+      }
+
+      // Support pasting direct "lat, lng" coordinates
+      const directCoords = parseCoordInput(q);
+      if (directCoords) {
+        setShowDropdown(false);
+        setResults([]);
+        setSearchError('');
+        placePin(directCoords.lat, directCoords.lng, true, 16);
+        return;
+      }
+
+      const cacheKey = q.toLowerCase();
+      if (searchCache.has(cacheKey)) {
+        const cached = searchCache.get(cacheKey);
+        setResults(cached);
+        setActiveIndex(cached.length > 0 ? 0 : -1);
+        setShowDropdown(true);
+        setSearchError(cached.length ? '' : 'No matching places found.');
+        if (autoJumpFirst && cached[0]) {
+          handleSelectSuggestion(cached[0]);
+        }
+        return;
+      }
+
+      if (abortRef.current) abortRef.current.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      setSearching(true);
+      setSearchError('');
+      try {
+        // Dual-engine parallel search: Photon (fast, typo-tolerant) + Nominatim (rich Indian postal data), biased to Chennai
+        const photonUrl = `https://photon.komoot.io/api/?lat=13.0827&lon=80.2707&limit=6&lang=en&q=${encodeURIComponent(q)}`;
+        const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&countrycodes=in&viewbox=79.90,13.40,80.50,12.70&bounded=0&limit=6&q=${encodeURIComponent(q)}`;
+
+        const [phoRes, nomRes] = await Promise.allSettled([
+          fetch(photonUrl, { signal: controller.signal }).then((r) => (r.ok ? r.json() : null)),
+          fetch(nomUrl, { signal: controller.signal, headers: { 'Accept-Language': 'en' } }).then((r) =>
+            r.ok ? r.json() : null
+          ),
+        ]);
+
+        if (controller.signal.aborted) return;
+
+        const nomItems =
+          nomRes.status === 'fulfilled' && Array.isArray(nomRes.value)
+            ? nomRes.value.map(parseNominatimAddress)
+            : [];
+        const phoItems =
+          phoRes.status === 'fulfilled' && Array.isArray(phoRes.value?.features)
+            ? phoRes.value.features.map(parsePhotonFeature)
+            : [];
+
+        const merged = dedupeSuggestions([...nomItems, ...phoItems]);
+        if (merged.length > 0) searchCache.set(cacheKey, merged);
+        setResults(merged);
+        setActiveIndex(merged.length > 0 ? 0 : -1);
+        setShowDropdown(true);
+
+        if (autoJumpFirst && merged[0]) {
+          handleSelectSuggestion(merged[0]);
+        } else if (merged.length === 0) {
+          setSearchError('No matching places found. Try an area, PIN code, or "13.0827, 80.2707".');
+        }
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+        setSearchError('Map search unavailable. Click directly on the map to drop a pin.');
+        setResults([]);
+      } finally {
+        if (!controller.signal.aborted) setSearching(false);
+      }
+    },
+    [query, placePin, handleSelectSuggestion]
+  );
+
+  // Fast debounced autocomplete
   useEffect(() => {
     if (readOnly) return undefined;
+    const q = query.trim();
+    if (q.length < 3 || q === lastSelectedTextRef.current || parseCoordInput(q)) return undefined;
     const t = setTimeout(() => {
-      const q = query.trim();
-      if (q.length >= 3 && q !== (picked?.formattedAddress || '')) {
-        runSearch(q);
-      }
-    }, 550);
+      runSearch(q);
+    }, 300);
     return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query]);
+  }, [query, readOnly, runSearch]);
 
-  const handleSelectSuggestion = (item) => {
-    const parsed = parseNominatimAddress(item);
-    setShowDropdown(false);
-    setResults([]);
-    setPicked(parsed);
-    setQuery(parsed.formattedAddress);
-    if (parsed.lat !== null && parsed.lng !== null) {
-      placePin(parsed.lat, parsed.lng, false, 16);
+  const handleSearchKeyDown = (e) => {
+    if (!showDropdown || results.length === 0) {
+      if (e.key === 'Escape') setShowDropdown(false);
+      return;
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev + 1) % results.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev <= 0 ? results.length - 1 : prev - 1));
+    } else if (e.key === 'Escape') {
+      setShowDropdown(false);
+    } else if (e.key === 'Enter' && activeIndex >= 0 && results[activeIndex]) {
+      e.preventDefault();
+      handleSelectSuggestion(results[activeIndex]);
     }
   };
 
@@ -273,6 +560,7 @@ export function CrmLocationPickerModal({
       return;
     }
     setRevLoading(true);
+    setSearchError('');
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         placePin(pos.coords.latitude, pos.coords.longitude, true, 16);
@@ -285,89 +573,216 @@ export function CrmLocationPickerModal({
     );
   };
 
-  const mapsLink = picked?.lat && picked?.lng
-    ? `https://www.google.com/maps?q=${picked.lat},${picked.lng}`
-    : query
-      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`
-      : null;
+  const handleRecenterChennai = () => {
+    const map = mapRef.current;
+    if (!map) return;
+    map.setView(DEFAULT_CENTER, DEFAULT_ZOOM, { animate: true });
+  };
 
-  return (
-    <div className="fixed inset-0 z-[1200] bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
-      <div className="w-full max-w-6xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
-        {/* Header matching reference screenshot */}
+  const mapsLink =
+    picked?.lat && picked?.lng
+      ? `https://www.google.com/maps?q=${picked.lat},${picked.lng}`
+      : query
+        ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`
+        : null;
+
+  const modalContent = (
+    <div className="fixed inset-0 z-[1600] bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+      <div className="w-full max-w-6xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+        {/* Header */}
         <div className="px-4 sm:px-5 py-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
-            <MapPin className="h-4 w-4 text-rose-500 shrink-0" />
-            <h3 className="text-sm sm:text-[15px] font-bold text-slate-900 dark:text-white truncate">
-              {title}
-            </h3>
+            <span className="h-7 w-7 rounded-lg bg-rose-50 dark:bg-rose-950/50 flex items-center justify-center shrink-0">
+              <MapPin className="h-4 w-4 text-rose-500" />
+            </span>
+            <div className="min-w-0">
+              <h3 className="text-sm sm:text-[15px] font-bold text-slate-900 dark:text-white truncate">
+                {title}
+              </h3>
+              <p className="text-[10.5px] text-slate-400 truncate">
+                Chennai default view · {MAP_LAYER_OPTIONS.find((m) => m.id === mapMode)?.hint}
+              </p>
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-            aria-label="Close map modal"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {autoLiteNotice && mapMode === 'lite' && (
+              <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[10.5px] font-semibold">
+                <Wifi className="h-3 w-3" /> Low-network mode
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              aria-label="Close map modal"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         {/* Interactive Map Container */}
-        <div className="relative flex-1 min-h-[380px] h-[62vh] bg-slate-100 dark:bg-slate-800">
-          <div ref={mapElRef} className="w-full h-full z-0" />
+        <div className="relative w-full h-[64vh] min-h-[430px] shrink-0 bg-slate-100 dark:bg-slate-800">
+          <div
+            ref={mapElRef}
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', zIndex: 0 }}
+          />
 
-          {/* Top-left floating search box ("Enter Location") */}
+          {/* Top-left Google-Maps-style floating search bar with attractive Search button */}
           {!readOnly && (
-            <div className="absolute top-3 left-3 right-14 sm:right-auto sm:w-80 md:w-96 z-[500]">
+            <div
+              ref={searchBoxRef}
+              className="absolute top-3 left-3 right-14 sm:right-auto sm:w-[440px] md:w-[470px] z-[1000]"
+            >
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  runSearch(query);
+                  if (showDropdown && activeIndex >= 0 && results[activeIndex]) {
+                    handleSelectSuggestion(results[activeIndex]);
+                  } else {
+                    runSearch(query, { autoJumpFirst: true });
+                  }
                 }}
-                className="relative"
+                className="flex items-center gap-1.5 p-1.5 rounded-xl bg-white/98 backdrop-blur-sm border border-slate-200/90 shadow-xl focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/25 transition-all"
               >
-                <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={query}
-                  onChange={(e) => {
-                    setQuery(e.target.value);
-                    setShowDropdown(true);
-                  }}
-                  onFocus={() => results.length > 0 && setShowDropdown(true)}
-                  placeholder="Enter Location"
-                  className="w-full h-9 pl-8 pr-9 rounded-md border border-blue-400 bg-white text-slate-900 text-xs font-medium shadow-md focus:outline-none focus:ring-2 focus:ring-blue-500/30"
-                />
-                {searching && (
-                  <Loader2 className="h-3.5 w-3.5 text-blue-600 animate-spin absolute right-3 top-1/2 -translate-y-1/2" />
-                )}
-              </form>
-              {showDropdown && results.length > 0 && (
-                <div className="mt-1 rounded-md border border-slate-200 bg-white shadow-xl max-h-56 overflow-y-auto divide-y divide-slate-100">
-                  {results.map((item, idx) => (
+                <div className="relative flex-1 min-w-0 flex items-center">
+                  <Search className="h-4 w-4 text-blue-500 ml-2 shrink-0 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={query}
+                    onClick={() => setSearchError('')}
+                    onChange={(e) => {
+                      setQuery(e.target.value);
+                      setSearchError('');
+                      setShowDropdown(true);
+                    }}
+                    onFocus={() => results.length > 0 && setShowDropdown(true)}
+                    onKeyDown={handleSearchKeyDown}
+                    placeholder="Search area, street, landmark, PIN, or lat, lng..."
+                    className="w-full h-8 pl-2 pr-7 bg-transparent text-slate-900 text-xs sm:text-[13px] font-medium placeholder:text-slate-400 focus:outline-none"
+                    autoComplete="off"
+                  />
+                  {query && (
                     <button
-                      key={`${item.place_id || idx}`}
                       type="button"
-                      onClick={() => handleSelectSuggestion(item)}
-                      className="w-full text-left px-3 py-2 hover:bg-blue-50 text-xs text-slate-700 flex items-start gap-2 cursor-pointer"
+                      onClick={() => {
+                        setQuery('');
+                        lastSelectedTextRef.current = '';
+                        setResults([]);
+                        setShowDropdown(false);
+                        setSearchError('');
+                      }}
+                      className="absolute right-1 p-1 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                      aria-label="Clear search"
                     >
-                      <MapPin className="h-3.5 w-3.5 text-rose-500 mt-0.5 shrink-0" />
-                      <span className="leading-snug">{item.display_name}</span>
+                      <X className="h-3.5 w-3.5" />
                     </button>
-                  ))}
+                  )}
+                </div>
+                <button
+                  type="submit"
+                  disabled={searching || query.trim().length < 2}
+                  className="h-8 px-3.5 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 disabled:from-blue-300 disabled:to-indigo-300 disabled:cursor-not-allowed text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-all cursor-pointer shrink-0"
+                >
+                  {searching ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span className="hidden sm:inline">Finding</span>
+                    </>
+                  ) : (
+                    <>
+                      <Search className="h-3.5 w-3.5" />
+                      <span>Search</span>
+                    </>
+                  )}
+                </button>
+              </form>
+
+              {showDropdown && results.length > 0 && (
+                <div className="mt-1.5 rounded-xl border border-slate-200 bg-white/98 backdrop-blur-sm shadow-2xl max-h-64 overflow-y-auto divide-y divide-slate-100">
+                  {results.map((item, idx) => {
+                    const isActive = idx === activeIndex;
+                    return (
+                      <button
+                        key={item.id || idx}
+                        type="button"
+                        onMouseEnter={() => setActiveIndex(idx)}
+                        onClick={() => handleSelectSuggestion(item)}
+                        className={`w-full text-left px-3 py-2.5 flex items-start gap-2.5 transition-colors cursor-pointer ${
+                          isActive ? 'bg-blue-50/90' : 'hover:bg-slate-50'
+                        }`}
+                      >
+                        <span
+                          className={`mt-0.5 h-6 w-6 rounded-full flex items-center justify-center shrink-0 ${
+                            isActive ? 'bg-blue-600 text-white' : 'bg-slate-100 text-rose-500'
+                          }`}
+                        >
+                          <MapPin className="h-3.5 w-3.5" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-slate-900 truncate">
+                              {item.primary}
+                            </span>
+                            {item.badge && (
+                              <span className="text-[9.5px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 shrink-0">
+                                {item.badge}
+                              </span>
+                            )}
+                          </div>
+                          {item.secondary && (
+                            <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                              {item.secondary}
+                            </p>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
               {searchError && (
-                <p className="mt-1 px-2.5 py-1 rounded bg-white/95 text-[11px] font-medium text-amber-700 border border-amber-200 shadow-xs">
+                <p className="mt-1.5 px-3 py-1.5 rounded-lg bg-white/95 text-[11px] font-medium text-amber-700 border border-amber-200 shadow-sm">
                   {searchError}
                 </p>
               )}
             </div>
           )}
 
-          {/* Right-side zoom & GPS controls matching reference screenshot */}
-          <div className="absolute right-3 top-1/2 -translate-y-1/2 z-[500] flex flex-col gap-1.5">
-            <div className="bg-white border border-slate-200 rounded-md shadow-md overflow-hidden flex flex-col">
+          {/* Bottom-left Map Style Switcher (Street / Satellite / Hybrid / Lite) */}
+          <div className="absolute bottom-3 left-3 z-[1000]">
+            <div className="inline-flex items-center gap-0.5 p-1 rounded-xl bg-white/95 backdrop-blur-sm border border-slate-200 shadow-lg">
+              {MAP_LAYER_OPTIONS.map((opt) => {
+                const LayerIcon = opt.Icon;
+                const active = mapMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setAutoLiteNotice(false);
+                      setMapMode(opt.id);
+                    }}
+                    title={opt.hint}
+                    className={`h-7 px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer ${
+                      active
+                        ? opt.id === 'lite'
+                          ? 'bg-emerald-600 text-white shadow-xs'
+                          : 'bg-blue-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    <LayerIcon className="h-3.5 w-3.5 shrink-0" />
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Right-side zoom, Chennai center & GPS controls */}
+          <div className="absolute right-3 top-1/2 -translate-y-1/2 z-[1000] flex flex-col gap-1.5">
+            <div className="bg-white border border-slate-200 rounded-lg shadow-md overflow-hidden flex flex-col">
               <button
                 type="button"
                 onClick={() => mapRef.current?.zoomIn()}
@@ -385,11 +800,19 @@ export function CrmLocationPickerModal({
                 <Minus className="h-4 w-4" />
               </button>
             </div>
+            <button
+              type="button"
+              onClick={handleRecenterChennai}
+              className="h-8 w-8 bg-white border border-slate-200 rounded-lg shadow-md flex items-center justify-center text-slate-700 hover:bg-indigo-50 hover:text-indigo-600 cursor-pointer"
+              title="Center on Chennai"
+            >
+              <Navigation className="h-4 w-4" />
+            </button>
             {!readOnly && (
               <button
                 type="button"
                 onClick={handleUseGps}
-                className="h-8 w-8 bg-white border border-slate-200 rounded-md shadow-md flex items-center justify-center text-slate-700 hover:bg-blue-50 hover:text-blue-600 cursor-pointer"
+                className="h-8 w-8 bg-white border border-slate-200 rounded-lg shadow-md flex items-center justify-center text-slate-700 hover:bg-blue-50 hover:text-blue-600 cursor-pointer"
                 title="Use my current location"
               >
                 <Crosshair className="h-4 w-4" />
@@ -418,7 +841,9 @@ export function CrmLocationPickerModal({
               </div>
             ) : (
               <p className="text-xs text-slate-400">
-                {readOnly ? 'No pinned coordinates recorded yet.' : 'Search a location above or click anywhere on the map to drop a pin.'}
+                {readOnly
+                  ? 'No pinned coordinates recorded yet.'
+                  : 'Search an area in Chennai or anywhere in India, paste coordinates, or click on the map.'}
               </p>
             )}
           </div>
@@ -429,7 +854,7 @@ export function CrmLocationPickerModal({
                 href={mapsLink}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 h-8 px-3 rounded-md border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                className="inline-flex items-center gap-1 h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
               >
                 <ExternalLink className="h-3.5 w-3.5" /> Google Maps
               </a>
@@ -438,7 +863,7 @@ export function CrmLocationPickerModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="h-8 px-4 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
+                className="h-8 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
               >
                 Close
               </button>
@@ -447,9 +872,9 @@ export function CrmLocationPickerModal({
                 type="button"
                 disabled={!picked}
                 onClick={() => picked && onConfirm?.(picked)}
-                className="h-8 px-5 rounded-md bg-blue-500 hover:bg-blue-600 disabled:bg-blue-300 disabled:cursor-not-allowed text-white text-xs font-bold shadow-xs cursor-pointer"
+                className="h-8 px-5 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 disabled:from-blue-300 disabled:to-indigo-300 disabled:cursor-not-allowed text-white text-xs font-bold shadow-sm cursor-pointer"
               >
-                Confirm
+                Confirm Location
               </button>
             )}
           </div>
@@ -457,14 +882,19 @@ export function CrmLocationPickerModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 }
 
 /**
  * Embedded Map View plotting all filtered Leads / Contacts with saved lat/lng pins.
+ * Supports Street / Satellite / Hybrid / Lite (low-network) layers, defaulting to Chennai.
  */
 export function CrmRecordsMapView({ records = [], entityLabel = 'Lead', onSelect }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
+  const tileGroupRef = useRef(null);
+  const [mapMode, setMapMode] = useState('street');
 
   const pinned = records.filter(
     (r) =>
@@ -480,12 +910,10 @@ export function CrmRecordsMapView({ records = [], entityLabel = 'Lead', onSelect
     if (!containerRef.current) return undefined;
     const map = L.map(containerRef.current, {
       center: DEFAULT_CENTER,
-      zoom: 5,
+      zoom: 11,
     });
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap',
-    }).addTo(map);
+    const group = buildTileLayerGroup('street', () => setMapMode('lite')).addTo(map);
+    tileGroupRef.current = group;
     mapRef.current = map;
 
     const markers = [];
@@ -510,31 +938,72 @@ export function CrmRecordsMapView({ records = [], entityLabel = 'Lead', onSelect
     });
 
     if (markers.length > 0) {
-      const group = L.featureGroup(markers);
-      map.fitBounds(group.getBounds().pad(0.25), { maxZoom: 14 });
+      const featureGroup = L.featureGroup(markers);
+      map.fitBounds(featureGroup.getBounds().pad(0.25), { maxZoom: 14 });
     }
 
-    setTimeout(() => map.invalidateSize(), 150);
+    const t = setTimeout(() => map.invalidateSize(), 150);
 
     return () => {
+      clearTimeout(t);
       map.remove();
       mapRef.current = null;
+      tileGroupRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [JSON.stringify(pinned.map((p) => [p.id, p.lat, p.lng]))]);
 
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (tileGroupRef.current) {
+      map.removeLayer(tileGroupRef.current);
+      tileGroupRef.current = null;
+    }
+    tileGroupRef.current = buildTileLayerGroup(
+      mapMode,
+      mapMode === 'street' ? () => setMapMode('lite') : undefined
+    ).addTo(map);
+  }, [mapMode]);
+
   return (
     <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-      <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
+      <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5">
           <MapPin className="h-3.5 w-3.5 text-rose-500" />
           {entityLabel} Map View ({pinned.length} pinned of {records.length})
         </span>
-        <span className="text-[11px] text-slate-400">
-          Pick a location inside Edit {entityLabel} to add pins
-        </span>
+        <div className="flex items-center gap-2">
+          <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+            {MAP_LAYER_OPTIONS.map((opt) => {
+              const LayerIcon = opt.Icon;
+              const active = mapMode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setMapMode(opt.id)}
+                  title={opt.hint}
+                  className={`h-6 px-2 rounded-md text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                    active
+                      ? opt.id === 'lite'
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-blue-600 text-white'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700'
+                  }`}
+                >
+                  <LayerIcon className="h-3 w-3 shrink-0" />
+                  <span className="hidden sm:inline">{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
+          <span className="text-[11px] text-slate-400 hidden md:inline">
+            Pick a location inside Edit {entityLabel} to add pins
+          </span>
+        </div>
       </div>
-      <div ref={containerRef} className="w-full h-[540px] z-0" />
+      <div ref={containerRef} style={{ width: '100%', height: '540px', zIndex: 0 }} />
     </div>
   );
 }

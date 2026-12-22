@@ -1,3 +1,5 @@
+import { api } from '@/lib/axios';
+
 export const SALUTATIONS = ['-None-', 'Mr.', 'Mrs.', 'Ms.', 'Dr.', 'Prof.'];
 
 export const DEFAULT_LEAD_SOURCES = [
@@ -210,10 +212,19 @@ export const formatDateTimeIST = (val, allDay = false) => {
 
 export const resolveMediaUrl = (url) => {
   if (!url) return null;
-  if (/^https?:\/\//i.test(url) || url.startsWith('data:')) return url;
-  if (url.startsWith('/api/')) return url;
-  if (url.startsWith('/uploads/')) return `/api${url}`;
-  return url;
+  const s = String(url).trim();
+  if (!s) return null;
+  if (/^https?:\/\//i.test(s) || s.startsWith('data:') || s.startsWith('blob:')) return s;
+
+  const base = String(api?.defaults?.baseURL || '/api').replace(/\/+$/, '');
+  const origin = /^https?:\/\//i.test(base)
+    ? base.replace(/\/api$/i, '')
+    : '';
+
+  if (s.startsWith('/api/')) return origin ? `${origin}${s}` : s;
+  if (s.startsWith('/uploads/')) return origin ? `${origin}/api${s}` : `/api${s}`;
+  if (s.startsWith('uploads/')) return origin ? `${origin}/api/${s}` : `/api/${s}`;
+  return s;
 };
 
 export const formatAddressSummary = (addr = {}) => {

@@ -21,6 +21,7 @@ import {
   exportRowsToExcel,
   formatDateTimeShort,
 } from '../utils/crmUtils';
+import { resolveMediaUrl } from '../utils/crmOptions';
 
 export function CrmStatusBadge({ status }) {
   const label = status || '—';
@@ -403,6 +404,8 @@ export function CrmNotesAttachmentsModal({ entityType, entityId, title, onClose 
   const uploadFile = useMutation({
     mutationFn: async (file) => {
       const fd = new FormData();
+      fd.append('module', entityType);
+      if (title) fd.append('recordNo', title);
       fd.append('file', file);
       if (revision) fd.append('revision', revision);
       return (await api.post(`/crm/records/${entityType}/${entityId}/attachments`, fd)).data;
@@ -488,7 +491,7 @@ export function CrmNotesAttachmentsModal({ entityType, entityId, title, onClose 
               data.attachments.map((att) => (
                 <a
                   key={att.id}
-                  href={`/api${att.file_url}`}
+                  href={resolveMediaUrl(att.file_url)}
                   target="_blank"
                   rel="noreferrer"
                   className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-2 hover:bg-indigo-50/40 dark:hover:bg-slate-800"

@@ -278,7 +278,7 @@ function CrmLeadFormInner({ id, isEdit, existingLead, bootstrap }) {
         {/* Lead Image */}
         <section className="space-y-3">
           <h2 className="text-sm font-bold text-slate-800 dark:text-slate-100">Lead Image</h2>
-          <CrmAvatarUploader value={form.leadImage} onChange={(v) => setField('leadImage', v)} label="Lead Image" />
+          <CrmAvatarUploader value={form.leadImage} onChange={(v) => setField('leadImage', v)} label="Lead Image" module="leads" recordNo={existingLead?.lead_no || ''} />
         </section>
 
         {/* Lead Information (exact 2-column Zoho layout) */}

@@ -305,7 +305,7 @@ function CrmAccountFormInner({ id, isEdit, existingAccount, bootstrap }) {
         {/* Account Image */}
         <section className="space-y-3">
           <h2 className="text-sm font-bold text-slate-800 dark:text-slate-100">Account Logo</h2>
-          <CrmAvatarUploader value={form.accountImage} onChange={(v) => setField('accountImage', v)} label="Account Logo" />
+          <CrmAvatarUploader value={form.accountImage} onChange={(v) => setField('accountImage', v)} label="Account Logo" module="accounts" recordNo={existingAccount?.account_no || ''} />
         </section>
 
         {/* Account Information (exact 2-col Zoho layout) */}

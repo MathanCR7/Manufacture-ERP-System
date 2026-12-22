@@ -14,6 +14,8 @@ const {
   safeJsonArray,
   fetchLiveCustomerMap,
   stateNameFromGstin,
+  resolveCrmModuleFolder,
+  promoteCrmUploadToRecordFolder,
 } = require('./crm.helpers');
 
 let ready = false;
@@ -810,8 +812,39 @@ class CrmOpsController {
       await ensureReady();
       const { entityType, entityId } = req.params;
       if (!req.file) return res.status(400).json({ message: 'No file uploaded.' });
+      const pathMod = require('path');
       const id = newId();
-      const fileUrl = `/uploads/crm/${req.file.filename}`;
+      const moduleFolder = resolveCrmModuleFolder(entityType);
+
+      // Resolve actual running number (LD-0001, CNT-0001, ACC-0001, TSK-0001, etc.)
+      let recordNo = req.body?.recordNo || null;
+      if (!recordNo) {
+        const lookupMap = {
+          leads: ['crm_leads', 'lead_no'],
+          contacts: ['crm_contacts', 'contact_no'],
+          accounts: ['crm_accounts', 'account_no'],
+          tasks: ['crm_tasks', 'task_no'],
+          meetings: ['crm_meetings', 'meeting_no'],
+          calls: ['crm_calls', 'call_no'],
+          opportunities: ['crm_opportunities', 'opp_no'],
+          enquiries: ['crm_enquiries', 'enq_no'],
+          quotations: ['crm_quotations', 'quote_no'],
+          samples: ['crm_samples', 'sample_no'],
+          orders: ['crm_sales_orders', 'so_no'],
+          complaints: ['crm_complaints', 'cmp_no'],
+        };
+        const spec = lookupMap[moduleFolder];
+        if (spec) {
+          const [rec] = await prisma.$queryRawUnsafe(`SELECT ${spec[1]} AS no FROM ${spec[0]} WHERE id = $1 LIMIT 1`, entityId).catch(() => []);
+          recordNo = rec?.no || null;
+        }
+      }
+
+      const uploadsRoot = pathMod.join(__dirname, '../../../uploads');
+      const relInitial = '/uploads/' + pathMod.relative(uploadsRoot, req.file.path).replace(/\\/g, '/').replace(/^\/+/, '');
+      const baseSuffix = pathMod.basename(req.file.originalname || 'file', pathMod.extname(req.file.originalname || ''));
+      const fileUrl = promoteCrmUploadToRecordFolder(relInitial, moduleFolder, recordNo || entityId, baseSuffix);
+
       await prisma.$executeRawUnsafe(
         `INSERT INTO crm_attachments (id, entity_type, entity_id, file_name, file_url, mime_type, size_bytes, category, revision, created_by, created_by_name)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
