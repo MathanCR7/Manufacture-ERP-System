@@ -19,6 +19,7 @@ const { ensureCustomerPortalSchema } = require('./database/migrations/ensure_cus
 const { ensurePaymentAdviceSchema } = require('./database/migrations/ensure_payment_advice_schema');
 const { ensureSupplierEnhancedSchema } = require('./database/migrations/ensure_supplier_enhanced_schema');
 const { ensureFinanceViews } = require('./database/migrations/ensure_finance_views');
+const { runAllEnsureMigrations } = require('./database/migrations/run_all_ensure_migrations');
 
 app.listen(env.PORT, async () => {
   console.log(`🚀 Server running on port ${env.PORT}`);
@@ -61,5 +62,11 @@ app.listen(env.PORT, async () => {
     await ensureFinanceViews();
   } catch (err) {
     console.error('Initial finance views check notice:', err.message);
+  }
+  try {
+    // Auto-discovers and runs any additional ensure_*.js migration added in the future
+    await runAllEnsureMigrations();
+  } catch (err) {
+    console.error('Auto ensure migrations check notice:', err.message);
   }
 });

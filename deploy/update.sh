@@ -105,6 +105,7 @@ node src/database/migrations/ensure_user_employee_master_schema.js || true
 node src/database/migrations/ensure_customer_portal_schema.js || true
 node src/database/migrations/ensure_payment_advice_schema.js || true
 node src/database/migrations/ensure_finance_views.js || true
+node src/database/migrations/run_all_ensure_migrations.js
 node src/database/migrations/safe_prisma_sync.js
 node src/database/migrations/run_standard_production_migration.js || true
 sudo -u postgres psql -d erp_manufacture -f src/database/migrations/seed_mould_and_bulk_data.sql || true

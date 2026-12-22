@@ -7,6 +7,10 @@ const notificationService = require('../notifications/notifications.service');
 const stockReservationService = require('../../services/stockReservation.service');
 const { getNextBatchForRM } = require('../grn/grn.helper');
 const { syncParentBatchAggregate } = require('./services/standardProductionDay.service');
+const {
+  reconcileProductionBatchRmSync,
+  syncProductionBatchRmUsageAtomic,
+} = require('./services/productionRmSync.service');
 const { resolveAllocatedLotBaseQty, resolveUsageQtyToBase } = require('../../utils/rmUomNormalize');
 const { filterAndRankFuzzy } = require('../../utils/smartFuzzyMatch');
 
@@ -1099,6 +1103,40 @@ router.put('/standard/:id/days/:dayId/meta', authenticateToken, roleMiddleware([
 router.post('/standard/:id/reopen', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR', 'PRODUCTION_STAFF']), (req, res, next) => standardProductionController.reopenProduction(req, res, next));
 router.post('/standard/:id/pause', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR', 'PRODUCTION_STAFF']), (req, res, next) => standardProductionController.pauseProduction(req, res, next));
 router.post('/standard/:id/resume', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR', 'PRODUCTION_STAFF']), (req, res, next) => standardProductionController.resumeProduction(req, res, next));
+router.get('/standard/:id/rm-sync-check', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT']), async (req, res, next) => {
+  try {
+    const result = await reconcileProductionBatchRmSync(prisma, req.params.id);
+    return res.json(result);
+  } catch (err) {
+    if (err.statusCode) return res.status(err.statusCode).json({ message: err.message });
+    return next(err);
+  }
+});
+router.patch('/standard/:id/rm-usage', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR']), async (req, res, next) => {
+  try {
+    const schema = z.object({
+      dayNo: z.number().int().positive().optional(),
+      dayOutputId: z.string().optional().nullable(),
+      allocationId: z.string().optional().nullable(),
+      rmIdOrCode: z.string().min(1),
+      newQty: z.number().positive(),
+      unitMode: z.enum(['ALT', 'BASE']).optional(),
+    });
+    const parsed = schema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({ message: 'Invalid RM usage update payload', errors: parsed.error.flatten() });
+    }
+    const result = await syncProductionBatchRmUsageAtomic(prisma, {
+      batchIdOrRef: req.params.id,
+      ...parsed.data,
+    });
+    clearProductionCache();
+    return res.json(result);
+  } catch (err) {
+    if (err.statusCode) return res.status(err.statusCode).json({ message: err.message });
+    return next(err);
+  }
+});
 router.get('/standard/:id', authenticateToken, (req, res, next) => standardProductionController.getBatchDetails(req, res, next));
 router.delete('/standard/:id', authenticateToken, roleMiddleware(['MAIN_MASTER', 'SUPERVISOR']), (req, res, next) => standardProductionController.deleteBatch(req, res, next));
 
