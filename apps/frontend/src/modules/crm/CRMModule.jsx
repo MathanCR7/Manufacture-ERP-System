@@ -3,6 +3,11 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/axios';
 import CrmDashboardPage from './pages/CrmDashboardPage';
 import CrmLeadsPage from './pages/CrmLeadsPage';
+import CrmLeadFormPage from './pages/CrmLeadFormPage';
+import CrmContactsPage from './pages/CrmContactsPage';
+import CrmContactFormPage from './pages/CrmContactFormPage';
+import CrmAccountsPage from './pages/CrmAccountsPage';
+import CrmAccountFormPage from './pages/CrmAccountFormPage';
 import CrmCustomersPage from './pages/CrmCustomersPage';
 import CrmOpportunitiesPage from './pages/CrmOpportunitiesPage';
 import CrmEnquiriesPage from './pages/CrmEnquiriesPage';
@@ -28,11 +33,19 @@ export default function CRMModule() {
   });
 
   return (
-    <div className="w-full max-w-full px-3 sm:px-5 lg:px-6 pb-8 min-h-full">
+    <div className="w-full max-w-full px-2 sm:px-3 lg:px-4 pb-6 min-h-full">
       <Routes>
         <Route index element={<CrmDashboardPage bootstrap={bootstrap} />} />
         <Route path="dashboard" element={<CrmDashboardPage bootstrap={bootstrap} />} />
         <Route path="leads" element={<CrmLeadsPage bootstrap={bootstrap} />} />
+        <Route path="leads/create" element={<CrmLeadFormPage bootstrap={bootstrap} />} />
+        <Route path="leads/:id/edit" element={<CrmLeadFormPage bootstrap={bootstrap} />} />
+        <Route path="contacts" element={<CrmContactsPage bootstrap={bootstrap} />} />
+        <Route path="contacts/create" element={<CrmContactFormPage bootstrap={bootstrap} />} />
+        <Route path="contacts/:id/edit" element={<CrmContactFormPage bootstrap={bootstrap} />} />
+        <Route path="accounts" element={<CrmAccountsPage bootstrap={bootstrap} />} />
+        <Route path="accounts/create" element={<CrmAccountFormPage bootstrap={bootstrap} />} />
+        <Route path="accounts/:id/edit" element={<CrmAccountFormPage bootstrap={bootstrap} />} />
         <Route path="customers" element={<CrmCustomersPage bootstrap={bootstrap} />} />
         <Route path="customers/:id" element={<CrmCustomersPage bootstrap={bootstrap} />} />
         <Route path="opportunities" element={<CrmOpportunitiesPage bootstrap={bootstrap} />} />

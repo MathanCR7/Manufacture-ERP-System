@@ -28,7 +28,44 @@ async function ensureReady() {
   await schemaBootPromise;
 }
 
+const optStr = (v) => {
+  if (v === undefined || v === null) return null;
+  const s = String(v).trim();
+  return s === '' ? null : s;
+};
+const optInt = (v) => {
+  if (v === undefined || v === null || String(v).trim() === '') return null;
+  const n = parseInt(String(v).replace(/,/g, ''), 10);
+  return Number.isFinite(n) ? n : null;
+};
+const optDec = (v) => {
+  if (v === undefined || v === null || String(v).trim() === '') return null;
+  const n = Number(String(v).replace(/,/g, ''));
+  return Number.isFinite(n) ? n : null;
+};
+const cleanEmail = (v) => {
+  const s = optStr(v);
+  return s ? s.toLowerCase() : null;
+};
+const composeFullName = (salutation, firstName, lastName, fallback) => {
+  const sal = salutation && salutation !== '-None-' ? String(salutation).trim() : '';
+  const parts = [sal, optStr(firstName), optStr(lastName)].filter(Boolean);
+  return parts.length > 0 ? parts.join(' ') : (optStr(fallback) || '');
+};
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
 class CrmCoreController {
+  // ─────────────────────── AVATAR IMAGE UPLOAD ───────────────────────
+  async uploadImage(req, res, next) {
+    try {
+      if (!req.file) return res.status(400).json({ message: 'No image file provided.' });
+      const url = `/uploads/crm/${req.file.filename}`;
+      res.status(201).json({ url, fileName: req.file.originalname, mimeType: req.file.mimetype, size: req.file.size });
+    } catch (err) {
+      next(err);
+    }
+  }
+
   // ─────────────────────── BOOTSTRAP & LIVE ERP LOOKUPS ───────────────────────
   async getBootstrap(req, res, next) {
     try {
@@ -363,33 +400,104 @@ class CrmCoreController {
   async listLeads(req, res, next) {
     try {
       await ensureReady();
-      const { search, status, source, industry, ownerId, includeInactive } = req.query;
+      const {
+        search, status, source, industry, rating, ownerId,
+        city, state, country, flatNo, company, email, phone, address,
+        systemFilter, sort, includeInactive,
+      } = req.query;
       const where = [];
       const params = [];
       if (includeInactive !== 'true') where.push('l.is_active = true');
       if (status) { params.push(status); where.push(`l.status = $${params.length}`); }
-      if (source) { params.push(source); where.push(`l.source = $${params.length}`); }
-      if (industry) { params.push(industry); where.push(`l.industry = $${params.length}`); }
+      if (source) { params.push(source); where.push(`LOWER(COALESCE(l.source,'')) = LOWER($${params.length})`); }
+      if (industry) { params.push(industry); where.push(`LOWER(COALESCE(l.industry,'')) = LOWER($${params.length})`); }
+      if (rating) { params.push(rating); where.push(`LOWER(COALESCE(l.rating,'')) = LOWER($${params.length})`); }
       if (ownerId) { params.push(ownerId); where.push(`l.owner_id = $${params.length}`); }
       else if (!isSalesHeadOrAdmin(req.user?.role)) {
         params.push(getUserId(req));
         where.push(`l.owner_id = $${params.length}`);
       }
+      if (city && String(city).trim()) { params.push(`%${String(city).trim()}%`); where.push(`COALESCE(l.city,'') ILIKE $${params.length}`); }
+      if (state && String(state).trim()) { params.push(`%${String(state).trim()}%`); where.push(`COALESCE(l.state,'') ILIKE $${params.length}`); }
+      if (country && String(country).trim()) { params.push(`%${String(country).trim()}%`); where.push(`COALESCE(l.country,'') ILIKE $${params.length}`); }
+      if (flatNo && String(flatNo).trim()) { params.push(`%${String(flatNo).trim()}%`); where.push(`COALESCE(l.flat_no,'') ILIKE $${params.length}`); }
+      if (company && String(company).trim()) { params.push(`%${String(company).trim()}%`); where.push(`l.company_name ILIKE $${params.length}`); }
+      if (email && String(email).trim()) { params.push(`%${String(email).trim()}%`); where.push(`(COALESCE(l.email,'') ILIKE $${params.length} OR COALESCE(l.secondary_email,'') ILIKE $${params.length})`); }
+      if (phone && String(phone).trim()) { params.push(`%${String(phone).trim()}%`); where.push(`(COALESCE(l.phone,'') ILIKE $${params.length} OR COALESCE(l.mobile,'') ILIKE $${params.length})`); }
+      if (address && String(address).trim()) {
+        params.push(`%${String(address).trim()}%`);
+        const idx = params.length;
+        where.push(`(COALESCE(l.address_line,'') ILIKE $${idx} OR COALESCE(l.street,'') ILIKE $${idx} OR COALESCE(l.city,'') ILIKE $${idx} OR COALESCE(l.state,'') ILIKE $${idx} OR COALESCE(l.zip_code,'') ILIKE $${idx})`);
+      }
+      if (systemFilter === 'activities') where.push(`(l.next_follow_up IS NOT NULL OR EXISTS (SELECT 1 FROM crm_activities a WHERE a.is_active = true AND a.related_type = 'Lead' AND a.related_id = l.id AND a.status = 'Open'))`);
+      if (systemFilter === 'overdue') where.push(`l.next_follow_up < CURRENT_DATE AND l.status NOT IN ('Converted','Dropped')`);
+      if (systemFilter === 'today') where.push(`l.next_follow_up = CURRENT_DATE AND l.status NOT IN ('Converted','Dropped')`);
+      if (systemFilter === 'with_pin') where.push(`l.latitude IS NOT NULL AND l.longitude IS NOT NULL`);
+      if (systemFilter === 'opt_out') where.push(`l.email_opt_out = true`);
+      if (systemFilter === 'converted') where.push(`l.status = 'Converted'`);
       if (search && String(search).trim()) {
         params.push(`%${String(search).trim()}%`);
         const idx = params.length;
-        where.push(`(l.lead_no ILIKE $${idx} OR l.company_name ILIKE $${idx} OR l.contact_person ILIKE $${idx} OR COALESCE(l.phone,'') ILIKE $${idx} OR COALESCE(l.email,'') ILIKE $${idx} OR COALESCE(l.city,'') ILIKE $${idx})`);
+        where.push(`(l.lead_no ILIKE $${idx} OR l.company_name ILIKE $${idx} OR l.contact_person ILIKE $${idx} OR COALESCE(l.first_name,'') ILIKE $${idx} OR COALESCE(l.last_name,'') ILIKE $${idx} OR COALESCE(l.phone,'') ILIKE $${idx} OR COALESCE(l.mobile,'') ILIKE $${idx} OR COALESCE(l.email,'') ILIKE $${idx} OR COALESCE(l.city,'') ILIKE $${idx} OR COALESCE(l.address_line,'') ILIKE $${idx})`);
       }
+
+      const sortMap = {
+        newest: 'l.created_at DESC',
+        oldest: 'l.created_at ASC',
+        name_asc: 'LOWER(l.contact_person) ASC',
+        name_desc: 'LOWER(l.contact_person) DESC',
+        company_asc: 'LOWER(l.company_name) ASC',
+        followup_asc: 'l.next_follow_up ASC NULLS LAST',
+      };
+      const orderBy = sortMap[sort] || 'l.created_at DESC';
+
       const sql = `
-        SELECT l.*, u.name AS owner_name, cu.name AS created_by_name
+        SELECT l.*,
+               l.annual_revenue::float AS annual_revenue,
+               l.latitude::float AS latitude,
+               l.longitude::float AS longitude,
+               u.name AS owner_name,
+               cu.name AS created_by_name,
+               act.subject AS next_activity_subject,
+               act.due_at AS next_activity_due_at,
+               act.activity_type AS next_activity_type
         FROM crm_leads l
         LEFT JOIN "User" u ON u.id = l.owner_id
         LEFT JOIN "User" cu ON cu.id = l.created_by
+        LEFT JOIN LATERAL (
+          SELECT subject, due_at, activity_type
+          FROM crm_activities a
+          WHERE a.is_active = true AND a.status = 'Open'
+            AND a.related_type = 'Lead' AND a.related_id = l.id
+          ORDER BY a.due_at ASC
+          LIMIT 1
+        ) act ON true
         ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-        ORDER BY l.created_at DESC
+        ORDER BY ${orderBy}
       `;
       const rows = await prisma.$queryRawUnsafe(sql, ...params);
       res.json(rows);
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async getLeadById(req, res, next) {
+    try {
+      await ensureReady();
+      const [row] = await prisma.$queryRawUnsafe(
+        `SELECT l.*,
+                l.annual_revenue::float AS annual_revenue,
+                l.latitude::float AS latitude,
+                l.longitude::float AS longitude,
+                u.name AS owner_name
+         FROM crm_leads l
+         LEFT JOIN "User" u ON u.id = l.owner_id
+         WHERE l.id = $1`,
+        req.params.id
+      );
+      if (!row) return res.status(404).json({ message: 'Lead not found.' });
+      res.json(row);
     } catch (err) {
       next(err);
     }
@@ -399,25 +507,34 @@ class CrmCoreController {
     try {
       await ensureReady();
       const {
-        companyName, contactPerson, phone, email, city, state,
+        companyName, contactPerson, leadImage, salutation, firstName, lastName,
+        title, phone, mobile, fax, email, secondaryEmail, website, skypeId, twitter,
+        noOfEmployees, annualRevenue, rating, emailOptOut,
+        addressLine, flatNo, street, city, state, country, zipCode, latitude, longitude,
         industry, source, productInterest, ownerId, status,
-        nextFollowUp, dropReason, notes,
+        nextFollowUp, dropReason, notes, description,
       } = req.body;
 
-      if (!String(companyName || '').trim() || !String(contactPerson || '').trim()) {
-        return res.status(400).json({ message: 'Company name and contact person are required.' });
+      const resolvedName = composeFullName(salutation, firstName, lastName, contactPerson);
+      if (!String(companyName || '').trim()) {
+        return res.status(400).json({ message: 'Company name is required.' });
       }
-      if (!String(phone || '').trim() && !String(email || '').trim()) {
-        return res.status(400).json({ message: 'Provide either a phone number or email address.' });
+      if (!resolvedName) {
+        return res.status(400).json({ message: 'Last Name (or Contact Person) is required.' });
       }
-      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(email).trim())) {
+      const cleanEm = cleanEmail(email);
+      const cleanSecEm = cleanEmail(secondaryEmail);
+      if (cleanEm && !EMAIL_RE.test(cleanEm)) {
         return res.status(400).json({ message: 'Invalid email format.' });
       }
-      if (status === 'Dropped' && !dropReason) {
+      if (cleanSecEm && !EMAIL_RE.test(cleanSecEm)) {
+        return res.status(400).json({ message: 'Invalid secondary email format.' });
+      }
+      const finalStatus = status && status !== '-None-' ? status : 'New';
+      if (finalStatus === 'Dropped' && !dropReason) {
         return res.status(400).json({ message: 'Drop reason is required when status is Dropped.' });
       }
 
-      // Check duplicate warning (non-blocking info returned)
       const dupes = await prisma.$queryRawUnsafe(
         `SELECT lead_no, company_name FROM crm_leads WHERE is_active = true AND LOWER(TRIM(company_name)) = LOWER(TRIM($1)) LIMIT 3`,
         String(companyName)
@@ -425,46 +542,61 @@ class CrmCoreController {
 
       const id = newId();
       const leadNo = await nextCrmNumber('LD');
-      const finalOwner = ownerId || getUserId(req);
-      const finalStatus = status || 'New';
+      const finalOwner = optStr(ownerId) || getUserId(req);
       const followDate = toIsoDate(nextFollowUp);
+      const cleanSal = salutation && salutation !== '-None-' ? optStr(salutation) : null;
+      const cleanSrc = source && source !== '-None-' ? optStr(source) : 'Website';
+      const cleanInd = industry && industry !== '-None-' ? optStr(industry) : 'Other';
+      const cleanRat = rating && rating !== '-None-' ? optStr(rating) : null;
+      const cleanDesc = optStr(description) || optStr(notes);
 
       await prisma.$executeRawUnsafe(
         `INSERT INTO crm_leads (
-          id, lead_no, company_name, contact_person, phone, email, city, state,
+          id, lead_no, company_name, contact_person, lead_image, salutation, first_name, last_name,
+          title, phone, mobile, fax, email, secondary_email, website, skype_id, twitter,
+          no_of_employees, annual_revenue, rating, email_opt_out,
+          address_line, flat_no, street, city, state, country, zip_code, latitude, longitude,
           industry, source, product_interest, owner_id, status, next_follow_up,
-          drop_reason, notes, created_by, updated_by
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::date,$15,$16,$17,$17)`,
-        id, leadNo, String(companyName).trim(), String(contactPerson).trim(),
-        phone ? String(phone).trim() : null,
-        email ? String(email).trim().toLowerCase() : null,
-        city ? String(city).trim() : null,
-        state ? String(state).trim() : null,
-        industry || 'Other',
-        source || 'Website',
-        productInterest ? String(productInterest).trim() : null,
-        finalOwner,
-        finalStatus,
-        followDate,
-        finalStatus === 'Dropped' ? (dropReason || null) : null,
-        notes ? String(notes).trim() : null,
+          drop_reason, notes, description, created_by, updated_by
+        ) VALUES (
+          $1,$2,$3,$4,$5,$6,$7,$8,
+          $9,$10,$11,$12,$13,$14,$15,$16,$17,
+          $18,$19,$20,$21,
+          $22,$23,$24,$25,$26,$27,$28,$29,$30,
+          $31,$32,$33,$34,$35,$36::date,
+          $37,$38,$39,$40,$40
+        )`,
+        id, leadNo, String(companyName).trim(), resolvedName, optStr(leadImage),
+        cleanSal, optStr(firstName), optStr(lastName) || resolvedName,
+        optStr(title), optStr(phone), optStr(mobile), optStr(fax),
+        cleanEm, cleanSecEm, optStr(website), optStr(skypeId),
+        optStr(twitter) ? String(twitter).trim().replace(/^@+/, '') : null,
+        optInt(noOfEmployees), optDec(annualRevenue), cleanRat, Boolean(emailOptOut),
+        optStr(addressLine), optStr(flatNo), optStr(street), optStr(city), optStr(state),
+        optStr(country) || 'India', optStr(zipCode), optDec(latitude), optDec(longitude),
+        cleanInd, cleanSrc, optStr(productInterest), finalOwner, finalStatus, followDate,
+        finalStatus === 'Dropped' ? optStr(dropReason) : null,
+        cleanDesc, optStr(description) || cleanDesc,
         getUserId(req)
       );
 
-      // Auto-create Activity when nextFollowUp is provided (PDF rule)
       if (followDate && !['Converted', 'Dropped'].includes(finalStatus)) {
         const actNo = await nextCrmNumber('ACT');
         await prisma.$executeRawUnsafe(
           `INSERT INTO crm_activities (id, act_no, activity_type, related_type, related_id, related_label, subject, due_at, assigned_to, priority, status, created_by, updated_by)
            VALUES ($1,$2,'Call','Lead',$3,$4,$5,$6::timestamptz,$7,'Normal','Open',$8,$8)`,
           newId(), actNo, id, `${leadNo} · ${String(companyName).trim()}`,
-          `Follow up with ${String(contactPerson).trim()}`,
+          `Follow up with ${resolvedName}`,
           `${followDate}T10:00:00+05:30`, finalOwner, getUserId(req)
         );
       }
 
       await logCrmAudit(req, 'Lead', id, 'CREATE', `Created lead ${leadNo} (${String(companyName).trim()})`);
-      const [created] = await prisma.$queryRawUnsafe(`SELECT l.*, u.name AS owner_name FROM crm_leads l LEFT JOIN "User" u ON u.id = l.owner_id WHERE l.id = $1`, id);
+      const [created] = await prisma.$queryRawUnsafe(
+        `SELECT l.*, l.annual_revenue::float AS annual_revenue, l.latitude::float AS latitude, l.longitude::float AS longitude, u.name AS owner_name
+         FROM crm_leads l LEFT JOIN "User" u ON u.id = l.owner_id WHERE l.id = $1`,
+        id
+      );
       res.status(201).json({ ...created, duplicateWarning: dupes.length > 0 ? dupes : null });
     } catch (err) {
       next(err);
@@ -478,50 +610,103 @@ class CrmCoreController {
       const [existing] = await prisma.$queryRawUnsafe(`SELECT * FROM crm_leads WHERE id = $1`, id);
       if (!existing) return res.status(404).json({ message: 'Lead not found.' });
 
-      const {
-        companyName, contactPerson, phone, email, city, state,
-        industry, source, productInterest, ownerId, status,
-        nextFollowUp, dropReason, notes, isActive,
-      } = req.body;
-
-      const nextStatus = status !== undefined ? status : existing.status;
-      if (nextStatus === 'Dropped' && !(dropReason || existing.drop_reason)) {
+      const b = req.body;
+      const nextStatus = b.status !== undefined ? (b.status && b.status !== '-None-' ? b.status : existing.status) : existing.status;
+      if (nextStatus === 'Dropped' && !(b.dropReason || existing.drop_reason)) {
         return res.status(400).json({ message: 'Drop reason is required when dropping a lead.' });
       }
-      const nextFollow = nextFollowUp !== undefined ? toIsoDate(nextFollowUp) : toIsoDate(existing.next_follow_up);
+      if (b.email !== undefined && optStr(b.email) && !EMAIL_RE.test(cleanEmail(b.email))) {
+        return res.status(400).json({ message: 'Invalid email format.' });
+      }
+      if (b.secondaryEmail !== undefined && optStr(b.secondaryEmail) && !EMAIL_RE.test(cleanEmail(b.secondaryEmail))) {
+        return res.status(400).json({ message: 'Invalid secondary email format.' });
+      }
+
+      const nextSal = b.salutation !== undefined ? (b.salutation && b.salutation !== '-None-' ? optStr(b.salutation) : null) : existing.salutation;
+      const nextFirst = b.firstName !== undefined ? optStr(b.firstName) : existing.first_name;
+      const nextLast = b.lastName !== undefined ? optStr(b.lastName) : existing.last_name;
+      const nextContact = (b.firstName !== undefined || b.lastName !== undefined || b.salutation !== undefined)
+        ? composeFullName(nextSal, nextFirst, nextLast, b.contactPerson ?? existing.contact_person)
+        : (b.contactPerson !== undefined ? String(b.contactPerson).trim() : existing.contact_person);
+      const nextFollow = b.nextFollowUp !== undefined ? toIsoDate(b.nextFollowUp) : toIsoDate(existing.next_follow_up);
+      const nextDesc = b.description !== undefined ? optStr(b.description) : (b.notes !== undefined ? optStr(b.notes) : existing.description);
+      const nextNotes = b.notes !== undefined ? optStr(b.notes) : (b.description !== undefined ? optStr(b.description) : existing.notes);
 
       await prisma.$executeRawUnsafe(
         `UPDATE crm_leads SET
-          company_name = $2, contact_person = $3, phone = $4, email = $5,
-          city = $6, state = $7, industry = $8, source = $9, product_interest = $10,
-          owner_id = $11, status = $12, next_follow_up = $13::date, drop_reason = $14,
-          notes = $15, is_active = $16, updated_by = $17, updated_at = NOW()
+          company_name = $2, contact_person = $3, lead_image = $4, salutation = $5,
+          first_name = $6, last_name = $7, title = $8, phone = $9, mobile = $10,
+          fax = $11, email = $12, secondary_email = $13, website = $14, skype_id = $15,
+          twitter = $16, no_of_employees = $17, annual_revenue = $18, rating = $19,
+          email_opt_out = $20, address_line = $21, flat_no = $22, street = $23,
+          city = $24, state = $25, country = $26, zip_code = $27,
+          latitude = $28, longitude = $29, industry = $30, source = $31,
+          product_interest = $32, owner_id = $33, status = $34, next_follow_up = $35::date,
+          drop_reason = $36, notes = $37, description = $38, is_active = $39,
+          updated_by = $40, updated_at = NOW()
          WHERE id = $1`,
         id,
-        companyName !== undefined ? String(companyName).trim() : existing.company_name,
-        contactPerson !== undefined ? String(contactPerson).trim() : existing.contact_person,
-        phone !== undefined ? (phone ? String(phone).trim() : null) : existing.phone,
-        email !== undefined ? (email ? String(email).trim().toLowerCase() : null) : existing.email,
-        city !== undefined ? (city || null) : existing.city,
-        state !== undefined ? (state || null) : existing.state,
-        industry !== undefined ? industry : existing.industry,
-        source !== undefined ? source : existing.source,
-        productInterest !== undefined ? (productInterest || null) : existing.product_interest,
-        ownerId !== undefined ? (ownerId || null) : existing.owner_id,
+        b.companyName !== undefined ? String(b.companyName).trim() : existing.company_name,
+        nextContact || existing.contact_person,
+        b.leadImage !== undefined ? optStr(b.leadImage) : existing.lead_image,
+        nextSal, nextFirst, nextLast,
+        b.title !== undefined ? optStr(b.title) : existing.title,
+        b.phone !== undefined ? optStr(b.phone) : existing.phone,
+        b.mobile !== undefined ? optStr(b.mobile) : existing.mobile,
+        b.fax !== undefined ? optStr(b.fax) : existing.fax,
+        b.email !== undefined ? cleanEmail(b.email) : existing.email,
+        b.secondaryEmail !== undefined ? cleanEmail(b.secondaryEmail) : existing.secondary_email,
+        b.website !== undefined ? optStr(b.website) : existing.website,
+        b.skypeId !== undefined ? optStr(b.skypeId) : existing.skype_id,
+        b.twitter !== undefined ? (optStr(b.twitter) ? String(b.twitter).trim().replace(/^@+/, '') : null) : existing.twitter,
+        b.noOfEmployees !== undefined ? optInt(b.noOfEmployees) : existing.no_of_employees,
+        b.annualRevenue !== undefined ? optDec(b.annualRevenue) : (existing.annual_revenue !== null ? num(existing.annual_revenue) : null),
+        b.rating !== undefined ? (b.rating && b.rating !== '-None-' ? optStr(b.rating) : null) : existing.rating,
+        b.emailOptOut !== undefined ? Boolean(b.emailOptOut) : Boolean(existing.email_opt_out),
+        b.addressLine !== undefined ? optStr(b.addressLine) : existing.address_line,
+        b.flatNo !== undefined ? optStr(b.flatNo) : existing.flat_no,
+        b.street !== undefined ? optStr(b.street) : existing.street,
+        b.city !== undefined ? optStr(b.city) : existing.city,
+        b.state !== undefined ? optStr(b.state) : existing.state,
+        b.country !== undefined ? (optStr(b.country) || 'India') : existing.country,
+        b.zipCode !== undefined ? optStr(b.zipCode) : existing.zip_code,
+        b.latitude !== undefined ? optDec(b.latitude) : (existing.latitude !== null ? num(existing.latitude) : null),
+        b.longitude !== undefined ? optDec(b.longitude) : (existing.longitude !== null ? num(existing.longitude) : null),
+        b.industry !== undefined ? (b.industry && b.industry !== '-None-' ? b.industry : existing.industry) : existing.industry,
+        b.source !== undefined ? (b.source && b.source !== '-None-' ? b.source : existing.source) : existing.source,
+        b.productInterest !== undefined ? optStr(b.productInterest) : existing.product_interest,
+        b.ownerId !== undefined ? optStr(b.ownerId) : existing.owner_id,
         nextStatus,
         nextFollow,
-        nextStatus === 'Dropped' ? (dropReason || existing.drop_reason) : null,
-        notes !== undefined ? (notes || null) : existing.notes,
-        isActive !== undefined ? Boolean(isActive) : existing.is_active,
+        nextStatus === 'Dropped' ? optStr(b.dropReason || existing.drop_reason) : null,
+        nextNotes,
+        nextDesc,
+        b.isActive !== undefined ? Boolean(b.isActive) : existing.is_active,
         getUserId(req)
       );
 
       await logCrmAudit(req, 'Lead', id, 'UPDATE', `Updated lead ${existing.lead_no} (status: ${nextStatus})`);
-      const [updated] = await prisma.$queryRawUnsafe(`SELECT l.*, u.name AS owner_name FROM crm_leads l LEFT JOIN "User" u ON u.id = l.owner_id WHERE l.id = $1`, id);
+      const [updated] = await prisma.$queryRawUnsafe(
+        `SELECT l.*, l.annual_revenue::float AS annual_revenue, l.latitude::float AS latitude, l.longitude::float AS longitude, u.name AS owner_name
+         FROM crm_leads l LEFT JOIN "User" u ON u.id = l.owner_id WHERE l.id = $1`,
+        id
+      );
       res.json(updated);
     } catch (err) {
       next(err);
     }
+  }
+
+  async deactivateLead(req, res, next) {
+    try {
+      await ensureReady();
+      await prisma.$executeRawUnsafe(
+        `UPDATE crm_leads SET is_active = false, updated_by = $2, updated_at = NOW() WHERE id = $1`,
+        req.params.id, getUserId(req)
+      );
+      await logCrmAudit(req, 'Lead', req.params.id, 'DELETE', 'Soft-deleted lead');
+      res.json({ ok: true });
+    } catch (err) { next(err); }
   }
 
   async convertLead(req, res, next) {
@@ -535,10 +720,10 @@ class CrmCoreController {
       }
 
       const { existingCustomerId, opportunityTitle, estimatedValue, expectedClose, productGroup } = req.body || {};
+      const fullAddress = lead.address_line || [lead.flat_no, lead.street, lead.city, lead.state, lead.zip_code, lead.country].filter(Boolean).join(', ') || null;
 
       let customerId = existingCustomerId || null;
       if (!customerId) {
-        // Match existing live customer by name first to avoid duplicates
         const matched = await prisma.$queryRawUnsafe(
           `SELECT id FROM "Customer" WHERE LOWER(TRIM(name)) = LOWER(TRIM($1)) LIMIT 1`,
           lead.company_name
@@ -550,9 +735,9 @@ class CrmCoreController {
             data: {
               name: lead.company_name,
               contactPerson: lead.contact_person,
-              phone: lead.phone || null,
+              phone: lead.phone || lead.mobile || null,
               email: lead.email || null,
-              address: [lead.city, lead.state].filter(Boolean).join(', ') || null,
+              address: fullAddress,
               customerType: 'B2B',
               status: 'ACTIVE',
               addedBy: getUserId(req),
@@ -562,7 +747,6 @@ class CrmCoreController {
         }
       }
 
-      // Ensure CRM Customer Profile
       const [existingProf] = await prisma.$queryRawUnsafe(
         `SELECT customer_id FROM crm_customer_profiles WHERE customer_id = $1`,
         customerId
@@ -576,12 +760,34 @@ class CrmCoreController {
         );
       }
 
-      // Create CRM Contact from Lead
+      // Create full standalone CRM Contact carrying over all Lead fields & map pin
+      const cntNo = await nextCrmNumber('CNT');
       await prisma.$executeRawUnsafe(
-        `INSERT INTO crm_contacts (id, customer_id, name, role, phone, email, is_primary, notes, created_by, updated_by)
-         VALUES ($1,$2,$3,'Primary Contact',$4,$5,true,$6,$7,$7)`,
-        newId(), customerId, lead.contact_person, lead.phone || null, lead.email || null,
-        `Converted from ${lead.lead_no}`, getUserId(req)
+        `INSERT INTO crm_contacts (
+          id, contact_no, customer_id, name, role, phone, mobile, fax, email, secondary_email,
+          skype_id, twitter, email_opt_out, contact_image, owner_id, lead_source,
+          salutation, first_name, last_name, title,
+          mailing_address, mailing_flat_no, mailing_street, mailing_city, mailing_state,
+          mailing_country, mailing_zip, mailing_lat, mailing_lng,
+          is_primary, notes, description, created_by, updated_by
+        ) VALUES (
+          $1,$2,$3,$4,'Primary Contact',$5,$6,$7,$8,$9,
+          $10,$11,$12,$13,$14,$15,
+          $16,$17,$18,$19,
+          $20,$21,$22,$23,$24,
+          $25,$26,$27,$28,
+          true,$29,$30,$31,$31
+        )`,
+        newId(), cntNo, customerId, lead.contact_person,
+        lead.phone || null, lead.mobile || null, lead.fax || null, lead.email || null, lead.secondary_email || null,
+        lead.skype_id || null, lead.twitter || null, Boolean(lead.email_opt_out), lead.lead_image || null,
+        lead.owner_id || getUserId(req), lead.source || null,
+        lead.salutation || null, lead.first_name || null, lead.last_name || lead.contact_person, lead.title || null,
+        fullAddress, lead.flat_no || null, lead.street || null, lead.city || null, lead.state || null,
+        lead.country || 'India', lead.zip_code || null,
+        lead.latitude !== null ? num(lead.latitude) : null,
+        lead.longitude !== null ? num(lead.longitude) : null,
+        `Converted from ${lead.lead_no}`, lead.description || lead.notes || null, getUserId(req)
       );
 
       // Create Opportunity from Lead
@@ -611,11 +817,626 @@ class CrmCoreController {
         id, customerId, oppId, getUserId(req)
       );
 
-      await logCrmAudit(req, 'Lead', id, 'CONVERT', `Converted ${lead.lead_no} -> Customer ${customerId} & Opportunity ${oppNo}`);
-      res.json({ ok: true, customerId, opportunityId: oppId, oppNo });
+      await logCrmAudit(req, 'Lead', id, 'CONVERT', `Converted ${lead.lead_no} -> Customer ${customerId}, Contact ${cntNo} & Opportunity ${oppNo}`);
+      res.json({ ok: true, customerId, contactNo: cntNo, opportunityId: oppId, oppNo });
     } catch (err) {
       next(err);
     }
+  }
+
+  // ─────────────────────── 2B. STANDALONE CRM CONTACTS ───────────────────────
+  async listContacts(req, res, next) {
+    try {
+      await ensureReady();
+      const {
+        search, ownerId, customerId, vendorId, leadSource, accountName, vendorName,
+        assistant, asstPhone, contactName, department, email,
+        mailingCity, mailingState, mailingCountry, title, phone,
+        systemFilter, sort, includeInactive,
+      } = req.query;
+
+      const where = [];
+      const params = [];
+      if (includeInactive !== 'true') where.push('ct.is_active = true');
+      if (ownerId) { params.push(ownerId); where.push(`ct.owner_id = $${params.length}`); }
+      if (customerId) { params.push(customerId); where.push(`ct.customer_id = $${params.length}`); }
+      if (vendorId) { params.push(vendorId); where.push(`ct.vendor_id = $${params.length}`); }
+      if (leadSource) { params.push(leadSource); where.push(`LOWER(COALESCE(ct.lead_source,'')) = LOWER($${params.length})`); }
+      if (accountName && String(accountName).trim()) { params.push(`%${String(accountName).trim()}%`); where.push(`COALESCE(c.name,'') ILIKE $${params.length}`); }
+      if (vendorName && String(vendorName).trim()) { params.push(`%${String(vendorName).trim()}%`); where.push(`(COALESCE(s.name,'') ILIKE $${params.length} OR COALESCE(ct.vendor_name,'') ILIKE $${params.length})`); }
+      if (assistant && String(assistant).trim()) { params.push(`%${String(assistant).trim()}%`); where.push(`COALESCE(ct.assistant,'') ILIKE $${params.length}`); }
+      if (asstPhone && String(asstPhone).trim()) { params.push(`%${String(asstPhone).trim()}%`); where.push(`COALESCE(ct.asst_phone,'') ILIKE $${params.length}`); }
+      if (contactName && String(contactName).trim()) { params.push(`%${String(contactName).trim()}%`); where.push(`ct.name ILIKE $${params.length}`); }
+      if (department && String(department).trim()) { params.push(`%${String(department).trim()}%`); where.push(`COALESCE(ct.department,'') ILIKE $${params.length}`); }
+      if (title && String(title).trim()) { params.push(`%${String(title).trim()}%`); where.push(`COALESCE(ct.title,'') ILIKE $${params.length}`); }
+      if (email && String(email).trim()) { params.push(`%${String(email).trim()}%`); where.push(`(COALESCE(ct.email,'') ILIKE $${params.length} OR COALESCE(ct.secondary_email,'') ILIKE $${params.length})`); }
+      if (phone && String(phone).trim()) { params.push(`%${String(phone).trim()}%`); where.push(`(COALESCE(ct.phone,'') ILIKE $${params.length} OR COALESCE(ct.mobile,'') ILIKE $${params.length} OR COALESCE(ct.other_phone,'') ILIKE $${params.length} OR COALESCE(ct.home_phone,'') ILIKE $${params.length})`); }
+      if (mailingCity && String(mailingCity).trim()) { params.push(`%${String(mailingCity).trim()}%`); where.push(`COALESCE(ct.mailing_city,'') ILIKE $${params.length}`); }
+      if (mailingState && String(mailingState).trim()) { params.push(`%${String(mailingState).trim()}%`); where.push(`COALESCE(ct.mailing_state,'') ILIKE $${params.length}`); }
+      if (mailingCountry && String(mailingCountry).trim()) { params.push(`%${String(mailingCountry).trim()}%`); where.push(`COALESCE(ct.mailing_country,'') ILIKE $${params.length}`); }
+      if (systemFilter === 'activities') where.push(`EXISTS (SELECT 1 FROM crm_activities a WHERE a.is_active = true AND a.status = 'Open' AND ((a.related_type = 'Contact' AND a.related_id = ct.id) OR (ct.customer_id IS NOT NULL AND a.related_type = 'Customer' AND a.related_id = ct.customer_id)))`);
+      if (systemFilter === 'with_pin') where.push(`((ct.mailing_lat IS NOT NULL AND ct.mailing_lng IS NOT NULL) OR (ct.other_lat IS NOT NULL AND ct.other_lng IS NOT NULL))`);
+      if (systemFilter === 'opt_out') where.push(`ct.email_opt_out = true`);
+      if (systemFilter === 'has_account') where.push(`ct.customer_id IS NOT NULL`);
+      if (systemFilter === 'has_vendor') where.push(`ct.vendor_id IS NOT NULL`);
+      if (search && String(search).trim()) {
+        params.push(`%${String(search).trim()}%`);
+        const idx = params.length;
+        where.push(`(COALESCE(ct.contact_no,'') ILIKE $${idx} OR ct.name ILIKE $${idx} OR COALESCE(ct.first_name,'') ILIKE $${idx} OR COALESCE(ct.last_name,'') ILIKE $${idx} OR COALESCE(c.name,'') ILIKE $${idx} OR COALESCE(s.name,'') ILIKE $${idx} OR COALESCE(ct.vendor_name,'') ILIKE $${idx} OR COALESCE(ct.email,'') ILIKE $${idx} OR COALESCE(ct.phone,'') ILIKE $${idx} OR COALESCE(ct.mobile,'') ILIKE $${idx} OR COALESCE(ct.mailing_address,'') ILIKE $${idx})`);
+      }
+
+      const sortMap = {
+        newest: 'ct.created_at DESC',
+        oldest: 'ct.created_at ASC',
+        name_asc: 'LOWER(ct.name) ASC',
+        name_desc: 'LOWER(ct.name) DESC',
+        account_asc: 'LOWER(COALESCE(c.name, \'\')) ASC, LOWER(ct.name) ASC',
+      };
+      const orderBy = sortMap[sort] || 'ct.created_at DESC';
+
+      const rows = await prisma.$queryRawUnsafe(`
+        SELECT ct.*,
+               ct.mailing_lat::float AS mailing_lat,
+               ct.mailing_lng::float AS mailing_lng,
+               ct.other_lat::float AS other_lat,
+               ct.other_lng::float AS other_lng,
+               c.name AS account_name,
+               COALESCE(s.name, ct.vendor_name) AS resolved_vendor_name,
+               u.name AS owner_name,
+               rt.name AS reporting_to_name,
+               act.subject AS next_activity_subject,
+               act.due_at AS next_activity_due_at,
+               act.activity_type AS next_activity_type
+        FROM crm_contacts ct
+        LEFT JOIN "Customer" c ON c.id = ct.customer_id
+        LEFT JOIN "Supplier" s ON s.id = ct.vendor_id
+        LEFT JOIN "User" u ON u.id = ct.owner_id
+        LEFT JOIN crm_contacts rt ON rt.id = ct.reporting_to
+        LEFT JOIN LATERAL (
+          SELECT subject, due_at, activity_type
+          FROM crm_activities a
+          WHERE a.is_active = true AND a.status = 'Open'
+            AND ((a.related_type = 'Contact' AND a.related_id = ct.id)
+              OR (ct.customer_id IS NOT NULL AND a.related_type = 'Customer' AND a.related_id = ct.customer_id))
+          ORDER BY a.due_at ASC
+          LIMIT 1
+        ) act ON true
+        ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+        ORDER BY ${orderBy}
+      `, ...params);
+
+      res.json(rows);
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async getContactById(req, res, next) {
+    try {
+      await ensureReady();
+      const [row] = await prisma.$queryRawUnsafe(`
+        SELECT ct.*,
+               ct.mailing_lat::float AS mailing_lat,
+               ct.mailing_lng::float AS mailing_lng,
+               ct.other_lat::float AS other_lat,
+               ct.other_lng::float AS other_lng,
+               c.name AS account_name,
+               COALESCE(s.name, ct.vendor_name) AS resolved_vendor_name,
+               u.name AS owner_name,
+               rt.name AS reporting_to_name
+        FROM crm_contacts ct
+        LEFT JOIN "Customer" c ON c.id = ct.customer_id
+        LEFT JOIN "Supplier" s ON s.id = ct.vendor_id
+        LEFT JOIN "User" u ON u.id = ct.owner_id
+        LEFT JOIN crm_contacts rt ON rt.id = ct.reporting_to
+        WHERE ct.id = $1
+      `, req.params.id);
+      if (!row) return res.status(404).json({ message: 'Contact not found.' });
+      res.json(row);
+    } catch (err) { next(err); }
+  }
+
+  async createContactStandalone(req, res, next) {
+    try {
+      await ensureReady();
+      const b = req.body;
+      const resolvedName = composeFullName(b.salutation, b.firstName, b.lastName, b.name);
+      if (!resolvedName) {
+        return res.status(400).json({ message: 'Last Name (or Contact Name) is required.' });
+      }
+      const cleanEm = cleanEmail(b.email);
+      const cleanSecEm = cleanEmail(b.secondaryEmail);
+      if (cleanEm && !EMAIL_RE.test(cleanEm)) {
+        return res.status(400).json({ message: 'Invalid email format.' });
+      }
+      if (cleanSecEm && !EMAIL_RE.test(cleanSecEm)) {
+        return res.status(400).json({ message: 'Invalid secondary email format.' });
+      }
+
+      const id = newId();
+      const contactNo = await nextCrmNumber('CNT');
+      const cleanSal = b.salutation && b.salutation !== '-None-' ? optStr(b.salutation) : null;
+      const cleanSrc = b.leadSource && b.leadSource !== '-None-' ? optStr(b.leadSource) : null;
+      const finalOwner = optStr(b.ownerId) || getUserId(req);
+
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO crm_contacts (
+          id, contact_no, customer_id, name, role, contact_image, owner_id, lead_source,
+          salutation, first_name, last_name, vendor_id, vendor_name, title, department,
+          email, phone, other_phone, home_phone, mobile, fax, dob, assistant, asst_phone,
+          email_opt_out, skype_id, secondary_email, twitter, reporting_to,
+          mailing_address, mailing_flat_no, mailing_street, mailing_city, mailing_state,
+          mailing_country, mailing_zip, mailing_lat, mailing_lng,
+          other_address, other_flat_no, other_street, other_city, other_state,
+          other_country, other_zip, other_lat, other_lng,
+          is_primary, notes, description, created_by, updated_by
+        ) VALUES (
+          $1,$2,$3,$4,$5,$6,$7,$8,
+          $9,$10,$11,$12,$13,$14,$15,
+          $16,$17,$18,$19,$20,$21,$22::date,$23,$24,
+          $25,$26,$27,$28,$29,
+          $30,$31,$32,$33,$34,
+          $35,$36,$37,$38,
+          $39,$40,$41,$42,$43,
+          $44,$45,$46,$47,
+          $48,$49,$50,$51,$51
+        )`,
+        id, contactNo, optStr(b.customerId), resolvedName, optStr(b.title) || optStr(b.role),
+        optStr(b.contactImage), finalOwner, cleanSrc,
+        cleanSal, optStr(b.firstName), optStr(b.lastName) || resolvedName,
+        optStr(b.vendorId), optStr(b.vendorName), optStr(b.title), optStr(b.department),
+        cleanEm, optStr(b.phone), optStr(b.otherPhone), optStr(b.homePhone), optStr(b.mobile),
+        optStr(b.fax), toIsoDate(b.dob), optStr(b.assistant), optStr(b.asstPhone),
+        Boolean(b.emailOptOut), optStr(b.skypeId), cleanSecEm,
+        optStr(b.twitter) ? String(b.twitter).trim().replace(/^@+/, '') : null,
+        optStr(b.reportingTo),
+        optStr(b.mailingAddress), optStr(b.mailingFlatNo), optStr(b.mailingStreet), optStr(b.mailingCity), optStr(b.mailingState),
+        optStr(b.mailingCountry) || 'India', optStr(b.mailingZip), optDec(b.mailingLat), optDec(b.mailingLng),
+        optStr(b.otherAddress), optStr(b.otherFlatNo), optStr(b.otherStreet), optStr(b.otherCity), optStr(b.otherState),
+        optStr(b.otherCountry), optStr(b.otherZip), optDec(b.otherLat), optDec(b.otherLng),
+        Boolean(b.isPrimary), optStr(b.description) || optStr(b.notes), optStr(b.description) || optStr(b.notes),
+        getUserId(req)
+      );
+
+      await logCrmAudit(req, 'Contact', id, 'CREATE', `Created contact ${contactNo} (${resolvedName})`);
+      const [created] = await prisma.$queryRawUnsafe(
+        `SELECT ct.*, ct.mailing_lat::float AS mailing_lat, ct.mailing_lng::float AS mailing_lng,
+                ct.other_lat::float AS other_lat, ct.other_lng::float AS other_lng,
+                c.name AS account_name, COALESCE(s.name, ct.vendor_name) AS resolved_vendor_name,
+                u.name AS owner_name, rt.name AS reporting_to_name
+         FROM crm_contacts ct
+         LEFT JOIN "Customer" c ON c.id = ct.customer_id
+         LEFT JOIN "Supplier" s ON s.id = ct.vendor_id
+         LEFT JOIN "User" u ON u.id = ct.owner_id
+         LEFT JOIN crm_contacts rt ON rt.id = ct.reporting_to
+         WHERE ct.id = $1`,
+        id
+      );
+      res.status(201).json(created);
+    } catch (err) { next(err); }
+  }
+
+  async updateContactStandalone(req, res, next) {
+    try {
+      await ensureReady();
+      const { id } = req.params;
+      const [existing] = await prisma.$queryRawUnsafe(`SELECT * FROM crm_contacts WHERE id = $1`, id);
+      if (!existing) return res.status(404).json({ message: 'Contact not found.' });
+
+      const b = req.body;
+      if (b.email !== undefined && optStr(b.email) && !EMAIL_RE.test(cleanEmail(b.email))) {
+        return res.status(400).json({ message: 'Invalid email format.' });
+      }
+      if (b.secondaryEmail !== undefined && optStr(b.secondaryEmail) && !EMAIL_RE.test(cleanEmail(b.secondaryEmail))) {
+        return res.status(400).json({ message: 'Invalid secondary email format.' });
+      }
+
+      const nextSal = b.salutation !== undefined ? (b.salutation && b.salutation !== '-None-' ? optStr(b.salutation) : null) : existing.salutation;
+      const nextFirst = b.firstName !== undefined ? optStr(b.firstName) : existing.first_name;
+      const nextLast = b.lastName !== undefined ? optStr(b.lastName) : existing.last_name;
+      const nextName = (b.firstName !== undefined || b.lastName !== undefined || b.salutation !== undefined)
+        ? composeFullName(nextSal, nextFirst, nextLast, b.name ?? existing.name)
+        : (b.name !== undefined ? String(b.name).trim() : existing.name);
+      const nextDesc = b.description !== undefined ? optStr(b.description) : (b.notes !== undefined ? optStr(b.notes) : existing.description);
+
+      await prisma.$executeRawUnsafe(
+        `UPDATE crm_contacts SET
+          customer_id = $2, name = $3, role = $4, contact_image = $5, owner_id = $6,
+          lead_source = $7, salutation = $8, first_name = $9, last_name = $10,
+          vendor_id = $11, vendor_name = $12, title = $13, department = $14,
+          email = $15, phone = $16, other_phone = $17, home_phone = $18, mobile = $19,
+          fax = $20, dob = $21::date, assistant = $22, asst_phone = $23,
+          email_opt_out = $24, skype_id = $25, secondary_email = $26, twitter = $27,
+          reporting_to = $28,
+          mailing_address = $29, mailing_flat_no = $30, mailing_street = $31,
+          mailing_city = $32, mailing_state = $33, mailing_country = $34,
+          mailing_zip = $35, mailing_lat = $36, mailing_lng = $37,
+          other_address = $38, other_flat_no = $39, other_street = $40,
+          other_city = $41, other_state = $42, other_country = $43,
+          other_zip = $44, other_lat = $45, other_lng = $46,
+          is_primary = $47, notes = $48, description = $49, is_active = $50,
+          updated_by = $51, updated_at = NOW()
+         WHERE id = $1`,
+        id,
+        b.customerId !== undefined ? optStr(b.customerId) : existing.customer_id,
+        nextName || existing.name,
+        b.title !== undefined ? optStr(b.title) : (b.role !== undefined ? optStr(b.role) : existing.role),
+        b.contactImage !== undefined ? optStr(b.contactImage) : existing.contact_image,
+        b.ownerId !== undefined ? optStr(b.ownerId) : existing.owner_id,
+        b.leadSource !== undefined ? (b.leadSource && b.leadSource !== '-None-' ? optStr(b.leadSource) : null) : existing.lead_source,
+        nextSal, nextFirst, nextLast,
+        b.vendorId !== undefined ? optStr(b.vendorId) : existing.vendor_id,
+        b.vendorName !== undefined ? optStr(b.vendorName) : existing.vendor_name,
+        b.title !== undefined ? optStr(b.title) : existing.title,
+        b.department !== undefined ? optStr(b.department) : existing.department,
+        b.email !== undefined ? cleanEmail(b.email) : existing.email,
+        b.phone !== undefined ? optStr(b.phone) : existing.phone,
+        b.otherPhone !== undefined ? optStr(b.otherPhone) : existing.other_phone,
+        b.homePhone !== undefined ? optStr(b.homePhone) : existing.home_phone,
+        b.mobile !== undefined ? optStr(b.mobile) : existing.mobile,
+        b.fax !== undefined ? optStr(b.fax) : existing.fax,
+        b.dob !== undefined ? toIsoDate(b.dob) : toIsoDate(existing.dob),
+        b.assistant !== undefined ? optStr(b.assistant) : existing.assistant,
+        b.asstPhone !== undefined ? optStr(b.asstPhone) : existing.asst_phone,
+        b.emailOptOut !== undefined ? Boolean(b.emailOptOut) : Boolean(existing.email_opt_out),
+        b.skypeId !== undefined ? optStr(b.skypeId) : existing.skype_id,
+        b.secondaryEmail !== undefined ? cleanEmail(b.secondaryEmail) : existing.secondary_email,
+        b.twitter !== undefined ? (optStr(b.twitter) ? String(b.twitter).trim().replace(/^@+/, '') : null) : existing.twitter,
+        b.reportingTo !== undefined ? optStr(b.reportingTo) : existing.reporting_to,
+        b.mailingAddress !== undefined ? optStr(b.mailingAddress) : existing.mailing_address,
+        b.mailingFlatNo !== undefined ? optStr(b.mailingFlatNo) : existing.mailing_flat_no,
+        b.mailingStreet !== undefined ? optStr(b.mailingStreet) : existing.mailing_street,
+        b.mailingCity !== undefined ? optStr(b.mailingCity) : existing.mailing_city,
+        b.mailingState !== undefined ? optStr(b.mailingState) : existing.mailing_state,
+        b.mailingCountry !== undefined ? (optStr(b.mailingCountry) || 'India') : existing.mailing_country,
+        b.mailingZip !== undefined ? optStr(b.mailingZip) : existing.mailing_zip,
+        b.mailingLat !== undefined ? optDec(b.mailingLat) : (existing.mailing_lat !== null ? num(existing.mailing_lat) : null),
+        b.mailingLng !== undefined ? optDec(b.mailingLng) : (existing.mailing_lng !== null ? num(existing.mailing_lng) : null),
+        b.otherAddress !== undefined ? optStr(b.otherAddress) : existing.other_address,
+        b.otherFlatNo !== undefined ? optStr(b.otherFlatNo) : existing.other_flat_no,
+        b.otherStreet !== undefined ? optStr(b.otherStreet) : existing.other_street,
+        b.otherCity !== undefined ? optStr(b.otherCity) : existing.other_city,
+        b.otherState !== undefined ? optStr(b.otherState) : existing.other_state,
+        b.otherCountry !== undefined ? optStr(b.otherCountry) : existing.other_country,
+        b.otherZip !== undefined ? optStr(b.otherZip) : existing.other_zip,
+        b.otherLat !== undefined ? optDec(b.otherLat) : (existing.other_lat !== null ? num(existing.other_lat) : null),
+        b.otherLng !== undefined ? optDec(b.otherLng) : (existing.other_lng !== null ? num(existing.other_lng) : null),
+        b.isPrimary !== undefined ? Boolean(b.isPrimary) : Boolean(existing.is_primary),
+        nextDesc,
+        nextDesc,
+        b.isActive !== undefined ? Boolean(b.isActive) : existing.is_active,
+        getUserId(req)
+      );
+
+      await logCrmAudit(req, 'Contact', id, 'UPDATE', `Updated contact ${existing.contact_no || id} (${nextName})`);
+      const [updated] = await prisma.$queryRawUnsafe(
+        `SELECT ct.*, ct.mailing_lat::float AS mailing_lat, ct.mailing_lng::float AS mailing_lng,
+                ct.other_lat::float AS other_lat, ct.other_lng::float AS other_lng,
+                c.name AS account_name, COALESCE(s.name, ct.vendor_name) AS resolved_vendor_name,
+                u.name AS owner_name, rt.name AS reporting_to_name
+         FROM crm_contacts ct
+         LEFT JOIN "Customer" c ON c.id = ct.customer_id
+         LEFT JOIN "Supplier" s ON s.id = ct.vendor_id
+         LEFT JOIN "User" u ON u.id = ct.owner_id
+         LEFT JOIN crm_contacts rt ON rt.id = ct.reporting_to
+         WHERE ct.id = $1`,
+        id
+      );
+      res.json(updated);
+    } catch (err) { next(err); }
+  }
+
+  async deactivateStandaloneContact(req, res, next) {
+    try {
+      await ensureReady();
+      await prisma.$executeRawUnsafe(
+        `UPDATE crm_contacts SET is_active = false, updated_by = $2, updated_at = NOW() WHERE id = $1`,
+        req.params.id, getUserId(req)
+      );
+      await logCrmAudit(req, 'Contact', req.params.id, 'DELETE', 'Soft-deleted contact');
+      res.json({ ok: true });
+    } catch (err) { next(err); }
+  }
+
+  // ─────────────────────── 2C. STANDALONE CRM ACCOUNTS ───────────────────────
+  async listAccounts(req, res, next) {
+    try {
+      await ensureReady();
+      const {
+        search, accountName, accountNumber, ownerId, accountSite, accountType,
+        industry, ownership, rating, phone, website, tickerSymbol, sicCode,
+        billingCity, billingState, billingCountry, systemFilter, sort, includeInactive,
+      } = req.query;
+
+      const where = [];
+      const params = [];
+      if (includeInactive !== 'true') where.push('a.is_active = true');
+      if (ownerId) { params.push(ownerId); where.push(`a.owner_id = $${params.length}`); }
+      if (accountName && String(accountName).trim()) { params.push(`%${String(accountName).trim()}%`); where.push(`a.account_name ILIKE $${params.length}`); }
+      if (accountNumber && String(accountNumber).trim()) { params.push(`%${String(accountNumber).trim()}%`); where.push(`(COALESCE(a.account_number,'') ILIKE $${params.length} OR a.account_no ILIKE $${params.length})`); }
+      if (accountSite && String(accountSite).trim()) { params.push(`%${String(accountSite).trim()}%`); where.push(`COALESCE(a.account_site,'') ILIKE $${params.length}`); }
+      if (accountType) { params.push(accountType); where.push(`LOWER(COALESCE(a.account_type,'')) = LOWER($${params.length})`); }
+      if (industry) { params.push(industry); where.push(`LOWER(COALESCE(a.industry,'')) = LOWER($${params.length})`); }
+      if (ownership) { params.push(ownership); where.push(`LOWER(COALESCE(a.ownership,'')) = LOWER($${params.length})`); }
+      if (rating) { params.push(rating); where.push(`LOWER(COALESCE(a.rating,'')) = LOWER($${params.length})`); }
+      if (phone && String(phone).trim()) { params.push(`%${String(phone).trim()}%`); where.push(`COALESCE(a.phone,'') ILIKE $${params.length}`); }
+      if (website && String(website).trim()) { params.push(`%${String(website).trim()}%`); where.push(`COALESCE(a.website,'') ILIKE $${params.length}`); }
+      if (tickerSymbol && String(tickerSymbol).trim()) { params.push(`%${String(tickerSymbol).trim()}%`); where.push(`COALESCE(a.ticker_symbol,'') ILIKE $${params.length}`); }
+      if (sicCode && String(sicCode).trim()) { params.push(`%${String(sicCode).trim()}%`); where.push(`COALESCE(a.sic_code,'') ILIKE $${params.length}`); }
+      if (billingCity && String(billingCity).trim()) { params.push(`%${String(billingCity).trim()}%`); where.push(`COALESCE(a.billing_city,'') ILIKE $${params.length}`); }
+      if (billingState && String(billingState).trim()) { params.push(`%${String(billingState).trim()}%`); where.push(`COALESCE(a.billing_state,'') ILIKE $${params.length}`); }
+      if (billingCountry && String(billingCountry).trim()) { params.push(`%${String(billingCountry).trim()}%`); where.push(`COALESCE(a.billing_country,'') ILIKE $${params.length}`); }
+      if (systemFilter === 'with_pin') where.push(`((a.billing_lat IS NOT NULL AND a.billing_lng IS NOT NULL) OR (a.shipping_lat IS NOT NULL AND a.shipping_lng IS NOT NULL))`);
+      if (systemFilter === 'has_parent') where.push(`a.parent_account_id IS NOT NULL`);
+      if (systemFilter === 'has_website') where.push(`NULLIF(TRIM(COALESCE(a.website,'')),'') IS NOT NULL`);
+      if (systemFilter === 'has_phone') where.push(`NULLIF(TRIM(COALESCE(a.phone,'')),'') IS NOT NULL`);
+      if (systemFilter === 'linked_erp') where.push(`a.customer_id IS NOT NULL`);
+      if (systemFilter === 'open_opps') where.push(`a.customer_id IS NOT NULL AND EXISTS (SELECT 1 FROM crm_opportunities o WHERE o.is_active = true AND o.customer_id = a.customer_id AND o.stage NOT IN ('Won','Lost'))`);
+      if (search && String(search).trim()) {
+        params.push(`%${String(search).trim()}%`);
+        const idx = params.length;
+        where.push(`(a.account_no ILIKE $${idx} OR a.account_name ILIKE $${idx} OR COALESCE(a.account_number,'') ILIKE $${idx} OR COALESCE(a.account_site,'') ILIKE $${idx} OR COALESCE(a.phone,'') ILIKE $${idx} OR COALESCE(a.website,'') ILIKE $${idx} OR COALESCE(a.industry,'') ILIKE $${idx} OR COALESCE(a.billing_city,'') ILIKE $${idx} OR COALESCE(a.billing_address,'') ILIKE $${idx})`);
+      }
+
+      const sortMap = {
+        newest: 'a.created_at DESC',
+        oldest: 'a.created_at ASC',
+        name_asc: 'LOWER(a.account_name) ASC',
+        name_desc: 'LOWER(a.account_name) DESC',
+        owner_asc: 'LOWER(COALESCE(u.name,\'\')) ASC, LOWER(a.account_name) ASC',
+        revenue_desc: 'COALESCE(a.annual_revenue, 0) DESC',
+      };
+      const orderBy = sortMap[sort] || 'a.created_at DESC';
+
+      const rows = await prisma.$queryRawUnsafe(`
+        SELECT a.*,
+               a.annual_revenue::float AS annual_revenue,
+               a.billing_lat::float AS billing_lat,
+               a.billing_lng::float AS billing_lng,
+               a.shipping_lat::float AS shipping_lat,
+               a.shipping_lng::float AS shipping_lng,
+               u.name AS owner_name,
+               pa.account_name AS parent_account_name,
+               c.name AS erp_customer_name,
+               c.gstin AS erp_gstin
+        FROM crm_accounts a
+        LEFT JOIN "User" u ON u.id = a.owner_id
+        LEFT JOIN crm_accounts pa ON pa.id = a.parent_account_id
+        LEFT JOIN "Customer" c ON c.id = a.customer_id
+        ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+        ORDER BY ${orderBy}
+      `, ...params);
+
+      res.json(rows);
+    } catch (err) { next(err); }
+  }
+
+  async getAccountById(req, res, next) {
+    try {
+      await ensureReady();
+      const [row] = await prisma.$queryRawUnsafe(`
+        SELECT a.*,
+               a.annual_revenue::float AS annual_revenue,
+               a.billing_lat::float AS billing_lat,
+               a.billing_lng::float AS billing_lng,
+               a.shipping_lat::float AS shipping_lat,
+               a.shipping_lng::float AS shipping_lng,
+               u.name AS owner_name,
+               pa.account_name AS parent_account_name,
+               c.name AS erp_customer_name,
+               c.gstin AS erp_gstin
+        FROM crm_accounts a
+        LEFT JOIN "User" u ON u.id = a.owner_id
+        LEFT JOIN crm_accounts pa ON pa.id = a.parent_account_id
+        LEFT JOIN "Customer" c ON c.id = a.customer_id
+        WHERE a.id = $1
+      `, req.params.id);
+      if (!row) return res.status(404).json({ message: 'Account not found.' });
+      res.json(row);
+    } catch (err) { next(err); }
+  }
+
+  async createAccount(req, res, next) {
+    try {
+      await ensureReady();
+      const b = req.body;
+      if (!optStr(b.accountName)) {
+        return res.status(400).json({ message: 'Account Name is required.' });
+      }
+      const id = newId();
+      const accountNo = await nextCrmNumber('ACC');
+      const finalOwner = optStr(b.ownerId) || getUserId(req);
+      const cleanNone = (v) => (v && v !== '-None-' ? optStr(v) : null);
+
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO crm_accounts (
+          id, account_no, customer_id, account_image, owner_id, account_name, account_site,
+          parent_account_id, account_number, account_type, industry, annual_revenue,
+          rating, phone, fax, website, ticker_symbol, ownership, employees, sic_code,
+          billing_address, billing_flat_no, billing_street, billing_city, billing_state,
+          billing_country, billing_zip, billing_lat, billing_lng,
+          shipping_address, shipping_flat_no, shipping_street, shipping_city, shipping_state,
+          shipping_country, shipping_zip, shipping_lat, shipping_lng,
+          description, created_by, updated_by
+        ) VALUES (
+          $1,$2,$3,$4,$5,$6,$7,
+          $8,$9,$10,$11,$12,
+          $13,$14,$15,$16,$17,$18,$19,$20,
+          $21,$22,$23,$24,$25,
+          $26,$27,$28,$29,
+          $30,$31,$32,$33,$34,
+          $35,$36,$37,$38,
+          $39,$40,$40
+        )`,
+        id, accountNo, optStr(b.customerId), optStr(b.accountImage), finalOwner,
+        optStr(b.accountName), optStr(b.accountSite), optStr(b.parentAccountId),
+        optStr(b.accountNumber) || accountNo, cleanNone(b.accountType), cleanNone(b.industry),
+        optDec(b.annualRevenue), cleanNone(b.rating), optStr(b.phone), optStr(b.fax),
+        optStr(b.website), optStr(b.tickerSymbol), cleanNone(b.ownership),
+        optInt(b.employees), optStr(b.sicCode),
+        optStr(b.billingAddress), optStr(b.billingFlatNo), optStr(b.billingStreet),
+        optStr(b.billingCity), optStr(b.billingState), optStr(b.billingCountry) || 'India',
+        optStr(b.billingZip), optDec(b.billingLat), optDec(b.billingLng),
+        optStr(b.shippingAddress), optStr(b.shippingFlatNo), optStr(b.shippingStreet),
+        optStr(b.shippingCity), optStr(b.shippingState), optStr(b.shippingCountry),
+        optStr(b.shippingZip), optDec(b.shippingLat), optDec(b.shippingLng),
+        optStr(b.description), getUserId(req)
+      );
+
+      await logCrmAudit(req, 'Account', id, 'CREATE', `Created account ${accountNo} (${optStr(b.accountName)})`);
+      const [created] = await prisma.$queryRawUnsafe(`
+        SELECT a.*, a.annual_revenue::float AS annual_revenue,
+               a.billing_lat::float AS billing_lat, a.billing_lng::float AS billing_lng,
+               a.shipping_lat::float AS shipping_lat, a.shipping_lng::float AS shipping_lng,
+               u.name AS owner_name, pa.account_name AS parent_account_name, c.name AS erp_customer_name
+        FROM crm_accounts a
+        LEFT JOIN "User" u ON u.id = a.owner_id
+        LEFT JOIN crm_accounts pa ON pa.id = a.parent_account_id
+        LEFT JOIN "Customer" c ON c.id = a.customer_id
+        WHERE a.id = $1
+      `, id);
+      res.status(201).json(created);
+    } catch (err) { next(err); }
+  }
+
+  async updateAccount(req, res, next) {
+    try {
+      await ensureReady();
+      const { id } = req.params;
+      const [existing] = await prisma.$queryRawUnsafe(`SELECT * FROM crm_accounts WHERE id = $1`, id);
+      if (!existing) return res.status(404).json({ message: 'Account not found.' });
+
+      const b = req.body;
+      const cleanNone = (v, fallback) => (v !== undefined ? (v && v !== '-None-' ? optStr(v) : null) : fallback);
+
+      await prisma.$executeRawUnsafe(
+        `UPDATE crm_accounts SET
+          customer_id = $2, account_image = $3, owner_id = $4, account_name = $5,
+          account_site = $6, parent_account_id = $7, account_number = $8, account_type = $9,
+          industry = $10, annual_revenue = $11, rating = $12, phone = $13, fax = $14,
+          website = $15, ticker_symbol = $16, ownership = $17, employees = $18, sic_code = $19,
+          billing_address = $20, billing_flat_no = $21, billing_street = $22,
+          billing_city = $23, billing_state = $24, billing_country = $25,
+          billing_zip = $26, billing_lat = $27, billing_lng = $28,
+          shipping_address = $29, shipping_flat_no = $30, shipping_street = $31,
+          shipping_city = $32, shipping_state = $33, shipping_country = $34,
+          shipping_zip = $35, shipping_lat = $36, shipping_lng = $37,
+          description = $38, is_active = $39, updated_by = $40, updated_at = NOW()
+         WHERE id = $1`,
+        id,
+        b.customerId !== undefined ? optStr(b.customerId) : existing.customer_id,
+        b.accountImage !== undefined ? optStr(b.accountImage) : existing.account_image,
+        b.ownerId !== undefined ? optStr(b.ownerId) : existing.owner_id,
+        b.accountName !== undefined ? (optStr(b.accountName) || existing.account_name) : existing.account_name,
+        b.accountSite !== undefined ? optStr(b.accountSite) : existing.account_site,
+        b.parentAccountId !== undefined ? (optStr(b.parentAccountId) === id ? null : optStr(b.parentAccountId)) : existing.parent_account_id,
+        b.accountNumber !== undefined ? optStr(b.accountNumber) : existing.account_number,
+        cleanNone(b.accountType, existing.account_type),
+        cleanNone(b.industry, existing.industry),
+        b.annualRevenue !== undefined ? optDec(b.annualRevenue) : (existing.annual_revenue !== null ? num(existing.annual_revenue) : null),
+        cleanNone(b.rating, existing.rating),
+        b.phone !== undefined ? optStr(b.phone) : existing.phone,
+        b.fax !== undefined ? optStr(b.fax) : existing.fax,
+        b.website !== undefined ? optStr(b.website) : existing.website,
+        b.tickerSymbol !== undefined ? optStr(b.tickerSymbol) : existing.ticker_symbol,
+        cleanNone(b.ownership, existing.ownership),
+        b.employees !== undefined ? optInt(b.employees) : existing.employees,
+        b.sicCode !== undefined ? optStr(b.sicCode) : existing.sic_code,
+        b.billingAddress !== undefined ? optStr(b.billingAddress) : existing.billing_address,
+        b.billingFlatNo !== undefined ? optStr(b.billingFlatNo) : existing.billing_flat_no,
+        b.billingStreet !== undefined ? optStr(b.billingStreet) : existing.billing_street,
+        b.billingCity !== undefined ? optStr(b.billingCity) : existing.billing_city,
+        b.billingState !== undefined ? optStr(b.billingState) : existing.billing_state,
+        b.billingCountry !== undefined ? (optStr(b.billingCountry) || 'India') : existing.billing_country,
+        b.billingZip !== undefined ? optStr(b.billingZip) : existing.billing_zip,
+        b.billingLat !== undefined ? optDec(b.billingLat) : (existing.billing_lat !== null ? num(existing.billing_lat) : null),
+        b.billingLng !== undefined ? optDec(b.billingLng) : (existing.billing_lng !== null ? num(existing.billing_lng) : null),
+        b.shippingAddress !== undefined ? optStr(b.shippingAddress) : existing.shipping_address,
+        b.shippingFlatNo !== undefined ? optStr(b.shippingFlatNo) : existing.shipping_flat_no,
+        b.shippingStreet !== undefined ? optStr(b.shippingStreet) : existing.shipping_street,
+        b.shippingCity !== undefined ? optStr(b.shippingCity) : existing.shipping_city,
+        b.shippingState !== undefined ? optStr(b.shippingState) : existing.shipping_state,
+        b.shippingCountry !== undefined ? optStr(b.shippingCountry) : existing.shipping_country,
+        b.shippingZip !== undefined ? optStr(b.shippingZip) : existing.shipping_zip,
+        b.shippingLat !== undefined ? optDec(b.shippingLat) : (existing.shipping_lat !== null ? num(existing.shipping_lat) : null),
+        b.shippingLng !== undefined ? optDec(b.shippingLng) : (existing.shipping_lng !== null ? num(existing.shipping_lng) : null),
+        b.description !== undefined ? optStr(b.description) : existing.description,
+        b.isActive !== undefined ? Boolean(b.isActive) : existing.is_active,
+        getUserId(req)
+      );
+
+      await logCrmAudit(req, 'Account', id, 'UPDATE', `Updated account ${existing.account_no}`);
+      const [updated] = await prisma.$queryRawUnsafe(`
+        SELECT a.*, a.annual_revenue::float AS annual_revenue,
+               a.billing_lat::float AS billing_lat, a.billing_lng::float AS billing_lng,
+               a.shipping_lat::float AS shipping_lat, a.shipping_lng::float AS shipping_lng,
+               u.name AS owner_name, pa.account_name AS parent_account_name, c.name AS erp_customer_name
+        FROM crm_accounts a
+        LEFT JOIN "User" u ON u.id = a.owner_id
+        LEFT JOIN crm_accounts pa ON pa.id = a.parent_account_id
+        LEFT JOIN "Customer" c ON c.id = a.customer_id
+        WHERE a.id = $1
+      `, id);
+      res.json(updated);
+    } catch (err) { next(err); }
+  }
+
+  async deactivateAccount(req, res, next) {
+    try {
+      await ensureReady();
+      await prisma.$executeRawUnsafe(
+        `UPDATE crm_accounts SET is_active = false, updated_by = $2, updated_at = NOW() WHERE id = $1`,
+        req.params.id, getUserId(req)
+      );
+      await logCrmAudit(req, 'Account', req.params.id, 'DELETE', 'Soft-deleted account');
+      res.json({ ok: true });
+    } catch (err) { next(err); }
+  }
+
+  async syncErpCustomersToAccounts(req, res, next) {
+    try {
+      await ensureReady();
+      const map = await fetchLiveCustomerMap();
+      let synced = 0;
+      let skipped = 0;
+      for (const c of map.values()) {
+        const exists = await prisma.$queryRawUnsafe(
+          `SELECT id FROM crm_accounts WHERE customer_id = $1 LIMIT 1`,
+          c.id
+        );
+        if (exists[0]) {
+          skipped += 1;
+          continue;
+        }
+        const id = newId();
+        const accountNo = await nextCrmNumber('ACC');
+        await prisma.$executeRawUnsafe(
+          `INSERT INTO crm_accounts (
+            id, account_no, customer_id, owner_id, account_name, account_number,
+            account_type, industry, rating, phone,
+            billing_address, billing_state, billing_country,
+            shipping_address, description, created_by, updated_by
+          ) VALUES (
+            $1,$2,$3,$4,$5,$6,
+            'Customer',$7,$8,$9,
+            $10,$11,'India',
+            $12,$13,$14,$14
+          ) ON CONFLICT (customer_id) WHERE customer_id IS NOT NULL DO NOTHING`,
+          id, accountNo, c.id, c.owner_id || getUserId(req), c.name, c.customer_code || accountNo,
+          c.industry || null,
+          String(c.effective_status || 'Active').toLowerCase() === 'active' ? 'Active' : null,
+          c.phone || null,
+          c.address || null,
+          c.state || null,
+          c.delivery_address || c.address || null,
+          c.gstin ? `Linked ERP Customer · GSTIN: ${c.gstin}` : 'Linked ERP Customer',
+          getUserId(req)
+        );
+        synced += 1;
+      }
+      await logCrmAudit(req, 'Account', null, 'SYNC_ERP', `Synced ${synced} ERP customer(s) to CRM Accounts (${skipped} already linked)`);
+      res.json({ synced, skipped, totalErpCustomers: map.size });
+    } catch (err) { next(err); }
   }
 
   async importLeads(req, res, next) {

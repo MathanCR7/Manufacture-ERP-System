@@ -3641,22 +3641,117 @@ model CrmCustomerProfile {
 }
 
 model CrmContact {
-  id         String   @id @default(uuid())
-  customerId String   @map("customer_id")
-  name       String
-  role       String?
-  phone      String?
-  email      String?
-  isPrimary  Boolean  @default(false) @map("is_primary")
-  notes      String?
-  isActive   Boolean  @default(true) @map("is_active")
-  createdBy  String?  @map("created_by")
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedBy  String?  @map("updated_by")
-  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id             String    @id @default(uuid())
+  contactNo      String?   @unique @map("contact_no")
+  customerId     String?   @map("customer_id")
+  name           String
+  role           String?
+  phone          String?
+  email          String?
+  isPrimary      Boolean   @default(false) @map("is_primary")
+  notes          String?
+  contactImage   String?   @map("contact_image")
+  ownerId        String?   @map("owner_id")
+  leadSource     String?   @map("lead_source")
+  salutation     String?
+  firstName      String?   @map("first_name")
+  lastName       String?   @map("last_name")
+  vendorId       String?   @map("vendor_id")
+  vendorName     String?   @map("vendor_name")
+  title          String?
+  department     String?
+  otherPhone     String?   @map("other_phone")
+  homePhone      String?   @map("home_phone")
+  mobile         String?
+  fax            String?
+  dob            DateTime? @db.Date
+  assistant      String?
+  asstPhone      String?   @map("asst_phone")
+  emailOptOut    Boolean   @default(false) @map("email_opt_out")
+  skypeId        String?   @map("skype_id")
+  secondaryEmail String?   @map("secondary_email")
+  twitter        String?
+  reportingTo    String?   @map("reporting_to")
+  mailingAddress String?   @map("mailing_address")
+  mailingFlatNo  String?   @map("mailing_flat_no")
+  mailingStreet  String?   @map("mailing_street")
+  mailingCity    String?   @map("mailing_city")
+  mailingState   String?   @map("mailing_state")
+  mailingCountry String?   @default("India") @map("mailing_country")
+  mailingZip     String?   @map("mailing_zip")
+  mailingLat     Decimal?  @map("mailing_lat") @db.Decimal(10, 7)
+  mailingLng     Decimal?  @map("mailing_lng") @db.Decimal(10, 7)
+  otherAddress   String?   @map("other_address")
+  otherFlatNo    String?   @map("other_flat_no")
+  otherStreet    String?   @map("other_street")
+  otherCity      String?   @map("other_city")
+  otherState     String?   @map("other_state")
+  otherCountry   String?   @map("other_country")
+  otherZip       String?   @map("other_zip")
+  otherLat       Decimal?  @map("other_lat") @db.Decimal(10, 7)
+  otherLng       Decimal?  @map("other_lng") @db.Decimal(10, 7)
+  description    String?
+  isActive       Boolean   @default(true) @map("is_active")
+  createdBy      String?   @map("created_by")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedBy      String?   @map("updated_by")
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@index([customerId], map: "idx_crm_contacts_cust")
+  @@index([ownerId], map: "idx_crm_contacts_owner")
+  @@index([vendorId], map: "idx_crm_contacts_vendor")
   @@map("crm_contacts")
+}
+
+model CrmAccount {
+  id              String   @id @default(uuid())
+  accountNo       String   @unique @map("account_no")
+  customerId      String?  @unique @map("customer_id")
+  accountImage    String?  @map("account_image")
+  ownerId         String?  @map("owner_id")
+  accountName     String   @map("account_name")
+  accountSite     String?  @map("account_site")
+  parentAccountId String?  @map("parent_account_id")
+  accountNumber   String?  @map("account_number")
+  accountType     String?  @map("account_type")
+  industry        String?
+  annualRevenue   Decimal? @map("annual_revenue") @db.Decimal(15, 2)
+  rating          String?
+  phone           String?
+  fax             String?
+  website         String?
+  tickerSymbol    String?  @map("ticker_symbol")
+  ownership       String?
+  employees       Int?
+  sicCode         String?  @map("sic_code")
+  billingAddress  String?  @map("billing_address")
+  billingFlatNo   String?  @map("billing_flat_no")
+  billingStreet   String?  @map("billing_street")
+  billingCity     String?  @map("billing_city")
+  billingState    String?  @map("billing_state")
+  billingCountry  String?  @default("India") @map("billing_country")
+  billingZip      String?  @map("billing_zip")
+  billingLat      Decimal? @map("billing_lat") @db.Decimal(10, 7)
+  billingLng      Decimal? @map("billing_lng") @db.Decimal(10, 7)
+  shippingAddress String?  @map("shipping_address")
+  shippingFlatNo  String?  @map("shipping_flat_no")
+  shippingStreet  String?  @map("shipping_street")
+  shippingCity    String?  @map("shipping_city")
+  shippingState   String?  @map("shipping_state")
+  shippingCountry String?  @map("shipping_country")
+  shippingZip     String?  @map("shipping_zip")
+  shippingLat     Decimal? @map("shipping_lat") @db.Decimal(10, 7)
+  shippingLng     Decimal? @map("shipping_lng") @db.Decimal(10, 7)
+  description     String?
+  isActive        Boolean  @default(true) @map("is_active")
+  createdBy       String?  @map("created_by")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedBy       String?  @map("updated_by")
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([ownerId], map: "idx_crm_accounts_owner")
+  @@index([parentAccountId], map: "idx_crm_accounts_parent")
+  @@map("crm_accounts")
 }
 
 model CrmAddress {
@@ -3687,10 +3782,32 @@ model CrmLead {
   leadNo                 String    @unique @map("lead_no")
   companyName            String    @map("company_name")
   contactPerson          String    @map("contact_person")
+  leadImage              String?   @map("lead_image")
+  salutation             String?
+  firstName              String?   @map("first_name")
+  lastName               String?   @map("last_name")
+  title                  String?
   phone                  String?
+  mobile                 String?
+  fax                    String?
   email                  String?
+  secondaryEmail         String?   @map("secondary_email")
+  website                String?
+  skypeId                String?   @map("skype_id")
+  twitter                String?
+  noOfEmployees          Int?      @map("no_of_employees")
+  annualRevenue          Decimal?  @map("annual_revenue") @db.Decimal(15, 2)
+  rating                 String?
+  emailOptOut            Boolean   @default(false) @map("email_opt_out")
+  addressLine            String?   @map("address_line")
+  flatNo                 String?   @map("flat_no")
+  street                 String?
   city                   String?
   state                  String?
+  country                String?   @default("India")
+  zipCode                String?   @map("zip_code")
+  latitude               Decimal?  @db.Decimal(10, 7)
+  longitude              Decimal?  @db.Decimal(10, 7)
   industry               String    @default("Other")
   source                 String    @default("Website")
   productInterest        String?   @map("product_interest")
@@ -3702,6 +3819,7 @@ model CrmLead {
   convertedOpportunityId String?   @map("converted_opportunity_id")
   convertedAt            DateTime? @map("converted_at") @db.Timestamptz(6)
   notes                  String?
+  description            String?
   isActive               Boolean   @default(true) @map("is_active")
   createdBy              String?   @map("created_by")
   createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -3710,6 +3828,7 @@ model CrmLead {
 
   @@index([status], map: "idx_crm_leads_status")
   @@index([ownerId], map: "idx_crm_leads_owner")
+  @@index([source], map: "idx_crm_leads_source")
   @@map("crm_leads")
 }
 

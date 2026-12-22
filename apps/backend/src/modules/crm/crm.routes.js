@@ -25,16 +25,46 @@ const upload = multer({
   limits: { fileSize: 15 * 1024 * 1024 },
 });
 
+const imageUpload = multer({
+  storage,
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const ok = /^image\/(png|jpe?g|webp|gif)$/i.test(file.mimetype || '');
+    if (!ok) return cb(new Error('Only PNG, JPG, WEBP, or GIF images are allowed.'));
+    cb(null, true);
+  },
+});
+
+// Shared Lead / Contact Avatar Image Upload
+router.post('/upload-image', imageUpload.single('file'), (req, res, next) => core.uploadImage(req, res, next));
+
 // Bootstrap & Dashboard
 router.get('/bootstrap', (req, res, next) => core.getBootstrap(req, res, next));
 router.get('/dashboard', (req, res, next) => core.getDashboard(req, res, next));
 
 // Leads
 router.get('/leads', (req, res, next) => core.listLeads(req, res, next));
+router.get('/leads/:id', (req, res, next) => core.getLeadById(req, res, next));
 router.post('/leads', (req, res, next) => core.createLead(req, res, next));
 router.post('/leads/import', (req, res, next) => core.importLeads(req, res, next));
 router.put('/leads/:id', (req, res, next) => core.updateLead(req, res, next));
+router.delete('/leads/:id', (req, res, next) => core.deactivateLead(req, res, next));
 router.post('/leads/:id/convert', (req, res, next) => core.convertLead(req, res, next));
+
+// Standalone Contacts (Zoho-style CRM Contacts linked to Customers & Vendors)
+router.get('/contacts', (req, res, next) => core.listContacts(req, res, next));
+router.get('/contacts/:id', (req, res, next) => core.getContactById(req, res, next));
+router.post('/contacts', (req, res, next) => core.createContactStandalone(req, res, next));
+router.put('/contacts/:id', (req, res, next) => core.updateContactStandalone(req, res, next));
+router.delete('/contacts/:id', (req, res, next) => core.deactivateStandaloneContact(req, res, next));
+
+// Standalone Accounts (Zoho-style CRM Accounts optionally linked to ERP Customers)
+router.get('/accounts', (req, res, next) => core.listAccounts(req, res, next));
+router.post('/accounts/sync-erp-customers', (req, res, next) => core.syncErpCustomersToAccounts(req, res, next));
+router.get('/accounts/:id', (req, res, next) => core.getAccountById(req, res, next));
+router.post('/accounts', (req, res, next) => core.createAccount(req, res, next));
+router.put('/accounts/:id', (req, res, next) => core.updateAccount(req, res, next));
+router.delete('/accounts/:id', (req, res, next) => core.deactivateAccount(req, res, next));
 
 // Customers (List & 360° View)
 router.get('/customers', (req, res, next) => core.listCustomers(req, res, next));
