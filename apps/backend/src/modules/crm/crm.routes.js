@@ -5,6 +5,7 @@ const multer = require('multer');
 const core = require('./crm.core.controller');
 const workflow = require('./crm.workflow.controller');
 const ops = require('./crm.ops.controller');
+const activities = require('./crm.activities.controller');
 
 const router = express.Router();
 
@@ -107,10 +108,35 @@ router.post('/orders', (req, res, next) => ops.createOrder(req, res, next));
 router.put('/orders/:id/action', (req, res, next) => ops.updateOrderAction(req, res, next));
 router.get('/tracking', (req, res, next) => ops.getOrderTracking(req, res, next));
 
-// Activities
+// Activities (legacy unified stream + full Zoho Tasks, Meetings, Calls suite)
+router.get('/activities/related-lookup', (req, res, next) => activities.lookupRelatedRecords(req, res, next));
 router.get('/activities', (req, res, next) => ops.listActivities(req, res, next));
 router.post('/activities', (req, res, next) => ops.createActivity(req, res, next));
 router.put('/activities/:id', (req, res, next) => ops.updateActivity(req, res, next));
+
+// Tasks
+router.get('/tasks', (req, res, next) => activities.listTasks(req, res, next));
+router.get('/tasks/:id', (req, res, next) => activities.getTaskById(req, res, next));
+router.post('/tasks', (req, res, next) => activities.createTask(req, res, next));
+router.put('/tasks/:id', (req, res, next) => activities.updateTask(req, res, next));
+router.delete('/tasks/:id', (req, res, next) => activities.deactivateTask(req, res, next));
+
+// Meetings (with live overlap detection & email invites)
+router.get('/meetings/check-overlap', (req, res, next) => activities.checkMeetingOverlap(req, res, next));
+router.get('/meetings', (req, res, next) => activities.listMeetings(req, res, next));
+router.get('/meetings/:id', (req, res, next) => activities.getMeetingById(req, res, next));
+router.post('/meetings', (req, res, next) => activities.createMeeting(req, res, next));
+router.put('/meetings/:id', (req, res, next) => activities.updateMeeting(req, res, next));
+router.post('/meetings/:id/send-invites', (req, res, next) => activities.sendMeetingInvites(req, res, next));
+router.delete('/meetings/:id', (req, res, next) => activities.deactivateMeeting(req, res, next));
+
+// Calls (with live overlap detection)
+router.get('/calls/check-overlap', (req, res, next) => activities.checkCallOverlap(req, res, next));
+router.get('/calls', (req, res, next) => activities.listCalls(req, res, next));
+router.get('/calls/:id', (req, res, next) => activities.getCallById(req, res, next));
+router.post('/calls', (req, res, next) => activities.createCall(req, res, next));
+router.put('/calls/:id', (req, res, next) => activities.updateCall(req, res, next));
+router.delete('/calls/:id', (req, res, next) => activities.deactivateCall(req, res, next));
 
 // Complaints & Returns
 router.get('/complaints', (req, res, next) => ops.listComplaints(req, res, next));

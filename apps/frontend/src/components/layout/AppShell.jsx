@@ -777,6 +777,17 @@ const MENU_GROUPS = [
         ]
       },
       {
+        id: 'crmActivities',
+        name: 'Activities',
+        isNested: true,
+        roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM', 'PRODUCTION_STAFF', 'LAB_ASSISTANT', 'DELIVERY_STAFF'],
+        children: [
+          { name: 'Tasks', path: '/crm/tasks', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM', 'PRODUCTION_STAFF', 'LAB_ASSISTANT', 'DELIVERY_STAFF'] },
+          { name: 'Meetings', path: '/crm/meetings', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM', 'PRODUCTION_STAFF', 'LAB_ASSISTANT', 'DELIVERY_STAFF'] },
+          { name: 'Calls', path: '/crm/calls', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM', 'PRODUCTION_STAFF', 'LAB_ASSISTANT', 'DELIVERY_STAFF'] },
+        ]
+      },
+      {
         id: 'crmCustomers',
         name: 'Customers',
         isNested: true,

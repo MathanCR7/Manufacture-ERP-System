@@ -4066,6 +4066,115 @@ model CrmActivity {
   @@map("crm_activities")
 }
 
+model CrmTask {
+  id                    String    @id @default(uuid())
+  taskNo                String    @unique @map("task_no")
+  ownerId               String?   @map("owner_id")
+  sendNotificationEmail Boolean   @default(false) @map("send_notification_email")
+  notificationSentAt    DateTime? @map("notification_sent_at") @db.Timestamptz(6)
+  subject               String
+  dueDate               DateTime? @map("due_date") @db.Date
+  nameType              String?   @default("Contact") @map("name_type")
+  nameId                String?   @map("name_id")
+  nameLabel             String?   @map("name_label")
+  relatedType           String?   @default("Account") @map("related_type")
+  relatedId             String?   @map("related_id")
+  relatedLabel          String?   @map("related_label")
+  status                String    @default("Not Started")
+  priority              String    @default("High")
+  repeatEnabled         Boolean   @default(false) @map("repeat_enabled")
+  repeatRule            Json?     @map("repeat_rule")
+  reminderEnabled       Boolean   @default(false) @map("reminder_enabled")
+  reminderAt            DateTime? @map("reminder_at") @db.Timestamptz(6)
+  reminderType          String?   @default("Pop-up") @map("reminder_type")
+  description           String?
+  closedAt              DateTime? @map("closed_at") @db.Timestamptz(6)
+  isActive              Boolean   @default(true) @map("is_active")
+  createdBy             String?   @map("created_by")
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedBy             String?   @map("updated_by")
+  updatedAt             DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status], map: "idx_crm_tasks_status")
+  @@index([ownerId], map: "idx_crm_tasks_owner")
+  @@index([dueDate], map: "idx_crm_tasks_due")
+  @@map("crm_tasks")
+}
+
+model CrmMeeting {
+  id              String    @id @default(uuid())
+  meetingNo       String    @unique @map("meeting_no")
+  title           String
+  meetingVenue    String    @default("Client location") @map("meeting_venue")
+  location        String?
+  meetingUrl      String?   @map("meeting_url")
+  latitude        Decimal?  @db.Decimal(10, 7)
+  longitude       Decimal?  @db.Decimal(10, 7)
+  allDay          Boolean   @default(false) @map("all_day")
+  startAt         DateTime  @map("start_at") @db.Timestamptz(6)
+  endAt           DateTime  @map("end_at") @db.Timestamptz(6)
+  hostId          String?   @map("host_id")
+  participants    Json      @default("[]")
+  inviteEmails    Json      @default("[]") @map("invite_emails")
+  sendInviteEmail Boolean   @default(true) @map("send_invite_email")
+  invitesSentAt   DateTime? @map("invites_sent_at") @db.Timestamptz(6)
+  inviteResults   Json?     @map("invite_results")
+  nameType        String?   @default("Contact") @map("name_type")
+  nameId          String?   @map("name_id")
+  nameLabel       String?   @map("name_label")
+  relatedType     String?   @default("Account") @map("related_type")
+  relatedId       String?   @map("related_id")
+  relatedLabel    String?   @map("related_label")
+  repeatEnabled   Boolean   @default(false) @map("repeat_enabled")
+  repeatRule      Json?     @map("repeat_rule")
+  reminderMinutes Int?      @map("reminder_minutes")
+  status          String    @default("Scheduled")
+  description     String?
+  isActive        Boolean   @default(true) @map("is_active")
+  createdBy       String?   @map("created_by")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedBy       String?   @map("updated_by")
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([hostId], map: "idx_crm_meetings_host")
+  @@index([startAt, endAt], map: "idx_crm_meetings_range")
+  @@index([status], map: "idx_crm_meetings_status")
+  @@map("crm_meetings")
+}
+
+model CrmCall {
+  id              String    @id @default(uuid())
+  callNo          String    @unique @map("call_no")
+  callForType     String?   @default("Contact") @map("call_for_type")
+  callForId       String?   @map("call_for_id")
+  callForLabel    String?   @map("call_for_label")
+  relatedType     String?   @default("Account") @map("related_type")
+  relatedId       String?   @map("related_id")
+  relatedLabel    String?   @map("related_label")
+  callType        String    @default("Outbound") @map("call_type")
+  callStatus      String    @default("Scheduled") @map("call_status")
+  startAt         DateTime  @map("start_at") @db.Timestamptz(6)
+  durationMinutes Int       @default(30) @map("duration_minutes")
+  ownerId         String?   @map("owner_id")
+  subject         String
+  reminderMinutes Int?      @map("reminder_minutes")
+  callPurpose     String?   @map("call_purpose")
+  callAgenda      String?   @map("call_agenda")
+  callResult      String?   @map("call_result")
+  description     String?
+  completedAt     DateTime? @map("completed_at") @db.Timestamptz(6)
+  isActive        Boolean   @default(true) @map("is_active")
+  createdBy       String?   @map("created_by")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedBy       String?   @map("updated_by")
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([ownerId], map: "idx_crm_calls_owner")
+  @@index([startAt], map: "idx_crm_calls_start")
+  @@index([callStatus], map: "idx_crm_calls_status")
+  @@map("crm_calls")
+}
+
 model CrmComplaint {
   id              String    @id @default(uuid())
   cmpNo           String    @unique @map("cmp_no")

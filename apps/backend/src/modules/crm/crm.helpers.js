@@ -1,6 +1,68 @@
 const crypto = require('crypto');
 const prisma = require('../../database/prisma');
 
+const sendCrmEmail = async ({ to, subject, html, text, documentType = 'CRM_ACTIVITY', documentNo = 'CRM' }) => {
+  const nodemailer = require('nodemailer');
+  const { logCommunication } = require('../../utils/communication');
+  const recipients = (Array.isArray(to) ? to : String(to || '').split(','))
+    .map((e) => String(e || '').trim().toLowerCase())
+    .filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e));
+  const unique = [...new Set(recipients)];
+  if (unique.length === 0) return { sent: 0, skipped: 0, logged: 0, recipients: [], status: 'NO_RECIPIENTS' };
+
+  const smtpUser = process.env.SMTP_EMAIL;
+  const smtpPass = process.env.SMTP_PASSWORD;
+  if (!smtpUser || !smtpPass) {
+    await logCommunication({
+      documentType,
+      documentNo,
+      recipient: unique.join(', '),
+      channel: 'EMAIL',
+      status: 'LOGGED',
+      subject,
+      content: text || '',
+      errorMessage: 'SMTP credentials not configured in environment; invite logged.',
+    }).catch(() => {});
+    return { sent: 0, logged: unique.length, recipients: unique, status: 'SMTP_NOT_CONFIGURED' };
+  }
+
+  try {
+    const transporter = nodemailer.createTransport({
+      service: 'gmail',
+      auth: { user: smtpUser, pass: smtpPass },
+    });
+    await transporter.sendMail({
+      from: smtpUser,
+      to: unique.join(', '),
+      subject,
+      text: text || '',
+      html: html || undefined,
+    });
+    await logCommunication({
+      documentType,
+      documentNo,
+      recipient: unique.join(', '),
+      channel: 'EMAIL',
+      status: 'SENT',
+      subject,
+      content: text || '',
+    }).catch(() => {});
+    return { sent: unique.length, logged: 0, recipients: unique, status: 'SENT' };
+  } catch (err) {
+    await logCommunication({
+      documentType,
+      documentNo,
+      recipient: unique.join(', '),
+      channel: 'EMAIL',
+      status: 'FAILED',
+      subject,
+      content: text || '',
+      errorMessage: err.message,
+    }).catch(() => {});
+    return { sent: 0, logged: unique.length, recipients: unique, status: 'FAILED', error: err.message };
+  }
+};
+
 const newId = () => crypto.randomUUID();
 
 const num = (v, fallback = 0) => {
@@ -238,4 +300,5 @@ module.exports = {
   buildDateRange,
   parsePeriodDays,
   fetchLiveCustomerMap,
+  sendCrmEmail,
 };
