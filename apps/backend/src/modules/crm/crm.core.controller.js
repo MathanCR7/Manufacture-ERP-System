@@ -21,12 +21,32 @@ const {
 let schemaBootPromise = null;
 async function ensureReady() {
   if (!schemaBootPromise) {
-    schemaBootPromise = ensureCrmSchema(prisma, false).catch((err) => {
-      schemaBootPromise = null;
-      throw err;
-    });
+    schemaBootPromise = ensureCrmSchema(prisma, false)
+      .then((res) => {
+        if (res?.errors?.length > 0) schemaBootPromise = null;
+        return res;
+      })
+      .catch((err) => {
+        schemaBootPromise = null;
+        throw err;
+      });
   }
   await schemaBootPromise;
+}
+
+async function queryCrmRowsWithRetry(sql, ...params) {
+  try {
+    return await prisma.$queryRawUnsafe(sql, ...params);
+  } catch (err) {
+    const code = err?.meta?.code || err?.code;
+    const msg = String(err?.meta?.message || err?.message || '');
+    if (code === '42703' || code === '42P01' || msg.includes('does not exist')) {
+      schemaBootPromise = null;
+      await ensureCrmSchema(prisma, true);
+      return prisma.$queryRawUnsafe(sql, ...params);
+    }
+    throw err;
+  }
 }
 
 const optStr = (v) => {
@@ -479,7 +499,7 @@ class CrmCoreController {
         ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
         ORDER BY ${orderBy}
       `;
-      const rows = await prisma.$queryRawUnsafe(sql, ...params);
+      const rows = await queryCrmRowsWithRetry(sql, ...params);
       res.json(rows);
     } catch (err) {
       next(err);
@@ -881,7 +901,7 @@ class CrmCoreController {
       };
       const orderBy = sortMap[sort] || 'ct.created_at DESC';
 
-      const rows = await prisma.$queryRawUnsafe(`
+      const rows = await queryCrmRowsWithRetry(`
         SELECT ct.*,
                ct.mailing_lat::float AS mailing_lat,
                ct.mailing_lng::float AS mailing_lng,
@@ -1197,7 +1217,7 @@ class CrmCoreController {
       };
       const orderBy = sortMap[sort] || 'a.created_at DESC';
 
-      const rows = await prisma.$queryRawUnsafe(`
+      const rows = await queryCrmRowsWithRetry(`
         SELECT a.*,
                a.annual_revenue::float AS annual_revenue,
                a.billing_lat::float AS billing_lat,

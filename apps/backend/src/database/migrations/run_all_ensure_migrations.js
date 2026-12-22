@@ -18,6 +18,7 @@ const ORDERED_PREFIX = [
   'ensure_expense_and_asset_schema.js',
   'ensure_supplier_enhanced_schema.js',
   'ensure_customer_enhanced_schema.js',
+  'ensure_crm_schema.js',
   'ensure_production_batches_redesign_schema.js',
   'ensure_user_employee_master_schema.js',
   'ensure_customer_portal_schema.js',
