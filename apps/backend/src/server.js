@@ -18,6 +18,7 @@ const { ensureBankStatementSchema } = require('./database/migrations/ensure_bank
 const { ensureCustomerPortalSchema } = require('./database/migrations/ensure_customer_portal_schema');
 const { ensurePaymentAdviceSchema } = require('./database/migrations/ensure_payment_advice_schema');
 const { ensureSupplierEnhancedSchema } = require('./database/migrations/ensure_supplier_enhanced_schema');
+const { ensureCustomerEnhancedSchema } = require('./database/migrations/ensure_customer_enhanced_schema');
 const { ensureFinanceViews } = require('./database/migrations/ensure_finance_views');
 const { runAllEnsureMigrations } = require('./database/migrations/run_all_ensure_migrations');
 
@@ -57,6 +58,11 @@ app.listen(env.PORT, async () => {
     await ensureSupplierEnhancedSchema();
   } catch (err) {
     console.error('Initial supplier enhanced schema check notice:', err.message);
+  }
+  try {
+    await ensureCustomerEnhancedSchema();
+  } catch (err) {
+    console.error('Initial customer enhanced schema check notice:', err.message);
   }
   try {
     await ensureFinanceViews();

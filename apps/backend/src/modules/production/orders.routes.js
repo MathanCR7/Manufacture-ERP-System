@@ -15,6 +15,7 @@ const multer = require('multer');
 const { saveOrderAttachmentToDisk, saveOrderAttachmentBufferToDisk, UPLOADS_DIR } = require('../../utils/paymentFileStorage');
 const { emitActivityNotification, emitModuleEvent } = require('../../utils/auditAndNotify');
 const { ensureCustomerOrderSourceColumn, ensureCustomerOrderSampleColumn } = require('../../database/migrations/ensure_customer_portal_schema');
+const { ensureCustomerEnhancedSchema } = require('../../database/migrations/ensure_customer_enhanced_schema');
 const { readDeletedOrderAuditRecords } = require('../../utils/salesDeleteAuditFile');
 const { checkOrderDeleteEligibility, deleteQuotationOrSalesOrder } = require('./services/salesOrderDelete.service');
 
@@ -25,6 +26,7 @@ const router = express.Router();
 router.use(async (req, res, next) => {
   await ensureCustomerOrderSourceColumn().catch(() => {});
   await ensureCustomerOrderSampleColumn().catch(() => {});
+  await ensureCustomerEnhancedSchema().catch(() => {});
   next();
 });
 
@@ -625,6 +627,7 @@ router.get('/', authenticateToken, async (req, res, next) => {
       if (!isMissingOrderSourceError(err)) throw err;
       await ensureCustomerOrderSourceColumn(prisma, true);
       await ensureCustomerOrderSampleColumn(prisma, true);
+      await ensureCustomerEnhancedSchema(prisma, true);
       const ensured = true;
       if (ensured) {
         orders = await prisma.customerOrder.findMany({
