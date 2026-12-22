@@ -478,7 +478,18 @@ model Supplier {
   contactPerson     String?
   email             String?
   phone             String?
+  phoneCountryCode  String   @default("+91") @map("phone_country_code")
+  additionalPhones  Json?    @default("[]") @map("additional_phones")
   address           String?  @db.Text
+  addressLine1      String?  @map("address_line_1")
+  addressLine2      String?  @map("address_line_2")
+  addressLine3      String?  @map("address_line_3")
+  sameAsDeliveryAddress Boolean @default(true) @map("same_as_delivery_address")
+  deliveryAddress      String? @db.Text @map("delivery_address")
+  deliveryAddressLine1 String? @map("delivery_address_line_1")
+  deliveryAddressLine2 String? @map("delivery_address_line_2")
+  deliveryAddressLine3 String? @map("delivery_address_line_3")
+  deliveryLocations    Json?   @default("[]") @map("delivery_locations")
   gstin             String?
   pan               String?
   openingBalance    Decimal  @default(0)

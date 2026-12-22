@@ -117,12 +117,24 @@ class PartiesRepository {
       name: true,
       contactPerson: true,
       phone: true,
+      phoneCountryCode: true,
+      additionalPhones: true,
       email: true,
       gstin: true,
+      pan: true,
       creditLimit: true,
       openingBalance: true,
       balanceType: true,
-      address: true
+      address: true,
+      addressLine1: true,
+      addressLine2: true,
+      addressLine3: true,
+      sameAsDeliveryAddress: true,
+      deliveryAddress: true,
+      deliveryAddressLine1: true,
+      deliveryAddressLine2: true,
+      deliveryAddressLine3: true,
+      deliveryLocations: true,
     };
 
     if (!q) {
