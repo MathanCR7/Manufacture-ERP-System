@@ -32,8 +32,11 @@ router.get('/attendance/sessions', controller.listSessions);
 
 // Leave Tracker & Holidays
 router.get('/leave-types', controller.listLeaveTypes);
+router.post('/leave-types/seed-defaults', controller.seedDefaultLeaveTypes);
+router.post('/leave-types/sync-balances', controller.syncLeaveBalances);
 router.post('/leave-types', controller.createLeaveType);
 router.patch('/leave-types/:id', controller.updateLeaveType);
+router.delete('/leave-types/:id', controller.deleteLeaveType);
 router.get('/leave-balances', controller.getLeaveBalances);
 router.post('/leave-balances/adjust', controller.adjustLeaveBalance);
 router.get('/leave-requests', controller.listLeaveRequests);

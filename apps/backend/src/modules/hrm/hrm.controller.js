@@ -151,6 +151,14 @@ module.exports = {
 
   // ── Leave Tracker & Holidays ─────────────────────────────────────────────
   listLeaveTypes: handle(async (req, res) => res.json(await leaveService.listLeaveTypes())),
+  seedDefaultLeaveTypes: handle(async (req, res) => {
+    if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can seed default leave policies.');
+    res.json(await leaveService.seedDefaultLeaveTypes(req.body?.year));
+  }),
+  syncLeaveBalances: handle(async (req, res) => {
+    if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can sync leave balances.');
+    res.json(await leaveService.syncAllLeaveBalances(req.body?.year, Boolean(req.body?.overwriteAllocated)));
+  }),
   createLeaveType: handle(async (req, res) => {
     if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can create leave types.');
     res.status(201).json(await leaveService.createLeaveType(req.body));
@@ -158,6 +166,10 @@ module.exports = {
   updateLeaveType: handle(async (req, res) => {
     if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can update leave types.');
     res.json(await leaveService.updateLeaveType(req.params.id, req.body));
+  }),
+  deleteLeaveType: handle(async (req, res) => {
+    if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can delete leave types.');
+    res.json(await leaveService.deleteLeaveType(req.params.id));
   }),
 
   getLeaveBalances: handle(async (req, res) => {

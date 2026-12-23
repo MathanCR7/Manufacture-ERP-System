@@ -1,4 +1,5 @@
 const prisma = require('../../database/prisma');
+const { DEFAULT_LEAVE_TYPES } = require('../../database/migrations/ensure_hrm_schema');
 const {
   USER_MINI_SELECT,
   getDateRangeArray,
@@ -10,46 +11,253 @@ const {
   buildError,
 } = require('./hrm.helpers');
 
+async function seedDefaultLeaveTypes(year = new Date().getFullYear()) {
+  const yr = Number(year) || new Date().getFullYear();
+  let created = 0;
+  for (const lt of DEFAULT_LEAVE_TYPES) {
+    const existing = await prisma.hrmLeaveType.findUnique({ where: { code: lt.code } });
+    if (!existing) {
+      await prisma.hrmLeaveType.create({
+        data: {
+          code: lt.code,
+          name: lt.name,
+          annualQuota: Number(lt.annual_quota || 0),
+          isPaid: Boolean(lt.is_paid),
+          allowCarryForward: Boolean(lt.allow_carry_forward),
+          maxCarryForward: Number(lt.max_carry_forward || 0),
+          requiresApproval: true,
+          color: lt.color || '#3B82F6',
+          icon: lt.icon || 'sun',
+          sortOrder: Number(lt.sort_order || 10),
+          description: lt.description || null,
+          isActive: true,
+        },
+      });
+      created += 1;
+    }
+  }
+  const syncResult = await syncAllLeaveBalances(yr, false);
+  const items = await prisma.hrmLeaveType.findMany({
+    include: { _count: { select: { requests: true, balances: true } } },
+    orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+  });
+  return { created, syncedBalances: syncResult.createdBalances, items };
+}
+
+async function syncAllLeaveBalances(year = new Date().getFullYear(), overwriteAllocated = false) {
+  const yr = Number(year) || new Date().getFullYear();
+  const [users, activeLeaveTypes] = await Promise.all([
+    prisma.user.findMany({ where: { isActive: true }, select: { id: true } }),
+    prisma.hrmLeaveType.findMany({ where: { isActive: true } }),
+  ]);
+
+  let createdBalances = 0;
+  let updatedBalances = 0;
+
+  if (users.length > 0 && activeLeaveTypes.length > 0) {
+    const rows = [];
+    for (const u of users) {
+      for (const lt of activeLeaveTypes) {
+        rows.push({
+          userId: u.id,
+          leaveTypeId: lt.id,
+          year: yr,
+          allocated: Number(lt.annualQuota || 0),
+          carryForward: 0,
+          used: 0,
+          pending: 0,
+        });
+      }
+    }
+    const createdRes = await prisma.hrmLeaveBalance.createMany({
+      data: rows,
+      skipDuplicates: true,
+    });
+    createdBalances = createdRes.count || 0;
+
+    if (overwriteAllocated) {
+      for (const lt of activeLeaveTypes) {
+        const upd = await prisma.hrmLeaveBalance.updateMany({
+          where: { leaveTypeId: lt.id, year: yr },
+          data: { allocated: Number(lt.annualQuota || 0) },
+        });
+        updatedBalances += upd.count || 0;
+      }
+    }
+  }
+
+  return { year: yr, usersCount: users.length, leaveTypesCount: activeLeaveTypes.length, createdBalances, updatedBalances };
+}
+
 async function listLeaveTypes() {
-  return prisma.hrmLeaveType.findMany({ orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] });
+  let items = await prisma.hrmLeaveType.findMany({
+    include: { _count: { select: { requests: true, balances: true } } },
+    orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+  });
+
+  // Self-heal if table is empty (e.g. fresh environment before startup seed)
+  if (items.length === 0) {
+    const seeded = await seedDefaultLeaveTypes(new Date().getFullYear());
+    items = seeded.items;
+  }
+
+  return items;
 }
 
 async function createLeaveType(body) {
   const name = cleanStr(body.name);
-  const code = cleanStr(body.code)?.toUpperCase();
+  const code = cleanStr(body.code)?.toUpperCase().replace(/[^A-Z0-9_-]/g, '');
   if (!name || !code) throw buildError(400, 'Leave type name and code are required.');
-  return prisma.hrmLeaveType.create({
+
+  const annualQuota = Math.max(0, Number(body.annualQuota ?? 0));
+  const maxCarryForward = body.allowCarryForward ? Math.max(0, Number(body.maxCarryForward ?? 0)) : 0;
+  const yr = Number(body.year) || new Date().getFullYear();
+
+  const existingCode = await prisma.hrmLeaveType.findUnique({ where: { code } });
+  if (existingCode) throw buildError(409, `A leave type with code "${code}" already exists.`);
+  const existingName = await prisma.hrmLeaveType.findUnique({ where: { name } });
+  if (existingName) throw buildError(409, `A leave type named "${name}" already exists.`);
+
+  const maxSort = await prisma.hrmLeaveType.aggregate({ _max: { sortOrder: true } });
+  const sortOrder = body.sortOrder !== undefined ? Number(body.sortOrder) : Number(maxSort._max.sortOrder || 0) + 1;
+
+  const created = await prisma.hrmLeaveType.create({
     data: {
       name,
       code,
-      annualQuota: Number(body.annualQuota || 0),
+      annualQuota,
       isPaid: body.isPaid !== false,
       allowCarryForward: Boolean(body.allowCarryForward),
-      maxCarryForward: Number(body.maxCarryForward || 0),
+      maxCarryForward,
       requiresApproval: body.requiresApproval !== false,
-      color: body.color || '#3B82F6',
-      icon: body.icon || 'sun',
+      color: cleanStr(body.color) || '#3B82F6',
+      icon: cleanStr(body.icon) || 'sunrise',
       description: cleanStr(body.description),
-      sortOrder: Number(body.sortOrder || 10),
+      sortOrder,
+      isActive: body.isActive !== false,
     },
   });
+
+  // Immediately initialize leave balances for all active users for the selected year
+  let syncedUsersCount = 0;
+  if (created.isActive) {
+    const activeUsers = await prisma.user.findMany({ where: { isActive: true }, select: { id: true } });
+    if (activeUsers.length > 0) {
+      const balRes = await prisma.hrmLeaveBalance.createMany({
+        data: activeUsers.map((u) => ({
+          userId: u.id,
+          leaveTypeId: created.id,
+          year: yr,
+          allocated: annualQuota,
+          carryForward: 0,
+          used: 0,
+          pending: 0,
+        })),
+        skipDuplicates: true,
+      });
+      syncedUsersCount = balRes.count || 0;
+    }
+  }
+
+  const withCount = await prisma.hrmLeaveType.findUnique({
+    where: { id: created.id },
+    include: { _count: { select: { requests: true, balances: true } } },
+  });
+  return { ...withCount, syncedUsersCount };
 }
 
 async function updateLeaveType(id, body) {
-  return prisma.hrmLeaveType.update({
+  const existing = await prisma.hrmLeaveType.findUnique({ where: { id } });
+  if (!existing) throw buildError(404, 'Leave type not found.');
+
+  const data = {};
+  if (body.name !== undefined) {
+    const name = cleanStr(body.name);
+    if (!name) throw buildError(400, 'Leave type name cannot be empty.');
+    data.name = name;
+  }
+  if (body.code !== undefined) {
+    const code = cleanStr(body.code)?.toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    if (!code) throw buildError(400, 'Leave type code cannot be empty.');
+    data.code = code;
+  }
+  if (body.annualQuota !== undefined) data.annualQuota = Math.max(0, Number(body.annualQuota || 0));
+  if (body.isPaid !== undefined) data.isPaid = Boolean(body.isPaid);
+  if (body.allowCarryForward !== undefined) {
+    data.allowCarryForward = Boolean(body.allowCarryForward);
+    if (!data.allowCarryForward) data.maxCarryForward = 0;
+  }
+  if (body.maxCarryForward !== undefined && data.allowCarryForward !== false) {
+    data.maxCarryForward = Math.max(0, Number(body.maxCarryForward || 0));
+  }
+  if (body.requiresApproval !== undefined) data.requiresApproval = Boolean(body.requiresApproval);
+  if (body.color !== undefined) data.color = cleanStr(body.color) || existing.color;
+  if (body.icon !== undefined) data.icon = cleanStr(body.icon) || existing.icon;
+  if (body.description !== undefined) data.description = cleanStr(body.description);
+  if (body.sortOrder !== undefined) data.sortOrder = Number(body.sortOrder || 0);
+  if (body.isActive !== undefined) data.isActive = Boolean(body.isActive);
+
+  const updated = await prisma.hrmLeaveType.update({
     where: { id },
-    data: {
-      ...(body.name !== undefined ? { name: cleanStr(body.name) } : {}),
-      ...(body.annualQuota !== undefined ? { annualQuota: Number(body.annualQuota || 0) } : {}),
-      ...(body.isPaid !== undefined ? { isPaid: Boolean(body.isPaid) } : {}),
-      ...(body.allowCarryForward !== undefined ? { allowCarryForward: Boolean(body.allowCarryForward) } : {}),
-      ...(body.maxCarryForward !== undefined ? { maxCarryForward: Number(body.maxCarryForward || 0) } : {}),
-      ...(body.color !== undefined ? { color: body.color } : {}),
-      ...(body.icon !== undefined ? { icon: body.icon } : {}),
-      ...(body.description !== undefined ? { description: cleanStr(body.description) } : {}),
-      ...(body.isActive !== undefined ? { isActive: Boolean(body.isActive) } : {}),
-    },
+    data,
+    include: { _count: { select: { requests: true, balances: true } } },
   });
+
+  let syncedUsersCount = 0;
+  if (body.syncToBalances) {
+    const yr = Number(body.year) || new Date().getFullYear();
+    const activeUsers = await prisma.user.findMany({ where: { isActive: true }, select: { id: true } });
+    if (activeUsers.length > 0 && updated.isActive) {
+      await prisma.hrmLeaveBalance.createMany({
+        data: activeUsers.map((u) => ({
+          userId: u.id,
+          leaveTypeId: updated.id,
+          year: yr,
+          allocated: Number(updated.annualQuota || 0),
+          carryForward: 0,
+          used: 0,
+          pending: 0,
+        })),
+        skipDuplicates: true,
+      });
+    }
+    const updRes = await prisma.hrmLeaveBalance.updateMany({
+      where: { leaveTypeId: updated.id, year: yr },
+      data: { allocated: Number(updated.annualQuota || 0) },
+    });
+    syncedUsersCount = updRes.count || 0;
+  }
+
+  return { ...updated, syncedUsersCount };
+}
+
+async function deleteLeaveType(id) {
+  const existing = await prisma.hrmLeaveType.findUnique({
+    where: { id },
+    include: { _count: { select: { requests: true } } },
+  });
+  if (!existing) throw buildError(404, 'Leave type not found.');
+
+  if ((existing._count?.requests || 0) > 0) {
+    const deactivated = await prisma.hrmLeaveType.update({
+      where: { id },
+      data: { isActive: false },
+      include: { _count: { select: { requests: true, balances: true } } },
+    });
+    return {
+      success: true,
+      softDeactivated: true,
+      message: `${existing.name} has ${existing._count.requests} historical request(s) and was deactivated instead of deleted.`,
+      leaveType: deactivated,
+    };
+  }
+
+  await prisma.hrmLeaveType.delete({ where: { id } });
+  return {
+    success: true,
+    softDeactivated: false,
+    message: `${existing.name} deleted.`,
+  };
 }
 
 async function getLeaveBalances(userId, year = new Date().getFullYear()) {
@@ -411,8 +619,11 @@ async function getTeamOnLeave(dateStr) {
 
 module.exports = {
   listLeaveTypes,
+  seedDefaultLeaveTypes,
+  syncAllLeaveBalances,
   createLeaveType,
   updateLeaveType,
+  deleteLeaveType,
   getLeaveBalances,
   adjustLeaveBalance,
   applyLeave,

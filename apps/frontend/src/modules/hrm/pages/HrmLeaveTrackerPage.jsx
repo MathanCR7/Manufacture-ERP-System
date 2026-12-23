@@ -3,7 +3,8 @@ import { useSearchParams } from 'react-router-dom';
 import {
   Umbrella, CalendarDays, Plus, ChevronLeft, ChevronRight, Download,
   Stethoscope, Sunrise, Timer, AlertCircle, Heart, RefreshCw, List,
-  Calendar, Check, X, Settings, Trash2, Users,
+  Calendar, Check, X, Settings, Trash2, Users, Loader2, Pencil,
+  Briefcase, Shield, Star, ChevronUp,
 } from 'lucide-react';
 import { api } from '@/lib/axios';
 import useAuthStore from '@/app/store/authStore';
@@ -25,7 +26,83 @@ const LEAVE_ICONS = {
   refresh: RefreshCw,
   stethoscope: Stethoscope,
   sun: Sunrise,
+  briefcase: Briefcase,
+  shield: Shield,
+  calendar: CalendarDays,
+  star: Star,
 };
+
+const ICON_OPTIONS = [
+  { value: 'sunrise', label: 'Sunrise (Casual)' },
+  { value: 'timer', label: 'Timer (Earned)' },
+  { value: 'stethoscope', label: 'Medical (Sick)' },
+  { value: 'heart', label: 'Heart (Parental)' },
+  { value: 'alert', label: 'Alert (Unpaid)' },
+  { value: 'refresh', label: 'Refresh (Sabbatical)' },
+  { value: 'briefcase', label: 'Briefcase (Duty / Travel)' },
+  { value: 'shield', label: 'Shield (Emergency)' },
+  { value: 'calendar', label: 'Calendar (Comp Off)' },
+  { value: 'star', label: 'Star (Special)' },
+];
+
+const POLICY_COLORS = [
+  '#3B82F6', '#10B981', '#8B5CF6', '#F97316',
+  '#EF4444', '#EAB308', '#0EA5E9', '#64748B',
+];
+
+const EMPTY_NEW_POLICY = {
+  name: '',
+  code: '',
+  annualQuota: 0,
+  isPaid: true,
+  allowCarryForward: false,
+  maxCarryForward: 0,
+  requiresApproval: true,
+  color: '#3B82F6',
+  icon: 'sunrise',
+  description: '',
+};
+
+function buildDraftFromLeaveType(lt) {
+  return {
+    name: lt.name || '',
+    code: lt.code || '',
+    annualQuota: Number(lt.annualQuota ?? 0),
+    isPaid: lt.isPaid !== false,
+    allowCarryForward: Boolean(lt.allowCarryForward),
+    maxCarryForward: Number(lt.maxCarryForward ?? 0),
+    requiresApproval: lt.requiresApproval !== false,
+    color: lt.color || '#3B82F6',
+    icon: lt.icon || 'sunrise',
+    description: lt.description || '',
+    isActive: lt.isActive !== false,
+  };
+}
+
+function buildPolicyDraftMap(list = []) {
+  const drafts = {};
+  (Array.isArray(list) ? list : []).forEach((lt) => {
+    drafts[lt.id] = buildDraftFromLeaveType(lt);
+  });
+  return drafts;
+}
+
+function isPolicyDraftDirty(orig, draft) {
+  if (!orig || !draft) return false;
+  return (
+    String(draft.name || '').trim() !== String(orig.name || '').trim() ||
+    String(draft.code || '').trim().toUpperCase() !== String(orig.code || '').trim().toUpperCase() ||
+    Number(draft.annualQuota || 0) !== Number(orig.annualQuota || 0) ||
+    Boolean(draft.isPaid) !== Boolean(orig.isPaid) ||
+    Boolean(draft.allowCarryForward) !== Boolean(orig.allowCarryForward) ||
+    Number(draft.allowCarryForward ? draft.maxCarryForward || 0 : 0) !== Number(orig.allowCarryForward ? orig.maxCarryForward || 0 : 0) ||
+    Boolean(draft.requiresApproval) !== Boolean(orig.requiresApproval) ||
+    String(draft.color || '#3B82F6') !== String(orig.color || '#3B82F6') ||
+    String(draft.icon || 'sunrise') !== String(orig.icon || 'sunrise') ||
+    String(draft.description || '').trim() !== String(orig.description || '').trim() ||
+    Boolean(draft.isActive) !== Boolean(orig.isActive)
+  );
+}
 
 export default function HrmLeaveTrackerPage() {
   const [searchParams] = useSearchParams();
@@ -86,38 +163,86 @@ export default function HrmLeaveTrackerPage() {
 
   // Leave Policy Editor Modal
   const [showPolicies, setShowPolicies] = useState(false);
-  const [policyEdits, setPolicyEdits] = useState({});
+  const [policyDrafts, setPolicyDrafts] = useState({});
+  const [policiesLoading, setPoliciesLoading] = useState(false);
+  const [policiesError, setPoliciesError] = useState('');
+  const [policiesSaving, setPoliciesSaving] = useState(false);
+  const [syncQuotasOnSave, setSyncQuotasOnSave] = useState(true);
+  const [expandedPolicyId, setExpandedPolicyId] = useState(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [showNewPolicyForm, setShowNewPolicyForm] = useState(false);
+  const [newPolicy, setNewPolicy] = useState(EMPTY_NEW_POLICY);
+  const [creatingPolicy, setCreatingPolicy] = useState(false);
+
+  const fetchLeaveTypes = useCallback(async ({ silent = false } = {}) => {
+    setPoliciesLoading(true);
+    setPoliciesError('');
+    try {
+      const res = await api.get('/hrm/leave-types');
+      const list = Array.isArray(res.data) ? res.data : [];
+      setLeaveTypes(list);
+      setPolicyDrafts(buildPolicyDraftMap(list));
+      return list;
+    } catch (err) {
+      const msg = extractErrMsg(err);
+      setPoliciesError(msg || 'Failed to load leave policies.');
+      if (!silent) toastError('Could not load leave policies', msg);
+      return null;
+    } finally {
+      setPoliciesLoading(false);
+    }
+  }, []);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [balRes, ltRes, myReqRes, teamReqRes, olRes, holRes, empRes, shiftRes, deptRes, attRes] = await Promise.allSettled([
+      // Run in small sequential batches (max 3 concurrent) to avoid DB connection spikes
+      const [balRes, ltRes, holRes] = await Promise.allSettled([
         api.get('/hrm/leave-balances', { params: { year } }),
         api.get('/hrm/leave-types'),
+        api.get('/hrm/holidays', { params: { year, scope: holidayScope } }),
+      ]);
+
+      const [myReqRes, teamReqRes, olRes] = await Promise.allSettled([
         api.get('/hrm/leave-requests', { params: { scope: 'MY', year } }),
         isViewer ? api.get('/hrm/leave-requests', { params: { scope: 'TEAM', year } }) : Promise.resolve({ data: [] }),
         api.get('/hrm/team-on-leave', { params: { date: todayIstStr() } }),
-        api.get('/hrm/holidays', { params: { year, scope: holidayScope } }),
+      ]);
+
+      const [empRes, shiftRes, deptRes] = await Promise.allSettled([
         api.get('/hrm/employees'),
         api.get('/hrm/shifts'),
         api.get('/hrm/departments'),
+      ]);
+
+      const [attRes] = await Promise.allSettled([
         api.get('/hrm/attendance/summary'),
       ]);
-      if (balRes.status === 'fulfilled') setBalances(balRes.value.data || []);
-      if (ltRes.status === 'fulfilled') {
-        const list = ltRes.value.data || [];
-        setLeaveTypes(list);
-        const edits = {};
-        list.forEach((lt) => { edits[lt.id] = lt.annualQuota; });
-        setPolicyEdits(edits);
+
+      if (balRes.status === 'fulfilled') {
+        setBalances(Array.isArray(balRes.value.data) ? balRes.value.data : []);
+      } else {
+        toastError('Failed to load leave balances', extractErrMsg(balRes.reason));
       }
-      if (myReqRes.status === 'fulfilled') setMyRequests(myReqRes.value.data || []);
-      if (teamReqRes.status === 'fulfilled') setTeamRequests(teamReqRes.value.data || []);
-      if (olRes.status === 'fulfilled') setOnLeaveToday(olRes.value.data || []);
-      if (holRes.status === 'fulfilled') setHolidays(holRes.value.data || []);
-      if (empRes.status === 'fulfilled') setEmployees(empRes.value.data || []);
-      if (shiftRes.status === 'fulfilled') setShifts(shiftRes.value.data || []);
-      if (deptRes.status === 'fulfilled') setDepartments(deptRes.value.data || []);
+
+      if (ltRes.status === 'fulfilled') {
+        const list = Array.isArray(ltRes.value.data) ? ltRes.value.data : [];
+        setLeaveTypes(list);
+        setPolicyDrafts(buildPolicyDraftMap(list));
+        setPoliciesError('');
+      } else {
+        const msg = extractErrMsg(ltRes.reason);
+        setPoliciesError(msg || 'Failed to load leave policies.');
+        toastError('Failed to load leave policies', msg);
+      }
+
+      if (holRes.status === 'fulfilled') setHolidays(Array.isArray(holRes.value.data) ? holRes.value.data : []);
+      if (myReqRes.status === 'fulfilled') setMyRequests(Array.isArray(myReqRes.value.data) ? myReqRes.value.data : []);
+      if (teamReqRes.status === 'fulfilled') setTeamRequests(Array.isArray(teamReqRes.value.data) ? teamReqRes.value.data : []);
+      if (olRes.status === 'fulfilled') setOnLeaveToday(Array.isArray(olRes.value.data) ? olRes.value.data : []);
+      if (empRes.status === 'fulfilled') setEmployees(Array.isArray(empRes.value.data) ? empRes.value.data : []);
+      if (shiftRes.status === 'fulfilled') setShifts(Array.isArray(shiftRes.value.data) ? shiftRes.value.data : []);
+      if (deptRes.status === 'fulfilled') setDepartments(Array.isArray(deptRes.value.data) ? deptRes.value.data : []);
       if (attRes.status === 'fulfilled') setMyAttendanceSummary(attRes.value.data || null);
     } catch (err) {
       toastError('Failed to load leave tracker', extractErrMsg(err));
@@ -125,6 +250,14 @@ export default function HrmLeaveTrackerPage() {
       setLoading(false);
     }
   }, [year, holidayScope, isViewer]);
+
+  const openPoliciesModal = useCallback(() => {
+    setShowPolicies(true);
+    setExpandedPolicyId(null);
+    setConfirmDeleteId(null);
+    setShowNewPolicyForm(false);
+    fetchLeaveTypes({ silent: true });
+  }, [fetchLeaveTypes]);
 
   useEffect(() => {
     loadAll();
@@ -207,18 +340,118 @@ export default function HrmLeaveTrackerPage() {
     }
   };
 
-  const handleSavePolicies = async () => {
+  const updatePolicyDraft = (id, patch) => {
+    setPolicyDrafts((prev) => ({
+      ...prev,
+      [id]: { ...(prev[id] || {}), ...patch },
+    }));
+  };
+
+  const handleSeedDefaults = async () => {
+    setPoliciesLoading(true);
+    setPoliciesError('');
     try {
-      await Promise.all(
-        Object.entries(policyEdits).map(([id, quota]) =>
-          api.patch(`/hrm/leave-types/${id}`, { annualQuota: Number(quota || 0) })
-        )
+      const res = await api.post('/hrm/leave-types/seed-defaults', { year });
+      const items = Array.isArray(res.data?.items) ? res.data.items : [];
+      setLeaveTypes(items);
+      setPolicyDrafts(buildPolicyDraftMap(items));
+      toastSuccess(
+        res.data?.created > 0
+          ? `Loaded ${res.data.created} default leave policy(ies)`
+          : 'All default leave policies are already present'
       );
-      toastSuccess('Leave policies updated');
+      loadAll();
+    } catch (err) {
+      const msg = extractErrMsg(err);
+      setPoliciesError(msg || 'Failed to seed default policies.');
+      toastError('Could not load default policies', msg);
+    } finally {
+      setPoliciesLoading(false);
+    }
+  };
+
+  const handleCreatePolicy = async (e) => {
+    e?.preventDefault?.();
+    const name = newPolicy.name.trim();
+    const code = newPolicy.code.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    if (!name || !code) {
+      toastError('Missing required fields', 'Enter both leave policy name and code.');
+      return;
+    }
+    setCreatingPolicy(true);
+    try {
+      const res = await api.post('/hrm/leave-types', {
+        ...newPolicy,
+        name,
+        code,
+        annualQuota: Math.max(0, Number(newPolicy.annualQuota || 0)),
+        maxCarryForward: newPolicy.allowCarryForward ? Math.max(0, Number(newPolicy.maxCarryForward || 0)) : 0,
+        year,
+      });
+      toastSuccess(
+        `${name} (${code}) added`,
+        res.data?.syncedUsersCount ? `Initialized balances for ${res.data.syncedUsersCount} active employee(s)` : undefined
+      );
+      setNewPolicy(EMPTY_NEW_POLICY);
+      setShowNewPolicyForm(false);
+      await fetchLeaveTypes({ silent: true });
+      loadAll();
+    } catch (err) {
+      toastError('Failed to create leave policy', extractErrMsg(err));
+    } finally {
+      setCreatingPolicy(false);
+    }
+  };
+
+  const handleDeletePolicy = async (lt) => {
+    try {
+      const res = await api.delete(`/hrm/leave-types/${lt.id}`);
+      toastSuccess(res.data?.softDeactivated ? 'Policy deactivated' : 'Policy deleted', res.data?.message);
+      setConfirmDeleteId(null);
+      await fetchLeaveTypes({ silent: true });
+      loadAll();
+    } catch (err) {
+      toastError('Failed to remove policy', extractErrMsg(err));
+    }
+  };
+
+  const handleSavePolicies = async () => {
+    if (leaveTypes.length === 0) return;
+    setPoliciesSaving(true);
+    try {
+      const dirty = leaveTypes.filter((lt) => isPolicyDraftDirty(lt, policyDrafts[lt.id]));
+      if (dirty.length > 0) {
+        for (const lt of dirty) {
+          const d = policyDrafts[lt.id];
+          await api.patch(`/hrm/leave-types/${lt.id}`, {
+            ...d,
+            name: String(d.name || '').trim(),
+            code: String(d.code || '').trim().toUpperCase(),
+            annualQuota: Math.max(0, Number(d.annualQuota || 0)),
+            maxCarryForward: d.allowCarryForward ? Math.max(0, Number(d.maxCarryForward || 0)) : 0,
+            syncToBalances: syncQuotasOnSave,
+            year,
+          });
+        }
+        toastSuccess(
+          `Saved ${dirty.length} leave ${dirty.length === 1 ? 'policy' : 'policies'}`,
+          syncQuotasOnSave ? `Employee quotas synced for ${year}` : undefined
+        );
+      } else if (syncQuotasOnSave) {
+        const res = await api.post('/hrm/leave-types/sync-balances', { year, overwriteAllocated: true });
+        toastSuccess(
+          'Leave quotas synced',
+          `Updated ${res.data?.updatedBalances ?? 0} balance record(s) across ${res.data?.usersCount ?? 0} employees for ${year}`
+        );
+      } else {
+        toastSuccess('No policy changes to save');
+      }
       setShowPolicies(false);
       loadAll();
     } catch (err) {
       toastError('Failed to update policies', extractErrMsg(err));
+    } finally {
+      setPoliciesSaving(false);
     }
   };
 
@@ -245,7 +478,25 @@ export default function HrmLeaveTrackerPage() {
     });
   }, [teamRequests, leaveTypeFilter, teamScope, employees, user?.id]);
 
-  const inputCls = 'w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-indigo-400 dark:border-slate-700 dark:bg-slate-800 dark:text-white';
+  const activeLeaveTypes = useMemo(
+    () => leaveTypes.filter((lt) => lt.isActive !== false),
+    [leaveTypes]
+  );
+
+  const visibleBalances = useMemo(
+    () => balances.filter((b) => b.leaveType?.isActive !== false || Number(b.used || 0) > 0 || Number(b.pending || 0) > 0),
+    [balances]
+  );
+
+  const policyStats = useMemo(() => {
+    const drafts = leaveTypes.map((lt) => policyDrafts[lt.id] || buildDraftFromLeaveType(lt));
+    const active = drafts.filter((d) => d.isActive !== false);
+    const paid = active.filter((d) => d.isPaid !== false);
+    const totalPaidDays = paid.reduce((sum, d) => sum + Number(d.annualQuota || 0), 0);
+    return { total: drafts.length, active: active.length, paid: paid.length, totalPaidDays };
+  }, [leaveTypes, policyDrafts]);
+
+  const inputCls = 'w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-blue-400 dark:border-slate-700 dark:bg-slate-800 dark:text-white';
 
   return (
     <div className="space-y-5">
@@ -268,7 +519,7 @@ export default function HrmLeaveTrackerPage() {
             {isAdmin && (
               <button
                 type="button"
-                onClick={() => setShowPolicies(true)}
+                onClick={openPoliciesModal}
                 className="inline-flex items-center gap-1.5 h-8 rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer transition"
               >
                 <Settings className="h-3.5 w-3.5" /> Policies
@@ -340,9 +591,42 @@ export default function HrmLeaveTrackerPage() {
 
           {myTab === 'summary' && (
             <div className="space-y-5">
-              {/* 6 Colorful Leave Type Cards */}
+              {/* Leave Type Balance Cards */}
+              {loading && visibleBalances.length === 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
+                  {[0, 1, 2, 3, 4, 5].map((i) => (
+                    <div key={i} className="h-44 rounded-2xl border border-slate-200 bg-white p-4 animate-pulse dark:border-slate-800 dark:bg-slate-900" />
+                  ))}
+                </div>
+              ) : visibleBalances.length === 0 ? (
+                <HrmEmptyState
+                  icon={Umbrella}
+                  title="No leave policies configured yet"
+                  description={policiesError || `No leave balances found for ${year}. Retry loading or configure leave policies.`}
+                  action={
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={loadAll}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" /> Retry
+                      </button>
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={openPoliciesModal}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-700 cursor-pointer"
+                        >
+                          <Settings className="h-3.5 w-3.5" /> Configure Policies
+                        </button>
+                      )}
+                    </div>
+                  }
+                />
+              ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
-                {balances.map((b) => {
+                {visibleBalances.map((b) => {
                   const Icon = LEAVE_ICONS[b.leaveType?.icon] || Sunrise;
                   const color = b.leaveType?.color || '#3B82F6';
                   const totalQuota = Math.max(0, Number(b.allocated || 0) + Number(b.carryForward || 0));
@@ -355,6 +639,9 @@ export default function HrmLeaveTrackerPage() {
                       <div className="absolute top-0 left-0 right-0 h-1.5" style={{ backgroundColor: color }} />
                       <div className="text-center pt-1">
                         <p className="text-xs font-black text-slate-800 dark:text-white truncate">{b.leaveType?.name}</p>
+                        {b.leaveType?.isActive === false && (
+                          <span className="mt-1 inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-bold uppercase text-slate-500 dark:bg-slate-800">Inactive</span>
+                        )}
                         <div
                           className="mx-auto my-3.5 flex h-12 w-12 items-center justify-center rounded-2xl shadow-sm"
                           style={{ backgroundColor: `${color}22`, color, boxShadow: `0 6px 18px ${color}25` }}
@@ -374,6 +661,12 @@ export default function HrmLeaveTrackerPage() {
                           <span className="text-slate-500 font-medium">Booked</span>
                           <span className="font-bold text-slate-800 dark:text-slate-200">{b.used}</span>
                         </div>
+                        {Number(b.carryForward || 0) > 0 && (
+                          <div className="flex items-center justify-between">
+                            <span className="text-slate-400 font-medium">Carry Fwd</span>
+                            <span className="font-semibold text-blue-600 dark:text-blue-400">{b.carryForward}</span>
+                          </div>
+                        )}
                         {b.pending > 0 && (
                           <div className="flex items-center justify-between">
                             <span className="text-amber-600 font-semibold">Pending</span>
@@ -385,6 +678,7 @@ export default function HrmLeaveTrackerPage() {
                   );
                 })}
               </div>
+              )}
 
               {/* Upcoming Leaves & Holidays */}
               <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
@@ -687,7 +981,7 @@ export default function HrmLeaveTrackerPage() {
               className="w-full h-9 text-xs"
             >
               <option value="">Select leave type</option>
-              {leaveTypes.map((lt) => (
+              {activeLeaveTypes.map((lt) => (
                 <option key={lt.id} value={lt.id}>
                   {lt.name} ({lt.isPaid ? 'Paid' : 'Unpaid'})
                 </option>
@@ -855,33 +1149,500 @@ export default function HrmLeaveTrackerPage() {
       {/* Leave Policies Modal */}
       <HrmModal
         open={showPolicies}
-        onClose={() => setShowPolicies(false)}
+        onClose={() => !policiesSaving && setShowPolicies(false)}
         title="Leave Types & Annual Quotas"
-        maxWidth="max-w-lg"
+        subtitle={`Configure leave policies, carry-forward rules, and annual quotas synced with employee balances for ${year}.`}
+        maxWidth="max-w-3xl"
         footer={
-          <>
-            <button onClick={() => setShowPolicies(false)} className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 cursor-pointer">Cancel</button>
-            <button onClick={handleSavePolicies} className="rounded-xl bg-indigo-600 px-5 py-2 text-xs font-bold text-white cursor-pointer">Save Quotas</button>
-          </>
+          <div className="flex w-full flex-wrap items-center justify-between gap-3">
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={syncQuotasOnSave}
+                onChange={(e) => setSyncQuotasOnSave(e.target.checked)}
+                className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+              />
+              <span>Sync updated quotas to all active employees for {year}</span>
+            </label>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={policiesSaving}
+                onClick={() => setShowPolicies(false)}
+                className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={policiesSaving || policiesLoading || leaveTypes.length === 0}
+                onClick={handleSavePolicies}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-5 py-2 text-xs font-bold text-white hover:bg-blue-700 cursor-pointer disabled:opacity-50 transition"
+              >
+                {policiesSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {policiesSaving ? 'Saving...' : 'Save Policies'}
+              </button>
+            </div>
+          </div>
         }
       >
-        <div className="space-y-3 text-xs">
-          {leaveTypes.map((lt) => (
-            <div key={lt.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
-              <div>
-                <p className="font-bold text-slate-900 dark:text-white">{lt.name} ({lt.code})</p>
-                <p className="text-[11px] text-slate-500">{lt.isPaid ? 'Paid Leave' : 'Unpaid Leave'}</p>
-              </div>
-              <input
-                type="number"
-                min="0"
-                step="0.5"
-                value={policyEdits[lt.id] ?? lt.annualQuota}
-                onChange={(e) => setPolicyEdits((p) => ({ ...p, [lt.id]: e.target.value }))}
-                className="w-24 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-bold text-right dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-              />
+        <div className="space-y-4 text-xs">
+          {/* Summary Bar & Actions */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                Total: {policyStats.total}
+              </span>
+              <span className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300">
+                Active: {policyStats.active}
+              </span>
+              <span className="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-700 dark:border-blue-900 dark:bg-blue-950/50 dark:text-blue-300">
+                Paid Days/Yr: {policyStats.totalPaidDays}
+              </span>
             </div>
-          ))}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => fetchLeaveTypes()}
+                disabled={policiesLoading}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-600 hover:bg-slate-50 cursor-pointer disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                title="Refresh policies"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${policiesLoading ? 'animate-spin' : ''}`} />
+                Refresh
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowNewPolicyForm((v) => !v)}
+                className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800 cursor-pointer dark:bg-blue-600 dark:hover:bg-blue-700"
+              >
+                {showNewPolicyForm ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+                {showNewPolicyForm ? 'Close Form' : 'New Leave Type'}
+              </button>
+            </div>
+          </div>
+
+          {/* Inline Create New Policy Form */}
+          {showNewPolicyForm && (
+            <form
+              onSubmit={handleCreatePolicy}
+              className="rounded-xl border border-blue-200 bg-blue-50/40 p-4 space-y-3 dark:border-blue-900/60 dark:bg-blue-950/20"
+            >
+              <p className="text-xs font-extrabold text-slate-900 dark:text-white">Add New Leave Type</p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Name *</label>
+                  <input
+                    required
+                    value={newPolicy.name}
+                    onChange={(e) => setNewPolicy((p) => ({ ...p, name: e.target.value }))}
+                    placeholder="e.g. Maternity Leave"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Code *</label>
+                  <input
+                    required
+                    maxLength={12}
+                    value={newPolicy.code}
+                    onChange={(e) => setNewPolicy((p) => ({ ...p, code: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '') }))}
+                    placeholder="e.g. ML"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-mono uppercase outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Annual Quota (days)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.5"
+                    value={newPolicy.annualQuota}
+                    onChange={(e) => setNewPolicy((p) => ({ ...p, annualQuota: e.target.value }))}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Icon</label>
+                  <SearchableSelect
+                    value={newPolicy.icon}
+                    onChange={(e) => setNewPolicy((p) => ({ ...p, icon: e.target.value }))}
+                    className="w-full h-8 text-xs"
+                  >
+                    {ICON_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>{opt.label}</option>
+                    ))}
+                  </SearchableSelect>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Accent Color</label>
+                  <div className="flex flex-wrap items-center gap-1.5 h-8">
+                    {POLICY_COLORS.map((hex) => (
+                      <button
+                        key={hex}
+                        type="button"
+                        onClick={() => setNewPolicy((p) => ({ ...p, color: hex }))}
+                        className={`h-6 w-6 rounded-full border-2 cursor-pointer transition ${newPolicy.color === hex ? 'border-slate-900 scale-110 dark:border-white' : 'border-transparent'}`}
+                        style={{ backgroundColor: hex }}
+                        aria-label={`Color ${hex}`}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Description</label>
+                <input
+                  value={newPolicy.description}
+                  onChange={(e) => setNewPolicy((p) => ({ ...p, description: e.target.value }))}
+                  placeholder="Optional policy notes or eligibility criteria..."
+                  className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-4 pt-1">
+                <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input type="checkbox" checked={newPolicy.isPaid} onChange={(e) => setNewPolicy((p) => ({ ...p, isPaid: e.target.checked }))} />
+                  Paid leave
+                </label>
+                <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input type="checkbox" checked={newPolicy.requiresApproval} onChange={(e) => setNewPolicy((p) => ({ ...p, requiresApproval: e.target.checked }))} />
+                  Requires approval
+                </label>
+                <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input type="checkbox" checked={newPolicy.allowCarryForward} onChange={(e) => setNewPolicy((p) => ({ ...p, allowCarryForward: e.target.checked }))} />
+                  Allow carry forward
+                </label>
+                {newPolicy.allowCarryForward && (
+                  <div className="inline-flex items-center gap-1.5">
+                    <span className="text-[11px] text-slate-500">Max days:</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.5"
+                      value={newPolicy.maxCarryForward}
+                      onChange={(e) => setNewPolicy((p) => ({ ...p, maxCarryForward: e.target.value }))}
+                      className="w-16 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-bold text-right dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => { setShowNewPolicyForm(false); setNewPolicy(EMPTY_NEW_POLICY); }}
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-bold text-slate-600 cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={creatingPolicy}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-[11px] font-bold text-white hover:bg-blue-700 cursor-pointer disabled:opacity-50"
+                >
+                  {creatingPolicy && <Loader2 className="h-3 w-3 animate-spin" />}
+                  {creatingPolicy ? 'Creating...' : 'Create Policy'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Error Banner */}
+          {policiesError && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+              <div className="flex items-center gap-2 min-w-0">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span className="font-semibold truncate">{policiesError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => fetchLeaveTypes()}
+                className="rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 cursor-pointer dark:border-rose-800 dark:bg-slate-900 dark:text-rose-300"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
+          {/* Loading / Empty / Policy Rows */}
+          {policiesLoading && leaveTypes.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-12 gap-2 text-slate-500">
+              <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
+              <p className="font-semibold">Loading leave policies...</p>
+            </div>
+          ) : leaveTypes.length === 0 ? (
+            <HrmEmptyState
+              icon={Settings}
+              title="No leave policies found"
+              description="Load the 6 standard leave policies (Casual, Earned, Sick, LWP, Paternity, Sabbatical) or create your own above."
+              action={
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleSeedDefaults}
+                    disabled={policiesLoading}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-700 cursor-pointer disabled:opacity-50"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Load Default Policies
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => fetchLeaveTypes()}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" /> Retry
+                  </button>
+                </div>
+              }
+            />
+          ) : (
+            <div className="space-y-2.5">
+              {leaveTypes.map((lt) => {
+                const draft = policyDrafts[lt.id] || buildDraftFromLeaveType(lt);
+                const dirty = isPolicyDraftDirty(lt, draft);
+                const Icon = LEAVE_ICONS[draft.icon] || Sunrise;
+                const color = draft.color || '#3B82F6';
+                const isExpanded = expandedPolicyId === lt.id;
+                const reqCount = lt._count?.requests || 0;
+
+                return (
+                  <div
+                    key={lt.id}
+                    className={`rounded-xl border transition ${
+                      !draft.isActive
+                        ? 'border-slate-200 bg-slate-50/80 opacity-75 dark:border-slate-800 dark:bg-slate-900/50'
+                        : dirty
+                          ? 'border-blue-300 bg-blue-50/20 dark:border-blue-800 dark:bg-blue-950/10'
+                          : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
+                    }`}
+                  >
+                    <div className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:justify-between">
+                      {/* Identity */}
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border"
+                          style={{ backgroundColor: `${color}1A`, borderColor: `${color}40`, color }}
+                        >
+                          <Icon className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="font-bold text-slate-900 dark:text-white truncate">{draft.name || lt.name}</p>
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                              {draft.code || lt.code}
+                            </span>
+                            {dirty && (
+                              <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+                                Edited
+                              </span>
+                            )}
+                            {!draft.isActive && (
+                              <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[9px] font-bold uppercase text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                                Off
+                              </span>
+                            )}
+                            {reqCount > 0 && (
+                              <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[9px] font-bold text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
+                                {reqCount} req
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-500 truncate">
+                            {draft.description || (draft.isPaid ? 'Paid leave policy' : 'Unpaid leave policy')}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Controls */}
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 dark:border-slate-700 dark:bg-slate-800">
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.5"
+                            value={draft.annualQuota}
+                            onChange={(e) => updatePolicyDraft(lt.id, { annualQuota: e.target.value })}
+                            className="w-14 bg-transparent text-right text-xs font-extrabold text-slate-900 outline-none dark:text-white"
+                            aria-label={`${draft.name} annual quota`}
+                          />
+                          <span className="text-[10px] font-semibold text-slate-400">days</span>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => updatePolicyDraft(lt.id, { isPaid: !draft.isPaid })}
+                          className={`rounded-lg border px-2 py-1 text-[10px] font-bold cursor-pointer transition ${
+                            draft.isPaid
+                              ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300'
+                              : 'border-slate-200 bg-white text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400'
+                          }`}
+                          title="Toggle Paid / Unpaid"
+                        >
+                          {draft.isPaid ? 'Paid' : 'Unpaid'}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => updatePolicyDraft(lt.id, { allowCarryForward: !draft.allowCarryForward })}
+                          className={`rounded-lg border px-2 py-1 text-[10px] font-bold cursor-pointer transition ${
+                            draft.allowCarryForward
+                              ? 'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-900 dark:bg-blue-950/50 dark:text-blue-300'
+                              : 'border-slate-200 bg-white text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400'
+                          }`}
+                          title="Toggle Carry Forward"
+                        >
+                          CF {draft.allowCarryForward ? `(${draft.maxCarryForward || 0})` : 'Off'}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => updatePolicyDraft(lt.id, { isActive: !draft.isActive })}
+                          className={`rounded-lg border px-2 py-1 text-[10px] font-bold cursor-pointer transition ${
+                            draft.isActive
+                              ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                              : 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-300'
+                          }`}
+                          title="Toggle Active Status"
+                        >
+                          {draft.isActive ? 'Active' : 'Inactive'}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setExpandedPolicyId(isExpanded ? null : lt.id)}
+                          className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 hover:bg-slate-50 hover:text-slate-800 cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                          title="Edit policy details"
+                        >
+                          {isExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <Pencil className="h-3.5 w-3.5" />}
+                        </button>
+
+                        {confirmDeleteId === lt.id ? (
+                          <div className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-1.5 py-0.5 dark:border-rose-900 dark:bg-rose-950/50">
+                            <button
+                              type="button"
+                              onClick={() => handleDeletePolicy(lt)}
+                              className="px-1.5 py-0.5 text-[10px] font-bold text-rose-700 hover:underline cursor-pointer dark:text-rose-300"
+                            >
+                              {reqCount > 0 ? 'Disable' : 'Delete'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="p-0.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(lt.id)}
+                            className="rounded-lg border border-transparent p-1.5 text-slate-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 cursor-pointer dark:hover:bg-rose-950/40"
+                            title={reqCount > 0 ? 'Deactivate policy (has requests)' : 'Delete policy'}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Expanded Details Editor */}
+                    {isExpanded && (
+                      <div className="border-t border-slate-100 bg-slate-50/70 p-3 space-y-3 rounded-b-xl dark:border-slate-800 dark:bg-slate-950/40">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                          <div>
+                            <label className="block text-[10.5px] font-bold text-slate-500 mb-1">Display Name</label>
+                            <input
+                              value={draft.name}
+                              onChange={(e) => updatePolicyDraft(lt.id, { name: e.target.value })}
+                              className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10.5px] font-bold text-slate-500 mb-1">Code</label>
+                            <input
+                              maxLength={12}
+                              value={draft.code}
+                              onChange={(e) => updatePolicyDraft(lt.id, { code: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '') })}
+                              className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-mono uppercase outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10.5px] font-bold text-slate-500 mb-1">Icon</label>
+                            <SearchableSelect
+                              value={draft.icon}
+                              onChange={(e) => updatePolicyDraft(lt.id, { icon: e.target.value })}
+                              className="w-full h-8 text-xs"
+                            >
+                              {ICON_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>{opt.label}</option>
+                              ))}
+                            </SearchableSelect>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <label className="block text-[10.5px] font-bold text-slate-500 mb-1">Description</label>
+                            <input
+                              value={draft.description}
+                              onChange={(e) => updatePolicyDraft(lt.id, { description: e.target.value })}
+                              placeholder="Short rule or eligibility summary..."
+                              className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10.5px] font-bold text-slate-500 mb-1">Accent Color</label>
+                            <div className="flex flex-wrap items-center gap-1.5 h-8">
+                              {POLICY_COLORS.map((hex) => (
+                                <button
+                                  key={hex}
+                                  type="button"
+                                  onClick={() => updatePolicyDraft(lt.id, { color: hex })}
+                                  className={`h-5 w-5 rounded-full border-2 cursor-pointer transition ${draft.color === hex ? 'border-slate-900 scale-110 dark:border-white' : 'border-transparent'}`}
+                                  style={{ backgroundColor: hex }}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-4">
+                          <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={draft.requiresApproval}
+                              onChange={(e) => updatePolicyDraft(lt.id, { requiresApproval: e.target.checked })}
+                            />
+                            Requires HR approval
+                          </label>
+                          {draft.allowCarryForward && (
+                            <div className="inline-flex items-center gap-1.5">
+                              <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">Max Carry Forward:</span>
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.5"
+                                value={draft.maxCarryForward}
+                                onChange={(e) => updatePolicyDraft(lt.id, { maxCarryForward: e.target.value })}
+                                className="w-16 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-bold text-right dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                              />
+                              <span className="text-[10px] text-slate-400">days</span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </HrmModal>
     </div>

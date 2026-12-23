@@ -691,4 +691,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { ensureHrmSchema, DEFAULT_ONBOARDING_TASKS, ROLE_TO_DEPT, ROLE_TO_DESIGNATION };
+module.exports = { ensureHrmSchema, DEFAULT_LEAVE_TYPES, DEFAULT_ONBOARDING_TASKS, ROLE_TO_DEPT, ROLE_TO_DESIGNATION };
