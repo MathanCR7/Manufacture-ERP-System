@@ -337,15 +337,29 @@ export default function CrmContactsPage({ bootstrap }) {
           {viewMode === 'map' ? (
             <CrmRecordsMapView
               entityLabel="Contact"
-              records={contacts.map((c) => ({
-                id: c.id,
-                name: c.name,
-                subtitle: [c.title, c.account_name || c.resolved_vendor_name].filter(Boolean).join(' · '),
-                address: c.mailing_address || [c.mailing_city, c.mailing_state].filter(Boolean).join(', '),
-                lat: c.mailing_lat ?? c.other_lat,
-                lng: c.mailing_lng ?? c.other_lng,
-                raw: c,
-              }))}
+              records={contacts.map((c) => {
+                const useMailing = c.mailing_lat !== null && c.mailing_lat !== undefined && c.mailing_lng !== null && c.mailing_lng !== undefined;
+                return {
+                  id: c.id,
+                  name: c.name,
+                  avatar: resolveMediaUrl(c.contact_image),
+                  subtitle: [c.title, c.account_name || c.resolved_vendor_name].filter(Boolean).join(' · '),
+                  addressLabel: useMailing ? 'Mailing Address' : 'Other Address',
+                  address: useMailing
+                    ? (c.mailing_address || [c.mailing_city, c.mailing_state, c.mailing_country ? `(${c.mailing_country})` : '', c.mailing_zip ? `Pin-${c.mailing_zip}` : ''].filter(Boolean).join(', '))
+                    : (c.other_address || [c.other_city, c.other_state, c.other_country ? `(${c.other_country})` : '', c.other_zip ? `Pin-${c.other_zip}` : ''].filter(Boolean).join(', ')),
+                  infoRows: [
+                    { label: 'Contact Owner', value: c.owner_name || '—' },
+                    { label: 'Email', value: c.email || '—' },
+                    { label: 'Phone', value: c.phone || '—' },
+                    { label: 'Mobile', value: c.mobile || '—' },
+                    { label: 'Department', value: c.department || '—' },
+                  ],
+                  lat: useMailing ? c.mailing_lat : c.other_lat,
+                  lng: useMailing ? c.mailing_lng : c.other_lng,
+                  raw: c,
+                };
+              })}
               onSelect={(c) => navigate(`/crm/contacts/${c.id}/edit`)}
             />
           ) : viewMode === 'tile' ? (

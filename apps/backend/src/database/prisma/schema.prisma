@@ -3847,6 +3847,13 @@ model CrmOpportunity {
   productGroup  String?   @map("product_group")
   competitor    String?
   lostReason    String?   @map("lost_reason")
+  addressLine   String?   @map("address_line")
+  city          String?
+  state         String?
+  country       String?   @default("India")
+  zipCode       String?   @map("zip_code")
+  latitude      Decimal?  @db.Decimal(10, 7)
+  longitude     Decimal?  @db.Decimal(10, 7)
   notes         String?
   closedAt      DateTime? @map("closed_at") @db.Timestamptz(6)
   isActive      Boolean   @default(true) @map("is_active")

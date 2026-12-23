@@ -394,15 +394,29 @@ export default function CrmAccountsPage({ bootstrap }) {
           {viewMode === 'map' ? (
             <CrmRecordsMapView
               entityLabel="Account"
-              records={accounts.map((a) => ({
-                id: a.id,
-                name: a.account_name,
-                subtitle: [a.account_type, a.industry].filter(Boolean).join(' · '),
-                address: a.billing_address || [a.billing_city, a.billing_state].filter(Boolean).join(', '),
-                lat: a.billing_lat ?? a.shipping_lat,
-                lng: a.billing_lng ?? a.shipping_lng,
-                raw: a,
-              }))}
+              records={accounts.map((a) => {
+                const useBilling = a.billing_lat !== null && a.billing_lat !== undefined && a.billing_lng !== null && a.billing_lng !== undefined;
+                return {
+                  id: a.id,
+                  name: a.account_name,
+                  avatar: resolveMediaUrl(a.account_image),
+                  subtitle: [a.account_type, a.industry].filter(Boolean).join(' · '),
+                  addressLabel: useBilling ? 'Billing Address' : 'Shipping Address',
+                  address: useBilling
+                    ? (a.billing_address || [a.billing_street, a.billing_city, a.billing_state, a.billing_zip ? `Pin-${a.billing_zip}` : ''].filter(Boolean).join(', '))
+                    : (a.shipping_address || [a.shipping_street, a.shipping_city, a.shipping_state, a.shipping_zip ? `Pin-${a.shipping_zip}` : ''].filter(Boolean).join(', ')),
+                  infoRows: [
+                    { label: 'Account Owner', value: a.owner_name || '—' },
+                    { label: 'Account Type', value: a.account_type || '—' },
+                    { label: 'Industry', value: a.industry || '—' },
+                    { label: 'Phone', value: a.phone || '—' },
+                    { label: 'Website', value: a.website || '—' },
+                  ],
+                  lat: useBilling ? a.billing_lat : a.shipping_lat,
+                  lng: useBilling ? a.billing_lng : a.shipping_lng,
+                  raw: a,
+                };
+              })}
               onSelect={(a) => navigate(`/crm/accounts/${a.id}/edit`)}
             />
           ) : viewMode === 'tile' ? (

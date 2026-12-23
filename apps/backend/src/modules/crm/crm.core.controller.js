@@ -1722,7 +1722,7 @@ class CrmCoreController {
   async listOpportunities(req, res, next) {
     try {
       await ensureReady();
-      const { search, stage, ownerId, includeInactive } = req.query;
+      const { search, stage, ownerId, systemFilter, includeInactive } = req.query;
       const where = [];
       const params = [];
       if (includeInactive !== 'true') where.push('o.is_active = true');
@@ -1732,13 +1732,20 @@ class CrmCoreController {
         params.push(getUserId(req));
         where.push(`o.owner_id = $${params.length}`);
       }
+      if (systemFilter === 'with_pin') where.push(`o.latitude IS NOT NULL AND o.longitude IS NOT NULL`);
       if (search && String(search).trim()) {
         params.push(`%${String(search).trim()}%`);
         const idx = params.length;
-        where.push(`(o.opp_no ILIKE $${idx} OR o.title ILIKE $${idx} OR COALESCE(c.name,'') ILIKE $${idx})`);
+        where.push(`(o.opp_no ILIKE $${idx} OR o.title ILIKE $${idx} OR COALESCE(c.name,'') ILIKE $${idx} OR COALESCE(o.city,'') ILIKE $${idx} OR COALESCE(o.address_line,'') ILIKE $${idx})`);
       }
-      const rows = await prisma.$queryRawUnsafe(`
-        SELECT o.*, c.name AS customer_name, u.name AS owner_name,
+      const rows = await queryCrmRowsWithRetry(`
+        SELECT o.*,
+               o.latitude::float AS latitude,
+               o.longitude::float AS longitude,
+               c.name AS customer_name,
+               c.phone AS customer_phone,
+               c.email AS customer_email,
+               u.name AS owner_name,
                ROUND((o.value * o.probability) / 100.0, 2)::float AS weighted_value
         FROM crm_opportunities o
         LEFT JOIN "Customer" c ON c.id = o.customer_id
@@ -1753,7 +1760,10 @@ class CrmCoreController {
   async createOpportunity(req, res, next) {
     try {
       await ensureReady();
-      const { customerId, title, value, stage, expectedClose, ownerId, region, productGroup, competitor, notes } = req.body;
+      const {
+        customerId, title, value, stage, expectedClose, ownerId, region, productGroup, competitor, notes,
+        addressLine, city, state, country, zipCode, latitude, longitude,
+      } = req.body;
       if (!customerId || !String(title || '').trim()) {
         return res.status(400).json({ message: 'Customer and title are required.' });
       }
@@ -1762,15 +1772,22 @@ class CrmCoreController {
       const id = newId();
       const oppNo = await nextCrmNumber('OPP');
       await prisma.$executeRawUnsafe(
-        `INSERT INTO crm_opportunities (id, opp_no, customer_id, title, value, stage, probability, expected_close, owner_id, region, product_group, competitor, notes, created_by, updated_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8::date,$9,$10,$11,$12,$13,$14,$14)`,
+        `INSERT INTO crm_opportunities (
+          id, opp_no, customer_id, title, value, stage, probability, expected_close,
+          owner_id, region, product_group, competitor, notes,
+          address_line, city, state, country, zip_code, latitude, longitude,
+          created_by, updated_by
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::date,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$21)`,
         id, oppNo, customerId, String(title).trim(), num(value, 0), st, prob,
         toIsoDate(expectedClose) || null, ownerId || getUserId(req),
-        region || null, productGroup || null, competitor || null, notes || null, getUserId(req)
+        region || null, productGroup || null, competitor || null, notes || null,
+        optStr(addressLine), optStr(city), optStr(state), optStr(country) || 'India', optStr(zipCode),
+        optDec(latitude), optDec(longitude),
+        getUserId(req)
       );
       await logCrmAudit(req, 'Opportunity', id, 'CREATE', `Created ${oppNo}: ${String(title).trim()}`);
       const [created] = await prisma.$queryRawUnsafe(
-        `SELECT o.*, c.name AS customer_name, u.name AS owner_name, ROUND((o.value * o.probability)/100.0, 2)::float AS weighted_value
+        `SELECT o.*, o.latitude::float AS latitude, o.longitude::float AS longitude, c.name AS customer_name, u.name AS owner_name, ROUND((o.value * o.probability)/100.0, 2)::float AS weighted_value
          FROM crm_opportunities o LEFT JOIN "Customer" c ON c.id = o.customer_id LEFT JOIN "User" u ON u.id = o.owner_id WHERE o.id = $1`, id
       );
       res.status(201).json(created);
@@ -1784,7 +1801,10 @@ class CrmCoreController {
       const [existing] = await prisma.$queryRawUnsafe(`SELECT * FROM crm_opportunities WHERE id = $1`, id);
       if (!existing) return res.status(404).json({ message: 'Opportunity not found.' });
 
-      const { title, value, stage, expectedClose, ownerId, region, productGroup, competitor, lostReason, notes, isActive } = req.body;
+      const {
+        title, value, stage, expectedClose, ownerId, region, productGroup, competitor, lostReason, notes, isActive,
+        addressLine, city, state, country, zipCode, latitude, longitude,
+      } = req.body;
       const nextStage = stage !== undefined ? stage : existing.stage;
       if (nextStage === 'Lost' && !(lostReason || existing.lost_reason)) {
         return res.status(400).json({ message: 'Lost reason is required when marking an opportunity as Lost.' });
@@ -1796,8 +1816,10 @@ class CrmCoreController {
         `UPDATE crm_opportunities SET
           title = $2, value = $3, stage = $4, probability = $5, expected_close = $6::date,
           owner_id = $7, region = $8, product_group = $9, competitor = $10, lost_reason = $11,
-          notes = $12, closed_at = CASE WHEN $13 THEN COALESCE(closed_at, NOW()) ELSE NULL END,
-          is_active = $14, updated_by = $15, updated_at = NOW()
+          notes = $12, address_line = $13, city = $14, state = $15, country = $16, zip_code = $17,
+          latitude = $18, longitude = $19,
+          closed_at = CASE WHEN $20 THEN COALESCE(closed_at, NOW()) ELSE NULL END,
+          is_active = $21, updated_by = $22, updated_at = NOW()
          WHERE id = $1`,
         id,
         title !== undefined ? String(title).trim() : existing.title,
@@ -1810,6 +1832,13 @@ class CrmCoreController {
         competitor !== undefined ? (competitor || null) : existing.competitor,
         nextStage === 'Lost' ? (lostReason || existing.lost_reason) : null,
         notes !== undefined ? (notes || null) : existing.notes,
+        addressLine !== undefined ? optStr(addressLine) : existing.address_line,
+        city !== undefined ? optStr(city) : existing.city,
+        state !== undefined ? optStr(state) : existing.state,
+        country !== undefined ? (optStr(country) || 'India') : existing.country,
+        zipCode !== undefined ? optStr(zipCode) : existing.zip_code,
+        latitude !== undefined ? optDec(latitude) : existing.latitude,
+        longitude !== undefined ? optDec(longitude) : existing.longitude,
         isClosed,
         isActive !== undefined ? Boolean(isActive) : existing.is_active,
         getUserId(req)
@@ -1817,7 +1846,7 @@ class CrmCoreController {
 
       await logCrmAudit(req, 'Opportunity', id, 'UPDATE', `Updated ${existing.opp_no} -> ${nextStage} (${prob}%)`);
       const [updated] = await prisma.$queryRawUnsafe(
-        `SELECT o.*, c.name AS customer_name, u.name AS owner_name, ROUND((o.value * o.probability)/100.0, 2)::float AS weighted_value
+        `SELECT o.*, o.latitude::float AS latitude, o.longitude::float AS longitude, c.name AS customer_name, u.name AS owner_name, ROUND((o.value * o.probability)/100.0, 2)::float AS weighted_value
          FROM crm_opportunities o LEFT JOIN "Customer" c ON c.id = o.customer_id LEFT JOIN "User" u ON u.id = o.owner_id WHERE o.id = $1`, id
       );
       res.json(updated);

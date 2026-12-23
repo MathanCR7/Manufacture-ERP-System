@@ -442,8 +442,17 @@ export default function CrmLeadsPage({ bootstrap }) {
               records={leads.map((l) => ({
                 id: l.id,
                 name: l.contact_person,
+                avatar: resolveMediaUrl(l.lead_image),
                 subtitle: `${l.company_name} · ${l.status}`,
-                address: l.address_line || [l.city, l.state].filter(Boolean).join(', '),
+                addressLabel: 'Lead Address',
+                address: l.address_line || [l.flat_no, l.street, l.city, l.state, l.zip_code ? `Pin-${l.zip_code}` : ''].filter(Boolean).join(', '),
+                infoRows: [
+                  { label: 'Lead Owner', value: l.owner_name || '—' },
+                  { label: 'Company', value: l.company_name || '—' },
+                  { label: 'Email', value: l.email || '—' },
+                  { label: 'Phone', value: l.phone || '—' },
+                  { label: 'Mobile', value: l.mobile || '—' },
+                ],
                 lat: l.latitude,
                 lng: l.longitude,
                 raw: l,

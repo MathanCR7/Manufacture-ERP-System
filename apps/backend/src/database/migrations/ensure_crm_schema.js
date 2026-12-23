@@ -878,6 +878,15 @@ async function ensureCrmSchema(prisma = defaultPrisma, force = false) {
     `CREATE INDEX IF NOT EXISTS idx_crm_calls_owner ON crm_calls(owner_id);`,
     `CREATE INDEX IF NOT EXISTS idx_crm_calls_start ON crm_calls(start_at);`,
     `CREATE INDEX IF NOT EXISTS idx_crm_calls_status ON crm_calls(call_status);`,
+
+    // ─── Map / Location columns on crm_opportunities (Deals) ───
+    `ALTER TABLE crm_opportunities ADD COLUMN IF NOT EXISTS address_line TEXT;`,
+    `ALTER TABLE crm_opportunities ADD COLUMN IF NOT EXISTS city TEXT;`,
+    `ALTER TABLE crm_opportunities ADD COLUMN IF NOT EXISTS state TEXT;`,
+    `ALTER TABLE crm_opportunities ADD COLUMN IF NOT EXISTS country TEXT DEFAULT 'India';`,
+    `ALTER TABLE crm_opportunities ADD COLUMN IF NOT EXISTS zip_code TEXT;`,
+    `ALTER TABLE crm_opportunities ADD COLUMN IF NOT EXISTS latitude NUMERIC(10,7);`,
+    `ALTER TABLE crm_opportunities ADD COLUMN IF NOT EXISTS longitude NUMERIC(10,7);`,
   ];
 
   let applied = 0;

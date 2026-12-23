@@ -836,8 +836,82 @@ export function CrmLocationPickerModal({
   return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 }
 
+function escapeHtml(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+const ENTITY_PIN_COLORS = {
+  Lead: '#2563eb',
+  Account: '#6366f1',
+  Contact: '#ec4899',
+  Deal: '#059669',
+  Opportunity: '#059669',
+};
+
+function buildRichPopupHtml(rec, entityLabel) {
+  const safeName = escapeHtml(rec.name || entityLabel);
+  const safeSub = escapeHtml(rec.subtitle || '');
+  const safeAddr = escapeHtml(rec.address || '');
+  const safeAddrLabel = escapeHtml(rec.addressLabel || `${entityLabel} Address`);
+  const initials = safeName.slice(0, 2).toUpperCase();
+  const safeAvatar = rec.avatar ? escapeHtml(rec.avatar) : '';
+  const lat = Number(rec.lat);
+  const lng = Number(rec.lng);
+  const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${lat},${lng}`)}`;
+
+  const infoRows = Array.isArray(rec.infoRows) && rec.infoRows.length > 0
+    ? rec.infoRows
+    : (safeSub ? [{ label: 'Details', value: rec.subtitle }] : []);
+
+  const avatarHtml = safeAvatar
+    ? `<img src="${safeAvatar}" alt="${safeName}" style="width:40px;height:40px;border-radius:9999px;object-fit:cover;flex-shrink:0;border:2px solid #e2e8f0;" />`
+    : `<div style="width:40px;height:40px;border-radius:9999px;background:#e2e8f0;color:#475569;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;flex-shrink:0;">${initials}</div>`;
+
+  const rowsHtml = infoRows.length > 0
+    ? `<div style="margin-top:10px;">
+        <div style="font-size:11.5px;font-weight:700;color:#0f172a;margin-bottom:6px;">${escapeHtml(entityLabel)} Info</div>
+        <div style="display:flex;flex-direction:column;gap:4px;">
+          ${infoRows.map((row) => `
+            <div style="display:flex;align-items:flex-start;gap:10px;font-size:11px;line-height:1.35;">
+              <span style="width:88px;flex-shrink:0;color:#64748b;text-align:right;font-weight:500;">${escapeHtml(row.label)}</span>
+              <span style="flex:1;min-width:0;color:#0f172a;font-weight:600;word-break:break-word;">${escapeHtml(row.value || '—')}</span>
+            </div>
+          `).join('')}
+        </div>
+      </div>`
+    : '';
+
+  return `<div style="font-family:system-ui,-apple-system,sans-serif;width:270px;padding:4px 2px;">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
+      ${avatarHtml}
+      <div style="min-width:0;flex:1;">
+        <button type="button" data-crm-map-edit="1" style="background:none;border:none;padding:0;margin:0;text-align:left;font-size:13.5px;font-weight:700;color:#2563eb;cursor:pointer;line-height:1.25;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;">
+          ${safeName}
+        </button>
+        ${safeSub ? `<div style="font-size:10.5px;color:#64748b;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${safeSub}</div>` : ''}
+      </div>
+    </div>
+    ${safeAddr ? `
+      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;">
+        <div style="font-size:10.5px;font-weight:700;color:#334155;margin-bottom:2px;">${safeAddrLabel}</div>
+        <div style="font-size:11px;color:#475569;line-height:1.35;">${safeAddr}</div>
+      </div>
+    ` : ''}
+    ${rowsHtml}
+    <div style="margin-top:12px;display:flex;justify-content:flex-end;gap:6px;">
+      <a href="${directionsUrl}" target="_blank" rel="noreferrer" style="display:inline-flex;align-items:center;justify-content:center;padding:6px 14px;border-radius:7px;background:#2563eb;color:#ffffff;font-size:11.5px;font-weight:700;text-decoration:none;box-shadow:0 2px 6px rgba(37,99,235,0.3);">
+        Get Directions
+      </a>
+    </div>
+  </div>`;
+}
+
 /**
- * Embedded Map View plotting all filtered Leads / Contacts with saved lat/lng pins.
+ * Embedded Map View plotting all filtered Leads / Contacts / Accounts / Deals with rich Zoho-style popups.
  * Supports Street / Satellite / Hybrid layers, defaulting to Chennai.
  */
 export function CrmRecordsMapView({ records = [], entityLabel = 'Lead', onSelect }) {
@@ -866,22 +940,24 @@ export function CrmRecordsMapView({ records = [], entityLabel = 'Lead', onSelect
     tileGroupRef.current = group;
     mapRef.current = map;
 
+    const pinColor = ENTITY_PIN_COLORS[entityLabel] || '#2563eb';
     const markers = [];
     pinned.forEach((rec) => {
       const m = L.marker([Number(rec.lat), Number(rec.lng)], {
-        icon: createPinIcon(entityLabel === 'Lead' ? '#2563eb' : '#059669'),
+        icon: createPinIcon(pinColor),
       }).addTo(map);
-      const safeName = String(rec.name || '').replace(/</g, '&lt;');
-      const safeSub = String(rec.subtitle || '').replace(/</g, '&lt;');
-      const safeAddr = String(rec.address || '').replace(/</g, '&lt;');
-      m.bindPopup(
-        `<div style="font-family:system-ui,sans-serif;min-width:170px;">
-          <div style="font-weight:700;font-size:12.5px;color:#0f172a;">${safeName}</div>
-          ${safeSub ? `<div style="font-size:11px;color:#475569;margin-top:2px;">${safeSub}</div>` : ''}
-          ${safeAddr ? `<div style="font-size:10.5px;color:#64748b;margin-top:4px;">${safeAddr}</div>` : ''}
-        </div>`
-      );
+      m.bindPopup(buildRichPopupHtml(rec, entityLabel), {
+        maxWidth: 300,
+        minWidth: 270,
+        closeButton: true,
+      });
       if (onSelect) {
+        m.on('popupopen', (evt) => {
+          const btn = evt.popup.getElement()?.querySelector('[data-crm-map-edit="1"]');
+          if (btn) {
+            btn.onclick = () => onSelect(rec.raw);
+          }
+        });
         m.on('dblclick', () => onSelect(rec.raw));
       }
       markers.push(m);
@@ -914,7 +990,7 @@ export function CrmRecordsMapView({ records = [], entityLabel = 'Lead', onSelect
   }, [mapMode]);
 
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-2xs">
       <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5">
           <MapPin className="h-3.5 w-3.5 text-rose-500" />
@@ -944,11 +1020,11 @@ export function CrmRecordsMapView({ records = [], entityLabel = 'Lead', onSelect
             })}
           </div>
           <span className="text-[11px] text-slate-400 hidden md:inline">
-            Pick a location inside Edit {entityLabel} to add pins
+            Click any pin for {entityLabel} Info &amp; Directions
           </span>
         </div>
       </div>
-      <div ref={containerRef} style={{ width: '100%', height: '540px', zIndex: 0 }} />
+      <div ref={containerRef} style={{ width: '100%', height: '560px', zIndex: 0 }} />
     </div>
   );
 }
