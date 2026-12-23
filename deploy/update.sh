@@ -66,11 +66,11 @@ sudo -u postgres psql -d erp_manufacture -c "
   CREATE UNIQUE INDEX IF NOT EXISTS \"User_username_key\" ON \"User\"(\"username\");
   ALTER TABLE \"User\" ADD COLUMN IF NOT EXISTS \"token_version\" INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE \"User\" ADD COLUMN IF NOT EXISTS \"password_changed_at\" TIMESTAMP(3);
-  ALTER TABLE \"User\" OWNER TO leonex_web_user;
-  ALTER TABLE production_batches OWNER TO leonex_web_user;
-  ALTER TABLE IF EXISTS production_moulds OWNER TO leonex_web_user;
-  ALTER TABLE IF EXISTS bulk_storage_units OWNER TO leonex_web_user;
-  ALTER TABLE IF EXISTS customer_orders OWNER TO leonex_web_user;
+  ALTER TABLE \"User\" OWNER TO erp_user;
+  ALTER TABLE production_batches OWNER TO erp_user;
+  ALTER TABLE IF EXISTS production_moulds OWNER TO erp_user;
+  ALTER TABLE IF EXISTS bulk_storage_units OWNER TO erp_user;
+  ALTER TABLE IF EXISTS customer_orders OWNER TO erp_user;
   ALTER TABLE IF EXISTS customer_orders ADD COLUMN IF NOT EXISTS "order_source" TEXT DEFAULT 'INTERNAL';
   ALTER TABLE IF EXISTS production_moulds ADD COLUMN IF NOT EXISTS "dimension_source" VARCHAR(50) DEFAULT 'SPECIFICATION';
   ALTER TABLE IF EXISTS ice_cream_moulds ADD COLUMN IF NOT EXISTS "linked_raw_materials" JSONB DEFAULT '[]'::jsonb;
@@ -87,11 +87,11 @@ DO $$
 DECLARE
   r RECORD;
 BEGIN
-  FOR r IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tableowner <> 'leonex_web_user' LOOP
-    EXECUTE format('ALTER TABLE public.%I OWNER TO leonex_web_user', r.tablename);
+  FOR r IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tableowner <> 'erp_user' LOOP
+    EXECUTE format('ALTER TABLE public.%I OWNER TO erp_user', r.tablename);
   END LOOP;
-  FOR r IN SELECT viewname FROM pg_views WHERE schemaname = 'public' AND viewowner <> 'leonex_web_user' LOOP
-    EXECUTE format('ALTER VIEW public.%I OWNER TO leonex_web_user', r.viewname);
+  FOR r IN SELECT viewname FROM pg_views WHERE schemaname = 'public' AND viewowner <> 'erp_user' LOOP
+    EXECUTE format('ALTER VIEW public.%I OWNER TO erp_user', r.viewname);
   END LOOP;
 END
 $$;
