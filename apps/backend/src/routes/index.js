@@ -36,6 +36,7 @@ router.use('/product-subcategories', authMiddleware, require('../modules/product
 router.use('/product-spec-templates', authMiddleware, require('../modules/product-spec-template/product-spec-template.routes'));
 router.use('/setup/tax', require('../modules/setup/tax.routes'));
 router.use('/audit-logs', authMiddleware, auditRoutes);
+router.use('/logs', authMiddleware, require('../modules/logs/logs.routes'));
 router.use('/notifications', notificationsRoutes);
 router.use('/backups', require('../modules/backup/backup.routes'));
 router.use('/', rmRoutes);

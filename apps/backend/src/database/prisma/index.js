@@ -1,5 +1,6 @@
 const { PrismaClient } = require('@prisma/client');
 const { requestContext } = require('../../lib/context');
+const logger = require('../../utilities/logger');
 
 const prisma = new PrismaClient();
 
@@ -137,7 +138,9 @@ const extendedPrisma = prisma.$extends({
             });
 
             if (store) store.auditLogged = true;
+            logger.info(`DB ${actionName} ${model} (${recordId})`, { model, action: actionName, recordId }, 'database');
           } catch (err) {
+            logger.warn(`AuditLog insertion failed for ${model}: ${err.message}`, { model, operation, error: err }, 'database');
             console.error('AuditLog insertion failed:', err.message);
           }
 

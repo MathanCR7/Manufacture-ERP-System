@@ -13,6 +13,31 @@ const errorHandler = async (err, req, res, next) => {
     ? 'Uploaded file or request payload is too large. Please upload a smaller file.'
     : (err?.message || (isClientError ? 'Request failed' : 'Something went wrong on the server'));
 
+  // Persist structured log entry into folder-wise log report (+ errors/ or warnings/ mirror)
+  try {
+    const reqPath = req.originalUrl || req.url || 'unknown';
+    const isPrismaErr = Boolean(err?.code && /^P\d{4}$/.test(String(err.code))) || /prisma/i.test(String(err?.name || ''));
+    const folder = statusCode === 401 || statusCode === 403
+      ? 'auth'
+      : isPrismaErr
+        ? 'database'
+        : logger.resolveModuleFromPath(reqPath);
+    const logMeta = {
+      statusCode,
+      code: err?.code || undefined,
+      method: req.method || 'unknown',
+      path: reqPath,
+      ip: String(req.ip || req.headers['x-forwarded-for'] || '127.0.0.1'),
+      module: folder,
+      error: isClientError ? undefined : err,
+    };
+    if (statusCode >= 500) {
+      logger.error(`${req.method} ${reqPath} [${statusCode}]: ${errorMessage}`, logMeta, folder);
+    } else if (statusCode >= 400) {
+      logger.warn(`${req.method} ${reqPath} [${statusCode}]: ${errorMessage}`, logMeta, folder);
+    }
+  } catch (_) {}
+
   try {
     if (statusCode >= 500) {
       const userId = req.user?.id || null;
@@ -32,6 +57,7 @@ const errorHandler = async (err, req, res, next) => {
       });
     }
   } catch (dbErr) {
+    logger.error(`Failed to save error log in database: ${dbErr.message}`, dbErr, 'database');
     console.error('Failed to save error log in database:', dbErr.message);
   }
 

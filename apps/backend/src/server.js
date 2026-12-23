@@ -1,12 +1,24 @@
 // 1. MUST BE FIRST: Load env variables
-const env = require('./config/env'); 
+const env = require('./config/env');
+const logger = require('./utilities/logger');
+logger.installConsoleBridge();
 
 process.on('uncaughtException', (err) => {
+  logger.fatal(`Uncaught Exception: ${err?.message || err}`, err, 'system');
   console.error('Uncaught Exception caught:', err);
 });
 
 process.on('unhandledRejection', (reason, promise) => {
+  logger.error(`Unhandled Rejection: ${reason?.message || reason}`, reason, 'system');
   console.error('Unhandled Rejection caught at:', promise, 'reason:', reason);
+});
+
+process.on('SIGTERM', () => {
+  logger.info('Server received SIGTERM — shutting down gracefully', { pid: process.pid }, 'system');
+});
+
+process.on('SIGINT', () => {
+  logger.info('Server received SIGINT — shutting down gracefully', { pid: process.pid }, 'system');
 });
 
 // 2. Load app (which uses Prisma)
@@ -25,60 +37,29 @@ const { runAllEnsureMigrations } = require('./database/migrations/run_all_ensure
 
 app.listen(env.PORT, async () => {
   console.log(`🚀 Server running on port ${env.PORT}`);
-  try {
-    await ensureBankStatementSchema();
-  } catch (err) {
-    console.error('Initial bank statement schema check notice:', err.message);
-  }
-  try {
-    await ensureExpenseAndAssetSchema();
-  } catch (err) {
-    console.error('Initial expense/asset schema check notice:', err.message);
-  }
-  try {
-    await ensureProductionBatchesRedesignSchema();
-  } catch (err) {
-    console.error('Initial schema check notice:', err.message);
-  }
-  try {
-    await ensureUserEmployeeMasterSchema();
-  } catch (err) {
-    console.error('Initial user schema check notice:', err.message);
-  }
-  try {
-    await ensureCustomerPortalSchema();
-  } catch (err) {
-    console.error('Initial customer portal schema check notice:', err.message);
-  }
-  try {
-    await ensurePaymentAdviceSchema();
-  } catch (err) {
-    console.error('Initial payment advice schema check notice:', err.message);
-  }
-  try {
-    await ensureSupplierEnhancedSchema();
-  } catch (err) {
-    console.error('Initial supplier enhanced schema check notice:', err.message);
-  }
-  try {
-    await ensureCustomerEnhancedSchema();
-  } catch (err) {
-    console.error('Initial customer enhanced schema check notice:', err.message);
-  }
-  try {
-    await ensureCrmSchema();
-  } catch (err) {
-    console.error('Initial CRM schema check notice:', err.message);
-  }
-  try {
-    await ensureFinanceViews();
-  } catch (err) {
-    console.error('Initial finance views check notice:', err.message);
-  }
-  try {
-    // Auto-discovers and runs any additional ensure_*.js migration added in the future
-    await runAllEnsureMigrations();
-  } catch (err) {
-    console.error('Auto ensure migrations check notice:', err.message);
+  logger.info(`Server started on port ${env.PORT}`, { port: env.PORT, pid: process.pid, node: process.version, logRoot: logger.LOG_ROOT }, 'system');
+
+  const migrations = [
+    ['bank statement schema', ensureBankStatementSchema],
+    ['expense/asset schema', ensureExpenseAndAssetSchema],
+    ['production batches redesign schema', ensureProductionBatchesRedesignSchema],
+    ['user employee master schema', ensureUserEmployeeMasterSchema],
+    ['customer portal schema', ensureCustomerPortalSchema],
+    ['payment advice schema', ensurePaymentAdviceSchema],
+    ['supplier enhanced schema', ensureSupplierEnhancedSchema],
+    ['customer enhanced schema', ensureCustomerEnhancedSchema],
+    ['CRM schema', ensureCrmSchema],
+    ['finance views', ensureFinanceViews],
+    ['auto ensure migrations', runAllEnsureMigrations],
+  ];
+
+  for (const [label, fn] of migrations) {
+    try {
+      await fn();
+      logger.info(`Startup check OK: ${label}`, { migration: label }, 'database');
+    } catch (err) {
+      logger.warn(`Startup check notice (${label}): ${err.message}`, { migration: label, error: err }, 'database');
+      console.error(`Initial ${label} check notice:`, err.message);
+    }
   }
 });

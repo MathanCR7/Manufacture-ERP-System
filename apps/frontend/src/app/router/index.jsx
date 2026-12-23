@@ -58,6 +58,7 @@ const MouldMasterListPage = lazy(() => import('@/modules/item-setup/pages/MouldM
 const BulkStorageUnitMasterListPage = lazy(() => import('@/modules/item-setup/pages/BulkStorageUnitMasterListPage'));
 
 const AuditLogListPage = lazy(() => import('@/modules/admin/pages/AuditLogListPage'));
+const SystemLogsPage = lazy(() => import('@/modules/admin/pages/SystemLogsPage'));
 const NotificationAuditPanel = lazy(() => import('@/modules/admin/pages/NotificationAuditPanel'));
 const BackupListPage = lazy(() => import('@/modules/admin/pages/BackupListPage'));
 const NotificationsListPage = lazy(() => import('@/modules/admin/pages/NotificationsListPage'));
@@ -576,6 +577,11 @@ const AppRouter = () => {
               <Route path="/audit-logs" element={<AuditLogListPage />} />
               <Route path="/admin/notifications-audit" element={<NotificationAuditPanel />} />
               <Route path="/admin/backups" element={<BackupListPage />} />
+            </Route>
+
+            {/* Master Admin Only: Folder-Wise System Log Report */}
+            <Route element={<RoleGuard allowedRoles={['MAIN_MASTER']} />}>
+              <Route path="/admin/system-logs" element={<SystemLogsPage />} />
             </Route>
 
             {/* Raw Material Waste */}

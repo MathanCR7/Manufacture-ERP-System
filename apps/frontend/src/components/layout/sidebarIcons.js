@@ -278,6 +278,7 @@ export const ITEM_ICON_MAP = {
   // System Config
   '/setup/tax': iconSpec(Percent, 'violet'),
   '/audit-logs': iconSpec(ScrollText, 'slate'),
+  '/admin/system-logs': iconSpec(FileText, 'indigo'),
   '/admin/notifications-audit': iconSpec(Bell, 'amber'),
   '/admin/backups': iconSpec(DatabaseBackup, 'cyan'),
 };
