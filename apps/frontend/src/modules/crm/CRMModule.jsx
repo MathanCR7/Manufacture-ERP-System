@@ -10,6 +10,7 @@ import CrmAccountsPage from './pages/CrmAccountsPage';
 import CrmAccountFormPage from './pages/CrmAccountFormPage';
 import CrmCustomersPage from './pages/CrmCustomersPage';
 import CrmOpportunitiesPage from './pages/CrmOpportunitiesPage';
+import CrmDealFormPage from './pages/CrmDealFormPage';
 import CrmDocumentsPage from './pages/CrmDocumentsPage';
 import CrmEnquiriesPage from './pages/CrmEnquiriesPage';
 import CrmActivitiesPage from './pages/CrmActivitiesPage';
@@ -46,7 +47,11 @@ export default function CRMModule() {
         <Route path="customers" element={<CrmCustomersPage bootstrap={bootstrap} />} />
         <Route path="customers/:id" element={<CrmCustomersPage bootstrap={bootstrap} />} />
         <Route path="deals" element={<CrmOpportunitiesPage bootstrap={bootstrap} />} />
+        <Route path="deals/create" element={<CrmDealFormPage bootstrap={bootstrap} />} />
+        <Route path="deals/:id/edit" element={<CrmDealFormPage bootstrap={bootstrap} />} />
         <Route path="opportunities" element={<CrmOpportunitiesPage bootstrap={bootstrap} />} />
+        <Route path="opportunities/create" element={<CrmDealFormPage bootstrap={bootstrap} />} />
+        <Route path="opportunities/:id/edit" element={<CrmDealFormPage bootstrap={bootstrap} />} />
         <Route path="documents" element={<CrmDocumentsPage bootstrap={bootstrap} />} />
         <Route path="enquiries" element={<CrmEnquiriesPage bootstrap={bootstrap} />} />
         <Route path="activities" element={<CrmActivitiesPage bootstrap={bootstrap} />} />

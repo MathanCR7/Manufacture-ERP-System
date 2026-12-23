@@ -1841,6 +1841,41 @@ class CrmCoreController {
     } catch (err) { next(err); }
   }
 
+  async getOpportunityById(req, res, next) {
+    try {
+      await ensureReady();
+      const { id } = req.params;
+      const [row] = await queryCrmRowsWithRetry(
+        `SELECT o.*,
+                o.latitude::float AS latitude,
+                o.longitude::float AS longitude,
+                COALESCE(NULLIF(o.account_name,''), a.account_name, c.name, '') AS customer_name,
+                COALESCE(NULLIF(o.account_name,''), a.account_name, c.name, '') AS account_display_name,
+                COALESCE(NULLIF(o.contact_name,''), ct.name, '') AS contact_display_name,
+                COALESCE(a.phone, c.phone, '') AS customer_phone,
+                COALESCE(a.website, '') AS account_website,
+                COALESCE(c.email, '') AS customer_email,
+                u.name AS owner_name,
+                ROUND((o.value * o.probability) / 100.0, 2)::float AS weighted_value
+         FROM crm_opportunities o
+         LEFT JOIN crm_accounts a ON a.id = o.account_id
+         LEFT JOIN crm_contacts ct ON ct.id = o.contact_id
+         LEFT JOIN "Customer" c ON c.id = o.customer_id
+         LEFT JOIN "User" u ON u.id = o.owner_id
+         WHERE o.id = $1`, id
+      );
+      if (!row) return res.status(404).json({ message: 'Deal not found.' });
+      res.json({
+        ...row,
+        deal_no: row.opp_no,
+        value: num(row.value),
+        amount: num(row.value),
+        probability: num(row.probability),
+        weighted_value: num(row.weighted_value),
+      });
+    } catch (err) { next(err); }
+  }
+
   async createOpportunity(req, res, next) {
     try {
       await ensureReady();
