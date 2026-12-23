@@ -3833,37 +3833,47 @@ model CrmLead {
 }
 
 model CrmOpportunity {
-  id            String    @id @default(uuid())
-  oppNo         String    @unique @map("opp_no")
-  customerId    String    @map("customer_id")
-  leadId        String?   @map("lead_id")
-  title         String
-  value         Decimal   @default(0) @db.Decimal(15, 2)
-  stage         String    @default("Qualification")
-  probability   Decimal   @default(10) @db.Decimal(5, 2)
-  expectedClose DateTime? @map("expected_close") @db.Date
-  ownerId       String?   @map("owner_id")
-  region        String?
-  productGroup  String?   @map("product_group")
-  competitor    String?
-  lostReason    String?   @map("lost_reason")
-  addressLine   String?   @map("address_line")
-  city          String?
-  state         String?
-  country       String?   @default("India")
-  zipCode       String?   @map("zip_code")
-  latitude      Decimal?  @db.Decimal(10, 7)
-  longitude     Decimal?  @db.Decimal(10, 7)
-  notes         String?
-  closedAt      DateTime? @map("closed_at") @db.Timestamptz(6)
-  isActive      Boolean   @default(true) @map("is_active")
-  createdBy     String?   @map("created_by")
-  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedBy     String?   @map("updated_by")
-  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id             String    @id @default(uuid())
+  oppNo          String    @unique @map("opp_no")
+  customerId     String?   @map("customer_id")
+  accountId      String?   @map("account_id")
+  accountName    String?   @map("account_name")
+  contactId      String?   @map("contact_id")
+  contactName    String?   @map("contact_name")
+  leadId         String?   @map("lead_id")
+  title          String
+  dealType       String?   @map("deal_type")
+  nextStep       String?   @map("next_step")
+  leadSource     String?   @map("lead_source")
+  campaignSource String?   @map("campaign_source")
+  description    String?
+  value          Decimal   @default(0) @db.Decimal(15, 2)
+  stage          String    @default("Qualification")
+  probability    Decimal   @default(10) @db.Decimal(5, 2)
+  expectedClose  DateTime? @map("expected_close") @db.Date
+  ownerId        String?   @map("owner_id")
+  region         String?
+  productGroup   String?   @map("product_group")
+  competitor     String?
+  lostReason     String?   @map("lost_reason")
+  addressLine    String?   @map("address_line")
+  city           String?
+  state          String?
+  country        String?   @default("India")
+  zipCode        String?   @map("zip_code")
+  latitude       Decimal?  @db.Decimal(10, 7)
+  longitude      Decimal?  @db.Decimal(10, 7)
+  notes          String?
+  closedAt       DateTime? @map("closed_at") @db.Timestamptz(6)
+  isActive       Boolean   @default(true) @map("is_active")
+  createdBy      String?   @map("created_by")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedBy      String?   @map("updated_by")
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@index([stage], map: "idx_crm_opps_stage")
   @@index([customerId], map: "idx_crm_opps_cust")
+  @@index([accountId], map: "idx_crm_opps_account")
   @@map("crm_opportunities")
 }
 

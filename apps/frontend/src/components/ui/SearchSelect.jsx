@@ -24,13 +24,7 @@ export default function SearchSelect({
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [focusedIndex, setFocusedIndex] = useState(-1);
-  const [menuStyle, setMenuStyle] = useState({
-    top: 0,
-    left: 0,
-    width: 260,
-    placement: 'bottom',
-    listMaxHeight: 240,
-  });
+  const [menuStyle, setMenuStyle] = useState(null);
 
   const containerRef = useRef(null);
   const triggerRef = useRef(null);
@@ -140,6 +134,7 @@ export default function SearchSelect({
       const inMenu = menuRef.current && menuRef.current.contains(e.target);
       if (!inContainer && !inMenu) {
         setOpen(false);
+        setMenuStyle(null);
         setSearch('');
       }
     };
@@ -177,6 +172,7 @@ export default function SearchSelect({
     if (disabled) return;
     onChange(option.value);
     setOpen(false);
+    setMenuStyle(null);
     setSearch('');
   };
 
@@ -194,6 +190,7 @@ export default function SearchSelect({
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         setFocusedIndex(0);
+        updateMenuPosition();
         setOpen(true);
       }
       return;
@@ -217,10 +214,12 @@ export default function SearchSelect({
       case 'Escape':
         e.preventDefault();
         setOpen(false);
+        setMenuStyle(null);
         setSearch('');
         break;
       case 'Tab':
         setOpen(false);
+        setMenuStyle(null);
         setSearch('');
         break;
       default:
@@ -230,7 +229,7 @@ export default function SearchSelect({
 
   const isSmall = size === "sm";
 
-  const dropdownMenu = open && (
+  const dropdownMenu = open && menuStyle && (
     <div
       ref={menuRef}
       style={{
@@ -244,7 +243,7 @@ export default function SearchSelect({
           : { top: `${menuStyle.top}px` }),
       }}
       className={twMerge(
-        "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-100",
+        "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl overflow-hidden",
         menuClassName
       )}
     >
@@ -354,7 +353,17 @@ export default function SearchSelect({
         <button
           ref={triggerRef}
           type="button"
-          onClick={() => !disabled && setOpen(prev => !prev)}
+          onClick={() => {
+            if (disabled) return;
+            if (open) {
+              setOpen(false);
+              setMenuStyle(null);
+              setSearch('');
+            } else {
+              updateMenuPosition();
+              setOpen(true);
+            }
+          }}
           onKeyDown={handleKeyDown}
           disabled={disabled}
           className={twMerge(
@@ -421,7 +430,7 @@ export default function SearchSelect({
         )}
       </div>
 
-      {open && (typeof document !== 'undefined' ? createPortal(dropdownMenu, document.body) : dropdownMenu)}
+      {open && menuStyle && (typeof document !== 'undefined' ? createPortal(dropdownMenu, document.body) : dropdownMenu)}
     </div>
   );
 }

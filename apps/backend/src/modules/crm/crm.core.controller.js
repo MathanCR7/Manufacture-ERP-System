@@ -1718,42 +1718,126 @@ class CrmCoreController {
     } catch (err) { next(err); }
   }
 
-  // ─────────────────────── 4. OPPORTUNITIES ───────────────────────
+  // ─────────────────────── 4. DEALS (OPPORTUNITIES) ───────────────────────
   async listOpportunities(req, res, next) {
     try {
       await ensureReady();
-      const { search, stage, ownerId, systemFilter, includeInactive } = req.query;
+      const {
+        search, stage, ownerId, systemFilter, includeInactive, sort,
+        accountName, contactName, dealType, leadSource, campaignSource, nextStep,
+        city, state, country, minAmount, maxAmount,
+      } = req.query;
       const where = [];
       const params = [];
       if (includeInactive !== 'true') where.push('o.is_active = true');
-      if (stage) { params.push(stage); where.push(`o.stage = $${params.length}`); }
+      if (stage) { params.push(stage); where.push(`LOWER(o.stage) = LOWER($${params.length})`); }
       if (ownerId) { params.push(ownerId); where.push(`o.owner_id = $${params.length}`); }
       else if (!isSalesHeadOrAdmin(req.user?.role)) {
         params.push(getUserId(req));
         where.push(`o.owner_id = $${params.length}`);
       }
+      if (accountName && String(accountName).trim()) {
+        params.push(`%${String(accountName).trim()}%`);
+        const idx = params.length;
+        where.push(`COALESCE(NULLIF(o.account_name,''), a.account_name, c.name, '') ILIKE $${idx}`);
+      }
+      if (contactName && String(contactName).trim()) {
+        params.push(`%${String(contactName).trim()}%`);
+        const idx = params.length;
+        where.push(`COALESCE(NULLIF(o.contact_name,''), ct.name, '') ILIKE $${idx}`);
+      }
+      if (dealType) { params.push(dealType); where.push(`LOWER(COALESCE(o.deal_type,'')) = LOWER($${params.length})`); }
+      if (leadSource) { params.push(leadSource); where.push(`LOWER(COALESCE(o.lead_source,'')) = LOWER($${params.length})`); }
+      if (campaignSource && String(campaignSource).trim()) {
+        params.push(`%${String(campaignSource).trim()}%`);
+        where.push(`COALESCE(o.campaign_source,'') ILIKE $${params.length}`);
+      }
+      if (nextStep && String(nextStep).trim()) {
+        params.push(`%${String(nextStep).trim()}%`);
+        where.push(`COALESCE(o.next_step,'') ILIKE $${params.length}`);
+      }
+      if (city && String(city).trim()) {
+        params.push(`%${String(city).trim()}%`);
+        where.push(`COALESCE(o.city,'') ILIKE $${params.length}`);
+      }
+      if (state && String(state).trim()) {
+        params.push(`%${String(state).trim()}%`);
+        where.push(`COALESCE(o.state,'') ILIKE $${params.length}`);
+      }
+      if (country && String(country).trim()) {
+        params.push(`%${String(country).trim()}%`);
+        where.push(`COALESCE(o.country,'') ILIKE $${params.length}`);
+      }
+      if (minAmount !== undefined && String(minAmount).trim() !== '') {
+        params.push(num(minAmount, 0));
+        where.push(`o.value >= $${params.length}`);
+      }
+      if (maxAmount !== undefined && String(maxAmount).trim() !== '') {
+        params.push(num(maxAmount, 0));
+        where.push(`o.value <= $${params.length}`);
+      }
       if (systemFilter === 'with_pin') where.push(`o.latitude IS NOT NULL AND o.longitude IS NOT NULL`);
+      if (systemFilter === 'open') where.push(`LOWER(o.stage) NOT IN ('won','lost','closed won','closed lost','closed lost to competition')`);
+      if (systemFilter === 'closed_won') where.push(`LOWER(o.stage) IN ('won','closed won')`);
+      if (systemFilter === 'closed_lost') where.push(`LOWER(o.stage) IN ('lost','closed lost','closed lost to competition')`);
+      if (systemFilter === 'closing_soon') where.push(`o.expected_close IS NOT NULL AND o.expected_close BETWEEN CURRENT_DATE AND (CURRENT_DATE + INTERVAL '30 days') AND LOWER(o.stage) NOT IN ('won','lost','closed won','closed lost','closed lost to competition')`);
+      if (systemFilter === 'overdue') where.push(`o.expected_close IS NOT NULL AND o.expected_close < CURRENT_DATE AND LOWER(o.stage) NOT IN ('won','lost','closed won','closed lost','closed lost to competition')`);
+      if (systemFilter === 'activities') where.push(`EXISTS (SELECT 1 FROM crm_tasks tk WHERE tk.related_id = o.id AND tk.is_active = true) OR EXISTS (SELECT 1 FROM crm_meetings mt WHERE mt.related_id = o.id AND mt.is_active = true) OR EXISTS (SELECT 1 FROM crm_calls cl WHERE cl.related_id = o.id AND cl.is_active = true)`);
+
       if (search && String(search).trim()) {
         params.push(`%${String(search).trim()}%`);
         const idx = params.length;
-        where.push(`(o.opp_no ILIKE $${idx} OR o.title ILIKE $${idx} OR COALESCE(c.name,'') ILIKE $${idx} OR COALESCE(o.city,'') ILIKE $${idx} OR COALESCE(o.address_line,'') ILIKE $${idx})`);
+        where.push(`(
+          o.opp_no ILIKE $${idx}
+          OR o.title ILIKE $${idx}
+          OR COALESCE(NULLIF(o.account_name,''), a.account_name, c.name, '') ILIKE $${idx}
+          OR COALESCE(NULLIF(o.contact_name,''), ct.name, '') ILIKE $${idx}
+          OR COALESCE(o.next_step,'') ILIKE $${idx}
+          OR COALESCE(o.campaign_source,'') ILIKE $${idx}
+          OR COALESCE(o.city,'') ILIKE $${idx}
+          OR COALESCE(o.address_line,'') ILIKE $${idx}
+        )`);
       }
+
+      const sortMap = {
+        newest: 'o.created_at DESC',
+        oldest: 'o.created_at ASC',
+        amount_desc: 'o.value DESC, o.created_at DESC',
+        amount_asc: 'o.value ASC, o.created_at DESC',
+        closing_asc: 'o.expected_close ASC NULLS LAST, o.created_at DESC',
+        name_asc: 'o.title ASC',
+        name_desc: 'o.title DESC',
+      };
+      const orderBy = sortMap[sort] || 'o.created_at DESC';
+
       const rows = await queryCrmRowsWithRetry(`
         SELECT o.*,
                o.latitude::float AS latitude,
                o.longitude::float AS longitude,
-               c.name AS customer_name,
-               c.phone AS customer_phone,
-               c.email AS customer_email,
+               COALESCE(NULLIF(o.account_name,''), a.account_name, c.name, '') AS customer_name,
+               COALESCE(NULLIF(o.account_name,''), a.account_name, c.name, '') AS account_display_name,
+               COALESCE(NULLIF(o.contact_name,''), ct.name, '') AS contact_display_name,
+               COALESCE(a.phone, c.phone, '') AS customer_phone,
+               COALESCE(a.website, '') AS account_website,
+               COALESCE(c.email, '') AS customer_email,
                u.name AS owner_name,
                ROUND((o.value * o.probability) / 100.0, 2)::float AS weighted_value
         FROM crm_opportunities o
+        LEFT JOIN crm_accounts a ON a.id = o.account_id
+        LEFT JOIN crm_contacts ct ON ct.id = o.contact_id
         LEFT JOIN "Customer" c ON c.id = o.customer_id
         LEFT JOIN "User" u ON u.id = o.owner_id
         ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-        ORDER BY o.created_at DESC
+        ORDER BY ${orderBy}
       `, ...params);
-      res.json(rows.map((r) => ({ ...r, value: num(r.value), probability: num(r.probability), weighted_value: num(r.weighted_value) })));
+      res.json(rows.map((r) => ({
+        ...r,
+        deal_no: r.opp_no,
+        value: num(r.value),
+        amount: num(r.value),
+        probability: num(r.probability),
+        weighted_value: num(r.weighted_value),
+      })));
     } catch (err) { next(err); }
   }
 
@@ -1761,36 +1845,94 @@ class CrmCoreController {
     try {
       await ensureReady();
       const {
-        customerId, title, value, stage, expectedClose, ownerId, region, productGroup, competitor, notes,
+        customerId, accountId, accountName, contactId, contactName,
+        title, value, amount, stage, probability, expectedClose, ownerId,
+        dealType, nextStep, leadSource, campaignSource, description,
+        region, productGroup, competitor, notes,
         addressLine, city, state, country, zipCode, latitude, longitude,
       } = req.body;
-      if (!customerId || !String(title || '').trim()) {
-        return res.status(400).json({ message: 'Customer and title are required.' });
+
+      const resolvedTitle = String(title || '').trim();
+      let resolvedCustomerId = optStr(customerId);
+      const resolvedAccountId = optStr(accountId);
+      let resolvedAccountName = optStr(accountName);
+
+      if (resolvedAccountId) {
+        const [acc] = await prisma.$queryRawUnsafe(
+          `SELECT id, account_name, customer_id FROM crm_accounts WHERE id = $1`, resolvedAccountId
+        ).catch(() => []);
+        if (acc) {
+          if (!resolvedAccountName) resolvedAccountName = acc.account_name;
+          if (!resolvedCustomerId && acc.customer_id) resolvedCustomerId = acc.customer_id;
+        }
       }
+      if (!resolvedAccountName && resolvedCustomerId) {
+        const [cust] = await prisma.$queryRawUnsafe(
+          `SELECT name FROM "Customer" WHERE id = $1`, resolvedCustomerId
+        ).catch(() => []);
+        if (cust) resolvedAccountName = cust.name;
+      }
+
+      if (!resolvedTitle) {
+        return res.status(400).json({ message: 'Deal Name is required.' });
+      }
+      if (!resolvedAccountName && !resolvedAccountId && !resolvedCustomerId) {
+        return res.status(400).json({ message: 'Account Name is required.' });
+      }
+
       const st = stage || 'Qualification';
-      const prob = await getStageProbability(st);
+      const defaultProb = await getStageProbability(st);
+      const finalProb = probability !== undefined && probability !== null && String(probability).trim() !== ''
+        ? Math.max(0, Math.min(100, num(probability, defaultProb)))
+        : defaultProb;
+      const dealValue = num(amount !== undefined && amount !== '' ? amount : value, 0);
+      const isClosed = ['won', 'lost', 'closed won', 'closed lost', 'closed lost to competition'].includes(String(st).toLowerCase());
+
       const id = newId();
       const oppNo = await nextCrmNumber('OPP');
       await prisma.$executeRawUnsafe(
         `INSERT INTO crm_opportunities (
-          id, opp_no, customer_id, title, value, stage, probability, expected_close,
+          id, opp_no, customer_id, account_id, account_name, contact_id, contact_name,
+          title, deal_type, next_step, lead_source, campaign_source, description,
+          value, stage, probability, expected_close,
           owner_id, region, product_group, competitor, notes,
           address_line, city, state, country, zip_code, latitude, longitude,
-          created_by, updated_by
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::date,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$21)`,
-        id, oppNo, customerId, String(title).trim(), num(value, 0), st, prob,
-        toIsoDate(expectedClose) || null, ownerId || getUserId(req),
-        region || null, productGroup || null, competitor || null, notes || null,
+          closed_at, created_by, updated_by
+        ) VALUES (
+          $1,$2,$3,$4,$5,$6,$7,
+          $8,$9,$10,$11,$12,$13,
+          $14,$15,$16,$17::date,
+          $18,$19,$20,$21,$22,
+          $23,$24,$25,$26,$27,$28,$29,
+          CASE WHEN $30 THEN NOW() ELSE NULL END, $31, $31
+        )`,
+        id, oppNo, resolvedCustomerId, resolvedAccountId, resolvedAccountName,
+        optStr(contactId), optStr(contactName),
+        resolvedTitle, optStr(dealType), optStr(nextStep), optStr(leadSource), optStr(campaignSource),
+        optStr(description) || optStr(notes),
+        dealValue, st, finalProb, toIsoDate(expectedClose) || null,
+        ownerId || getUserId(req),
+        optStr(region), optStr(productGroup), optStr(competitor), optStr(notes) || optStr(description),
         optStr(addressLine), optStr(city), optStr(state), optStr(country) || 'India', optStr(zipCode),
         optDec(latitude), optDec(longitude),
-        getUserId(req)
+        isClosed, getUserId(req)
       );
-      await logCrmAudit(req, 'Opportunity', id, 'CREATE', `Created ${oppNo}: ${String(title).trim()}`);
-      const [created] = await prisma.$queryRawUnsafe(
-        `SELECT o.*, o.latitude::float AS latitude, o.longitude::float AS longitude, c.name AS customer_name, u.name AS owner_name, ROUND((o.value * o.probability)/100.0, 2)::float AS weighted_value
-         FROM crm_opportunities o LEFT JOIN "Customer" c ON c.id = o.customer_id LEFT JOIN "User" u ON u.id = o.owner_id WHERE o.id = $1`, id
+      await logCrmAudit(req, 'Opportunity', id, 'CREATE', `Created Deal ${oppNo}: ${resolvedTitle}`);
+      const [created] = await queryCrmRowsWithRetry(
+        `SELECT o.*, o.latitude::float AS latitude, o.longitude::float AS longitude,
+                COALESCE(NULLIF(o.account_name,''), a.account_name, c.name, '') AS customer_name,
+                COALESCE(NULLIF(o.account_name,''), a.account_name, c.name, '') AS account_display_name,
+                COALESCE(NULLIF(o.contact_name,''), ct.name, '') AS contact_display_name,
+                u.name AS owner_name,
+                ROUND((o.value * o.probability)/100.0, 2)::float AS weighted_value
+         FROM crm_opportunities o
+         LEFT JOIN crm_accounts a ON a.id = o.account_id
+         LEFT JOIN crm_contacts ct ON ct.id = o.contact_id
+         LEFT JOIN "Customer" c ON c.id = o.customer_id
+         LEFT JOIN "User" u ON u.id = o.owner_id
+         WHERE o.id = $1`, id
       );
-      res.status(201).json(created);
+      res.status(201).json({ ...created, deal_no: created.opp_no, value: num(created.value), amount: num(created.value), probability: num(created.probability), weighted_value: num(created.weighted_value) });
     } catch (err) { next(err); }
   }
 
@@ -1799,39 +1941,63 @@ class CrmCoreController {
       await ensureReady();
       const { id } = req.params;
       const [existing] = await prisma.$queryRawUnsafe(`SELECT * FROM crm_opportunities WHERE id = $1`, id);
-      if (!existing) return res.status(404).json({ message: 'Opportunity not found.' });
+      if (!existing) return res.status(404).json({ message: 'Deal not found.' });
 
       const {
-        title, value, stage, expectedClose, ownerId, region, productGroup, competitor, lostReason, notes, isActive,
+        customerId, accountId, accountName, contactId, contactName,
+        title, value, amount, stage, probability, expectedClose, ownerId,
+        dealType, nextStep, leadSource, campaignSource, description,
+        region, productGroup, competitor, lostReason, notes, isActive,
         addressLine, city, state, country, zipCode, latitude, longitude,
       } = req.body;
+
       const nextStage = stage !== undefined ? stage : existing.stage;
-      if (nextStage === 'Lost' && !(lostReason || existing.lost_reason)) {
-        return res.status(400).json({ message: 'Lost reason is required when marking an opportunity as Lost.' });
+      const stageLower = String(nextStage || '').toLowerCase();
+      const isLostStage = ['lost', 'closed lost', 'closed lost to competition'].includes(stageLower);
+      if (isLostStage && !(lostReason || existing.lost_reason) && stage !== undefined && req.body.requireLostReason) {
+        return res.status(400).json({ message: 'Lost reason is required when marking a deal as Lost.' });
       }
-      const prob = stage !== undefined ? await getStageProbability(nextStage) : num(existing.probability);
-      const isClosed = ['Won', 'Lost'].includes(nextStage);
+      const defaultProb = stage !== undefined ? await getStageProbability(nextStage) : num(existing.probability);
+      const prob = probability !== undefined && probability !== null && String(probability).trim() !== ''
+        ? Math.max(0, Math.min(100, num(probability, defaultProb)))
+        : defaultProb;
+      const isClosed = ['won', 'lost', 'closed won', 'closed lost', 'closed lost to competition'].includes(stageLower);
+      const nextValue = amount !== undefined && amount !== ''
+        ? num(amount, 0)
+        : (value !== undefined ? num(value, 0) : num(existing.value));
 
       await prisma.$executeRawUnsafe(
         `UPDATE crm_opportunities SET
-          title = $2, value = $3, stage = $4, probability = $5, expected_close = $6::date,
-          owner_id = $7, region = $8, product_group = $9, competitor = $10, lost_reason = $11,
-          notes = $12, address_line = $13, city = $14, state = $15, country = $16, zip_code = $17,
-          latitude = $18, longitude = $19,
-          closed_at = CASE WHEN $20 THEN COALESCE(closed_at, NOW()) ELSE NULL END,
-          is_active = $21, updated_by = $22, updated_at = NOW()
+          customer_id = $2, account_id = $3, account_name = $4, contact_id = $5, contact_name = $6,
+          title = $7, deal_type = $8, next_step = $9, lead_source = $10, campaign_source = $11, description = $12,
+          value = $13, stage = $14, probability = $15, expected_close = $16::date,
+          owner_id = $17, region = $18, product_group = $19, competitor = $20, lost_reason = $21,
+          notes = $22, address_line = $23, city = $24, state = $25, country = $26, zip_code = $27,
+          latitude = $28, longitude = $29,
+          closed_at = CASE WHEN $30 THEN COALESCE(closed_at, NOW()) ELSE NULL END,
+          is_active = $31, updated_by = $32, updated_at = NOW()
          WHERE id = $1`,
         id,
+        customerId !== undefined ? optStr(customerId) : existing.customer_id,
+        accountId !== undefined ? optStr(accountId) : existing.account_id,
+        accountName !== undefined ? optStr(accountName) : existing.account_name,
+        contactId !== undefined ? optStr(contactId) : existing.contact_id,
+        contactName !== undefined ? optStr(contactName) : existing.contact_name,
         title !== undefined ? String(title).trim() : existing.title,
-        value !== undefined ? num(value, 0) : num(existing.value),
+        dealType !== undefined ? optStr(dealType) : existing.deal_type,
+        nextStep !== undefined ? optStr(nextStep) : existing.next_step,
+        leadSource !== undefined ? optStr(leadSource) : existing.lead_source,
+        campaignSource !== undefined ? optStr(campaignSource) : existing.campaign_source,
+        description !== undefined ? optStr(description) : existing.description,
+        nextValue,
         nextStage, prob,
         expectedClose !== undefined ? toIsoDate(expectedClose) : toIsoDate(existing.expected_close),
         ownerId !== undefined ? (ownerId || null) : existing.owner_id,
         region !== undefined ? (region || null) : existing.region,
         productGroup !== undefined ? (productGroup || null) : existing.product_group,
         competitor !== undefined ? (competitor || null) : existing.competitor,
-        nextStage === 'Lost' ? (lostReason || existing.lost_reason) : null,
-        notes !== undefined ? (notes || null) : existing.notes,
+        isLostStage ? (lostReason || existing.lost_reason) : null,
+        notes !== undefined ? (notes || null) : (description !== undefined ? optStr(description) : existing.notes),
         addressLine !== undefined ? optStr(addressLine) : existing.address_line,
         city !== undefined ? optStr(city) : existing.city,
         state !== undefined ? optStr(state) : existing.state,
@@ -1844,12 +2010,37 @@ class CrmCoreController {
         getUserId(req)
       );
 
-      await logCrmAudit(req, 'Opportunity', id, 'UPDATE', `Updated ${existing.opp_no} -> ${nextStage} (${prob}%)`);
-      const [updated] = await prisma.$queryRawUnsafe(
-        `SELECT o.*, o.latitude::float AS latitude, o.longitude::float AS longitude, c.name AS customer_name, u.name AS owner_name, ROUND((o.value * o.probability)/100.0, 2)::float AS weighted_value
-         FROM crm_opportunities o LEFT JOIN "Customer" c ON c.id = o.customer_id LEFT JOIN "User" u ON u.id = o.owner_id WHERE o.id = $1`, id
+      await logCrmAudit(req, 'Opportunity', id, 'UPDATE', `Updated Deal ${existing.opp_no} -> ${nextStage} (${prob}%)`);
+      const [updated] = await queryCrmRowsWithRetry(
+        `SELECT o.*, o.latitude::float AS latitude, o.longitude::float AS longitude,
+                COALESCE(NULLIF(o.account_name,''), a.account_name, c.name, '') AS customer_name,
+                COALESCE(NULLIF(o.account_name,''), a.account_name, c.name, '') AS account_display_name,
+                COALESCE(NULLIF(o.contact_name,''), ct.name, '') AS contact_display_name,
+                u.name AS owner_name,
+                ROUND((o.value * o.probability)/100.0, 2)::float AS weighted_value
+         FROM crm_opportunities o
+         LEFT JOIN crm_accounts a ON a.id = o.account_id
+         LEFT JOIN crm_contacts ct ON ct.id = o.contact_id
+         LEFT JOIN "Customer" c ON c.id = o.customer_id
+         LEFT JOIN "User" u ON u.id = o.owner_id
+         WHERE o.id = $1`, id
       );
-      res.json(updated);
+      res.json({ ...updated, deal_no: updated.opp_no, value: num(updated.value), amount: num(updated.value), probability: num(updated.probability), weighted_value: num(updated.weighted_value) });
+    } catch (err) { next(err); }
+  }
+
+  async deleteOpportunity(req, res, next) {
+    try {
+      await ensureReady();
+      const { id } = req.params;
+      const [existing] = await prisma.$queryRawUnsafe(`SELECT opp_no FROM crm_opportunities WHERE id = $1`, id);
+      if (!existing) return res.status(404).json({ message: 'Deal not found.' });
+      await prisma.$executeRawUnsafe(
+        `UPDATE crm_opportunities SET is_active = false, updated_by = $2, updated_at = NOW() WHERE id = $1`,
+        id, getUserId(req)
+      );
+      await logCrmAudit(req, 'Opportunity', id, 'DELETE', `Archived Deal ${existing.opp_no}`);
+      res.json({ success: true, id });
     } catch (err) { next(err); }
   }
 }

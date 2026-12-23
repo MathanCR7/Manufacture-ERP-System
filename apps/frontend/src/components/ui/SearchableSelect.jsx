@@ -152,14 +152,7 @@ export function SearchableSelect({
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [focusedIndex, setFocusedIndex] = useState(-1);
-  const [menuStyle, setMenuStyle] = useState({
-    top: 0,
-    bottom: undefined,
-    left: 0,
-    width: 240,
-    placement: 'bottom',
-    listMaxHeight: 240,
-  });
+  const [menuStyle, setMenuStyle] = useState(null);
 
   const triggerRef = useRef(null);
   const menuRef = useRef(null);
@@ -256,6 +249,7 @@ export function SearchableSelect({
       const inMenu = menuRef.current && menuRef.current.contains(e.target);
       if (!inTrigger && !inMenu) {
         setOpen(false);
+        setMenuStyle(null);
         setSearch('');
         setFocusedIndex(-1);
         onBlur?.(buildSyntheticEvent(currentValue, name, id));
@@ -292,6 +286,7 @@ export function SearchableSelect({
       if (!isControlled) setInternalValue(opt.value);
       onChange?.(buildSyntheticEvent(opt.value, name, id));
       setOpen(false);
+      setMenuStyle(null);
       setSearch('');
       setFocusedIndex(-1);
       triggerRef.current?.focus({ preventScroll: true });
@@ -318,6 +313,7 @@ export function SearchableSelect({
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         setFocusedIndex(-1);
+        updateMenuPosition();
         setOpen(true);
       }
       return;
@@ -350,12 +346,14 @@ export function SearchableSelect({
         e.preventDefault();
         e.stopPropagation();
         setOpen(false);
+        setMenuStyle(null);
         setSearch('');
         setFocusedIndex(-1);
         triggerRef.current?.focus({ preventScroll: true });
         break;
       case 'Tab':
         setOpen(false);
+        setMenuStyle(null);
         setSearch('');
         setFocusedIndex(-1);
         break;
@@ -439,7 +437,7 @@ export function SearchableSelect({
     );
   });
 
-  const portalMenu = open && (
+  const portalMenu = open && menuStyle && (
     <div
       ref={menuRef}
       role="listbox"
@@ -455,7 +453,7 @@ export function SearchableSelect({
           : { top: `${menuStyle.top}px` }),
       }}
       className={twMerge(
-        'bg-white dark:bg-slate-900 border border-blue-200 dark:border-slate-700 rounded-xl shadow-[0_14px_38px_-10px_rgba(30,64,175,0.28)] dark:shadow-[0_14px_38px_-10px_rgba(0,0,0,0.65)] overflow-hidden animate-in fade-in zoom-in-95 duration-100',
+        'bg-white dark:bg-slate-900 border border-blue-200 dark:border-slate-700 rounded-xl shadow-[0_14px_38px_-10px_rgba(30,64,175,0.28)] dark:shadow-[0_14px_38px_-10px_rgba(0,0,0,0.65)] overflow-hidden',
         menuClassName
       )}
     >
@@ -497,7 +495,7 @@ export function SearchableSelect({
       {/* Scrollable Option List */}
       <div
         ref={listRef}
-        style={{ maxHeight: `${menuStyle.listMaxHeight}px` }}
+        style={{ maxHeight: `${menuStyle?.listMaxHeight ?? 240}px` }}
         className="overflow-y-auto p-1.5 space-y-0.5 scrollbar-thin scrollbar-thumb-slate-300 dark:scrollbar-thumb-slate-700"
       >
         {renderedRows.length === 0 ? (
@@ -538,14 +536,15 @@ export function SearchableSelect({
         style={style}
         onClick={() => {
           if (disabled) return;
-          setOpen((prev) => {
-            const next = !prev;
-            if (!next) {
-              setSearch('');
-              setFocusedIndex(-1);
-            }
-            return next;
-          });
+          if (open) {
+            setOpen(false);
+            setMenuStyle(null);
+            setSearch('');
+            setFocusedIndex(-1);
+          } else {
+            updateMenuPosition();
+            setOpen(true);
+          }
         }}
         onFocus={onFocus}
         onKeyDown={handleKeyDown}
@@ -585,7 +584,7 @@ export function SearchableSelect({
         />
       )}
 
-      {open && (typeof document !== 'undefined' ? createPortal(portalMenu, document.body) : portalMenu)}
+      {open && menuStyle && (typeof document !== 'undefined' ? createPortal(portalMenu, document.body) : portalMenu)}
     </>
   );
 }

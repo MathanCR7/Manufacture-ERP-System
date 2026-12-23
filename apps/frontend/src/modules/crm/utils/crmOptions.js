@@ -77,6 +77,24 @@ export const LEAD_RATING_OPTIONS = [
   'Shut Down',
 ];
 
+export const DEAL_STAGES = [
+  { key: 'Qualification', label: 'Qualification', probability: 10, color: '#14b8a6' },
+  { key: 'Needs Analysis', label: 'Needs Analysis', probability: 20, color: '#0ea5e9' },
+  { key: 'Value Proposition', label: 'Value Proposition', probability: 40, color: '#6366f1' },
+  { key: 'Identify Decision Makers', label: 'Identify Decision Makers', probability: 60, color: '#8b5cf6' },
+  { key: 'Proposal/Price Quote', label: 'Proposal/Price Quote', probability: 75, color: '#f59e0b' },
+  { key: 'Negotiation/Review', label: 'Negotiation/Review', probability: 90, color: '#f97316' },
+  { key: 'Closed Won', label: 'Closed Won', probability: 100, color: '#10b981' },
+  { key: 'Closed Lost', label: 'Closed Lost', probability: 0, color: '#ef4444' },
+  { key: 'Closed Lost to Competition', label: 'Closed Lost to Competition', probability: 0, color: '#e11d48' },
+];
+
+export const DEAL_TYPE_OPTIONS = [
+  '-None-',
+  'Existing Business',
+  'New Business',
+];
+
 export const ACCOUNT_RATING_OPTIONS = [
   '-None-',
   'Acquired',

@@ -121,8 +121,8 @@ export default function CrmDashboardPage({ bootstrap }) {
           <Link to="/crm/leads" className="h-8 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold inline-flex items-center gap-1 shadow-2xs">
             <Plus className="h-3.5 w-3.5" /> Lead
           </Link>
-          <Link to="/crm/opportunities" className="h-8 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:border-indigo-400 text-[11px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1">
-            <Briefcase className="h-3.5 w-3.5 text-indigo-500" /> Pipeline
+          <Link to="/crm/deals" className="h-8 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:border-indigo-400 text-[11px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1">
+            <Briefcase className="h-3.5 w-3.5 text-indigo-500" /> Deals
           </Link>
           <Link to="/crm/tasks" className="h-8 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:border-indigo-400 text-[11px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1">
             <Activity className="h-3.5 w-3.5 text-violet-500" /> Tasks
@@ -141,7 +141,7 @@ export default function CrmDashboardPage({ bootstrap }) {
           subtitle={`${kpis.openOppCount || 0} open deals`}
           icon={Briefcase}
           tone="indigo"
-          onClick={() => navigate('/crm/opportunities')}
+          onClick={() => navigate('/crm/deals')}
         />
         <CrmKpiCard
           title="Weighted Pipeline"
@@ -149,7 +149,7 @@ export default function CrmDashboardPage({ bootstrap }) {
           subtitle="Value × stage %"
           icon={TrendingUp}
           tone="violet"
-          onClick={() => navigate('/crm/opportunities')}
+          onClick={() => navigate('/crm/deals')}
         />
         <CrmKpiCard
           title="Quotes Awaiting"
@@ -173,7 +173,7 @@ export default function CrmDashboardPage({ bootstrap }) {
           subtitle={`${kpis.wonCount || 0} / ${(kpis.wonCount || 0) + (kpis.lostCount || 0)} closed`}
           icon={Trophy}
           tone="emerald"
-          onClick={() => navigate('/crm/opportunities')}
+          onClick={() => navigate('/crm/deals')}
         />
         <CrmKpiCard
           title="Open Complaints"

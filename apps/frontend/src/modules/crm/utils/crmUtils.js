@@ -15,7 +15,7 @@ export const CRM_NAV_ITEMS = [
   { key: 'leads', label: 'Leads', path: '/crm/leads', icon: UserPlus },
   { key: 'contacts', label: 'Contacts', path: '/crm/contacts', icon: Users },
   { key: 'accounts', label: 'Accounts', path: '/crm/accounts', icon: Briefcase },
-  { key: 'opportunities', label: 'Opportunities', path: '/crm/opportunities', icon: Briefcase },
+  { key: 'deals', label: 'Deals', path: '/crm/deals', icon: Briefcase },
   { key: 'documents', label: 'Documents', path: '/crm/documents', icon: ClipboardList },
   { key: 'activities', label: 'Activities', path: '/crm/activities', icon: Activity },
   { key: 'tasks', label: 'Tasks', path: '/crm/tasks', icon: ClipboardList },

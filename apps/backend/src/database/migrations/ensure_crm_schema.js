@@ -879,7 +879,18 @@ async function ensureCrmSchema(prisma = defaultPrisma, force = false) {
     `CREATE INDEX IF NOT EXISTS idx_crm_calls_start ON crm_calls(start_at);`,
     `CREATE INDEX IF NOT EXISTS idx_crm_calls_status ON crm_calls(call_status);`,
 
-    // ─── Map / Location columns on crm_opportunities (Deals) ───
+    // ─── Map / Location & Deals columns on crm_opportunities (Deals) ───
+    `ALTER TABLE crm_opportunities ALTER COLUMN customer_id DROP NOT NULL;`,
+    `ALTER TABLE crm_opportunities ADD COLUMN IF NOT EXISTS account_id TEXT;`,
+    `ALTER TABLE crm_opportunities ADD COLUMN IF NOT EXISTS account_name TEXT;`,
+    `ALTER TABLE crm_opportunities ADD COLUMN IF NOT EXISTS contact_id TEXT;`,
+    `ALTER TABLE crm_opportunities ADD COLUMN IF NOT EXISTS contact_name TEXT;`,
+    `ALTER TABLE crm_opportunities ADD COLUMN IF NOT EXISTS deal_type TEXT;`,
+    `ALTER TABLE crm_opportunities ADD COLUMN IF NOT EXISTS next_step TEXT;`,
+    `ALTER TABLE crm_opportunities ADD COLUMN IF NOT EXISTS lead_source TEXT;`,
+    `ALTER TABLE crm_opportunities ADD COLUMN IF NOT EXISTS campaign_source TEXT;`,
+    `ALTER TABLE crm_opportunities ADD COLUMN IF NOT EXISTS description TEXT;`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_opps_account ON crm_opportunities(account_id);`,
     `ALTER TABLE crm_opportunities ADD COLUMN IF NOT EXISTS address_line TEXT;`,
     `ALTER TABLE crm_opportunities ADD COLUMN IF NOT EXISTS city TEXT;`,
     `ALTER TABLE crm_opportunities ADD COLUMN IF NOT EXISTS state TEXT;`,

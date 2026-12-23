@@ -108,10 +108,15 @@ router.delete('/customers/:id/contacts/:contactId', (req, res, next) => core.dea
 router.post('/customers/:id/addresses', (req, res, next) => core.addAddress(req, res, next));
 router.delete('/customers/:id/addresses/:addressId', (req, res, next) => core.deactivateAddress(req, res, next));
 
-// Opportunities
+// Deals (Opportunities — aliased cleanly under both /deals and /opportunities)
 router.get('/opportunities', (req, res, next) => core.listOpportunities(req, res, next));
 router.post('/opportunities', (req, res, next) => core.createOpportunity(req, res, next));
 router.put('/opportunities/:id', (req, res, next) => core.updateOpportunity(req, res, next));
+router.delete('/opportunities/:id', (req, res, next) => core.deleteOpportunity(req, res, next));
+router.get('/deals', (req, res, next) => core.listOpportunities(req, res, next));
+router.post('/deals', (req, res, next) => core.createOpportunity(req, res, next));
+router.put('/deals/:id', (req, res, next) => core.updateOpportunity(req, res, next));
+router.delete('/deals/:id', (req, res, next) => core.deleteOpportunity(req, res, next));
 
 // Enquiries / RFQs
 router.get('/enquiries', (req, res, next) => workflow.listEnquiries(req, res, next));

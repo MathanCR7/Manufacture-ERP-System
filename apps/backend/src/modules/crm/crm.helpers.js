@@ -252,20 +252,32 @@ async function logCrmAudit(req, entityType, entityId, action, summary, beforeJso
 }
 
 async function getStageProbability(stageName) {
+  const key = String(stageName || '').trim().toLowerCase();
+  const dealDefaults = {
+    qualification: 10,
+    'needs analysis': 20,
+    feasibility: 25,
+    'value proposition': 40,
+    'quotation sent': 50,
+    'identify decision makers': 60,
+    'proposal/price quote': 75,
+    negotiation: 75,
+    'negotiation/review': 90,
+    won: 100,
+    'closed won': 100,
+    lost: 0,
+    'closed lost': 0,
+    'closed lost to competition': 0,
+  };
+  if (Object.prototype.hasOwnProperty.call(dealDefaults, key)) {
+    return dealDefaults[key];
+  }
   const stages = await getSetting('stages', []);
   const found = (Array.isArray(stages) ? stages : []).find(
-    (s) => String(s.key || s.label).toLowerCase() === String(stageName || '').toLowerCase()
+    (s) => String(s.key || s.label).toLowerCase() === key
   );
   if (found) return num(found.probability, 10);
-  const defaults = {
-    qualification: 10,
-    feasibility: 25,
-    'quotation sent': 50,
-    negotiation: 75,
-    won: 100,
-    lost: 0,
-  };
-  return defaults[String(stageName || '').toLowerCase()] ?? 10;
+  return 10;
 }
 
 async function resolveMarginApprover(marginPct) {

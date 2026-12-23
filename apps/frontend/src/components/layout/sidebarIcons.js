@@ -195,6 +195,7 @@ export const ITEM_ICON_MAP = {
   '/crm/accounts': iconSpec(Building2, 'blue'),
   '/crm/contacts': iconSpec(UserCog, 'teal'),
   '/crm/customers': iconSpec(Users, 'emerald'),
+  '/crm/deals': iconSpec(Briefcase, 'indigo'),
   '/crm/opportunities': iconSpec(Briefcase, 'indigo'),
   '/crm/documents': iconSpec(FolderKanban, 'amber'),
   '/crm/enquiries': iconSpec(ClipboardList, 'blue'),

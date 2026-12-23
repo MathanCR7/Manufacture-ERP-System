@@ -45,6 +45,7 @@ export default function CRMModule() {
         <Route path="accounts/:id/edit" element={<CrmAccountFormPage bootstrap={bootstrap} />} />
         <Route path="customers" element={<CrmCustomersPage bootstrap={bootstrap} />} />
         <Route path="customers/:id" element={<CrmCustomersPage bootstrap={bootstrap} />} />
+        <Route path="deals" element={<CrmOpportunitiesPage bootstrap={bootstrap} />} />
         <Route path="opportunities" element={<CrmOpportunitiesPage bootstrap={bootstrap} />} />
         <Route path="documents" element={<CrmDocumentsPage bootstrap={bootstrap} />} />
         <Route path="enquiries" element={<CrmEnquiriesPage bootstrap={bootstrap} />} />
