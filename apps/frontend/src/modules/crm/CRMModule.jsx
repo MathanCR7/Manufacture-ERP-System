@@ -32,7 +32,7 @@ export default function CRMModule() {
   });
 
   return (
-    <div className="w-full max-w-full px-2 sm:px-3 lg:px-4 pb-6 min-h-full">
+    <div className="w-full max-w-full px-1 sm:px-1.5 lg:px-2 pb-4 min-h-full">
       <Routes>
         <Route index element={<CrmDashboardPage bootstrap={bootstrap} />} />
         <Route path="dashboard" element={<CrmDashboardPage bootstrap={bootstrap} />} />

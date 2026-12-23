@@ -48,7 +48,7 @@ export function CrmActionToolbar({
 }) {
   const highlighted = showFilter || activeFilterCount > 0;
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shadow-2xs">
+    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 py-2 flex flex-wrap items-center justify-between gap-2 shadow-sm">
       <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
         <button
           type="button"
@@ -298,7 +298,7 @@ export function CrmPaginationBar({
   ChevronRightIcon,
 }) {
   return (
-    <div className="px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
+    <div className="px-3 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-300">
       <div className="flex items-center gap-3">
         <span>
           Total Records <strong className="text-slate-900 dark:text-white">{total}</strong>

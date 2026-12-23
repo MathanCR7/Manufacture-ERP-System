@@ -264,7 +264,7 @@ export default function CrmOpportunitiesPage({ bootstrap }) {
       {/* Header Bar (matching Leads page) */}
       <CrmPageHeaderBar
         title="All Deals"
-        subtitle="Stage View · Drag cards between stages · Click Filter to filter · Map view with directions"
+        subtitle="Click any row or card to open Overview & Timeline · Hover truncated text to view full details"
         badge={
           <span className="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-900 text-[10.5px] font-bold text-indigo-700 dark:text-indigo-300 tabular-nums">
             {deals.length} Deals · {formatINR(deals.reduce((s, d) => s + Number(d.value || 0), 0))}
@@ -509,32 +509,30 @@ export default function CrmOpportunitiesPage({ bootstrap }) {
                           key={d.id}
                           draggable
                           onDragStart={() => setDragId(d.id)}
-                          className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-3 shadow-sm cursor-grab active:cursor-grabbing hover:border-blue-400 transition-all text-xs space-y-1"
+                          onClick={() => goDetail(d.id)}
+                          title={`Open Overview & Timeline — ${d.title}`}
+                          className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2.5 shadow-sm cursor-pointer hover:border-blue-400 transition-all text-[11px] space-y-1"
                         >
                           <div className="flex items-start justify-between gap-2">
-                            <button
-                              type="button"
-                              onClick={() => goDetail(d.id)}
-                              className="font-bold text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 leading-snug text-left cursor-pointer"
-                            >
+                            <span title={d.title} className="font-bold text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 leading-snug text-left truncate">
                               {d.title}
-                            </button>
+                            </span>
                             <button
                               type="button"
-                              onClick={() => setMetaTarget({ id: d.id, title: d.opp_no })}
+                              onClick={(e) => { e.stopPropagation(); setMetaTarget({ id: d.id, title: d.opp_no }); }}
                               title="Notes & Attachments"
                               className="text-slate-400 hover:text-indigo-600 shrink-0 cursor-pointer"
                             >
                               <Paperclip className="h-3 w-3" />
                             </button>
                           </div>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400">{d.stage}</p>
-                          <p className="text-[11px] font-medium text-blue-600 dark:text-blue-400 truncate">
+                          <p title={d.stage} className="text-[10px] text-slate-500 dark:text-slate-400 truncate">{d.stage}</p>
+                          <p title={d.account_display_name || d.customer_name || ''} className="text-[10.5px] font-medium text-blue-600 dark:text-blue-400 truncate">
                             {d.account_display_name || d.customer_name || '—'}
                           </p>
-                          <p className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate">{d.owner_name || '—'}</p>
+                          <p title={d.owner_name || ''} className="text-[10px] text-slate-500 dark:text-slate-400 truncate">{d.owner_name || '—'}</p>
                           {(d.contact_display_name || d.contact_name) && (
-                            <p className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate">
+                            <p title={d.contact_display_name || d.contact_name} className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
                               {d.contact_display_name || d.contact_name}
                             </p>
                           )}
@@ -579,12 +577,12 @@ export default function CrmOpportunitiesPage({ bootstrap }) {
           </div>
         </div>
       ) : (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-sm">
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead className="bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-sm w-full">
+          <div className="w-full overflow-hidden">
+            <table className="w-full table-fixed text-[10.5px]">
+              <thead className="bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 text-[10px] uppercase tracking-wide">
                 <tr>
-                  <th className="w-10 px-3 py-2.5 text-center">
+                  <th className="w-[2.5%] px-1 py-2 text-center">
                     <input
                       type="checkbox"
                       checked={pageRows.length > 0 && selectedIds.length === pageRows.length}
@@ -592,32 +590,39 @@ export default function CrmOpportunitiesPage({ bootstrap }) {
                       className="h-3.5 w-3.5 accent-blue-600 cursor-pointer"
                     />
                   </th>
-                  <th className="px-3 py-2.5 text-left font-bold whitespace-nowrap">Deal #</th>
-                  <th className="px-3 py-2.5 text-left font-bold">Deal Name</th>
-                  <th className="px-3 py-2.5 text-left font-bold">Account Name</th>
-                  <th className="px-3 py-2.5 text-left font-bold">Contact Name</th>
-                  <th className="px-3 py-2.5 text-left font-bold">Stage</th>
-                  <th className="px-3 py-2.5 text-right font-bold whitespace-nowrap">Amount</th>
-                  <th className="px-3 py-2.5 text-right font-bold whitespace-nowrap">Prob %</th>
-                  <th className="px-3 py-2.5 text-right font-bold whitespace-nowrap">Expected Rev.</th>
-                  <th className="px-3 py-2.5 text-left font-bold whitespace-nowrap">Closing Date</th>
-                  <th className="px-3 py-2.5 text-left font-bold">Location</th>
-                  <th className="px-3 py-2.5 text-left font-bold">Deal Owner</th>
-                  <th className="px-3 py-2.5 text-right font-bold">Actions</th>
+                  <th className="w-[6.5%] px-1 py-2 text-left font-bold truncate" title="Deal #">Deal #</th>
+                  <th className="w-[12%] px-1.5 py-2 text-left font-bold truncate" title="Deal Name">Deal Name</th>
+                  <th className="w-[10%] px-1.5 py-2 text-left font-bold truncate" title="Account Name">Account</th>
+                  <th className="w-[9%] px-1.5 py-2 text-left font-bold truncate" title="Contact Name">Contact</th>
+                  <th className="w-[9%] px-1.5 py-2 text-left font-bold truncate" title="Stage">Stage</th>
+                  <th className="w-[7.5%] px-1.5 py-2 text-right font-bold truncate" title="Amount">Amount</th>
+                  <th className="w-[4%] px-1 py-2 text-right font-bold truncate" title="Probability %">Prob</th>
+                  <th className="w-[7.5%] px-1.5 py-2 text-right font-bold truncate" title="Expected Revenue">Exp. Rev.</th>
+                  <th className="w-[7%] px-1 py-2 text-left font-bold truncate" title="Closing Date">Close</th>
+                  <th className="w-[8%] px-1.5 py-2 text-left font-bold truncate" title="Location">Location</th>
+                  <th className="w-[7%] px-1.5 py-2 text-left font-bold truncate" title="Deal Owner">Owner</th>
+                  <th className="w-[10%] px-1.5 py-2 text-right font-bold truncate" title="Actions">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
                 {isLoading ? (
-                  <tr><td colSpan={13} className="py-12 text-center text-slate-400">Loading deals...</td></tr>
+                  <tr><td colSpan={13} className="py-10 text-center text-slate-400">Loading deals...</td></tr>
                 ) : pageRows.length === 0 ? (
-                  <tr><td colSpan={13} className="py-12 text-center text-slate-400">No deals found.</td></tr>
+                  <tr><td colSpan={13} className="py-10 text-center text-slate-400">No deals found.</td></tr>
                 ) : (
                   pageRows.map((d) => {
                     const textLoc = d.address_line || [d.city, d.state].filter(Boolean).join(', ');
                     const hasPin = d.latitude !== null && d.latitude !== undefined && d.longitude !== null && d.longitude !== undefined;
+                    const accName = d.account_display_name || d.customer_name || '';
+                    const cntName = d.contact_display_name || d.contact_name || '';
                     return (
-                      <tr key={d.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
-                        <td className="px-3 py-2.5 text-center">
+                      <tr
+                        key={d.id}
+                        onClick={() => goDetail(d.id)}
+                        title={`Open Overview & Timeline — ${d.title}`}
+                        className="hover:bg-blue-50/70 dark:hover:bg-slate-800/70 transition-colors cursor-pointer"
+                      >
+                        <td className="px-1 py-1.5 text-center" onClick={(e) => e.stopPropagation()}>
                           <input
                             type="checkbox"
                             checked={selectedIds.includes(d.id)}
@@ -625,40 +630,74 @@ export default function CrmOpportunitiesPage({ bootstrap }) {
                             className="h-3.5 w-3.5 accent-blue-600 cursor-pointer"
                           />
                         </td>
-                        <td className="px-3 py-2.5 font-mono font-bold text-indigo-600 whitespace-nowrap">{d.opp_no}</td>
-                        <td className="px-3 py-2.5">
-                          <button type="button" onClick={() => goDetail(d.id)} className="font-bold text-blue-600 dark:text-blue-400 hover:underline text-left cursor-pointer">
-                            {d.title}
-                          </button>
+                        <td className="px-1 py-1.5 font-mono font-bold text-indigo-600 overflow-hidden" title={d.opp_no || ''}>
+                          <span className="block truncate">{d.opp_no}</span>
                         </td>
-                        <td className="px-3 py-2.5 text-slate-700 dark:text-slate-200">{d.account_display_name || d.customer_name || '—'}</td>
-                        <td className="px-3 py-2.5 text-slate-500">{d.contact_display_name || d.contact_name || '—'}</td>
-                        <td className="px-3 py-2.5 whitespace-nowrap"><CrmStatusBadge status={d.stage} /></td>
-                        <td className="px-3 py-2.5 text-right font-bold tabular-nums">{formatINR(d.value)}</td>
-                        <td className="px-3 py-2.5 text-right tabular-nums">{d.probability}%</td>
-                        <td className="px-3 py-2.5 text-right text-emerald-600 dark:text-emerald-400 font-semibold tabular-nums">{formatINR(d.weighted_value)}</td>
-                        <td className="px-3 py-2.5 whitespace-nowrap text-slate-500">{formatDateShort(d.expected_close)}</td>
-                        <td className="px-3 py-2.5">
+                        <td className="px-1.5 py-1.5 overflow-hidden" title={d.title || ''}>
+                          <span className="font-bold text-blue-600 dark:text-blue-400 hover:underline block truncate">
+                            {d.title}
+                          </span>
+                        </td>
+                        <td className="px-1.5 py-1.5 text-slate-700 dark:text-slate-200 overflow-hidden" title={accName}>
+                          <span className="block truncate">{accName || '—'}</span>
+                        </td>
+                        <td className="px-1.5 py-1.5 text-slate-500 overflow-hidden" title={cntName}>
+                          <span className="block truncate">{cntName || '—'}</span>
+                        </td>
+                        <td className="px-1.5 py-1.5 overflow-hidden" title={d.stage || ''}>
+                          <div className="truncate"><CrmStatusBadge status={d.stage} /></div>
+                        </td>
+                        <td className="px-1.5 py-1.5 text-right font-bold tabular-nums overflow-hidden" title={formatINR(d.value)}>
+                          <span className="block truncate">{formatINR(d.value)}</span>
+                        </td>
+                        <td className="px-1 py-1.5 text-right tabular-nums overflow-hidden" title={`${d.probability}%`}>
+                          {d.probability}%
+                        </td>
+                        <td className="px-1.5 py-1.5 text-right text-emerald-600 dark:text-emerald-400 font-semibold tabular-nums overflow-hidden" title={formatINR(d.weighted_value)}>
+                          <span className="block truncate">{formatINR(d.weighted_value)}</span>
+                        </td>
+                        <td className="px-1 py-1.5 text-slate-500 overflow-hidden" title={formatDateShort(d.expected_close)}>
+                          <span className="block truncate">{formatDateShort(d.expected_close)}</span>
+                        </td>
+                        <td className="px-1.5 py-1.5 overflow-hidden" title={textLoc}>
                           {textLoc ? (
-                            <button type="button" onClick={() => goDetail(d.id)} className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 hover:underline max-w-[160px] cursor-pointer">
-                              <MapPin className={`h-3.5 w-3.5 shrink-0 ${hasPin ? 'text-rose-500' : 'text-slate-400'}`} />
+                            <span className="inline-flex items-center gap-0.5 text-blue-600 dark:text-blue-400 max-w-full">
+                              <MapPin className={`h-3 w-3 shrink-0 ${hasPin ? 'text-rose-500' : 'text-slate-400'}`} />
                               <span className="truncate">{textLoc}</span>
-                            </button>
+                            </span>
                           ) : '—'}
                         </td>
-                        <td className="px-3 py-2.5 text-slate-600 dark:text-slate-300 whitespace-nowrap">{d.owner_name || '—'}</td>
-                        <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1">
-                            <button type="button" onClick={() => goEdit(d.id)} className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-blue-100 text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer">
-                              <Edit3 className="h-3 w-3" /> Edit
+                        <td className="px-1.5 py-1.5 text-slate-600 dark:text-slate-300 overflow-hidden" title={d.owner_name || ''}>
+                          <span className="block truncate">{d.owner_name || '—'}</span>
+                        </td>
+                        <td className="px-1.5 py-1.5 text-right overflow-hidden" onClick={(e) => e.stopPropagation()}>
+                          <div className="inline-flex items-center justify-end gap-0.5">
+                            <button
+                              type="button"
+                              onClick={() => goEdit(d.id)}
+                              title="Edit deal"
+                              className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-blue-100 text-[10px] font-bold inline-flex items-center gap-0.5 cursor-pointer shrink-0"
+                            >
+                              <Edit3 className="h-2.5 w-2.5" /> Edit
                             </button>
                             {d.customer_id && (
-                              <button type="button" onClick={() => navigate(`/crm/enquiries?oppId=${d.id}&customerId=${d.customer_id}`)} className="px-2 py-1 rounded-lg bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 text-[10.5px] font-bold cursor-pointer">
-                                Enquiry
+                              <button
+                                type="button"
+                                onClick={() => navigate(`/crm/enquiries?oppId=${d.id}&customerId=${d.customer_id}`)}
+                                title="Open Enquiry"
+                                className="px-1 py-0.5 rounded bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 text-[10px] font-bold cursor-pointer shrink-0"
+                              >
+                                <span className="hidden 2xl:inline">Enquiry</span>
+                                <span className="2xl:hidden">Enq</span>
                               </button>
                             )}
-                            <button type="button" onClick={() => setMetaTarget({ id: d.id, title: d.opp_no })} className="p-1 text-slate-400 hover:text-indigo-600 cursor-pointer">
-                              <Paperclip className="h-3.5 w-3.5" />
+                            <button
+                              type="button"
+                              onClick={() => setMetaTarget({ id: d.id, title: d.opp_no })}
+                              title="Notes & Attachments"
+                              className="p-0.5 text-slate-400 hover:text-indigo-600 cursor-pointer shrink-0"
+                            >
+                              <Paperclip className="h-3 w-3" />
                             </button>
                           </div>
                         </td>

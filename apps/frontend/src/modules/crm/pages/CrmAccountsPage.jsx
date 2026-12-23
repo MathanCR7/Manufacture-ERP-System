@@ -225,7 +225,7 @@ export default function CrmAccountsPage({ bootstrap }) {
     <div className="pt-2 pb-6 space-y-2.5">
       <CrmPageHeaderBar
         title="All Accounts"
-        subtitle="Click any account name to edit or sync live ERP customers"
+        subtitle="Click any row to open Overview & Timeline · Hover truncated text to view full details"
         actions={
           <>
             {erpCustCount > 0 && (
@@ -432,54 +432,69 @@ export default function CrmAccountsPage({ bootstrap }) {
                   const logo = resolveMediaUrl(r.account_image);
                   const addrText = r.billing_address || [r.billing_city, r.billing_state].filter(Boolean).join(', ');
                   return (
-                    <div key={r.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5 shadow-xs hover:border-blue-300">
-                      <div className="flex items-start gap-2.5 min-w-0">
-                        <div className="h-10 w-10 rounded-lg bg-blue-50 dark:bg-blue-950/60 overflow-hidden shrink-0 flex items-center justify-center text-xs font-bold text-blue-700 dark:text-blue-300">
+                    <div
+                      key={r.id}
+                      onClick={() => navigate(`/crm/accounts/${r.id}`)}
+                      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2 shadow-sm hover:border-blue-400 hover:bg-blue-50/30 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-start gap-2 min-w-0">
+                        <div className="h-9 w-9 rounded-lg bg-blue-50 dark:bg-blue-950/60 overflow-hidden shrink-0 flex items-center justify-center text-[11px] font-bold text-blue-700 dark:text-blue-300">
                           {logo ? <img src={logo} alt={r.account_name} className="w-full h-full object-cover" /> : (r.account_name || 'A').slice(0, 2).toUpperCase()}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <button
-                            type="button"
-                            onClick={() => navigate(`/crm/accounts/${r.id}`)}
-                            className="font-bold text-sm text-blue-600 dark:text-blue-400 hover:underline truncate block cursor-pointer"
-                          >
+                          <p title={r.account_name} className="font-bold text-xs text-blue-600 dark:text-blue-400 truncate">
                             {r.account_name}
-                          </button>
-                          <p className="text-[11px] text-slate-500 truncate">{r.account_type || r.industry || r.account_number || r.account_no}</p>
+                          </p>
+                          <p title={r.account_type || r.industry || r.account_number || r.account_no} className="text-[10.5px] text-slate-500 truncate">{r.account_type || r.industry || r.account_number || r.account_no}</p>
                         </div>
                         {r.rating && <CrmStatusBadge status={r.rating} />}
                       </div>
-                      <div className="text-xs text-slate-600 dark:text-slate-300 space-y-1">
+                      <div className="text-[11px] text-slate-600 dark:text-slate-300 space-y-1">
                         {r.phone && (
-                          <p className="inline-flex items-center gap-1"><Phone className="h-3 w-3 text-slate-400" /> {r.phone}</p>
+                          <p title={r.phone} className="inline-flex items-center gap-1 truncate max-w-full"><Phone className="h-3 w-3 text-slate-400 shrink-0" /> {r.phone}</p>
                         )}
                         {r.website && (
-                          <a href={normalizeUrl(r.website)} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline truncate flex items-center gap-1">
+                          <a
+                            href={normalizeUrl(r.website)}
+                            target="_blank"
+                            rel="noreferrer"
+                            title={r.website}
+                            onClick={(e) => e.stopPropagation()}
+                            className="text-blue-600 hover:underline truncate flex items-center gap-1"
+                          >
                             <ExternalLink className="h-3 w-3 shrink-0" /> <span className="truncate">{r.website}</span>
                           </a>
                         )}
                         {addrText && (
                           <button
                             type="button"
-                            onClick={() => setMapPreview({
-                              title: `Locate on Map — ${r.account_name}`,
-                              formattedAddress: addrText,
-                              lat: r.billing_lat,
-                              lng: r.billing_lng,
-                            })}
-                            className="flex items-center gap-1 text-[11px] text-blue-600 hover:underline truncate max-w-full cursor-pointer"
+                            title={addrText}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setMapPreview({
+                                title: `Locate on Map — ${r.account_name}`,
+                                formattedAddress: addrText,
+                                lat: r.billing_lat,
+                                lng: r.billing_lng,
+                              });
+                            }}
+                            className="flex items-center gap-1 text-[10.5px] text-blue-600 hover:underline truncate max-w-full cursor-pointer"
                           >
                             <MapPin className="h-3 w-3 text-rose-500 shrink-0" /> <span className="truncate">{addrText}</span>
                           </button>
                         )}
                       </div>
-                      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
+                      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10.5px] text-slate-400">
                         {r.customer_id ? (
-                          <Link to={`/crm/customers/${r.customer_id}`} className="text-emerald-600 font-semibold hover:underline">
+                          <Link
+                            to={`/crm/customers/${r.customer_id}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="text-emerald-600 font-semibold hover:underline"
+                          >
                             Customer 360°
                           </Link>
                         ) : <span />}
-                        <span>{r.owner_name || '—'}</span>
+                        <span title={r.owner_name || ''} className="truncate max-w-[120px]">{r.owner_name || '—'}</span>
                       </div>
                     </div>
                   );
@@ -487,41 +502,41 @@ export default function CrmAccountsPage({ bootstrap }) {
               )}
             </div>
           ) : (
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className={`w-full ${viewMode === 'table' ? 'text-[11px]' : 'text-xs'}`}>
-                  <thead className="bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300">
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden w-full">
+              <div className="w-full overflow-hidden">
+                <table className={`w-full table-fixed ${viewMode === 'table' ? 'text-[10px]' : 'text-[11px]'}`}>
+                  <thead className="bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 text-[10px] uppercase tracking-wide">
                     <tr>
-                      <th className="w-9 px-3 py-2.5 text-center">
+                      <th className="w-[3%] px-1 py-2 text-center">
                         <input
                           type="checkbox"
                           checked={pageRows.length > 0 && selectedIds.length === pageRows.length}
                           onChange={(e) => toggleAllPage(e.target.checked)}
-                          className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600"
+                          className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 cursor-pointer"
                         />
                       </th>
-                      <th className="px-3 py-2.5 text-left font-bold whitespace-nowrap">Account Name</th>
-                      <th className="px-3 py-2.5 text-left font-bold whitespace-nowrap">Phone</th>
-                      <th className="px-3 py-2.5 text-left font-bold whitespace-nowrap">Website</th>
-                      <th className="px-3 py-2.5 text-left font-bold whitespace-nowrap">Account Owner</th>
+                      <th className={`${viewMode === 'table' ? 'w-[16%]' : 'w-[28%]'} px-1.5 py-2 text-left font-bold truncate`} title="Account Name">Account Name</th>
+                      <th className={`${viewMode === 'table' ? 'w-[10%]' : 'w-[16%]'} px-1.5 py-2 text-left font-bold truncate`} title="Phone">Phone</th>
+                      <th className={`${viewMode === 'table' ? 'w-[13%]' : 'w-[24%]'} px-1.5 py-2 text-left font-bold truncate`} title="Website">Website</th>
+                      <th className={`${viewMode === 'table' ? 'w-[9%]' : 'w-[17%]'} px-1.5 py-2 text-left font-bold truncate`} title="Account Owner">Owner</th>
                       {viewMode === 'table' && (
                         <>
-                          <th className="px-3 py-2.5 text-left font-bold whitespace-nowrap">Account #</th>
-                          <th className="px-3 py-2.5 text-left font-bold whitespace-nowrap">Type</th>
-                          <th className="px-3 py-2.5 text-left font-bold whitespace-nowrap">Industry</th>
-                          <th className="px-3 py-2.5 text-left font-bold whitespace-nowrap">Rating</th>
-                          <th className="px-3 py-2.5 text-right font-bold whitespace-nowrap">Annual Revenue</th>
+                          <th className="w-[8%] px-1.5 py-2 text-left font-bold truncate" title="Account Number">Account #</th>
+                          <th className="w-[7%] px-1.5 py-2 text-left font-bold truncate" title="Account Type">Type</th>
+                          <th className="w-[8%] px-1.5 py-2 text-left font-bold truncate" title="Industry">Industry</th>
+                          <th className="w-[6%] px-1.5 py-2 text-left font-bold truncate" title="Rating">Rating</th>
+                          <th className="w-[9%] px-1.5 py-2 text-right font-bold truncate" title="Annual Revenue">Revenue</th>
                         </>
                       )}
-                      <th className="px-3 py-2.5 text-right font-bold whitespace-nowrap">Actions</th>
+                      <th className={`${viewMode === 'table' ? 'w-[11%]' : 'w-[12%]'} px-1.5 py-2 text-right font-bold truncate`} title="Actions">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
                     {isLoading ? (
-                      <tr><td colSpan={11} className="px-4 py-12 text-center text-slate-400">Loading accounts...</td></tr>
+                      <tr><td colSpan={viewMode === 'table' ? 11 : 6} className="px-3 py-10 text-center text-slate-400">Loading accounts...</td></tr>
                     ) : pageRows.length === 0 ? (
                       <tr>
-                        <td colSpan={11} className="px-4 py-12 text-center text-slate-400">
+                        <td colSpan={viewMode === 'table' ? 11 : 6} className="px-3 py-10 text-center text-slate-400">
                           <p>No CRM accounts yet.</p>
                           <div className="mt-3 flex items-center justify-center gap-2">
                             {erpCustCount > 0 && (
@@ -548,28 +563,30 @@ export default function CrmAccountsPage({ bootstrap }) {
                         const addrText = r.billing_address || [r.billing_city, r.billing_state].filter(Boolean).join(', ');
                         const hasPin = r.billing_lat !== null && r.billing_lat !== undefined && r.billing_lng !== null && r.billing_lng !== undefined;
                         return (
-                          <tr key={r.id} className="hover:bg-blue-50/40 dark:hover:bg-slate-800/50 transition-colors">
-                            <td className="px-3 py-2.5 text-center">
+                          <tr
+                            key={r.id}
+                            onClick={() => navigate(`/crm/accounts/${r.id}`)}
+                            title={`Open Overview & Timeline — ${r.account_name}`}
+                            className="hover:bg-blue-50/70 dark:hover:bg-slate-800/70 transition-colors cursor-pointer"
+                          >
+                            <td className="px-1 py-1.5 text-center" onClick={(e) => e.stopPropagation()}>
                               <input
                                 type="checkbox"
                                 checked={selectedIds.includes(r.id)}
                                 onChange={() => toggleOne(r.id)}
-                                className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600"
+                                className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 cursor-pointer"
                               />
                             </td>
-                            <td className="px-3 py-2.5 whitespace-nowrap">
-                              <div className="flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => navigate(`/crm/accounts/${r.id}`)}
-                                  className="font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
-                                >
+                            <td className="px-1.5 py-1.5 overflow-hidden" title={r.account_name || ''}>
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="font-semibold text-blue-600 dark:text-blue-400 hover:underline truncate">
                                   {r.account_name}
-                                </button>
+                                </span>
                                 {r.customer_id && (
                                   <Link
                                     to={`/crm/customers/${r.customer_id}`}
-                                    className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold hover:bg-emerald-100"
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="px-1 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[9.5px] font-bold hover:bg-emerald-100 shrink-0"
                                     title="Open ERP Customer 360°"
                                   >
                                     360°
@@ -577,41 +594,56 @@ export default function CrmAccountsPage({ bootstrap }) {
                                 )}
                               </div>
                             </td>
-                            <td className="px-3 py-2.5 whitespace-nowrap text-slate-700 dark:text-slate-200">
+                            <td className="px-1.5 py-1.5 text-slate-700 dark:text-slate-200 overflow-hidden" title={r.phone || ''}>
                               {r.phone ? (
-                                <a href={`tel:${r.phone}`} className="inline-flex items-center gap-1.5 hover:text-blue-600">
-                                  <span>{r.phone}</span>
-                                  <Phone className="h-3 w-3 text-slate-400" />
+                                <a
+                                  href={`tel:${r.phone}`}
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="inline-flex items-center gap-1 hover:text-blue-600 max-w-full"
+                                >
+                                  <span className="truncate">{r.phone}</span>
+                                  <Phone className="h-2.5 w-2.5 text-slate-400 shrink-0" />
                                 </a>
                               ) : '—'}
                             </td>
-                            <td className="px-3 py-2.5 whitespace-nowrap max-w-[240px] truncate">
+                            <td className="px-1.5 py-1.5 overflow-hidden" title={r.website || ''}>
                               {r.website ? (
                                 <a
                                   href={normalizeUrl(r.website)}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1"
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1 max-w-full"
                                 >
                                   <span className="truncate">{r.website}</span>
-                                  <ExternalLink className="h-3 w-3 shrink-0" />
+                                  <ExternalLink className="h-2.5 w-2.5 shrink-0" />
                                 </a>
                               ) : '—'}
                             </td>
-                            <td className="px-3 py-2.5 whitespace-nowrap text-slate-700 dark:text-slate-200">
-                              {r.owner_name || '—'}
+                            <td className="px-1.5 py-1.5 text-slate-700 dark:text-slate-200 overflow-hidden" title={r.owner_name || ''}>
+                              <span className="block truncate">{r.owner_name || '—'}</span>
                             </td>
                             {viewMode === 'table' && (
                               <>
-                                <td className="px-3 py-2.5 whitespace-nowrap font-mono text-slate-500">{r.account_number || r.account_no}</td>
-                                <td className="px-3 py-2.5 whitespace-nowrap">{r.account_type || '—'}</td>
-                                <td className="px-3 py-2.5 whitespace-nowrap">{r.industry || '—'}</td>
-                                <td className="px-3 py-2.5 whitespace-nowrap">{r.rating ? <CrmStatusBadge status={r.rating} /> : '—'}</td>
-                                <td className="px-3 py-2.5 whitespace-nowrap text-right font-semibold tabular-nums">{r.annual_revenue ? formatINR(r.annual_revenue) : '—'}</td>
+                                <td className="px-1.5 py-1.5 font-mono text-slate-500 overflow-hidden" title={r.account_number || r.account_no || ''}>
+                                  <span className="block truncate">{r.account_number || r.account_no}</span>
+                                </td>
+                                <td className="px-1.5 py-1.5 overflow-hidden" title={r.account_type || ''}>
+                                  <span className="block truncate">{r.account_type || '—'}</span>
+                                </td>
+                                <td className="px-1.5 py-1.5 overflow-hidden" title={r.industry || ''}>
+                                  <span className="block truncate">{r.industry || '—'}</span>
+                                </td>
+                                <td className="px-1.5 py-1.5 overflow-hidden" title={r.rating || ''}>
+                                  {r.rating ? <div className="truncate"><CrmStatusBadge status={r.rating} /></div> : '—'}
+                                </td>
+                                <td className="px-1.5 py-1.5 text-right font-semibold tabular-nums overflow-hidden" title={r.annual_revenue ? formatINR(r.annual_revenue) : ''}>
+                                  <span className="block truncate">{r.annual_revenue ? formatINR(r.annual_revenue) : '—'}</span>
+                                </td>
                               </>
                             )}
-                            <td className="px-3 py-2.5 whitespace-nowrap text-right">
-                              <div className="inline-flex items-center gap-1">
+                            <td className="px-1.5 py-1.5 text-right overflow-hidden" onClick={(e) => e.stopPropagation()}>
+                              <div className="inline-flex items-center justify-end gap-0.5">
                                 {(addrText || hasPin) && (
                                   <button
                                     type="button"
@@ -621,26 +653,27 @@ export default function CrmAccountsPage({ bootstrap }) {
                                       lat: r.billing_lat,
                                       lng: r.billing_lng,
                                     })}
-                                    className="p-1 rounded hover:bg-blue-50 cursor-pointer"
-                                    title="Locate on map"
+                                    className="p-0.5 rounded hover:bg-blue-50 cursor-pointer shrink-0"
+                                    title={addrText || 'Locate on map'}
                                   >
-                                    <MapPin className={`h-3.5 w-3.5 ${hasPin ? 'text-rose-500' : 'text-slate-400'}`} />
+                                    <MapPin className={`h-3 w-3 ${hasPin ? 'text-rose-500' : 'text-slate-400'}`} />
                                   </button>
                                 )}
                                 <button
                                   type="button"
                                   onClick={() => navigate(`/crm/accounts/${r.id}/edit`)}
-                                  className="px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-blue-100 text-[10.5px] font-bold cursor-pointer"
+                                  title="Edit account"
+                                  className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-blue-100 text-[10px] font-bold cursor-pointer shrink-0"
                                 >
                                   Edit
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setMetaTarget({ type: 'Account', id: r.id, title: r.account_no })}
-                                  className="p-1 rounded text-slate-400 hover:text-blue-600 cursor-pointer"
+                                  className="p-0.5 rounded text-slate-400 hover:text-blue-600 cursor-pointer shrink-0"
                                   title="Notes & Attachments"
                                 >
-                                  <Paperclip className="h-3.5 w-3.5" />
+                                  <Paperclip className="h-3 w-3" />
                                 </button>
                               </div>
                             </td>

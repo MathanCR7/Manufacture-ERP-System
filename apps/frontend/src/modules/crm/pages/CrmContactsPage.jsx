@@ -180,7 +180,7 @@ export default function CrmContactsPage({ bootstrap }) {
     <div className="pt-2 pb-6 space-y-2.5">
       <CrmPageHeaderBar
         title="All Contacts"
-        subtitle="Customer & vendor contacts synced with ERP accounts"
+        subtitle="Click any row to open Overview & Timeline · Hover truncated text to view full details"
         actions={
           <>
             <button
@@ -375,51 +375,60 @@ export default function CrmContactsPage({ bootstrap }) {
                   const avatar = resolveMediaUrl(r.contact_image);
                   const addrText = r.mailing_address || [r.mailing_city, r.mailing_state].filter(Boolean).join(', ');
                   return (
-                    <div key={r.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5 shadow-xs hover:border-blue-300">
-                      <div className="flex items-start gap-2.5 min-w-0">
-                        <div className="h-10 w-10 rounded-full bg-emerald-100 dark:bg-emerald-950/60 overflow-hidden shrink-0 flex items-center justify-center text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                    <div
+                      key={r.id}
+                      onClick={() => navigate(`/crm/contacts/${r.id}`)}
+                      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2 shadow-sm hover:border-blue-400 hover:bg-blue-50/30 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-start gap-2 min-w-0">
+                        <div className="h-9 w-9 rounded-full bg-emerald-100 dark:bg-emerald-950/60 overflow-hidden shrink-0 flex items-center justify-center text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
                           {avatar ? <img src={avatar} alt={r.name} className="w-full h-full object-cover" /> : (r.name || 'C').slice(0, 2).toUpperCase()}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <button
-                            type="button"
-                            onClick={() => navigate(`/crm/contacts/${r.id}`)}
-                            className="font-bold text-sm text-blue-600 dark:text-blue-400 hover:underline truncate block cursor-pointer"
-                          >
+                          <p title={r.name} className="font-bold text-xs text-blue-600 dark:text-blue-400 truncate">
                             {r.name}
-                          </button>
-                          <p className="text-xs text-slate-500 truncate">{r.title || r.role || r.department || '—'}</p>
+                          </p>
+                          <p title={r.title || r.role || r.department || ''} className="text-[11px] text-slate-500 truncate">{r.title || r.role || r.department || '—'}</p>
                         </div>
                       </div>
-                      <div className="text-xs text-slate-600 dark:text-slate-300 space-y-1">
+                      <div className="text-[11px] text-slate-600 dark:text-slate-300 space-y-1">
                         {r.account_name && (
-                          <Link to={`/crm/customers/${r.customer_id}`} className="text-blue-600 dark:text-blue-400 hover:underline block truncate">
+                          <Link
+                            to={`/crm/customers/${r.customer_id}`}
+                            onClick={(e) => e.stopPropagation()}
+                            title={`Account: ${r.account_name}`}
+                            className="text-blue-600 dark:text-blue-400 hover:underline block truncate"
+                          >
                             Account: {r.account_name}
                           </Link>
                         )}
-                        {r.resolved_vendor_name && <p className="truncate text-slate-500">Vendor: {r.resolved_vendor_name}</p>}
-                        {r.email && <p className="truncate">{r.email}</p>}
+                        {r.resolved_vendor_name && <p title={`Vendor: ${r.resolved_vendor_name}`} className="truncate text-slate-500">Vendor: {r.resolved_vendor_name}</p>}
+                        {r.email && <p title={r.email} className="truncate">{r.email}</p>}
                         {(r.phone || r.mobile) && (
-                          <p className="inline-flex items-center gap-1"><Phone className="h-3 w-3 text-slate-400" /> {r.phone || r.mobile}</p>
+                          <p title={r.phone || r.mobile} className="inline-flex items-center gap-1 truncate max-w-full"><Phone className="h-3 w-3 text-slate-400 shrink-0" /> {r.phone || r.mobile}</p>
                         )}
                         {addrText && (
                           <button
                             type="button"
-                            onClick={() => setMapPreview({
-                              title: `Locate on Map — ${r.name}`,
-                              formattedAddress: addrText,
-                              lat: r.mailing_lat,
-                              lng: r.mailing_lng,
-                            })}
-                            className="flex items-center gap-1 text-[11px] text-blue-600 hover:underline truncate max-w-full cursor-pointer"
+                            title={addrText}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setMapPreview({
+                                title: `Locate on Map — ${r.name}`,
+                                formattedAddress: addrText,
+                                lat: r.mailing_lat,
+                                lng: r.mailing_lng,
+                              });
+                            }}
+                            className="flex items-center gap-1 text-[10.5px] text-blue-600 hover:underline truncate max-w-full cursor-pointer"
                           >
                             <MapPin className="h-3 w-3 text-rose-500 shrink-0" /> <span className="truncate">{addrText}</span>
                           </button>
                         )}
                       </div>
-                      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
+                      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10.5px] text-slate-400">
                         <CrmActivityRibbon dueDate={r.next_activity_due_at} subject={r.next_activity_subject} activityType={r.next_activity_type} />
-                        <span className="ml-auto">{r.owner_name || '—'}</span>
+                        <span title={r.owner_name || ''} className="ml-auto truncate max-w-[120px]">{r.owner_name || '—'}</span>
                       </div>
                     </div>
                   );
@@ -427,41 +436,41 @@ export default function CrmContactsPage({ bootstrap }) {
               )}
             </div>
           ) : (
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className={`w-full ${viewMode === 'table' ? 'text-[11px]' : 'text-xs'}`}>
-                  <thead className="bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300">
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden w-full">
+              <div className="w-full overflow-hidden">
+                <table className={`w-full table-fixed ${viewMode === 'table' ? 'text-[10px]' : 'text-[11px]'}`}>
+                  <thead className="bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 text-[10px] uppercase tracking-wide">
                     <tr>
-                      <th className="w-9 px-3 py-2.5 text-center">
+                      <th className="w-[3%] px-1 py-2 text-center">
                         <input
                           type="checkbox"
                           checked={pageRows.length > 0 && selectedIds.length === pageRows.length}
                           onChange={(e) => toggleAllPage(e.target.checked)}
-                          className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600"
+                          className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 cursor-pointer"
                         />
                       </th>
-                      <th className="w-24 px-2 py-2.5 text-left font-bold whitespace-nowrap">Activity</th>
-                      <th className="px-3 py-2.5 text-left font-bold whitespace-nowrap">Contact Name</th>
-                      <th className="px-3 py-2.5 text-left font-bold whitespace-nowrap">Account Name</th>
-                      <th className="px-3 py-2.5 text-left font-bold whitespace-nowrap">Email</th>
-                      <th className="px-3 py-2.5 text-left font-bold whitespace-nowrap">Phone</th>
-                      <th className="px-3 py-2.5 text-left font-bold whitespace-nowrap">Address</th>
+                      <th className={`${viewMode === 'table' ? 'w-[7%]' : 'w-[8%]'} px-1.5 py-2 text-left font-bold truncate`} title="Activity">Activity</th>
+                      <th className={`${viewMode === 'table' ? 'w-[13%]' : 'w-[15%]'} px-1.5 py-2 text-left font-bold truncate`} title="Contact Name">Contact Name</th>
+                      <th className={`${viewMode === 'table' ? 'w-[12%]' : 'w-[15%]'} px-1.5 py-2 text-left font-bold truncate`} title="Account Name">Account Name</th>
+                      <th className={`${viewMode === 'table' ? 'w-[12%]' : 'w-[15%]'} px-1.5 py-2 text-left font-bold truncate`} title="Email">Email</th>
+                      <th className={`${viewMode === 'table' ? 'w-[11%]' : 'w-[12%]'} px-1.5 py-2 text-left font-bold truncate`} title="Phone">Phone</th>
+                      <th className={`${viewMode === 'table' ? 'w-[10%]' : 'w-[13%]'} px-1.5 py-2 text-left font-bold truncate`} title="Address">Address</th>
                       {viewMode === 'table' && (
                         <>
-                          <th className="px-3 py-2.5 text-left font-bold whitespace-nowrap">Vendor Name</th>
-                          <th className="px-3 py-2.5 text-left font-bold whitespace-nowrap">Department</th>
+                          <th className="w-[8%] px-1.5 py-2 text-left font-bold truncate" title="Vendor Name">Vendor</th>
+                          <th className="w-[7%] px-1.5 py-2 text-left font-bold truncate" title="Department">Department</th>
                         </>
                       )}
-                      <th className="px-3 py-2.5 text-left font-bold whitespace-nowrap">Contact Owner</th>
-                      <th className="px-3 py-2.5 text-right font-bold whitespace-nowrap">Actions</th>
+                      <th className={`${viewMode === 'table' ? 'w-[8%]' : 'w-[10%]'} px-1.5 py-2 text-left font-bold truncate`} title="Contact Owner">Owner</th>
+                      <th className="w-[9%] px-1.5 py-2 text-right font-bold truncate" title="Actions">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
                     {isLoading ? (
-                      <tr><td colSpan={11} className="px-4 py-12 text-center text-slate-400">Loading contacts...</td></tr>
+                      <tr><td colSpan={viewMode === 'table' ? 11 : 9} className="px-3 py-10 text-center text-slate-400">Loading contacts...</td></tr>
                     ) : pageRows.length === 0 ? (
                       <tr>
-                        <td colSpan={11} className="px-4 py-12 text-center text-slate-400">
+                        <td colSpan={viewMode === 'table' ? 11 : 9} className="px-3 py-10 text-center text-slate-400">
                           No contacts yet. Click &ldquo;Create Contact&rdquo; to create your first CRM contact.
                         </td>
                       </tr>
@@ -469,88 +478,110 @@ export default function CrmContactsPage({ bootstrap }) {
                       pageRows.map((r) => {
                         const addrText = r.mailing_address || [r.mailing_flat_no, r.mailing_street, r.mailing_city, r.mailing_state].filter(Boolean).join(', ');
                         const hasPin = r.mailing_lat !== null && r.mailing_lat !== undefined && r.mailing_lng !== null && r.mailing_lng !== undefined;
+                        const phoneVal = r.phone || r.mobile || '';
+                        const accDisplay = r.account_name || (r.resolved_vendor_name ? `${r.resolved_vendor_name} (Vendor)` : '');
                         return (
-                          <tr key={r.id} className="hover:bg-blue-50/40 dark:hover:bg-slate-800/50 transition-colors">
-                            <td className="px-3 py-2.5 text-center">
+                          <tr
+                            key={r.id}
+                            onClick={() => navigate(`/crm/contacts/${r.id}`)}
+                            title={`Open Overview & Timeline — ${r.name}`}
+                            className="hover:bg-blue-50/70 dark:hover:bg-slate-800/70 transition-colors cursor-pointer"
+                          >
+                            <td className="px-1 py-1.5 text-center" onClick={(e) => e.stopPropagation()}>
                               <input
                                 type="checkbox"
                                 checked={selectedIds.includes(r.id)}
                                 onChange={() => toggleOne(r.id)}
-                                className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600"
+                                className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 cursor-pointer"
                               />
                             </td>
-                            <td className="px-2 py-2.5 whitespace-nowrap">
-                              <CrmActivityRibbon dueDate={r.next_activity_due_at} subject={r.next_activity_subject} activityType={r.next_activity_type} />
+                            <td className="px-1.5 py-1.5 overflow-hidden">
+                              <div className="truncate" title={r.next_activity_subject || ''}>
+                                <CrmActivityRibbon dueDate={r.next_activity_due_at} subject={r.next_activity_subject} activityType={r.next_activity_type} />
+                              </div>
                             </td>
-                            <td className="px-3 py-2.5 whitespace-nowrap">
-                              <button
-                                type="button"
-                                onClick={() => navigate(`/crm/contacts/${r.id}`)}
-                                className="font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
-                              >
+                            <td className="px-1.5 py-1.5 overflow-hidden" title={r.name || ''}>
+                              <span className="font-semibold text-blue-600 dark:text-blue-400 hover:underline block truncate">
                                 {r.name}
-                              </button>
+                              </span>
                             </td>
-                            <td className="px-3 py-2.5 whitespace-nowrap">
+                            <td className="px-1.5 py-1.5 overflow-hidden" title={accDisplay}>
                               {r.customer_id && r.account_name ? (
-                                <Link to={`/crm/customers/${r.customer_id}`} className="text-blue-600 dark:text-blue-400 hover:underline">
+                                <Link
+                                  to={`/crm/customers/${r.customer_id}`}
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="text-blue-600 dark:text-blue-400 hover:underline block truncate"
+                                >
                                   {r.account_name}
                                 </Link>
-                              ) : (r.resolved_vendor_name ? <span className="text-slate-600 dark:text-slate-300">{r.resolved_vendor_name} (Vendor)</span> : '—')}
+                              ) : (r.resolved_vendor_name ? <span className="text-slate-600 dark:text-slate-300 block truncate">{r.resolved_vendor_name} (Vendor)</span> : '—')}
                             </td>
-                            <td className="px-3 py-2.5 text-slate-600 dark:text-slate-300 max-w-[190px] truncate">
-                              {r.email || '—'}
+                            <td className="px-1.5 py-1.5 text-slate-600 dark:text-slate-300 overflow-hidden" title={r.email || ''}>
+                              <span className="block truncate">{r.email || '—'}</span>
                             </td>
-                            <td className="px-3 py-2.5 whitespace-nowrap text-slate-700 dark:text-slate-200">
-                              {(r.phone || r.mobile) ? (
-                                <a href={`tel:${r.phone || r.mobile}`} className="inline-flex items-center gap-1.5 hover:text-blue-600">
-                                  <span>{r.phone || r.mobile}</span>
-                                  <Phone className="h-3 w-3 text-slate-400" />
+                            <td className="px-1.5 py-1.5 text-slate-700 dark:text-slate-200 overflow-hidden" title={phoneVal}>
+                              {phoneVal ? (
+                                <a
+                                  href={`tel:${phoneVal}`}
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="inline-flex items-center gap-1 hover:text-blue-600 max-w-full"
+                                >
+                                  <span className="truncate">{phoneVal}</span>
+                                  <Phone className="h-2.5 w-2.5 text-slate-400 shrink-0" />
                                 </a>
                               ) : '—'}
                             </td>
-                            <td className="px-3 py-2.5 max-w-[200px]">
+                            <td className="px-1.5 py-1.5 overflow-hidden">
                               {(addrText || hasPin) ? (
                                 <button
                                   type="button"
-                                  onClick={() => setMapPreview({
-                                    title: `Locate on Map — ${r.name}`,
-                                    formattedAddress: addrText || `${r.mailing_lat}, ${r.mailing_lng}`,
-                                    lat: r.mailing_lat,
-                                    lng: r.mailing_lng,
-                                  })}
-                                  className="inline-flex items-center gap-1 text-left text-blue-600 dark:text-blue-400 hover:underline max-w-full cursor-pointer"
+                                  title={addrText || 'Click to locate on map'}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setMapPreview({
+                                      title: `Locate on Map — ${r.name}`,
+                                      formattedAddress: addrText || `${r.mailing_lat}, ${r.mailing_lng}`,
+                                      lat: r.mailing_lat,
+                                      lng: r.mailing_lng,
+                                    });
+                                  }}
+                                  className="inline-flex items-center gap-0.5 text-left text-blue-600 dark:text-blue-400 hover:underline max-w-full cursor-pointer"
                                 >
-                                  <MapPin className={`h-3.5 w-3.5 shrink-0 ${hasPin ? 'text-rose-500' : 'text-slate-400'}`} />
+                                  <MapPin className={`h-3 w-3 shrink-0 ${hasPin ? 'text-rose-500' : 'text-slate-400'}`} />
                                   <span className="truncate">{addrText || 'View pin'}</span>
                                 </button>
                               ) : '—'}
                             </td>
                             {viewMode === 'table' && (
                               <>
-                                <td className="px-3 py-2.5 whitespace-nowrap text-slate-600 dark:text-slate-300">{r.resolved_vendor_name || '—'}</td>
-                                <td className="px-3 py-2.5 whitespace-nowrap text-slate-600 dark:text-slate-300">{r.department || '—'}</td>
+                                <td className="px-1.5 py-1.5 text-slate-600 dark:text-slate-300 overflow-hidden" title={r.resolved_vendor_name || ''}>
+                                  <span className="block truncate">{r.resolved_vendor_name || '—'}</span>
+                                </td>
+                                <td className="px-1.5 py-1.5 text-slate-600 dark:text-slate-300 overflow-hidden" title={r.department || ''}>
+                                  <span className="block truncate">{r.department || '—'}</span>
+                                </td>
                               </>
                             )}
-                            <td className="px-3 py-2.5 whitespace-nowrap text-slate-700 dark:text-slate-200">
-                              {r.owner_name || '—'}
+                            <td className="px-1.5 py-1.5 text-slate-700 dark:text-slate-200 overflow-hidden" title={r.owner_name || ''}>
+                              <span className="block truncate">{r.owner_name || '—'}</span>
                             </td>
-                            <td className="px-3 py-2.5 whitespace-nowrap text-right">
-                              <div className="inline-flex items-center gap-1">
+                            <td className="px-1.5 py-1.5 text-right overflow-hidden" onClick={(e) => e.stopPropagation()}>
+                              <div className="inline-flex items-center justify-end gap-0.5">
                                 <button
                                   type="button"
                                   onClick={() => navigate(`/crm/contacts/${r.id}/edit`)}
-                                  className="px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-blue-100 text-[10.5px] font-bold cursor-pointer"
+                                  title="Edit contact"
+                                  className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-blue-100 text-[10px] font-bold cursor-pointer shrink-0"
                                 >
                                   Edit
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setMetaTarget({ type: 'Contact', id: r.id, title: r.contact_no || r.name })}
-                                  className="p-1 rounded text-slate-400 hover:text-blue-600 cursor-pointer"
+                                  className="p-0.5 rounded text-slate-400 hover:text-blue-600 cursor-pointer shrink-0"
                                   title="Notes & Attachments"
                                 >
-                                  <Paperclip className="h-3.5 w-3.5" />
+                                  <Paperclip className="h-3 w-3" />
                                 </button>
                               </div>
                             </td>

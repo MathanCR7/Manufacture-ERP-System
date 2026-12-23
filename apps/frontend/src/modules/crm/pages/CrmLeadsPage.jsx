@@ -274,7 +274,7 @@ export default function CrmLeadsPage({ bootstrap }) {
     <div className="pt-2 pb-6 space-y-2.5">
       <CrmPageHeaderBar
         title="All Leads"
-        subtitle="Click any lead name to edit or map pin to locate on map"
+        subtitle="Click any row to open Overview & Timeline · Hover truncated text to view full details"
         actions={
           <>
             <label className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer shadow-2xs">
@@ -472,54 +472,58 @@ export default function CrmLeadsPage({ bootstrap }) {
                   const avatar = resolveMediaUrl(r.lead_image);
                   const addrText = r.address_line || [r.city, r.state].filter(Boolean).join(', ');
                   return (
-                    <div key={r.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5 shadow-xs hover:border-blue-300 transition-colors">
+                    <div
+                      key={r.id}
+                      onClick={() => navigate(`/crm/leads/${r.id}`)}
+                      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2 shadow-sm hover:border-blue-400 hover:bg-blue-50/30 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+                    >
                       <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="h-10 w-10 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden shrink-0 flex items-center justify-center text-xs font-bold text-slate-600 dark:text-slate-300">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div className="h-9 w-9 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden shrink-0 flex items-center justify-center text-[11px] font-bold text-slate-600 dark:text-slate-300">
                             {avatar ? <img src={avatar} alt={r.contact_person} className="w-full h-full object-cover" /> : (r.contact_person || 'L').slice(0, 2).toUpperCase()}
                           </div>
                           <div className="min-w-0">
-                            <button
-                              type="button"
-                              onClick={() => navigate(`/crm/leads/${r.id}`)}
-                              className="font-bold text-sm text-blue-600 dark:text-blue-400 hover:underline truncate block cursor-pointer"
-                            >
+                            <p title={r.contact_person} className="font-bold text-xs text-blue-600 dark:text-blue-400 truncate">
                               {r.contact_person}
-                            </button>
-                            <p className="text-xs text-slate-500 truncate">{r.company_name}</p>
+                            </p>
+                            <p title={r.company_name} className="text-[11px] text-slate-500 truncate">{r.company_name}</p>
                           </div>
                         </div>
                         <CrmStatusBadge status={r.status} />
                       </div>
-                      <div className="text-xs text-slate-600 dark:text-slate-300 space-y-1">
-                        {r.email && <p className="truncate">{r.email}</p>}
+                      <div className="text-[11px] text-slate-600 dark:text-slate-300 space-y-1">
+                        {r.email && <p title={r.email} className="truncate">{r.email}</p>}
                         {(r.phone || r.mobile) && (
-                          <p className="inline-flex items-center gap-1">
-                            <Phone className="h-3 w-3 text-slate-400" /> {r.phone || r.mobile}
+                          <p title={r.phone || r.mobile} className="inline-flex items-center gap-1 truncate max-w-full">
+                            <Phone className="h-3 w-3 text-slate-400 shrink-0" /> {r.phone || r.mobile}
                           </p>
                         )}
                         {addrText && (
                           <button
                             type="button"
-                            onClick={() => setMapPreview({
-                              title: `Locate on Map — ${r.company_name}`,
-                              formattedAddress: addrText,
-                              lat: r.latitude,
-                              lng: r.longitude,
-                            })}
-                            className="flex items-center gap-1 text-[11px] text-blue-600 dark:text-blue-400 hover:underline truncate max-w-full cursor-pointer"
+                            title={addrText}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setMapPreview({
+                                title: `Locate on Map — ${r.company_name}`,
+                                formattedAddress: addrText,
+                                lat: r.latitude,
+                                lng: r.longitude,
+                              });
+                            }}
+                            className="flex items-center gap-1 text-[10.5px] text-blue-600 dark:text-blue-400 hover:underline truncate max-w-full cursor-pointer"
                           >
                             <MapPin className="h-3 w-3 text-rose-500 shrink-0" /> <span className="truncate">{addrText}</span>
                           </button>
                         )}
                       </div>
-                      <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px]">
+                      <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 text-[10.5px]">
                         <CrmActivityRibbon
                           dueDate={r.next_activity_due_at || r.next_follow_up}
                           subject={r.next_activity_subject || `Follow up with ${r.contact_person}`}
                           activityType={r.next_activity_type || 'Call'}
                         />
-                        <span className="text-slate-400 ml-auto">{r.owner_name || 'Unassigned'}</span>
+                        <span title={r.owner_name || 'Unassigned'} className="text-slate-400 ml-auto truncate max-w-[120px]">{r.owner_name || 'Unassigned'}</span>
                       </div>
                     </div>
                   );
@@ -527,42 +531,42 @@ export default function CrmLeadsPage({ bootstrap }) {
               )}
             </div>
           ) : (
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className={`w-full ${viewMode === 'table' ? 'text-[11px]' : 'text-xs'}`}>
-                  <thead className="bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300">
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden w-full">
+              <div className="w-full overflow-hidden">
+                <table className={`w-full table-fixed ${viewMode === 'table' ? 'text-[10px]' : 'text-[11px]'}`}>
+                  <thead className="bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 text-[10px] uppercase tracking-wide">
                     <tr>
-                      <th className="w-9 px-3 py-2.5 text-center">
+                      <th className="w-[3%] px-1 py-2 text-center">
                         <input
                           type="checkbox"
                           checked={pageRows.length > 0 && selectedIds.length === pageRows.length}
                           onChange={(e) => toggleAllPage(e.target.checked)}
-                          className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600"
+                          className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 cursor-pointer"
                         />
                       </th>
-                      <th className="w-24 px-2 py-2.5 text-left font-bold whitespace-nowrap">Activity</th>
-                      <th className="px-3 py-2.5 text-left font-bold whitespace-nowrap">Lead Name</th>
-                      <th className="px-3 py-2.5 text-left font-bold whitespace-nowrap">Company</th>
-                      <th className="px-3 py-2.5 text-left font-bold whitespace-nowrap">Email</th>
-                      <th className="px-3 py-2.5 text-left font-bold whitespace-nowrap">Phone</th>
-                      <th className="px-3 py-2.5 text-left font-bold whitespace-nowrap">Address</th>
-                      <th className="px-3 py-2.5 text-left font-bold whitespace-nowrap">Lead Source</th>
-                      <th className="px-3 py-2.5 text-left font-bold whitespace-nowrap">Lead Owner</th>
+                      <th className={`${viewMode === 'table' ? 'w-[7%]' : 'w-[8%]'} px-1.5 py-2 text-left font-bold truncate`} title="Activity">Activity</th>
+                      <th className={`${viewMode === 'table' ? 'w-[11%]' : 'w-[13%]'} px-1.5 py-2 text-left font-bold truncate`} title="Lead Name">Lead Name</th>
+                      <th className={`${viewMode === 'table' ? 'w-[12%]' : 'w-[14%]'} px-1.5 py-2 text-left font-bold truncate`} title="Company">Company</th>
+                      <th className={`${viewMode === 'table' ? 'w-[10%]' : 'w-[13%]'} px-1.5 py-2 text-left font-bold truncate`} title="Email">Email</th>
+                      <th className={`${viewMode === 'table' ? 'w-[10%]' : 'w-[11%]'} px-1.5 py-2 text-left font-bold truncate`} title="Phone">Phone</th>
+                      <th className={`${viewMode === 'table' ? 'w-[9%]' : 'w-[11%]'} px-1.5 py-2 text-left font-bold truncate`} title="Address">Address</th>
+                      <th className={`${viewMode === 'table' ? 'w-[6%]' : 'w-[7%]'} px-1.5 py-2 text-left font-bold truncate`} title="Lead Source">Source</th>
+                      <th className={`${viewMode === 'table' ? 'w-[6%]' : 'w-[7%]'} px-1.5 py-2 text-left font-bold truncate`} title="Lead Owner">Owner</th>
                       {viewMode === 'table' && (
                         <>
-                          <th className="px-3 py-2.5 text-left font-bold whitespace-nowrap">Status</th>
-                          <th className="px-3 py-2.5 text-left font-bold whitespace-nowrap">Industry</th>
+                          <th className="w-[7%] px-1.5 py-2 text-left font-bold truncate" title="Status">Status</th>
+                          <th className="w-[7%] px-1.5 py-2 text-left font-bold truncate" title="Industry">Industry</th>
                         </>
                       )}
-                      <th className="px-3 py-2.5 text-right font-bold whitespace-nowrap">Actions</th>
+                      <th className={`${viewMode === 'table' ? 'w-[12%]' : 'w-[13%]'} px-1.5 py-2 text-right font-bold truncate`} title="Actions">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
                     {isLoading ? (
-                      <tr><td colSpan={12} className="px-4 py-12 text-center text-slate-400">Loading leads...</td></tr>
+                      <tr><td colSpan={viewMode === 'table' ? 12 : 10} className="px-3 py-10 text-center text-slate-400">Loading leads...</td></tr>
                     ) : pageRows.length === 0 ? (
                       <tr>
-                        <td colSpan={12} className="px-4 py-12 text-center text-slate-400">
+                        <td colSpan={viewMode === 'table' ? 12 : 10} className="px-3 py-10 text-center text-slate-400">
                           No leads yet. Click &ldquo;Create Lead&rdquo; to add your first lead.
                         </td>
                       </tr>
@@ -570,82 +574,98 @@ export default function CrmLeadsPage({ bootstrap }) {
                       pageRows.map((r) => {
                         const addrText = r.address_line || [r.flat_no, r.street, r.city, r.state].filter(Boolean).join(', ');
                         const hasPin = r.latitude !== null && r.latitude !== undefined && r.longitude !== null && r.longitude !== undefined;
+                        const phoneVal = r.phone || r.mobile || '';
                         return (
-                          <tr key={r.id} className="hover:bg-blue-50/40 dark:hover:bg-slate-800/50 transition-colors">
-                            <td className="px-3 py-2.5 text-center">
+                          <tr
+                            key={r.id}
+                            onClick={() => navigate(`/crm/leads/${r.id}`)}
+                            title={`Open Overview & Timeline — ${r.contact_person || r.company_name}`}
+                            className="hover:bg-blue-50/70 dark:hover:bg-slate-800/70 transition-colors cursor-pointer"
+                          >
+                            <td className="px-1 py-1.5 text-center" onClick={(e) => e.stopPropagation()}>
                               <input
                                 type="checkbox"
                                 checked={selectedIds.includes(r.id)}
                                 onChange={() => toggleOne(r.id)}
-                                className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600"
+                                className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 cursor-pointer"
                               />
                             </td>
-                            <td className="px-2 py-2.5 whitespace-nowrap">
-                              <CrmActivityRibbon
-                                dueDate={r.next_activity_due_at || r.next_follow_up}
-                                subject={r.next_activity_subject || `Follow up with ${r.contact_person}`}
-                                activityType={r.next_activity_type || 'Call'}
-                              />
+                            <td className="px-1.5 py-1.5 overflow-hidden">
+                              <div className="truncate" title={r.next_activity_subject || `Follow up with ${r.contact_person}`}>
+                                <CrmActivityRibbon
+                                  dueDate={r.next_activity_due_at || r.next_follow_up}
+                                  subject={r.next_activity_subject || `Follow up with ${r.contact_person}`}
+                                  activityType={r.next_activity_type || 'Call'}
+                                />
+                              </div>
                             </td>
-                            <td className="px-3 py-2.5 whitespace-nowrap">
-                              <button
-                                type="button"
-                                onClick={() => navigate(`/crm/leads/${r.id}`)}
-                                className="font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer text-left"
-                              >
+                            <td className="px-1.5 py-1.5 overflow-hidden" title={r.contact_person || ''}>
+                              <span className="font-semibold text-blue-600 dark:text-blue-400 hover:underline block truncate">
                                 {r.contact_person}
-                              </button>
+                              </span>
                             </td>
-                            <td className="px-3 py-2.5 whitespace-nowrap text-slate-800 dark:text-slate-100">
-                              {r.company_name}
+                            <td className="px-1.5 py-1.5 text-slate-800 dark:text-slate-100 overflow-hidden" title={r.company_name || ''}>
+                              <span className="block truncate">{r.company_name}</span>
                             </td>
-                            <td className="px-3 py-2.5 text-slate-600 dark:text-slate-300 max-w-[190px] truncate">
-                              {r.email || '—'}
+                            <td className="px-1.5 py-1.5 text-slate-600 dark:text-slate-300 overflow-hidden" title={r.email || ''}>
+                              <span className="block truncate">{r.email || '—'}</span>
                             </td>
-                            <td className="px-3 py-2.5 whitespace-nowrap text-slate-700 dark:text-slate-200">
-                              {(r.phone || r.mobile) ? (
-                                <a href={`tel:${r.phone || r.mobile}`} className="inline-flex items-center gap-1.5 hover:text-blue-600">
-                                  <span>{r.phone || r.mobile}</span>
-                                  <Phone className="h-3 w-3 text-slate-400" />
+                            <td className="px-1.5 py-1.5 text-slate-700 dark:text-slate-200 overflow-hidden" title={phoneVal}>
+                              {phoneVal ? (
+                                <a
+                                  href={`tel:${phoneVal}`}
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="inline-flex items-center gap-1 hover:text-blue-600 max-w-full"
+                                >
+                                  <span className="truncate">{phoneVal}</span>
+                                  <Phone className="h-2.5 w-2.5 text-slate-400 shrink-0" />
                                 </a>
                               ) : '—'}
                             </td>
-                            <td className="px-3 py-2.5 max-w-[200px]">
+                            <td className="px-1.5 py-1.5 overflow-hidden">
                               {(addrText || hasPin) ? (
                                 <button
                                   type="button"
-                                  onClick={() => setMapPreview({
-                                    title: `Locate on Map — ${r.company_name}`,
-                                    formattedAddress: addrText || `${r.latitude}, ${r.longitude}`,
-                                    lat: r.latitude,
-                                    lng: r.longitude,
-                                  })}
-                                  className="inline-flex items-center gap-1 text-left text-blue-600 dark:text-blue-400 hover:underline max-w-full cursor-pointer"
-                                  title="Click to locate on map"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setMapPreview({
+                                      title: `Locate on Map — ${r.company_name}`,
+                                      formattedAddress: addrText || `${r.latitude}, ${r.longitude}`,
+                                      lat: r.latitude,
+                                      lng: r.longitude,
+                                    });
+                                  }}
+                                  className="inline-flex items-center gap-0.5 text-left text-blue-600 dark:text-blue-400 hover:underline max-w-full cursor-pointer"
+                                  title={addrText || 'Click to locate on map'}
                                 >
-                                  <MapPin className={`h-3.5 w-3.5 shrink-0 ${hasPin ? 'text-rose-500' : 'text-slate-400'}`} />
+                                  <MapPin className={`h-3 w-3 shrink-0 ${hasPin ? 'text-rose-500' : 'text-slate-400'}`} />
                                   <span className="truncate">{addrText || 'View pin'}</span>
                                 </button>
                               ) : '—'}
                             </td>
-                            <td className="px-3 py-2.5 whitespace-nowrap text-slate-600 dark:text-slate-300">
-                              {r.source || '—'}
+                            <td className="px-1.5 py-1.5 text-slate-600 dark:text-slate-300 overflow-hidden" title={r.source || ''}>
+                              <span className="block truncate">{r.source || '—'}</span>
                             </td>
-                            <td className="px-3 py-2.5 whitespace-nowrap text-slate-700 dark:text-slate-200">
-                              {r.owner_name || '—'}
+                            <td className="px-1.5 py-1.5 text-slate-700 dark:text-slate-200 overflow-hidden" title={r.owner_name || ''}>
+                              <span className="block truncate">{r.owner_name || '—'}</span>
                             </td>
                             {viewMode === 'table' && (
                               <>
-                                <td className="px-3 py-2.5 whitespace-nowrap"><CrmStatusBadge status={r.status} /></td>
-                                <td className="px-3 py-2.5 whitespace-nowrap text-slate-600 dark:text-slate-300">{r.industry || '—'}</td>
+                                <td className="px-1.5 py-1.5 overflow-hidden" title={r.status || ''}>
+                                  <div className="truncate"><CrmStatusBadge status={r.status} /></div>
+                                </td>
+                                <td className="px-1.5 py-1.5 text-slate-600 dark:text-slate-300 overflow-hidden" title={r.industry || ''}>
+                                  <span className="block truncate">{r.industry || '—'}</span>
+                                </td>
                               </>
                             )}
-                            <td className="px-3 py-2.5 whitespace-nowrap text-right">
-                              <div className="inline-flex items-center gap-1">
+                            <td className="px-1.5 py-1.5 text-right overflow-hidden" onClick={(e) => e.stopPropagation()}>
+                              <div className="inline-flex items-center justify-end gap-0.5 max-w-full">
                                 <button
                                   type="button"
                                   onClick={() => navigate(`/crm/leads/${r.id}/edit`)}
-                                  className="px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-blue-100 text-[10.5px] font-bold cursor-pointer"
+                                  title="Edit lead"
+                                  className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-blue-100 text-[10px] font-bold cursor-pointer shrink-0"
                                 >
                                   Edit
                                 </button>
@@ -662,28 +682,29 @@ export default function CrmLeadsPage({ bootstrap }) {
                                           existingCustomerId: '',
                                         });
                                       }}
-                                      className="px-2 py-1 rounded bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-[10.5px] font-bold inline-flex items-center gap-0.5 cursor-pointer"
-                                      title="Convert to Customer, Contact & Opportunity"
+                                      className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-[10px] font-bold inline-flex items-center gap-0.5 cursor-pointer shrink-0"
+                                      title="Convert to Customer, Contact & Deal"
                                     >
-                                      <ArrowRightCircle className="h-3 w-3" /> Convert
+                                      <ArrowRightCircle className="h-3 w-3 shrink-0" />
+                                      <span className="hidden 2xl:inline">Convert</span>
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => handleDrop(r)}
-                                      className="p-1 rounded text-rose-500 hover:bg-rose-50 cursor-pointer"
+                                      className="p-0.5 rounded text-rose-500 hover:bg-rose-50 cursor-pointer shrink-0"
                                       title="Drop lead"
                                     >
-                                      <Ban className="h-3.5 w-3.5" />
+                                      <Ban className="h-3 w-3" />
                                     </button>
                                   </>
                                 )}
                                 <button
                                   type="button"
                                   onClick={() => setMetaTarget({ type: 'Lead', id: r.id, title: r.lead_no })}
-                                  className="p-1 rounded text-slate-400 hover:text-blue-600 cursor-pointer"
+                                  className="p-0.5 rounded text-slate-400 hover:text-blue-600 cursor-pointer shrink-0"
                                   title="Notes & Attachments"
                                 >
-                                  <Paperclip className="h-3.5 w-3.5" />
+                                  <Paperclip className="h-3 w-3" />
                                 </button>
                               </div>
                             </td>
