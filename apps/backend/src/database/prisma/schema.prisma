@@ -301,7 +301,9 @@ model RawMaterialPO {
   cgst             Decimal             @default(0.00)
   sgst             Decimal             @default(0.00)
   igst             Decimal             @default(0.00)
+  roundOff         Decimal?            @default(0.00) @map("round_off") @db.Decimal(14, 2)
   grandTotal       Decimal             @default(0.00) @map("grand_total")
+  dueDate          DateTime?           @map("due_date") @db.Date
   items            Json?
   notes            String?             @db.Text
   
@@ -1387,6 +1389,23 @@ model ProductionBatchNew {
   completedBy         String?                     @map("completed_by")
   completedAt         DateTime?                   @map("completed_at")
 
+  // Multi-day floor workflow, evaporation & yield tracking (synced with live DB)
+  activeDayNo           Int?      @default(1) @map("active_day_no")
+  baseRmDeducted        Boolean?  @default(false) @map("base_rm_deducted")
+  baseRmDeductedAt      DateTime? @map("base_rm_deducted_at") @db.Timestamptz(6)
+  completedDaysCount    Int?      @default(0) @map("completed_days_count")
+  evaporationData       Json?     @default("{}") @map("evaporation_data")
+  evaporationLossMl     Decimal?  @default(0) @map("evaporation_loss_ml") @db.Decimal(15, 3)
+  evaporationRatePct    Decimal?  @default(5.00) @map("evaporation_rate_pct") @db.Decimal(6, 2)
+  floorStage            String?   @default("PRE_EVAPORATION") @map("floor_stage") @db.VarChar(50)
+  isFinalized           Boolean?  @default(false) @map("is_finalized")
+  mergedPreEvapMl       Decimal?  @default(0) @map("merged_pre_evap_ml") @db.Decimal(15, 3)
+  mouldAllocations      Json?     @default("[]") @map("mould_allocations")
+  netPostEvapMixMl      Decimal?  @default(0) @map("net_post_evap_mix_ml") @db.Decimal(15, 3)
+  productYields         Json?     @default("[]") @map("product_yields")
+  remainingMixBalanceMl Decimal?  @default(0) @map("remaining_mix_balance_ml") @db.Decimal(16, 2)
+  shortBatchCode        String?   @map("short_batch_code") @db.VarChar(80)
+
   orderId             String?                     @map("order_id")
   order               CustomerOrder?              @relation(fields: [orderId], references: [id])
   product             FinishedProduct             @relation(fields: [productId], references: [id])
@@ -1569,9 +1588,12 @@ model LabProductionTestNew {
 model ProductStockMovement {
   id          String             @id @default(uuid())
   productId   String             @map("product_id")
-  batchId     String?            @map("batch_id")
-  orderId     String?            @map("order_id")
-  type        String             // production_in / order_allocation / order_return / adjustment
+  batchId         String?            @map("batch_id")
+  orderId         String?            @map("order_id")
+  dayId           String?            @map("day_id") @db.Uuid
+  productBatchNo  String?            @map("product_batch_no") @db.VarChar(150)
+  productSerialNo String?            @map("product_serial_no") @db.VarChar(180)
+  type            String             // production_in / order_allocation / order_return / adjustment
   quantity    Decimal
   direction   Int                // +1 (in) / -1 (out)
   note        String?            @db.Text
@@ -1671,6 +1693,8 @@ model CustomerOrder {
   productionBatches ProductionBatchNew[]
   returns        SalesReturn[]
 
+  @@index([isSample])
+  @@index([orderSource])
   @@map("customer_orders")
 }
 
@@ -2090,6 +2114,7 @@ model AssetAPInvoice {
   createdAt           DateTime             @default(now()) @map("created_at")
   updatedAt           DateTime             @updatedAt @map("updated_at")
 
+  @@index([paymentStatus])
   @@map("asset_ap_invoices")
 }
 
@@ -2695,6 +2720,8 @@ model ProductionBarcodeLabel {
   id                  String   @id @default(uuid())
   batchId             String   @map("batch_id")
   productId           String   @map("product_id")
+  dayOutputId         String?  @map("day_output_id") @db.Uuid
+  productSerialNo     String?  @map("product_serial_no") @db.VarChar(180)
   gtinEan             String?  @map("gtin_ean") @db.VarChar(50)
   batchNo             String   @map("batch_no") @db.VarChar(100)
   qrPayload           String   @map("qr_payload") @db.Text
@@ -3744,6 +3771,7 @@ model CrmContact {
   @@index([leadId], map: "idx_crm_contacts_lead")
   @@index([ownerId], map: "idx_crm_contacts_owner")
   @@index([vendorId], map: "idx_crm_contacts_vendor")
+  @@index([mailingLat, mailingLng], map: "idx_crm_contacts_coords")
   @@map("crm_contacts")
 }
 
@@ -3795,6 +3823,7 @@ model CrmAccount {
 
   @@index([ownerId], map: "idx_crm_accounts_owner")
   @@index([parentAccountId], map: "idx_crm_accounts_parent")
+  @@index([billingLat, billingLng], map: "idx_crm_accounts_coords")
   @@map("crm_accounts")
 }
 
@@ -3875,6 +3904,7 @@ model CrmLead {
   @@index([ownerId], map: "idx_crm_leads_owner")
   @@index([source], map: "idx_crm_leads_source")
   @@index([convertedContactId], map: "idx_crm_leads_conv_contact")
+  @@index([latitude, longitude], map: "idx_crm_leads_coords")
   @@map("crm_leads")
 }
 
@@ -4803,4 +4833,71 @@ model HrmDocument {
   @@index([userId])
   @@index([isCompanyWide])
   @@map("hrm_documents")
+}
+
+// ── GST COMPLIANCE LEDGERS & RECONCILIATION (synced with live DB) ───────────
+
+model GstCashChallan {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String   @map("company_id")
+  finYear     String   @map("fin_year")
+  month       String
+  challanNo   String   @default("") @map("challan_no")
+  cpin        String?  @default("")
+  depositDate DateTime @map("deposit_date") @db.Date
+  taxHead     String   @default("CGST") @map("tax_head")
+  minorHead   String   @default("TAX") @map("minor_head")
+  amount      Decimal  @default(0.00) @db.Decimal(18, 2)
+  paymentMode String   @default("E-PAYMENT / NET BANKING") @map("payment_mode")
+  bankTxnId   String?  @map("bank_txn_id") @db.Uuid
+  notes       String?  @default("")
+  createdBy   String?  @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([companyId, finYear, month, depositDate(sort: Desc)], map: "idx_gst_cash_challan_period")
+  @@map("gst_cash_challan")
+}
+
+model GstManualReconLink {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId     String   @map("company_id")
+  sourceType    String   @map("source_type")
+  sourceId      String   @map("source_id")
+  erpInvoiceNo  String   @default("") @map("erp_invoice_no")
+  gstr2bEntryId String?  @map("gstr2b_entry_id") @db.Uuid
+  matchAction   String   @default("MANUAL_MATCH") @map("match_action")
+  notes         String   @default("")
+  matchedBy     String   @default("SYSTEM") @map("matched_by")
+  matchedByName String?  @map("matched_by_name")
+  matchedAt     DateTime @default(now()) @map("matched_at") @db.Timestamptz(6)
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([companyId, sourceType, sourceId], map: "uq_gst_manual_recon_doc")
+  @@index([companyId, gstr2bEntryId], map: "idx_gst_manual_recon_2b")
+  @@map("gst_manual_recon_links")
+}
+
+model GstPeriodState {
+  id                      String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId               String    @map("company_id")
+  finYear                 String    @map("fin_year")
+  month                   String
+  openingIgstItc          Decimal   @default(0.00) @map("opening_igst_itc") @db.Decimal(18, 2)
+  openingCgstItc          Decimal   @default(0.00) @map("opening_cgst_itc") @db.Decimal(18, 2)
+  openingSgstItc          Decimal   @default(0.00) @map("opening_sgst_itc") @db.Decimal(18, 2)
+  openingCashBalance      Decimal   @default(0.00) @map("opening_cash_balance") @db.Decimal(18, 2)
+  inventoryAccountingMode String    @default("PERPETUAL") @map("inventory_accounting_mode")
+  itcClaimMode            String    @default("STRICT_GSTR2B") @map("itc_claim_mode")
+  gstr1Status             String    @default("DRAFT") @map("gstr1_status")
+  gstr1Arn                String?   @default("") @map("gstr1_arn")
+  gstr1FiledDate          DateTime? @map("gstr1_filed_date") @db.Date
+  gstr3bStatus            String    @default("DRAFT") @map("gstr3b_status")
+  gstr3bArn               String?   @default("") @map("gstr3b_arn")
+  gstr3bFiledDate         DateTime? @map("gstr3b_filed_date") @db.Date
+  notes                   String?   @default("")
+  updatedBy               String?   @map("updated_by")
+  updatedAt               DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([companyId, finYear, month], map: "uq_gst_period_state_key")
+  @@map("gst_period_state")
 }

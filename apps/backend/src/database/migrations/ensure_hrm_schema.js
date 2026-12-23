@@ -516,6 +516,17 @@ async function ensureHrmSchema(prisma = defaultPrisma, force = false) {
       "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
     );`,
     `CREATE INDEX IF NOT EXISTS "hrm_docs_user_idx" ON "hrm_documents"("user_id");`,
+    `CREATE INDEX IF NOT EXISTS "hrm_employee_profiles_default_shift_id_idx" ON "hrm_employee_profiles"("default_shift_id");`,
+    `CREATE INDEX IF NOT EXISTS "hrm_shift_assignments_shift_id_idx" ON "hrm_shift_assignments"("shift_id");`,
+    `CREATE INDEX IF NOT EXISTS "hrm_time_logs_timesheet_id_idx" ON "hrm_time_logs"("timesheet_id");`,
+    `CREATE INDEX IF NOT EXISTS "hrm_timesheets_status_idx" ON "hrm_timesheets"("status");`,
+    `CREATE INDEX IF NOT EXISTS "hrm_announcements_created_at_idx" ON "hrm_announcements"("created_at");`,
+    `CREATE INDEX IF NOT EXISTS "hrm_announcements_holiday_id_idx" ON "hrm_announcements"("holiday_id");`,
+    `CREATE INDEX IF NOT EXISTS "hrm_asset_allocations_status_idx" ON "hrm_asset_allocations"("status");`,
+    `CREATE INDEX IF NOT EXISTS "hrm_delegations_delegator_id_idx" ON "hrm_delegations"("delegator_id");`,
+    `CREATE INDEX IF NOT EXISTS "hrm_delegations_delegatee_id_idx" ON "hrm_delegations"("delegatee_id");`,
+    `CREATE INDEX IF NOT EXISTS "hrm_job_openings_status_idx" ON "hrm_job_openings"("status");`,
+    `CREATE INDEX IF NOT EXISTS "hrm_documents_is_company_wide_idx" ON "hrm_documents"("is_company_wide");`,
   ];
 
   let applied = 0;
