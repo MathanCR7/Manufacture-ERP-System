@@ -67,7 +67,7 @@ export default function CrmDashboardPage({ bootstrap }) {
     <div className="space-y-3 py-2.5 w-full">
       {/* Compact Full-Width Filter & Quick Action Bar (No Hero Banner) */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2.5 shadow-2xs">
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 flex-1 text-xs">
+        <div className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-4 gap-2 flex-1 text-xs">
           <input
             type="date"
             value={filters.from}

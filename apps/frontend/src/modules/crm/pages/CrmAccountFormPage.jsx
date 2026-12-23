@@ -262,7 +262,7 @@ function CrmAccountFormInner({ id, isEdit, existingAccount, bootstrap }) {
   return (
     <div className="pb-10 pt-2">
       {/* Sticky Header */}
-      <div className="sticky top-0 z-20 -mx-2 sm:-mx-3 lg:-mx-4 px-4 sm:px-6 py-3 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+      <div className="sticky top-0 z-20 -mx-1 sm:-mx-1.5 lg:-mx-2 px-3 sm:px-5 py-3 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-baseline gap-3">
           <h1 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
             {isEdit ? `Edit Account${existingAccount?.account_no ? ` · ${existingAccount.account_no}` : ''}` : 'Create Account'}

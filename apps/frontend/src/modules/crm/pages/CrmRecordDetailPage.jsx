@@ -462,8 +462,9 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
       {/* Main Split: Left Related List Sidebar + Right Overview/Timeline Canvas */}
       <div className="flex flex-col lg:flex-row gap-3 items-start">
         {showRelated && (
-          <aside className="w-full lg:w-56 shrink-0 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-1 text-xs shadow-sm lg:sticky lg:top-3">
-            <p className="px-2 py-1 text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">Related List</p>
+          <aside className="w-full lg:w-56 shrink-0 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 lg:p-3 text-xs shadow-sm lg:sticky lg:top-3">
+            <p className="hidden lg:block px-2 py-1 text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">Related List</p>
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 lg:pb-0 lg:flex-col lg:items-stretch lg:gap-1 lg:overflow-visible">
             {[
               { id: 'sec-notes', label: 'Notes', count: notes.length, icon: MessageSquarePlus },
               { id: 'sec-attachments', label: 'Attachments', count: attachments.length, icon: Paperclip },
@@ -486,9 +487,9 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
                   key={`${item.id}-${item.label}`}
                   type="button"
                   onClick={() => scrollToSection(item.id)}
-                  className="w-full px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200 font-medium cursor-pointer"
+                  className="shrink-0 lg:w-full px-2.5 py-1.5 rounded-lg bg-slate-50 lg:bg-transparent dark:bg-slate-800/50 lg:dark:bg-transparent hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200 font-medium cursor-pointer whitespace-nowrap"
                 >
-                  <span className="inline-flex items-center gap-2 truncate">
+                  <span className="inline-flex items-center gap-1.5 lg:gap-2 truncate">
                     <Icon className="h-3.5 w-3.5 text-slate-400 shrink-0" />
                     <span className="truncate">{item.label}</span>
                   </span>
@@ -503,15 +504,16 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
             <button
               type="button"
               onClick={() => setTab('timeline')}
-              className="w-full mt-2 px-2.5 py-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 flex items-center justify-between font-bold cursor-pointer"
+              className="shrink-0 lg:w-full lg:mt-2 px-2.5 py-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 flex items-center justify-between gap-2 font-bold cursor-pointer whitespace-nowrap"
             >
-              <span className="inline-flex items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 lg:gap-2">
                 <History className="h-3.5 w-3.5" /> Timeline
               </span>
               <span className="px-1.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold tabular-nums">
                 {rawTimeline.length}
               </span>
             </button>
+            </div>
           </aside>
         )}
 

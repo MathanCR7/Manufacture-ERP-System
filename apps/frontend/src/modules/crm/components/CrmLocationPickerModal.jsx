@@ -577,7 +577,7 @@ export function CrmLocationPickerModal({
         </div>
 
         {/* Interactive Map Container */}
-        <div className="relative w-full h-[64vh] min-h-[430px] shrink-0 bg-slate-100 dark:bg-slate-800">
+        <div className="relative w-full h-[52vh] sm:h-[64vh] min-h-[280px] sm:min-h-[420px] flex-1 shrink-0 bg-slate-100 dark:bg-slate-800">
           <div
             ref={mapElRef}
             style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', zIndex: 0 }}

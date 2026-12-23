@@ -583,7 +583,7 @@ export default function CrmDocumentsPage() {
   const InspectedIcon = inspectedMeta?.Icon || Folder;
 
   return (
-    <div className="pt-2 pb-4 h-[calc(100vh-88px)] min-h-[580px] flex flex-col">
+    <div className="pt-2 pb-4 min-h-[580px] lg:h-[calc(100vh-88px)] flex flex-col">
       <div className="flex-1 min-h-0 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-sm flex flex-col lg:flex-row">
         {/* LEFT SIDEBAR: Folder Tree + Live Color-Coded Google Drive Storage Widget */}
         <aside className="w-full lg:w-64 shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/80 flex flex-col min-h-0">
@@ -603,7 +603,7 @@ export default function CrmDocumentsPage() {
           </div>
 
           {/* Folder Tree */}
-          <div className="flex-1 overflow-y-auto p-3 space-y-2">
+          <div className="flex-1 max-h-56 lg:max-h-none overflow-y-auto p-3 space-y-2">
             <div className="flex items-center justify-between px-1">
               <button
                 type="button"

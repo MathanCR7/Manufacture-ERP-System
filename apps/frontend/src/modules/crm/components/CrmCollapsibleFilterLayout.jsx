@@ -15,7 +15,7 @@ export function CrmPageHeaderBar({ title, subtitle, badge = null, actions = null
         </span>
         {badge}
         {subtitle && (
-          <span className="text-[11.5px] text-slate-500 dark:text-slate-400 truncate">
+          <span className="text-[11.5px] text-slate-500 dark:text-slate-400 whitespace-normal sm:truncate max-w-full">
             {subtitle}
           </span>
         )}
@@ -107,7 +107,7 @@ export function CrmSegmentedFilterBar({
   return (
     <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 flex flex-wrap items-center gap-2 shadow-sm">
       {segments.length > 0 && (
-        <div className="inline-flex flex-wrap items-center gap-0.5 p-1 rounded-full bg-slate-100/95 dark:bg-slate-800/90 max-w-full">
+        <div className="inline-flex flex-nowrap sm:flex-wrap items-center gap-0.5 p-1 rounded-full bg-slate-100/95 dark:bg-slate-800/90 max-w-full overflow-x-auto sm:overflow-visible">
           {segments.map((seg) => {
             const active = activeSegment === seg.key;
             return (
@@ -157,7 +157,7 @@ export function CrmSegmentedFilterBar({
             title={dd.label}
             aria-label={dd.label}
             chevronClassName={isSet ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400'}
-            className={`h-9 px-3.5 rounded-full text-xs shrink-0 max-w-[190px] w-auto ${
+            className={`h-9 px-3.5 rounded-full text-xs shrink-0 max-w-[160px] sm:max-w-[190px] w-auto ${
               isSet
                 ? 'border-blue-400 dark:border-blue-600 bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-300 hover:border-blue-500 font-semibold'
                 : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-blue-300 font-medium'
@@ -177,7 +177,7 @@ export function CrmSegmentedFilterBar({
         <button
           type="button"
           onClick={onClearAll}
-          className="ml-auto text-xs font-semibold text-rose-500 hover:text-rose-600 dark:text-rose-400 dark:hover:text-rose-300 hover:underline px-2 py-1 whitespace-nowrap cursor-pointer shrink-0"
+          className="sm:ml-auto text-xs font-semibold text-rose-500 hover:text-rose-600 dark:text-rose-400 dark:hover:text-rose-300 hover:underline px-2 py-1 whitespace-nowrap cursor-pointer shrink-0"
         >
           Clear all
         </button>

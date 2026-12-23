@@ -10,7 +10,6 @@ import {
   Edit3,
   List,
   MapPin,
-  Minimize2,
   Paperclip,
   Plus,
   Trash2,
@@ -21,6 +20,7 @@ import {
   CrmStatusBadge,
 } from '../components/CrmShared';
 import { CrmRecordsMapView } from '../components/CrmLocationPickerModal';
+import CrmKanbanBoard from '../components/CrmKanbanBoard';
 import {
   CrmActionToolbar,
   CrmPageHeaderBar,
@@ -60,7 +60,6 @@ export default function CrmOpportunitiesPage({ bootstrap }) {
   const [dealType, setDealType] = useState('');
   const [leadSource, setLeadSource] = useState('');
   const [ownerId, setOwnerId] = useState('');
-  const [collapsedStages, setCollapsedStages] = useState({});
   const [selectedIds, setSelectedIds] = useState([]);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
@@ -354,174 +353,99 @@ export default function CrmOpportunitiesPage({ bootstrap }) {
           onSelect={(d) => goDetail(d.id)}
         />
       ) : view === 'kanban' ? (
-        <div className="overflow-x-auto pb-3">
-          <div className="flex items-stretch gap-2.5 min-h-[520px] w-max min-w-full">
-            {visibleColumns.map((st) => {
-              const isUnaccounted = st.key === '__unaccounted__';
-              const cards = isUnaccounted
-                ? unaccountedDeals
-                : deals.filter((d) => String(d.stage || '').toLowerCase() === st.key.toLowerCase());
-              const totalVal = cards.reduce((s, d) => s + Number(d.value || 0), 0);
-              const isCollapsed = Boolean(collapsedStages[st.key]);
-
-              if (isCollapsed) {
-                return (
-                  <button
-                    key={st.key}
-                    type="button"
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={() => {
-                      const dragged = deals.find((d) => d.id === dragId);
-                      if (dragged) moveStage(dragged, st.key);
-                      setDragId(null);
-                    }}
-                    onClick={() => setCollapsedStages((p) => ({ ...p, [st.key]: false }))}
-                    title={`Expand ${st.label}`}
-                    className="w-11 shrink-0 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100/90 dark:bg-slate-900 hover:bg-slate-200/70 dark:hover:bg-slate-800/90 flex flex-col items-center py-3 gap-2.5 cursor-pointer transition-colors"
-                    style={{ borderTopWidth: '3px', borderTopColor: st.color }}
-                  >
-                    <span
-                      className="text-[11px] font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap"
-                      style={{ writingMode: 'vertical-rl' }}
-                    >
-                      {st.label}
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded-full bg-white dark:bg-slate-800 text-[10px] font-black text-slate-700 dark:text-slate-200 tabular-nums">
-                      {cards.length}
-                    </span>
-                    {st.probability !== null && (
-                      <span
-                        className="text-[10px] font-semibold text-slate-500 whitespace-nowrap"
-                        style={{ writingMode: 'vertical-rl' }}
-                      >
-                        {st.probability}% · {formatINR(totalVal)}
-                      </span>
-                    )}
-                  </button>
-                );
-              }
-
-              return (
-                <div
-                  key={st.key}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={() => {
-                    const dragged = deals.find((d) => d.id === dragId);
-                    if (dragged) moveStage(dragged, st.key);
-                    setDragId(null);
-                  }}
-                  className="w-[248px] shrink-0 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100/60 dark:bg-slate-900/70 flex flex-col overflow-hidden"
+        <CrmKanbanBoard
+          storageKey="crm_kanban_collapsed_deals"
+          isLoading={isLoading}
+          cardLimit={5}
+          hintText="Drag deals between stages · Click collapse icon to fold into rails"
+          columns={visibleColumns.map((st) => {
+            const isUnaccounted = st.key === '__unaccounted__';
+            const cards = isUnaccounted
+              ? unaccountedDeals
+              : deals.filter((d) => String(d.stage || '').toLowerCase() === st.key.toLowerCase());
+            const totalVal = cards.reduce((s, d) => s + Number(d.value || 0), 0);
+            return {
+              key: st.key,
+              label: st.label,
+              color: st.color,
+              items: cards,
+              metaText: st.probability !== null ? `${st.probability}%` : undefined,
+              subtitle: formatINR(totalVal),
+              railSummary: st.probability !== null ? `${st.probability}% • ${formatINR(totalVal)}` : formatINR(totalVal),
+              emptyText: 'No Deals found.',
+              footer: !isUnaccounted ? (
+                <button
+                  type="button"
+                  onClick={() => goCreate(st.key)}
+                  className="px-3 py-2 border-t border-slate-200 dark:border-slate-800 bg-white/85 dark:bg-slate-900/90 hover:bg-blue-50 dark:hover:bg-slate-800 text-[11px] font-bold text-blue-600 dark:text-blue-400 inline-flex items-center justify-between cursor-pointer transition-colors"
                 >
-                  {/* Stage Column Header */}
-                  <div
-                    className="px-3 py-2.5 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800"
-                    style={{ borderTopWidth: '3px', borderTopColor: st.color }}
+                  <span>Create Deal</span>
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+              ) : null,
+            };
+          })}
+          onDropItem={(stageKey) => {
+            const dragged = deals.find((d) => d.id === dragId);
+            if (dragged) moveStage(dragged, stageKey);
+            setDragId(null);
+          }}
+          renderCard={(d, col) => {
+            const hasPin = d.latitude !== null && d.latitude !== undefined && d.longitude !== null && d.longitude !== undefined;
+            return (
+              <div
+                key={d.id}
+                draggable
+                onDragStart={() => setDragId(d.id)}
+                onClick={() => goDetail(d.id)}
+                title={`Open Overview & Timeline — ${d.title}`}
+                className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2.5 shadow-sm cursor-pointer hover:border-blue-400 transition-colors text-[11px] space-y-1"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span title={d.title} className="font-bold text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 leading-snug text-left truncate">
+                    {d.title}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); setMetaTarget({ id: d.id, title: d.opp_no }); }}
+                    title="Notes & Attachments"
+                    className="text-slate-400 hover:text-indigo-600 shrink-0 cursor-pointer"
                   >
-                    <div className="flex items-center justify-between gap-1">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="text-xs font-extrabold text-slate-800 dark:text-white truncate">{st.label}</span>
-                        <span
-                          className="px-1.5 py-0.5 rounded-full text-[10px] font-bold text-white shrink-0 tabular-nums"
-                          style={{ background: st.color }}
-                        >
-                          {cards.length}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setCollapsedStages((p) => ({ ...p, [st.key]: true }))}
-                        title={`Collapse ${st.label}`}
-                        className="p-0.5 rounded text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer shrink-0"
-                      >
-                        <Minimize2 className="h-3 w-3" />
-                      </button>
-                    </div>
-                    <div className="flex items-center justify-between mt-1 text-[11px]">
-                      <span className="font-bold text-slate-800 dark:text-slate-100 tabular-nums">{formatINR(totalVal)}</span>
-                      {st.probability !== null && <span className="text-slate-500 font-semibold">{st.probability}%</span>}
-                    </div>
-                  </div>
-
-                  {/* Cards */}
-                  <div className="p-2 space-y-2 flex-1 overflow-y-auto">
-                    {cards.map((d) => {
-                      const hasPin = d.latitude !== null && d.latitude !== undefined && d.longitude !== null && d.longitude !== undefined;
-                      return (
-                        <div
-                          key={d.id}
-                          draggable
-                          onDragStart={() => setDragId(d.id)}
-                          onClick={() => goDetail(d.id)}
-                          title={`Open Overview & Timeline — ${d.title}`}
-                          className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2.5 shadow-sm cursor-pointer hover:border-blue-400 transition-all text-[11px] space-y-1"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <span title={d.title} className="font-bold text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 leading-snug text-left truncate">
-                              {d.title}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={(e) => { e.stopPropagation(); setMetaTarget({ id: d.id, title: d.opp_no }); }}
-                              title="Notes & Attachments"
-                              className="text-slate-400 hover:text-indigo-600 shrink-0 cursor-pointer"
-                            >
-                              <Paperclip className="h-3 w-3" />
-                            </button>
-                          </div>
-                          <p title={d.stage} className="text-[10px] text-slate-500 dark:text-slate-400 truncate">{d.stage}</p>
-                          <p title={d.account_display_name || d.customer_name || ''} className="text-[10.5px] font-medium text-blue-600 dark:text-blue-400 truncate">
-                            {d.account_display_name || d.customer_name || '—'}
-                          </p>
-                          <p title={d.owner_name || ''} className="text-[10px] text-slate-500 dark:text-slate-400 truncate">{d.owner_name || '—'}</p>
-                          {(d.contact_display_name || d.contact_name) && (
-                            <p title={d.contact_display_name || d.contact_name} className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                              {d.contact_display_name || d.contact_name}
-                            </p>
-                          )}
-                          <div className="pt-1.5 mt-1 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                            <div>
-                              <p className="font-black text-slate-900 dark:text-white tabular-nums">{formatINR(d.value)}</p>
-                              <p className="text-[10px] text-slate-400">{formatDateShort(d.expected_close)}</p>
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                              {hasPin && <MapPin className="h-3.5 w-3.5 text-rose-500" title={d.city || 'Pinned'} />}
-                              <span
-                                className="h-2.5 w-2.5 rounded-sm"
-                                style={{ background: st.color }}
-                                title={`${d.probability}%`}
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                    {cards.length === 0 && (
-                      <div className="py-10 text-center space-y-2">
-                        <p className="text-[11px] text-slate-400">No Deals found.</p>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Quick Create in column -> navigates to full-page Create Deal with stage pre-selected */}
-                  {!isUnaccounted && (
-                    <button
-                      type="button"
-                      onClick={() => goCreate(st.key)}
-                      className="px-3 py-2 border-t border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/90 hover:bg-blue-50 dark:hover:bg-slate-800 text-[11px] font-bold text-blue-600 dark:text-blue-400 inline-flex items-center justify-between cursor-pointer"
-                    >
-                      <span>Create Deal</span>
-                      <Plus className="h-3.5 w-3.5" />
-                    </button>
-                  )}
+                    <Paperclip className="h-3 w-3" />
+                  </button>
                 </div>
-              );
-            })}
-          </div>
-        </div>
+                <p title={d.stage} className="text-[10px] text-slate-500 dark:text-slate-400 truncate">{d.stage}</p>
+                <p title={d.account_display_name || d.customer_name || ''} className="text-[10.5px] font-medium text-blue-600 dark:text-blue-400 truncate">
+                  {d.account_display_name || d.customer_name || '—'}
+                </p>
+                <p title={d.owner_name || ''} className="text-[10px] text-slate-500 dark:text-slate-400 truncate">{d.owner_name || '—'}</p>
+                {(d.contact_display_name || d.contact_name) && (
+                  <p title={d.contact_display_name || d.contact_name} className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                    {d.contact_display_name || d.contact_name}
+                  </p>
+                )}
+                <div className="pt-1.5 mt-1 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                  <div>
+                    <p className="font-black text-slate-900 dark:text-white tabular-nums">{formatINR(d.value)}</p>
+                    <p className="text-[10px] text-slate-400">{formatDateShort(d.expected_close)}</p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {hasPin && <MapPin className="h-3.5 w-3.5 text-rose-500" title={d.city || 'Pinned'} />}
+                    <span
+                      className="h-2.5 w-2.5 rounded-sm"
+                      style={{ background: col.color }}
+                      title={`${d.probability}%`}
+                    />
+                  </div>
+                </div>
+              </div>
+            );
+          }}
+        />
       ) : (
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-sm w-full">
-          <div className="w-full overflow-hidden">
-            <table className="w-full table-fixed text-[10.5px]">
+          <div className="w-full overflow-x-auto lg:overflow-hidden">
+            <table className="w-full min-w-[980px] lg:min-w-0 table-fixed text-[10.5px]">
               <thead className="bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 text-[10px] uppercase tracking-wide">
                 <tr>
                   <th className="w-[2.5%] px-1 py-2 text-center">

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/axios';
 import { CrmStatusBadge } from '../components/CrmShared';
+import CrmKanbanBoard from '../components/CrmKanbanBoard';
 import {
   RELATED_ENTITY_TYPES,
   TASK_PRIORITY_OPTIONS,
@@ -44,12 +45,12 @@ const PRIORITY_COLORS = {
   Lowest: 'text-slate-400',
 };
 
-const COL_HEADER_CLS = {
-  'Not Started': 'bg-cyan-50 border-t-2 border-t-cyan-400 dark:bg-cyan-950/40',
-  Deferred: 'bg-sky-50 border-t-2 border-t-sky-400 dark:bg-sky-950/40',
-  'In Progress': 'bg-teal-50 border-t-2 border-t-teal-500 dark:bg-teal-950/40',
-  Completed: 'bg-emerald-50 border-t-2 border-t-emerald-500 dark:bg-emerald-950/40',
-  'Waiting for input': 'bg-indigo-50 border-t-2 border-t-indigo-400 dark:bg-indigo-950/40',
+const COL_COLORS = {
+  'Not Started': '#06b6d4',
+  Deferred: '#0ea5e9',
+  'In Progress': '#14b8a6',
+  Completed: '#10b981',
+  'Waiting for input': '#6366f1',
 };
 
 export default function CrmTasksPage({ bootstrap }) {
@@ -248,61 +249,69 @@ export default function CrmTasksPage({ bootstrap }) {
       {/* Full-Width Content */}
       <div className="w-full">
           {viewMode === 'kanban' ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-2.5">
-              {TASK_STATUS_OPTIONS.map((status) => {
+            <CrmKanbanBoard
+              storageKey="crm_kanban_collapsed_tasks"
+              isLoading={isLoading}
+              cardLimit={5}
+              hintText="Drag tasks between status columns · Click collapse icon to fold into rails"
+              columns={TASK_STATUS_OPTIONS.map((status) => {
                 const colTasks = tasks.filter((t) => t.status === status);
-                return (
-                  <div
-                    key={status}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={() => {
-                      if (dragTaskId) {
-                        moveStatus.mutate({ id: dragTaskId, status });
-                        setDragTaskId(null);
-                      }
-                    }}
-                    className="rounded-lg bg-slate-100/80 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex flex-col min-h-[420px]"
-                  >
-                    <div className={`px-3 py-2 rounded-t-lg border-b border-slate-200 dark:border-slate-800 flex items-center gap-2 ${COL_HEADER_CLS[status] || ''}`}>
-                      <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">{status}</span>
-                      <span className="px-1.5 py-0.5 rounded-full bg-white/90 dark:bg-slate-800 text-[10px] font-bold text-slate-600 dark:text-slate-300">
-                        {colTasks.length}
-                      </span>
-                    </div>
-
-                    <div className="p-2 space-y-2 flex-1 overflow-y-auto max-h-[70vh]">
-                      {isLoading ? (
-                        <p className="py-6 text-center text-[11px] text-slate-400">Loading...</p>
-                      ) : colTasks.length === 0 ? (
-                        <p className="py-12 text-center text-[11px] font-semibold text-slate-400">No Tasks found.</p>
-                      ) : (
-                        colTasks.map((t) => (
-                          <div
-                            key={t.id}
-                            draggable
-                            onDragStart={() => setDragTaskId(t.id)}
-                            className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-3 space-y-1 shadow-xs hover:border-blue-400 cursor-grab active:cursor-grabbing text-[11.5px]"
-                          >
-                            <button
-                              type="button"
-                              onClick={() => navigate(`/crm/tasks/${t.id}/edit`)}
-                              className="text-left font-bold text-slate-900 dark:text-white hover:text-blue-600 leading-snug block w-full cursor-pointer"
-                            >
-                              {t.subject}
-                            </button>
-                            <p className="text-slate-600 dark:text-slate-400">{t.due_date ? new Date(t.due_date).toLocaleDateString('en-GB') : 'No due date'}</p>
-                            <p className={PRIORITY_COLORS[t.priority] || ''}>{t.priority}</p>
-                            <p className="text-slate-500 truncate">{t.owner_name || 'Unassigned'}</p>
-                            {t.name_label && <p className="text-slate-700 dark:text-slate-300 truncate">{t.name_label}</p>}
-                            {t.related_label && <p className="text-slate-500 truncate">{t.related_label}</p>}
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                );
+                const highCount = colTasks.filter((t) => t.priority === 'Highest' || t.priority === 'High').length;
+                return {
+                  key: status,
+                  label: status,
+                  color: COL_COLORS[status] || '#64748b',
+                  items: colTasks,
+                  metaText: highCount > 0 ? `${highCount} high` : undefined,
+                  railSummary: highCount > 0 ? `${highCount} high priority` : undefined,
+                  emptyText: 'No Tasks found.',
+                  footer: (
+                    <button
+                      type="button"
+                      onClick={() => navigate('/crm/tasks/create')}
+                      className="px-3 py-2 border-t border-slate-200 dark:border-slate-800 bg-white/85 dark:bg-slate-900/90 hover:bg-blue-50 dark:hover:bg-slate-800 text-[11px] font-bold text-blue-600 dark:text-blue-400 inline-flex items-center justify-between cursor-pointer transition-colors"
+                    >
+                      <span>Create Task</span>
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                  ),
+                };
               })}
-            </div>
+              onDropItem={(status) => {
+                if (dragTaskId) {
+                  moveStatus.mutate({ id: dragTaskId, status });
+                  setDragTaskId(null);
+                }
+              }}
+              renderCard={(t, col) => (
+                <div
+                  key={t.id}
+                  draggable
+                  onDragStart={() => setDragTaskId(t.id)}
+                  onClick={() => navigate(`/crm/tasks/${t.id}/edit`)}
+                  title={`Edit task — ${t.subject}`}
+                  className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2.5 space-y-1 shadow-sm hover:border-blue-400 cursor-grab active:cursor-grabbing text-[11px] transition-colors"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="font-bold text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 leading-snug truncate">
+                      {t.subject}
+                    </span>
+                    <span
+                      className="h-2.5 w-2.5 rounded-sm shrink-0 mt-0.5"
+                      style={{ background: col.color }}
+                      title={t.status}
+                    />
+                  </div>
+                  <p className="text-[10.5px] text-slate-600 dark:text-slate-400">
+                    {t.due_date ? formatDateShort(t.due_date) : 'No due date'}
+                  </p>
+                  <p className={`text-[10.5px] ${PRIORITY_COLORS[t.priority] || ''}`}>{t.priority}</p>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">{t.owner_name || 'Unassigned'}</p>
+                  {t.name_label && <p className="text-[10.5px] text-slate-700 dark:text-slate-300 truncate">{t.name_label}</p>}
+                  {t.related_label && <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">{t.related_label}</p>}
+                </div>
+              )}
+            />
           ) : (
             <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
               <div className="overflow-x-auto">

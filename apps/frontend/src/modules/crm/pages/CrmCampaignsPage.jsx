@@ -357,8 +357,8 @@ export default function CrmCampaignsPage({ bootstrap }) {
           </div>
         ) : (
           <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden w-full">
-            <div className="w-full overflow-hidden">
-              <table className={`w-full table-fixed ${viewMode === 'table' ? 'text-[10px]' : 'text-[11px]'}`}>
+            <div className="w-full overflow-x-auto lg:overflow-hidden">
+              <table className={`w-full min-w-[820px] lg:min-w-0 table-fixed ${viewMode === 'table' ? 'text-[10px]' : 'text-[11px]'}`}>
                 <thead className="bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 text-[10px] uppercase tracking-wide">
                   <tr>
                     <th className="w-[3%] px-1 py-2 text-center">
