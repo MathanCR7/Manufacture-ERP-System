@@ -768,11 +768,12 @@ const MENU_GROUPS = [
       { name: 'CRM Dashboard', path: '/crm', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM', 'PRODUCTION_STAFF', 'LAB_ASSISTANT', 'DELIVERY_STAFF'] },
       {
         id: 'crmPipeline',
-        name: 'Pipeline',
+        name: 'Sales',
         isNested: true,
         roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'],
         children: [
           { name: 'Leads', path: '/crm/leads', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
+          { name: 'Contacts', path: '/crm/contacts', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
           { name: 'Opportunities', path: '/crm/opportunities', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
           { name: 'Activities', path: '/crm/activities', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
         ]
@@ -795,7 +796,6 @@ const MENU_GROUPS = [
         roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM', 'PRODUCTION_STAFF'],
         children: [
           { name: 'Accounts', path: '/crm/accounts', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
-          { name: 'Contacts', path: '/crm/contacts', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
           { name: 'Customers 360°', path: '/crm/customers', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
           { name: 'Enquiries / RFQs', path: '/crm/enquiries', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM', 'PRODUCTION_STAFF'] },
         ]
