@@ -55,7 +55,7 @@ const authMiddleware = async (req, res, next) => {
     req.user = decoded;
     
     // SUPERVISOR access rules:
-    // - HRM: view-only everywhere, EXCEPT self check-in & check-out
+    // - HRM: view-only everywhere, EXCEPT self check-in/out, own leave apply/edit/delete, and leave approve/reject
     // - CRM: view all AND create / edit / update (POST/PUT/PATCH)
     // - Other modules: view-only (except own profile/logout/notifications)
     const { id, role } = decoded;
@@ -68,6 +68,9 @@ const authMiddleware = async (req, res, next) => {
         /^\/api\/attendance\/check-out$/,
         /^\/api\/hrm\/attendance\/check-in$/,
         /^\/api\/hrm\/attendance\/check-out$/,
+        /^\/api\/hrm\/leave-requests$/,
+        /^\/api\/hrm\/leave-requests\/[^/]+$/,
+        /^\/api\/hrm\/leave-requests\/[^/]+\/review$/,
         /^\/api\/users\/profile$/,
         /^\/api\/users\/request-password-change$/,
         /^\/api\/notifications\/seen-all$/,

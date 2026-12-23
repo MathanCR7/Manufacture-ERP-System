@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Users, Clock, CalendarDays, ClipboardList, FileText, Umbrella,
   CheckCircle2, AlertCircle, Send, Heart, Plus, Trash2, Briefcase,
   Building2, ShieldCheck, ShieldOff, ArrowRight, RefreshCw, MapPin,
-  BarChart3, UserCheck, ChevronLeft, ChevronRight,
+  BarChart3, UserCheck, ChevronLeft, ChevronRight, Pencil,
 } from 'lucide-react';
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, PieChart, Pie, Cell,
@@ -20,19 +20,26 @@ import {
   fmtMinutesHM, formatRole, todayIstStr, toastSuccess, toastError, extractErrMsg,
 } from '../utils/hrmUtils';
 import SearchableSelect from '@/components/ui/SearchableSelect';
+import LeaveApplicationModal from '../components/LeaveApplicationModal';
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const CHART_COLORS = ['#4F46E5', '#10B981', '#F59E0B', '#0EA5E9', '#8B5CF6', '#EC4899', '#EF4444'];
 
 export default function HrmMySpacePage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const user = useAuthStore((s) => s.user);
   const isAdmin = user?.role === 'MAIN_MASTER';
   const isViewer = ['MAIN_MASTER', 'SUPERVISOR'].includes(user?.role);
 
   const [scope, setScope] = useState('my'); // my | team | org
   const [topTab, setTopTab] = useState('overview'); // overview | dashboard | calendar | delegation
-  const [innerTab, setInnerTab] = useState('activities'); // activities | feeds | profile | approvals | leave | attendance | timelogs | timesheets | jobs
+  const [innerTab, setInnerTab] = useState(() => (searchParams.get('tab') === 'leave' ? 'leave' : 'activities'));
+  const [showLeaveModal, setShowLeaveModal] = useState(false);
+  const [editingLeave, setEditingLeave] = useState(null);
+  const [leaveFilter, setLeaveFilter] = useState('active'); // active | rejected
+  const [rejectTarget, setRejectTarget] = useState(null);
+  const [rejectReason, setRejectReason] = useState('');
 
   const [data, setData] = useState(null);
   const [employees, setEmployees] = useState([]);
@@ -84,9 +91,23 @@ export default function HrmMySpacePage() {
   }, [isViewer]);
 
   useEffect(() => {
+    const qTab = searchParams.get('tab');
+    if (qTab === 'leave') {
+      setScope('my');
+      setTopTab('overview');
+      setInnerTab('leave');
+    } else if (qTab === 'approvals' && isViewer) {
+      setScope('my');
+      setTopTab('overview');
+      setInnerTab('approvals');
+    }
+  }, [searchParams, isViewer]);
+
+  useEffect(() => {
     if (!isViewer && scope !== 'my') setScope('my');
     if (!isViewer && !['overview', 'calendar'].includes(topTab)) setTopTab('overview');
-  }, [isViewer, scope, topTab]);
+    if (!isViewer && !['activities', 'profile', 'attendance', 'leave'].includes(innerTab)) setInnerTab('activities');
+  }, [isViewer, scope, topTab, innerTab]);
 
   useEffect(() => {
     loadData();
@@ -153,13 +174,28 @@ export default function HrmMySpacePage() {
     }
   };
 
-  const handleReviewLeave = async (id, action) => {
+  const handleReviewLeave = async (id, action, reasonText = '') => {
     try {
-      await api.patch(`/hrm/leave-requests/${id}/review`, { action });
-      toastSuccess(`Leave ${action.toLowerCase()}`);
+      await api.patch(`/hrm/leave-requests/${id}/review`, { action, rejectionReason: reasonText || undefined });
+      toastSuccess(
+        action === 'APPROVED' ? 'Leave accepted & deducted from balance' : action === 'REJECTED' ? 'Leave rejected (not taken)' : `Leave ${action.toLowerCase()}`,
+        'Employee notification sent.'
+      );
+      setRejectTarget(null);
+      setRejectReason('');
       loadData();
     } catch (err) {
       toastError('Action failed', extractErrMsg(err));
+    }
+  };
+
+  const handleDeleteLeave = async (id) => {
+    try {
+      await api.delete(`/hrm/leave-requests/${id}`);
+      toastSuccess('Leave request removed');
+      loadData();
+    } catch (err) {
+      toastError('Remove failed', extractErrMsg(err));
     }
   };
 
@@ -532,10 +568,10 @@ export default function HrmMySpacePage() {
                         { value: 'activities', label: 'Activities' },
                         { value: 'profile', label: 'Profile' },
                         { value: 'attendance', label: 'Attendance' },
+                        { value: 'leave', label: 'Leave' },
                         ...(isViewer ? [
                           { value: 'feeds', label: 'Feeds' },
                           { value: 'approvals', label: 'Approvals', count: totalPendingApprovals },
-                          { value: 'leave', label: 'Leave' },
                           { value: 'timelogs', label: 'Time Logs' },
                           { value: 'timesheets', label: 'Timesheets' },
                           { value: 'jobs', label: 'Jobs' },
@@ -770,10 +806,10 @@ export default function HrmMySpacePage() {
                                   <p className="text-xs font-bold text-slate-800 dark:text-white">{lv.user?.name} · {lv.leaveType?.name}</p>
                                   <p className="text-[11px] text-slate-500">{lv.startDate} to {lv.endDate} ({lv.daysCount}d) — {lv.reason || 'No reason'}</p>
                                 </div>
-                                {isAdmin && (
+                                {isViewer && (
                                   <div className="flex items-center gap-1.5">
-                                    <button onClick={() => handleReviewLeave(lv.id, 'APPROVED')} className="rounded-lg bg-emerald-600 px-3 py-1 text-[11px] font-bold text-white hover:bg-emerald-700 cursor-pointer">Approve</button>
-                                    <button onClick={() => handleReviewLeave(lv.id, 'REJECTED')} className="rounded-lg bg-rose-600 px-3 py-1 text-[11px] font-bold text-white hover:bg-rose-700 cursor-pointer">Reject</button>
+                                    <button onClick={() => handleReviewLeave(lv.id, 'APPROVED')} className="rounded-lg bg-emerald-600 px-3 py-1 text-[11px] font-bold text-white hover:bg-emerald-700 cursor-pointer">Accept</button>
+                                    <button onClick={() => { setRejectTarget(lv); setRejectReason(''); }} className="rounded-lg bg-rose-600 px-3 py-1 text-[11px] font-bold text-white hover:bg-rose-700 cursor-pointer">Reject</button>
                                   </div>
                                 )}
                               </div>
@@ -806,29 +842,127 @@ export default function HrmMySpacePage() {
                       </div>
                     )}
 
-                    {/* LEAVE */}
-                    {innerTab === 'leave' && (
+                    {/* LEAVE (available to ALL 8 roles for own leave; Edit only for Admin & Supervisor) */}
+                    {innerTab === 'leave' && (() => {
+                      const allMyLeaves = Array.isArray(data?.myLeaveRequests) ? data.myLeaveRequests : [];
+                      const activeMyLeaves = allMyLeaves.filter((r) => r.status !== 'REJECTED' && r.status !== 'CANCELLED');
+                      const rejectedMyLeaves = allMyLeaves.filter((r) => r.status === 'REJECTED');
+                      const shownLeaves = leaveFilter === 'rejected' ? rejectedMyLeaves : activeMyLeaves;
+                      return (
                       <div className="space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">My Leave Balance</h4>
+                            <p className="text-[11px] text-slate-500">Leave balance is deducted only after Admin or Supervisor accepts your request.</p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => { setEditingLeave(null); setShowLeaveModal(true); }}
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-700 cursor-pointer transition"
+                            >
+                              <Plus className="h-3.5 w-3.5" /> Apply Leave
+                            </button>
+                            {isViewer && (
+                              <button
+                                type="button"
+                                onClick={() => navigate('/hrm/leave-tracker')}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                              >
+                                Leave Tracker <ArrowRight className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                           {(data?.leaveBalances || []).map((b) => (
-                            <div key={b.id} className="rounded-xl border border-slate-200 p-3.5 dark:border-slate-800">
-                              <p className="text-xs font-bold text-slate-800 dark:text-white">{b.leaveType?.name}</p>
+                            <div key={b.id} className="rounded-xl border border-slate-200 p-3.5 dark:border-slate-800 bg-white dark:bg-slate-900">
+                              <p className="text-xs font-bold text-slate-800 dark:text-white truncate">{b.leaveType?.name}</p>
                               <div className="mt-2 flex items-center justify-between text-xs">
                                 <span className="text-slate-500">Available</span>
                                 <span className="font-extrabold text-emerald-600 dark:text-emerald-400">{b.available}</span>
                               </div>
                               <div className="mt-1 flex items-center justify-between text-xs">
-                                <span className="text-slate-500">Booked</span>
+                                <span className="text-slate-500">Taken</span>
                                 <span className="font-semibold text-slate-700 dark:text-slate-300">{b.used}</span>
                               </div>
+                              {Number(b.pending || 0) > 0 && (
+                                <p className="mt-1 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                                  {b.pending}d pending approval
+                                </p>
+                              )}
                             </div>
                           ))}
                         </div>
-                        <button onClick={() => navigate('/hrm/leave-tracker')} className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700 cursor-pointer">
-                          Open Leave Tracker <ArrowRight className="h-3.5 w-3.5" />
-                        </button>
+
+                        <div className="space-y-2.5 pt-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">My Leave Requests</h4>
+                            <div className="inline-flex items-center gap-1 rounded-full bg-slate-100 p-0.5 dark:bg-slate-800 text-[11px]">
+                              <button
+                                type="button"
+                                onClick={() => setLeaveFilter('active')}
+                                className={`rounded-full px-2.5 py-1 font-bold cursor-pointer ${leaveFilter === 'active' ? 'bg-white text-blue-600 shadow-xs dark:bg-slate-950 dark:text-blue-400' : 'text-slate-500'}`}
+                              >
+                                Active ({activeMyLeaves.length})
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setLeaveFilter('rejected')}
+                                className={`rounded-full px-2.5 py-1 font-bold cursor-pointer ${leaveFilter === 'rejected' ? 'bg-white text-rose-600 shadow-xs dark:bg-slate-950 dark:text-rose-400' : 'text-slate-500'}`}
+                              >
+                                Rejected ({rejectedMyLeaves.length})
+                              </button>
+                            </div>
+                          </div>
+
+                          {shownLeaves.length === 0 ? (
+                            <p className="rounded-xl border border-dashed border-slate-200 py-8 text-center text-xs text-slate-400 dark:border-slate-800">
+                              {leaveFilter === 'rejected' ? 'No rejected leave requests.' : 'No active leave requests.'}
+                            </p>
+                          ) : (
+                            <div className="space-y-2">
+                              {shownLeaves.map((r) => (
+                                <div key={r.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 text-xs dark:border-slate-800 dark:bg-slate-900">
+                                  <div className="min-w-0">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <p className="font-bold text-slate-900 dark:text-white">{r.leaveType?.name} · {r.daysCount} day(s)</p>
+                                      <HrmStatusBadge status={r.status} label={r.status === 'PENDING' ? 'PENDING APPROVAL' : r.status === 'REJECTED' ? 'REJECTED — NOT TAKEN' : r.status} />
+                                    </div>
+                                    <p className="text-[11px] text-slate-500 mt-0.5">{r.startDate} → {r.endDate}{r.reason ? ` · ${r.reason}` : ''}</p>
+                                    {r.status === 'REJECTED' && r.rejectionReason && (
+                                      <p className="text-[11px] font-semibold text-rose-600 mt-0.5">Reason: {r.rejectionReason}</p>
+                                    )}
+                                  </div>
+                                  {isViewer && (
+                                    <div className="flex items-center gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => { setEditingLeave(r); setShowLeaveModal(true); }}
+                                        className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-50 cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                                        title="Edit my leave"
+                                      >
+                                        <Pencil className="h-3.5 w-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteLeave(r.id)}
+                                        className="rounded-lg border border-transparent p-1.5 text-rose-500 hover:bg-rose-50 cursor-pointer dark:hover:bg-rose-950/40"
+                                        title="Remove leave request"
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
                       </div>
-                    )}
+                      );
+                    })()}
 
                     {/* ATTENDANCE */}
                     {innerTab === 'attendance' && (
@@ -901,13 +1035,13 @@ export default function HrmMySpacePage() {
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1 mb-1">Quick actions</h3>
                   {[
                     { label: attState.isCheckedIn ? 'Check out now' : 'Check in now', icon: Clock, onClick: () => navigate('/hrm/attendance'), tone: attState.isCheckedIn ? 'text-rose-600 bg-rose-50 dark:bg-rose-950/50 dark:text-rose-300' : 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 dark:text-emerald-300' },
+                    { label: 'Apply leave', icon: Umbrella, onClick: () => { setEditingLeave(null); setShowLeaveModal(true); }, tone: 'text-sky-600 bg-sky-50 dark:bg-sky-950/50 dark:text-sky-300' },
                     ...(isViewer ? [
                       { label: 'Review approvals', icon: ClipboardList, onClick: () => setInnerTab('approvals'), count: totalPendingApprovals, tone: 'text-blue-600 bg-blue-50 dark:bg-blue-950/50 dark:text-blue-300' },
                       { label: 'Leave tracker', icon: Umbrella, onClick: () => navigate('/hrm/leave-tracker'), tone: 'text-sky-600 bg-sky-50 dark:bg-sky-950/50 dark:text-sky-300' },
                       { label: 'Time logs & sheets', icon: FileText, onClick: () => navigate('/hrm/time-logs'), tone: 'text-violet-600 bg-violet-50 dark:bg-violet-950/50 dark:text-violet-300' },
                     ] : []),
                     ...(isAdmin ? [
-                      { label: 'Apply leave', icon: Umbrella, onClick: () => navigate('/hrm/leave-tracker?apply=1'), tone: 'text-sky-600 bg-sky-50 dark:bg-sky-950/50 dark:text-sky-300' },
                       { label: 'Add time log', icon: Clock, onClick: () => navigate('/hrm/time-logs?add=1'), tone: 'text-amber-600 bg-amber-50 dark:bg-amber-950/50 dark:text-amber-300' },
                       { label: 'Onboard employee', icon: UserCheck, onClick: () => navigate('/hrm/onboarding?new=1'), tone: 'text-teal-600 bg-teal-50 dark:bg-teal-950/50 dark:text-teal-300' },
                     ] : []),
@@ -1181,6 +1315,53 @@ export default function HrmMySpacePage() {
             <textarea rows={2} value={delegForm.reason} onChange={(e) => setDelegForm((p) => ({ ...p, reason: e.target.value }))} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
           </label>
         </form>
+      </HrmModal>
+      {/* Shared Zoho-Style Apply / Edit Leave Modal */}
+      <LeaveApplicationModal
+        open={showLeaveModal}
+        onClose={() => { setShowLeaveModal(false); setEditingLeave(null); }}
+        onSuccess={loadData}
+        editingRequest={editingLeave}
+        leaveTypes={data?.activeLeaveTypes || []}
+        balances={data?.leaveBalances || []}
+        holidays={data?.holidays || data?.upcomingHolidays || []}
+        employees={employees}
+        isAdmin={isAdmin}
+        isViewer={isViewer}
+        currentUser={user}
+      />
+
+      {/* Reject Reason Modal (Admin & Supervisor) */}
+      <HrmModal
+        open={Boolean(rejectTarget)}
+        onClose={() => { setRejectTarget(null); setRejectReason(''); }}
+        title="Reject Leave Request"
+        subtitle="Rejecting removes this leave from active bookings; no balance will be deducted."
+        maxWidth="max-w-md"
+        footer={
+          <>
+            <button type="button" onClick={() => { setRejectTarget(null); setRejectReason(''); }} className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 cursor-pointer">Cancel</button>
+            <button type="button" onClick={() => handleReviewLeave(rejectTarget.id, 'REJECTED', rejectReason)} className="rounded-lg bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700 cursor-pointer">Confirm Reject</button>
+          </>
+        }
+      >
+        {rejectTarget && (
+          <div className="space-y-3 text-xs">
+            <p className="text-slate-700 dark:text-slate-200">
+              Reject <strong>{rejectTarget.user?.name}</strong>&apos;s <strong>{rejectTarget.leaveType?.name}</strong> ({rejectTarget.daysCount}d: {rejectTarget.startDate} to {rejectTarget.endDate})?
+            </p>
+            <div>
+              <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">Reason (optional)</label>
+              <textarea
+                rows={3}
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                placeholder="Enter reason for rejecting..."
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs outline-none focus:border-rose-400 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              />
+            </div>
+          </div>
+        )}
       </HrmModal>
     </div>
   );

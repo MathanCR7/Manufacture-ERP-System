@@ -302,7 +302,7 @@ async function generateReportData(reportKey, query = {}) {
       carryForward: b.carryForward,
       used: b.used,
       pending: b.pending,
-      available: Math.max(0, Number(b.allocated || 0) + Number(b.carryForward || 0) - Number(b.used || 0) - Number(b.pending || 0)),
+      available: Math.max(0, Number(b.allocated || 0) + Number(b.carryForward || 0) - Number(b.used || 0)),
     }));
     return { key: reportKey, title: `Leave Balances (${year})`, columns, rows };
   }

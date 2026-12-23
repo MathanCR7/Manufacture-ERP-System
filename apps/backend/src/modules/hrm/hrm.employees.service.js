@@ -455,13 +455,24 @@ async function getMySpaceOverview(currentUser) {
       ])
     : [[], [], []];
 
-  const [announcements, openJobs, leaveBalances] = await Promise.all([
+  const [announcements, openJobs, leaveBalances, myLeaveRequests, activeLeaveTypes] = await Promise.all([
     prisma.hrmAnnouncement.findMany({ orderBy: [{ isPinned: 'desc' }, { createdAt: 'desc' }], take: 15 }),
     prisma.hrmJobOpening.findMany({ where: { status: 'OPEN' }, orderBy: { createdAt: 'desc' }, take: 20 }),
     prisma.hrmLeaveBalance.findMany({
       where: { userId, year: currentYear },
       include: { leaveType: true },
       orderBy: { leaveType: { sortOrder: 'asc' } },
+    }),
+    prisma.hrmLeaveRequest.findMany({
+      where: { userId, startDate: { gte: `${currentYear}-01-01`, lte: `${currentYear}-12-31` } },
+      include: { leaveType: true },
+      orderBy: { createdAt: 'desc' },
+      take: 60,
+    }),
+    prisma.hrmLeaveType.findMany({
+      where: { isActive: true },
+      select: { id: true, code: true, name: true, annualQuota: true, isPaid: true, allowCarryForward: true, maxCarryForward: true, color: true, icon: true, description: true, isActive: true },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
     }),
   ]);
 
@@ -603,11 +614,15 @@ async function getMySpaceOverview(currentUser) {
     },
     leaveBalances: leaveBalances.map((b) => ({
       ...b,
-      available: Math.max(0, Number(b.allocated || 0) + Number(b.carryForward || 0) - Number(b.used || 0) - Number(b.pending || 0)),
+      // Only APPROVED leaves deduct from available balance; PENDING is informational until accepted
+      available: Math.max(0, Number(b.allocated || 0) + Number(b.carryForward || 0) - Number(b.used || 0)),
     })),
+    myLeaveRequests,
+    activeLeaveTypes,
     announcements,
     openJobs,
     upcomingHolidays: holidays.filter((h) => h.date >= todayStr).slice(0, 6),
+    holidays,
   };
 }
 

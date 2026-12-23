@@ -77,6 +77,21 @@ const enrichNotifications = async (notifs) => {
   });
 };
 
+const filterTargetedNotifications = (notifs, user) => {
+  const isMgr = ['MAIN_MASTER', 'SUPERVISOR'].includes(user?.role);
+  if (isMgr) return notifs;
+  return notifs.filter((n) => {
+    let meta = {};
+    try {
+      meta = typeof n.metadata === 'string' ? JSON.parse(n.metadata) : (n.metadata || {});
+    } catch {}
+    if (meta && meta.targetUserId) {
+      return meta.targetUserId === user?.id;
+    }
+    return true;
+  });
+};
+
 const getNotifications = async (req, res, next) => {
   try {
     const role = req.user.role;
@@ -155,7 +170,7 @@ const getNotifications = async (req, res, next) => {
         }
       });
 
-      const enriched = await enrichNotifications(notifications);
+      const enriched = filterTargetedNotifications(await enrichNotifications(notifications), req.user);
       const combined = [...upcomingNotifications, ...enriched];
 
       return res.status(200).json({
@@ -173,7 +188,7 @@ const getNotifications = async (req, res, next) => {
       ...queryOptions,
       take: 50
     });
-    const enriched = await enrichNotifications(notifications);
+    const enriched = filterTargetedNotifications(await enrichNotifications(notifications), req.user);
     const combined = [...upcomingNotifications, ...enriched];
     res.status(200).json(combined);
   } catch (err) {

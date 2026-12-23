@@ -17,7 +17,7 @@ const isSupervisorAllowedMutation = (config) => {
     return true;
   }
 
-  // HRM: View-only everywhere EXCEPT self check-in & check-out
+  // HRM: View-only everywhere EXCEPT self check-in/out, own leave apply/edit/delete, and leave approve/reject
   // Other ERP modules: View-only except logout, profile/password request, notifications seen
   const allowedPatterns = [
     /^\/?auth\/logout$/,
@@ -25,6 +25,9 @@ const isSupervisorAllowedMutation = (config) => {
     /^\/?attendance\/check-out$/,
     /^\/?hrm\/attendance\/check-in$/,
     /^\/?hrm\/attendance\/check-out$/,
+    /^\/?hrm\/leave-requests$/,
+    /^\/?hrm\/leave-requests\/[^/]+$/,
+    /^\/?hrm\/leave-requests\/[^/]+\/review$/,
     /^\/?users\/profile$/,
     /^\/?users\/request-password-change$/,
     /^\/?notifications\/seen-all$/,

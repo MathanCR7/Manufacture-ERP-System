@@ -158,8 +158,16 @@ module.exports = {
 
   // ── Leave Tracker & Holidays ─────────────────────────────────────────────
   listLeaveTypes: handle(async (req, res) => {
-    if (!isHrViewer(req.user)) throw buildError(403, 'Only Admin and Supervisor can view leave policies.');
-    res.json(await leaveService.listLeaveTypes());
+    const items = await leaveService.listLeaveTypes();
+    if (isHrViewer(req.user)) return res.json(items);
+    // Non-viewers receive only active leave type definitions for applying leave
+    return res.json(
+      items
+        .filter((lt) => lt.isActive !== false)
+        .map(({ id, code, name, annualQuota, isPaid, allowCarryForward, maxCarryForward, color, icon, description, isActive }) => ({
+          id, code, name, annualQuota, isPaid, allowCarryForward, maxCarryForward, color, icon, description, isActive,
+        }))
+    );
   }),
   seedDefaultLeaveTypes: handle(async (req, res) => {
     if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can seed default leave policies.');
@@ -195,17 +203,26 @@ module.exports = {
   }),
 
   applyLeave: handle(async (req, res) => {
-    if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can create leave requests.');
+    // All 8 user roles can apply leave (non-admin strictly for themselves as PENDING)
     res.status(201).json(await leaveService.applyLeave(req.user, req.body));
   }),
 
+  updateLeaveRequest: handle(async (req, res) => {
+    res.json(await leaveService.updateLeaveRequest(req.params.id, req.user, req.body));
+  }),
+
+  deleteLeaveRequest: handle(async (req, res) => {
+    res.json(await leaveService.deleteLeaveRequest(req.params.id, req.user));
+  }),
+
   listLeaveRequests: handle(async (req, res) => {
-    if (!isHrViewer(req.user)) throw buildError(403, 'Only Admin and Supervisor can access Leave Tracker.');
-    res.json(await leaveService.listLeaveRequests(req.user, req.query));
+    // Non-viewers strictly see only their own leave requests
+    const safeQuery = isHrViewer(req.user) ? req.query : { ...req.query, scope: 'MY', userId: req.user.id };
+    res.json(await leaveService.listLeaveRequests(req.user, safeQuery));
   }),
 
   reviewLeaveRequest: handle(async (req, res) => {
-    if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can review leave requests.');
+    if (!isHrViewer(req.user)) throw buildError(403, 'Only Master Admin and Supervisor can accept or reject leave requests.');
     res.json(await leaveService.reviewLeaveRequest(req.params.id, req.body.action || req.body.status, req.user, req.body.rejectionReason));
   }),
 

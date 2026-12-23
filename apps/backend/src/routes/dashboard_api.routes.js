@@ -22,11 +22,11 @@ const CACHE_TTL = 3000; // 3 seconds in-memory cache
 const activeRequests = {};
 
 const cacheMiddleware = (req, res, next) => {
-  if (req.method !== 'GET') {
+  if (req.method !== 'GET' || req.path === '/notifications') {
     return next();
   }
 
-  const cacheKey = `${req.user?.role || 'anonymous'}:${req.originalUrl}`;
+  const cacheKey = `${req.user?.id || 'anon'}:${req.user?.role || 'anonymous'}:${req.originalUrl}`;
   const now = Date.now();
   const entry = cache[cacheKey];
 

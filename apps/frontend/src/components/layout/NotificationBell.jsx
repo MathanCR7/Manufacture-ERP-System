@@ -154,12 +154,60 @@ const NotificationBell = () => {
     setIsOpen(false);
   };
 
-  const visibleNotifications = notifications.filter(n => isVisibleToRole(n.type, user?.role));
+  const visibleNotifications = notifications.filter((n) => {
+    if (!isVisibleToRole(n.type, user?.role)) return false;
+    const isMgr = ['MAIN_MASTER', 'SUPERVISOR'].includes(user?.role);
+    if (!isMgr && n.metadata?.targetUserId && n.metadata.targetUserId !== user?.id) {
+      return false;
+    }
+    return true;
+  });
   const unreadCount = visibleNotifications.filter(n => !n.seenAt).length;
 
   const renderNotificationContent = (notif) => {
     const { type, metadata = {}, message, eventAt, referenceType } = notif;
     const role = user?.role;
+
+    // Leave Request Submitted / Approved / Rejected / Updated
+    if (type.startsWith('LEAVE_REQUEST_')) {
+      const isMgr = ['MAIN_MASTER', 'SUPERVISOR'].includes(role);
+      const targetUrl = isMgr ? '/hrm/leave-tracker' : '/hrm/my-space?tab=leave';
+      const tone =
+        type === 'LEAVE_REQUEST_APPROVED'
+          ? { wrap: 'bg-emerald-50/80 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/40', text: 'text-emerald-700 dark:text-emerald-300', btn: 'bg-emerald-600 hover:bg-emerald-700', title: 'Leave Approved', action: 'View Leave' }
+          : type === 'LEAVE_REQUEST_REJECTED'
+            ? { wrap: 'bg-rose-50/80 dark:bg-rose-950/20 border-rose-200 dark:border-rose-800/40', text: 'text-rose-700 dark:text-rose-300', btn: 'bg-rose-600 hover:bg-rose-700', title: 'Leave Rejected (Not Taken)', action: 'View Details' }
+            : type === 'LEAVE_REQUEST_UPDATED'
+              ? { wrap: 'bg-blue-50/80 dark:bg-blue-950/20 border-blue-200 dark:border-blue-800/40', text: 'text-blue-700 dark:text-blue-300', btn: 'bg-blue-600 hover:bg-blue-700', title: 'Leave Request Updated', action: 'Open Leave Tracker' }
+              : { wrap: 'bg-amber-50/80 dark:bg-amber-950/20 border-amber-200 dark:border-amber-800/40', text: 'text-amber-700 dark:text-amber-300', btn: 'bg-amber-600 hover:bg-amber-700', title: 'Leave Approval Required', action: isMgr ? 'Accept / Reject' : 'View Leave' };
+
+      return (
+        <div
+          className={`p-3 rounded-lg border cursor-pointer transition-colors ${tone.wrap}`}
+          onClick={(e) => handleActionClick(e, targetUrl)}
+        >
+          <div className="flex items-center gap-1.5 mb-1.5">
+            {type === 'LEAVE_REQUEST_APPROVED' ? (
+              <CheckCircle2 className={`w-4 h-4 ${tone.text}`} />
+            ) : type === 'LEAVE_REQUEST_REJECTED' ? (
+              <XCircle className={`w-4 h-4 ${tone.text}`} />
+            ) : (
+              <AlertTriangle className={`w-4 h-4 ${tone.text}`} />
+            )}
+            <span className={`text-[11px] font-bold uppercase tracking-wider ${tone.text}`}>{tone.title}</span>
+          </div>
+          <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 mb-2 leading-relaxed">{message}</p>
+          <button
+            type="button"
+            onClick={(e) => handleActionClick(e, targetUrl)}
+            className={`text-[11px] text-white font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 shadow-sm transition-all cursor-pointer ${tone.btn}`}
+          >
+            <span>{tone.action}</span>
+            <ExternalLink className="w-3 h-3" />
+          </button>
+        </div>
+      );
+    }
 
     // Live Quotation Received
     if (type === 'QUOTATION_RECEIVED') {

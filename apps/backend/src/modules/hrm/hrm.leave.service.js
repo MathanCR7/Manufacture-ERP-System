@@ -1,5 +1,7 @@
 const prisma = require('../../database/prisma');
 const { DEFAULT_LEAVE_TYPES } = require('../../database/migrations/ensure_hrm_schema');
+const notificationService = require('../notifications/notifications.service');
+const { NOTIFICATION_ROLE_MAP } = require('../notifications/notifications.config');
 const {
   USER_MINI_SELECT,
   getDateRangeArray,
@@ -10,6 +12,63 @@ const {
   getEffectiveShiftForUser,
   buildError,
 } = require('./hrm.helpers');
+
+async function notifyLeaveEvent(type, actor, leaveReq, message, extraMeta = {}) {
+  try {
+    await notificationService.createNotification({
+      type,
+      recipient_roles: NOTIFICATION_ROLE_MAP[type] || ['MAIN_MASTER', 'SUPERVISOR'],
+      sender_role: actor?.role || 'SYSTEM',
+      sender_id: actor?.id || 'system',
+      reference_type: 'HRM_LEAVE',
+      reference_id: leaveReq.id,
+      event_at: new Date(),
+      message,
+      metadata: {
+        leaveRequestId: leaveReq.id,
+        applicantId: leaveReq.userId,
+        applicantName: leaveReq.user?.name || '',
+        applicantEmpId: leaveReq.user?.empId || '',
+        leaveTypeName: leaveReq.leaveType?.name || '',
+        startDate: leaveReq.startDate,
+        endDate: leaveReq.endDate,
+        daysCount: Number(leaveReq.daysCount || 0),
+        status: leaveReq.status,
+        ...extraMeta,
+      },
+    });
+  } catch (err) {
+    console.warn('[HRM Leave Notification] Failed to push notification:', err?.message || err);
+  }
+}
+
+function normalizeDaySelections(startDate, endDate, rawSelections, isHalfDay, halfDaySession) {
+  const dates = getDateRangeArray(startDate, endDate);
+  if (Array.isArray(rawSelections) && rawSelections.length > 0) {
+    const map = new Map();
+    for (const s of rawSelections) {
+      if (s && s.date) {
+        const dur = ['FIRST_HALF', 'SECOND_HALF', 'FULL_DAY'].includes(s.duration) ? s.duration : 'FULL_DAY';
+        map.set(s.date, dur);
+      }
+    }
+    return dates.map((d) => ({ date: d, duration: map.get(d) || 'FULL_DAY' }));
+  }
+  if (isHalfDay && dates.length === 1) {
+    const dur = halfDaySession === 'SECOND_HALF' ? 'SECOND_HALF' : 'FIRST_HALF';
+    return [{ date: dates[0], duration: dur }];
+  }
+  return dates.map((d) => ({ date: d, duration: 'FULL_DAY' }));
+}
+
+function serializeHalfDaySession(normalizedSelections) {
+  if (!Array.isArray(normalizedSelections) || normalizedSelections.length === 0) return null;
+  if (normalizedSelections.length === 1) {
+    return normalizedSelections[0].duration === 'FULL_DAY' ? null : normalizedSelections[0].duration;
+  }
+  const hasCustom = normalizedSelections.some((s) => s.duration !== 'FULL_DAY');
+  return hasCustom ? JSON.stringify(normalizedSelections) : null;
+}
 
 async function seedDefaultLeaveTypes(year = new Date().getFullYear()) {
   const yr = Number(year) || new Date().getFullYear();
@@ -271,7 +330,8 @@ async function getLeaveBalances(userId, year = new Date().getFullYear()) {
 
   return balances.map((b) => ({
     ...b,
-    available: Math.max(0, Number(b.allocated || 0) + Number(b.carryForward || 0) - Number(b.used || 0) - Number(b.pending || 0)),
+    // Leave is only taken/deducted once APPROVED (pending is shown as informational only)
+    available: Math.max(0, Number(b.allocated || 0) + Number(b.carryForward || 0) - Number(b.used || 0)),
   }));
 }
 
@@ -300,8 +360,7 @@ async function adjustLeaveBalance(body) {
   });
 }
 
-async function calculateApplicableLeaveDays(userId, startDate, endDate, isHalfDay = false) {
-  if (isHalfDay) return 0.5;
+async function calculateApplicableLeaveDays(userId, startDate, endDate, isHalfDay = false, daySelections = null) {
   const dates = getDateRangeArray(startDate, endDate);
   if (dates.length === 0) return 0;
 
@@ -312,18 +371,27 @@ async function calculateApplicableLeaveDays(userId, startDate, endDate, isHalfDa
     getEffectiveShiftForUser(userId, startDate),
   ]);
 
-  let count = 0;
+  const selMap = new Map();
+  if (Array.isArray(daySelections)) {
+    for (const s of daySelections) {
+      if (s?.date) selMap.set(s.date, s.duration || 'FULL_DAY');
+    }
+  }
+
+  let total = 0;
   for (const d of dates) {
     const isHol = holidays.some((h) => h.date <= d && (h.endDate || h.date) >= d && isHolidayApplicableToEmployee(h, profile, shift));
-    if (!isHol) count += 1;
+    if (isHol) continue;
+    const dur = selMap.get(d) || (isHalfDay && dates.length === 1 ? 'FIRST_HALF' : 'FULL_DAY');
+    total += dur === 'FULL_DAY' ? 1 : 0.5;
   }
-  return count > 0 ? count : dates.length;
+  return total;
 }
 
 async function applyLeave(reqUser, body = {}) {
   const isAdmin = reqUser.role === 'MAIN_MASTER';
   const targetUserId = isAdmin && body.userId ? body.userId : reqUser.id;
-  const { leaveTypeId, startDate, endDate, isHalfDay = false, halfDaySession, teamEmailId, reason, autoApprove = false } = body;
+  const { leaveTypeId, startDate, endDate, isHalfDay = false, halfDaySession, daySelections, teamEmailId, reason, autoApprove = false } = body;
 
   if (!leaveTypeId) throw buildError(400, 'Please select a leave type.');
   if (!startDate || !endDate) throw buildError(400, 'Start and end dates are required.');
@@ -335,23 +403,27 @@ async function applyLeave(reqUser, body = {}) {
   const year = Number(startDate.slice(0, 4)) || new Date().getFullYear();
   await ensureLeaveBalancesForUser(targetUserId, year);
 
-  const daysCount = await calculateApplicableLeaveDays(targetUserId, startDate, endDate, Boolean(isHalfDay));
-  if (daysCount <= 0) throw buildError(400, 'Selected date range has 0 working days.');
+  const normalized = normalizeDaySelections(startDate, endDate, daySelections, Boolean(isHalfDay), halfDaySession);
+  const daysCount = await calculateApplicableLeaveDays(targetUserId, startDate, endDate, Boolean(isHalfDay), normalized);
+  if (daysCount <= 0) throw buildError(400, 'Selected date range has 0 working days (all selected dates are holidays).');
+
+  const computedHalfDay = normalized.length === 1 && normalized[0].duration !== 'FULL_DAY';
+  const serializedSession = serializeHalfDaySession(normalized);
 
   const balance = await prisma.hrmLeaveBalance.findUnique({
     where: { userId_leaveTypeId_year: { userId: targetUserId, leaveTypeId, year } },
   });
-  const available = Number(balance?.allocated || 0) + Number(balance?.carryForward || 0) - Number(balance?.used || 0) - Number(balance?.pending || 0);
+  const available = Math.max(0, Number(balance?.allocated || 0) + Number(balance?.carryForward || 0) - Number(balance?.used || 0));
 
-  // Paid leave types with positive quota warn/block only if over balance
+  // Paid leave types with positive quota warn/block if requested days exceed remaining approved balance
   if (leaveType.isPaid && Number(leaveType.annualQuota || 0) > 0 && daysCount > available && !isAdmin) {
     throw buildError(400, `Insufficient ${leaveType.name} balance. Available: ${available} day(s), Requested: ${daysCount} day(s).`);
   }
 
-  const shouldApprove = isAdmin && autoApprove;
+  const shouldApprove = isAdmin && Boolean(autoApprove);
   const status = shouldApprove ? 'APPROVED' : 'PENDING';
 
-  return prisma.$transaction(async (tx) => {
+  const created = await prisma.$transaction(async (tx) => {
     const req = await tx.hrmLeaveRequest.create({
       data: {
         userId: targetUserId,
@@ -359,8 +431,8 @@ async function applyLeave(reqUser, body = {}) {
         startDate,
         endDate,
         daysCount,
-        isHalfDay: Boolean(isHalfDay),
-        halfDaySession: isHalfDay ? (halfDaySession || 'FIRST_HALF') : null,
+        isHalfDay: computedHalfDay,
+        halfDaySession: serializedSession,
         teamEmailId: cleanStr(teamEmailId),
         reason: cleanStr(reason),
         status,
@@ -374,6 +446,7 @@ async function applyLeave(reqUser, body = {}) {
       },
     });
 
+    // Only APPROVED deducts from used/available; PENDING only tracks informational pending count
     await tx.hrmLeaveBalance.update({
       where: { userId_leaveTypeId_year: { userId: targetUserId, leaveTypeId, year } },
       data: shouldApprove
@@ -383,6 +456,158 @@ async function applyLeave(reqUser, body = {}) {
 
     return req;
   });
+
+  if (shouldApprove) {
+    await notifyLeaveEvent(
+      'LEAVE_REQUEST_APPROVED',
+      reqUser,
+      created,
+      `${created.user?.name || 'Employee'}'s ${created.leaveType?.name} (${daysCount}d: ${startDate} to ${endDate}) was approved by ${reqUser.name}.`,
+      { targetUserId: created.userId, reviewedByName: reqUser.name }
+    );
+  } else {
+    await notifyLeaveEvent(
+      'LEAVE_REQUEST_SUBMITTED',
+      reqUser,
+      created,
+      `${created.user?.name || reqUser.name} (${created.user?.empId || 'Staff'}) requested ${daysCount} day(s) of ${created.leaveType?.name} (${startDate} to ${endDate}). Pending approval.`
+    );
+  }
+
+  return created;
+}
+
+async function updateLeaveRequest(id, reqUser, body = {}) {
+  const existing = await prisma.hrmLeaveRequest.findUnique({
+    where: { id },
+    include: { leaveType: true, user: { select: USER_MINI_SELECT } },
+  });
+  if (!existing) throw buildError(404, 'Leave request not found.');
+
+  const isAdmin = reqUser.role === 'MAIN_MASTER';
+  const isSupervisorOwn = reqUser.role === 'SUPERVISOR' && existing.userId === reqUser.id;
+  if (!isAdmin && !isSupervisorOwn) {
+    throw buildError(403, 'Only Master Admin and Supervisor (for their own leave) can edit leave requests.');
+  }
+
+  const nextLeaveTypeId = body.leaveTypeId || existing.leaveTypeId;
+  const nextStart = body.startDate || existing.startDate;
+  const nextEnd = body.endDate || existing.endDate;
+  if (nextEnd < nextStart) throw buildError(400, 'End date cannot be before start date.');
+
+  const leaveType = await prisma.hrmLeaveType.findUnique({ where: { id: nextLeaveTypeId } });
+  if (!leaveType) throw buildError(404, 'Leave type not found.');
+
+  const prevYear = Number(existing.startDate.slice(0, 4)) || new Date().getFullYear();
+  const nextYear = Number(nextStart.slice(0, 4)) || new Date().getFullYear();
+  await ensureLeaveBalancesForUser(existing.userId, nextYear);
+
+  const normalized = normalizeDaySelections(nextStart, nextEnd, body.daySelections, Boolean(body.isHalfDay), body.halfDaySession);
+  const nextDays = await calculateApplicableLeaveDays(existing.userId, nextStart, nextEnd, Boolean(body.isHalfDay), normalized);
+  if (nextDays <= 0) throw buildError(400, 'Selected date range has 0 working days.');
+
+  const computedHalfDay = normalized.length === 1 && normalized[0].duration !== 'FULL_DAY';
+  const serializedSession = serializeHalfDaySession(normalized);
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const prevDays = Number(existing.daysCount || 0);
+    const prevBalWhere = { userId_leaveTypeId_year: { userId: existing.userId, leaveTypeId: existing.leaveTypeId, year: prevYear } };
+    const nextBalWhere = { userId_leaveTypeId_year: { userId: existing.userId, leaveTypeId: nextLeaveTypeId, year: nextYear } };
+
+    // Revert old balance impact
+    const prevBal = await tx.hrmLeaveBalance.findUnique({ where: prevBalWhere });
+    if (prevBal) {
+      if (existing.status === 'APPROVED') {
+        await tx.hrmLeaveBalance.update({
+          where: prevBalWhere,
+          data: { used: Math.max(0, Number(prevBal.used || 0) - prevDays) },
+        });
+      } else if (existing.status === 'PENDING') {
+        await tx.hrmLeaveBalance.update({
+          where: prevBalWhere,
+          data: { pending: Math.max(0, Number(prevBal.pending || 0) - prevDays) },
+        });
+      }
+    }
+
+    // Apply new balance impact
+    const nextBal = await tx.hrmLeaveBalance.findUnique({ where: nextBalWhere });
+    if (nextBal) {
+      if (existing.status === 'APPROVED') {
+        const availableAfterRevert = Math.max(0, Number(nextBal.allocated || 0) + Number(nextBal.carryForward || 0) - Number(nextBal.used || 0));
+        if (leaveType.isPaid && Number(leaveType.annualQuota || 0) > 0 && nextDays > availableAfterRevert && !isAdmin) {
+          throw buildError(400, `Insufficient ${leaveType.name} balance. Available: ${availableAfterRevert} day(s).`);
+        }
+        await tx.hrmLeaveBalance.update({
+          where: nextBalWhere,
+          data: { used: { increment: nextDays } },
+        });
+      } else if (existing.status === 'PENDING') {
+        await tx.hrmLeaveBalance.update({
+          where: nextBalWhere,
+          data: { pending: { increment: nextDays } },
+        });
+      }
+    }
+
+    return tx.hrmLeaveRequest.update({
+      where: { id },
+      data: {
+        leaveTypeId: nextLeaveTypeId,
+        startDate: nextStart,
+        endDate: nextEnd,
+        daysCount: nextDays,
+        isHalfDay: computedHalfDay,
+        halfDaySession: serializedSession,
+        teamEmailId: body.teamEmailId !== undefined ? cleanStr(body.teamEmailId) : existing.teamEmailId,
+        reason: body.reason !== undefined ? cleanStr(body.reason) : existing.reason,
+      },
+      include: {
+        user: { select: USER_MINI_SELECT },
+        leaveType: true,
+      },
+    });
+  });
+
+  await notifyLeaveEvent(
+    'LEAVE_REQUEST_UPDATED',
+    reqUser,
+    updated,
+    `${reqUser.name} updated leave request for ${updated.user?.name || 'Employee'} (${updated.leaveType?.name}: ${nextStart} to ${nextEnd}, ${nextDays}d).`
+  );
+
+  return updated;
+}
+
+async function deleteLeaveRequest(id, reqUser) {
+  const existing = await prisma.hrmLeaveRequest.findUnique({
+    where: { id },
+    include: { leaveType: true },
+  });
+  if (!existing) throw buildError(404, 'Leave request not found.');
+
+  const isAdmin = reqUser.role === 'MAIN_MASTER';
+  const isSupervisorOwn = reqUser.role === 'SUPERVISOR' && existing.userId === reqUser.id;
+  if (!isAdmin && !isSupervisorOwn) {
+    throw buildError(403, 'Only Master Admin and Supervisor (for their own leave) can remove leave requests.');
+  }
+
+  const year = Number(existing.startDate.slice(0, 4)) || new Date().getFullYear();
+  await prisma.$transaction(async (tx) => {
+    const balWhere = { userId_leaveTypeId_year: { userId: existing.userId, leaveTypeId: existing.leaveTypeId, year } };
+    const bal = await tx.hrmLeaveBalance.findUnique({ where: balWhere });
+    const days = Number(existing.daysCount || 0);
+    if (bal) {
+      if (existing.status === 'PENDING') {
+        await tx.hrmLeaveBalance.update({ where: balWhere, data: { pending: Math.max(0, Number(bal.pending || 0) - days) } });
+      } else if (existing.status === 'APPROVED') {
+        await tx.hrmLeaveBalance.update({ where: balWhere, data: { used: Math.max(0, Number(bal.used || 0) - days) } });
+      }
+    }
+    await tx.hrmLeaveRequest.delete({ where: { id } });
+  });
+
+  return { success: true };
 }
 
 async function listLeaveRequests(reqUser, query = {}) {
@@ -420,7 +645,7 @@ async function listLeaveRequests(reqUser, query = {}) {
 async function reviewLeaveRequest(id, action, reqUser, rejectionReason = null) {
   const existing = await prisma.hrmLeaveRequest.findUnique({
     where: { id },
-    include: { leaveType: true },
+    include: { leaveType: true, user: { select: USER_MINI_SELECT } },
   });
   if (!existing) throw buildError(404, 'Leave request not found.');
 
@@ -432,18 +657,29 @@ async function reviewLeaveRequest(id, action, reqUser, rejectionReason = null) {
     throw buildError(400, 'Invalid action. Use APPROVED, REJECTED, or CANCELLED.');
   }
 
-  if (upper === 'CANCELLED' && reqUser.role !== 'MAIN_MASTER' && existing.userId !== reqUser.id) {
-    throw buildError(403, 'You can only cancel your own leave requests.');
+  const isApprover = ['MAIN_MASTER', 'SUPERVISOR'].includes(reqUser.role);
+  if (upper === 'CANCELLED' && reqUser.role !== 'MAIN_MASTER' && !(reqUser.role === 'SUPERVISOR' && existing.userId === reqUser.id)) {
+    throw buildError(403, 'Only Master Admin or Supervisor (own leave) can cancel leave requests.');
   }
-  if ((upper === 'APPROVED' || upper === 'REJECTED') && reqUser.role !== 'MAIN_MASTER') {
-    throw buildError(403, 'Only HR Admin can approve or reject leave requests.');
+  if ((upper === 'APPROVED' || upper === 'REJECTED') && !isApprover) {
+    throw buildError(403, 'Only Master Admin and Supervisor can accept or reject leave requests.');
   }
 
-  return prisma.$transaction(async (tx) => {
+  const updated = await prisma.$transaction(async (tx) => {
     const prev = existing.status;
     const days = Number(existing.daysCount || 0);
+    const balWhere = { userId_leaveTypeId_year: { userId: existing.userId, leaveTypeId: existing.leaveTypeId, year } };
+    const bal = await tx.hrmLeaveBalance.findUnique({ where: balWhere });
 
-    const updated = await tx.hrmLeaveRequest.update({
+    // Validate available balance only when accepting (since pending never deducts)
+    if (upper === 'APPROVED' && prev !== 'APPROVED' && bal && existing.leaveType?.isPaid && Number(existing.leaveType?.annualQuota || 0) > 0 && reqUser.role !== 'MAIN_MASTER') {
+      const avail = Math.max(0, Number(bal.allocated || 0) + Number(bal.carryForward || 0) - Number(bal.used || 0));
+      if (days > avail) {
+        throw buildError(400, `Cannot approve: insufficient ${existing.leaveType.name} balance. Available: ${avail}d, Requested: ${days}d.`);
+      }
+    }
+
+    const row = await tx.hrmLeaveRequest.update({
       where: { id },
       data: {
         status: upper,
@@ -458,8 +694,6 @@ async function reviewLeaveRequest(id, action, reqUser, rejectionReason = null) {
       },
     });
 
-    const balWhere = { userId_leaveTypeId_year: { userId: existing.userId, leaveTypeId: existing.leaveTypeId, year } };
-    const bal = await tx.hrmLeaveBalance.findUnique({ where: balWhere });
     if (bal) {
       let nextPending = Number(bal.pending || 0);
       let nextUsed = Number(bal.used || 0);
@@ -476,8 +710,28 @@ async function reviewLeaveRequest(id, action, reqUser, rejectionReason = null) {
       });
     }
 
-    return updated;
+    return row;
   });
+
+  if (upper === 'APPROVED') {
+    await notifyLeaveEvent(
+      'LEAVE_REQUEST_APPROVED',
+      reqUser,
+      updated,
+      `Your ${updated.leaveType?.name} request (${updated.daysCount}d: ${updated.startDate} to ${updated.endDate}) was approved by ${reqUser.name}.`,
+      { targetUserId: updated.userId, reviewedByName: reqUser.name }
+    );
+  } else if (upper === 'REJECTED') {
+    await notifyLeaveEvent(
+      'LEAVE_REQUEST_REJECTED',
+      reqUser,
+      updated,
+      `Your ${updated.leaveType?.name} request (${updated.daysCount}d: ${updated.startDate} to ${updated.endDate}) was rejected by ${reqUser.name}. Leave was not taken${updated.rejectionReason ? `: ${updated.rejectionReason}` : '.'}`,
+      { targetUserId: updated.userId, reviewedByName: reqUser.name, rejectionReason: updated.rejectionReason || null }
+    );
+  }
+
+  return updated;
 }
 
 async function listHolidays(query = {}) {
@@ -627,6 +881,8 @@ module.exports = {
   getLeaveBalances,
   adjustLeaveBalance,
   applyLeave,
+  updateLeaveRequest,
+  deleteLeaveRequest,
   listLeaveRequests,
   reviewLeaveRequest,
   listHolidays,
