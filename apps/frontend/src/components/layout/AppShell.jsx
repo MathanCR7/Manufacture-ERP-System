@@ -3,7 +3,7 @@ import { Outlet, Link, useNavigate, useLocation } from 'react-router-dom';
 import useAuthStore, { getRedirectPathByRole } from '@/app/store/authStore';
 import { 
   ShoppingCart, FlaskConical, Factory, 
-  DollarSign, Settings, Moon, Sun, Clock, 
+  DollarSign, Settings, Moon, Sun, 
   User, LogOut, ChevronDown, ChevronRight,
   Menu, X, Users, Archive, Search, QrCode, ScanLine, XCircle, FileText, Info, CheckCircle2,
   AlertTriangle, Layers, Camera, Upload, Image, VideoOff, HardDrive,
@@ -760,6 +760,22 @@ const MENU_GROUPS = [
     ]
   },
   {
+    id: 'hrm',
+    title: 'HRM',
+    icon: Users,
+    roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'MATERIALS_RECEIVER', 'LAB_ASSISTANT', 'PRODUCTION_STAFF', 'SALES_TEAM', 'DELIVERY_STAFF'],
+    items: [
+      { name: 'My Space', path: '/hrm/my-space', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'MATERIALS_RECEIVER', 'LAB_ASSISTANT', 'PRODUCTION_STAFF', 'SALES_TEAM', 'DELIVERY_STAFF'] },
+      { name: 'Onboarding', path: '/hrm/onboarding', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'] },
+      { name: 'Leave Tracker', path: '/hrm/leave-tracker', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'MATERIALS_RECEIVER', 'LAB_ASSISTANT', 'PRODUCTION_STAFF', 'SALES_TEAM', 'DELIVERY_STAFF'] },
+      { name: 'Attendance', path: '/hrm/attendance', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'MATERIALS_RECEIVER', 'LAB_ASSISTANT', 'PRODUCTION_STAFF', 'SALES_TEAM', 'DELIVERY_STAFF'] },
+      { name: 'Time Logs & Timesheets', path: '/hrm/time-logs', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'MATERIALS_RECEIVER', 'LAB_ASSISTANT', 'PRODUCTION_STAFF', 'SALES_TEAM', 'DELIVERY_STAFF'] },
+      { name: 'Employee Engagement', path: '/hrm/engagement', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'MATERIALS_RECEIVER', 'LAB_ASSISTANT', 'PRODUCTION_STAFF', 'SALES_TEAM', 'DELIVERY_STAFF'] },
+      { name: 'HR Operations', path: '/hrm/operations', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'MATERIALS_RECEIVER', 'LAB_ASSISTANT', 'PRODUCTION_STAFF', 'SALES_TEAM', 'DELIVERY_STAFF'] },
+      { name: 'HR Reports', path: '/hrm/reports', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'] },
+    ]
+  },
+  {
     id: 'crm',
     title: 'CRM',
     icon: Users,
@@ -942,6 +958,7 @@ const SIDEBAR_LAYOUT = [
   { type: 'group', id: 'lab' },
   { type: 'group', id: 'salesAndOrders' },
   { type: 'group', id: 'customerPortalSection' },
+  { type: 'group', id: 'hrm' },
   { type: 'group', id: 'crm' },
   { type: 'group', id: 'production' },
   { type: 'group', id: 'rmStock' },
@@ -1042,7 +1059,6 @@ const AppShell = () => {
   const toastedInProgressRef = useRef(new Set());
   const liveToastedSetRef = useRef(new Set());
   const lastUserIdRef = useRef(null);
-  const [attendanceStatus, setAttendanceStatus] = useState(null);
 
   const TOAST_COOLDOWN_MS = 2 * 60 * 60 * 1000; // 2 hours cooldown for toast alerts
 
@@ -1432,26 +1448,6 @@ const AppShell = () => {
     };
   }, [token, user]);
 
-  // Fetch attendance status (on mount and window focus)
-  useEffect(() => {
-    const fetchAttendanceStatus = async () => {
-      if (!token) return;
-      try {
-        const res = await api.get('/attendance/status');
-        setAttendanceStatus(res.data);
-      } catch (e) {
-        console.error('Failed to fetch attendance status', e);
-      }
-    };
-
-    fetchAttendanceStatus();
-    const handleFocus = () => {
-      if (!document.hidden) fetchAttendanceStatus();
-    };
-    window.addEventListener('focus', handleFocus);
-    return () => window.removeEventListener('focus', handleFocus);
-  }, [token]);
-
   // Initialize Dark Mode based on HTML class or local storage
   useEffect(() => {
     if (isDarkMode) {
@@ -1830,26 +1826,6 @@ const AppShell = () => {
               </span>
             </button>
 
-            {/* Check In/Out Button */}
-            <Link 
-              to="/attendance" 
-              className={`flex items-center p-2 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-md text-sm font-medium transition-colors relative ${
-                attendanceStatus?.isCheckedIn
-                  ? 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-650 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-500/30 border border-emerald-250/20'
-                  : 'bg-indigo-50 dark:bg-indigo-500/10 text-indigo-650 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-500/20 border border-transparent'
-              }`}
-              title={attendanceStatus?.isCheckedIn ? "Live Session — Checked In" : "Checked Out — Click to Check In/Out"}
-            >
-              <Clock className={`w-5 h-5 sm:w-4 sm:h-4 sm:mr-2 ${attendanceStatus?.isCheckedIn ? 'text-emerald-500 animate-pulse' : 'text-slate-550 group-hover:text-indigo-650'}`} />
-              <span className="hidden sm:inline">Check In/Out</span>
-              {attendanceStatus?.isCheckedIn && (
-                <span className="absolute top-1.5 right-1.5 sm:top-1 sm:right-1 flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                </span>
-              )}
-            </Link>
-
             {/* Language Selector */}
             <div className="relative">
               <button 
@@ -1960,7 +1936,7 @@ const AppShell = () => {
         <main className={`flex-1 min-w-0 ${
           location.pathname.startsWith('/calendar') || location.pathname.startsWith('/sales/order') || location.pathname.startsWith('/sales/sap-order')
             ? 'p-0 m-0 overflow-y-auto flex flex-col bg-[var(--sap-bg-window,#ece9d8)]' 
-            : location.pathname.startsWith('/production/') || location.pathname.startsWith('/rm/stock') || location.pathname.startsWith('/products/stock') || location.pathname.startsWith('/reports/overall') || location.pathname.startsWith('/reports/rawmaterialsreports') || location.pathname.startsWith('/reports/product-stock') || location.pathname === '/finance/gst' || location.pathname === '/finance/gst-filing'
+            : location.pathname.startsWith('/hrm') || location.pathname.startsWith('/production/') || location.pathname.startsWith('/rm/stock') || location.pathname.startsWith('/products/stock') || location.pathname.startsWith('/reports/overall') || location.pathname.startsWith('/reports/rawmaterialsreports') || location.pathname.startsWith('/reports/product-stock') || location.pathname === '/finance/gst' || location.pathname === '/finance/gst-filing'
             ? 'p-0 m-0 overflow-y-auto flex flex-col bg-slate-50 dark:bg-slate-950'
             : location.pathname === '/dashboard' || location.pathname === '/dashboard/production' || location.pathname === '/dashboard/lab' || location.pathname === '/dashboard/inventory'
             ? 'p-0 m-0 overflow-y-auto flex flex-col bg-[#F3F5F7] dark:bg-slate-950'

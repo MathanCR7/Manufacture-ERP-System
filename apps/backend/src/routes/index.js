@@ -56,6 +56,7 @@ router.use('/products/stock-adjustment', authMiddleware, require('../modules/pro
 
 // New modules
 router.use('/attendance', require('../modules/attendance/attendance.routes'));
+router.use('/hrm', require('../modules/hrm/hrm.routes'));
 router.use('/search', require('../modules/search/search.routes'));
 router.use('/qr-lifecycle', require('../modules/qr-lifecycle/qr-lifecycle.routes'));
 

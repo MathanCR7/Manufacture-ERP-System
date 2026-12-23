@@ -51,6 +51,12 @@ const SIDEBAR_SECTIONS = [
     itemIds: ['salesAndOrders', 'customerPortalSection'],
   },
   {
+    id: 'humanResources',
+    label: 'HUMAN RESOURCES',
+    badge: 'NEW',
+    itemIds: ['hrm'],
+  },
+  {
     id: 'crm',
     label: 'CRM',
     itemIds: ['crm'],
@@ -367,7 +373,7 @@ const SidebarNav = ({
           items.push(resolved);
         }
       });
-      return { id: sec.id, label: sec.label, items };
+      return { id: sec.id, label: sec.label, badge: sec.badge || null, items };
     }).filter((sec) => sec.items.length > 0);
 
     // Safety net: append any future layout entry not yet mapped to a section
@@ -635,10 +641,15 @@ const SidebarNav = ({
               >
                 {/* Uppercase Section Header */}
                 {!collapsed && (
-                  <div className="mb-1.5 flex items-center px-3">
+                  <div className="mb-1.5 flex items-center gap-2 px-3">
                     <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
                       {section.label}
                     </span>
+                    {section.badge && (
+                      <span className="rounded-full bg-indigo-600 px-1.5 py-0.5 text-[9px] font-extrabold tracking-wider text-white shadow-xs">
+                        {section.badge}
+                      </span>
+                    )}
                   </div>
                 )}
 

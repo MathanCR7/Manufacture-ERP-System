@@ -131,6 +131,9 @@ const CustomerPortalAdminPage = lazy(() => import('@/modules/customer-portal/pag
 // CRM Module (Lead -> Enquiry -> Costing -> Quote -> Order -> Dispatch -> Service)
 const CRMModule = lazy(() => import('@/modules/crm/CRMModule'));
 
+// HRM Module (My Space, Onboarding, Leave Tracker, Attendance, Time Logs, Engagement, Operations, Reports)
+const HRMModule = lazy(() => import('@/modules/hrm/HRMModule'));
+
 // Operations Calendar Module Pages
 const OperationsCalendarPage = lazy(() => import('@/modules/calendar/pages/OperationsCalendarPage'));
 
@@ -320,7 +323,7 @@ const AppRouter = () => {
             {/* Shared Routes */}
             <Route path="/profile" element={<ChangeProfilePage />} />
             <Route path="/change-password" element={<ChangePasswordPage />} />
-            <Route path="/attendance" element={<CheckInOutPage />} />
+            <Route path="/attendance" element={<Navigate to="/hrm/attendance" replace />} />
             <Route path="/qr-lifecycle/:id" element={<QRLifecyclePage />} />
 
             {/* Dashboard Routes */}
@@ -479,6 +482,11 @@ const AppRouter = () => {
             {/* CRM Module (Isolated Additive Module) */}
             <Route element={<RoleGuard allowedRoles={['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM', 'PRODUCTION_STAFF', 'LAB_ASSISTANT', 'DELIVERY_STAFF']} />}>
               <Route path="/crm/*" element={<CRMModule />} />
+            </Route>
+
+            {/* HRM Module (Synced with existing User Management) */}
+            <Route element={<RoleGuard allowedRoles={['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM', 'PRODUCTION_STAFF', 'LAB_ASSISTANT', 'MATERIALS_RECEIVER', 'DELIVERY_STAFF']} />}>
+              <Route path="/hrm/*" element={<HRMModule />} />
             </Route>
             {/* Products */}
             <Route element={<RoleGuard allowedRoles={['MAIN_MASTER', 'SUPERVISOR', 'LAB_ASSISTANT', 'MATERIALS_RECEIVER', 'PURCHASE_ACCOUNTANT', 'PRODUCTION_STAFF', 'SALES_TEAM']} />}>

@@ -40,6 +40,7 @@ import {
   Link2,
   LineChart,
   MessageSquareQuote,
+  MessageSquareHeart,
   Microscope,
   Milk,
   Package,
@@ -61,12 +62,14 @@ import {
   Store,
   Tag,
   TestTube2,
+  Timer,
   Trash2,
   TrendingUp,
   Truck,
   Undo2,
   UserCheck,
   UserCog,
+  UserPlus,
   Users,
   Wallet,
   Warehouse,
@@ -115,6 +118,7 @@ export const GROUP_ICON_MAP = {
   lab: iconSpec(FlaskConical, 'purple'),
   salesAndOrders: iconSpec(ShoppingBag, 'emerald'),
   customerPortalSection: iconSpec(Globe, 'teal'),
+  hrm: iconSpec(Users, 'indigo'),
   crm: iconSpec(Handshake, 'violet'),
   crmPipeline: iconSpec(TrendingUp, 'sky'),
   crmActivities: iconSpec(CalendarDays, 'blue'),
@@ -188,6 +192,17 @@ export const ITEM_ICON_MAP = {
   // Customer Portal
   '/customer-portal-admin': iconSpec(ShoppingBag, 'teal'),
   '/customer-portal-admin/accounts': iconSpec(Link2, 'sky'),
+
+  // HRM Module
+  '/hrm': iconSpec(UserCheck, 'indigo'),
+  '/hrm/my-space': iconSpec(UserCheck, 'indigo'),
+  '/hrm/onboarding': iconSpec(UserPlus, 'emerald'),
+  '/hrm/leave-tracker': iconSpec(CalendarDays, 'sky'),
+  '/hrm/attendance': iconSpec(Clock, 'violet'),
+  '/hrm/time-logs': iconSpec(Timer, 'amber'),
+  '/hrm/engagement': iconSpec(MessageSquareHeart, 'pink'),
+  '/hrm/operations': iconSpec(SlidersHorizontal, 'teal'),
+  '/hrm/reports': iconSpec(FileSpreadsheet, 'blue'),
 
   // CRM Module
   '/crm': iconSpec(LayoutDashboard, 'violet'),

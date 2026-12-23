@@ -176,25 +176,64 @@ model User {
   rmQuotations       RMQuotation[]
   productStockAdjustments ProductStockAdjustment[] @relation("ProductStockAdjuster")
 
+  // HRM Module Relations
+  hrmProfile              HrmEmployeeProfile?     @relation("HrmProfileUser")
+  hrmDirectReports        HrmEmployeeProfile[]    @relation("HrmReportingManager")
+  hrmOnboardingTasks      HrmOnboardingTask[]     @relation("HrmOnboardingTaskUser")
+  hrmShiftAssignments     HrmShiftAssignment[]    @relation("HrmShiftAssignmentUser")
+  hrmLeaveBalances        HrmLeaveBalance[]       @relation("HrmLeaveBalanceUser")
+  hrmLeaveRequests        HrmLeaveRequest[]       @relation("HrmLeaveRequestUser")
+  hrmTimeLogs             HrmTimeLog[]            @relation("HrmTimeLogUser")
+  hrmTimesheets           HrmTimesheet[]          @relation("HrmTimesheetUser")
+  hrmAnnouncements        HrmAnnouncement[]       @relation("HrmAnnouncementAuthor")
+  hrmPollVotes            HrmPollVote[]           @relation("HrmPollVoteUser")
+  hrmAssetAllocations     HrmAssetAllocation[]    @relation("HrmAssetAllocationUser")
+  hrmHrRequests           HrmHrRequest[]          @relation("HrmHrRequestUser")
+  hrmDelegationsGiven     HrmDelegation[]         @relation("HrmDelegator")
+  hrmDelegationsReceived  HrmDelegation[]         @relation("HrmDelegatee")
+  hrmDocuments            HrmDocument[]           @relation("HrmDocumentUser")
+
   @@index([email])
   @@index([role])
 }
 
 model AttendanceLog {
-  id        String    @id @default(uuid())
-  userId    String
-  checkIn   DateTime
-  checkOut  DateTime?
-  duration  Int?      // duration in minutes
-  ipAddress String?
-  note      String?
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  id               String    @id @default(uuid())
+  userId           String
+  checkIn          DateTime
+  checkOut         DateTime?
+  duration         Int?      // duration in minutes
+  ipAddress        String?
+  note             String?
+  shiftId          String?   @map("shift_id")
+  shiftName        String?   @map("shift_name")
+  workDate         String?   @map("work_date")
+  checkInLat       Float?    @map("check_in_lat")
+  checkInLng       Float?    @map("check_in_lng")
+  checkInLocation  String?   @db.Text @map("check_in_location")
+  checkInAccuracy  Float?    @map("check_in_accuracy")
+  checkOutLat      Float?    @map("check_out_lat")
+  checkOutLng      Float?    @map("check_out_lng")
+  checkOutLocation String?   @db.Text @map("check_out_location")
+  checkOutAccuracy Float?    @map("check_out_accuracy")
+  workMode         String?   @default("OFFICE") @map("work_mode")
+  status           String?   @default("PRESENT") @map("status")
+  lateMinutes      Int?      @default(0) @map("late_minutes")
+  overtimeMinutes  Int?      @default(0) @map("overtime_minutes")
+  source           String?   @default("WEB") @map("source")
+  checkInNote      String?   @db.Text @map("check_in_note")
+  regularized      Boolean   @default(false) @map("regularized")
+  regularizedBy    String?   @map("regularized_by")
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
-  user User @relation(fields: [userId], references: [id])
+  user  User      @relation(fields: [userId], references: [id])
+  shift HrmShift? @relation(fields: [shiftId], references: [id], onDelete: SetNull)
 
   @@index([userId])
   @@index([checkIn])
+  @@index([workDate])
+  @@index([shiftId])
 }
 
 model IdRegistry {
@@ -4294,4 +4333,447 @@ model CrmCampaign {
   @@index([ownerId], map: "idx_crm_campaigns_owner")
   @@index([parentCampaignId], map: "idx_crm_campaigns_parent")
   @@map("crm_campaigns")
+}
+
+// =============================================================================
+// HR MANAGEMENT (HRM) MODULE — Additive Prisma Models
+// Uses existing `User` table (zero changes to User Management logic)
+// =============================================================================
+
+model HrmDepartment {
+  id           String               @id @default(uuid())
+  name         String               @unique
+  code         String?              @unique
+  headUserId   String?              @map("head_user_id")
+  description  String?              @db.Text
+  isActive     Boolean              @default(true) @map("is_active")
+  createdAt    DateTime             @default(now()) @map("created_at")
+  updatedAt    DateTime             @updatedAt @map("updated_at")
+  designations HrmDesignation[]
+
+  @@map("hrm_departments")
+}
+
+model HrmDesignation {
+  id           String         @id @default(uuid())
+  title        String
+  departmentId String?        @map("department_id")
+  grade        String?
+  description  String?        @db.Text
+  isActive     Boolean        @default(true) @map("is_active")
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+  department   HrmDepartment? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+
+  @@unique([title, departmentId])
+  @@map("hrm_designations")
+}
+
+model HrmShift {
+  id            String               @id @default(uuid())
+  name          String               @unique
+  code          String               @unique
+  startTime     String               @default("09:00") @map("start_time")
+  endTime       String               @default("18:00") @map("end_time")
+  graceMinutes  Int                  @default(15) @map("grace_minutes")
+  breakMinutes  Int                  @default(60) @map("break_minutes")
+  halfDayHours  Float                @default(4) @map("half_day_hours")
+  fullDayHours  Float                @default(8) @map("full_day_hours")
+  weeklyOffDays Json                 @default("[0,6]") @map("weekly_off_days")
+  color         String               @default("#4F46E5")
+  isDefault     Boolean              @default(false) @map("is_default")
+  isActive      Boolean              @default(true) @map("is_active")
+  description   String?              @db.Text
+  createdAt     DateTime             @default(now()) @map("created_at")
+  updatedAt     DateTime             @updatedAt @map("updated_at")
+  profiles      HrmEmployeeProfile[]
+  assignments   HrmShiftAssignment[]
+  attendanceLogs AttendanceLog[]
+
+  @@map("hrm_shifts")
+}
+
+model HrmEmployeeProfile {
+  id                       String    @id @default(uuid())
+  userId                   String    @unique @map("user_id")
+  department               String?
+  designation              String?
+  employmentType           String    @default("FULL_TIME") @map("employment_type")
+  workLocation             String?   @default("Main Plant") @map("work_location")
+  reportingManagerId       String?   @map("reporting_manager_id")
+  defaultShiftId           String?   @map("default_shift_id")
+  probationEndDate         DateTime? @map("probation_end_date")
+  confirmationDate         DateTime? @map("confirmation_date")
+  noticePeriodDays         Int       @default(30) @map("notice_period_days")
+  maritalStatus            String?   @map("marital_status")
+  nationality              String?   @default("Indian")
+  personalEmail            String?   @map("personal_email")
+  emergencyContactName     String?   @map("emergency_contact_name")
+  emergencyContactRelation String?   @map("emergency_contact_relation")
+  emergencyContactPhone    String?   @map("emergency_contact_phone")
+  badgeCode                String?   @map("badge_code")
+  biometricId              String?   @map("biometric_id")
+  uanNumber                String?   @map("uan_number")
+  panVerified              Boolean   @default(false) @map("pan_verified")
+  aadharVerified           Boolean   @default(false) @map("aadhar_verified")
+  onboardingStatus         String    @default("PREBOARDING") @map("onboarding_status")
+  onboardingDate           DateTime? @map("onboarding_date")
+  offerLetterNo            String?   @map("offer_letter_no")
+  offerDate                DateTime? @map("offer_date")
+  bgvStatus                String    @default("PENDING") @map("bgv_status")
+  assetIssuedNotes         String?   @db.Text @map("asset_issued_notes")
+  hrRemarks                String?   @db.Text @map("hr_remarks")
+  skills                   Json      @default("[]")
+  education                Json      @default("[]")
+  priorExperience          Json      @default("[]") @map("prior_experience")
+  customFields             Json      @default("{}") @map("custom_fields")
+  lastSyncedAt             DateTime? @map("last_synced_at")
+  createdAt                DateTime  @default(now()) @map("created_at")
+  updatedAt                DateTime  @updatedAt @map("updated_at")
+
+  user             User      @relation("HrmProfileUser", fields: [userId], references: [id], onDelete: Cascade)
+  reportingManager User?     @relation("HrmReportingManager", fields: [reportingManagerId], references: [id], onDelete: SetNull)
+  defaultShift     HrmShift? @relation(fields: [defaultShiftId], references: [id], onDelete: SetNull)
+
+  @@index([department])
+  @@index([reportingManagerId])
+  @@index([defaultShiftId])
+  @@index([onboardingStatus])
+  @@map("hrm_employee_profiles")
+}
+
+model HrmOnboardingTask {
+  id          String    @id @default(uuid())
+  userId      String    @map("user_id")
+  title       String
+  category    String    @default("DOCUMENTATION")
+  description String?   @db.Text
+  isRequired  Boolean   @default(true) @map("is_required")
+  isCompleted Boolean   @default(false) @map("is_completed")
+  completedAt DateTime? @map("completed_at")
+  completedBy String?   @map("completed_by")
+  dueDate     DateTime? @map("due_date")
+  notes       String?   @db.Text
+  sortOrder   Int       @default(0) @map("sort_order")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  user User @relation("HrmOnboardingTaskUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("hrm_onboarding_tasks")
+}
+
+model HrmShiftAssignment {
+  id         String   @id @default(uuid())
+  userId     String   @map("user_id")
+  shiftId    String   @map("shift_id")
+  date       String
+  note       String?  @db.Text
+  assignedBy String?  @map("assigned_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  user  User     @relation("HrmShiftAssignmentUser", fields: [userId], references: [id], onDelete: Cascade)
+  shift HrmShift @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@index([date])
+  @@index([shiftId])
+  @@map("hrm_shift_assignments")
+}
+
+model HrmLeaveType {
+  id                String            @id @default(uuid())
+  code              String            @unique
+  name              String            @unique
+  annualQuota       Float             @default(0) @map("annual_quota")
+  isPaid            Boolean           @default(true) @map("is_paid")
+  allowCarryForward Boolean           @default(false) @map("allow_carry_forward")
+  maxCarryForward   Float             @default(0) @map("max_carry_forward")
+  requiresApproval  Boolean           @default(true) @map("requires_approval")
+  color             String            @default("#3B82F6")
+  icon              String            @default("sun")
+  description       String?           @db.Text
+  isActive          Boolean           @default(true) @map("is_active")
+  sortOrder         Int               @default(0) @map("sort_order")
+  createdAt         DateTime          @default(now()) @map("created_at")
+  updatedAt         DateTime          @updatedAt @map("updated_at")
+  balances          HrmLeaveBalance[]
+  requests          HrmLeaveRequest[]
+
+  @@map("hrm_leave_types")
+}
+
+model HrmLeaveBalance {
+  id           String       @id @default(uuid())
+  userId       String       @map("user_id")
+  leaveTypeId  String       @map("leave_type_id")
+  year         Int
+  allocated    Float        @default(0)
+  carryForward Float        @default(0) @map("carry_forward")
+  used         Float        @default(0)
+  pending      Float        @default(0)
+  createdAt    DateTime     @default(now()) @map("created_at")
+  updatedAt    DateTime     @updatedAt @map("updated_at")
+
+  user      User         @relation("HrmLeaveBalanceUser", fields: [userId], references: [id], onDelete: Cascade)
+  leaveType HrmLeaveType @relation(fields: [leaveTypeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, leaveTypeId, year])
+  @@index([userId, year])
+  @@map("hrm_leave_balances")
+}
+
+model HrmLeaveRequest {
+  id              String       @id @default(uuid())
+  userId          String       @map("user_id")
+  leaveTypeId     String       @map("leave_type_id")
+  startDate       String       @map("start_date")
+  endDate         String       @map("end_date")
+  daysCount       Float        @default(1) @map("days_count")
+  isHalfDay       Boolean      @default(false) @map("is_half_day")
+  halfDaySession  String?      @map("half_day_session")
+  teamEmailId     String?      @map("team_email_id")
+  reason          String?      @db.Text
+  status          String       @default("PENDING")
+  approvedBy      String?      @map("approved_by")
+  approvedByName  String?      @map("approved_by_name")
+  approvedAt      DateTime?    @map("approved_at")
+  rejectionReason String?      @db.Text @map("rejection_reason")
+  attachmentUrl   String?      @db.Text @map("attachment_url")
+  createdAt       DateTime     @default(now()) @map("created_at")
+  updatedAt       DateTime     @updatedAt @map("updated_at")
+
+  user      User         @relation("HrmLeaveRequestUser", fields: [userId], references: [id], onDelete: Cascade)
+  leaveType HrmLeaveType @relation(fields: [leaveTypeId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+  @@index([startDate, endDate])
+  @@map("hrm_leave_requests")
+}
+
+model HrmHoliday {
+  id                  String   @id @default(uuid())
+  name                String
+  date                String
+  endDate             String?  @map("end_date")
+  classification      String   @default("Holiday")
+  applicabilityType   String   @default("ALL") @map("applicability_type")
+  applicabilityValues Json     @default("[]") @map("applicability_values")
+  description         String?  @db.Text
+  reminderDaysBefore  Int?     @map("reminder_days_before")
+  notifyViaFeeds      Boolean  @default(true) @map("notify_via_feeds")
+  reprocessLeaves     Boolean  @default(false) @map("reprocess_leaves")
+  year                Int
+  createdBy           String?  @map("created_by")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@index([year])
+  @@index([date])
+  @@map("hrm_holidays")
+}
+
+model HrmTimeLog {
+  id          String        @id @default(uuid())
+  userId      String        @map("user_id")
+  logDate     String        @map("log_date")
+  projectName String        @map("project_name")
+  jobName     String?       @map("job_name")
+  taskTitle   String        @map("task_title")
+  hours       Float         @default(0)
+  startTime   String?       @map("start_time")
+  endTime     String?       @map("end_time")
+  billable    Boolean       @default(true)
+  status      String        @default("LOGGED")
+  notes       String?       @db.Text
+  timesheetId String?       @map("timesheet_id")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  user      User          @relation("HrmTimeLogUser", fields: [userId], references: [id], onDelete: Cascade)
+  timesheet HrmTimesheet? @relation(fields: [timesheetId], references: [id], onDelete: SetNull)
+
+  @@index([userId, logDate])
+  @@index([timesheetId])
+  @@map("hrm_time_logs")
+}
+
+model HrmTimesheet {
+  id             String       @id @default(uuid())
+  userId         String       @map("user_id")
+  weekStart      String       @map("week_start")
+  weekEnd        String       @map("week_end")
+  totalHours     Float        @default(0) @map("total_hours")
+  billableHours  Float        @default(0) @map("billable_hours")
+  status         String       @default("DRAFT")
+  submittedAt    DateTime?    @map("submitted_at")
+  reviewedBy     String?      @map("reviewed_by")
+  reviewedByName String?      @map("reviewed_by_name")
+  reviewedAt     DateTime?    @map("reviewed_at")
+  remarks        String?      @db.Text
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+
+  user     User         @relation("HrmTimesheetUser", fields: [userId], references: [id], onDelete: Cascade)
+  timeLogs HrmTimeLog[]
+
+  @@unique([userId, weekStart])
+  @@index([status])
+  @@map("hrm_timesheets")
+}
+
+model HrmAnnouncement {
+  id             String   @id @default(uuid())
+  title          String
+  content        String   @db.Text
+  category       String   @default("ANNOUNCEMENT")
+  authorId       String?  @map("author_id")
+  authorName     String?  @map("author_name")
+  isPinned       Boolean  @default(false) @map("is_pinned")
+  targetAudience String   @default("ALL") @map("target_audience")
+  likes          Json     @default("[]")
+  comments       Json     @default("[]")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  author User? @relation("HrmAnnouncementAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@map("hrm_announcements")
+}
+
+model HrmPoll {
+  id          String        @id @default(uuid())
+  question    String
+  options     Json          @default("[]")
+  expiresAt   DateTime?     @map("expires_at")
+  isAnonymous Boolean       @default(false) @map("is_anonymous")
+  isActive    Boolean       @default(true) @map("is_active")
+  createdBy   String?       @map("created_by")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+  votes       HrmPollVote[]
+
+  @@map("hrm_polls")
+}
+
+model HrmPollVote {
+  id        String   @id @default(uuid())
+  pollId    String   @map("poll_id")
+  userId    String   @map("user_id")
+  optionId  String   @map("option_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  poll HrmPoll @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  user User    @relation("HrmPollVoteUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([pollId, userId])
+  @@map("hrm_poll_votes")
+}
+
+model HrmAssetAllocation {
+  id         String    @id @default(uuid())
+  userId     String    @map("user_id")
+  assetName  String    @map("asset_name")
+  assetCode  String?   @map("asset_code")
+  category   String    @default("EQUIPMENT")
+  serialNo   String?   @map("serial_no")
+  issuedDate String?   @map("issued_date")
+  returnDate String?   @map("return_date")
+  condition  String    @default("GOOD")
+  status     String    @default("ISSUED")
+  notes      String?   @db.Text
+  assignedBy String?   @map("assigned_by")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  user User @relation("HrmAssetAllocationUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+  @@map("hrm_asset_allocations")
+}
+
+model HrmHrRequest {
+  id             String    @id @default(uuid())
+  userId         String    @map("user_id")
+  requestType    String    @map("request_type")
+  subject        String
+  description    String?   @db.Text
+  priority       String    @default("NORMAL")
+  status         String    @default("OPEN")
+  payload        Json      @default("{}")
+  assignedTo     String?   @map("assigned_to")
+  resolutionNote String?   @db.Text @map("resolution_note")
+  resolvedAt     DateTime? @map("resolved_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  user User @relation("HrmHrRequestUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+  @@map("hrm_hr_requests")
+}
+
+model HrmDelegation {
+  id          String   @id @default(uuid())
+  delegatorId String   @map("delegator_id")
+  delegateeId String   @map("delegatee_id")
+  scope       String   @default("ALL")
+  startDate   String   @map("start_date")
+  endDate     String   @map("end_date")
+  reason      String?  @db.Text
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  delegator User @relation("HrmDelegator", fields: [delegatorId], references: [id], onDelete: Cascade)
+  delegatee User @relation("HrmDelegatee", fields: [delegateeId], references: [id], onDelete: Cascade)
+
+  @@index([delegatorId])
+  @@index([delegateeId])
+  @@map("hrm_delegations")
+}
+
+model HrmJobOpening {
+  id              String   @id @default(uuid())
+  title           String
+  department      String?
+  location        String?  @default("Main Plant")
+  employmentType  String   @default("FULL_TIME") @map("employment_type")
+  openPositions   Int      @default(1) @map("open_positions")
+  experienceRange String?  @map("experience_range")
+  salaryRange     String?  @map("salary_range")
+  description     String?  @db.Text
+  status          String   @default("OPEN")
+  createdBy       String?  @map("created_by")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@map("hrm_job_openings")
+}
+
+model HrmDocument {
+  id            String   @id @default(uuid())
+  userId        String?  @map("user_id")
+  title         String
+  category      String   @default("POLICY")
+  fileUrl       String   @db.Text @map("file_url")
+  fileName      String?  @map("file_name")
+  uploadedBy    String?  @map("uploaded_by")
+  notes         String?  @db.Text
+  isCompanyWide Boolean  @default(false) @map("is_company_wide")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  user User? @relation("HrmDocumentUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([isCompanyWide])
+  @@map("hrm_documents")
 }
