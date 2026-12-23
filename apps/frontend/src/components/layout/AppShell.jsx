@@ -4,7 +4,7 @@ import useAuthStore, { getRedirectPathByRole } from '@/app/store/authStore';
 import { 
   ShoppingCart, FlaskConical, Factory, 
   DollarSign, Settings, Moon, Sun, Clock, 
-  User, LogOut, ChevronDown, ChevronRight,
+  User, LogOut, ChevronRight,
   Menu, X, Users, Archive, Search, QrCode, ScanLine, XCircle, FileText, Info, CheckCircle2,
   AlertTriangle, Layers, Camera, Upload, Image, VideoOff, HardDrive,
   BarChart2, ShoppingBag, Wallet, UserCheck, Wrench, Mail,
@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import NotificationBell from './NotificationBell';
 import SidebarNav from './SidebarNav';
-import useLanguageStore from '@/app/store/languageStore';
 import { Html5Qrcode } from 'html5-qrcode';
 import { api } from '@/lib/axios';
 import Swal from 'sweetalert2';
@@ -987,10 +986,8 @@ const AppShell = () => {
   });
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
-  const [showLanguageMenu, setShowLanguageMenu] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const [showQRScanner, setShowQRScanner] = useState(false);
-  const { language, setLanguage } = useLanguageStore();
 
   // Fullscreen state and browser event listeners
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -1123,13 +1120,6 @@ const AppShell = () => {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
     return localStorage.getItem('sidebarCollapsed') === 'true';
   });
-
-  const languages = [
-    { code: 'en', name: 'English' },
-    { code: 'hi', name: 'हिन्दी' },
-    { code: 'es', name: 'Español' },
-    { code: 'ta', name: 'தமிழ்' }
-  ];
 
   // Save Sidebar Collapsed State
   useEffect(() => {
@@ -1512,19 +1502,6 @@ const AppShell = () => {
     return () => window.removeEventListener('app-theme-toggle', handleThemeToggle);
   }, [isDarkMode]);
 
-  // Sync Google Translate with Zustand store
-  useEffect(() => {
-    const applyLanguage = () => {
-      const select = document.querySelector('.goog-te-combo');
-      if (select) {
-        select.value = language;
-        select.dispatchEvent(new Event('change'));
-      }
-    };
-    
-    setTimeout(applyLanguage, 500);
-  }, [language]);
-
   const performLogoutCleanup = (userId) => {
     if (!userId) return;
     localStorage.removeItem(`login_time_${userId}`);
@@ -1792,15 +1769,16 @@ const AppShell = () => {
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
         
         {/* --- Top Header --- */}
-        <header className="h-16 flex items-center justify-between px-4 sm:px-6 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 z-40">
+        <header className="h-14 sm:h-16 flex items-center justify-between px-2.5 sm:px-6 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 z-40 shrink-0">
           
-          <div className="flex items-center">
+          <div className="flex items-center min-w-0">
             <button 
-              className="md:hidden mr-4 text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
+              className="md:hidden mr-2 p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-300"
               onClick={() => setIsMobileMenuOpen(true)}
               title="Open Navigation Menu"
+              aria-label="Open Navigation Menu"
             >
-              <Menu className="w-6 h-6" />
+              <Menu className="w-5 h-5" />
             </button>
             <h2 className="text-xl font-semibold text-slate-800 dark:text-slate-100 hidden sm:block">
               {/* Dynamic Page Title could go here */}
@@ -1808,13 +1786,13 @@ const AppShell = () => {
           </div>
 
           {/* Header Right Actions */}
-          <div className="flex items-center space-x-2 sm:space-x-4">
+          <div className="flex items-center gap-1 sm:gap-2.5 md:gap-3 shrink-0">
             
             {/* Fullscreen Maximize / Minimize Button (Left side of Search anything) */}
             <button
               type="button"
               onClick={toggleFullscreen}
-              className="p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg transition-colors border border-transparent hover:border-slate-200 dark:hover:border-slate-700 flex items-center justify-center group"
+              className="p-1.5 sm:p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg transition-colors border border-transparent hover:border-slate-200 dark:hover:border-slate-700 flex items-center justify-center group"
               title={isFullscreen ? "Minimize / Exit Fullscreen (Esc)" : "Maximize / Full Screen Browser"}
               aria-label={isFullscreen ? "Exit Fullscreen" : "Enter Fullscreen"}
             >
@@ -1828,21 +1806,22 @@ const AppShell = () => {
             {/* Global Search Button */}
             <button 
               onClick={() => setShowSearch(true)}
-              className="hidden md:flex items-center gap-2 px-3 py-1.5 bg-slate-100 hover:bg-slate-205 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 rounded-lg text-sm transition-colors w-64 border border-transparent focus:border-indigo-400"
+              className="hidden md:flex items-center gap-2 px-3 py-1.5 bg-slate-100 hover:bg-slate-200/70 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 rounded-lg text-sm transition-colors w-44 lg:w-64 border border-transparent focus:border-indigo-400"
             >
-              <Search className="w-4 h-4" />
-              <span className="flex-1 text-left">Search anything...</span>
-              <kbd className="text-[10px] font-sans px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900">Ctrl+K</kbd>
+              <Search className="w-4 h-4 shrink-0" />
+              <span className="flex-1 text-left truncate">Search anything...</span>
+              <kbd className="text-[10px] font-sans px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 shrink-0">Ctrl+K</kbd>
             </button>
 
             {/* Mobile Global Search Button (Icon only) */}
             <button 
               type="button"
               onClick={() => setShowSearch(true)}
-              className="md:hidden p-2 text-slate-500 hover:bg-slate-105 dark:hover:bg-slate-800 rounded-full transition-colors"
+              className="md:hidden p-1.5 sm:p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors"
               title="Search anything..."
+              aria-label="Search anything"
             >
-              <Search className="w-5 h-5" />
+              <Search className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
             </button>
 
             {/* QR Scan Button / Drop Zone */}
@@ -1859,10 +1838,11 @@ const AppShell = () => {
                   navigate(`/qr-lifecycle/${encodeURIComponent(text)}`);
                 }
               }}
-              className="p-2 text-slate-500 hover:bg-indigo-50 dark:hover:bg-indigo-950/30 hover:text-indigo-650 dark:hover:text-indigo-400 rounded-full transition-colors relative group border border-transparent hover:border-indigo-100 dark:hover:border-indigo-900/30"
+              className="p-1.5 sm:p-2 text-slate-500 hover:bg-indigo-50 dark:hover:bg-indigo-950/30 hover:text-indigo-600 dark:hover:text-indigo-400 rounded-full transition-colors relative group border border-transparent hover:border-indigo-100 dark:hover:border-indigo-900/30"
               title="Scan QR Code (or Drag & Drop QR code here to scan!)"
+              aria-label="Scan QR Code"
             >
-              <ScanLine className="w-5 h-5 group-hover:scale-110 transition-transform text-slate-500 group-hover:text-indigo-600 dark:group-hover:text-indigo-400" />
+              <ScanLine className="w-[18px] h-[18px] sm:w-5 sm:h-5 group-hover:scale-110 transition-transform text-slate-500 group-hover:text-indigo-600 dark:group-hover:text-indigo-400" />
               <span className="absolute bottom-1 right-1 flex h-1.5 w-1.5">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75"></span>
                 <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-indigo-500"></span>
@@ -1872,7 +1852,7 @@ const AppShell = () => {
             {/* Check In/Out Button (synced live with HRM Attendance: green when Checked In, red dot when Checked Out) */}
             <Link
               to="/hrm/attendance"
-              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-[13px] font-semibold border transition-all relative whitespace-nowrap ${
+              className={`flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg text-xs sm:text-[13px] font-semibold border transition-all relative whitespace-nowrap ${
                 attendanceStatus?.isCheckedIn
                   ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
                   : attendanceStatus?.todayLogs?.length > 0
@@ -1912,45 +1892,15 @@ const AppShell = () => {
               )}
             </Link>
 
-            {/* Language Selector */}
-            <div className="relative">
-              <button 
-                onClick={() => setShowLanguageMenu(!showLanguageMenu)}
-                className="hidden lg:flex items-center text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white px-2"
-              >
-                {languages.find(l => l.code === language)?.name || 'English'}
-                <ChevronDown className="w-4 h-4 ml-1" />
-              </button>
-              {showLanguageMenu && (
-                <div className="absolute right-0 mt-2 w-36 bg-white dark:bg-slate-800 rounded-md shadow-lg border border-slate-200 dark:border-slate-700 py-1 z-50">
-                  {languages.map((lang) => (
-                    <button
-                      key={lang.code}
-                      onClick={() => {
-                        setLanguage(lang.code);
-                        setShowLanguageMenu(false);
-                      }}
-                      className={`w-full text-left px-4 py-2 text-sm transition-colors ${
-                        language === lang.code 
-                          ? 'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400 font-medium' 
-                          : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/50'
-                      }`}
-                    >
-                      {lang.name}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="h-6 w-px bg-slate-200 dark:bg-slate-700 hidden sm:block mx-1"></div>
+            <div className="h-5 w-px bg-slate-200 dark:bg-slate-700 hidden sm:block"></div>
 
             {/* Theme Toggle */}
             <button 
               onClick={toggleTheme}
-              className="p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors"
+              className="p-1.5 sm:p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors"
+              aria-label="Toggle theme"
             >
-              {isDarkMode ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+              {isDarkMode ? <Sun className="w-[18px] h-[18px] sm:w-5 sm:h-5" /> : <Moon className="w-[18px] h-[18px] sm:w-5 sm:h-5" />}
             </button>
 
             {/* Notifications */}
@@ -1986,7 +1936,7 @@ const AppShell = () => {
               </button>
 
               {showProfileMenu && (
-                <div className="absolute right-0 mt-2 w-48 bg-white dark:bg-slate-800 rounded-md shadow-lg border border-slate-200 dark:border-slate-700 py-1 z-50">
+                <div className="absolute right-0 mt-2 w-48 max-w-[calc(100vw-16px)] bg-white dark:bg-slate-800 rounded-lg shadow-lg border border-slate-200 dark:border-slate-700 py-1 z-[1100]">
                   <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-700 mb-1">
                     <p className="text-sm font-medium text-slate-900 dark:text-white truncate">{user?.name}</p>
                     <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">{user?.role?.replace(/_/g, ' ')}</p>

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Bell, CheckCircle2, Circle, ExternalLink, Activity, Package, AlertTriangle, XCircle, FlaskConical, Eye, Truck, Mail, FileText } from 'lucide-react';
+import { Bell, CheckCircle2, Circle, ExternalLink, Activity, Package, AlertTriangle, XCircle, FlaskConical, Eye, Truck, Mail, FileText, X } from 'lucide-react';
 import useAuthStore from '@/app/store/authStore';
 import { api } from '@/lib/axios';
 import { useNavigate } from 'react-router-dom';
@@ -100,8 +100,15 @@ const NotificationBell = () => {
         setIsOpen(false);
       }
     };
+    const handleKey = (e) => {
+      if (e.key === 'Escape') setIsOpen(false);
+    };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
   }, []);
 
   const getNotificationUrl = (notif) => {
@@ -265,17 +272,17 @@ const NotificationBell = () => {
       if (metadata?.documentType === 'RFQ' || metadata?.documentType === 'PQ' || metadata?.documentType === 'QUOTATION') redirectUrl = '/asset-management/quotations';
       return (
         <div 
-          className="bg-sky-50/80 dark:bg-sky-950/20 p-3 rounded-lg border border-sky-200 dark:border-sky-800/40 cursor-pointer hover:bg-sky-100/50 transition-colors"
+          className="bg-sky-50/80 dark:bg-sky-950/20 p-2.5 sm:p-3 rounded-lg border border-sky-200 dark:border-sky-800/40 cursor-pointer hover:bg-sky-100/50 transition-colors min-w-0"
           onClick={(e) => handleActionClick(e, redirectUrl)}
         >
-          <div className="flex items-center gap-1.5 mb-1.5">
-            <Mail className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-            <span className="text-[11px] font-bold text-sky-700 dark:text-sky-300 uppercase tracking-wider">Email Dispatched</span>
+          <div className="flex items-center gap-1.5 mb-1">
+            <Mail className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+            <span className="text-[10.5px] sm:text-[11px] font-bold text-sky-700 dark:text-sky-300 uppercase tracking-wider truncate">Email Dispatched</span>
           </div>
-          <p className="text-xs font-medium text-slate-800 dark:text-slate-200 mb-2 leading-relaxed">{message}</p>
+          <p className="text-[11.5px] sm:text-xs font-medium text-slate-800 dark:text-slate-200 mb-2 leading-relaxed break-words">{message}</p>
           <button
             onClick={(e) => handleActionClick(e, redirectUrl)}
-            className="text-[11px] bg-sky-600 hover:bg-sky-700 text-white font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 shadow-sm transition-all"
+            className="text-[10.5px] sm:text-[11px] bg-sky-600 hover:bg-sky-700 text-white font-bold px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg flex items-center gap-1 shadow-sm transition-all"
           >
             <span>View Details</span>
           </button>
@@ -689,93 +696,118 @@ const NotificationBell = () => {
   return (
     <div className="relative" ref={dropdownRef}>
       <button 
+        type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors relative focus:outline-none"
+        aria-label="Notifications"
+        aria-expanded={isOpen}
+        className="p-1.5 sm:p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors relative focus:outline-none cursor-pointer"
       >
-        <Bell className="w-5 h-5 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400" />
+        <Bell className="w-[18px] h-[18px] sm:w-5 sm:h-5 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400" />
         {unreadCount > 0 && (
-          <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-indigo-650 dark:bg-indigo-500 rounded-full border border-white dark:border-slate-900 animate-pulse"></span>
+          <span className="absolute top-1 right-1 w-2 h-2 sm:w-2.5 sm:h-2.5 bg-indigo-600 dark:bg-indigo-500 rounded-full border border-white dark:border-slate-900 animate-pulse"></span>
         )}
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 mt-3 w-[420px] max-w-[95vw] bg-white/95 dark:bg-slate-900/95 backdrop-blur-md rounded-2xl shadow-2xl border border-slate-200/60 dark:border-slate-800 py-2.5 z-50 flex flex-col max-h-[85vh] animate-in fade-in slide-in-from-top-3 duration-200">
-          <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-850 flex justify-between items-center bg-slate-50/50 dark:bg-slate-950/20 rounded-t-2xl">
-            <div className="flex items-center gap-2">
-              <h3 className="font-semibold text-slate-800 dark:text-slate-100">Notifications</h3>
-              {unreadCount > 0 && (
-                <span className="bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-400 text-[11px] px-2 py-0.5 rounded-full font-bold shadow-sm">
-                  {unreadCount} new
-                </span>
-              )}
-            </div>
-            {unreadCount > 0 && (
-              <button 
-                onClick={handleMarkAllRead} 
-                className="text-xs text-indigo-650 dark:text-indigo-400 hover:text-indigo-850 dark:hover:text-indigo-300 font-semibold transition-colors bg-indigo-50 dark:bg-indigo-950/30 px-2.5 py-1 rounded-lg border border-indigo-100 dark:border-indigo-900/20"
-              >
-                Mark all as read
-              </button>
-            )}
-          </div>
-          
-          <div className="flex-1 overflow-y-auto scrollbar-thin scrollbar-thumb-slate-200 dark:scrollbar-thumb-slate-700 max-h-[50vh]">
-            {visibleNotifications.length === 0 ? (
-              <div className="p-10 text-center text-slate-400 dark:text-slate-500 flex flex-col items-center justify-center">
-                <Bell className="w-10 h-10 mb-3 opacity-20 text-indigo-500" />
-                <p className="text-sm font-medium">All caught up!</p>
-                <p className="text-xs mt-1 text-slate-500 dark:text-slate-500">No notifications available</p>
+        <>
+          {/* Mobile backdrop for clean tap-to-close */}
+          <div
+            className="fixed inset-0 top-14 bg-slate-950/25 backdrop-blur-[1px] z-[1090] sm:hidden"
+            onClick={() => setIsOpen(false)}
+          />
+
+          <div className="fixed left-2 right-2 top-[60px] w-auto max-w-none max-h-[calc(100dvh-72px)] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2.5 sm:w-[390px] md:w-[410px] sm:max-w-[calc(100vw-24px)] sm:max-h-[80vh] bg-white/98 dark:bg-slate-900/98 backdrop-blur-md rounded-xl sm:rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 z-[1100] flex flex-col overflow-hidden">
+            {/* Compact Responsive Header Bar */}
+            <div className="px-3 py-2 sm:px-4 sm:py-2.5 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/90 dark:bg-slate-950/50 shrink-0">
+              <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                <h3 className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 truncate">Notifications</h3>
+                {unreadCount > 0 && (
+                  <span className="bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 text-[10px] sm:text-[11px] px-1.5 sm:px-2 py-0.5 rounded-full font-bold whitespace-nowrap shrink-0">
+                    {unreadCount} new
+                  </span>
+                )}
               </div>
-            ) : (
-              visibleNotifications.map((notif) => {
-                const isReturned = notif.type === 'GRN_SUBMITTED' && (notif.metadata?.confirmation_status === 'Returned' || notif.metadata?.confirmation_status === 'RETURNED');
-                const isLabMuted = isReturned && user?.role === 'LAB_ASSISTANT';
-                const isUnread = !notif.seenAt && !isLabMuted;
-                
-                return (
-                  <div 
-                    key={notif.id}
-                    onClick={() => handleOpen(notif)}
-                    className={`p-4 border-b border-slate-50 dark:border-slate-800/40 hover:bg-indigo-50/15 dark:hover:bg-slate-800/40 cursor-pointer transition-all duration-200 flex flex-col gap-2 relative ${isUnread ? 'bg-indigo-50/20 dark:bg-indigo-950/10 border-l-[3.5px] border-l-indigo-600 dark:border-l-indigo-500 pl-[12.5px]' : 'pl-4'} ${isLabMuted ? 'opacity-60 bg-slate-50/50 dark:bg-slate-900/50' : ''}`}
+              <div className="flex items-center gap-1.5 shrink-0">
+                {unreadCount > 0 && (
+                  <button 
+                    type="button"
+                    onClick={handleMarkAllRead} 
+                    className="text-[10.5px] sm:text-xs text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 font-semibold transition-colors bg-indigo-50 dark:bg-indigo-950/40 px-2 py-1 rounded-md border border-indigo-200/70 dark:border-indigo-800/60 whitespace-nowrap cursor-pointer"
                   >
-                    <div className="flex items-center justify-between gap-3 w-full">
-                      <span className={`inline-block text-[9px] font-bold px-2 py-0.5 rounded-md uppercase tracking-wider border shrink-0 ${PhaseColors[notif.type] || 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border-slate-200 dark:border-slate-700'}`}>
-                        {notif.type.replace(/_/g, ' ')}
-                      </span>
-                      <div className="flex items-center space-x-2 shrink-0 text-slate-400 dark:text-slate-500">
-                        <span className="text-[10px] font-medium" title={new Date(notif.eventAt).toLocaleString()}>
-                          {relativeTime(notif.eventAt)}
+                    <span className="sm:hidden">Mark all</span>
+                    <span className="hidden sm:inline">Mark all as read</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setIsOpen(false)}
+                  aria-label="Close notifications"
+                  className="sm:hidden p-1 rounded-md text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            
+            <div className="flex-1 overflow-y-auto overflow-x-hidden scrollbar-thin scrollbar-thumb-slate-200 dark:scrollbar-thumb-slate-700 max-h-[calc(100dvh-165px)] sm:max-h-[55vh]">
+              {visibleNotifications.length === 0 ? (
+                <div className="p-8 sm:p-10 text-center text-slate-400 dark:text-slate-500 flex flex-col items-center justify-center">
+                  <Bell className="w-8 h-8 sm:w-10 sm:h-10 mb-2.5 opacity-25 text-indigo-500" />
+                  <p className="text-xs sm:text-sm font-medium">All caught up!</p>
+                  <p className="text-[11px] sm:text-xs mt-1 text-slate-500">No notifications available</p>
+                </div>
+              ) : (
+                visibleNotifications.map((notif) => {
+                  const isReturned = notif.type === 'GRN_SUBMITTED' && (notif.metadata?.confirmation_status === 'Returned' || notif.metadata?.confirmation_status === 'RETURNED');
+                  const isLabMuted = isReturned && user?.role === 'LAB_ASSISTANT';
+                  const isUnread = !notif.seenAt && !isLabMuted;
+                  
+                  return (
+                    <div 
+                      key={notif.id}
+                      onClick={() => handleOpen(notif)}
+                      className={`p-2.5 sm:p-3.5 border-b border-slate-100 dark:border-slate-800/60 hover:bg-indigo-50/20 dark:hover:bg-slate-800/40 cursor-pointer transition-colors flex flex-col gap-1.5 sm:gap-2 relative min-w-0 ${isUnread ? 'bg-indigo-50/25 dark:bg-indigo-950/15 border-l-[3px] border-l-indigo-600 dark:border-l-indigo-500' : ''}`}
+                    >
+                      <div className="flex items-center justify-between gap-2 w-full min-w-0">
+                        <span className={`inline-block text-[8.5px] sm:text-[9px] font-bold px-1.5 sm:px-2 py-0.5 rounded uppercase tracking-wider border truncate max-w-[62%] ${PhaseColors[notif.type] || 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border-slate-200 dark:border-slate-700'}`}>
+                          {notif.type.replace(/_/g, ' ')}
                         </span>
-                        {notif.seenAt ? (
-                          <div className="flex items-center text-emerald-500 shrink-0" title={`Seen at ${new Date(notif.seenAt).toLocaleString()}`}>
-                            <span className="text-[9px] mr-1 opacity-75">{new Date(notif.seenAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</span>
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                          </div>
-                        ) : (
-                          <Circle className="w-3.5 h-3.5 text-slate-350 dark:text-slate-700 shrink-0" />
-                        )}
+                        <div className="flex items-center gap-1.5 shrink-0 text-slate-400 dark:text-slate-500">
+                          <span className="text-[10px] font-medium whitespace-nowrap" title={new Date(notif.eventAt).toLocaleString()}>
+                            {relativeTime(notif.eventAt)}
+                          </span>
+                          {notif.seenAt ? (
+                            <div className="flex items-center text-emerald-500 shrink-0" title={`Seen at ${new Date(notif.seenAt).toLocaleString()}`}>
+                              <span className="hidden sm:inline text-[9px] mr-1 opacity-75">{new Date(notif.seenAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</span>
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                            </div>
+                          ) : (
+                            <Circle className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-slate-300 dark:text-slate-600 shrink-0" />
+                          )}
+                        </div>
+                      </div>
+                      
+                      <div className="text-slate-700 dark:text-slate-300 text-[11.5px] sm:text-xs leading-relaxed break-words min-w-0">
+                        {renderNotificationContent(notif)}
                       </div>
                     </div>
-                    
-                    <div className="text-slate-700 dark:text-slate-300 text-xs leading-relaxed">
-                      {renderNotificationContent(notif)}
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
+                  );
+                })
+              )}
+            </div>
 
-          <div className="px-4 py-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/10 text-center rounded-b-2xl">
-            <button 
-              onClick={(e) => handleActionClick(e, '/notifications')} 
-              className="text-xs font-semibold text-indigo-650 dark:text-indigo-405 hover:text-indigo-850 dark:hover:text-indigo-300 transition-colors inline-flex items-center gap-1.5 py-1 px-3 hover:bg-indigo-50 dark:hover:bg-indigo-950/30 rounded-lg"
-            >
-              View all notifications
-              <ExternalLink className="w-3.5 h-3.5" />
-            </button>
+            <div className="px-3 py-2 sm:px-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/30 text-center shrink-0">
+              <button 
+                type="button"
+                onClick={(e) => handleActionClick(e, '/notifications')} 
+                className="text-[11.5px] sm:text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors inline-flex items-center gap-1.5 py-1 px-3 hover:bg-indigo-50 dark:hover:bg-indigo-950/30 rounded-lg cursor-pointer"
+              >
+                View all notifications
+                <ExternalLink className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
-        </div>
+        </>
       )}
     </div>
   );
