@@ -217,9 +217,11 @@ export default function HrmOperationsPage() {
       {/* HR HELPDESK */}
       {tab === 'requests' && (
         <div className="space-y-4">
+          {isAdmin && (
           <div className="flex justify-end">
             <button onClick={() => setReqModal(true)} className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white cursor-pointer"><Plus className="h-3.5 w-3.5" /> Raise Request</button>
           </div>
+          )}
           {requests.length === 0 ? (
             <HrmEmptyState icon={HelpCircle} title="No HR requests" description="Raise shift change, regularization, document, or payroll queries here." />
           ) : (

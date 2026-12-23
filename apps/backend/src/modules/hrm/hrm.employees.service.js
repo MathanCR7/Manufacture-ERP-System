@@ -424,51 +424,36 @@ async function getMySpaceOverview(currentUser) {
     prisma.hrmTimeLog.findMany({ where: { userId, logDate: todayStr } }),
   ]);
 
+  const canViewTeam = ['MAIN_MASTER', 'SUPERVISOR'].includes(currentUser.role);
+
   const [myCurrentTimesheet, allProfiles, allUsers] = await Promise.all([
     prisma.hrmTimesheet.findUnique({ where: { userId_weekStart: { userId, weekStart } } }),
-    prisma.hrmEmployeeProfile.findMany({ include: { defaultShift: true } }),
-    prisma.user.findMany({ where: { isActive: true }, select: USER_MINI_SELECT, orderBy: { empId: 'asc' } }),
+    canViewTeam ? prisma.hrmEmployeeProfile.findMany({ include: { defaultShift: true } }) : Promise.resolve([]),
+    canViewTeam ? prisma.user.findMany({ where: { isActive: true }, select: USER_MINI_SELECT, orderBy: { empId: 'asc' } }) : Promise.resolve([]),
   ]);
 
-  const [pendingLeaves, pendingTimesheets, pendingHrRequests] = await Promise.all([
-    ['MAIN_MASTER', 'SUPERVISOR'].includes(currentUser.role)
-      ? prisma.hrmLeaveRequest.findMany({
+  const [pendingLeaves, pendingTimesheets, pendingHrRequests] = canViewTeam
+    ? await Promise.all([
+        prisma.hrmLeaveRequest.findMany({
           where: { status: 'PENDING' },
           include: { user: { select: USER_MINI_SELECT }, leaveType: true },
           orderBy: { createdAt: 'desc' },
           take: 25,
-        })
-      : prisma.hrmLeaveRequest.findMany({
-          where: {
-            status: 'PENDING',
-            user: { hrmProfile: { reportingManagerId: userId } },
-          },
-          include: { user: { select: USER_MINI_SELECT }, leaveType: true },
-          orderBy: { createdAt: 'desc' },
-          take: 25,
         }),
-    ['MAIN_MASTER', 'SUPERVISOR'].includes(currentUser.role)
-      ? prisma.hrmTimesheet.findMany({
+        prisma.hrmTimesheet.findMany({
           where: { status: 'SUBMITTED' },
           include: { user: { select: USER_MINI_SELECT } },
           orderBy: { submittedAt: 'desc' },
           take: 25,
-        })
-      : [],
-    ['MAIN_MASTER', 'SUPERVISOR'].includes(currentUser.role)
-      ? prisma.hrmHrRequest.findMany({
+        }),
+        prisma.hrmHrRequest.findMany({
           where: { status: { in: ['OPEN', 'IN_PROGRESS'] } },
           include: { user: { select: USER_MINI_SELECT } },
           orderBy: { createdAt: 'desc' },
           take: 25,
-        })
-      : prisma.hrmHrRequest.findMany({
-          where: { userId },
-          include: { user: { select: USER_MINI_SELECT } },
-          orderBy: { createdAt: 'desc' },
-          take: 15,
         }),
-  ]);
+      ])
+    : [[], [], []];
 
   const [announcements, openJobs, leaveBalances] = await Promise.all([
     prisma.hrmAnnouncement.findMany({ orderBy: [{ isPinned: 'desc' }, { createdAt: 'desc' }], take: 15 }),
@@ -540,13 +525,16 @@ async function getMySpaceOverview(currentUser) {
     .filter((l) => l.checkOut)
     .reduce((acc, l) => acc + Number(l.duration || 0), 0);
 
-  // Reportees: direct reports OR (for MAIN_MASTER / SUPERVISOR with no explicit reports set) team members
-  const directReportIds = new Set(
-    allProfiles.filter((p) => p.reportingManagerId === userId).map((p) => p.userId)
-  );
-  let reporteeUsers = allUsers.filter((u) => u.id !== userId && directReportIds.has(u.id));
-  if (reporteeUsers.length === 0 && ['MAIN_MASTER', 'SUPERVISOR'].includes(currentUser.role)) {
-    reporteeUsers = allUsers.filter((u) => u.id !== userId).slice(0, 8);
+  // Reportees: only populated for Admin & Supervisor (never leaked to other roles)
+  let reporteeUsers = [];
+  if (canViewTeam) {
+    const directReportIds = new Set(
+      allProfiles.filter((p) => p.reportingManagerId === userId).map((p) => p.userId)
+    );
+    reporteeUsers = allUsers.filter((u) => u.id !== userId && directReportIds.has(u.id));
+    if (reporteeUsers.length === 0) {
+      reporteeUsers = allUsers.filter((u) => u.id !== userId).slice(0, 8);
+    }
   }
 
   const todayAllLogs = reporteeUsers.length > 0

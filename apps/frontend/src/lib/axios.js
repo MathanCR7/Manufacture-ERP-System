@@ -12,22 +12,19 @@ const isSupervisorAllowedMutation = (config) => {
   const url = config.url || '';
   const cleanUrl = url.split('?')[0];
 
+  // CRM: Supervisors can view all data and create / edit / update records
+  if (['POST', 'PUT', 'PATCH'].includes(method) && /^\/?crm(\/|$)/.test(cleanUrl)) {
+    return true;
+  }
+
+  // HRM: View-only everywhere EXCEPT self check-in & check-out
+  // Other ERP modules: View-only except logout, profile/password request, notifications seen
   const allowedPatterns = [
     /^\/?auth\/logout$/,
     /^\/?attendance\/check-in$/,
     /^\/?attendance\/check-out$/,
     /^\/?hrm\/attendance\/check-in$/,
     /^\/?hrm\/attendance\/check-out$/,
-    /^\/?hrm\/leave-requests$/,
-    /^\/?hrm\/leave-requests\/[^/]+\/review$/,
-    /^\/?hrm\/time-logs$/,
-    /^\/?hrm\/time-logs\/[^/]+$/,
-    /^\/?hrm\/timesheets\/submit$/,
-    /^\/?hrm\/announcements$/,
-    /^\/?hrm\/announcements\/[^/]+\/(like|comments)$/,
-    /^\/?hrm\/polls\/[^/]+\/vote$/,
-    /^\/?hrm\/requests$/,
-    /^\/?hrm\/delegations$/,
     /^\/?users\/profile$/,
     /^\/?users\/request-password-change$/,
     /^\/?notifications\/seen-all$/,

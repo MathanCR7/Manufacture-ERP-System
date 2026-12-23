@@ -54,34 +54,28 @@ const authMiddleware = async (req, res, next) => {
     const decoded = jwt.verify(token, env.JWT_SECRET);
     req.user = decoded;
     
-    // Read-only check for SUPERVISOR
+    // SUPERVISOR access rules:
+    // - HRM: view-only everywhere, EXCEPT self check-in & check-out
+    // - CRM: view all AND create / edit / update (POST/PUT/PATCH)
+    // - Other modules: view-only (except own profile/logout/notifications)
     const { id, role } = decoded;
     if (role === 'SUPERVISOR' && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
       const path = req.originalUrl.split('?')[0];
+      const isCrmEdit = ['POST', 'PUT', 'PATCH'].includes(req.method) && /^\/api\/crm(\/|$)/.test(path);
       const allowedSupervisorMutations = [
         /^\/api\/auth\/logout$/,
         /^\/api\/attendance\/check-in$/,
         /^\/api\/attendance\/check-out$/,
         /^\/api\/hrm\/attendance\/check-in$/,
         /^\/api\/hrm\/attendance\/check-out$/,
-        /^\/api\/hrm\/leave-requests$/,
-        /^\/api\/hrm\/leave-requests\/[^/]+\/review$/,
-        /^\/api\/hrm\/time-logs$/,
-        /^\/api\/hrm\/time-logs\/[^/]+$/,
-        /^\/api\/hrm\/timesheets\/submit$/,
-        /^\/api\/hrm\/announcements$/,
-        /^\/api\/hrm\/announcements\/[^/]+\/(like|comments)$/,
-        /^\/api\/hrm\/polls\/[^/]+\/vote$/,
-        /^\/api\/hrm\/requests$/,
-        /^\/api\/hrm\/delegations$/,
         /^\/api\/users\/profile$/,
         /^\/api\/users\/request-password-change$/,
         /^\/api\/notifications\/seen-all$/,
         /^\/api\/notifications\/[^/]+\/seen$/
       ];
-      const isAllowed = allowedSupervisorMutations.some(regex => regex.test(path));
+      const isAllowed = isCrmEdit || allowedSupervisorMutations.some(regex => regex.test(path));
       if (!isAllowed) {
-        return res.status(403).json({ error: 'View-only Mode: Supervisors are not allowed to make edits.' });
+        return res.status(403).json({ error: 'View-only Mode: Supervisors are not allowed to make edits here.' });
       }
     }
 

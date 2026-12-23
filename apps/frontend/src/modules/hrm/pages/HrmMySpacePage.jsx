@@ -28,6 +28,7 @@ export default function HrmMySpacePage() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const isAdmin = user?.role === 'MAIN_MASTER';
+  const isViewer = ['MAIN_MASTER', 'SUPERVISOR'].includes(user?.role);
 
   const [scope, setScope] = useState('my'); // my | team | org
   const [topTab, setTopTab] = useState('overview'); // overview | dashboard | calendar | delegation
@@ -67,9 +68,9 @@ export default function HrmMySpacePage() {
     try {
       const [myRes, empRes, boardRes, delRes] = await Promise.allSettled([
         api.get('/hrm/my-space'),
-        api.get('/hrm/employees'),
-        api.get('/hrm/attendance/team-board'),
-        api.get('/hrm/delegations'),
+        isViewer ? api.get('/hrm/employees') : Promise.resolve({ data: [] }),
+        isViewer ? api.get('/hrm/attendance/team-board') : Promise.resolve({ data: null }),
+        isViewer ? api.get('/hrm/delegations') : Promise.resolve({ data: [] }),
       ]);
       if (myRes.status === 'fulfilled') setData(myRes.value.data);
       if (empRes.status === 'fulfilled') setEmployees(Array.isArray(empRes.value.data) ? empRes.value.data : []);
@@ -80,7 +81,12 @@ export default function HrmMySpacePage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isViewer]);
+
+  useEffect(() => {
+    if (!isViewer && scope !== 'my') setScope('my');
+    if (!isViewer && !['overview', 'calendar'].includes(topTab)) setTopTab('overview');
+  }, [isViewer, scope, topTab]);
 
   useEffect(() => {
     loadData();
@@ -262,14 +268,16 @@ export default function HrmMySpacePage() {
         icon={Users}
         title="My Space"
         badge="HRM"
-        subtitle="Manage attendance, leave, time logs and your team."
+        subtitle={isViewer ? 'Manage attendance, leave, time logs and your team.' : 'Your personal attendance check-in/out and work schedule.'}
         rightContent={
           <div className="flex flex-wrap items-center gap-2">
             <HrmSegmentedTabs
               tabs={[
                 { value: 'my', label: 'My Space' },
-                { value: 'team', label: 'Team' },
-                { value: 'org', label: 'Organization' },
+                ...(isViewer ? [
+                  { value: 'team', label: 'Team' },
+                  { value: 'org', label: 'Organization' },
+                ] : []),
               ]}
               active={scope}
               onChange={setScope}
@@ -284,7 +292,7 @@ export default function HrmMySpacePage() {
       />
 
       {/* ── SCOPE: TEAM ─────────────────────────────────────────────────── */}
-      {scope === 'team' && (
+      {isViewer && scope === 'team' && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
             <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-500/30 dark:bg-emerald-500/10">
@@ -357,7 +365,7 @@ export default function HrmMySpacePage() {
       )}
 
       {/* ── SCOPE: ORGANIZATION ─────────────────────────────────────────── */}
-      {scope === 'org' && (
+      {isViewer && scope === 'org' && (
         <div className="space-y-4">
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2.5">
@@ -421,9 +429,9 @@ export default function HrmMySpacePage() {
           <HrmUnderlineTabs
             tabs={[
               { value: 'overview', label: 'Overview' },
-              { value: 'dashboard', label: 'Dashboard' },
+              ...(isViewer ? [{ value: 'dashboard', label: 'Dashboard' }] : []),
               { value: 'calendar', label: 'Calendar' },
-              { value: 'delegation', label: 'Delegation', count: delegations.length },
+              ...(isViewer ? [{ value: 'delegation', label: 'Delegation', count: delegations.length }] : []),
             ]}
             active={topTab}
             onChange={setTopTab}
@@ -484,7 +492,8 @@ export default function HrmMySpacePage() {
                   </p>
                 </div>
 
-                {/* Reportees */}
+                {/* Reportees (Admin & Supervisor only) */}
+                {isViewer && (
                 <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-gradient-to-br from-indigo-500/10 to-violet-500/5 bg-white dark:bg-slate-900 p-4 shadow-sm">
                   <p className="text-[10.5px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">Reportees</p>
                   <p className="mt-1.5 text-2xl font-black tracking-tight text-slate-900 dark:text-white">
@@ -494,10 +503,11 @@ export default function HrmMySpacePage() {
                     {(data?.reportees || []).slice(0, 2).map((r) => r.empId || r.name).join(' and ') || 'No direct reportees'}
                   </p>
                 </div>
+                )}
               </div>
 
-              {/* Banner Alert if no time log today */}
-              {(data?.timeLogStatus?.todayEntries || 0) === 0 && (
+              {/* Banner Alert if no time log today (Admin & Supervisor only) */}
+              {isViewer && (data?.timeLogStatus?.todayEntries || 0) === 0 && (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
                   <span className="flex items-center gap-2 font-semibold">
                     <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
@@ -520,14 +530,16 @@ export default function HrmMySpacePage() {
                     <div className="flex items-center gap-5 min-w-max">
                       {[
                         { value: 'activities', label: 'Activities' },
-                        { value: 'feeds', label: 'Feeds' },
                         { value: 'profile', label: 'Profile' },
-                        { value: 'approvals', label: 'Approvals', count: totalPendingApprovals },
-                        { value: 'leave', label: 'Leave' },
                         { value: 'attendance', label: 'Attendance' },
-                        { value: 'timelogs', label: 'Time Logs' },
-                        { value: 'timesheets', label: 'Timesheets' },
-                        { value: 'jobs', label: 'Jobs' },
+                        ...(isViewer ? [
+                          { value: 'feeds', label: 'Feeds' },
+                          { value: 'approvals', label: 'Approvals', count: totalPendingApprovals },
+                          { value: 'leave', label: 'Leave' },
+                          { value: 'timelogs', label: 'Time Logs' },
+                          { value: 'timesheets', label: 'Timesheets' },
+                          { value: 'jobs', label: 'Jobs' },
+                        ] : []),
                       ].map((t) => (
                         <button
                           key={t.value}
@@ -597,6 +609,7 @@ export default function HrmMySpacePage() {
                           </div>
                         </div>
 
+                        {isViewer && (
                         <div>
                           <div className="flex items-center justify-between mb-3">
                             <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Reportees</h3>
@@ -642,12 +655,14 @@ export default function HrmMySpacePage() {
                             </table>
                           </div>
                         </div>
+                        )}
                       </div>
                     )}
 
                     {/* FEEDS */}
-                    {innerTab === 'feeds' && (
+                    {isViewer && innerTab === 'feeds' && (
                       <div className="space-y-4">
+                        {isAdmin && (
                         <form onSubmit={handlePostFeed} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/40 space-y-2.5">
                           <input
                             type="text"
@@ -673,6 +688,7 @@ export default function HrmMySpacePage() {
                             </button>
                           </div>
                         </form>
+                        )}
                         <div className="space-y-3">
                           {(data?.announcements || []).map((a) => (
                             <div key={a.id} className="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
@@ -704,6 +720,7 @@ export default function HrmMySpacePage() {
                               <p className="text-[11px] text-slate-500">Emp ID: {emp?.empId} · Joined: {fmtDateDisplay(emp?.doj)}</p>
                             </div>
                           </div>
+                          {isAdmin && (
                           <button
                             type="button"
                             onClick={openSelfProfileEdit}
@@ -711,6 +728,7 @@ export default function HrmMySpacePage() {
                           >
                             Edit My Details
                           </button>
+                          )}
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
                           {[
@@ -883,11 +901,16 @@ export default function HrmMySpacePage() {
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1 mb-1">Quick actions</h3>
                   {[
                     { label: attState.isCheckedIn ? 'Check out now' : 'Check in now', icon: Clock, onClick: () => navigate('/hrm/attendance'), tone: attState.isCheckedIn ? 'text-rose-600 bg-rose-50 dark:bg-rose-950/50 dark:text-rose-300' : 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 dark:text-emerald-300' },
-                    { label: 'Apply leave', icon: Umbrella, onClick: () => navigate('/hrm/leave-tracker?apply=1'), tone: 'text-sky-600 bg-sky-50 dark:bg-sky-950/50 dark:text-sky-300' },
-                    { label: 'Add time log', icon: Clock, onClick: () => navigate('/hrm/time-logs?add=1'), tone: 'text-amber-600 bg-amber-50 dark:bg-amber-950/50 dark:text-amber-300' },
-                    { label: 'Submit timesheet', icon: FileText, onClick: () => navigate('/hrm/time-logs?tab=timesheets'), tone: 'text-violet-600 bg-violet-50 dark:bg-violet-950/50 dark:text-violet-300' },
-                    { label: 'Review approvals', icon: ClipboardList, onClick: () => setInnerTab('approvals'), count: totalPendingApprovals, tone: 'text-blue-600 bg-blue-50 dark:bg-blue-950/50 dark:text-blue-300' },
-                    ...(isAdmin ? [{ label: 'Onboard employee', icon: UserCheck, onClick: () => navigate('/hrm/onboarding?new=1'), tone: 'text-teal-600 bg-teal-50 dark:bg-teal-950/50 dark:text-teal-300' }] : []),
+                    ...(isViewer ? [
+                      { label: 'Review approvals', icon: ClipboardList, onClick: () => setInnerTab('approvals'), count: totalPendingApprovals, tone: 'text-blue-600 bg-blue-50 dark:bg-blue-950/50 dark:text-blue-300' },
+                      { label: 'Leave tracker', icon: Umbrella, onClick: () => navigate('/hrm/leave-tracker'), tone: 'text-sky-600 bg-sky-50 dark:bg-sky-950/50 dark:text-sky-300' },
+                      { label: 'Time logs & sheets', icon: FileText, onClick: () => navigate('/hrm/time-logs'), tone: 'text-violet-600 bg-violet-50 dark:bg-violet-950/50 dark:text-violet-300' },
+                    ] : []),
+                    ...(isAdmin ? [
+                      { label: 'Apply leave', icon: Umbrella, onClick: () => navigate('/hrm/leave-tracker?apply=1'), tone: 'text-sky-600 bg-sky-50 dark:bg-sky-950/50 dark:text-sky-300' },
+                      { label: 'Add time log', icon: Clock, onClick: () => navigate('/hrm/time-logs?add=1'), tone: 'text-amber-600 bg-amber-50 dark:bg-amber-950/50 dark:text-amber-300' },
+                      { label: 'Onboard employee', icon: UserCheck, onClick: () => navigate('/hrm/onboarding?new=1'), tone: 'text-teal-600 bg-teal-50 dark:bg-teal-950/50 dark:text-teal-300' },
+                    ] : []),
                   ].map((qa) => (
                     <button
                       key={qa.label}
@@ -1010,13 +1033,14 @@ export default function HrmMySpacePage() {
           )}
 
           {/* TOP TAB: DELEGATION */}
-          {topTab === 'delegation' && (
+          {isViewer && topTab === 'delegation' && (
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Approval Delegations</h3>
                   <p className="text-xs text-slate-500">Temporarily delegate leave, attendance or timesheet approvals to a colleague.</p>
                 </div>
+                {isAdmin && (
                 <button
                   type="button"
                   onClick={() => setShowDelegModal(true)}
@@ -1024,6 +1048,7 @@ export default function HrmMySpacePage() {
                 >
                   <Plus className="h-3.5 w-3.5" /> Add Delegation
                 </button>
+                )}
               </div>
               {delegations.length === 0 ? (
                 <HrmEmptyState icon={Users} title="No active delegations" description="Create a delegation rule when you are away or on shift leave." />
@@ -1039,9 +1064,11 @@ export default function HrmMySpacePage() {
                           Scope: <span className="font-semibold">{dl.scope}</span> · {dl.startDate} to {dl.endDate} {dl.reason ? `· ${dl.reason}` : ''}
                         </p>
                       </div>
+                      {isAdmin && (
                       <button onClick={() => handleDeleteDelegation(dl.id)} className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 cursor-pointer">
                         <Trash2 className="h-4 w-4" />
                       </button>
+                      )}
                     </div>
                   ))}
                 </div>

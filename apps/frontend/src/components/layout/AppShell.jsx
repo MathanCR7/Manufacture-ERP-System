@@ -766,13 +766,13 @@ const MENU_GROUPS = [
     roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'MATERIALS_RECEIVER', 'LAB_ASSISTANT', 'PRODUCTION_STAFF', 'SALES_TEAM', 'DELIVERY_STAFF'],
     items: [
       { name: 'My Space', path: '/hrm/my-space', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'MATERIALS_RECEIVER', 'LAB_ASSISTANT', 'PRODUCTION_STAFF', 'SALES_TEAM', 'DELIVERY_STAFF'] },
-      { name: 'Onboarding', path: '/hrm/onboarding', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'] },
-      { name: 'Leave Tracker', path: '/hrm/leave-tracker', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'MATERIALS_RECEIVER', 'LAB_ASSISTANT', 'PRODUCTION_STAFF', 'SALES_TEAM', 'DELIVERY_STAFF'] },
-      { name: 'Attendance', path: '/hrm/attendance', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'MATERIALS_RECEIVER', 'LAB_ASSISTANT', 'PRODUCTION_STAFF', 'SALES_TEAM', 'DELIVERY_STAFF'] },
-      { name: 'Time Logs & Timesheets', path: '/hrm/time-logs', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'MATERIALS_RECEIVER', 'LAB_ASSISTANT', 'PRODUCTION_STAFF', 'SALES_TEAM', 'DELIVERY_STAFF'] },
-      { name: 'Employee Engagement', path: '/hrm/engagement', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'MATERIALS_RECEIVER', 'LAB_ASSISTANT', 'PRODUCTION_STAFF', 'SALES_TEAM', 'DELIVERY_STAFF'] },
-      { name: 'HR Operations', path: '/hrm/operations', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'MATERIALS_RECEIVER', 'LAB_ASSISTANT', 'PRODUCTION_STAFF', 'SALES_TEAM', 'DELIVERY_STAFF'] },
-      { name: 'HR Reports', path: '/hrm/reports', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'] },
+      { name: 'Onboarding', path: '/hrm/onboarding', roles: ['MAIN_MASTER', 'SUPERVISOR'] },
+      { name: 'Leave Tracker', path: '/hrm/leave-tracker', roles: ['MAIN_MASTER', 'SUPERVISOR'] },
+      { name: 'Attendance', path: '/hrm/attendance', roles: ['MAIN_MASTER', 'SUPERVISOR'] },
+      { name: 'Time Logs & Timesheets', path: '/hrm/time-logs', roles: ['MAIN_MASTER', 'SUPERVISOR'] },
+      { name: 'Employee Engagement', path: '/hrm/engagement', roles: ['MAIN_MASTER', 'SUPERVISOR'] },
+      { name: 'HR Operations', path: '/hrm/operations', roles: ['MAIN_MASTER', 'SUPERVISOR'] },
+      { name: 'HR Reports', path: '/hrm/reports', roles: ['MAIN_MASTER', 'SUPERVISOR'] },
     ]
   },
   {

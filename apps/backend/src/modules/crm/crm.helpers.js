@@ -426,8 +426,8 @@ const toIsoDate = (v) => {
 
 const getUserId = (req) => req?.user?.id || null;
 const getUserName = (req) => req?.user?.name || req?.user?.username || req?.user?.email || req?.user?.role || 'System';
-const isSalesHeadOrAdmin = (role) => ['MAIN_MASTER', 'SUPERVISOR', 'ADMIN', 'PURCHASE_ACCOUNTANT'].includes(String(role || '').toUpperCase());
-const isAdminRole = (role) => ['MAIN_MASTER', 'ADMIN'].includes(String(role || '').toUpperCase());
+const isSalesHeadOrAdmin = (role) => ['MAIN_MASTER', 'SUPERVISOR', 'ADMIN', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'].includes(String(role || '').toUpperCase());
+const isAdminRole = (role) => ['MAIN_MASTER', 'ADMIN', 'SALES_TEAM'].includes(String(role || '').toUpperCase());
 
 const INDIAN_STATES = {
   '01': 'Jammu & Kashmir', '02': 'Himachal Pradesh', '03': 'Punjab', '04': 'Chandigarh',

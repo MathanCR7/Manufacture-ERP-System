@@ -164,6 +164,7 @@ export default function HrmTimeLogsPage() {
             >
               <Download className="h-3.5 w-3.5" /> Excel
             </button>
+            {isAdmin && (
             <button
               type="button"
               onClick={handleSubmitWeekTimesheet}
@@ -171,6 +172,8 @@ export default function HrmTimeLogsPage() {
             >
               <Send className="h-3.5 w-3.5" /> Submit Timesheet
             </button>
+            )}
+            {isAdmin && (
             <button
               type="button"
               onClick={() => { setEditingId(null); setForm(EMPTY_LOG); setShowModal(true); }}
@@ -178,6 +181,7 @@ export default function HrmTimeLogsPage() {
             >
               <Plus className="h-3.5 w-3.5" /> Add Time Log
             </button>
+            )}
           </>
         }
       />
@@ -227,14 +231,14 @@ export default function HrmTimeLogsPage() {
                     <th className="px-4 py-3 text-left text-[10px] font-bold uppercase text-slate-500">Hours</th>
                     <th className="px-4 py-3 text-left text-[10px] font-bold uppercase text-slate-500">Billable</th>
                     <th className="px-4 py-3 text-left text-[10px] font-bold uppercase text-slate-500">Status</th>
-                    <th className="px-4 py-3 text-right text-[10px] font-bold uppercase text-slate-500">Actions</th>
+                    {isAdmin && <th className="px-4 py-3 text-right text-[10px] font-bold uppercase text-slate-500">Actions</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {loading ? (
-                    <tr><td colSpan={8} className="px-4 py-12 text-center text-slate-400">Loading...</td></tr>
+                    <tr><td colSpan={isAdmin ? 8 : 7} className="px-4 py-12 text-center text-slate-400">Loading...</td></tr>
                   ) : timeLogs.length === 0 ? (
-                    <tr><td colSpan={8} className="px-4 py-12 text-center text-slate-400">No time logs recorded for this period.</td></tr>
+                    <tr><td colSpan={isAdmin ? 8 : 7} className="px-4 py-12 text-center text-slate-400">No time logs recorded for this period.</td></tr>
                   ) : timeLogs.map((l) => (
                     <tr key={l.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
                       <td className="px-4 py-3 font-medium">{fmtDateDisplay(l.logDate)}</td>
@@ -244,10 +248,12 @@ export default function HrmTimeLogsPage() {
                       <td className="px-4 py-3 font-extrabold text-indigo-600 dark:text-indigo-400">{Number(l.hours).toFixed(2)}h</td>
                       <td className="px-4 py-3">{l.billable ? <span className="text-emerald-600 font-bold">Billable</span> : <span className="text-slate-400">Non-billable</span>}</td>
                       <td className="px-4 py-3"><HrmStatusBadge status={l.status} /></td>
+                      {isAdmin && (
                       <td className="px-4 py-3 text-right whitespace-nowrap">
                         <button onClick={() => { setEditingId(l.id); setForm({ userId: l.userId, logDate: l.logDate, projectName: l.projectName, jobName: l.jobName || '', taskTitle: l.taskTitle, hours: String(l.hours), startTime: l.startTime || '', endTime: l.endTime || '', billable: l.billable, notes: l.notes || '' }); setShowModal(true); }} className="rounded-lg p-1.5 text-indigo-600 hover:bg-indigo-50 cursor-pointer"><Edit3 className="h-3.5 w-3.5" /></button>
                         <button onClick={() => handleDelete(l.id)} className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-50 cursor-pointer"><Trash2 className="h-3.5 w-3.5" /></button>
                       </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>

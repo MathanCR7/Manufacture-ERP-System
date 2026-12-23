@@ -167,6 +167,7 @@ export default function HrmEngagementPage() {
       {tab === 'feeds' && (
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-5 items-start">
           <div className="space-y-4">
+            {isAdmin && (
             <form onSubmit={handleCreatePost} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900 space-y-3">
               <div className="flex flex-wrap gap-2">
                 <input
@@ -187,17 +188,16 @@ export default function HrmEngagementPage() {
                 className={inputCls}
               />
               <div className="flex items-center justify-between">
-                {isAdmin ? (
-                  <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 cursor-pointer">
-                    <input type="checkbox" checked={postForm.isPinned} onChange={(e) => setPostForm((p) => ({ ...p, isPinned: e.target.checked }))} />
-                    <Pin className="h-3.5 w-3.5 text-amber-500" /> Pin to top
-                  </label>
-                ) : <span />}
+                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 cursor-pointer">
+                  <input type="checkbox" checked={postForm.isPinned} onChange={(e) => setPostForm((p) => ({ ...p, isPinned: e.target.checked }))} />
+                  <Pin className="h-3.5 w-3.5 text-amber-500" /> Pin to top
+                </label>
                 <button type="submit" className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700 cursor-pointer">
                   <Send className="h-3.5 w-3.5" /> Publish
                 </button>
               </div>
             </form>
+            )}
 
             {announcements.map((a) => {
               const likes = Array.isArray(a.likes) ? a.likes : [];
@@ -220,9 +220,15 @@ export default function HrmEngagementPage() {
                   </div>
                   <p className="text-xs text-slate-700 dark:text-slate-300 whitespace-pre-line leading-relaxed">{a.content}</p>
                   <div className="flex items-center gap-4 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
-                    <button onClick={() => handleLike(a.id)} className={`inline-flex items-center gap-1.5 font-bold cursor-pointer ${liked ? 'text-rose-600' : 'text-slate-500 hover:text-rose-600'}`}>
-                      <Heart className={`h-4 w-4 ${liked ? 'fill-rose-500' : ''}`} /> {likes.length}
-                    </button>
+                    {isAdmin ? (
+                      <button onClick={() => handleLike(a.id)} className={`inline-flex items-center gap-1.5 font-bold cursor-pointer ${liked ? 'text-rose-600' : 'text-slate-500 hover:text-rose-600'}`}>
+                        <Heart className={`h-4 w-4 ${liked ? 'fill-rose-500' : ''}`} /> {likes.length}
+                      </button>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 font-bold text-slate-500">
+                        <Heart className="h-4 w-4" /> {likes.length}
+                      </span>
+                    )}
                     <span className="inline-flex items-center gap-1.5 text-slate-500 font-semibold">
                       <MessageCircle className="h-4 w-4" /> {comments.length}
                     </span>
@@ -237,6 +243,7 @@ export default function HrmEngagementPage() {
                       ))}
                     </div>
                   )}
+                  {isAdmin && (
                   <div className="flex gap-2">
                     <input
                       value={commentDrafts[a.id] || ''}
@@ -247,6 +254,7 @@ export default function HrmEngagementPage() {
                     />
                     <button onClick={() => handleComment(a.id)} className="rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white dark:bg-indigo-600 cursor-pointer">Send</button>
                   </div>
+                  )}
                 </div>
               );
             })}
@@ -291,8 +299,9 @@ export default function HrmEngagementPage() {
                   return (
                     <button
                       key={o.id}
-                      onClick={() => handleVote(p.id, o.id)}
-                      className={`relative w-full overflow-hidden rounded-xl border p-2.5 text-left text-xs transition-all cursor-pointer ${chosen ? 'border-indigo-500 bg-indigo-50/40' : 'border-slate-200 dark:border-slate-700'}`}
+                      disabled={!isAdmin}
+                      onClick={() => isAdmin && handleVote(p.id, o.id)}
+                      className={`relative w-full overflow-hidden rounded-xl border p-2.5 text-left text-xs transition-all ${isAdmin ? 'cursor-pointer' : 'cursor-default'} ${chosen ? 'border-indigo-500 bg-indigo-50/40' : 'border-slate-200 dark:border-slate-700'}`}
                     >
                       <div className="absolute inset-y-0 left-0 bg-indigo-500/15 transition-all" style={{ width: `${o.percent}%` }} />
                       <div className="relative flex items-center justify-between gap-2">

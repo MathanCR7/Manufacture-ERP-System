@@ -92,8 +92,8 @@ export default function HrmAttendancePage() {
       const [stRes, sumRes, boardRes, rosRes, logRes, sesRes, shRes, empRes] = await Promise.allSettled([
         api.get('/hrm/attendance/status'),
         api.get('/hrm/attendance/summary', { params: weekBounds }),
-        api.get('/hrm/attendance/team-board'),
-        api.get('/hrm/attendance/roster', { params: { ...weekBounds, scope: rosterScope } }),
+        isViewer ? api.get('/hrm/attendance/team-board') : Promise.resolve({ data: null }),
+        isViewer ? api.get('/hrm/attendance/roster', { params: { ...weekBounds, scope: rosterScope } }) : Promise.resolve({ data: null }),
         api.get('/hrm/attendance/logs', {
           params: {
             fromDate: fromDate || undefined,
@@ -101,15 +101,15 @@ export default function HrmAttendancePage() {
             userId: isViewer && filterUserId !== 'ALL' ? filterUserId : undefined,
           },
         }),
-        api.get('/hrm/attendance/sessions', {
+        isViewer ? api.get('/hrm/attendance/sessions', {
           params: {
             fromDate: fromDate || undefined,
             toDate: toDate || undefined,
-            userId: isViewer && filterUserId !== 'ALL' ? filterUserId : undefined,
+            userId: filterUserId !== 'ALL' ? filterUserId : undefined,
           },
-        }),
+        }) : Promise.resolve({ data: [] }),
         api.get('/hrm/shifts'),
-        api.get('/hrm/employees'),
+        isViewer ? api.get('/hrm/employees') : Promise.resolve({ data: [] }),
       ]);
 
       if (stRes.status === 'fulfilled') {
@@ -317,6 +317,7 @@ export default function HrmAttendancePage() {
                 <ShieldOff className="h-3.5 w-3.5" /> Kiosk / Staff Punch
               </button>
             )}
+            {isViewer && (
             <button
               type="button"
               onClick={() => downloadHrmExcelReport('attendance', { fromDate: fromDate || weekBounds.startDate, toDate: toDate || weekBounds.endDate })}
@@ -324,6 +325,7 @@ export default function HrmAttendancePage() {
             >
               <Download className="h-3.5 w-3.5" /> Excel
             </button>
+            )}
           </>
         }
       />

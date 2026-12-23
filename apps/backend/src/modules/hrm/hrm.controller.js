@@ -4,7 +4,7 @@ const leaveService = require('./hrm.leave.service');
 const opsService = require('./hrm.operations.service');
 const reportsService = require('./hrm.reports.service');
 const userService = require('../user/user.service');
-const { isHrAdmin, buildError } = require('./hrm.helpers');
+const { isHrAdmin, isHrViewer, buildError } = require('./hrm.helpers');
 
 const handle = (fn) => async (req, res, next) => {
   try {
@@ -31,6 +31,7 @@ module.exports = {
   }),
 
   getNextEmpId: handle(async (req, res) => {
+    if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can access next employee ID.');
     const nextEmpId = await userService.getNextEmpId();
     res.json({ nextEmpId });
   }),
@@ -42,11 +43,15 @@ module.exports = {
   }),
 
   listEmployees: handle(async (req, res) => {
+    if (!isHrViewer(req.user)) throw buildError(403, 'Only Admin and Supervisor can view organization employees.');
     const items = await employeesService.listEmployees(req.query);
     res.json(items);
   }),
 
   getEmployee: handle(async (req, res) => {
+    if (!isHrViewer(req.user) && req.params.id !== req.user.id) {
+      throw buildError(403, 'You can only view your own profile.');
+    }
     const emp = await employeesService.getEmployeeById(req.params.id);
     res.json(emp);
   }),
@@ -58,11 +63,10 @@ module.exports = {
   }),
 
   updateEmployee: handle(async (req, res) => {
-    const admin = isHrAdmin(req.user);
-    if (!admin && req.params.id !== req.user.id) {
-      throw buildError(403, 'You can only update your own profile.');
+    if (!isHrAdmin(req.user)) {
+      throw buildError(403, 'Only HR Admin can edit employee records.');
     }
-    const emp = await employeesService.updateEmployeeFull(req.params.id, req.body, req.user, admin);
+    const emp = await employeesService.updateEmployeeFull(req.params.id, req.body, req.user, true);
     res.json(emp);
   }),
 
@@ -109,11 +113,13 @@ module.exports = {
   }),
 
   getTeamLiveBoard: handle(async (req, res) => {
+    if (!isHrViewer(req.user)) throw buildError(403, 'Only Admin and Supervisor can view team attendance.');
     const board = await attendanceService.getTeamLiveBoard(req.query.date, req.user);
     res.json(board);
   }),
 
   getShiftRoster: handle(async (req, res) => {
+    if (!isHrViewer(req.user)) throw buildError(403, 'Only Admin and Supervisor can view shift roster.');
     const roster = await attendanceService.getShiftRoster(req.query.startDate, req.query.endDate, {
       ...req.query,
       requesterId: req.user.id,
@@ -145,12 +151,16 @@ module.exports = {
   }),
 
   listSessions: handle(async (req, res) => {
+    if (!isHrViewer(req.user)) throw buildError(403, 'Only Admin and Supervisor can view login sessions.');
     const sessions = await attendanceService.listSessions(req.user, req.query);
     res.json(sessions);
   }),
 
   // ── Leave Tracker & Holidays ─────────────────────────────────────────────
-  listLeaveTypes: handle(async (req, res) => res.json(await leaveService.listLeaveTypes())),
+  listLeaveTypes: handle(async (req, res) => {
+    if (!isHrViewer(req.user)) throw buildError(403, 'Only Admin and Supervisor can view leave policies.');
+    res.json(await leaveService.listLeaveTypes());
+  }),
   seedDefaultLeaveTypes: handle(async (req, res) => {
     if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can seed default leave policies.');
     res.json(await leaveService.seedDefaultLeaveTypes(req.body?.year));
@@ -185,22 +195,27 @@ module.exports = {
   }),
 
   applyLeave: handle(async (req, res) => {
+    if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can create leave requests.');
     res.status(201).json(await leaveService.applyLeave(req.user, req.body));
   }),
 
   listLeaveRequests: handle(async (req, res) => {
+    if (!isHrViewer(req.user)) throw buildError(403, 'Only Admin and Supervisor can access Leave Tracker.');
     res.json(await leaveService.listLeaveRequests(req.user, req.query));
   }),
 
   reviewLeaveRequest: handle(async (req, res) => {
+    if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can review leave requests.');
     res.json(await leaveService.reviewLeaveRequest(req.params.id, req.body.action || req.body.status, req.user, req.body.rejectionReason));
   }),
 
   getTeamOnLeave: handle(async (req, res) => {
+    if (!isHrViewer(req.user)) throw buildError(403, 'Only Admin and Supervisor can view team leave status.');
     res.json(await leaveService.getTeamOnLeave(req.query.date || new Date().toISOString().slice(0, 10)));
   }),
 
   listHolidays: handle(async (req, res) => {
+    if (!isHrViewer(req.user)) throw buildError(403, 'Only Admin and Supervisor can access Leave Tracker holidays.');
     res.json(await leaveService.listHolidays({ ...req.query, userId: req.query.userId || req.user.id }));
   }),
   createHoliday: handle(async (req, res) => {
@@ -217,7 +232,10 @@ module.exports = {
   }),
 
   // ── Departments, Designations, Shifts ────────────────────────────────────
-  listDepartments: handle(async (req, res) => res.json(await opsService.listDepartments())),
+  listDepartments: handle(async (req, res) => {
+    if (!isHrViewer(req.user)) throw buildError(403, 'Only Admin and Supervisor can view departments.');
+    res.json(await opsService.listDepartments());
+  }),
   createDepartment: handle(async (req, res) => {
     if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can manage departments.');
     res.status(201).json(await opsService.createDepartment(req.body));
@@ -231,7 +249,10 @@ module.exports = {
     res.json(await opsService.deleteDepartment(req.params.id));
   }),
 
-  listDesignations: handle(async (req, res) => res.json(await opsService.listDesignations())),
+  listDesignations: handle(async (req, res) => {
+    if (!isHrViewer(req.user)) throw buildError(403, 'Only Admin and Supervisor can view designations.');
+    res.json(await opsService.listDesignations());
+  }),
   createDesignation: handle(async (req, res) => {
     if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can manage designations.');
     res.status(201).json(await opsService.createDesignation(req.body));
@@ -256,39 +277,84 @@ module.exports = {
   }),
 
   // ── Time Logs & Timesheets ───────────────────────────────────────────────
-  listTimeLogs: handle(async (req, res) => res.json(await opsService.listTimeLogs(req.user, req.query))),
-  createTimeLog: handle(async (req, res) => res.status(201).json(await opsService.createTimeLog(req.user, req.body))),
-  updateTimeLog: handle(async (req, res) => res.json(await opsService.updateTimeLog(req.params.id, req.user, req.body))),
-  deleteTimeLog: handle(async (req, res) => res.json(await opsService.deleteTimeLog(req.params.id, req.user))),
+  listTimeLogs: handle(async (req, res) => {
+    if (!isHrViewer(req.user)) throw buildError(403, 'Only Admin and Supervisor can view time logs.');
+    res.json(await opsService.listTimeLogs(req.user, req.query));
+  }),
+  createTimeLog: handle(async (req, res) => {
+    if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can add time logs.');
+    res.status(201).json(await opsService.createTimeLog(req.user, req.body));
+  }),
+  updateTimeLog: handle(async (req, res) => {
+    if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can edit time logs.');
+    res.json(await opsService.updateTimeLog(req.params.id, req.user, req.body));
+  }),
+  deleteTimeLog: handle(async (req, res) => {
+    if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can delete time logs.');
+    res.json(await opsService.deleteTimeLog(req.params.id, req.user));
+  }),
 
-  listTimesheets: handle(async (req, res) => res.json(await opsService.listTimesheets(req.user, req.query))),
-  submitTimesheet: handle(async (req, res) => res.status(201).json(await opsService.submitTimesheet(req.user, req.body))),
-  reviewTimesheet: handle(async (req, res) => res.json(await opsService.reviewTimesheet(req.params.id, req.user, req.body.action || req.body.status, req.body.remarks))),
+  listTimesheets: handle(async (req, res) => {
+    if (!isHrViewer(req.user)) throw buildError(403, 'Only Admin and Supervisor can view timesheets.');
+    res.json(await opsService.listTimesheets(req.user, req.query));
+  }),
+  submitTimesheet: handle(async (req, res) => {
+    if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can submit timesheets.');
+    res.status(201).json(await opsService.submitTimesheet(req.user, req.body));
+  }),
+  reviewTimesheet: handle(async (req, res) => {
+    if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can review timesheets.');
+    res.json(await opsService.reviewTimesheet(req.params.id, req.user, req.body.action || req.body.status, req.body.remarks));
+  }),
 
   // ── Engagement (Announcements, Polls, Celebrations, Jobs) ────────────────
-  listAnnouncements: handle(async (req, res) => res.json(await opsService.listAnnouncements())),
-  createAnnouncement: handle(async (req, res) => res.status(201).json(await opsService.createAnnouncement(req.user, req.body))),
-  likeAnnouncement: handle(async (req, res) => res.json(await opsService.toggleAnnouncementLike(req.params.id, req.user))),
-  commentAnnouncement: handle(async (req, res) => res.json(await opsService.addAnnouncementComment(req.params.id, req.user, req.body.text))),
+  listAnnouncements: handle(async (req, res) => {
+    if (!isHrViewer(req.user)) throw buildError(403, 'Only Admin and Supervisor can view engagement feeds.');
+    res.json(await opsService.listAnnouncements());
+  }),
+  createAnnouncement: handle(async (req, res) => {
+    if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can create announcements.');
+    res.status(201).json(await opsService.createAnnouncement(req.user, req.body));
+  }),
+  likeAnnouncement: handle(async (req, res) => {
+    if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can interact with announcements.');
+    res.json(await opsService.toggleAnnouncementLike(req.params.id, req.user));
+  }),
+  commentAnnouncement: handle(async (req, res) => {
+    if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can comment on announcements.');
+    res.json(await opsService.addAnnouncementComment(req.params.id, req.user, req.body.text));
+  }),
   deleteAnnouncement: handle(async (req, res) => {
     if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can delete announcements.');
     res.json(await opsService.deleteAnnouncement(req.params.id));
   }),
 
-  listPolls: handle(async (req, res) => res.json(await opsService.listPolls(req.user))),
+  listPolls: handle(async (req, res) => {
+    if (!isHrViewer(req.user)) throw buildError(403, 'Only Admin and Supervisor can view polls.');
+    res.json(await opsService.listPolls(req.user));
+  }),
   createPoll: handle(async (req, res) => {
     if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can create polls.');
     res.status(201).json(await opsService.createPoll(req.user, req.body));
   }),
-  votePoll: handle(async (req, res) => res.json(await opsService.votePoll(req.params.id, req.user, req.body.optionId))),
+  votePoll: handle(async (req, res) => {
+    if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can vote in polls.');
+    res.json(await opsService.votePoll(req.params.id, req.user, req.body.optionId));
+  }),
   deletePoll: handle(async (req, res) => {
     if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can delete polls.');
     res.json(await opsService.deletePoll(req.params.id));
   }),
 
-  getCelebrations: handle(async (req, res) => res.json(await opsService.getCelebrations())),
+  getCelebrations: handle(async (req, res) => {
+    if (!isHrViewer(req.user)) throw buildError(403, 'Only Admin and Supervisor can view celebrations.');
+    res.json(await opsService.getCelebrations());
+  }),
 
-  listJobs: handle(async (req, res) => res.json(await opsService.listJobOpenings())),
+  listJobs: handle(async (req, res) => {
+    if (!isHrViewer(req.user)) throw buildError(403, 'Only Admin and Supervisor can view job openings.');
+    res.json(await opsService.listJobOpenings());
+  }),
   createJob: handle(async (req, res) => {
     if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can manage job openings.');
     res.status(201).json(await opsService.createJobOpening(req.user, req.body));
@@ -303,11 +369,23 @@ module.exports = {
   }),
 
   // ── HR Operations (Requests, Assets, Delegations, Docs) ──────────────────
-  listHrRequests: handle(async (req, res) => res.json(await opsService.listHrRequests(req.user, req.query))),
-  createHrRequest: handle(async (req, res) => res.status(201).json(await opsService.createHrRequest(req.user, req.body))),
-  updateHrRequest: handle(async (req, res) => res.json(await opsService.updateHrRequest(req.params.id, req.user, req.body))),
+  listHrRequests: handle(async (req, res) => {
+    if (!isHrViewer(req.user)) throw buildError(403, 'Only Admin and Supervisor can view HR requests.');
+    res.json(await opsService.listHrRequests(req.user, req.query));
+  }),
+  createHrRequest: handle(async (req, res) => {
+    if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can create HR requests.');
+    res.status(201).json(await opsService.createHrRequest(req.user, req.body));
+  }),
+  updateHrRequest: handle(async (req, res) => {
+    if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can update HR requests.');
+    res.json(await opsService.updateHrRequest(req.params.id, req.user, req.body));
+  }),
 
-  listAssets: handle(async (req, res) => res.json(await opsService.listAssetAllocations(req.query))),
+  listAssets: handle(async (req, res) => {
+    if (!isHrViewer(req.user)) throw buildError(403, 'Only Admin and Supervisor can view allocated assets.');
+    res.json(await opsService.listAssetAllocations(req.query));
+  }),
   createAsset: handle(async (req, res) => {
     if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can allocate assets.');
     res.status(201).json(await opsService.createAssetAllocation(req.user, req.body));
@@ -321,11 +399,23 @@ module.exports = {
     res.json(await opsService.deleteAssetAllocation(req.params.id));
   }),
 
-  listDelegations: handle(async (req, res) => res.json(await opsService.listDelegations(req.user))),
-  createDelegation: handle(async (req, res) => res.status(201).json(await opsService.createDelegation(req.user, req.body))),
-  deleteDelegation: handle(async (req, res) => res.json(await opsService.deleteDelegation(req.params.id, req.user))),
+  listDelegations: handle(async (req, res) => {
+    if (!isHrViewer(req.user)) throw buildError(403, 'Only Admin and Supervisor can view delegations.');
+    res.json(await opsService.listDelegations(req.user));
+  }),
+  createDelegation: handle(async (req, res) => {
+    if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can manage delegations.');
+    res.status(201).json(await opsService.createDelegation(req.user, req.body));
+  }),
+  deleteDelegation: handle(async (req, res) => {
+    if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can manage delegations.');
+    res.json(await opsService.deleteDelegation(req.params.id, req.user));
+  }),
 
-  listDocuments: handle(async (req, res) => res.json(await opsService.listDocuments(req.user, req.query))),
+  listDocuments: handle(async (req, res) => {
+    if (!isHrViewer(req.user)) throw buildError(403, 'Only Admin and Supervisor can view HR documents.');
+    res.json(await opsService.listDocuments(req.user, req.query));
+  }),
   createDocument: handle(async (req, res) => {
     if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can upload HR documents.');
     res.status(201).json(await opsService.createDocument(req.user, req.body));
@@ -336,14 +426,19 @@ module.exports = {
   }),
 
   // ── HR Reports & Excel Exports ───────────────────────────────────────────
-  getReportCatalog: handle(async (req, res) => res.json(reportsService.REPORT_CATALOG)),
+  getReportCatalog: handle(async (req, res) => {
+    if (!isHrViewer(req.user)) throw buildError(403, 'Only Admin and Supervisor can access HR reports.');
+    res.json(reportsService.REPORT_CATALOG);
+  }),
 
   getReportData: handle(async (req, res) => {
+    if (!isHrViewer(req.user)) throw buildError(403, 'Only Admin and Supervisor can access HR reports.');
     const data = await reportsService.generateReportData(req.params.key, req.query);
     res.json(data);
   }),
 
   exportReportExcel: handle(async (req, res) => {
+    if (!isHrViewer(req.user)) throw buildError(403, 'Only Admin and Supervisor can export HR reports.');
     const { workbook, fileName } = await reportsService.buildExcelWorkbook(req.params.key, req.query);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);

@@ -565,13 +565,15 @@ export default function HrmLeaveTrackerPage() {
               </button>
             )
           ) : (
-            <button
-              type="button"
-              onClick={() => setShowApply(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700 cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5" /> Apply Leave
-            </button>
+            isAdmin && (
+              <button
+                type="button"
+                onClick={() => setShowApply(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700 cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" /> Apply Leave
+              </button>
+            )
           )}
         </div>
       </div>
@@ -740,7 +742,7 @@ export default function HrmLeaveTrackerPage() {
                         <td className="px-4 py-3 text-slate-500 max-w-xs truncate">{r.reason || '—'}</td>
                         <td className="px-4 py-3"><HrmStatusBadge status={r.status} /></td>
                         <td className="px-4 py-3 text-right">
-                          {r.status === 'PENDING' && (
+                          {isAdmin && r.status === 'PENDING' && (
                             <button onClick={() => handleReviewLeave(r.id, 'CANCELLED')} className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-bold text-rose-600 hover:bg-rose-50 cursor-pointer">
                               Cancel
                             </button>
