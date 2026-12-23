@@ -408,9 +408,13 @@ export default function CrmDocumentsPage() {
 
   const uploadMutation = useMutation({
     mutationFn: async ({ files, folderId }) => {
+      const fileList = Array.from(files || []);
+      if (!fileList.length) {
+        throw new Error('Please choose at least one file to upload.');
+      }
       const fd = new FormData();
       fd.append('folderId', folderId || effectiveFolderId || '');
-      Array.from(files).forEach((f) => fd.append('files', f));
+      fileList.forEach((f) => fd.append('files', f, f.name));
       return (await api.post('/crm/drive/upload', fd, {
         onUploadProgress: (evt) => {
           if (evt.total) setUploadPct(Math.round((evt.loaded / evt.total) * 100));
@@ -542,8 +546,9 @@ export default function CrmDocumentsPage() {
     e.preventDefault();
     setIsDragging(false);
     if (!configured) return;
-    const dropped = e.dataTransfer?.files;
-    if (dropped && dropped.length > 0) {
+    // Snapshot FileList immediately before DataTransfer is cleared after the event handler
+    const dropped = Array.from(e.dataTransfer?.files || []);
+    if (dropped.length > 0) {
       uploadMutation.mutate({ files: dropped, folderId: effectiveFolderId });
     }
   };
@@ -756,8 +761,12 @@ export default function CrmDocumentsPage() {
                 multiple
                 className="hidden"
                 onChange={(e) => {
-                  if (e.target.files?.length) uploadMutation.mutate({ files: e.target.files, folderId: effectiveFolderId });
+                  // Snapshot FileList into a plain array BEFORE resetting e.target.value (which empties live FileList!)
+                  const selectedFiles = Array.from(e.target.files || []);
                   e.target.value = '';
+                  if (selectedFiles.length > 0) {
+                    uploadMutation.mutate({ files: selectedFiles, folderId: effectiveFolderId });
+                  }
                 }}
               />
             </div>
