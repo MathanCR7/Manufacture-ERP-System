@@ -123,101 +123,217 @@ const buildIcsInvite = ({ uid, title, description = '', location = '', startAt, 
   return lines.join('\r\n');
 };
 
+const buildGoogleCalendarUrl = ({ title = '', startAt, endAt, allDay = false, location = '', details = '' }) => {
+  if (!startAt) return '';
+  const s = new Date(startAt);
+  if (Number.isNaN(s.getTime())) return '';
+  const e = endAt ? new Date(endAt) : new Date(s.getTime() + 30 * 60000);
+  const dates = allDay
+    ? `${formatIcsDate(s).slice(0, 8)}/${formatIcsDate(new Date(e.getTime() + 86400000)).slice(0, 8)}`
+    : `${formatIcsDate(s)}/${formatIcsDate(e)}`;
+  const qs = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: String(title || 'CRM Event'),
+    dates,
+    details: String(details || ''),
+    location: String(location || ''),
+    ctz: 'Asia/Kolkata',
+  });
+  return `https://calendar.google.com/calendar/render?${qs.toString()}`;
+};
+
+const getParticipantInitials = (label) => {
+  const parts = String(label || 'U').replace(/\(.*?\)/g, '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'U';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+};
+
 /**
  * Executive responsive HTML invitation email template used across CRM Meetings, Calls & Tasks.
+ * Optimized for Gmail, Outlook, Apple Mail & mobile screens (320px–640px).
  */
 const buildCrmInviteEmailHtml = ({
   badge = 'MEETING INVITATION',
+  statusText = '',
+  statusBg = 'rgba(255,255,255,.22)',
   accent = '#2563eb',
-  accentDark = '#1d4ed8',
+  accentDark = '#1e3a8a',
+  accentSoft = '#eff6ff',
+  accentBorder = '#bfdbfe',
   docNo = '',
   title = '',
   subtitle = '',
   dateBadgeMonth = '',
   dateBadgeDay = '',
+  dateBadgeWeekday = '',
+  highlights = [],
   rows = [],
   participants = [],
   ctaLabel = '',
   ctaUrl = '',
+  calendarUrl = '',
   secondaryLabel = '',
   secondaryUrl = '',
+  notesLabel = 'Agenda / Notes',
   notes = '',
+  portalUrl = 'https://erp.leonex.net',
   footerNote = 'Sent from Manufacturing ERP · CRM Module',
+  footerMeta = '',
 }) => {
+  const highlightsHtml = highlights.length
+    ? `<tr>
+         <td style="padding:18px 24px 0;" class="pad-x">
+           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:separate;border-spacing:6px 0;margin:0 -6px;">
+             <tr>
+               ${highlights
+                 .filter((h) => h && h.value)
+                 .slice(0, 3)
+                 .map(
+                   (h) => `<td class="kpi-cell" width="${Math.floor(100 / Math.min(3, highlights.filter((x) => x && x.value).length))}%" style="background:${accentSoft};border:1px solid ${accentBorder};border-radius:12px;padding:11px 12px;vertical-align:top;">
+                     <div style="font-size:10px;font-weight:800;letter-spacing:.06em;color:${accentDark};text-transform:uppercase;">${escapeHtml(h.label)}</div>
+                     <div style="margin-top:4px;font-size:13px;font-weight:800;color:#0f172a;line-height:1.3;">${escapeHtml(h.value)}</div>
+                     ${h.sub ? `<div style="margin-top:2px;font-size:10.5px;color:#64748b;">${escapeHtml(h.sub)}</div>` : ''}
+                   </td>`
+                 )
+                 .join('')}
+             </tr>
+           </table>
+         </td>
+       </tr>`
+    : '';
+
   const detailRowsHtml = rows
-    .filter((r) => r && r.value)
+    .filter((r) => r && (r.value || r.htmlValue))
     .map(
-      (r) => `
+      (r, idx, arr) => {
+        const isLast = idx === arr.length - 1;
+        const borderCss = isLast ? '' : 'border-bottom:1px solid #eef2f6;';
+        return `
       <tr>
-        <td style="padding:10px 12px;width:136px;vertical-align:top;font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.04em;border-bottom:1px solid #f1f5f9;">${escapeHtml(r.label)}</td>
-        <td style="padding:10px 12px;vertical-align:top;font-size:13.5px;color:#0f172a;font-weight:500;border-bottom:1px solid #f1f5f9;">${r.htmlValue || escapeHtml(r.value)}</td>
-      </tr>`
+        <td class="detail-label" style="padding:10px 14px;width:148px;vertical-align:top;font-size:11px;font-weight:800;color:#64748b;text-transform:uppercase;letter-spacing:.04em;background:#f8fafc;${borderCss}">${escapeHtml(r.label)}</td>
+        <td class="detail-val" style="padding:10px 14px;vertical-align:top;font-size:13px;color:#0f172a;font-weight:600;line-height:1.45;word-break:break-word;${borderCss}">${r.htmlValue || escapeHtml(r.value)}</td>
+      </tr>`;
+      }
     )
     .join('');
 
   const pillsHtml = participants.length
-    ? `<div style="margin-top:16px;">
-         <div style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px;">Invited Participants (${participants.length})</div>
-         <div>${participants
-           .map(
-             (p) => `<span style="display:inline-block;margin:0 6px 6px 0;padding:4px 10px;border-radius:999px;background:#eef2ff;border:1px solid #c7d2fe;color:#3730a3;font-size:12px;font-weight:600;">${escapeHtml(p)}</span>`
-           )
+    ? `<div style="margin-top:18px;">
+         <div style="font-size:10.5px;font-weight:800;color:#64748b;text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px;">Invited Participants (${participants.length})</div>
+         <div style="font-size:0;">${participants
+           .map((p) => {
+             const raw = typeof p === 'string' ? { label: p } : p;
+             const display = raw.label || [raw.name, raw.email].filter(Boolean).join(' · ');
+             const initials = getParticipantInitials(raw.name || raw.label || raw.email);
+             return `<span style="display:inline-block;margin:0 6px 6px 0;padding:4px 10px 4px 5px;border-radius:999px;background:#ffffff;border:1px solid #cbd5e1;color:#1e293b;font-size:11.5px;font-weight:600;vertical-align:middle;"><span style="display:inline-block;width:20px;height:20px;line-height:20px;text-align:center;border-radius:999px;background:${accent};color:#ffffff;font-size:9.5px;font-weight:800;margin-right:6px;vertical-align:middle;">${escapeHtml(initials)}</span><span style="vertical-align:middle;">${escapeHtml(display)}</span></span>`;
+           })
            .join('')}</div>
        </div>`
     : '';
 
-  const ctasHtml = (ctaUrl || secondaryUrl)
-    ? `<div style="margin-top:22px;text-align:center;">
-         ${ctaUrl ? `<a href="${escapeHtml(ctaUrl)}" target="_blank" style="display:inline-block;padding:12px 26px;background:linear-gradient(135deg,${accent},${accentDark});color:#ffffff;text-decoration:none;font-weight:700;font-size:13.5px;border-radius:8px;box-shadow:0 4px 10px rgba(37,99,235,.22);margin:0 6px 8px;">${escapeHtml(ctaLabel || 'Open Details')}</a>` : ''}
-         ${secondaryUrl ? `<a href="${escapeHtml(secondaryUrl)}" target="_blank" style="display:inline-block;padding:11px 20px;background:#f8fafc;border:1px solid #cbd5e1;color:#1e293b;text-decoration:none;font-weight:700;font-size:13px;border-radius:8px;margin:0 6px 8px;">${escapeHtml(secondaryLabel || 'View Location')}</a>` : ''}
-       </div>`
-    : '';
-
   const notesHtml = notes
-    ? `<div style="margin-top:18px;padding:14px 16px;background:#f8fafc;border-left:4px solid ${accent};border-radius:6px;color:#334155;font-size:13px;line-height:1.6;">
-         <div style="font-size:11px;font-weight:800;color:${accentDark};text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px;">Agenda / Notes</div>
+    ? `<div style="margin-top:18px;padding:14px 16px;background:${accentSoft};border:1px solid ${accentBorder};border-left:4px solid ${accent};border-radius:10px;color:#1e293b;font-size:13px;line-height:1.6;">
+         <div style="font-size:10.5px;font-weight:800;color:${accentDark};text-transform:uppercase;letter-spacing:.06em;margin-bottom:5px;">${escapeHtml(notesLabel)}</div>
          ${escapeHtml(notes).replace(/\r?\n/g, '<br/>')}
        </div>`
     : '';
 
+  const buttons = [];
+  if (ctaUrl) {
+    buttons.push(`<a class="cta-btn" href="${escapeHtml(ctaUrl)}" target="_blank" style="display:inline-block;padding:12px 24px;background:linear-gradient(135deg,${accent},${accentDark});color:#ffffff;text-decoration:none;font-weight:800;font-size:13px;border-radius:10px;box-shadow:0 4px 12px rgba(15,23,42,.18);margin:0 5px 8px;">${escapeHtml(ctaLabel || 'Open Details')}</a>`);
+  }
+  if (calendarUrl) {
+    buttons.push(`<a class="cta-btn" href="${escapeHtml(calendarUrl)}" target="_blank" style="display:inline-block;padding:11px 18px;background:#ffffff;border:1.5px solid ${accent};color:${accentDark};text-decoration:none;font-weight:800;font-size:12.5px;border-radius:10px;margin:0 5px 8px;">+ Google Calendar</a>`);
+  }
+  if (secondaryUrl) {
+    buttons.push(`<a class="cta-btn" href="${escapeHtml(secondaryUrl)}" target="_blank" style="display:inline-block;padding:11px 18px;background:#f8fafc;border:1px solid #cbd5e1;color:#1e293b;text-decoration:none;font-weight:700;font-size:12.5px;border-radius:10px;margin:0 5px 8px;">${escapeHtml(secondaryLabel || 'View Location')}</a>`);
+  }
+  const ctasHtml = buttons.length
+    ? `<div style="margin-top:22px;text-align:center;">${buttons.join('')}</div>`
+    : '';
+
   return `<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/></head>
-<body style="margin:0;padding:24px 12px;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0f172a;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:620px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;box-shadow:0 10px 30px rgba(15,23,42,.08);">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="x-apple-disable-message-reformatting"/>
+<title>${escapeHtml(title || badge)}</title>
+<style>
+  @media only screen and (max-width:560px) {
+    .email-wrap { padding:12px 6px !important; }
+    .hero-pad { padding:20px 16px !important; }
+    .pad-x { padding-left:16px !important; padding-right:16px !important; }
+    .hero-date-cell { display:block !important; width:auto !important; padding:14px 0 0 0 !important; }
+    .hero-title { font-size:18px !important; }
+    .kpi-cell { display:block !important; width:100% !important; margin-bottom:8px !important; box-sizing:border-box !important; }
+    .detail-label { display:block !important; width:100% !important; padding:8px 12px 2px !important; border-bottom:none !important; }
+    .detail-val { display:block !important; width:100% !important; padding:2px 12px 10px !important; }
+    .cta-btn { display:block !important; width:100% !important; box-sizing:border-box !important; margin:0 0 8px 0 !important; text-align:center !important; }
+  }
+</style>
+</head>
+<body style="margin:0;padding:0;background:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;color:#0f172a;-webkit-font-smoothing:antialiased;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">${escapeHtml(title)} — ${escapeHtml(subtitle || badge)}</div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="email-wrap" style="background:linear-gradient(180deg,#e2e8f0 0%,#f1f5f9 100%);padding:24px 12px;">
     <tr>
-      <td style="background:linear-gradient(135deg,${accent},${accentDark});padding:26px 28px;color:#ffffff;">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:640px;background:#ffffff;border-radius:18px;overflow:hidden;border:1px solid #cbd5e1;box-shadow:0 16px 40px rgba(15,23,42,.12);">
           <tr>
-            <td style="vertical-align:top;">
-              <div style="display:inline-block;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.18);font-size:10px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;margin-bottom:10px;">${escapeHtml(badge)}${docNo ? ` &nbsp;·&nbsp; ${escapeHtml(docNo)}` : ''}</div>
-              <h1 style="margin:0;font-size:21px;line-height:1.3;font-weight:800;color:#ffffff;">${escapeHtml(title)}</h1>
-              ${subtitle ? `<p style="margin:6px 0 0;font-size:13px;color:rgba(255,255,255,.88);">${escapeHtml(subtitle)}</p>` : ''}
+            <td style="background:${accentDark};padding:9px 24px;color:rgba(255,255,255,.88);font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td>MANUFACTURING ERP &nbsp;·&nbsp; CRM</td>
+                  <td align="right" style="color:rgba(255,255,255,.85);">${escapeHtml(docNo || '')}</td>
+                </tr>
+              </table>
             </td>
-            ${dateBadgeDay ? `<td style="width:68px;vertical-align:top;padding-left:14px;">
-              <div style="width:64px;border-radius:12px;background:#ffffff;text-align:center;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,.18);">
-                <div style="background:#ef4444;color:#ffffff;font-size:10px;font-weight:800;letter-spacing:.08em;padding:4px 0;text-transform:uppercase;">${escapeHtml(dateBadgeMonth)}</div>
-                <div style="color:#0f172a;font-size:24px;font-weight:900;line-height:1.4;padding:2px 0 4px;">${escapeHtml(dateBadgeDay)}</div>
-              </div>
-            </td>` : ''}
+          </tr>
+          <tr>
+            <td class="hero-pad" style="background:linear-gradient(135deg,${accent} 0%,${accentDark} 100%);padding:26px 24px;color:#ffffff;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td style="vertical-align:top;">
+                    <div style="margin-bottom:10px;">
+                      <span style="display:inline-block;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.2);font-size:10px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:#ffffff;">${escapeHtml(badge)}</span>
+                      ${statusText ? `<span style="display:inline-block;margin-left:6px;padding:4px 10px;border-radius:999px;background:${escapeHtml(statusBg)};font-size:10px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#ffffff;">${escapeHtml(statusText)}</span>` : ''}
+                    </div>
+                    <h1 class="hero-title" style="margin:0;font-size:22px;line-height:1.3;font-weight:800;color:#ffffff;">${escapeHtml(title)}</h1>
+                    ${subtitle ? `<p style="margin:7px 0 0;font-size:13px;line-height:1.45;color:rgba(255,255,255,.9);">${escapeHtml(subtitle)}</p>` : ''}
+                  </td>
+                  ${dateBadgeDay ? `<td class="hero-date-cell" style="width:82px;vertical-align:top;padding-left:16px;" align="right">
+                    <div style="width:74px;border-radius:14px;background:#ffffff;text-align:center;overflow:hidden;box-shadow:0 6px 16px rgba(0,0,0,.22);">
+                      <div style="background:#e11d48;color:#ffffff;font-size:10px;font-weight:800;letter-spacing:.1em;padding:4px 0;text-transform:uppercase;">${escapeHtml(dateBadgeMonth)}</div>
+                      <div style="color:#0f172a;font-size:27px;font-weight:900;line-height:1.15;padding:5px 0 1px;">${escapeHtml(dateBadgeDay)}</div>
+                      ${dateBadgeWeekday ? `<div style="color:#64748b;font-size:9.5px;font-weight:800;letter-spacing:.08em;padding-bottom:6px;text-transform:uppercase;">${escapeHtml(dateBadgeWeekday)}</div>` : '<div style="height:5px;"></div>'}
+                    </div>
+                  </td>` : ''}
+                </tr>
+              </table>
+            </td>
+          </tr>
+          ${highlightsHtml}
+          <tr>
+            <td class="pad-x" style="padding:18px 24px 24px;">
+              <div style="font-size:10.5px;font-weight:800;color:#64748b;text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px;">Complete Event Details</div>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;border-collapse:separate;border-spacing:0;">
+                ${detailRowsHtml}
+              </table>
+              ${pillsHtml}
+              ${notesHtml}
+              ${ctasHtml}
+            </td>
+          </tr>
+          <tr>
+            <td class="pad-x" style="background:#f8fafc;border-top:1px solid #e2e8f0;padding:18px 24px;text-align:center;">
+              <p style="margin:0;font-size:12px;font-weight:700;color:#334155;">${escapeHtml(footerNote)}</p>
+              <p style="margin:5px 0 0;font-size:11px;color:#64748b;">An RSVP calendar invite (<strong>.ics</strong>) is attached for Outlook, Gmail &amp; Apple Mail.</p>
+              ${portalUrl ? `<p style="margin:8px 0 0;font-size:11px;"><a href="${escapeHtml(portalUrl)}" target="_blank" style="color:${accent};font-weight:700;text-decoration:none;">Open Manufacturing ERP Portal &rarr;</a></p>` : ''}
+              ${footerMeta ? `<p style="margin:6px 0 0;font-size:10px;color:#94a3b8;">${escapeHtml(footerMeta)}</p>` : ''}
+            </td>
           </tr>
         </table>
-      </td>
-    </tr>
-    <tr>
-      <td style="padding:24px 28px;">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;">
-          ${detailRowsHtml}
-        </table>
-        ${pillsHtml}
-        ${notesHtml}
-        ${ctasHtml}
-      </td>
-    </tr>
-    <tr>
-      <td style="background:#f8fafc;border-top:1px solid #e2e8f0;padding:16px 28px;text-align:center;">
-        <p style="margin:0;font-size:11.5px;font-weight:600;color:#475569;">${escapeHtml(footerNote)}</p>
-        <p style="margin:4px 0 0;font-size:10.5px;color:#94a3b8;">A calendar invite (.ics) may be attached so you can RSVP with one click.</p>
       </td>
     </tr>
   </table>
@@ -636,6 +752,7 @@ module.exports = {
   fetchLiveCustomerMap,
   escapeHtml,
   buildIcsInvite,
+  buildGoogleCalendarUrl,
   buildCrmInviteEmailHtml,
   sendCrmEmail,
   CRM_UPLOADS_ROOT,
