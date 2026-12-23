@@ -3,7 +3,7 @@ import { Outlet, Link, useNavigate, useLocation } from 'react-router-dom';
 import useAuthStore, { getRedirectPathByRole } from '@/app/store/authStore';
 import { 
   ShoppingCart, FlaskConical, Factory, 
-  DollarSign, Settings, Moon, Sun, 
+  DollarSign, Settings, Moon, Sun, Clock, 
   User, LogOut, ChevronDown, ChevronRight,
   Menu, X, Users, Archive, Search, QrCode, ScanLine, XCircle, FileText, Info, CheckCircle2,
   AlertTriangle, Layers, Camera, Upload, Image, VideoOff, HardDrive,
@@ -1059,6 +1059,8 @@ const AppShell = () => {
   const toastedInProgressRef = useRef(new Set());
   const liveToastedSetRef = useRef(new Set());
   const lastUserIdRef = useRef(null);
+  const [attendanceStatus, setAttendanceStatus] = useState(null);
+  const [headerElapsedSecs, setHeaderElapsedSecs] = useState(0);
 
   const TOAST_COOLDOWN_MS = 2 * 60 * 60 * 1000; // 2 hours cooldown for toast alerts
 
@@ -1448,6 +1450,47 @@ const AppShell = () => {
     };
   }, [token, user]);
 
+  // Fetch live HRM attendance status (mount, focus, route change, and custom event after check-in/out)
+  useEffect(() => {
+    const fetchAttendanceStatus = async () => {
+      if (!token) return;
+      try {
+        const res = await api.get('/hrm/attendance/status');
+        setAttendanceStatus(res.data);
+      } catch (e) {
+        if (e?.response?.status === 401 || e?.response?.status === 403) return;
+        console.error('Failed to fetch attendance status', e);
+      }
+    };
+
+    fetchAttendanceStatus();
+    const handleFocus = () => {
+      if (!document.hidden) fetchAttendanceStatus();
+    };
+    const handleAttendanceUpdate = () => fetchAttendanceStatus();
+    window.addEventListener('focus', handleFocus);
+    window.addEventListener('hrm-attendance-updated', handleAttendanceUpdate);
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('hrm-attendance-updated', handleAttendanceUpdate);
+    };
+  }, [token, location.pathname]);
+
+  // Live ticking elapsed timer while checked in
+  useEffect(() => {
+    if (!attendanceStatus?.isCheckedIn || !attendanceStatus?.activeLog?.checkIn) {
+      setHeaderElapsedSecs(0);
+      return undefined;
+    }
+    const updateElapsed = () => {
+      const started = new Date(attendanceStatus.activeLog.checkIn).getTime();
+      setHeaderElapsedSecs(Math.max(0, Math.floor((Date.now() - started) / 1000)));
+    };
+    updateElapsed();
+    const id = setInterval(updateElapsed, 1000);
+    return () => clearInterval(id);
+  }, [attendanceStatus?.isCheckedIn, attendanceStatus?.activeLog?.checkIn]);
+
   // Initialize Dark Mode based on HTML class or local storage
   useEffect(() => {
     if (isDarkMode) {
@@ -1825,6 +1868,49 @@ const AppShell = () => {
                 <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-indigo-500"></span>
               </span>
             </button>
+
+            {/* Check In/Out Button (synced live with HRM Attendance: green when Checked In, red dot when Checked Out) */}
+            <Link
+              to="/hrm/attendance"
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-[13px] font-semibold border transition-all relative whitespace-nowrap ${
+                attendanceStatus?.isCheckedIn
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
+                  : attendanceStatus?.todayLogs?.length > 0
+                  ? 'bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800 hover:bg-rose-100 dark:hover:bg-rose-900/40'
+                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400'
+              }`}
+              title={
+                attendanceStatus?.isCheckedIn
+                  ? `Checked In (${attendanceStatus?.activeLog?.shiftName || attendanceStatus?.todayShift?.name || 'General'}) — Click to view or Check Out`
+                  : attendanceStatus?.todayLogs?.length > 0
+                  ? 'Checked Out — Click to view Attendance or Check In again'
+                  : 'Click to Check In with location, time & shift'
+              }
+            >
+              <Clock className={`w-4 h-4 shrink-0 ${
+                attendanceStatus?.isCheckedIn
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : attendanceStatus?.todayLogs?.length > 0
+                  ? 'text-rose-500 dark:text-rose-400'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`} />
+              <span className="hidden sm:inline">
+                {attendanceStatus?.isCheckedIn
+                  ? `Checked In · ${String(Math.floor(headerElapsedSecs / 3600)).padStart(2, '0')}:${String(Math.floor((headerElapsedSecs % 3600) / 60)).padStart(2, '0')}:${String(headerElapsedSecs % 60).padStart(2, '0')}`
+                  : attendanceStatus?.todayLogs?.length > 0
+                  ? 'Checked Out'
+                  : 'Check In/Out'}
+              </span>
+              {attendanceStatus?.isCheckedIn && (
+                <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500 border border-white dark:border-slate-900"></span>
+                </span>
+              )}
+              {!attendanceStatus?.isCheckedIn && attendanceStatus?.todayLogs?.length > 0 && (
+                <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-rose-500 border border-white dark:border-slate-900" />
+              )}
+            </Link>
 
             {/* Language Selector */}
             <div className="relative">

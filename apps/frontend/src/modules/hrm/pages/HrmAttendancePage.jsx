@@ -154,6 +154,7 @@ export default function HrmAttendancePage() {
       });
       setNote('');
       toastSuccess('Checked in! Location, time & shift saved.');
+      window.dispatchEvent(new Event('hrm-attendance-updated'));
       await loadAll();
     } catch (err) {
       toastError('Check-in failed', extractErrMsg(err));
@@ -175,6 +176,7 @@ export default function HrmAttendancePage() {
       });
       setNote('');
       toastSuccess('Checked out! Duration, location & shift saved.');
+      window.dispatchEvent(new Event('hrm-attendance-updated'));
       await loadAll();
     } catch (err) {
       toastError('Check-out failed', extractErrMsg(err));
@@ -197,6 +199,7 @@ export default function HrmAttendancePage() {
       });
       toastSuccess(`Manual ${manualForm.action} recorded`);
       setShowManualModal(false);
+      window.dispatchEvent(new Event('hrm-attendance-updated'));
       loadAll();
     } catch (err) {
       toastError('Manual punch failed', extractErrMsg(err));
@@ -245,6 +248,7 @@ export default function HrmAttendancePage() {
       });
       toastSuccess('Attendance log regularized in database');
       setEditingLog(null);
+      window.dispatchEvent(new Event('hrm-attendance-updated'));
       loadAll();
     } catch (err) {
       toastError('Update failed', extractErrMsg(err));
@@ -255,6 +259,7 @@ export default function HrmAttendancePage() {
     try {
       await api.delete(`/hrm/attendance/logs/${id}`);
       toastSuccess('Log deleted');
+      window.dispatchEvent(new Event('hrm-attendance-updated'));
       loadAll();
     } catch (err) {
       toastError('Delete failed', extractErrMsg(err));
