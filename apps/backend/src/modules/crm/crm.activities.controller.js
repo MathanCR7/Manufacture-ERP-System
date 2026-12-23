@@ -590,7 +590,7 @@ class CrmActivitiesController {
   async listTasks(req, res, next) {
     try {
       await ensureReady();
-      const { search, status, priority, ownerId, relatedType, systemFilter, sort, includeInactive } = req.query;
+      const { search, status, priority, ownerId, relatedType, systemFilter, today, myTasks, sort, includeInactive } = req.query;
       const where = [];
       const params = [];
       if (includeInactive !== 'true') where.push('t.is_active = true');
@@ -598,8 +598,10 @@ class CrmActivitiesController {
       if (priority) { params.push(priority); where.push(`t.priority = $${params.length}`); }
       if (ownerId) { params.push(ownerId); where.push(`t.owner_id = $${params.length}`); }
       if (relatedType) { params.push(relatedType); where.push(`t.related_type = $${params.length}`); }
-      if (systemFilter === 'overdue') where.push(`t.due_date < CURRENT_DATE AND t.status <> 'Completed'`);
-      if (systemFilter === 'today') where.push(`t.due_date = CURRENT_DATE`);
+      if (today === 'true') where.push(`t.due_date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date`);
+      if (myTasks === 'true' && getUserId(req)) { params.push(getUserId(req)); where.push(`t.owner_id = $${params.length}`); }
+      if (systemFilter === 'overdue') where.push(`t.due_date < (NOW() AT TIME ZONE 'Asia/Kolkata')::date AND t.status <> 'Completed'`);
+      if (systemFilter === 'today') where.push(`t.due_date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date`);
       if (systemFilter === 'my_tasks' && getUserId(req)) { params.push(getUserId(req)); where.push(`t.owner_id = $${params.length}`); }
       if (systemFilter === 'recurring') where.push(`t.repeat_enabled = true`);
       if (systemFilter === 'with_reminder') where.push(`t.reminder_enabled = true`);
@@ -842,13 +844,15 @@ class CrmActivitiesController {
   async listMeetings(req, res, next) {
     try {
       await ensureReady();
-      const { search, venue, hostId, status, systemFilter, sort, includeInactive } = req.query;
+      const { search, venue, hostId, status, systemFilter, today, withParticipants, sort, includeInactive } = req.query;
       const where = [];
       const params = [];
       if (includeInactive !== 'true') where.push('m.is_active = true');
       if (venue) { params.push(venue); where.push(`m.meeting_venue = $${params.length}`); }
       if (hostId) { params.push(hostId); where.push(`m.host_id = $${params.length}`); }
       if (status) { params.push(status); where.push(`m.status = $${params.length}`); }
+      if (today === 'true') where.push(`(m.start_at AT TIME ZONE 'Asia/Kolkata')::date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date`);
+      if (withParticipants === 'true') where.push(`(jsonb_array_length(COALESCE(m.participants,'[]'::jsonb)) > 0 OR jsonb_array_length(COALESCE(m.invite_emails,'[]'::jsonb)) > 0)`);
       if (systemFilter === 'online') where.push(`m.meeting_venue = 'Online'`);
       if (systemFilter === 'offline') where.push(`m.meeting_venue IN ('Offline','In-office')`);
       if (systemFilter === 'client_location') where.push(`m.meeting_venue = 'Client location'`);
@@ -1094,7 +1098,7 @@ class CrmActivitiesController {
   async listCalls(req, res, next) {
     try {
       await ensureReady();
-      const { search, callType, callStatus, ownerId, callPurpose, systemFilter, sort, includeInactive } = req.query;
+      const { search, callType, callStatus, ownerId, callPurpose, systemFilter, today, sort, includeInactive } = req.query;
       const where = [];
       const params = [];
       if (includeInactive !== 'true') where.push('c.is_active = true');
@@ -1102,12 +1106,13 @@ class CrmActivitiesController {
       if (callStatus) { params.push(callStatus); where.push(`c.call_status = $${params.length}`); }
       if (ownerId) { params.push(ownerId); where.push(`c.owner_id = $${params.length}`); }
       if (callPurpose) { params.push(callPurpose); where.push(`c.call_purpose = $${params.length}`); }
+      if (today === 'true') where.push(`(c.start_at AT TIME ZONE 'Asia/Kolkata')::date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date`);
       if (systemFilter === 'scheduled') where.push(`c.call_status = 'Scheduled'`);
       if (systemFilter === 'completed') where.push(`c.call_status = 'Completed'`);
       if (systemFilter === 'outbound') where.push(`c.call_type = 'Outbound'`);
       if (systemFilter === 'inbound') where.push(`c.call_type = 'Inbound'`);
-      if (systemFilter === 'missed') where.push(`c.call_type = 'Missed' OR c.call_status = 'Missed'`);
-      if (systemFilter === 'today') where.push(`c.start_at::date = CURRENT_DATE`);
+      if (systemFilter === 'missed') where.push(`(c.call_type = 'Missed' OR c.call_status = 'Missed')`);
+      if (systemFilter === 'today') where.push(`(c.start_at AT TIME ZONE 'Asia/Kolkata')::date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date`);
       if (search && String(search).trim()) {
         params.push(`%${String(search).trim()}%`);
         const idx = params.length;

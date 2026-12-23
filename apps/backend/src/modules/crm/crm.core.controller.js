@@ -428,7 +428,7 @@ class CrmCoreController {
       const {
         search, status, source, industry, rating, ownerId,
         city, state, country, flatNo, company, email, phone, address,
-        systemFilter, sort, includeInactive,
+        systemFilter, withPin, today, sort, includeInactive,
       } = req.query;
       const where = [];
       const params = [];
@@ -454,6 +454,8 @@ class CrmCoreController {
         const idx = params.length;
         where.push(`(COALESCE(l.address_line,'') ILIKE $${idx} OR COALESCE(l.street,'') ILIKE $${idx} OR COALESCE(l.city,'') ILIKE $${idx} OR COALESCE(l.state,'') ILIKE $${idx} OR COALESCE(l.zip_code,'') ILIKE $${idx})`);
       }
+      if (withPin === 'true') where.push(`l.latitude IS NOT NULL AND l.longitude IS NOT NULL`);
+      if (today === 'true') where.push(`l.next_follow_up = (NOW() AT TIME ZONE 'Asia/Kolkata')::date AND l.status NOT IN ('Converted','Dropped')`);
       if (systemFilter === 'activities') where.push(`(l.next_follow_up IS NOT NULL OR EXISTS (SELECT 1 FROM crm_activities a WHERE a.is_active = true AND a.related_type = 'Lead' AND a.related_id = l.id AND a.status = 'Open'))`);
       if (systemFilter === 'overdue') where.push(`l.next_follow_up < CURRENT_DATE AND l.status NOT IN ('Converted','Dropped')`);
       if (systemFilter === 'today') where.push(`l.next_follow_up = CURRENT_DATE AND l.status NOT IN ('Converted','Dropped')`);
@@ -992,7 +994,7 @@ class CrmCoreController {
         search, ownerId, customerId, vendorId, leadSource, accountName, vendorName,
         assistant, asstPhone, contactName, department, email,
         mailingCity, mailingState, mailingCountry, title, phone,
-        systemFilter, sort, includeInactive,
+        systemFilter, withPin, sort, includeInactive,
       } = req.query;
 
       const where = [];
@@ -1014,6 +1016,7 @@ class CrmCoreController {
       if (mailingCity && String(mailingCity).trim()) { params.push(`%${String(mailingCity).trim()}%`); where.push(`COALESCE(ct.mailing_city,'') ILIKE $${params.length}`); }
       if (mailingState && String(mailingState).trim()) { params.push(`%${String(mailingState).trim()}%`); where.push(`COALESCE(ct.mailing_state,'') ILIKE $${params.length}`); }
       if (mailingCountry && String(mailingCountry).trim()) { params.push(`%${String(mailingCountry).trim()}%`); where.push(`COALESCE(ct.mailing_country,'') ILIKE $${params.length}`); }
+      if (withPin === 'true') where.push(`((ct.mailing_lat IS NOT NULL AND ct.mailing_lng IS NOT NULL) OR (ct.other_lat IS NOT NULL AND ct.other_lng IS NOT NULL))`);
       if (systemFilter === 'activities') where.push(`EXISTS (SELECT 1 FROM crm_activities a WHERE a.is_active = true AND a.status = 'Open' AND ((a.related_type = 'Contact' AND a.related_id = ct.id) OR (ct.customer_id IS NOT NULL AND a.related_type = 'Customer' AND a.related_id = ct.customer_id)))`);
       if (systemFilter === 'with_pin') where.push(`((ct.mailing_lat IS NOT NULL AND ct.mailing_lng IS NOT NULL) OR (ct.other_lat IS NOT NULL AND ct.other_lng IS NOT NULL))`);
       if (systemFilter === 'opt_out') where.push(`ct.email_opt_out = true`);
@@ -1402,7 +1405,7 @@ class CrmCoreController {
       const {
         search, accountName, accountNumber, ownerId, accountSite, accountType,
         industry, ownership, rating, phone, website, tickerSymbol, sicCode,
-        billingCity, billingState, billingCountry, systemFilter, sort, includeInactive,
+        billingCity, billingState, billingCountry, systemFilter, withPin, sort, includeInactive,
       } = req.query;
 
       const where = [];
@@ -1423,12 +1426,13 @@ class CrmCoreController {
       if (billingCity && String(billingCity).trim()) { params.push(`%${String(billingCity).trim()}%`); where.push(`COALESCE(a.billing_city,'') ILIKE $${params.length}`); }
       if (billingState && String(billingState).trim()) { params.push(`%${String(billingState).trim()}%`); where.push(`COALESCE(a.billing_state,'') ILIKE $${params.length}`); }
       if (billingCountry && String(billingCountry).trim()) { params.push(`%${String(billingCountry).trim()}%`); where.push(`COALESCE(a.billing_country,'') ILIKE $${params.length}`); }
+      if (withPin === 'true') where.push(`((a.billing_lat IS NOT NULL AND a.billing_lng IS NOT NULL) OR (a.shipping_lat IS NOT NULL AND a.shipping_lng IS NOT NULL))`);
       if (systemFilter === 'with_pin') where.push(`((a.billing_lat IS NOT NULL AND a.billing_lng IS NOT NULL) OR (a.shipping_lat IS NOT NULL AND a.shipping_lng IS NOT NULL))`);
       if (systemFilter === 'has_parent') where.push(`a.parent_account_id IS NOT NULL`);
       if (systemFilter === 'has_website') where.push(`NULLIF(TRIM(COALESCE(a.website,'')),'') IS NOT NULL`);
       if (systemFilter === 'has_phone') where.push(`NULLIF(TRIM(COALESCE(a.phone,'')),'') IS NOT NULL`);
       if (systemFilter === 'linked_erp') where.push(`a.customer_id IS NOT NULL`);
-      if (systemFilter === 'open_opps') where.push(`a.customer_id IS NOT NULL AND EXISTS (SELECT 1 FROM crm_opportunities o WHERE o.is_active = true AND o.customer_id = a.customer_id AND o.stage NOT IN ('Won','Lost'))`);
+      if (systemFilter === 'open_opps') where.push(`EXISTS (SELECT 1 FROM crm_opportunities o WHERE o.is_active = true AND (o.account_id = a.id OR (a.customer_id IS NOT NULL AND o.customer_id = a.customer_id)) AND LOWER(o.stage) NOT IN ('won','lost','closed won','closed lost','closed lost to competition'))`);
       if (search && String(search).trim()) {
         params.push(`%${String(search).trim()}%`);
         const idx = params.length;
@@ -2061,13 +2065,14 @@ class CrmCoreController {
         params.push(num(maxAmount, 0));
         where.push(`o.value <= $${params.length}`);
       }
+      if (req.query.withPin === 'true') where.push(`o.latitude IS NOT NULL AND o.longitude IS NOT NULL`);
       if (systemFilter === 'with_pin') where.push(`o.latitude IS NOT NULL AND o.longitude IS NOT NULL`);
       if (systemFilter === 'open') where.push(`LOWER(o.stage) NOT IN ('won','lost','closed won','closed lost','closed lost to competition')`);
       if (systemFilter === 'closed_won') where.push(`LOWER(o.stage) IN ('won','closed won')`);
       if (systemFilter === 'closed_lost') where.push(`LOWER(o.stage) IN ('lost','closed lost','closed lost to competition')`);
       if (systemFilter === 'closing_soon') where.push(`o.expected_close IS NOT NULL AND o.expected_close BETWEEN CURRENT_DATE AND (CURRENT_DATE + INTERVAL '30 days') AND LOWER(o.stage) NOT IN ('won','lost','closed won','closed lost','closed lost to competition')`);
       if (systemFilter === 'overdue') where.push(`o.expected_close IS NOT NULL AND o.expected_close < CURRENT_DATE AND LOWER(o.stage) NOT IN ('won','lost','closed won','closed lost','closed lost to competition')`);
-      if (systemFilter === 'activities') where.push(`EXISTS (SELECT 1 FROM crm_tasks tk WHERE tk.related_id = o.id AND tk.is_active = true) OR EXISTS (SELECT 1 FROM crm_meetings mt WHERE mt.related_id = o.id AND mt.is_active = true) OR EXISTS (SELECT 1 FROM crm_calls cl WHERE cl.related_id = o.id AND cl.is_active = true)`);
+      if (systemFilter === 'activities') where.push(`(EXISTS (SELECT 1 FROM crm_tasks tk WHERE tk.related_id = o.id AND tk.is_active = true) OR EXISTS (SELECT 1 FROM crm_meetings mt WHERE mt.related_id = o.id AND mt.is_active = true) OR EXISTS (SELECT 1 FROM crm_calls cl WHERE cl.related_id = o.id AND cl.is_active = true))`);
 
       if (search && String(search).trim()) {
         params.push(`%${String(search).trim()}%`);

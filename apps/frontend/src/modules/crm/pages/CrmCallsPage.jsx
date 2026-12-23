@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Swal from 'sweetalert2';
 import {
-  ArrowUpDown,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -19,7 +18,6 @@ import CrmCallModal from '../components/CrmCallModal';
 import { CrmStatusBadge } from '../components/CrmShared';
 import {
   CALL_PURPOSE_OPTIONS,
-  CALL_STATUS_OPTIONS,
   CALL_TYPE_OPTIONS,
   formatDateTimeIST,
 } from '../utils/crmOptions';
@@ -27,37 +25,28 @@ import { exportRowsToExcel } from '../utils/crmUtils';
 import SearchableSelect from '@/components/ui/SearchableSelect';
 import {
   CrmActionToolbar,
-  CrmHorizontalFilterPanel,
   CrmPageHeaderBar,
   CrmPaginationBar,
+  CrmSegmentedFilterBar,
 } from '../components/CrmCollapsibleFilterLayout';
 
-const SYSTEM_FILTERS = [
+const STATUS_SEGMENTS = [
+  { key: '', label: 'All' },
   { key: 'scheduled', label: 'Scheduled' },
   { key: 'completed', label: 'Completed' },
-  { key: 'today', label: 'Today' },
-  { key: 'outbound', label: 'Outbound' },
-  { key: 'inbound', label: 'Inbound' },
   { key: 'missed', label: 'Missed' },
-];
-
-const FIELD_FILTERS = [
-  { key: 'callType', label: 'Call Type', type: 'type' },
-  { key: 'callStatus', label: 'Call Status', type: 'status' },
-  { key: 'callPurpose', label: 'Call Purpose', type: 'purpose' },
-  { key: 'ownerId', label: 'Call Owner', type: 'owner' },
 ];
 
 export default function CrmCallsPage({ bootstrap }) {
   const qc = useQueryClient();
-  const [showFilter, setShowFilter] = useState(false);
-  const [filterQuery, setFilterQuery] = useState('');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('start_desc');
   const [viewMode, setViewMode] = useState('list');
-  const [activeSystemFilter, setActiveSystemFilter] = useState('');
-  const [enabledFields, setEnabledFields] = useState({});
-  const [fieldValues, setFieldValues] = useState({});
+  const [segment, setSegment] = useState('');
+  const [todayOnly, setTodayOnly] = useState(false);
+  const [callType, setCallType] = useState('');
+  const [callPurpose, setCallPurpose] = useState('');
+  const [ownerId, setOwnerId] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [modalCall, setModalCall] = useState(null);
@@ -65,12 +54,15 @@ export default function CrmCallsPage({ bootstrap }) {
   const queryParams = useMemo(() => {
     const p = { sort };
     if (search.trim()) p.search = search.trim();
-    if (activeSystemFilter) p.systemFilter = activeSystemFilter;
-    Object.entries(enabledFields).forEach(([k, on]) => {
-      if (on && fieldValues[k]) p[k] = fieldValues[k];
-    });
+    if (segment === 'scheduled') p.callStatus = 'Scheduled';
+    else if (segment === 'completed') p.callStatus = 'Completed';
+    else if (segment === 'missed') p.systemFilter = 'missed';
+    if (todayOnly) p.today = 'true';
+    if (callType) p.callType = callType;
+    if (callPurpose) p.callPurpose = callPurpose;
+    if (ownerId) p.ownerId = ownerId;
     return p;
-  }, [sort, search, activeSystemFilter, enabledFields, fieldValues]);
+  }, [sort, search, segment, todayOnly, callType, callPurpose, ownerId]);
 
   const { data: calls = [], isLoading, isFetching, refetch } = useQuery({
     queryKey: ['crm-calls', queryParams],
@@ -124,35 +116,15 @@ export default function CrmCallsPage({ bootstrap }) {
 
   const resetFilters = () => {
     setSearch('');
-    setActiveSystemFilter('');
-    setEnabledFields({});
-    setFieldValues({});
-    setFilterQuery('');
+    setSegment('');
+    setTodayOnly(false);
+    setCallType('');
+    setCallPurpose('');
+    setOwnerId('');
     setPage(1);
   };
 
-  const activeFieldFilterCount = Object.entries(enabledFields).filter(([k, on]) => on && fieldValues[k]).length;
-  const activeFilterCount = (activeSystemFilter ? 1 : 0) + activeFieldFilterCount;
-  const hasFilters = Boolean(search.trim() || activeFilterCount > 0);
-
-  const renderFieldInput = (def) => {
-    const val = fieldValues[def.key] || '';
-    const onChange = (v) => {
-      setFieldValues((p) => ({ ...p, [def.key]: v }));
-      setPage(1);
-    };
-    const cls = 'w-full h-8 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs';
-    if (def.type === 'type') {
-      return <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">All Types</option>{CALL_TYPE_OPTIONS.map((t) => <option key={t} value={t}>{t}</option>)}</SearchableSelect>;
-    }
-    if (def.type === 'status') {
-      return <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">All Status</option>{CALL_STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}</SearchableSelect>;
-    }
-    if (def.type === 'purpose') {
-      return <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">All Purposes</option>{CALL_PURPOSE_OPTIONS.filter((p) => p !== '-None-').map((p) => <option key={p} value={p}>{p}</option>)}</SearchableSelect>;
-    }
-    return <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">All Owners</option>{(bootstrap?.users || []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</SearchableSelect>;
-  };
+  const hasFilters = Boolean(search.trim() || segment || todayOnly || callType || callPurpose || ownerId);
 
   return (
     <div className="pt-2 pb-6 space-y-2.5">
@@ -172,24 +144,22 @@ export default function CrmCallsPage({ bootstrap }) {
       />
 
       <CrmActionToolbar
-        showFilter={showFilter}
-        onToggleFilter={() => setShowFilter((p) => !p)}
-        activeFilterCount={activeFilterCount}
         search={search}
         onSearchChange={(v) => { setSearch(v); setPage(1); }}
         searchPlaceholder="Search calls..."
         onRefresh={() => refetch()}
         isFetching={isFetching}
         sortControl={
-          <div className="relative inline-flex items-center">
-            <ArrowUpDown className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 pointer-events-none z-10" />
-            <SearchableSelect value={sort} onChange={(e) => setSort(e.target.value)} className="h-8 pl-7 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold">
-              <option value="start_desc">Sort: Latest First</option>
-              <option value="start_asc">Upcoming Soonest</option>
-              <option value="subject_asc">Subject A–Z</option>
-              <option value="newest">Created Newest</option>
-            </SearchableSelect>
-          </div>
+          <SearchableSelect
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+            className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-[13px] font-medium text-slate-700 dark:text-slate-200 w-auto shrink-0"
+          >
+            <option value="start_desc">Sort: Latest First</option>
+            <option value="start_asc">Sort: Upcoming Soonest</option>
+            <option value="subject_asc">Sort: Subject A–Z</option>
+            <option value="newest">Sort: Created Newest</option>
+          </SearchableSelect>
         }
         viewControls={
           <>
@@ -202,8 +172,10 @@ export default function CrmCallsPage({ bootstrap }) {
                 type="button"
                 title={label}
                 onClick={() => setViewMode(id)}
-                className={`h-8 w-8 rounded-lg flex items-center justify-center cursor-pointer ${
-                  viewMode === id ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
+                className={`h-9 w-9 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
+                  viewMode === id
+                    ? 'bg-blue-100 text-blue-600 dark:bg-blue-950/60 dark:text-blue-300'
+                    : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`}
               >
                 <Icon className="h-4 w-4" />
@@ -213,28 +185,39 @@ export default function CrmCallsPage({ bootstrap }) {
         }
       />
 
-      {showFilter && (
-        <CrmHorizontalFilterPanel
-          title="Filter Calls by"
-          systemFilters={SYSTEM_FILTERS}
-          activeSystemFilter={activeSystemFilter}
-          onToggleSystemFilter={(next) => { setActiveSystemFilter(next); setPage(1); }}
-          fieldDefs={FIELD_FILTERS}
-          filterQuery={filterQuery}
-          onFilterQueryChange={setFilterQuery}
-          enabledFields={enabledFields}
-          onToggleField={(key, wasChecked) => {
-            setEnabledFields((p) => ({ ...p, [key]: !wasChecked }));
-            if (wasChecked) setFieldValues((p) => ({ ...p, [key]: '' }));
-            setPage(1);
-          }}
-          fieldValues={fieldValues}
-          renderFieldInput={renderFieldInput}
-          hasActiveFilters={hasFilters}
-          onClearAll={resetFilters}
-          onClose={() => setShowFilter(false)}
-        />
-      )}
+      <CrmSegmentedFilterBar
+        segments={STATUS_SEGMENTS}
+        activeSegment={segment}
+        onSegmentChange={(key) => { setSegment(key); setPage(1); }}
+        toggles={[
+          { key: 'today', label: 'Today', active: todayOnly, onClick: () => { setTodayOnly((p) => !p); setPage(1); } },
+        ]}
+        dropdowns={[
+          {
+            key: 'callType',
+            label: 'Call Type',
+            value: callType,
+            onChange: (v) => { setCallType(v); setPage(1); },
+            options: CALL_TYPE_OPTIONS,
+          },
+          {
+            key: 'callPurpose',
+            label: 'Purpose',
+            value: callPurpose,
+            onChange: (v) => { setCallPurpose(v); setPage(1); },
+            options: CALL_PURPOSE_OPTIONS.filter((p) => p !== '-None-'),
+          },
+          {
+            key: 'ownerId',
+            label: 'Owner',
+            value: ownerId,
+            onChange: (v) => { setOwnerId(v); setPage(1); },
+            options: (bootstrap?.users || []).map((u) => ({ value: u.id, label: u.name })),
+          },
+        ]}
+        hasActiveFilters={hasFilters}
+        onClearAll={resetFilters}
+      />
 
       {/* Full-Width Content */}
       <div className="w-full">

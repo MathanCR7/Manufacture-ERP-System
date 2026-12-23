@@ -5,7 +5,6 @@ import * as XLSX from 'xlsx';
 import Swal from 'sweetalert2';
 import {
   ArrowRightCircle,
-  ArrowUpDown,
   Ban,
   ChevronDown,
   ChevronLeft,
@@ -45,49 +44,35 @@ import { exportRowsToExcel } from '../utils/crmUtils';
 import SearchableSelect from '@/components/ui/SearchableSelect';
 import {
   CrmActionToolbar,
-  CrmHorizontalFilterPanel,
   CrmPageHeaderBar,
   CrmPaginationBar,
+  CrmSegmentedFilterBar,
 } from '../components/CrmCollapsibleFilterLayout';
 
-const SYSTEM_FILTERS = [
-  { key: 'activities', label: 'Activities' },
-  { key: 'today', label: 'Due Today' },
-  { key: 'overdue', label: 'Overdue Follow-ups' },
-  { key: 'with_pin', label: 'Pinned on Map' },
-  { key: 'opt_out', label: 'Email Opt Out' },
-  { key: 'converted', label: 'Converted Leads' },
+const STATUS_SEGMENTS = [
+  { key: '', label: 'All' },
+  { key: 'New', label: 'New' },
+  { key: 'Contacted', label: 'Contacted' },
+  { key: 'Qualified', label: 'Qualified' },
+  { key: 'Converted', label: 'Converted' },
 ];
-
-const FIELD_FILTERS = [
-  { key: 'address', label: 'Address', type: 'text' },
-  { key: 'city', label: 'Address - City', type: 'text' },
-  { key: 'country', label: 'Address - Country / Region', type: 'text' },
-  { key: 'flatNo', label: 'Address - Flat / House No.', type: 'text' },
-  { key: 'state', label: 'Address - State', type: 'text' },
-  { key: 'company', label: 'Company', type: 'text' },
-  { key: 'email', label: 'Email', type: 'text' },
-  { key: 'phone', label: 'Phone / Mobile', type: 'text' },
-  { key: 'source', label: 'Lead Source', type: 'source' },
-  { key: 'status', label: 'Lead Status', type: 'status' },
-  { key: 'industry', label: 'Industry', type: 'industry' },
-  { key: 'rating', label: 'Rating', type: 'rating' },
-  { key: 'ownerId', label: 'Lead Owner', type: 'owner' },
-];
+const STATUS_SEGMENT_KEYS = new Set(['New', 'Contacted', 'Qualified', 'Converted']);
 
 export default function CrmLeadsPage({ bootstrap }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
 
-  const [showFilter, setShowFilter] = useState(false);
-  const [filterQuery, setFilterQuery] = useState('');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('newest');
   const [viewMode, setViewMode] = useState('list'); // 'list' | 'tile' | 'table' | 'map'
   const [showViewMenu, setShowViewMenu] = useState(false);
-  const [activeSystemFilter, setActiveSystemFilter] = useState('');
-  const [enabledFields, setEnabledFields] = useState({});
-  const [fieldValues, setFieldValues] = useState({});
+  const [status, setStatus] = useState('');
+  const [todayOnly, setTodayOnly] = useState(false);
+  const [withPin, setWithPin] = useState(false);
+  const [source, setSource] = useState('');
+  const [industry, setIndustry] = useState('');
+  const [rating, setRating] = useState('');
+  const [ownerId, setOwnerId] = useState('');
   const [selectedIds, setSelectedIds] = useState([]);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
@@ -112,12 +97,15 @@ export default function CrmLeadsPage({ bootstrap }) {
   const queryParams = useMemo(() => {
     const p = { sort };
     if (search.trim()) p.search = search.trim();
-    if (activeSystemFilter) p.systemFilter = activeSystemFilter;
-    Object.entries(enabledFields).forEach(([k, on]) => {
-      if (on && fieldValues[k]) p[k] = fieldValues[k];
-    });
+    if (status) p.status = status;
+    if (todayOnly) p.today = 'true';
+    if (withPin) p.withPin = 'true';
+    if (source) p.source = source;
+    if (industry) p.industry = industry;
+    if (rating) p.rating = rating;
+    if (ownerId) p.ownerId = ownerId;
     return p;
-  }, [sort, search, activeSystemFilter, enabledFields, fieldValues]);
+  }, [sort, search, status, todayOnly, withPin, source, industry, rating, ownerId]);
 
   const { data: leads = [], isLoading, isFetching, refetch } = useQuery({
     queryKey: ['crm-leads', queryParams],
@@ -234,41 +222,17 @@ export default function CrmLeadsPage({ bootstrap }) {
 
   const resetFilters = () => {
     setSearch('');
-    setActiveSystemFilter('');
-    setEnabledFields({});
-    setFieldValues({});
-    setFilterQuery('');
+    setStatus('');
+    setTodayOnly(false);
+    setWithPin(false);
+    setSource('');
+    setIndustry('');
+    setRating('');
+    setOwnerId('');
     setPage(1);
   };
 
-  const activeFieldFilterCount = Object.entries(enabledFields).filter(([k, on]) => on && fieldValues[k]).length;
-  const activeFilterCount = (activeSystemFilter ? 1 : 0) + activeFieldFilterCount;
-  const hasActiveFilters = Boolean(search.trim() || activeFilterCount > 0);
-
-  const renderFieldInput = (def) => {
-    const val = fieldValues[def.key] || '';
-    const onChange = (v) => {
-      setFieldValues((p) => ({ ...p, [def.key]: v }));
-      setPage(1);
-    };
-    const cls = 'w-full h-8 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs';
-    if (def.type === 'source') {
-      return <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">Any source</option>{sourceOptions.map((o) => <option key={o} value={o}>{o}</option>)}</SearchableSelect>;
-    }
-    if (def.type === 'status') {
-      return <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">Any status</option>{statusOptions.map((o) => <option key={o} value={o}>{o}</option>)}</SearchableSelect>;
-    }
-    if (def.type === 'industry') {
-      return <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">Any industry</option>{industryOptions.map((o) => <option key={o} value={o}>{o}</option>)}</SearchableSelect>;
-    }
-    if (def.type === 'rating') {
-      return <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">Any rating</option>{ratingOptions.map((o) => <option key={o} value={o}>{o}</option>)}</SearchableSelect>;
-    }
-    if (def.type === 'owner') {
-      return <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">Any owner</option>{(bootstrap?.users || []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</SearchableSelect>;
-    }
-    return <input type="text" value={val} onChange={(e) => onChange(e.target.value)} placeholder="Contains..." className={cls} />;
-  };
+  const hasActiveFilters = Boolean(search.trim() || status || todayOnly || withPin || source || industry || rating || ownerId);
 
   return (
     <div className="pt-2 pb-6 space-y-2.5">
@@ -300,30 +264,24 @@ export default function CrmLeadsPage({ bootstrap }) {
       />
 
       <CrmActionToolbar
-        showFilter={showFilter}
-        onToggleFilter={() => setShowFilter((p) => !p)}
-        activeFilterCount={activeFilterCount}
         search={search}
         onSearchChange={(v) => { setSearch(v); setPage(1); }}
         searchPlaceholder="Search leads..."
         onRefresh={() => refetch()}
         isFetching={isFetching}
         sortControl={
-          <div className="relative inline-flex items-center">
-            <ArrowUpDown className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 pointer-events-none z-10" />
-            <SearchableSelect
-              value={sort}
-              onChange={(e) => setSort(e.target.value)}
-              className="h-8 pl-7 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
-            >
-              <option value="newest">Sort: Newest</option>
-              <option value="oldest">Sort: Oldest</option>
-              <option value="name_asc">Name A–Z</option>
-              <option value="name_desc">Name Z–A</option>
-              <option value="company_asc">Company A–Z</option>
-              <option value="followup_asc">Follow-up Soonest</option>
-            </SearchableSelect>
-          </div>
+          <SearchableSelect
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+            className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-[13px] font-medium text-slate-700 dark:text-slate-200 w-auto shrink-0 cursor-pointer"
+          >
+            <option value="newest">Sort: Newest</option>
+            <option value="oldest">Sort: Oldest</option>
+            <option value="name_asc">Sort: Name A–Z</option>
+            <option value="name_desc">Sort: Name Z–A</option>
+            <option value="company_asc">Sort: Company A–Z</option>
+            <option value="followup_asc">Sort: Follow-up Soonest</option>
+          </SearchableSelect>
         }
         viewControls={
           <div className="relative flex items-center gap-0.5">
@@ -338,9 +296,9 @@ export default function CrmLeadsPage({ bootstrap }) {
                 type="button"
                 title={label}
                 onClick={() => setViewMode(id)}
-                className={`h-8 w-8 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
+                className={`h-9 w-9 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
                   viewMode === id
-                    ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
+                    ? 'bg-blue-100 text-blue-600 dark:bg-blue-950/60 dark:text-blue-300'
                     : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`}
               >
@@ -351,7 +309,7 @@ export default function CrmLeadsPage({ bootstrap }) {
             <button
               type="button"
               onClick={() => setShowViewMenu((p) => !p)}
-              className="h-8 px-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              className="h-9 px-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               title="Switch view layout"
             >
               <ChevronDown className="h-3.5 w-3.5" />
@@ -384,28 +342,54 @@ export default function CrmLeadsPage({ bootstrap }) {
         }
       />
 
-      {showFilter && (
-        <CrmHorizontalFilterPanel
-          title="Filter Leads by"
-          systemFilters={SYSTEM_FILTERS}
-          activeSystemFilter={activeSystemFilter}
-          onToggleSystemFilter={(next) => { setActiveSystemFilter(next); setPage(1); }}
-          fieldDefs={FIELD_FILTERS}
-          filterQuery={filterQuery}
-          onFilterQueryChange={setFilterQuery}
-          enabledFields={enabledFields}
-          onToggleField={(key, wasChecked) => {
-            setEnabledFields((p) => ({ ...p, [key]: !wasChecked }));
-            if (wasChecked) setFieldValues((p) => ({ ...p, [key]: '' }));
-            setPage(1);
-          }}
-          fieldValues={fieldValues}
-          renderFieldInput={renderFieldInput}
-          hasActiveFilters={hasActiveFilters}
-          onClearAll={resetFilters}
-          onClose={() => setShowFilter(false)}
-        />
-      )}
+      <CrmSegmentedFilterBar
+        segments={STATUS_SEGMENTS}
+        activeSegment={STATUS_SEGMENT_KEYS.has(status) ? status : ''}
+        onSegmentChange={(key) => { setStatus(key); setPage(1); }}
+        toggles={[
+          { key: 'today', label: 'Due Today', active: todayOnly, onClick: () => { setTodayOnly((p) => !p); setPage(1); } },
+          { key: 'withPin', label: 'Pinned on Map', active: withPin, onClick: () => { setWithPin((p) => !p); setPage(1); } },
+        ]}
+        dropdowns={[
+          {
+            key: 'status',
+            label: 'Status',
+            value: status,
+            onChange: (v) => { setStatus(v); setPage(1); },
+            options: statusOptions,
+          },
+          {
+            key: 'source',
+            label: 'Source',
+            value: source,
+            onChange: (v) => { setSource(v); setPage(1); },
+            options: sourceOptions,
+          },
+          {
+            key: 'industry',
+            label: 'Industry',
+            value: industry,
+            onChange: (v) => { setIndustry(v); setPage(1); },
+            options: industryOptions,
+          },
+          {
+            key: 'rating',
+            label: 'Rating',
+            value: rating,
+            onChange: (v) => { setRating(v); setPage(1); },
+            options: ratingOptions,
+          },
+          {
+            key: 'ownerId',
+            label: 'Owner',
+            value: ownerId,
+            onChange: (v) => { setOwnerId(v); setPage(1); },
+            options: (bootstrap?.users || []).map((u) => ({ value: u.id, label: u.name })),
+          },
+        ]}
+        hasActiveFilters={hasActiveFilters}
+        onClearAll={resetFilters}
+      />
 
       {/* Full-Width Content Container */}
       <div className="w-full space-y-2">

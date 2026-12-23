@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Swal from 'sweetalert2';
 import {
-  ArrowUpDown,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -23,38 +22,23 @@ import {
 } from '../components/CrmShared';
 import {
   CrmActionToolbar,
-  CrmHorizontalFilterPanel,
   CrmPageHeaderBar,
   CrmPaginationBar,
+  CrmSegmentedFilterBar,
 } from '../components/CrmCollapsibleFilterLayout';
 import {
-  CAMPAIGN_STATUS_OPTIONS,
   CAMPAIGN_TYPE_OPTIONS,
 } from '../utils/crmOptions';
 import { exportRowsToExcel, formatDateShort, formatINR } from '../utils/crmUtils';
 import SearchableSelect from '@/components/ui/SearchableSelect';
 
-const SYSTEM_FILTERS = [
-  { key: 'active', label: 'Active' },
-  { key: 'planning', label: 'Planning' },
-  { key: 'inactive', label: 'Inactive' },
-  { key: 'complete', label: 'Complete' },
-  { key: 'aborted', label: 'Aborted' },
-  { key: 'with_deals', label: 'With Deals' },
-  { key: 'with_revenue', label: 'With Revenue' },
-  { key: 'has_parent', label: 'Child Campaigns' },
-];
-
-const FIELD_FILTERS = [
-  { key: 'campaignName', label: 'Campaign Name', type: 'text' },
-  { key: 'ownerId', label: 'Campaign Owner', type: 'owner' },
-  { key: 'campaignType', label: 'Type', type: 'type' },
-  { key: 'status', label: 'Status', type: 'status' },
-  { key: 'startDate', label: 'Start Date (From)', type: 'date' },
-  { key: 'endDate', label: 'End Date (To)', type: 'date' },
-  { key: 'minRevenue', label: 'Expected Revenue (Min ₹)', type: 'number' },
-  { key: 'maxBudget', label: 'Budgeted Cost (Max ₹)', type: 'number' },
-  { key: 'expectedResponse', label: 'Expected Response', type: 'text' },
+const STATUS_SEGMENTS = [
+  { key: '', label: 'All' },
+  { key: 'Planning', label: 'Planning' },
+  { key: 'Active', label: 'Active' },
+  { key: 'Complete', label: 'Complete' },
+  { key: 'Inactive', label: 'Inactive' },
+  { key: 'Aborted', label: 'Aborted' },
 ];
 
 export default function CrmCampaignsPage({ bootstrap }) {
@@ -63,13 +47,12 @@ export default function CrmCampaignsPage({ bootstrap }) {
 
   const [viewMode, setViewMode] = useState('list'); // 'list' | 'tile' | 'table'
   const [showViewMenu, setShowViewMenu] = useState(false);
-  const [showFilter, setShowFilter] = useState(false);
-  const [filterQuery, setFilterQuery] = useState('');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('newest');
-  const [activeSystemFilter, setActiveSystemFilter] = useState('');
-  const [enabledFields, setEnabledFields] = useState({});
-  const [fieldValues, setFieldValues] = useState({});
+  const [status, setStatus] = useState('');
+  const [withDeals, setWithDeals] = useState(false);
+  const [campaignType, setCampaignType] = useState('');
+  const [ownerId, setOwnerId] = useState('');
   const [selectedIds, setSelectedIds] = useState([]);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
@@ -80,14 +63,12 @@ export default function CrmCampaignsPage({ bootstrap }) {
   const queryParams = useMemo(() => {
     const p = { sort };
     if (search.trim()) p.search = search.trim();
-    if (activeSystemFilter) p.systemFilter = activeSystemFilter;
-    Object.entries(enabledFields).forEach(([k, on]) => {
-      if (on && fieldValues[k] !== undefined && String(fieldValues[k]).trim() !== '') {
-        p[k] = fieldValues[k];
-      }
-    });
+    if (status) p.status = status;
+    if (withDeals) p.withDeals = 'true';
+    if (campaignType) p.campaignType = campaignType;
+    if (ownerId) p.ownerId = ownerId;
     return p;
-  }, [sort, search, activeSystemFilter, enabledFields, fieldValues]);
+  }, [sort, search, status, withDeals, campaignType, ownerId]);
 
   const { data: campaigns = [], isLoading, isFetching, refetch } = useQuery({
     queryKey: ['crm-campaigns', queryParams],
@@ -98,18 +79,14 @@ export default function CrmCampaignsPage({ bootstrap }) {
   const safePage = Math.min(page, totalPages);
   const pageRows = campaigns.slice((safePage - 1) * pageSize, safePage * pageSize);
 
-  const activeFieldFilterCount = Object.entries(enabledFields).filter(
-    ([k, on]) => on && String(fieldValues[k] || '').trim() !== ''
-  ).length;
-  const activeFilterCount = (activeSystemFilter ? 1 : 0) + activeFieldFilterCount;
-  const hasActiveFilters = Boolean(search.trim() || activeFilterCount > 0);
+  const hasActiveFilters = Boolean(search.trim() || status || withDeals || campaignType || ownerId);
 
   const resetFilters = () => {
     setSearch('');
-    setActiveSystemFilter('');
-    setEnabledFields({});
-    setFieldValues({});
-    setFilterQuery('');
+    setStatus('');
+    setWithDeals(false);
+    setCampaignType('');
+    setOwnerId('');
     setPage(1);
   };
 
@@ -159,46 +136,6 @@ export default function CrmCampaignsPage({ bootstrap }) {
     exportRowsToExcel(data, 'Campaigns', 'crm-campaigns.xlsx');
   };
 
-  const renderFieldInput = (def) => {
-    const val = fieldValues[def.key] || '';
-    const onChange = (v) => {
-      setFieldValues((p) => ({ ...p, [def.key]: v }));
-      setPage(1);
-    };
-    const cls = 'w-full h-8 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs';
-    if (def.type === 'type') {
-      return (
-        <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}>
-          <option value="">Any type</option>
-          {CAMPAIGN_TYPE_OPTIONS.filter((o) => o !== '-None-').map((o) => <option key={o} value={o}>{o}</option>)}
-        </SearchableSelect>
-      );
-    }
-    if (def.type === 'status') {
-      return (
-        <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}>
-          <option value="">Any status</option>
-          {CAMPAIGN_STATUS_OPTIONS.filter((o) => o !== '-None-').map((o) => <option key={o} value={o}>{o}</option>)}
-        </SearchableSelect>
-      );
-    }
-    if (def.type === 'owner') {
-      return (
-        <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}>
-          <option value="">Any owner</option>
-          {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-        </SearchableSelect>
-      );
-    }
-    if (def.type === 'date') {
-      return <input type="date" value={val} onChange={(e) => onChange(e.target.value)} className={cls} />;
-    }
-    if (def.type === 'number') {
-      return <input type="number" value={val} onChange={(e) => onChange(e.target.value)} placeholder="Amount in ₹..." className={cls} />;
-    }
-    return <input type="text" value={val} onChange={(e) => onChange(e.target.value)} placeholder="Contains..." className={cls} />;
-  };
-
   return (
     <div className="pt-2 pb-6 space-y-2.5">
       <CrmPageHeaderBar
@@ -230,31 +167,25 @@ export default function CrmCampaignsPage({ bootstrap }) {
       />
 
       <CrmActionToolbar
-        showFilter={showFilter}
-        onToggleFilter={() => setShowFilter((p) => !p)}
-        activeFilterCount={activeFilterCount}
         search={search}
         onSearchChange={(v) => { setSearch(v); setPage(1); }}
         searchPlaceholder="Search campaigns..."
         onRefresh={() => refetch()}
         isFetching={isFetching}
         sortControl={
-          <div className="relative inline-flex items-center">
-            <ArrowUpDown className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 pointer-events-none z-10" />
-            <SearchableSelect
-              value={sort}
-              onChange={(e) => setSort(e.target.value)}
-              className="h-8 pl-7 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
-            >
-              <option value="newest">Sort: Newest</option>
-              <option value="oldest">Sort: Oldest</option>
-              <option value="name_asc">Campaign Name A–Z</option>
-              <option value="name_desc">Campaign Name Z–A</option>
-              <option value="start_asc">Start Date Soonest</option>
-              <option value="revenue_desc">Exp. Revenue High–Low</option>
-              <option value="cost_desc">Actual Cost High–Low</option>
-            </SearchableSelect>
-          </div>
+          <SearchableSelect
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+            className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-[13px] font-medium text-slate-700 dark:text-slate-200 w-auto shrink-0 cursor-pointer"
+          >
+            <option value="newest">Sort: Newest</option>
+            <option value="oldest">Sort: Oldest</option>
+            <option value="name_asc">Sort: Name A–Z</option>
+            <option value="name_desc">Sort: Name Z–A</option>
+            <option value="start_asc">Sort: Start Date Soonest</option>
+            <option value="revenue_desc">Sort: Revenue High–Low</option>
+            <option value="cost_desc">Sort: Actual Cost High–Low</option>
+          </SearchableSelect>
         }
         viewControls={
           <div className="relative flex items-center gap-0.5">
@@ -268,9 +199,9 @@ export default function CrmCampaignsPage({ bootstrap }) {
                 type="button"
                 title={label}
                 onClick={() => setViewMode(id)}
-                className={`h-8 w-8 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
+                className={`h-9 w-9 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
                   viewMode === id
-                    ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
+                    ? 'bg-blue-100 text-blue-600 dark:bg-blue-950/60 dark:text-blue-300'
                     : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`}
               >
@@ -281,7 +212,7 @@ export default function CrmCampaignsPage({ bootstrap }) {
             <button
               type="button"
               onClick={() => setShowViewMenu((p) => !p)}
-              className="h-8 px-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              className="h-9 px-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               title="Switch view layout"
             >
               <ChevronDown className="h-3.5 w-3.5" />
@@ -314,28 +245,32 @@ export default function CrmCampaignsPage({ bootstrap }) {
         }
       />
 
-      {showFilter && (
-        <CrmHorizontalFilterPanel
-          title="Filter Campaigns by"
-          systemFilters={SYSTEM_FILTERS}
-          activeSystemFilter={activeSystemFilter}
-          onToggleSystemFilter={(next) => { setActiveSystemFilter(next); setPage(1); }}
-          fieldDefs={FIELD_FILTERS}
-          filterQuery={filterQuery}
-          onFilterQueryChange={setFilterQuery}
-          enabledFields={enabledFields}
-          onToggleField={(key, wasChecked) => {
-            setEnabledFields((p) => ({ ...p, [key]: !wasChecked }));
-            if (wasChecked) setFieldValues((p) => ({ ...p, [key]: '' }));
-            setPage(1);
-          }}
-          fieldValues={fieldValues}
-          renderFieldInput={renderFieldInput}
-          hasActiveFilters={hasActiveFilters}
-          onClearAll={resetFilters}
-          onClose={() => setShowFilter(false)}
-        />
-      )}
+      <CrmSegmentedFilterBar
+        segments={STATUS_SEGMENTS}
+        activeSegment={status}
+        onSegmentChange={(key) => { setStatus(key); setPage(1); }}
+        toggles={[
+          { key: 'withDeals', label: 'With Deals', active: withDeals, onClick: () => { setWithDeals((p) => !p); setPage(1); } },
+        ]}
+        dropdowns={[
+          {
+            key: 'campaignType',
+            label: 'Type',
+            value: campaignType,
+            onChange: (v) => { setCampaignType(v); setPage(1); },
+            options: CAMPAIGN_TYPE_OPTIONS.filter((o) => o !== '-None-'),
+          },
+          {
+            key: 'ownerId',
+            label: 'Owner',
+            value: ownerId,
+            onChange: (v) => { setOwnerId(v); setPage(1); },
+            options: users.map((u) => ({ value: u.id, label: u.name })),
+          },
+        ]}
+        hasActiveFilters={hasActiveFilters}
+        onClearAll={resetFilters}
+      />
 
       <div className="w-full space-y-2">
         {selectedIds.length > 0 && (

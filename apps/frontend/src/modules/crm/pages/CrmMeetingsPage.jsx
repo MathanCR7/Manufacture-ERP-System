@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Swal from 'sweetalert2';
 import {
-  ArrowUpDown,
   Building2,
   Calendar,
   ChevronLeft,
@@ -27,36 +26,30 @@ import { exportRowsToExcel } from '../utils/crmUtils';
 import SearchableSelect from '@/components/ui/SearchableSelect';
 import {
   CrmActionToolbar,
-  CrmHorizontalFilterPanel,
   CrmPageHeaderBar,
   CrmPaginationBar,
+  CrmSegmentedFilterBar,
 } from '../components/CrmCollapsibleFilterLayout';
 
-const SYSTEM_FILTERS = [
+const TIME_SEGMENTS = [
+  { key: '', label: 'All' },
   { key: 'upcoming', label: 'Upcoming' },
-  { key: 'past', label: 'Past Meetings' },
-  { key: 'online', label: 'Online' },
-  { key: 'client_location', label: 'Client Location' },
-  { key: 'offline', label: 'Offline / In-office' },
-  { key: 'all_day', label: 'All Day' },
-  { key: 'with_participants', label: 'With Participants' },
+  { key: 'past', label: 'Past' },
 ];
 
-const FIELD_FILTERS = [
-  { key: 'venue', label: 'Meeting Venue', type: 'venue' },
-  { key: 'hostId', label: 'Host', type: 'host' },
-];
+const MEETING_STATUS_OPTIONS = ['Scheduled', 'Completed', 'Cancelled'];
 
 export default function CrmMeetingsPage({ bootstrap }) {
   const qc = useQueryClient();
-  const [showFilter, setShowFilter] = useState(false);
-  const [filterQuery, setFilterQuery] = useState('');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('start_desc');
   const [viewMode, setViewMode] = useState('list'); // 'list' | 'tile' | 'calendar'
-  const [activeSystemFilter, setActiveSystemFilter] = useState('');
-  const [enabledFields, setEnabledFields] = useState({});
-  const [fieldValues, setFieldValues] = useState({});
+  const [segment, setSegment] = useState('');
+  const [todayOnly, setTodayOnly] = useState(false);
+  const [withParticipants, setWithParticipants] = useState(false);
+  const [venue, setVenue] = useState('');
+  const [status, setStatus] = useState('');
+  const [hostId, setHostId] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [modalMeeting, setModalMeeting] = useState(null); // {} for create, row for edit
@@ -65,12 +58,14 @@ export default function CrmMeetingsPage({ bootstrap }) {
   const queryParams = useMemo(() => {
     const p = { sort };
     if (search.trim()) p.search = search.trim();
-    if (activeSystemFilter) p.systemFilter = activeSystemFilter;
-    Object.entries(enabledFields).forEach(([k, on]) => {
-      if (on && fieldValues[k]) p[k] = fieldValues[k];
-    });
+    if (segment) p.systemFilter = segment;
+    if (todayOnly) p.today = 'true';
+    if (withParticipants) p.withParticipants = 'true';
+    if (venue) p.venue = venue;
+    if (status) p.status = status;
+    if (hostId) p.hostId = hostId;
     return p;
-  }, [sort, search, activeSystemFilter, enabledFields, fieldValues]);
+  }, [sort, search, segment, todayOnly, withParticipants, venue, status, hostId]);
 
   const { data: meetings = [], isLoading, isFetching, refetch } = useQuery({
     queryKey: ['crm-meetings', queryParams],
@@ -129,29 +124,16 @@ export default function CrmMeetingsPage({ bootstrap }) {
 
   const resetFilters = () => {
     setSearch('');
-    setActiveSystemFilter('');
-    setEnabledFields({});
-    setFieldValues({});
-    setFilterQuery('');
+    setSegment('');
+    setTodayOnly(false);
+    setWithParticipants(false);
+    setVenue('');
+    setStatus('');
+    setHostId('');
     setPage(1);
   };
 
-  const activeFieldFilterCount = Object.entries(enabledFields).filter(([k, on]) => on && fieldValues[k]).length;
-  const activeFilterCount = (activeSystemFilter ? 1 : 0) + activeFieldFilterCount;
-  const hasFilters = Boolean(search.trim() || activeFilterCount > 0);
-
-  const renderFieldInput = (def) => {
-    const val = fieldValues[def.key] || '';
-    const onChange = (v) => {
-      setFieldValues((p) => ({ ...p, [def.key]: v }));
-      setPage(1);
-    };
-    const cls = 'w-full h-8 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs';
-    if (def.type === 'venue') {
-      return <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">All Venues</option>{MEETING_VENUE_OPTIONS.map((v) => <option key={v} value={v}>{v}</option>)}</SearchableSelect>;
-    }
-    return <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">All Hosts</option>{(bootstrap?.users || []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</SearchableSelect>;
-  };
+  const hasFilters = Boolean(search.trim() || segment || todayOnly || withParticipants || venue || status || hostId);
 
   return (
     <div className="pt-2 pb-6 space-y-2.5">
@@ -171,24 +153,22 @@ export default function CrmMeetingsPage({ bootstrap }) {
       />
 
       <CrmActionToolbar
-        showFilter={showFilter}
-        onToggleFilter={() => setShowFilter((p) => !p)}
-        activeFilterCount={activeFilterCount}
         search={search}
         onSearchChange={(v) => { setSearch(v); setPage(1); }}
         searchPlaceholder="Search meetings..."
         onRefresh={() => refetch()}
         isFetching={isFetching}
         sortControl={
-          <div className="relative inline-flex items-center">
-            <ArrowUpDown className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 pointer-events-none z-10" />
-            <SearchableSelect value={sort} onChange={(e) => setSort(e.target.value)} className="h-8 pl-7 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold">
-              <option value="start_desc">Sort: Latest First</option>
-              <option value="start_asc">Upcoming Soonest</option>
-              <option value="title_asc">Title A–Z</option>
-              <option value="newest">Created Newest</option>
-            </SearchableSelect>
-          </div>
+          <SearchableSelect
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+            className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-[13px] font-medium text-slate-700 dark:text-slate-200 w-auto shrink-0"
+          >
+            <option value="start_desc">Sort: Latest First</option>
+            <option value="start_asc">Sort: Upcoming Soonest</option>
+            <option value="title_asc">Sort: Title A–Z</option>
+            <option value="newest">Sort: Created Newest</option>
+          </SearchableSelect>
         }
         viewControls={
           <>
@@ -202,8 +182,10 @@ export default function CrmMeetingsPage({ bootstrap }) {
                 type="button"
                 title={label}
                 onClick={() => setViewMode(id)}
-                className={`h-8 w-8 rounded-lg flex items-center justify-center cursor-pointer ${
-                  viewMode === id ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
+                className={`h-9 w-9 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
+                  viewMode === id
+                    ? 'bg-blue-100 text-blue-600 dark:bg-blue-950/60 dark:text-blue-300'
+                    : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`}
               >
                 <Icon className="h-4 w-4" />
@@ -213,28 +195,40 @@ export default function CrmMeetingsPage({ bootstrap }) {
         }
       />
 
-      {showFilter && (
-        <CrmHorizontalFilterPanel
-          title="Filter Meetings by"
-          systemFilters={SYSTEM_FILTERS}
-          activeSystemFilter={activeSystemFilter}
-          onToggleSystemFilter={(next) => { setActiveSystemFilter(next); setPage(1); }}
-          fieldDefs={FIELD_FILTERS}
-          filterQuery={filterQuery}
-          onFilterQueryChange={setFilterQuery}
-          enabledFields={enabledFields}
-          onToggleField={(key, wasChecked) => {
-            setEnabledFields((p) => ({ ...p, [key]: !wasChecked }));
-            if (wasChecked) setFieldValues((p) => ({ ...p, [key]: '' }));
-            setPage(1);
-          }}
-          fieldValues={fieldValues}
-          renderFieldInput={renderFieldInput}
-          hasActiveFilters={hasFilters}
-          onClearAll={resetFilters}
-          onClose={() => setShowFilter(false)}
-        />
-      )}
+      <CrmSegmentedFilterBar
+        segments={TIME_SEGMENTS}
+        activeSegment={segment}
+        onSegmentChange={(key) => { setSegment(key); setPage(1); }}
+        toggles={[
+          { key: 'today', label: 'Today', active: todayOnly, onClick: () => { setTodayOnly((p) => !p); setPage(1); } },
+          { key: 'withParticipants', label: 'With Participants', active: withParticipants, onClick: () => { setWithParticipants((p) => !p); setPage(1); } },
+        ]}
+        dropdowns={[
+          {
+            key: 'venue',
+            label: 'Venue',
+            value: venue,
+            onChange: (v) => { setVenue(v); setPage(1); },
+            options: MEETING_VENUE_OPTIONS,
+          },
+          {
+            key: 'status',
+            label: 'Status',
+            value: status,
+            onChange: (v) => { setStatus(v); setPage(1); },
+            options: MEETING_STATUS_OPTIONS,
+          },
+          {
+            key: 'hostId',
+            label: 'Host',
+            value: hostId,
+            onChange: (v) => { setHostId(v); setPage(1); },
+            options: (bootstrap?.users || []).map((u) => ({ value: u.id, label: u.name })),
+          },
+        ]}
+        hasActiveFilters={hasFilters}
+        onClearAll={resetFilters}
+      />
 
       {/* Full-Width Content */}
       <div className="w-full">

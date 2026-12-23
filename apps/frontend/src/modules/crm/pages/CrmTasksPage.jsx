@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Swal from 'sweetalert2';
 import {
-  ArrowUpDown,
   ChevronLeft,
   ChevronRight,
   Columns3,
@@ -24,24 +23,17 @@ import { exportRowsToExcel, formatDateShort } from '../utils/crmUtils';
 import SearchableSelect from '@/components/ui/SearchableSelect';
 import {
   CrmActionToolbar,
-  CrmHorizontalFilterPanel,
   CrmPageHeaderBar,
   CrmPaginationBar,
+  CrmSegmentedFilterBar,
 } from '../components/CrmCollapsibleFilterLayout';
 
-const SYSTEM_FILTERS = [
-  { key: 'my_tasks', label: 'My Tasks' },
-  { key: 'today', label: 'Due Today' },
+const STATUS_SEGMENTS = [
+  { key: '', label: 'All' },
+  { key: 'Not Started', label: 'Not Started' },
+  { key: 'In Progress', label: 'In Progress' },
   { key: 'overdue', label: 'Overdue' },
-  { key: 'recurring', label: 'Repeat Enabled' },
-  { key: 'with_reminder', label: 'With Reminder' },
-  { key: 'closed', label: 'Completed' },
-];
-
-const FIELD_FILTERS = [
-  { key: 'priority', label: 'Priority', type: 'priority' },
-  { key: 'ownerId', label: 'Task Owner', type: 'owner' },
-  { key: 'relatedType', label: 'Related To', type: 'related' },
+  { key: 'Completed', label: 'Completed' },
 ];
 
 const PRIORITY_COLORS = {
@@ -64,14 +56,15 @@ export default function CrmTasksPage({ bootstrap }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
 
-  const [showFilter, setShowFilter] = useState(false);
-  const [filterQuery, setFilterQuery] = useState('');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('due_asc');
   const [viewMode, setViewMode] = useState('kanban'); // 'kanban' | 'list' | 'table'
-  const [activeSystemFilter, setActiveSystemFilter] = useState('');
-  const [enabledFields, setEnabledFields] = useState({});
-  const [fieldValues, setFieldValues] = useState({});
+  const [segment, setSegment] = useState('');
+  const [dueToday, setDueToday] = useState(false);
+  const [myTasks, setMyTasks] = useState(false);
+  const [priority, setPriority] = useState('');
+  const [relatedType, setRelatedType] = useState('');
+  const [ownerId, setOwnerId] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [dragTaskId, setDragTaskId] = useState(null);
@@ -79,12 +72,15 @@ export default function CrmTasksPage({ bootstrap }) {
   const queryParams = useMemo(() => {
     const p = { sort };
     if (search.trim()) p.search = search.trim();
-    if (activeSystemFilter) p.systemFilter = activeSystemFilter;
-    Object.entries(enabledFields).forEach(([k, on]) => {
-      if (on && fieldValues[k]) p[k] = fieldValues[k];
-    });
+    if (segment === 'overdue') p.systemFilter = 'overdue';
+    else if (segment) p.status = segment;
+    if (dueToday) p.today = 'true';
+    if (myTasks) p.myTasks = 'true';
+    if (priority) p.priority = priority;
+    if (relatedType) p.relatedType = relatedType;
+    if (ownerId) p.ownerId = ownerId;
     return p;
-  }, [sort, search, activeSystemFilter, enabledFields, fieldValues]);
+  }, [sort, search, segment, dueToday, myTasks, priority, relatedType, ownerId]);
 
   const { data: tasks = [], isLoading, isFetching, refetch } = useQuery({
     queryKey: ['crm-tasks', queryParams],
@@ -137,32 +133,16 @@ export default function CrmTasksPage({ bootstrap }) {
 
   const resetFilters = () => {
     setSearch('');
-    setActiveSystemFilter('');
-    setEnabledFields({});
-    setFieldValues({});
-    setFilterQuery('');
+    setSegment('');
+    setDueToday(false);
+    setMyTasks(false);
+    setPriority('');
+    setRelatedType('');
+    setOwnerId('');
     setPage(1);
   };
 
-  const activeFieldFilterCount = Object.entries(enabledFields).filter(([k, on]) => on && fieldValues[k]).length;
-  const activeFilterCount = (activeSystemFilter ? 1 : 0) + activeFieldFilterCount;
-  const hasFilters = Boolean(search.trim() || activeFilterCount > 0);
-
-  const renderFieldInput = (def) => {
-    const val = fieldValues[def.key] || '';
-    const onChange = (v) => {
-      setFieldValues((p) => ({ ...p, [def.key]: v }));
-      setPage(1);
-    };
-    const cls = 'w-full h-8 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs';
-    if (def.type === 'priority') {
-      return <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">All Priorities</option>{TASK_PRIORITY_OPTIONS.map((p) => <option key={p} value={p}>{p}</option>)}</SearchableSelect>;
-    }
-    if (def.type === 'owner') {
-      return <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">All Owners</option>{(bootstrap?.users || []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</SearchableSelect>;
-    }
-    return <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">All Modules</option>{RELATED_ENTITY_TYPES.map((r) => <option key={r} value={r}>{r}</option>)}</SearchableSelect>;
-  };
+  const hasFilters = Boolean(search.trim() || segment || dueToday || myTasks || priority || relatedType || ownerId);
 
   return (
     <div className="pt-2 pb-6 space-y-2.5">
@@ -187,25 +167,23 @@ export default function CrmTasksPage({ bootstrap }) {
       />
 
       <CrmActionToolbar
-        showFilter={showFilter}
-        onToggleFilter={() => setShowFilter((p) => !p)}
-        activeFilterCount={activeFilterCount}
         search={search}
         onSearchChange={(v) => { setSearch(v); setPage(1); }}
         searchPlaceholder="Search tasks..."
         onRefresh={() => refetch()}
         isFetching={isFetching}
         sortControl={
-          <div className="relative inline-flex items-center">
-            <ArrowUpDown className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 pointer-events-none z-10" />
-            <SearchableSelect value={sort} onChange={(e) => setSort(e.target.value)} className="h-8 pl-7 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold">
-              <option value="due_asc">Sort: Due Soonest</option>
-              <option value="priority_desc">Priority Highest</option>
-              <option value="newest">Newest</option>
-              <option value="oldest">Oldest</option>
-              <option value="subject_asc">Subject A–Z</option>
-            </SearchableSelect>
-          </div>
+          <SearchableSelect
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+            className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-[13px] font-medium text-slate-700 dark:text-slate-200 w-auto shrink-0"
+          >
+            <option value="due_asc">Sort: Due Soonest</option>
+            <option value="priority_desc">Sort: Priority Highest</option>
+            <option value="newest">Sort: Newest</option>
+            <option value="oldest">Sort: Oldest</option>
+            <option value="subject_asc">Sort: Subject A–Z</option>
+          </SearchableSelect>
         }
         viewControls={
           <>
@@ -219,8 +197,10 @@ export default function CrmTasksPage({ bootstrap }) {
                 type="button"
                 title={label}
                 onClick={() => setViewMode(id)}
-                className={`h-8 w-8 rounded-lg flex items-center justify-center cursor-pointer ${
-                  viewMode === id ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
+                className={`h-9 w-9 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
+                  viewMode === id
+                    ? 'bg-blue-100 text-blue-600 dark:bg-blue-950/60 dark:text-blue-300'
+                    : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`}
               >
                 <Icon className="h-4 w-4" />
@@ -230,28 +210,40 @@ export default function CrmTasksPage({ bootstrap }) {
         }
       />
 
-      {showFilter && (
-        <CrmHorizontalFilterPanel
-          title="Filter Tasks by"
-          systemFilters={SYSTEM_FILTERS}
-          activeSystemFilter={activeSystemFilter}
-          onToggleSystemFilter={(next) => { setActiveSystemFilter(next); setPage(1); }}
-          fieldDefs={FIELD_FILTERS}
-          filterQuery={filterQuery}
-          onFilterQueryChange={setFilterQuery}
-          enabledFields={enabledFields}
-          onToggleField={(key, wasChecked) => {
-            setEnabledFields((p) => ({ ...p, [key]: !wasChecked }));
-            if (wasChecked) setFieldValues((p) => ({ ...p, [key]: '' }));
-            setPage(1);
-          }}
-          fieldValues={fieldValues}
-          renderFieldInput={renderFieldInput}
-          hasActiveFilters={hasFilters}
-          onClearAll={resetFilters}
-          onClose={() => setShowFilter(false)}
-        />
-      )}
+      <CrmSegmentedFilterBar
+        segments={STATUS_SEGMENTS}
+        activeSegment={segment}
+        onSegmentChange={(key) => { setSegment(key); setPage(1); }}
+        toggles={[
+          { key: 'today', label: 'Due Today', active: dueToday, onClick: () => { setDueToday((p) => !p); setPage(1); } },
+          { key: 'myTasks', label: 'My Tasks', active: myTasks, onClick: () => { setMyTasks((p) => !p); setPage(1); } },
+        ]}
+        dropdowns={[
+          {
+            key: 'priority',
+            label: 'Priority',
+            value: priority,
+            onChange: (v) => { setPriority(v); setPage(1); },
+            options: TASK_PRIORITY_OPTIONS,
+          },
+          {
+            key: 'relatedType',
+            label: 'Related To',
+            value: relatedType,
+            onChange: (v) => { setRelatedType(v); setPage(1); },
+            options: RELATED_ENTITY_TYPES,
+          },
+          {
+            key: 'ownerId',
+            label: 'Owner',
+            value: ownerId,
+            onChange: (v) => { setOwnerId(v); setPage(1); },
+            options: (bootstrap?.users || []).map((u) => ({ value: u.id, label: u.name })),
+          },
+        ]}
+        hasActiveFilters={hasFilters}
+        onClearAll={resetFilters}
+      />
 
       {/* Full-Width Content */}
       <div className="w-full">

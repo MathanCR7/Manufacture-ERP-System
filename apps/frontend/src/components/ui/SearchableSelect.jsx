@@ -131,6 +131,7 @@ export function SearchableSelect({
   placeholder,
   searchPlaceholder,
   menuClassName = '',
+  chevronClassName = '',
   align = 'left',
   'aria-label': ariaLabel,
   'aria-labelledby': ariaLabelledBy,
@@ -566,7 +567,8 @@ export function SearchableSelect({
         <ChevronDown
           className={twMerge(
             'w-3.5 h-3.5 shrink-0 transition-transform duration-200',
-            open ? 'rotate-180 text-blue-600 dark:text-blue-400' : 'text-slate-400 dark:text-slate-500'
+            open ? 'rotate-180 text-blue-600 dark:text-blue-400' : 'text-slate-400 dark:text-slate-500',
+            chevronClassName
           )}
         />
       </button>

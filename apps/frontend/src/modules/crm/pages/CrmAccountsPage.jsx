@@ -3,7 +3,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Swal from 'sweetalert2';
 import {
-  ArrowUpDown,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -37,36 +36,16 @@ import { exportRowsToExcel, formatINR } from '../utils/crmUtils';
 import SearchableSelect from '@/components/ui/SearchableSelect';
 import {
   CrmActionToolbar,
-  CrmHorizontalFilterPanel,
   CrmPageHeaderBar,
   CrmPaginationBar,
+  CrmSegmentedFilterBar,
 } from '../components/CrmCollapsibleFilterLayout';
 
-const SYSTEM_FILTERS = [
-  { key: 'linked_erp', label: 'Linked ERP Customers' },
-  { key: 'has_parent', label: 'Has Parent Account' },
-  { key: 'has_website', label: 'Has Website' },
-  { key: 'has_phone', label: 'Has Phone' },
-  { key: 'with_pin', label: 'Pinned on Map' },
-  { key: 'open_opps', label: 'With Open Opportunities' },
-];
-
-const FIELD_FILTERS = [
-  { key: 'accountName', label: 'Account Name', type: 'text' },
-  { key: 'accountNumber', label: 'Account Number', type: 'text' },
-  { key: 'ownerId', label: 'Account Owner', type: 'owner' },
-  { key: 'accountSite', label: 'Account Site', type: 'text' },
-  { key: 'accountType', label: 'Account Type', type: 'accountType' },
-  { key: 'industry', label: 'Industry', type: 'industry' },
-  { key: 'ownership', label: 'Ownership', type: 'ownership' },
-  { key: 'rating', label: 'Rating', type: 'rating' },
-  { key: 'phone', label: 'Phone', type: 'text' },
-  { key: 'website', label: 'Website', type: 'text' },
-  { key: 'tickerSymbol', label: 'Ticker Symbol', type: 'text' },
-  { key: 'sicCode', label: 'SIC Code', type: 'text' },
-  { key: 'billingCity', label: 'Billing City', type: 'text' },
-  { key: 'billingState', label: 'Billing State', type: 'text' },
-  { key: 'billingCountry', label: 'Billing Country', type: 'text' },
+const ACCOUNT_SEGMENTS = [
+  { key: '', label: 'All' },
+  { key: 'linked_erp', label: 'ERP Linked' },
+  { key: 'open_opps', label: 'Open Deals' },
+  { key: 'has_parent', label: 'Has Parent' },
 ];
 
 const normalizeUrl = (url) => {
@@ -78,15 +57,17 @@ export default function CrmAccountsPage({ bootstrap }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
 
-  const [showFilter, setShowFilter] = useState(false);
-  const [filterQuery, setFilterQuery] = useState('');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('newest');
   const [viewMode, setViewMode] = useState('list'); // 'list' | 'tile' | 'table' | 'map'
   const [showViewMenu, setShowViewMenu] = useState(false);
-  const [activeSystemFilter, setActiveSystemFilter] = useState('');
-  const [enabledFields, setEnabledFields] = useState({});
-  const [fieldValues, setFieldValues] = useState({});
+  const [segment, setSegment] = useState('');
+  const [withPin, setWithPin] = useState(false);
+  const [accountType, setAccountType] = useState('');
+  const [industry, setIndustry] = useState('');
+  const [rating, setRating] = useState('');
+  const [ownership, setOwnership] = useState('');
+  const [ownerId, setOwnerId] = useState('');
   const [selectedIds, setSelectedIds] = useState([]);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
@@ -104,12 +85,15 @@ export default function CrmAccountsPage({ bootstrap }) {
   const queryParams = useMemo(() => {
     const p = { sort };
     if (search.trim()) p.search = search.trim();
-    if (activeSystemFilter) p.systemFilter = activeSystemFilter;
-    Object.entries(enabledFields).forEach(([k, on]) => {
-      if (on && fieldValues[k]) p[k] = fieldValues[k];
-    });
+    if (segment) p.systemFilter = segment;
+    if (withPin) p.withPin = 'true';
+    if (accountType) p.accountType = accountType;
+    if (industry) p.industry = industry;
+    if (rating) p.rating = rating;
+    if (ownership) p.ownership = ownership;
+    if (ownerId) p.ownerId = ownerId;
     return p;
-  }, [sort, search, activeSystemFilter, enabledFields, fieldValues]);
+  }, [sort, search, segment, withPin, accountType, industry, rating, ownership, ownerId]);
 
   const { data: accounts = [], isLoading, isFetching, refetch } = useQuery({
     queryKey: ['crm-accounts', queryParams],
@@ -181,42 +165,18 @@ export default function CrmAccountsPage({ bootstrap }) {
   const toggleAllPage = (checked) => setSelectedIds(checked ? pageRows.map((r) => r.id) : []);
   const toggleOne = (id) => setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
-  const activeFieldFilterCount = Object.entries(enabledFields).filter(([k, on]) => on && fieldValues[k]).length;
-  const activeFilterCount = (activeSystemFilter ? 1 : 0) + activeFieldFilterCount;
-  const hasActiveFilters = Boolean(search.trim() || activeFilterCount > 0);
+  const hasActiveFilters = Boolean(search.trim() || segment || withPin || accountType || industry || rating || ownership || ownerId);
 
   const resetFilters = () => {
     setSearch('');
-    setActiveSystemFilter('');
-    setEnabledFields({});
-    setFieldValues({});
-    setFilterQuery('');
+    setSegment('');
+    setWithPin(false);
+    setAccountType('');
+    setIndustry('');
+    setRating('');
+    setOwnership('');
+    setOwnerId('');
     setPage(1);
-  };
-
-  const renderFieldInput = (def) => {
-    const val = fieldValues[def.key] || '';
-    const onChange = (v) => {
-      setFieldValues((p) => ({ ...p, [def.key]: v }));
-      setPage(1);
-    };
-    const cls = 'w-full h-8 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs';
-    if (def.type === 'owner') {
-      return <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">Any owner</option>{(bootstrap?.users || []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</SearchableSelect>;
-    }
-    if (def.type === 'accountType') {
-      return <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">Any type</option>{typeOptions.map((o) => <option key={o} value={o}>{o}</option>)}</SearchableSelect>;
-    }
-    if (def.type === 'industry') {
-      return <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">Any industry</option>{industryOptions.map((o) => <option key={o} value={o}>{o}</option>)}</SearchableSelect>;
-    }
-    if (def.type === 'ownership') {
-      return <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">Any ownership</option>{ownershipOptions.map((o) => <option key={o} value={o}>{o}</option>)}</SearchableSelect>;
-    }
-    if (def.type === 'rating') {
-      return <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">Any rating</option>{ratingOptions.map((o) => <option key={o} value={o}>{o}</option>)}</SearchableSelect>;
-    }
-    return <input type="text" value={val} onChange={(e) => onChange(e.target.value)} placeholder="Contains..." className={cls} />;
   };
 
   const erpCustCount = bootstrap?.customers?.length || 0;
@@ -258,30 +218,24 @@ export default function CrmAccountsPage({ bootstrap }) {
       />
 
       <CrmActionToolbar
-        showFilter={showFilter}
-        onToggleFilter={() => setShowFilter((p) => !p)}
-        activeFilterCount={activeFilterCount}
         search={search}
         onSearchChange={(v) => { setSearch(v); setPage(1); }}
         searchPlaceholder="Search accounts..."
         onRefresh={() => refetch()}
         isFetching={isFetching}
         sortControl={
-          <div className="relative inline-flex items-center">
-            <ArrowUpDown className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 pointer-events-none z-10" />
-            <SearchableSelect
-              value={sort}
-              onChange={(e) => setSort(e.target.value)}
-              className="h-8 pl-7 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
-            >
-              <option value="newest">Sort: Newest</option>
-              <option value="oldest">Sort: Oldest</option>
-              <option value="name_asc">Account Name A–Z</option>
-              <option value="name_desc">Account Name Z–A</option>
-              <option value="owner_asc">Owner A–Z</option>
-              <option value="revenue_desc">Revenue High–Low</option>
-            </SearchableSelect>
-          </div>
+          <SearchableSelect
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+            className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-[13px] font-medium text-slate-700 dark:text-slate-200 w-auto shrink-0 cursor-pointer"
+          >
+            <option value="newest">Sort: Newest</option>
+            <option value="oldest">Sort: Oldest</option>
+            <option value="name_asc">Sort: Name A–Z</option>
+            <option value="name_desc">Sort: Name Z–A</option>
+            <option value="owner_asc">Sort: Owner A–Z</option>
+            <option value="revenue_desc">Sort: Revenue High–Low</option>
+          </SearchableSelect>
         }
         viewControls={
           <div className="relative flex items-center gap-0.5">
@@ -296,9 +250,9 @@ export default function CrmAccountsPage({ bootstrap }) {
                 type="button"
                 title={label}
                 onClick={() => setViewMode(id)}
-                className={`h-8 w-8 rounded-lg flex items-center justify-center cursor-pointer ${
+                className={`h-9 w-9 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
                   viewMode === id
-                    ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
+                    ? 'bg-blue-100 text-blue-600 dark:bg-blue-950/60 dark:text-blue-300'
                     : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`}
               >
@@ -309,7 +263,7 @@ export default function CrmAccountsPage({ bootstrap }) {
             <button
               type="button"
               onClick={() => setShowViewMenu((p) => !p)}
-              className="h-8 px-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              className="h-9 px-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
             >
               <ChevronDown className="h-3.5 w-3.5" />
             </button>
@@ -341,28 +295,53 @@ export default function CrmAccountsPage({ bootstrap }) {
         }
       />
 
-      {showFilter && (
-        <CrmHorizontalFilterPanel
-          title="Filter Accounts by"
-          systemFilters={SYSTEM_FILTERS}
-          activeSystemFilter={activeSystemFilter}
-          onToggleSystemFilter={(next) => { setActiveSystemFilter(next); setPage(1); }}
-          fieldDefs={FIELD_FILTERS}
-          filterQuery={filterQuery}
-          onFilterQueryChange={setFilterQuery}
-          enabledFields={enabledFields}
-          onToggleField={(key, wasChecked) => {
-            setEnabledFields((p) => ({ ...p, [key]: !wasChecked }));
-            if (wasChecked) setFieldValues((p) => ({ ...p, [key]: '' }));
-            setPage(1);
-          }}
-          fieldValues={fieldValues}
-          renderFieldInput={renderFieldInput}
-          hasActiveFilters={hasActiveFilters}
-          onClearAll={resetFilters}
-          onClose={() => setShowFilter(false)}
-        />
-      )}
+      <CrmSegmentedFilterBar
+        segments={ACCOUNT_SEGMENTS}
+        activeSegment={segment}
+        onSegmentChange={(key) => { setSegment(key); setPage(1); }}
+        toggles={[
+          { key: 'withPin', label: 'Pinned on Map', active: withPin, onClick: () => { setWithPin((p) => !p); setPage(1); } },
+        ]}
+        dropdowns={[
+          {
+            key: 'accountType',
+            label: 'Type',
+            value: accountType,
+            onChange: (v) => { setAccountType(v); setPage(1); },
+            options: typeOptions,
+          },
+          {
+            key: 'industry',
+            label: 'Industry',
+            value: industry,
+            onChange: (v) => { setIndustry(v); setPage(1); },
+            options: industryOptions,
+          },
+          {
+            key: 'rating',
+            label: 'Rating',
+            value: rating,
+            onChange: (v) => { setRating(v); setPage(1); },
+            options: ratingOptions,
+          },
+          {
+            key: 'ownership',
+            label: 'Ownership',
+            value: ownership,
+            onChange: (v) => { setOwnership(v); setPage(1); },
+            options: ownershipOptions,
+          },
+          {
+            key: 'ownerId',
+            label: 'Owner',
+            value: ownerId,
+            onChange: (v) => { setOwnerId(v); setPage(1); },
+            options: (bootstrap?.users || []).map((u) => ({ value: u.id, label: u.name })),
+          },
+        ]}
+        hasActiveFilters={hasActiveFilters}
+        onClearAll={resetFilters}
+      />
 
       {/* Full-Width Content */}
       <div className="w-full space-y-2">

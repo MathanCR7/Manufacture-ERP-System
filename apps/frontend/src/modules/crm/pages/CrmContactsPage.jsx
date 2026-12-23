@@ -3,7 +3,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Swal from 'sweetalert2';
 import {
-  ArrowUpDown,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -33,49 +32,30 @@ import { exportRowsToExcel } from '../utils/crmUtils';
 import SearchableSelect from '@/components/ui/SearchableSelect';
 import {
   CrmActionToolbar,
-  CrmHorizontalFilterPanel,
   CrmPageHeaderBar,
   CrmPaginationBar,
+  CrmSegmentedFilterBar,
 } from '../components/CrmCollapsibleFilterLayout';
 
-const SYSTEM_FILTERS = [
-  { key: 'activities', label: 'Activities' },
-  { key: 'has_account', label: 'Linked to Account' },
-  { key: 'has_vendor', label: 'Linked to Vendor' },
-  { key: 'with_pin', label: 'Pinned on Map' },
-  { key: 'opt_out', label: 'Email Opt Out' },
-];
-
-const FIELD_FILTERS = [
-  { key: 'accountName', label: 'Account Name', type: 'text' },
-  { key: 'vendorName', label: 'Vendor Name', type: 'text' },
-  { key: 'assistant', label: 'Assistant', type: 'text' },
-  { key: 'asstPhone', label: 'Asst Phone', type: 'text' },
-  { key: 'contactName', label: 'Contact Name', type: 'text' },
-  { key: 'department', label: 'Department', type: 'text' },
-  { key: 'title', label: 'Title', type: 'text' },
-  { key: 'email', label: 'Email', type: 'text' },
-  { key: 'phone', label: 'Phone / Mobile', type: 'text' },
-  { key: 'leadSource', label: 'Lead Source', type: 'source' },
-  { key: 'mailingCity', label: 'Mailing City', type: 'text' },
-  { key: 'mailingState', label: 'Mailing State', type: 'text' },
-  { key: 'mailingCountry', label: 'Mailing Country', type: 'text' },
-  { key: 'ownerId', label: 'Contact Owner', type: 'owner' },
+const LINK_SEGMENTS = [
+  { key: '', label: 'All' },
+  { key: 'has_account', label: 'Account' },
+  { key: 'has_vendor', label: 'Vendor' },
+  { key: 'opt_out', label: 'Opt Out' },
 ];
 
 export default function CrmContactsPage({ bootstrap }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
 
-  const [showFilter, setShowFilter] = useState(false);
-  const [filterQuery, setFilterQuery] = useState('');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('newest');
   const [viewMode, setViewMode] = useState('list'); // 'list' | 'tile' | 'table' | 'map'
   const [showViewMenu, setShowViewMenu] = useState(false);
-  const [activeSystemFilter, setActiveSystemFilter] = useState('');
-  const [enabledFields, setEnabledFields] = useState({});
-  const [fieldValues, setFieldValues] = useState({});
+  const [segment, setSegment] = useState('');
+  const [withPin, setWithPin] = useState(false);
+  const [leadSource, setLeadSource] = useState('');
+  const [ownerId, setOwnerId] = useState('');
   const [selectedIds, setSelectedIds] = useState([]);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
@@ -90,12 +70,12 @@ export default function CrmContactsPage({ bootstrap }) {
   const queryParams = useMemo(() => {
     const p = { sort };
     if (search.trim()) p.search = search.trim();
-    if (activeSystemFilter) p.systemFilter = activeSystemFilter;
-    Object.entries(enabledFields).forEach(([k, on]) => {
-      if (on && fieldValues[k]) p[k] = fieldValues[k];
-    });
+    if (segment) p.systemFilter = segment;
+    if (withPin) p.withPin = 'true';
+    if (leadSource) p.leadSource = leadSource;
+    if (ownerId) p.ownerId = ownerId;
     return p;
-  }, [sort, search, activeSystemFilter, enabledFields, fieldValues]);
+  }, [sort, search, segment, withPin, leadSource, ownerId]);
 
   const { data: contacts = [], isLoading, isFetching, refetch } = useQuery({
     queryKey: ['crm-contacts', queryParams],
@@ -147,33 +127,15 @@ export default function CrmContactsPage({ bootstrap }) {
   const toggleAllPage = (checked) => setSelectedIds(checked ? pageRows.map((r) => r.id) : []);
   const toggleOne = (id) => setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
-  const activeFieldFilterCount = Object.entries(enabledFields).filter(([k, on]) => on && fieldValues[k]).length;
-  const activeFilterCount = (activeSystemFilter ? 1 : 0) + activeFieldFilterCount;
-  const hasActiveFilters = Boolean(search.trim() || activeFilterCount > 0);
+  const hasActiveFilters = Boolean(search.trim() || segment || withPin || leadSource || ownerId);
 
   const resetFilters = () => {
     setSearch('');
-    setActiveSystemFilter('');
-    setEnabledFields({});
-    setFieldValues({});
-    setFilterQuery('');
+    setSegment('');
+    setWithPin(false);
+    setLeadSource('');
+    setOwnerId('');
     setPage(1);
-  };
-
-  const renderFieldInput = (def) => {
-    const val = fieldValues[def.key] || '';
-    const onChange = (v) => {
-      setFieldValues((p) => ({ ...p, [def.key]: v }));
-      setPage(1);
-    };
-    const cls = 'w-full h-8 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs';
-    if (def.type === 'source') {
-      return <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">Any source</option>{sourceOptions.map((o) => <option key={o} value={o}>{o}</option>)}</SearchableSelect>;
-    }
-    if (def.type === 'owner') {
-      return <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">Any owner</option>{(bootstrap?.users || []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</SearchableSelect>;
-    }
-    return <input type="text" value={val} onChange={(e) => onChange(e.target.value)} placeholder="Contains..." className={cls} />;
   };
 
   return (
@@ -202,29 +164,23 @@ export default function CrmContactsPage({ bootstrap }) {
       />
 
       <CrmActionToolbar
-        showFilter={showFilter}
-        onToggleFilter={() => setShowFilter((p) => !p)}
-        activeFilterCount={activeFilterCount}
         search={search}
         onSearchChange={(v) => { setSearch(v); setPage(1); }}
         searchPlaceholder="Search contacts..."
         onRefresh={() => refetch()}
         isFetching={isFetching}
         sortControl={
-          <div className="relative inline-flex items-center">
-            <ArrowUpDown className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 pointer-events-none z-10" />
-            <SearchableSelect
-              value={sort}
-              onChange={(e) => setSort(e.target.value)}
-              className="h-8 pl-7 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
-            >
-              <option value="newest">Sort: Newest</option>
-              <option value="oldest">Sort: Oldest</option>
-              <option value="name_asc">Name A–Z</option>
-              <option value="name_desc">Name Z–A</option>
-              <option value="account_asc">Account A–Z</option>
-            </SearchableSelect>
-          </div>
+          <SearchableSelect
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+            className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-[13px] font-medium text-slate-700 dark:text-slate-200 w-auto shrink-0 cursor-pointer"
+          >
+            <option value="newest">Sort: Newest</option>
+            <option value="oldest">Sort: Oldest</option>
+            <option value="name_asc">Sort: Name A–Z</option>
+            <option value="name_desc">Sort: Name Z–A</option>
+            <option value="account_asc">Sort: Account A–Z</option>
+          </SearchableSelect>
         }
         viewControls={
           <div className="relative flex items-center gap-0.5">
@@ -239,9 +195,9 @@ export default function CrmContactsPage({ bootstrap }) {
                 type="button"
                 title={label}
                 onClick={() => setViewMode(id)}
-                className={`h-8 w-8 rounded-lg flex items-center justify-center cursor-pointer ${
+                className={`h-9 w-9 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
                   viewMode === id
-                    ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
+                    ? 'bg-blue-100 text-blue-600 dark:bg-blue-950/60 dark:text-blue-300'
                     : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`}
               >
@@ -252,7 +208,7 @@ export default function CrmContactsPage({ bootstrap }) {
             <button
               type="button"
               onClick={() => setShowViewMenu((p) => !p)}
-              className="h-8 px-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              className="h-9 px-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
             >
               <ChevronDown className="h-3.5 w-3.5" />
             </button>
@@ -284,28 +240,32 @@ export default function CrmContactsPage({ bootstrap }) {
         }
       />
 
-      {showFilter && (
-        <CrmHorizontalFilterPanel
-          title="Filter Contacts by"
-          systemFilters={SYSTEM_FILTERS}
-          activeSystemFilter={activeSystemFilter}
-          onToggleSystemFilter={(next) => { setActiveSystemFilter(next); setPage(1); }}
-          fieldDefs={FIELD_FILTERS}
-          filterQuery={filterQuery}
-          onFilterQueryChange={setFilterQuery}
-          enabledFields={enabledFields}
-          onToggleField={(key, wasChecked) => {
-            setEnabledFields((p) => ({ ...p, [key]: !wasChecked }));
-            if (wasChecked) setFieldValues((p) => ({ ...p, [key]: '' }));
-            setPage(1);
-          }}
-          fieldValues={fieldValues}
-          renderFieldInput={renderFieldInput}
-          hasActiveFilters={hasActiveFilters}
-          onClearAll={resetFilters}
-          onClose={() => setShowFilter(false)}
-        />
-      )}
+      <CrmSegmentedFilterBar
+        segments={LINK_SEGMENTS}
+        activeSegment={segment}
+        onSegmentChange={(key) => { setSegment(key); setPage(1); }}
+        toggles={[
+          { key: 'withPin', label: 'Pinned on Map', active: withPin, onClick: () => { setWithPin((p) => !p); setPage(1); } },
+        ]}
+        dropdowns={[
+          {
+            key: 'leadSource',
+            label: 'Source',
+            value: leadSource,
+            onChange: (v) => { setLeadSource(v); setPage(1); },
+            options: sourceOptions,
+          },
+          {
+            key: 'ownerId',
+            label: 'Owner',
+            value: ownerId,
+            onChange: (v) => { setOwnerId(v); setPage(1); },
+            options: (bootstrap?.users || []).map((u) => ({ value: u.id, label: u.name })),
+          },
+        ]}
+        hasActiveFilters={hasActiveFilters}
+        onClearAll={resetFilters}
+      />
 
       {/* Full-Width Content */}
       <div className="w-full space-y-2">

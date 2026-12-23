@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Swal from 'sweetalert2';
 import {
-  ArrowUpDown,
   ChevronLeft,
   ChevronRight,
   Columns3,
@@ -24,9 +23,9 @@ import {
 import { CrmRecordsMapView } from '../components/CrmLocationPickerModal';
 import {
   CrmActionToolbar,
-  CrmHorizontalFilterPanel,
   CrmPageHeaderBar,
   CrmPaginationBar,
+  CrmSegmentedFilterBar,
 } from '../components/CrmCollapsibleFilterLayout';
 import {
   DEAL_STAGES,
@@ -37,29 +36,13 @@ import {
 import { exportRowsToExcel, formatDateShort, formatINR } from '../utils/crmUtils';
 import SearchableSelect from '@/components/ui/SearchableSelect';
 
-const SYSTEM_FILTERS = [
-  { key: 'open', label: 'Open Deals' },
-  { key: 'closing_soon', label: 'Closing Next 30 Days' },
-  { key: 'overdue', label: 'Overdue Closing' },
-  { key: 'closed_won', label: 'Closed Won' },
-  { key: 'closed_lost', label: 'Closed Lost' },
-  { key: 'activities', label: 'Activities' },
-  { key: 'with_pin', label: 'Pinned on Map' },
-];
-
-const FIELD_FILTERS = [
-  { key: 'accountName', label: 'Account Name', type: 'text' },
-  { key: 'minAmount', label: 'Amount (Min ₹)', type: 'number' },
-  { key: 'maxAmount', label: 'Amount (Max ₹)', type: 'number' },
-  { key: 'campaignSource', label: 'Campaign Source', type: 'text' },
-  { key: 'city', label: 'City', type: 'text' },
-  { key: 'contactName', label: 'Contact Name', type: 'text' },
-  { key: 'ownerId', label: 'Deal Owner', type: 'owner' },
-  { key: 'dealType', label: 'Deal Type', type: 'dealType' },
-  { key: 'leadSource', label: 'Lead Source', type: 'leadSource' },
-  { key: 'nextStep', label: 'Next Step', type: 'text' },
-  { key: 'stage', label: 'Stage', type: 'stage' },
-  { key: 'state', label: 'State', type: 'text' },
+const DEAL_SEGMENTS = [
+  { key: '', label: 'All' },
+  { key: 'open', label: 'Open' },
+  { key: 'closing_soon', label: 'Closing 30d' },
+  { key: 'overdue', label: 'Overdue' },
+  { key: 'closed_won', label: 'Won' },
+  { key: 'closed_lost', label: 'Lost' },
 ];
 
 const CLOSED_LOST_STAGES = ['closed lost', 'closed lost to competition', 'lost'];
@@ -69,13 +52,14 @@ export default function CrmOpportunitiesPage({ bootstrap }) {
   const navigate = useNavigate();
 
   const [view, setView] = useState('kanban'); // 'kanban' | 'list' | 'map'
-  const [showFilter, setShowFilter] = useState(false);
-  const [filterQuery, setFilterQuery] = useState('');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('newest');
-  const [activeSystemFilter, setActiveSystemFilter] = useState('');
-  const [enabledFields, setEnabledFields] = useState({});
-  const [fieldValues, setFieldValues] = useState({});
+  const [segment, setSegment] = useState('');
+  const [withPin, setWithPin] = useState(false);
+  const [stageFilter, setStageFilter] = useState('');
+  const [dealType, setDealType] = useState('');
+  const [leadSource, setLeadSource] = useState('');
+  const [ownerId, setOwnerId] = useState('');
   const [collapsedStages, setCollapsedStages] = useState({});
   const [selectedIds, setSelectedIds] = useState([]);
   const [page, setPage] = useState(1);
@@ -94,14 +78,14 @@ export default function CrmOpportunitiesPage({ bootstrap }) {
   const queryParams = useMemo(() => {
     const p = { sort };
     if (search.trim()) p.search = search.trim();
-    if (activeSystemFilter) p.systemFilter = activeSystemFilter;
-    Object.entries(enabledFields).forEach(([k, on]) => {
-      if (on && fieldValues[k] !== undefined && String(fieldValues[k]).trim() !== '') {
-        p[k] = fieldValues[k];
-      }
-    });
+    if (segment) p.systemFilter = segment;
+    if (withPin) p.withPin = 'true';
+    if (stageFilter) p.stage = stageFilter;
+    if (dealType) p.dealType = dealType;
+    if (leadSource) p.leadSource = leadSource;
+    if (ownerId) p.ownerId = ownerId;
     return p;
-  }, [sort, search, activeSystemFilter, enabledFields, fieldValues]);
+  }, [sort, search, segment, withPin, stageFilter, dealType, leadSource, ownerId]);
 
   const { data: deals = [], isLoading, isFetching, refetch } = useQuery({
     queryKey: ['crm-opportunities', queryParams],
@@ -127,11 +111,7 @@ export default function CrmOpportunitiesPage({ bootstrap }) {
   const safePage = Math.min(page, totalPages);
   const pageRows = deals.slice((safePage - 1) * pageSize, safePage * pageSize);
 
-  const activeFieldFilterCount = Object.entries(enabledFields).filter(
-    ([k, on]) => on && String(fieldValues[k] || '').trim() !== ''
-  ).length;
-  const activeFilterCount = (activeSystemFilter ? 1 : 0) + activeFieldFilterCount;
-  const hasActiveFilters = Boolean(search.trim() || activeFilterCount > 0);
+  const hasActiveFilters = Boolean(search.trim() || segment || withPin || stageFilter || dealType || leadSource || ownerId);
 
   const goCreate = (presetStage) => {
     if (presetStage) navigate(`/crm/deals/create?stage=${encodeURIComponent(presetStage)}`);
@@ -207,56 +187,13 @@ export default function CrmOpportunitiesPage({ bootstrap }) {
 
   const resetFilters = () => {
     setSearch('');
-    setActiveSystemFilter('');
-    setEnabledFields({});
-    setFieldValues({});
-    setFilterQuery('');
+    setSegment('');
+    setWithPin(false);
+    setStageFilter('');
+    setDealType('');
+    setLeadSource('');
+    setOwnerId('');
     setPage(1);
-  };
-
-  const renderFieldInput = (def) => {
-    const val = fieldValues[def.key] || '';
-    const onChange = (v) => {
-      setFieldValues((p) => ({ ...p, [def.key]: v }));
-      setPage(1);
-    };
-    const cls = 'w-full h-8 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs';
-    if (def.type === 'stage') {
-      return (
-        <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}>
-          <option value="">Any stage</option>
-          {DEAL_STAGES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-        </SearchableSelect>
-      );
-    }
-    if (def.type === 'dealType') {
-      return (
-        <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}>
-          <option value="">Any type</option>
-          {DEAL_TYPE_OPTIONS.filter((o) => o !== '-None-').map((o) => <option key={o} value={o}>{o}</option>)}
-        </SearchableSelect>
-      );
-    }
-    if (def.type === 'leadSource') {
-      return (
-        <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}>
-          <option value="">Any source</option>
-          {leadSourceOptions.map((o) => <option key={o} value={o}>{o}</option>)}
-        </SearchableSelect>
-      );
-    }
-    if (def.type === 'owner') {
-      return (
-        <SearchableSelect value={val} onChange={(e) => onChange(e.target.value)} className={cls}>
-          <option value="">Any owner</option>
-          {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-        </SearchableSelect>
-      );
-    }
-    if (def.type === 'number') {
-      return <input type="number" value={val} onChange={(e) => onChange(e.target.value)} placeholder="Amount in ₹..." className={cls} />;
-    }
-    return <input type="text" value={val} onChange={(e) => onChange(e.target.value)} placeholder="Contains..." className={cls} />;
   };
 
   return (
@@ -290,87 +227,92 @@ export default function CrmOpportunitiesPage({ bootstrap }) {
         }
       />
 
-      {/* Action Toolbar (matching Leads page) */}
       <CrmActionToolbar
-        showFilter={showFilter}
-        onToggleFilter={() => setShowFilter((p) => !p)}
-        activeFilterCount={activeFilterCount}
         search={search}
         onSearchChange={(val) => { setSearch(val); setPage(1); }}
-        searchPlaceholder="Search deal, account, contact, next step, city..."
+        searchPlaceholder="Search deals, account, contact, city..."
         sortControl={
-          <div className="inline-flex items-center gap-1">
-            <ArrowUpDown className="h-3.5 w-3.5 text-slate-400" />
-            <SearchableSelect
-              value={sort}
-              onChange={(e) => { setSort(e.target.value); setPage(1); }}
-              className="h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
-            >
-              <option value="newest">Newest First</option>
-              <option value="oldest">Oldest First</option>
-              <option value="amount_desc">Amount: High to Low</option>
-              <option value="amount_asc">Amount: Low to High</option>
-              <option value="closing_asc">Closing Date: Soonest</option>
-              <option value="name_asc">Deal Name: A–Z</option>
-              <option value="name_desc">Deal Name: Z–A</option>
-            </SearchableSelect>
-          </div>
+          <SearchableSelect
+            value={sort}
+            onChange={(e) => { setSort(e.target.value); setPage(1); }}
+            className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-[13px] font-medium text-slate-700 dark:text-slate-200 w-auto shrink-0 cursor-pointer"
+          >
+            <option value="newest">Sort: Newest First</option>
+            <option value="oldest">Sort: Oldest First</option>
+            <option value="amount_desc">Sort: Amount High–Low</option>
+            <option value="amount_asc">Sort: Amount Low–High</option>
+            <option value="closing_asc">Sort: Closing Soonest</option>
+            <option value="name_asc">Sort: Name A–Z</option>
+            <option value="name_desc">Sort: Name Z–A</option>
+          </SearchableSelect>
         }
         viewControls={
           <>
-            <button
-              type="button"
-              onClick={() => setView('kanban')}
-              title="Stage View (Kanban)"
-              className={`h-8 px-2 rounded-lg inline-flex items-center gap-1 text-xs font-semibold cursor-pointer ${view === 'kanban' ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
-            >
-              <Columns3 className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setView('list')}
-              title="List View"
-              className={`h-8 px-2 rounded-lg inline-flex items-center gap-1 text-xs font-semibold cursor-pointer ${view === 'list' ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
-            >
-              <List className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setView('map')}
-              title="Map View"
-              className={`h-8 px-2 rounded-lg inline-flex items-center gap-1 text-xs font-semibold cursor-pointer ${view === 'map' ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
-            >
-              <MapPin className="h-3.5 w-3.5" />
-            </button>
+            {[
+              { id: 'kanban', label: 'Stage View (Kanban)', Icon: Columns3 },
+              { id: 'list', label: 'List View', Icon: List },
+              { id: 'map', label: 'Map View', Icon: MapPin },
+            ].map(({ id, label, Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setView(id)}
+                title={label}
+                className={`h-9 w-9 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
+                  view === id
+                    ? 'bg-blue-100 text-blue-600 dark:bg-blue-950/60 dark:text-blue-300'
+                    : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+              </button>
+            ))}
           </>
         }
         onRefresh={() => refetch()}
         isFetching={isFetching}
       />
 
-      {/* Collapsible Horizontal Filter Panel (identical concept to Leads page) */}
-      {showFilter && (
-        <CrmHorizontalFilterPanel
-          title="Filter Deals by"
-          systemFilters={SYSTEM_FILTERS}
-          activeSystemFilter={activeSystemFilter}
-          onToggleSystemFilter={(key) => { setActiveSystemFilter(key); setPage(1); }}
-          fieldDefs={FIELD_FILTERS}
-          filterQuery={filterQuery}
-          onFilterQueryChange={setFilterQuery}
-          enabledFields={enabledFields}
-          onToggleField={(key, wasChecked) => {
-            setEnabledFields((p) => ({ ...p, [key]: !wasChecked }));
-            if (wasChecked) setFieldValues((p) => ({ ...p, [key]: '' }));
-            setPage(1);
-          }}
-          fieldValues={fieldValues}
-          renderFieldInput={renderFieldInput}
-          hasActiveFilters={hasActiveFilters}
-          onClearAll={resetFilters}
-          onClose={() => setShowFilter(false)}
-        />
-      )}
+      <CrmSegmentedFilterBar
+        segments={DEAL_SEGMENTS}
+        activeSegment={segment}
+        onSegmentChange={(key) => { setSegment(key); setPage(1); }}
+        toggles={[
+          { key: 'withPin', label: 'Pinned on Map', active: withPin, onClick: () => { setWithPin((p) => !p); setPage(1); } },
+        ]}
+        dropdowns={[
+          {
+            key: 'stage',
+            label: 'Stage',
+            value: stageFilter,
+            onChange: (v) => { setStageFilter(v); setPage(1); },
+            options: DEAL_STAGES.map((s) => ({ value: s.key, label: s.label })),
+          },
+          {
+            key: 'dealType',
+            label: 'Type',
+            value: dealType,
+            onChange: (v) => { setDealType(v); setPage(1); },
+            options: DEAL_TYPE_OPTIONS.filter((o) => o !== '-None-'),
+          },
+          {
+            key: 'leadSource',
+            label: 'Source',
+            value: leadSource,
+            onChange: (v) => { setLeadSource(v); setPage(1); },
+            options: leadSourceOptions,
+          },
+          {
+            key: 'ownerId',
+            label: 'Owner',
+            value: ownerId,
+            onChange: (v) => { setOwnerId(v); setPage(1); },
+            options: users.map((u) => ({ value: u.id, label: u.name })),
+          },
+        ]}
+        hasActiveFilters={hasActiveFilters}
+        onClearAll={resetFilters}
+      />
 
       {/* Bulk Action Strip in List View */}
       {view === 'list' && selectedIds.length > 0 && (

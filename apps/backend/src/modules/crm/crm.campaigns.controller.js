@@ -85,6 +85,7 @@ class CrmCampaignsController {
         maxBudget,
         expectedResponse,
         parentCampaignId,
+        withDeals,
       } = req.query;
 
       const where = ['c.is_active = true'];
@@ -170,7 +171,7 @@ class CrmCampaignsController {
       );
 
       let result = (rows || []).map(normalizeCampaignRow);
-      if (sf === 'with_deals') result = result.filter((r) => r.deal_count > 0);
+      if (sf === 'with_deals' || withDeals === 'true') result = result.filter((r) => r.deal_count > 0);
       else if (sf === 'with_revenue') result = result.filter((r) => r.won_revenue > 0 || r.expected_revenue > 0);
 
       res.json(result);
