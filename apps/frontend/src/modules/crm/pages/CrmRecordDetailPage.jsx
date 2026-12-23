@@ -224,12 +224,17 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
   const rawTimeline = useMemo(() => data?.timeline || [], [data]);
 
   const invalidateAll = () => {
-    qc.invalidateQueries({ queryKey: ['crm-record-detail', cfg.apiType, id] });
+    qc.invalidateQueries({ queryKey: ['crm-record-detail'] });
     qc.invalidateQueries({ queryKey: ['crm-leads'] });
     qc.invalidateQueries({ queryKey: ['crm-contacts'] });
     qc.invalidateQueries({ queryKey: ['crm-accounts'] });
     qc.invalidateQueries({ queryKey: ['crm-opportunities'] });
     qc.invalidateQueries({ queryKey: ['crm-campaigns'] });
+    qc.invalidateQueries({ queryKey: ['crm-participants-source'] });
+    qc.invalidateQueries({ queryKey: ['crm-related-lookup'] });
+    qc.invalidateQueries({ queryKey: ['crm-meetings'] });
+    qc.invalidateQueries({ queryKey: ['crm-calls'] });
+    qc.invalidateQueries({ queryKey: ['crm-tasks'] });
     qc.invalidateQueries({ queryKey: ['crm-dashboard'] });
   };
 

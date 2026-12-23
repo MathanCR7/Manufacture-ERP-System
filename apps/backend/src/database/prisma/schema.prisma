@@ -3644,6 +3644,8 @@ model CrmContact {
   id             String    @id @default(uuid())
   contactNo      String?   @unique @map("contact_no")
   customerId     String?   @map("customer_id")
+  accountId      String?   @map("account_id")
+  leadId         String?   @map("lead_id")
   name           String
   role           String?
   phone          String?
@@ -3698,6 +3700,8 @@ model CrmContact {
   updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@index([customerId], map: "idx_crm_contacts_cust")
+  @@index([accountId], map: "idx_crm_contacts_account")
+  @@index([leadId], map: "idx_crm_contacts_lead")
   @@index([ownerId], map: "idx_crm_contacts_owner")
   @@index([vendorId], map: "idx_crm_contacts_vendor")
   @@map("crm_contacts")
@@ -3816,6 +3820,7 @@ model CrmLead {
   nextFollowUp           DateTime? @map("next_follow_up") @db.Date
   dropReason             String?   @map("drop_reason")
   convertedCustomerId    String?   @map("converted_customer_id")
+  convertedContactId     String?   @map("converted_contact_id")
   convertedOpportunityId String?   @map("converted_opportunity_id")
   convertedAt            DateTime? @map("converted_at") @db.Timestamptz(6)
   notes                  String?
@@ -3829,6 +3834,7 @@ model CrmLead {
   @@index([status], map: "idx_crm_leads_status")
   @@index([ownerId], map: "idx_crm_leads_owner")
   @@index([source], map: "idx_crm_leads_source")
+  @@index([convertedContactId], map: "idx_crm_leads_conv_contact")
   @@map("crm_leads")
 }
 
@@ -3845,6 +3851,7 @@ model CrmOpportunity {
   dealType       String?   @map("deal_type")
   nextStep       String?   @map("next_step")
   leadSource     String?   @map("lead_source")
+  campaignId     String?   @map("campaign_id")
   campaignSource String?   @map("campaign_source")
   description    String?
   value          Decimal   @default(0) @db.Decimal(15, 2)
@@ -3874,6 +3881,7 @@ model CrmOpportunity {
   @@index([stage], map: "idx_crm_opps_stage")
   @@index([customerId], map: "idx_crm_opps_cust")
   @@index([accountId], map: "idx_crm_opps_account")
+  @@index([campaignId], map: "idx_crm_opps_campaign")
   @@map("crm_opportunities")
 }
 

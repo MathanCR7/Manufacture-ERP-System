@@ -43,6 +43,37 @@ export const formatCrmNumberPreview = (prefix, seqNum = 1, padding = 4, dateInpu
   return `${cleanPrefix}-${fyCode}${mm}${String(n).padStart(pad, '0')}`;
 };
 
+/**
+ * Invalidates every interconnected CRM React Query cache so edits on Leads,
+ * Contacts, Accounts, Deals, Campaigns, and Meetings reflect everywhere immediately.
+ */
+export const invalidateAllCrmQueries = (qc) => {
+  if (!qc) return;
+  const keys = [
+    'crm-leads',
+    'crm-lead-detail',
+    'crm-contacts',
+    'crm-contacts-lookup',
+    'crm-contact-detail',
+    'crm-accounts',
+    'crm-accounts-lookup',
+    'crm-account-detail',
+    'crm-customers',
+    'crm-opportunities',
+    'crm-deal-detail',
+    'crm-campaigns',
+    'crm-campaign',
+    'crm-record-detail',
+    'crm-participants-source',
+    'crm-related-lookup',
+    'crm-meetings',
+    'crm-calls',
+    'crm-tasks',
+    'crm-dashboard',
+  ];
+  keys.forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+};
+
 export const formatINR = (val, decimals = 0) => {
   const n = Number(val);
   if (!Number.isFinite(n)) return '₹0';

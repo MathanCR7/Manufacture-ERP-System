@@ -15,6 +15,7 @@ import {
   UserCog,
 } from 'lucide-react';
 import { api } from '@/lib/axios';
+import { invalidateAllCrmQueries } from '../utils/crmUtils';
 import { CrmAvatarUploader, CrmLookupModal } from '../components/CrmEntityPickers';
 import {
   DEFAULT_LEAD_SOURCES,
@@ -190,10 +191,7 @@ function CrmContactFormInner({ id, isEdit, existingContact, bootstrap }) {
         ? (await api.put(`/crm/contacts/${id}`, payload)).data
         : (await api.post('/crm/contacts', payload)).data,
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['crm-contacts'] });
-      qc.invalidateQueries({ queryKey: ['crm-contacts-lookup'] });
-      qc.invalidateQueries({ queryKey: ['crm-contact-detail', id] });
-      qc.invalidateQueries({ queryKey: ['crm-customers'] });
+      invalidateAllCrmQueries(qc);
       Swal.fire({
         icon: 'success',
         title: isEdit ? 'Contact Updated' : 'Contact Created',

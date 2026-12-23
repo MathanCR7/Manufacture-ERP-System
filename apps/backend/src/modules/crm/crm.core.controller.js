@@ -746,6 +746,106 @@ class CrmCoreController {
       if (diffCount === 0) {
         await logCrmAudit(req, 'Lead', id, 'UPDATE', `Updated lead ${existing.lead_no} (status: ${nextStatus})`);
       }
+
+      // Cross-record FK sync: propagate Lead edits to linked Contact, Customer, Account, Deals & Meeting participants
+      if (updated) {
+        await prisma.$executeRawUnsafe(
+          `UPDATE crm_contacts SET
+             name = $2, first_name = COALESCE($3, first_name), last_name = COALESCE($4, last_name),
+             salutation = COALESCE($5, salutation), title = COALESCE($6, title),
+             phone = $7, mobile = $8, email = $9, secondary_email = $10,
+             contact_image = COALESCE($11, contact_image),
+             mailing_address = COALESCE($12, mailing_address),
+             mailing_city = COALESCE($13, mailing_city),
+             mailing_state = COALESCE($14, mailing_state),
+             mailing_zip = COALESCE($15, mailing_zip),
+             lead_id = COALESCE(lead_id, $1),
+             updated_at = NOW()
+           WHERE lead_id = $1 OR ($16::text IS NOT NULL AND id = $16)`,
+          id,
+          updated.contact_person,
+          updated.first_name,
+          updated.last_name,
+          updated.salutation,
+          updated.title,
+          updated.phone,
+          updated.mobile,
+          updated.email,
+          updated.secondary_email,
+          updated.lead_image,
+          updated.address_line,
+          updated.city,
+          updated.state,
+          updated.zip_code,
+          updated.converted_contact_id || null
+        ).catch(() => {});
+
+        if (updated.converted_customer_id) {
+          await prisma.customer.update({
+            where: { id: updated.converted_customer_id },
+            data: {
+              name: updated.company_name || undefined,
+              contactPerson: updated.contact_person || undefined,
+              phone: updated.phone || updated.mobile || null,
+              email: updated.email || null,
+              address: updated.address_line || undefined,
+            },
+          }).catch(() => {});
+          await prisma.$executeRawUnsafe(
+            `UPDATE crm_accounts SET
+               account_name = COALESCE(NULLIF($2,''), account_name),
+               phone = COALESCE($3, phone),
+               website = COALESCE($4, website),
+               updated_at = NOW()
+             WHERE customer_id = $1`,
+            updated.converted_customer_id,
+            updated.company_name,
+            updated.phone || updated.mobile || null,
+            updated.website
+          ).catch(() => {});
+        }
+
+        await prisma.$executeRawUnsafe(
+          `UPDATE crm_opportunities SET
+             contact_name = COALESCE(NULLIF($2,''), contact_name),
+             account_name = COALESCE(NULLIF($3,''), account_name),
+             updated_at = NOW()
+           WHERE lead_id = $1`,
+          id,
+          updated.contact_person,
+          updated.company_name
+        ).catch(() => {});
+
+        // Sync updated email/name into any Meeting participants JSON referencing this Lead or its converted Contact
+        const linkedCtRows = await prisma.$queryRawUnsafe(
+          `SELECT id FROM crm_contacts WHERE lead_id = $1 OR ($2::text IS NOT NULL AND id = $2)`,
+          id,
+          updated.converted_contact_id || null
+        ).catch(() => []);
+        const syncIds = [id, ...linkedCtRows.map((x) => x.id)];
+        if (updated.email || updated.contact_person) {
+          await prisma.$executeRawUnsafe(
+            `UPDATE crm_meetings m SET
+               participants = COALESCE((
+                 SELECT jsonb_agg(
+                   CASE WHEN (p->>'id') = ANY($1::text[])
+                     THEN p || jsonb_build_object('email', COALESCE($2, p->>'email'), 'name', COALESCE($3, p->>'name'))
+                     ELSE p
+                   END
+                 )
+                 FROM jsonb_array_elements(COALESCE(m.participants, '[]'::jsonb)) AS p
+               ), '[]'::jsonb),
+               updated_at = NOW()
+             WHERE EXISTS (
+               SELECT 1 FROM jsonb_array_elements(COALESCE(m.participants, '[]'::jsonb)) AS p
+               WHERE (p->>'id') = ANY($1::text[])
+             )`,
+            syncIds,
+            updated.email || null,
+            updated.contact_person || null
+          ).catch(() => {});
+        }
+      }
       res.json(updated);
     } catch (err) {
       next(err);
@@ -785,22 +885,7 @@ class CrmCoreController {
         );
         if (matched[0]) {
           customerId = matched[0].id;
-        } else if (entityType === 'Campaign') {
-        [record] = await queryCrmRowsWithRetry(
-          `SELECT c.*,
-                  c.expected_revenue::float AS expected_revenue,
-                  c.budgeted_cost::float AS budgeted_cost,
-                  c.actual_cost::float AS actual_cost,
-                  u.name AS owner_name, cu.name AS created_by_name, uu.name AS updated_by_name,
-                  pc.campaign_name AS parent_campaign_name
-           FROM crm_campaigns c
-           LEFT JOIN "User" u ON u.id = c.owner_id
-           LEFT JOIN "User" cu ON cu.id = c.created_by
-           LEFT JOIN "User" uu ON uu.id = c.updated_by
-           LEFT JOIN crm_campaigns pc ON pc.id = c.parent_campaign_id
-           WHERE c.id = $1`, entityId
-        );
-      } else {
+        } else {
           const createdCust = await prisma.customer.create({
             data: {
               name: lead.company_name,
@@ -830,25 +915,30 @@ class CrmCoreController {
         );
       }
 
-      // Create full standalone CRM Contact carrying over all Lead fields & map pin
+      // Create full standalone CRM Contact carrying over all Lead fields, FK links & map pin
       const cntNo = await nextCrmNumber('CNT');
+      const contactId = newId();
+      const [matchingAcc] = await prisma.$queryRawUnsafe(
+        `SELECT id FROM crm_accounts WHERE customer_id = $1 AND is_active = true LIMIT 1`,
+        customerId
+      ).catch(() => []);
       await prisma.$executeRawUnsafe(
         `INSERT INTO crm_contacts (
-          id, contact_no, customer_id, name, role, phone, mobile, fax, email, secondary_email,
+          id, contact_no, customer_id, account_id, lead_id, name, role, phone, mobile, fax, email, secondary_email,
           skype_id, twitter, email_opt_out, contact_image, owner_id, lead_source,
           salutation, first_name, last_name, title,
           mailing_address, mailing_flat_no, mailing_street, mailing_city, mailing_state,
           mailing_country, mailing_zip, mailing_lat, mailing_lng,
           is_primary, notes, description, created_by, updated_by
         ) VALUES (
-          $1,$2,$3,$4,'Primary Contact',$5,$6,$7,$8,$9,
-          $10,$11,$12,$13,$14,$15,
-          $16,$17,$18,$19,
-          $20,$21,$22,$23,$24,
-          $25,$26,$27,$28,
-          true,$29,$30,$31,$31
+          $1,$2,$3,$4,$5,$6,'Primary Contact',$7,$8,$9,$10,$11,
+          $12,$13,$14,$15,$16,$17,
+          $18,$19,$20,$21,
+          $22,$23,$24,$25,$26,
+          $27,$28,$29,$30,
+          true,$31,$32,$33,$33
         )`,
-        newId(), cntNo, customerId, lead.contact_person,
+        contactId, cntNo, customerId, matchingAcc?.id || null, lead.id, lead.contact_person,
         lead.phone || null, lead.mobile || null, lead.fax || null, lead.email || null, lead.secondary_email || null,
         lead.skype_id || null, lead.twitter || null, Boolean(lead.email_opt_out), lead.lead_image || null,
         lead.owner_id || getUserId(req), lead.source || null,
@@ -860,16 +950,16 @@ class CrmCoreController {
         `Converted from ${lead.lead_no}`, lead.description || lead.notes || null, getUserId(req)
       );
 
-      // Create Opportunity from Lead
+      // Create Opportunity from Lead (linked to Account, Contact & Lead FKs)
       const oppId = newId();
       const oppNo = await nextCrmNumber('OPP');
       const prob = await getStageProbability('Qualification');
       await prisma.$executeRawUnsafe(
         `INSERT INTO crm_opportunities (
-          id, opp_no, customer_id, lead_id, title, value, stage, probability,
+          id, opp_no, customer_id, account_id, account_name, contact_id, contact_name, lead_id, title, value, stage, probability,
           expected_close, owner_id, region, product_group, notes, created_by, updated_by
-        ) VALUES ($1,$2,$3,$4,$5,$6,'Qualification',$7,$8::date,$9,$10,$11,$12,$13,$13)`,
-        oppId, oppNo, customerId, lead.id,
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'Qualification',$11,$12::date,$13,$14,$15,$16,$17,$17)`,
+        oppId, oppNo, customerId, matchingAcc?.id || null, lead.company_name || null, contactId, lead.contact_person || null, lead.id,
         opportunityTitle || `${lead.company_name} — ${lead.product_interest || 'New Opportunity'}`,
         num(estimatedValue, 0),
         prob,
@@ -882,13 +972,13 @@ class CrmCoreController {
       );
 
       await prisma.$executeRawUnsafe(
-        `UPDATE crm_leads SET status = 'Converted', converted_customer_id = $2, converted_opportunity_id = $3,
-         converted_at = NOW(), updated_by = $4, updated_at = NOW() WHERE id = $1`,
-        id, customerId, oppId, getUserId(req)
+        `UPDATE crm_leads SET status = 'Converted', converted_customer_id = $2, converted_contact_id = $3, converted_opportunity_id = $4,
+         converted_at = NOW(), updated_by = $5, updated_at = NOW() WHERE id = $1`,
+        id, customerId, contactId, oppId, getUserId(req)
       );
 
       await logCrmAudit(req, 'Lead', id, 'CONVERT', `Converted ${lead.lead_no} -> Customer ${customerId}, Contact ${cntNo} & Opportunity ${oppNo}`);
-      res.json({ ok: true, customerId, contactNo: cntNo, opportunityId: oppId, oppNo });
+      res.json({ ok: true, customerId, contactId, contactNo: cntNo, opportunityId: oppId, oppNo });
     } catch (err) {
       next(err);
     }
@@ -1217,6 +1307,78 @@ class CrmCoreController {
       if (diffCount === 0) {
         await logCrmAudit(req, 'Contact', id, 'UPDATE', `Updated contact ${existing.contact_no || id} (${nextName})`);
       }
+
+      // Cross-record FK sync: propagate Contact edits to linked Lead, Deals, Primary Customer & Meeting participants
+      if (updated) {
+        await prisma.$executeRawUnsafe(
+          `UPDATE crm_leads SET
+             contact_person = $2, first_name = COALESCE($3, first_name), last_name = COALESCE($4, last_name),
+             salutation = COALESCE($5, salutation), title = COALESCE($6, title),
+             phone = $7, mobile = $8, email = $9, secondary_email = $10,
+             lead_image = COALESCE($11, lead_image),
+             address_line = COALESCE($12, address_line),
+             city = COALESCE($13, city),
+             state = COALESCE($14, state),
+             zip_code = COALESCE($15, zip_code),
+             updated_at = NOW()
+           WHERE converted_contact_id = $1 OR ($16::text IS NOT NULL AND id = $16)`,
+          id,
+          updated.name,
+          updated.first_name,
+          updated.last_name,
+          updated.salutation,
+          updated.title,
+          updated.phone,
+          updated.mobile,
+          updated.email,
+          updated.secondary_email,
+          updated.contact_image,
+          updated.mailing_address,
+          updated.mailing_city,
+          updated.mailing_state,
+          updated.mailing_zip,
+          updated.lead_id || null
+        ).catch(() => {});
+
+        await prisma.$executeRawUnsafe(
+          `UPDATE crm_opportunities SET contact_name = $2, updated_at = NOW() WHERE contact_id = $1`,
+          id,
+          updated.name
+        ).catch(() => {});
+
+        if (updated.is_primary && updated.customer_id) {
+          await prisma.customer.update({
+            where: { id: updated.customer_id },
+            data: {
+              contactPerson: updated.name || undefined,
+              phone: updated.phone || updated.mobile || null,
+              email: updated.email || null,
+            },
+          }).catch(() => {});
+        }
+
+        const syncIds = [id, updated.lead_id].filter(Boolean);
+        await prisma.$executeRawUnsafe(
+          `UPDATE crm_meetings m SET
+             participants = COALESCE((
+               SELECT jsonb_agg(
+                 CASE WHEN (p->>'id') = ANY($1::text[])
+                   THEN p || jsonb_build_object('email', COALESCE($2, p->>'email'), 'name', COALESCE($3, p->>'name'))
+                   ELSE p
+                 END
+               )
+               FROM jsonb_array_elements(COALESCE(m.participants, '[]'::jsonb)) AS p
+             ), '[]'::jsonb),
+             updated_at = NOW()
+           WHERE EXISTS (
+             SELECT 1 FROM jsonb_array_elements(COALESCE(m.participants, '[]'::jsonb)) AS p
+             WHERE (p->>'id') = ANY($1::text[])
+           )`,
+          syncIds,
+          updated.email || null,
+          updated.name || null
+        ).catch(() => {});
+      }
       res.json(updated);
     } catch (err) { next(err); }
   }
@@ -1498,6 +1660,39 @@ class CrmCoreController {
       });
       if (diffCount === 0) {
         await logCrmAudit(req, 'Account', id, 'UPDATE', `Updated account ${existing.account_no}`);
+      }
+
+      // Cross-record FK sync: propagate Account edits to linked Customer, Deals & Converted Leads
+      if (updated) {
+        if (updated.customer_id) {
+          await prisma.customer.update({
+            where: { id: updated.customer_id },
+            data: {
+              name: updated.account_name || undefined,
+              phone: updated.phone || null,
+              address: updated.billing_address || undefined,
+            },
+          }).catch(() => {});
+          await prisma.$executeRawUnsafe(
+            `UPDATE crm_leads SET
+               company_name = COALESCE(NULLIF($2,''), company_name),
+               phone = COALESCE($3, phone),
+               website = COALESCE($4, website),
+               updated_at = NOW()
+             WHERE converted_customer_id = $1`,
+            updated.customer_id,
+            updated.account_name,
+            updated.phone,
+            updated.website
+          ).catch(() => {});
+        }
+        await prisma.$executeRawUnsafe(
+          `UPDATE crm_opportunities SET account_name = $2, updated_at = NOW()
+           WHERE account_id = $1 OR ($3::text IS NOT NULL AND customer_id = $3)`,
+          id,
+          updated.account_name,
+          updated.customer_id || null
+        ).catch(() => {});
       }
       res.json(updated);
     } catch (err) { next(err); }
@@ -1829,12 +2024,12 @@ class CrmCoreController {
       if (accountName && String(accountName).trim()) {
         params.push(`%${String(accountName).trim()}%`);
         const idx = params.length;
-        where.push(`COALESCE(NULLIF(o.account_name,''), a.account_name, c.name, '') ILIKE $${idx}`);
+        where.push(`COALESCE(NULLIF(a.account_name,''), NULLIF(c.name,''), NULLIF(o.account_name,''), '') ILIKE $${idx}`);
       }
       if (contactName && String(contactName).trim()) {
         params.push(`%${String(contactName).trim()}%`);
         const idx = params.length;
-        where.push(`COALESCE(NULLIF(o.contact_name,''), ct.name, '') ILIKE $${idx}`);
+        where.push(`COALESCE(NULLIF(ct.name,''), NULLIF(o.contact_name,''), '') ILIKE $${idx}`);
       }
       if (dealType) { params.push(dealType); where.push(`LOWER(COALESCE(o.deal_type,'')) = LOWER($${params.length})`); }
       if (leadSource) { params.push(leadSource); where.push(`LOWER(COALESCE(o.lead_source,'')) = LOWER($${params.length})`); }
@@ -1880,8 +2075,8 @@ class CrmCoreController {
         where.push(`(
           o.opp_no ILIKE $${idx}
           OR o.title ILIKE $${idx}
-          OR COALESCE(NULLIF(o.account_name,''), a.account_name, c.name, '') ILIKE $${idx}
-          OR COALESCE(NULLIF(o.contact_name,''), ct.name, '') ILIKE $${idx}
+          OR COALESCE(NULLIF(a.account_name,''), NULLIF(c.name,''), NULLIF(o.account_name,''), '') ILIKE $${idx}
+          OR COALESCE(NULLIF(ct.name,''), NULLIF(o.contact_name,''), '') ILIKE $${idx}
           OR COALESCE(o.next_step,'') ILIKE $${idx}
           OR COALESCE(o.campaign_source,'') ILIKE $${idx}
           OR COALESCE(o.city,'') ILIKE $${idx}
@@ -1904,9 +2099,9 @@ class CrmCoreController {
         SELECT o.*,
                o.latitude::float AS latitude,
                o.longitude::float AS longitude,
-               COALESCE(NULLIF(o.account_name,''), a.account_name, c.name, '') AS customer_name,
-               COALESCE(NULLIF(o.account_name,''), a.account_name, c.name, '') AS account_display_name,
-               COALESCE(NULLIF(o.contact_name,''), ct.name, '') AS contact_display_name,
+               COALESCE(NULLIF(a.account_name,''), NULLIF(c.name,''), NULLIF(o.account_name,''), '') AS customer_name,
+               COALESCE(NULLIF(a.account_name,''), NULLIF(c.name,''), NULLIF(o.account_name,''), '') AS account_display_name,
+               COALESCE(NULLIF(ct.name,''), NULLIF(o.contact_name,''), '') AS contact_display_name,
                COALESCE(a.phone, c.phone, '') AS customer_phone,
                COALESCE(a.website, '') AS account_website,
                COALESCE(c.email, '') AS customer_email,
@@ -1939,9 +2134,9 @@ class CrmCoreController {
         `SELECT o.*,
                 o.latitude::float AS latitude,
                 o.longitude::float AS longitude,
-                COALESCE(NULLIF(o.account_name,''), a.account_name, c.name, '') AS customer_name,
-                COALESCE(NULLIF(o.account_name,''), a.account_name, c.name, '') AS account_display_name,
-                COALESCE(NULLIF(o.contact_name,''), ct.name, '') AS contact_display_name,
+                COALESCE(NULLIF(a.account_name,''), NULLIF(c.name,''), NULLIF(o.account_name,''), '') AS customer_name,
+                COALESCE(NULLIF(a.account_name,''), NULLIF(c.name,''), NULLIF(o.account_name,''), '') AS account_display_name,
+                COALESCE(NULLIF(ct.name,''), NULLIF(o.contact_name,''), '') AS contact_display_name,
                 COALESCE(a.phone, c.phone, '') AS customer_phone,
                 COALESCE(a.website, '') AS account_website,
                 COALESCE(c.email, '') AS customer_email,
@@ -2045,9 +2240,9 @@ class CrmCoreController {
       await logCrmAudit(req, 'Opportunity', id, 'CREATE', `Created Deal ${oppNo}: ${resolvedTitle}`);
       const [created] = await queryCrmRowsWithRetry(
         `SELECT o.*, o.latitude::float AS latitude, o.longitude::float AS longitude,
-                COALESCE(NULLIF(o.account_name,''), a.account_name, c.name, '') AS customer_name,
-                COALESCE(NULLIF(o.account_name,''), a.account_name, c.name, '') AS account_display_name,
-                COALESCE(NULLIF(o.contact_name,''), ct.name, '') AS contact_display_name,
+                COALESCE(NULLIF(a.account_name,''), NULLIF(c.name,''), NULLIF(o.account_name,''), '') AS customer_name,
+                COALESCE(NULLIF(a.account_name,''), NULLIF(c.name,''), NULLIF(o.account_name,''), '') AS account_display_name,
+                COALESCE(NULLIF(ct.name,''), NULLIF(o.contact_name,''), '') AS contact_display_name,
                 u.name AS owner_name,
                 ROUND((o.value * o.probability)/100.0, 2)::float AS weighted_value
          FROM crm_opportunities o
@@ -2137,9 +2332,9 @@ class CrmCoreController {
 
       const [updated] = await queryCrmRowsWithRetry(
         `SELECT o.*, o.latitude::float AS latitude, o.longitude::float AS longitude,
-                COALESCE(NULLIF(o.account_name,''), a.account_name, c.name, '') AS customer_name,
-                COALESCE(NULLIF(o.account_name,''), a.account_name, c.name, '') AS account_display_name,
-                COALESCE(NULLIF(o.contact_name,''), ct.name, '') AS contact_display_name,
+                COALESCE(NULLIF(a.account_name,''), NULLIF(c.name,''), NULLIF(o.account_name,''), '') AS customer_name,
+                COALESCE(NULLIF(a.account_name,''), NULLIF(c.name,''), NULLIF(o.account_name,''), '') AS account_display_name,
+                COALESCE(NULLIF(ct.name,''), NULLIF(o.contact_name,''), '') AS contact_display_name,
                 u.name AS owner_name,
                 ROUND((o.value * o.probability)/100.0, 2)::float AS weighted_value
          FROM crm_opportunities o
@@ -2271,9 +2466,9 @@ class CrmCoreController {
       } else {
         [record] = await queryCrmRowsWithRetry(
           `SELECT o.*, o.latitude::float AS latitude, o.longitude::float AS longitude,
-                  COALESCE(NULLIF(o.account_name,''), a.account_name, c.name, '') AS customer_name,
-                  COALESCE(NULLIF(o.account_name,''), a.account_name, c.name, '') AS account_display_name,
-                  COALESCE(NULLIF(o.contact_name,''), ct.name, '') AS contact_display_name,
+                  COALESCE(NULLIF(a.account_name,''), NULLIF(c.name,''), NULLIF(o.account_name,''), '') AS customer_name,
+                  COALESCE(NULLIF(a.account_name,''), NULLIF(c.name,''), NULLIF(o.account_name,''), '') AS account_display_name,
+                  COALESCE(NULLIF(ct.name,''), NULLIF(o.contact_name,''), '') AS contact_display_name,
                   COALESCE(a.phone, c.phone, '') AS customer_phone,
                   COALESCE(a.website, '') AS account_website,
                   COALESCE(c.email, '') AS customer_email,

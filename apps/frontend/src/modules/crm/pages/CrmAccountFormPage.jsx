@@ -15,6 +15,7 @@ import {
   UserCog,
 } from 'lucide-react';
 import { api } from '@/lib/axios';
+import { invalidateAllCrmQueries } from '../utils/crmUtils';
 import { CrmAvatarUploader, CrmLookupModal } from '../components/CrmEntityPickers';
 import {
   ACCOUNT_OWNERSHIP_OPTIONS,
@@ -178,9 +179,7 @@ function CrmAccountFormInner({ id, isEdit, existingAccount, bootstrap }) {
         ? (await api.put(`/crm/accounts/${id}`, payload)).data
         : (await api.post('/crm/accounts', payload)).data,
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['crm-accounts'] });
-      qc.invalidateQueries({ queryKey: ['crm-accounts-lookup'] });
-      qc.invalidateQueries({ queryKey: ['crm-account-detail', id] });
+      invalidateAllCrmQueries(qc);
       Swal.fire({
         icon: 'success',
         title: isEdit ? 'Account Updated' : 'Account Created',

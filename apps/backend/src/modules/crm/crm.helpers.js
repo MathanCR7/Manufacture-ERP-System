@@ -78,7 +78,154 @@ const promoteCrmUploadToRecordFolder = (rawUrl, moduleFolder, recordNo, suffix =
   return `/uploads/crm/${folder}/${safeNo}/${newFilename}`;
 };
 
-const sendCrmEmail = async ({ to, subject, html, text, documentType = 'CRM_ACTIVITY', documentNo = 'CRM' }) => {
+const escapeHtml = (v) => String(v ?? '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;');
+
+const formatIcsDate = (dInput) => {
+  const d = dInput instanceof Date ? dInput : new Date(dInput);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+};
+
+/**
+ * Generates an RFC 5545 .ics calendar invite so Gmail/Outlook/Apple Mail display RSVP buttons.
+ */
+const buildIcsInvite = ({ uid, title, description = '', location = '', startAt, endAt, allDay = false, organizerName = 'Manufacturing ERP', organizerEmail = 'noreply@erp.leonex.net', attendees = [] }) => {
+  if (!startAt) return null;
+  const s = new Date(startAt);
+  if (Number.isNaN(s.getTime())) return null;
+  const e = endAt ? new Date(endAt) : new Date(s.getTime() + 30 * 60000);
+  const esc = (str) => String(str || '').replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Manufacturing ERP//CRM Calendar//EN',
+    'CALSCALE:GREGORIAN',
+    'METHOD:REQUEST',
+    'BEGIN:VEVENT',
+    `UID:${esc(uid || `${Date.now()}@erp.leonex.net`)}`,
+    `DTSTAMP:${formatIcsDate(new Date())}`,
+    allDay ? `DTSTART;VALUE=DATE:${formatIcsDate(s).slice(0, 8)}` : `DTSTART:${formatIcsDate(s)}`,
+    allDay ? `DTEND;VALUE=DATE:${formatIcsDate(new Date(e.getTime() + 86400000)).slice(0, 8)}` : `DTEND:${formatIcsDate(e)}`,
+    `SUMMARY:${esc(title)}`,
+    description ? `DESCRIPTION:${esc(description)}` : '',
+    location ? `LOCATION:${esc(location)}` : '',
+    `ORGANIZER;CN=${esc(organizerName)}:mailto:${organizerEmail}`,
+    ...attendees.map((email) => `ATTENDEE;RSVP=TRUE;ROLE=REQ-PARTICIPANT:mailto:${String(email).trim()}`),
+    'STATUS:CONFIRMED',
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].filter(Boolean);
+  return lines.join('\r\n');
+};
+
+/**
+ * Executive responsive HTML invitation email template used across CRM Meetings, Calls & Tasks.
+ */
+const buildCrmInviteEmailHtml = ({
+  badge = 'MEETING INVITATION',
+  accent = '#2563eb',
+  accentDark = '#1d4ed8',
+  docNo = '',
+  title = '',
+  subtitle = '',
+  dateBadgeMonth = '',
+  dateBadgeDay = '',
+  rows = [],
+  participants = [],
+  ctaLabel = '',
+  ctaUrl = '',
+  secondaryLabel = '',
+  secondaryUrl = '',
+  notes = '',
+  footerNote = 'Sent from Manufacturing ERP · CRM Module',
+}) => {
+  const detailRowsHtml = rows
+    .filter((r) => r && r.value)
+    .map(
+      (r) => `
+      <tr>
+        <td style="padding:10px 12px;width:136px;vertical-align:top;font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.04em;border-bottom:1px solid #f1f5f9;">${escapeHtml(r.label)}</td>
+        <td style="padding:10px 12px;vertical-align:top;font-size:13.5px;color:#0f172a;font-weight:500;border-bottom:1px solid #f1f5f9;">${r.htmlValue || escapeHtml(r.value)}</td>
+      </tr>`
+    )
+    .join('');
+
+  const pillsHtml = participants.length
+    ? `<div style="margin-top:16px;">
+         <div style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px;">Invited Participants (${participants.length})</div>
+         <div>${participants
+           .map(
+             (p) => `<span style="display:inline-block;margin:0 6px 6px 0;padding:4px 10px;border-radius:999px;background:#eef2ff;border:1px solid #c7d2fe;color:#3730a3;font-size:12px;font-weight:600;">${escapeHtml(p)}</span>`
+           )
+           .join('')}</div>
+       </div>`
+    : '';
+
+  const ctasHtml = (ctaUrl || secondaryUrl)
+    ? `<div style="margin-top:22px;text-align:center;">
+         ${ctaUrl ? `<a href="${escapeHtml(ctaUrl)}" target="_blank" style="display:inline-block;padding:12px 26px;background:linear-gradient(135deg,${accent},${accentDark});color:#ffffff;text-decoration:none;font-weight:700;font-size:13.5px;border-radius:8px;box-shadow:0 4px 10px rgba(37,99,235,.22);margin:0 6px 8px;">${escapeHtml(ctaLabel || 'Open Details')}</a>` : ''}
+         ${secondaryUrl ? `<a href="${escapeHtml(secondaryUrl)}" target="_blank" style="display:inline-block;padding:11px 20px;background:#f8fafc;border:1px solid #cbd5e1;color:#1e293b;text-decoration:none;font-weight:700;font-size:13px;border-radius:8px;margin:0 6px 8px;">${escapeHtml(secondaryLabel || 'View Location')}</a>` : ''}
+       </div>`
+    : '';
+
+  const notesHtml = notes
+    ? `<div style="margin-top:18px;padding:14px 16px;background:#f8fafc;border-left:4px solid ${accent};border-radius:6px;color:#334155;font-size:13px;line-height:1.6;">
+         <div style="font-size:11px;font-weight:800;color:${accentDark};text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px;">Agenda / Notes</div>
+         ${escapeHtml(notes).replace(/\r?\n/g, '<br/>')}
+       </div>`
+    : '';
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/></head>
+<body style="margin:0;padding:24px 12px;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0f172a;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:620px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;box-shadow:0 10px 30px rgba(15,23,42,.08);">
+    <tr>
+      <td style="background:linear-gradient(135deg,${accent},${accentDark});padding:26px 28px;color:#ffffff;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+          <tr>
+            <td style="vertical-align:top;">
+              <div style="display:inline-block;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.18);font-size:10px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;margin-bottom:10px;">${escapeHtml(badge)}${docNo ? ` &nbsp;·&nbsp; ${escapeHtml(docNo)}` : ''}</div>
+              <h1 style="margin:0;font-size:21px;line-height:1.3;font-weight:800;color:#ffffff;">${escapeHtml(title)}</h1>
+              ${subtitle ? `<p style="margin:6px 0 0;font-size:13px;color:rgba(255,255,255,.88);">${escapeHtml(subtitle)}</p>` : ''}
+            </td>
+            ${dateBadgeDay ? `<td style="width:68px;vertical-align:top;padding-left:14px;">
+              <div style="width:64px;border-radius:12px;background:#ffffff;text-align:center;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,.18);">
+                <div style="background:#ef4444;color:#ffffff;font-size:10px;font-weight:800;letter-spacing:.08em;padding:4px 0;text-transform:uppercase;">${escapeHtml(dateBadgeMonth)}</div>
+                <div style="color:#0f172a;font-size:24px;font-weight:900;line-height:1.4;padding:2px 0 4px;">${escapeHtml(dateBadgeDay)}</div>
+              </div>
+            </td>` : ''}
+          </tr>
+        </table>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:24px 28px;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;">
+          ${detailRowsHtml}
+        </table>
+        ${pillsHtml}
+        ${notesHtml}
+        ${ctasHtml}
+      </td>
+    </tr>
+    <tr>
+      <td style="background:#f8fafc;border-top:1px solid #e2e8f0;padding:16px 28px;text-align:center;">
+        <p style="margin:0;font-size:11.5px;font-weight:600;color:#475569;">${escapeHtml(footerNote)}</p>
+        <p style="margin:4px 0 0;font-size:10.5px;color:#94a3b8;">A calendar invite (.ics) may be attached so you can RSVP with one click.</p>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+};
+
+const sendCrmEmail = async ({ to, subject, html, text, attachments = [], documentType = 'CRM_ACTIVITY', documentNo = 'CRM' }) => {
   const nodemailer = require('nodemailer');
   const { logCommunication } = require('../../utils/communication');
   const recipients = (Array.isArray(to) ? to : String(to || '').split(','))
@@ -114,6 +261,7 @@ const sendCrmEmail = async ({ to, subject, html, text, documentType = 'CRM_ACTIV
       subject,
       text: text || '',
       html: html || undefined,
+      attachments: Array.isArray(attachments) && attachments.length ? attachments : undefined,
     });
     await logCommunication({
       documentType,
@@ -486,6 +634,9 @@ module.exports = {
   buildDateRange,
   parsePeriodDays,
   fetchLiveCustomerMap,
+  escapeHtml,
+  buildIcsInvite,
+  buildCrmInviteEmailHtml,
   sendCrmEmail,
   CRM_UPLOADS_ROOT,
   safePathSeg,

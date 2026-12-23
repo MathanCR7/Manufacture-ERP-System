@@ -40,7 +40,7 @@ export function CrmEntityLookupField({
       params: { type: entityType, search: recordSearch || undefined },
     })).data,
     enabled: lookupOpen && Boolean(entityType),
-    staleTime: 15 * 1000,
+    staleTime: 0,
   });
 
   const Icon = mode === 'name' ? UserCheck : Building2;
@@ -243,7 +243,8 @@ export function CrmAddParticipantsModal({
   const { data: candidates = [], isLoading } = useQuery({
     queryKey: ['crm-participants-source', source],
     queryFn: async () => (await api.get('/crm/activities/related-lookup', { params: { type: source } })).data,
-    staleTime: 20 * 1000,
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 
   const selectedKeys = useMemo(() => new Set(selected.map((p) => `${p.type}:${p.id}`)), [selected]);

@@ -8,6 +8,9 @@ const {
   nextCrmNumber,
   logCrmAudit,
   safeJsonArray,
+  escapeHtml,
+  buildIcsInvite,
+  buildCrmInviteEmailHtml,
   sendCrmEmail,
 } = require('./crm.helpers');
 
@@ -196,7 +199,8 @@ async function findOverlaps({ ownerId, startAt, endAt, excludeId = null }) {
 }
 
 async function sendMeetingInviteEmails(meeting, hostName = 'CRM Team') {
-  const participantEmails = safeJsonArray(meeting.participants)
+  const participantRows = safeJsonArray(meeting.participants);
+  const participantEmails = participantRows
     .map((p) => String(p?.email || '').trim().toLowerCase())
     .filter(Boolean);
   const extraEmails = parseEmailsList(meeting.invite_emails);
@@ -207,13 +211,21 @@ async function sendMeetingInviteEmails(meeting, hostName = 'CRM Team') {
 
   const whenStr = formatIstDateTime(meeting.start_at, meeting.all_day) +
     (meeting.all_day ? '' : ` – ${formatIstTime(meeting.end_at)} IST`);
+  const startDt = meeting.start_at ? new Date(meeting.start_at) : null;
+  const dateBadgeMonth = startDt && !Number.isNaN(startDt.getTime())
+    ? startDt.toLocaleString('en-IN', { month: 'short', timeZone: 'Asia/Kolkata' })
+    : '';
+  const dateBadgeDay = startDt && !Number.isNaN(startDt.getTime())
+    ? String(startDt.toLocaleString('en-IN', { day: '2-digit', timeZone: 'Asia/Kolkata' }))
+    : '';
   const venueLine = meeting.meeting_venue || 'Client location';
-  const locHref = meeting.meeting_url
-    ? meeting.meeting_url
-    : (meeting.latitude !== null && meeting.latitude !== undefined && meeting.longitude !== null && meeting.longitude !== undefined)
-      ? `https://www.google.com/maps?q=${meeting.latitude},${meeting.longitude}`
-      : (meeting.location ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(meeting.location)}` : '');
-  const locDisplay = meeting.meeting_url || meeting.location || 'To be confirmed';
+  const mapHref = (meeting.latitude !== null && meeting.latitude !== undefined && meeting.longitude !== null && meeting.longitude !== undefined)
+    ? `https://www.google.com/maps?q=${meeting.latitude},${meeting.longitude}`
+    : (meeting.location ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(meeting.location)}` : '');
+  const joinUrl = meeting.meeting_url || '';
+  const locDisplay = joinUrl || meeting.location || 'To be confirmed';
+  const participantLabels = participantRows.map((p) => (p?.name ? `${p.name}${p.email ? ` (${p.email})` : ''}` : (p?.email || ''))).filter(Boolean);
+  const allLabels = [...new Set([...participantLabels, ...extraEmails.filter((e) => !participantEmails.includes(e))])];
 
   const subject = `Meeting Invitation: ${meeting.title} (${whenStr})`;
   const text = [
@@ -223,34 +235,132 @@ async function sendMeetingInviteEmails(meeting, hostName = 'CRM Team') {
     `When: ${whenStr}`,
     `Venue: ${venueLine}`,
     `Location / Link: ${locDisplay}`,
-    locHref ? `Open: ${locHref}` : '',
+    joinUrl ? `Join Meeting: ${joinUrl}` : '',
+    mapHref ? `Google Maps: ${mapHref}` : '',
     meeting.description ? `\nAgenda / Notes:\n${meeting.description}` : '',
   ].filter(Boolean).join('\n');
 
-  const html = `
-    <div style="font-family:Arial,sans-serif;max-width:580px;margin:auto;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;">
-      <div style="background:#2563eb;color:#ffffff;padding:18px 24px;">
-        <h2 style="margin:0;font-size:18px;">${meeting.title}</h2>
-        <p style="margin:4px 0 0;font-size:12px;opacity:.9;">Meeting Invitation · ${meeting.meeting_no}</p>
-      </div>
-      <div style="padding:20px 24px;color:#1e293b;font-size:13px;line-height:1.6;">
-        <p><strong>When:</strong> ${whenStr}</p>
-        <p><strong>Venue:</strong> ${venueLine}</p>
-        <p><strong>Location / Link:</strong> ${locHref ? `<a href="${locHref}" style="color:#2563eb;">${locDisplay}</a>` : locDisplay}</p>
-        <p><strong>Host:</strong> ${hostName}</p>
-        ${meeting.related_label ? `<p><strong>Related To:</strong> ${meeting.related_type}: ${meeting.related_label}</p>` : ''}
-        ${meeting.description ? `<div style="margin-top:14px;padding:12px;background:#f8fafc;border-left:3px solid #2563eb;"><strong>Agenda / Description</strong><br/>${String(meeting.description).replace(/\n/g, '<br/>')}</div>` : ''}
-      </div>
-    </div>
-  `;
+  const html = buildCrmInviteEmailHtml({
+    badge: 'MEETING INVITATION',
+    accent: '#2563eb',
+    accentDark: '#1e40af',
+    docNo: meeting.meeting_no,
+    title: meeting.title,
+    subtitle: `Hosted by ${hostName}`,
+    dateBadgeMonth,
+    dateBadgeDay,
+    rows: [
+      { label: 'When', value: whenStr },
+      { label: 'Venue', value: venueLine },
+      {
+        label: joinUrl ? 'Meeting Link' : 'Location',
+        value: locDisplay,
+        htmlValue: (joinUrl || mapHref)
+          ? `<a href="${escapeHtml(joinUrl || mapHref)}" style="color:#2563eb;font-weight:600;text-decoration:none;">${escapeHtml(locDisplay)}</a>`
+          : escapeHtml(locDisplay),
+      },
+      { label: 'Organizer', value: hostName },
+      meeting.related_label ? { label: 'Related To', value: `${meeting.related_type || 'Record'}: ${meeting.related_label}` } : null,
+    ].filter(Boolean),
+    participants: allLabels,
+    ctaLabel: joinUrl ? 'Join Meeting Now' : (mapHref ? 'Open in Google Maps' : ''),
+    ctaUrl: joinUrl || mapHref || '',
+    secondaryLabel: joinUrl && mapHref ? 'View on Google Maps' : '',
+    secondaryUrl: joinUrl && mapHref ? mapHref : '',
+    notes: meeting.description || '',
+    footerNote: `Manufacturing ERP · Meeting ${meeting.meeting_no}`,
+  });
+
+  const ics = buildIcsInvite({
+    uid: `meeting-${meeting.id}@erp.leonex.net`,
+    title: meeting.title,
+    description: text,
+    location: joinUrl || meeting.location || venueLine,
+    startAt: meeting.start_at,
+    endAt: meeting.end_at,
+    allDay: Boolean(meeting.all_day),
+    organizerName: hostName,
+    organizerEmail: process.env.SMTP_EMAIL || 'noreply@erp.leonex.net',
+    attendees: allRecipients,
+  });
 
   return sendCrmEmail({
     to: allRecipients,
     subject,
     text,
     html,
+    attachments: ics ? [{ filename: `${meeting.meeting_no || 'meeting'}-invite.ics`, content: ics, contentType: 'text/calendar; charset=utf-8; method=REQUEST' }] : [],
     documentType: 'CRM_MEETING',
     documentNo: meeting.meeting_no,
+  });
+}
+
+async function sendCallInviteEmails(call, hostName = 'CRM Team', extraEmails = []) {
+  const recipients = [...new Set(parseEmailsList(extraEmails))];
+  if (recipients.length === 0) return { sent: 0, logged: 0, recipients: [], status: 'NO_RECIPIENTS' };
+  const whenStr = `${formatIstDateTime(call.start_at, false)} (${call.duration_minutes || 30} min)`;
+  const startDt = call.start_at ? new Date(call.start_at) : null;
+  const dateBadgeMonth = startDt && !Number.isNaN(startDt.getTime())
+    ? startDt.toLocaleString('en-IN', { month: 'short', timeZone: 'Asia/Kolkata' })
+    : '';
+  const dateBadgeDay = startDt && !Number.isNaN(startDt.getTime())
+    ? String(startDt.toLocaleString('en-IN', { day: '2-digit', timeZone: 'Asia/Kolkata' }))
+    : '';
+  const endDt = startDt && !Number.isNaN(startDt.getTime())
+    ? new Date(startDt.getTime() + Math.max(1, Number(call.duration_minutes || 30)) * 60000)
+    : null;
+  const subject = `Call Scheduled: ${call.subject} (${whenStr})`;
+  const text = [
+    `Call Scheduled: ${call.subject}`,
+    `Call No: ${call.call_no}`,
+    `Host: ${hostName}`,
+    `When: ${whenStr}`,
+    `Type: ${call.call_type || 'Outbound'}`,
+    call.call_purpose ? `Purpose: ${call.call_purpose}` : '',
+    call.call_agenda ? `\nAgenda:\n${call.call_agenda}` : '',
+  ].filter(Boolean).join('\n');
+
+  const html = buildCrmInviteEmailHtml({
+    badge: 'CALL INVITATION',
+    accent: '#059669',
+    accentDark: '#047857',
+    docNo: call.call_no,
+    title: call.subject,
+    subtitle: `${call.call_type || 'Outbound'} Call · Hosted by ${hostName}`,
+    dateBadgeMonth,
+    dateBadgeDay,
+    rows: [
+      { label: 'When', value: whenStr },
+      { label: 'Call Type', value: call.call_type || 'Outbound' },
+      call.call_for_label ? { label: 'Call For', value: `${call.call_for_type || 'Contact'}: ${call.call_for_label}` } : null,
+      call.call_purpose ? { label: 'Purpose', value: call.call_purpose } : null,
+      call.related_label ? { label: 'Related To', value: `${call.related_type || 'Account'}: ${call.related_label}` } : null,
+    ].filter(Boolean),
+    participants: recipients,
+    notes: call.call_agenda || call.description || '',
+    footerNote: `Manufacturing ERP · Call ${call.call_no}`,
+  });
+
+  const ics = buildIcsInvite({
+    uid: `call-${call.id}@erp.leonex.net`,
+    title: `Call: ${call.subject}`,
+    description: text,
+    location: 'Phone / Call',
+    startAt: call.start_at,
+    endAt: endDt,
+    organizerName: hostName,
+    organizerEmail: process.env.SMTP_EMAIL || 'noreply@erp.leonex.net',
+    attendees: recipients,
+  });
+
+  return sendCrmEmail({
+    to: recipients,
+    subject,
+    text,
+    html,
+    attachments: ics ? [{ filename: `${call.call_no || 'call'}-invite.ics`, content: ics, contentType: 'text/calendar; charset=utf-8; method=REQUEST' }] : [],
+    documentType: 'CRM_CALL',
+    documentNo: call.call_no,
   });
 }
 
@@ -273,10 +383,34 @@ class CrmActivitiesController {
         const rows = await prisma.$queryRawUnsafe(`SELECT id, name AS label, COALESCE(gstin, phone, '') AS sub, email FROM "Supplier" ORDER BY name ASC LIMIT 250`);
         items = rows;
       } else if (type === 'Contact' || type === 'Contacts') {
-        const rows = await prisma.$queryRawUnsafe(`SELECT id, name AS label, COALESCE(email, '') AS email, COALESCE(title, phone, '') AS sub FROM crm_contacts WHERE is_active = true ORDER BY name ASC LIMIT 300`);
+        const rows = await prisma.$queryRawUnsafe(`
+          SELECT ct.id,
+                 ct.name AS label,
+                 CASE
+                   WHEN l.id IS NOT NULL AND l.updated_at > ct.updated_at AND NULLIF(l.email,'') IS NOT NULL THEN l.email
+                   ELSE COALESCE(NULLIF(ct.email,''), l.email, '')
+                 END AS email,
+                 COALESCE(ct.title, ct.phone, l.company_name, '') AS sub
+          FROM crm_contacts ct
+          LEFT JOIN crm_leads l ON (l.id = ct.lead_id OR l.converted_contact_id = ct.id)
+          WHERE ct.is_active = true
+          ORDER BY ct.name ASC LIMIT 300
+        `);
         items = rows;
       } else if (type === 'Lead' || type === 'Leads') {
-        const rows = await prisma.$queryRawUnsafe(`SELECT id, contact_person AS label, COALESCE(email, '') AS email, COALESCE(company_name, phone, '') AS sub FROM crm_leads WHERE is_active = true ORDER BY created_at DESC LIMIT 300`);
+        const rows = await prisma.$queryRawUnsafe(`
+          SELECT l.id,
+                 l.contact_person AS label,
+                 CASE
+                   WHEN ct.id IS NOT NULL AND ct.updated_at > l.updated_at AND NULLIF(ct.email,'') IS NOT NULL THEN ct.email
+                   ELSE COALESCE(NULLIF(l.email,''), ct.email, '')
+                 END AS email,
+                 COALESCE(l.company_name, l.phone, '') AS sub
+          FROM crm_leads l
+          LEFT JOIN crm_contacts ct ON (ct.id = l.converted_contact_id OR ct.lead_id = l.id)
+          WHERE l.is_active = true
+          ORDER BY l.created_at DESC LIMIT 300
+        `);
         items = rows;
       } else if (type === 'Users') {
         const rows = await prisma.$queryRawUnsafe(`SELECT id, name AS label, COALESCE(email, '') AS email, role::text AS sub FROM "User" WHERE "isActive" = true ORDER BY name ASC LIMIT 200`);
@@ -422,10 +556,27 @@ class CrmActivitiesController {
       if (b.sendNotificationEmail && ownerId) {
         const [owner] = await prisma.$queryRawUnsafe(`SELECT name, email FROM "User" WHERE id = $1 LIMIT 1`, ownerId);
         if (owner?.email) {
+          const taskHtml = buildCrmInviteEmailHtml({
+            badge: 'TASK ASSIGNED',
+            accent: '#7c3aed',
+            accentDark: '#5b21b6',
+            docNo: taskNo,
+            title: optStr(b.subject),
+            subtitle: `Assigned to ${owner.name || 'Team Member'}`,
+            rows: [
+              { label: 'Due Date', value: dueDate || 'Not set' },
+              { label: 'Priority', value: priority },
+              { label: 'Status', value: status },
+              optStr(b.relatedLabel) ? { label: 'Related To', value: `${optStr(b.relatedType) || 'Record'}: ${optStr(b.relatedLabel)}` } : null,
+            ].filter(Boolean),
+            notes: b.description || '',
+            footerNote: `Manufacturing ERP · Task ${taskNo}`,
+          });
           emailResult = await sendCrmEmail({
             to: [owner.email],
             subject: `Task Assigned: ${optStr(b.subject)} (${taskNo})`,
             text: `Hello ${owner.name || ''},\nA task has been assigned to you:\nSubject: ${optStr(b.subject)}\nDue Date: ${dueDate || 'Not set'}\nPriority: ${priority}\nStatus: ${status}\n${b.description ? `Notes: ${b.description}` : ''}`,
+            html: taskHtml,
             documentType: 'CRM_TASK',
             documentNo: taskNo,
           });
@@ -880,7 +1031,20 @@ class CrmActivitiesController {
 
       await logCrmAudit(req, 'Call', id, 'CREATE', `Scheduled call ${callNo}: ${subject}`);
       const [created] = await prisma.$queryRawUnsafe(`SELECT c.*, u.name AS owner_name FROM crm_calls c LEFT JOIN "User" u ON u.id = c.owner_id WHERE c.id = $1`, id);
-      res.status(201).json({ ...created, overlaps });
+      let inviteResult = null;
+      if (b.sendInviteEmail && created) {
+        const extraEmails = parseEmailsList(b.inviteEmails || b.invite_emails || []);
+        if (!extraEmails.length && optStr(b.callForId)) {
+          const cfType = String(b.callForType || 'Contact').toLowerCase();
+          const tbl = cfType.startsWith('lead') ? 'crm_leads' : 'crm_contacts';
+          const [cfRow] = await prisma.$queryRawUnsafe(`SELECT email FROM ${tbl} WHERE id = $1 LIMIT 1`, optStr(b.callForId)).catch(() => []);
+          if (cfRow?.email) extraEmails.push(cfRow.email);
+        }
+        if (extraEmails.length) {
+          inviteResult = await sendCallInviteEmails(created, created.owner_name || 'CRM Host', extraEmails);
+        }
+      }
+      res.status(201).json({ ...created, overlaps, inviteResult });
     } catch (err) { next(err); }
   }
 

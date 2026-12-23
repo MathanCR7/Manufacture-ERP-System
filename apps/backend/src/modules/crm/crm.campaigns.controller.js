@@ -355,6 +355,16 @@ class CrmCampaignsController {
         await logCrmAudit(req, 'Campaign', id, 'UPDATE', `Updated campaign ${existing.campaign_no}`);
       }
 
+      // Propagate Campaign Name rename to linked Deals via FK / campaign_source
+      if (updated && existing.campaign_name !== updated.campaign_name) {
+        await prisma.$executeRawUnsafe(
+          `UPDATE crm_opportunities
+           SET campaign_id = $1, campaign_source = $2, updated_at = NOW()
+           WHERE campaign_id = $1 OR LOWER(COALESCE(campaign_source,'')) = LOWER($3) OR campaign_source = $4`,
+          id, updated.campaign_name, existing.campaign_name, existing.campaign_no
+        ).catch(() => {});
+      }
+
       res.json(normalizeCampaignRow(updated));
     } catch (err) {
       next(err);

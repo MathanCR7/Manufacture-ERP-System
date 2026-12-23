@@ -5,6 +5,7 @@ import Swal from 'sweetalert2';
 import { ArrowLeft, Loader2, Save } from 'lucide-react';
 import { api } from '@/lib/axios';
 import { CAMPAIGN_STATUS_OPTIONS, CAMPAIGN_TYPE_OPTIONS } from '../utils/crmOptions';
+import { invalidateAllCrmQueries } from '../utils/crmUtils';
 import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const EMPTY_FORM = {
@@ -85,9 +86,7 @@ export default function CrmCampaignFormPage({ bootstrap }) {
       return (await api.post('/crm/campaigns', payload)).data;
     },
     onSuccess: (saved) => {
-      qc.invalidateQueries({ queryKey: ['crm-campaigns'] });
-      qc.invalidateQueries({ queryKey: ['crm-campaign', id] });
-      qc.invalidateQueries({ queryKey: ['crm-record-detail', 'Campaign', id] });
+      invalidateAllCrmQueries(qc);
       if (saveAndNewFlag) {
         setSaveAndNewFlag(false);
         setDraft({ ...EMPTY_FORM, ownerId: bootstrap?.currentUser?.id || '' });

@@ -935,6 +935,80 @@ async function ensureCrmSchema(prisma = defaultPrisma, force = false) {
     `CREATE INDEX IF NOT EXISTS idx_crm_campaigns_type ON crm_campaigns(campaign_type);`,
     `CREATE INDEX IF NOT EXISTS idx_crm_campaigns_owner ON crm_campaigns(owner_id);`,
     `CREATE INDEX IF NOT EXISTS idx_crm_campaigns_parent ON crm_campaigns(parent_campaign_id);`,
+
+    // ─── Cross-module Foreign-Key Link Columns + Safe Backfill (Lead <-> Contact <-> Account <-> Deal <-> Campaign) ───
+    `ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS converted_contact_id TEXT;`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_leads_conv_contact ON crm_leads(converted_contact_id);`,
+    `ALTER TABLE crm_contacts ADD COLUMN IF NOT EXISTS lead_id TEXT;`,
+    `ALTER TABLE crm_contacts ADD COLUMN IF NOT EXISTS account_id TEXT;`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_contacts_lead ON crm_contacts(lead_id);`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_contacts_account ON crm_contacts(account_id);`,
+    `ALTER TABLE crm_opportunities ADD COLUMN IF NOT EXISTS campaign_id TEXT;`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_opps_campaign ON crm_opportunities(campaign_id);`,
+
+    // Backfill crm_contacts.lead_id from legacy "Converted from LD-XXXX" notes
+    `UPDATE crm_contacts ct
+     SET lead_id = l.id
+     FROM crm_leads l
+     WHERE ct.lead_id IS NULL
+       AND ct.notes = 'Converted from ' || l.lead_no;`,
+
+    // Backfill crm_leads.converted_contact_id from linked crm_contacts
+    `UPDATE crm_leads l
+     SET converted_contact_id = ct.id
+     FROM crm_contacts ct
+     WHERE l.converted_contact_id IS NULL
+       AND ct.lead_id = l.id;`,
+
+    // Backfill crm_contacts.account_id from matching crm_accounts.customer_id
+    `UPDATE crm_contacts ct
+     SET account_id = a.id
+     FROM crm_accounts a
+     WHERE ct.account_id IS NULL
+       AND ct.customer_id IS NOT NULL
+       AND a.customer_id = ct.customer_id
+       AND a.is_active = true;`,
+
+    // Backfill crm_opportunities.account_id from matching crm_accounts.customer_id
+    `UPDATE crm_opportunities o
+     SET account_id = a.id
+     FROM crm_accounts a
+     WHERE o.account_id IS NULL
+       AND o.customer_id IS NOT NULL
+       AND a.customer_id = o.customer_id
+       AND a.is_active = true;`,
+
+    // Backfill crm_opportunities.contact_id from converted lead's contact
+    `UPDATE crm_opportunities o
+     SET contact_id = l.converted_contact_id
+     FROM crm_leads l
+     WHERE o.contact_id IS NULL
+       AND o.lead_id = l.id
+       AND l.converted_contact_id IS NOT NULL;`,
+
+    // Backfill crm_opportunities.campaign_id from matching crm_campaigns
+    `UPDATE crm_opportunities o
+     SET campaign_id = cm.id
+     FROM crm_campaigns cm
+     WHERE o.campaign_id IS NULL
+       AND o.campaign_source IS NOT NULL
+       AND (LOWER(o.campaign_source) = LOWER(cm.campaign_name) OR o.campaign_source = cm.campaign_no);`,
+
+    // Heal converted Lead -> Contact email/phone/name drift ONLY where Lead was updated more recently than Contact
+    `UPDATE crm_contacts ct
+     SET email = COALESCE(NULLIF(l.email,''), ct.email),
+         phone = COALESCE(NULLIF(l.phone,''), ct.phone),
+         mobile = COALESCE(NULLIF(l.mobile,''), ct.mobile),
+         name = COALESCE(NULLIF(l.contact_person,''), ct.name),
+         updated_at = NOW()
+     FROM crm_leads l
+     WHERE (ct.lead_id = l.id OR ct.id = l.converted_contact_id)
+       AND l.updated_at > ct.updated_at
+       AND (
+         COALESCE(ct.email,'') IS DISTINCT FROM COALESCE(l.email,'')
+         OR COALESCE(ct.phone,'') IS DISTINCT FROM COALESCE(l.phone,'')
+         OR COALESCE(ct.mobile,'') IS DISTINCT FROM COALESCE(l.mobile,'')
+       );`,
   ];
 
   let applied = 0;

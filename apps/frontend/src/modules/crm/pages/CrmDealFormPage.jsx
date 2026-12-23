@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '@/lib/axios';
+import { invalidateAllCrmQueries } from '../utils/crmUtils';
 import { CrmLocationPickerModal } from '../components/CrmLocationPickerModal';
 import {
   DEAL_STAGES,
@@ -422,9 +423,7 @@ function CrmDealFormInner({ id, isEdit, existingDeal, presetStage, bootstrap }) 
       return (await api.post('/crm/deals', payload)).data;
     },
     onSuccess: (res, opts) => {
-      qc.invalidateQueries({ queryKey: ['crm-opportunities'] });
-      qc.invalidateQueries({ queryKey: ['crm-deal-detail', id] });
-      qc.invalidateQueries({ queryKey: ['crm-dashboard'] });
+      invalidateAllCrmQueries(qc);
       Swal.fire({
         icon: 'success',
         title: isEdit ? 'Deal Updated' : `Deal ${res?.opp_no || ''} Created`,

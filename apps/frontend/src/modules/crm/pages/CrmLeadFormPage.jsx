@@ -12,6 +12,7 @@ import {
   UserCog,
 } from 'lucide-react';
 import { api } from '@/lib/axios';
+import { invalidateAllCrmQueries } from '../utils/crmUtils';
 import { CrmAvatarUploader } from '../components/CrmEntityPickers';
 import {
   DEFAULT_INDUSTRIES,
@@ -164,9 +165,7 @@ function CrmLeadFormInner({ id, isEdit, existingLead, bootstrap }) {
         ? (await api.put(`/crm/leads/${id}`, payload)).data
         : (await api.post('/crm/leads', payload)).data,
     onSuccess: (res) => {
-      qc.invalidateQueries({ queryKey: ['crm-leads'] });
-      qc.invalidateQueries({ queryKey: ['crm-dashboard'] });
-      qc.invalidateQueries({ queryKey: ['crm-lead-detail', id] });
+      invalidateAllCrmQueries(qc);
       if (res?.duplicateWarning?.length) {
         Swal.fire({
           icon: 'warning',
