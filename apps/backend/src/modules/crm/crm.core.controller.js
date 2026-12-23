@@ -13,6 +13,7 @@ const {
   nextCrmNumber,
   getAllSettingsMap,
   logCrmAudit,
+  logFieldChanges,
   getStageProbability,
   fetchLiveCustomerMap,
   promoteCrmUploadToRecordFolder,
@@ -712,12 +713,39 @@ class CrmCoreController {
         getUserId(req)
       );
 
-      await logCrmAudit(req, 'Lead', id, 'UPDATE', `Updated lead ${existing.lead_no} (status: ${nextStatus})`);
       const [updated] = await prisma.$queryRawUnsafe(
         `SELECT l.*, l.annual_revenue::float AS annual_revenue, l.latitude::float AS latitude, l.longitude::float AS longitude, u.name AS owner_name
          FROM crm_leads l LEFT JOIN "User" u ON u.id = l.owner_id WHERE l.id = $1`,
         id
       );
+      const diffCount = await logFieldChanges(req, 'Lead', id, existing, updated, {
+        company_name: 'Company',
+        contact_person: 'Lead Name',
+        title: 'Title',
+        phone: 'Phone',
+        mobile: 'Mobile',
+        email: 'Email',
+        secondary_email: 'Secondary Email',
+        website: 'Website',
+        source: 'Lead Source',
+        status: 'Lead Status',
+        industry: 'Industry',
+        rating: 'Rating',
+        annual_revenue: 'Annual Revenue',
+        no_of_employees: 'No. of Employees',
+        city: 'City',
+        state: 'State',
+        address_line: 'Address',
+        zip_code: 'Zip Code',
+        product_interest: 'Product Interest',
+        next_follow_up: 'Next Follow-up',
+        owner_id: 'Lead Owner',
+        description: 'Description',
+        notes: 'Notes',
+      });
+      if (diffCount === 0) {
+        await logCrmAudit(req, 'Lead', id, 'UPDATE', `Updated lead ${existing.lead_no} (status: ${nextStatus})`);
+      }
       res.json(updated);
     } catch (err) {
       next(err);
@@ -1137,7 +1165,6 @@ class CrmCoreController {
         getUserId(req)
       );
 
-      await logCrmAudit(req, 'Contact', id, 'UPDATE', `Updated contact ${existing.contact_no || id} (${nextName})`);
       const [updated] = await prisma.$queryRawUnsafe(
         `SELECT ct.*, ct.mailing_lat::float AS mailing_lat, ct.mailing_lng::float AS mailing_lng,
                 ct.other_lat::float AS other_lat, ct.other_lng::float AS other_lng,
@@ -1151,6 +1178,30 @@ class CrmCoreController {
          WHERE ct.id = $1`,
         id
       );
+      const diffCount = await logFieldChanges(req, 'Contact', id, existing, updated, {
+        name: 'Contact Name',
+        title: 'Title',
+        department: 'Department',
+        phone: 'Phone',
+        mobile: 'Mobile',
+        other_phone: 'Other Phone',
+        home_phone: 'Home Phone',
+        email: 'Email',
+        secondary_email: 'Secondary Email',
+        lead_source: 'Lead Source',
+        vendor_name: 'Vendor Name',
+        mailing_address: 'Mailing Address',
+        mailing_city: 'Mailing City',
+        mailing_state: 'Mailing State',
+        other_address: 'Other Address',
+        other_city: 'Other City',
+        other_state: 'Other State',
+        owner_id: 'Contact Owner',
+        description: 'Description',
+      });
+      if (diffCount === 0) {
+        await logCrmAudit(req, 'Contact', id, 'UPDATE', `Updated contact ${existing.contact_no || id} (${nextName})`);
+      }
       res.json(updated);
     } catch (err) { next(err); }
   }
@@ -1397,7 +1448,6 @@ class CrmCoreController {
         getUserId(req)
       );
 
-      await logCrmAudit(req, 'Account', id, 'UPDATE', `Updated account ${existing.account_no}`);
       const [updated] = await prisma.$queryRawUnsafe(`
         SELECT a.*, a.annual_revenue::float AS annual_revenue,
                a.billing_lat::float AS billing_lat, a.billing_lng::float AS billing_lng,
@@ -1409,6 +1459,31 @@ class CrmCoreController {
         LEFT JOIN "Customer" c ON c.id = a.customer_id
         WHERE a.id = $1
       `, id);
+      const diffCount = await logFieldChanges(req, 'Account', id, existing, updated, {
+        account_name: 'Account Name',
+        account_site: 'Account Site',
+        account_number: 'Account Number',
+        account_type: 'Account Type',
+        industry: 'Industry',
+        annual_revenue: 'Annual Revenue',
+        rating: 'Rating',
+        phone: 'Phone',
+        fax: 'Fax',
+        website: 'Website',
+        ownership: 'Ownership',
+        employees: 'Employees',
+        billing_address: 'Billing Address',
+        billing_city: 'Billing City',
+        billing_state: 'Billing State',
+        shipping_address: 'Shipping Address',
+        shipping_city: 'Shipping City',
+        shipping_state: 'Shipping State',
+        owner_id: 'Account Owner',
+        description: 'Description',
+      });
+      if (diffCount === 0) {
+        await logCrmAudit(req, 'Account', id, 'UPDATE', `Updated account ${existing.account_no}`);
+      }
       res.json(updated);
     } catch (err) { next(err); }
   }
@@ -2045,7 +2120,6 @@ class CrmCoreController {
         getUserId(req)
       );
 
-      await logCrmAudit(req, 'Opportunity', id, 'UPDATE', `Updated Deal ${existing.opp_no} -> ${nextStage} (${prob}%)`);
       const [updated] = await queryCrmRowsWithRetry(
         `SELECT o.*, o.latitude::float AS latitude, o.longitude::float AS longitude,
                 COALESCE(NULLIF(o.account_name,''), a.account_name, c.name, '') AS customer_name,
@@ -2060,6 +2134,28 @@ class CrmCoreController {
          LEFT JOIN "User" u ON u.id = o.owner_id
          WHERE o.id = $1`, id
       );
+      const diffCount = await logFieldChanges(req, 'Opportunity', id, existing, updated, {
+        title: 'Deal Name',
+        account_name: 'Account Name',
+        contact_name: 'Contact Name',
+        stage: 'Stage',
+        value: 'Amount',
+        probability: 'Probability (%)',
+        expected_close: 'Closing Date',
+        deal_type: 'Type',
+        next_step: 'Next Step',
+        lead_source: 'Lead Source',
+        campaign_source: 'Campaign Source',
+        lost_reason: 'Lost Reason',
+        address_line: 'Deal Location',
+        city: 'City',
+        state: 'State',
+        owner_id: 'Deal Owner',
+        description: 'Description',
+      });
+      if (diffCount === 0) {
+        await logCrmAudit(req, 'Opportunity', id, 'UPDATE', `Updated Deal ${existing.opp_no} -> ${nextStage} (${prob}%)`);
+      }
       res.json({ ...updated, deal_no: updated.opp_no, value: num(updated.value), amount: num(updated.value), probability: num(updated.probability), weighted_value: num(updated.weighted_value) });
     } catch (err) { next(err); }
   }
@@ -2076,6 +2172,305 @@ class CrmCoreController {
       );
       await logCrmAudit(req, 'Opportunity', id, 'DELETE', `Archived Deal ${existing.opp_no}`);
       res.json({ success: true, id });
+    } catch (err) { next(err); }
+  }
+
+  // ─────────────────────── 5. UNIFIED RECORD DETAIL (OVERVIEW + TIMELINE) ───────────────────────
+  async getRecordDetail(req, res, next) {
+    try {
+      await ensureReady();
+      const rawType = String(req.params.entityType || '').toLowerCase();
+      const entityId = String(req.params.entityId || '').trim();
+      const typeMap = {
+        lead: 'Lead',
+        leads: 'Lead',
+        contact: 'Contact',
+        contacts: 'Contact',
+        account: 'Account',
+        accounts: 'Account',
+        deal: 'Opportunity',
+        deals: 'Opportunity',
+        opportunity: 'Opportunity',
+        opportunities: 'Opportunity',
+      };
+      const entityType = typeMap[rawType];
+      if (!entityType) return res.status(400).json({ message: `Unsupported entity type: ${rawType}` });
+
+      let record = null;
+      if (entityType === 'Lead') {
+        [record] = await queryCrmRowsWithRetry(
+          `SELECT l.*, l.annual_revenue::float AS annual_revenue, l.latitude::float AS latitude, l.longitude::float AS longitude,
+                  u.name AS owner_name, cu.name AS created_by_name, uu.name AS updated_by_name
+           FROM crm_leads l
+           LEFT JOIN "User" u ON u.id = l.owner_id
+           LEFT JOIN "User" cu ON cu.id = l.created_by
+           LEFT JOIN "User" uu ON uu.id = l.updated_by
+           WHERE l.id = $1`, entityId
+        );
+      } else if (entityType === 'Contact') {
+        [record] = await queryCrmRowsWithRetry(
+          `SELECT ct.*, ct.mailing_lat::float AS mailing_lat, ct.mailing_lng::float AS mailing_lng,
+                  ct.other_lat::float AS other_lat, ct.other_lng::float AS other_lng,
+                  c.name AS account_name, COALESCE(s.name, ct.vendor_name) AS resolved_vendor_name,
+                  u.name AS owner_name, cu.name AS created_by_name, uu.name AS updated_by_name
+           FROM crm_contacts ct
+           LEFT JOIN "Customer" c ON c.id = ct.customer_id
+           LEFT JOIN "Supplier" s ON s.id = ct.vendor_id
+           LEFT JOIN "User" u ON u.id = ct.owner_id
+           LEFT JOIN "User" cu ON cu.id = ct.created_by
+           LEFT JOIN "User" uu ON uu.id = ct.updated_by
+           WHERE ct.id = $1`, entityId
+        );
+      } else if (entityType === 'Account') {
+        [record] = await queryCrmRowsWithRetry(
+          `SELECT a.*, a.annual_revenue::float AS annual_revenue,
+                  a.billing_lat::float AS billing_lat, a.billing_lng::float AS billing_lng,
+                  a.shipping_lat::float AS shipping_lat, a.shipping_lng::float AS shipping_lng,
+                  u.name AS owner_name, cu.name AS created_by_name, uu.name AS updated_by_name,
+                  pa.account_name AS parent_account_name, c.name AS erp_customer_name
+           FROM crm_accounts a
+           LEFT JOIN "User" u ON u.id = a.owner_id
+           LEFT JOIN "User" cu ON cu.id = a.created_by
+           LEFT JOIN "User" uu ON uu.id = a.updated_by
+           LEFT JOIN crm_accounts pa ON pa.id = a.parent_account_id
+           LEFT JOIN "Customer" c ON c.id = a.customer_id
+           WHERE a.id = $1`, entityId
+        );
+      } else {
+        [record] = await queryCrmRowsWithRetry(
+          `SELECT o.*, o.latitude::float AS latitude, o.longitude::float AS longitude,
+                  COALESCE(NULLIF(o.account_name,''), a.account_name, c.name, '') AS customer_name,
+                  COALESCE(NULLIF(o.account_name,''), a.account_name, c.name, '') AS account_display_name,
+                  COALESCE(NULLIF(o.contact_name,''), ct.name, '') AS contact_display_name,
+                  COALESCE(a.phone, c.phone, '') AS customer_phone,
+                  COALESCE(a.website, '') AS account_website,
+                  COALESCE(c.email, '') AS customer_email,
+                  u.name AS owner_name, cu.name AS created_by_name, uu.name AS updated_by_name,
+                  ROUND((o.value * o.probability) / 100.0, 2)::float AS weighted_value
+           FROM crm_opportunities o
+           LEFT JOIN crm_accounts a ON a.id = o.account_id
+           LEFT JOIN crm_contacts ct ON ct.id = o.contact_id
+           LEFT JOIN "Customer" c ON c.id = o.customer_id
+           LEFT JOIN "User" u ON u.id = o.owner_id
+           LEFT JOIN "User" cu ON cu.id = o.created_by
+           LEFT JOIN "User" uu ON uu.id = o.updated_by
+           WHERE o.id = $1`, entityId
+        );
+        if (record) {
+          record = {
+            ...record,
+            deal_no: record.opp_no,
+            value: num(record.value),
+            amount: num(record.value),
+            probability: num(record.probability),
+            weighted_value: num(record.weighted_value),
+          };
+        }
+      }
+
+      if (!record) return res.status(404).json({ message: `${entityType} not found.` });
+
+      const auditTypes = entityType === 'Opportunity' ? ['Opportunity', 'Deal'] : [entityType];
+      const [audits, notes, attachments, tasks, meetings, calls, userRows] = await Promise.all([
+        prisma.$queryRawUnsafe(
+          `SELECT id, entity_type, entity_id, action, summary, before_json, after_json, user_id, user_name, created_at
+           FROM crm_audit_logs
+           WHERE LOWER(entity_type) = ANY($1::text[]) AND entity_id = $2
+           ORDER BY created_at DESC LIMIT 200`,
+          auditTypes.map((t) => t.toLowerCase()), entityId
+        ).catch(() => []),
+        prisma.$queryRawUnsafe(
+          `SELECT * FROM crm_notes WHERE LOWER(entity_type) = ANY($1::text[]) AND entity_id = $2 AND is_active = true ORDER BY created_at DESC`,
+          auditTypes.map((t) => t.toLowerCase()), entityId
+        ).catch(() => []),
+        prisma.$queryRawUnsafe(
+          `SELECT * FROM crm_attachments WHERE LOWER(entity_type) = ANY($1::text[]) AND entity_id = $2 AND is_active = true ORDER BY created_at DESC`,
+          auditTypes.map((t) => t.toLowerCase()), entityId
+        ).catch(() => []),
+        prisma.$queryRawUnsafe(
+          `SELECT t.id, t.task_no, t.subject, t.status, t.priority, t.due_date, t.created_at, t.updated_at, u.name AS owner_name
+           FROM crm_tasks t LEFT JOIN "User" u ON u.id = t.owner_id
+           WHERE t.is_active = true AND (t.name_id = $1 OR t.related_id = $1)
+           ORDER BY t.due_date ASC NULLS LAST, t.created_at DESC LIMIT 50`,
+          entityId
+        ).catch(() => []),
+        prisma.$queryRawUnsafe(
+          `SELECT m.id, m.meeting_no, m.title AS subject, m.status, m.start_at, m.end_at, m.location, m.meeting_venue, m.created_at, u.name AS owner_name
+           FROM crm_meetings m LEFT JOIN "User" u ON u.id = m.host_id
+           WHERE m.is_active = true AND (m.name_id = $1 OR m.related_id = $1)
+           ORDER BY m.start_at DESC LIMIT 50`,
+          entityId
+        ).catch(() => []),
+        prisma.$queryRawUnsafe(
+          `SELECT cl.id, cl.call_no, cl.subject, cl.call_status AS status, cl.call_type, cl.start_at, cl.duration_minutes, cl.created_at, u.name AS owner_name
+           FROM crm_calls cl LEFT JOIN "User" u ON u.id = cl.owner_id
+           WHERE cl.is_active = true AND (cl.call_for_id = $1 OR cl.related_id = $1)
+           ORDER BY cl.start_at DESC LIMIT 50`,
+          entityId
+        ).catch(() => []),
+        prisma.$queryRawUnsafe(`SELECT id, name FROM "User"`).catch(() => []),
+      ]);
+
+      const userNameMap = new Map(userRows.map((u) => [u.id, u.name]));
+      const prettifySummary = (row) => {
+        const s = String(row.summary || '').trim();
+        if (row.action === 'FIELD_UPDATE' && row.after_json?.field === 'owner_id') {
+          const fromN = userNameMap.get(row.before_json?.value) || row.before_json?.value || '—';
+          const toN = userNameMap.get(row.after_json?.value) || row.after_json?.value || '—';
+          return `${row.after_json?.label || 'Owner'} was updated from ${fromN} to ${toN}`;
+        }
+        return s || `${row.action} performed`;
+      };
+
+      // Split open vs closed activities
+      const allActivities = [
+        ...tasks.map((t) => ({ id: t.id, kind: 'Task', no: t.task_no, subject: t.subject, status: t.status, priority: t.priority, date: t.due_date || t.created_at, createdAt: t.created_at, ownerName: t.owner_name, path: `/crm/tasks/${t.id}/edit` })),
+        ...meetings.map((m) => ({ id: m.id, kind: 'Meeting', no: m.meeting_no, subject: m.subject, status: m.status, location: m.location || m.meeting_venue, date: m.start_at || m.created_at, createdAt: m.created_at, ownerName: m.owner_name, path: '/crm/meetings' })),
+        ...calls.map((c) => ({ id: c.id, kind: 'Call', no: c.call_no, subject: c.subject, status: c.status, callType: c.call_type, date: c.start_at || c.created_at, createdAt: c.created_at, ownerName: c.owner_name, path: '/crm/calls' })),
+      ];
+      const closedStatuses = new Set(['completed', 'closed', 'cancelled', 'missed', 'done']);
+      const openActivities = allActivities.filter((a) => !closedStatuses.has(String(a.status || '').toLowerCase()));
+      const closedActivities = allActivities.filter((a) => closedStatuses.has(String(a.status || '').toLowerCase()));
+
+      // Related Contacts & Related Deals
+      let relatedContacts = [];
+      let relatedDeals = [];
+      if (entityType === 'Account') {
+        [relatedDeals, relatedContacts] = await Promise.all([
+          prisma.$queryRawUnsafe(
+            `SELECT id, opp_no, title, stage, value::float AS value, probability::float AS probability, expected_close
+             FROM crm_opportunities
+             WHERE is_active = true AND (account_id = $1 OR ($2::text IS NOT NULL AND customer_id = $2))
+             ORDER BY created_at DESC LIMIT 30`,
+            entityId, record.customer_id || null
+          ).catch(() => []),
+          record.customer_id
+            ? prisma.$queryRawUnsafe(
+                `SELECT id, contact_no, name, title, email, phone, mobile
+                 FROM crm_contacts WHERE is_active = true AND customer_id = $1 ORDER BY name ASC LIMIT 30`,
+                record.customer_id
+              ).catch(() => [])
+            : Promise.resolve([]),
+        ]);
+      } else if (entityType === 'Contact') {
+        relatedDeals = await prisma.$queryRawUnsafe(
+          `SELECT id, opp_no, title, stage, value::float AS value, probability::float AS probability, expected_close
+           FROM crm_opportunities
+           WHERE is_active = true AND (contact_id = $1 OR ($2::text IS NOT NULL AND customer_id = $2))
+           ORDER BY created_at DESC LIMIT 30`,
+          entityId, record.customer_id || null
+        ).catch(() => []);
+      } else if (entityType === 'Lead' && record.converted_opportunity_id) {
+        relatedDeals = await prisma.$queryRawUnsafe(
+          `SELECT id, opp_no, title, stage, value::float AS value, probability::float AS probability, expected_close
+           FROM crm_opportunities WHERE id = $1`,
+          record.converted_opportunity_id
+        ).catch(() => []);
+      }
+
+      // Build unified Timeline (reverse chronological)
+      const timeline = [];
+      for (const a of audits) {
+        const act = String(a.action || '').toUpperCase();
+        let kind = 'field_update';
+        if (act === 'CREATE' || act === 'IMPORT') kind = 'created';
+        else if (act === 'NOTE_ADD') kind = 'note';
+        else if (act === 'ATTACHMENT_ADD') kind = 'attachment';
+        else if (act === 'CONVERT') kind = 'status';
+        else if (act === 'FIELD_UPDATE' && /status|stage/i.test(a.after_json?.label || '')) kind = 'status';
+        timeline.push({
+          id: `aud-${a.id}`,
+          kind,
+          category: kind === 'note' || kind === 'attachment' ? 'interaction' : 'history',
+          action: act,
+          summary: prettifySummary(a),
+          fieldLabel: a.after_json?.label || null,
+          fromValue: a.before_json?.value ?? null,
+          toValue: a.after_json?.value ?? null,
+          userName: a.user_name || 'System',
+          createdAt: a.created_at,
+        });
+      }
+
+      // Include historical notes/attachments that pre-date audit logging (dedup by ID when present, else by summary text)
+      const auditedNoteIds = new Set(
+        audits.filter((a) => String(a.action).toUpperCase() === 'NOTE_ADD' && a.after_json?.noteId).map((a) => a.after_json.noteId)
+      );
+      const auditedNoteSummaries = new Set(
+        audits.filter((a) => String(a.action).toUpperCase() === 'NOTE_ADD' && !a.after_json?.noteId).map((a) => String(a.summary || '').trim())
+      );
+      for (const n of notes) {
+        const expectedSummary = `Note added: "${String(n.body || '').slice(0, 140)}"`;
+        if (auditedNoteIds.has(n.id) || auditedNoteSummaries.has(expectedSummary)) continue;
+        timeline.push({
+          id: `note-${n.id}`,
+          kind: 'note',
+          category: 'interaction',
+          action: 'NOTE_ADD',
+          summary: expectedSummary,
+          userName: n.created_by_name || 'User',
+          createdAt: n.created_at,
+        });
+      }
+      const auditedAttIds = new Set(
+        audits.filter((a) => String(a.action).toUpperCase() === 'ATTACHMENT_ADD' && a.after_json?.attachmentId).map((a) => a.after_json.attachmentId)
+      );
+      const auditedAttSummaries = new Set(
+        audits.filter((a) => String(a.action).toUpperCase() === 'ATTACHMENT_ADD' && !a.after_json?.attachmentId).map((a) => String(a.summary || '').trim())
+      );
+      for (const att of attachments) {
+        const expectedSummary = `Attachment uploaded: ${att.file_name}`;
+        if (auditedAttIds.has(att.id) || auditedAttSummaries.has(expectedSummary)) continue;
+        timeline.push({
+          id: `att-${att.id}`,
+          kind: 'attachment',
+          category: 'interaction',
+          action: 'ATTACHMENT_ADD',
+          summary: expectedSummary,
+          userName: att.created_by_name || 'User',
+          createdAt: att.created_at,
+        });
+      }
+
+      for (const act of allActivities) {
+        timeline.push({
+          id: `act-${act.kind}-${act.id}`,
+          kind: 'activity',
+          category: 'interaction',
+          action: act.kind.toUpperCase(),
+          summary: `${act.kind}: ${act.subject} (${act.status})`,
+          userName: act.ownerName || 'User',
+          createdAt: act.createdAt || act.date,
+          path: act.path,
+        });
+      }
+
+      // Guarantee a Created entry exists if table had legacy seed row without CREATE audit log
+      if (!audits.some((a) => String(a.action).toUpperCase() === 'CREATE') && record.created_at) {
+        timeline.push({
+          id: `created-${entityId}`,
+          kind: 'created',
+          category: 'history',
+          action: 'CREATE',
+          summary: `${entityType === 'Opportunity' ? 'Deal' : entityType} created`,
+          userName: record.created_by_name || record.owner_name || 'System',
+          createdAt: record.created_at,
+        });
+      }
+
+      timeline.sort((x, y) => new Date(y.createdAt || 0).getTime() - new Date(x.createdAt || 0).getTime());
+
+      res.json({
+        entityType,
+        record,
+        notes,
+        attachments,
+        openActivities,
+        closedActivities,
+        relatedContacts,
+        relatedDeals,
+        timeline,
+      });
     } catch (err) { next(err); }
   }
 }

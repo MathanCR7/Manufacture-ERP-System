@@ -1,0 +1,1011 @@
+import { useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import Swal from 'sweetalert2';
+import {
+  Activity,
+  ArrowLeft,
+  Briefcase,
+  Building2,
+  CalendarClock,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Edit3,
+  ExternalLink,
+  FileText,
+  History,
+  Loader2,
+  MapPin,
+  MessageSquarePlus,
+  PanelLeft,
+  Paperclip,
+  Pencil,
+  Phone,
+  Plus,
+  Send,
+  Sparkles,
+  Upload,
+  UserRound,
+  Users,
+} from 'lucide-react';
+import { api } from '@/lib/axios';
+import { CrmStatusBadge } from '../components/CrmShared';
+import { DEAL_STAGES, resolveMediaUrl } from '../utils/crmOptions';
+import { formatDateShort, formatINR } from '../utils/crmUtils';
+import SearchableSelect from '@/components/ui/SearchableSelect';
+
+const LEAD_STATUS_BAR = [
+  'New',
+  'Contacted',
+  'Attempted to Contact',
+  'Contact in Future',
+  'Pre-Qualified',
+  'Qualified',
+  'Not Qualified',
+  'Junk Lead',
+  'Lost Lead',
+];
+
+const ENTITY_CONFIG = {
+  lead: {
+    apiType: 'Lead',
+    label: 'Lead',
+    backPath: '/crm/leads',
+    editBase: '/crm/leads',
+    detailBase: '/crm/leads',
+    updateEndpoint: (id) => `/crm/leads/${id}`,
+    icon: Sparkles,
+    accent: 'bg-indigo-600',
+  },
+  contact: {
+    apiType: 'Contact',
+    label: 'Contact',
+    backPath: '/crm/contacts',
+    editBase: '/crm/contacts',
+    detailBase: '/crm/contacts',
+    updateEndpoint: (id) => `/crm/contacts/${id}`,
+    icon: UserRound,
+    accent: 'bg-teal-600',
+  },
+  account: {
+    apiType: 'Account',
+    label: 'Account',
+    backPath: '/crm/accounts',
+    editBase: '/crm/accounts',
+    detailBase: '/crm/accounts',
+    updateEndpoint: (id) => `/crm/accounts/${id}`,
+    icon: Building2,
+    accent: 'bg-blue-600',
+  },
+  deal: {
+    apiType: 'Opportunity',
+    label: 'Deal',
+    backPath: '/crm/deals',
+    editBase: '/crm/deals',
+    detailBase: '/crm/deals',
+    updateEndpoint: (id) => `/crm/deals/${id}`,
+    icon: Briefcase,
+    accent: 'bg-violet-600',
+  },
+};
+
+function fmtTime(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+}
+
+function fmtDateGroup(iso) {
+  if (!iso) return 'Unknown Date';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'Unknown Date';
+  return d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+
+function fmtDateTime(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
+function DetailRow({ label, value, isLink = false, href = '', phone = false }) {
+  const display = value === null || value === undefined || String(value).trim() === '' ? '—' : value;
+  return (
+    <div className="flex flex-col sm:flex-row sm:items-center gap-1 py-1.5">
+      <span className="text-xs text-slate-500 dark:text-slate-400 sm:w-40 sm:text-right sm:pr-4 shrink-0">
+        {label}
+      </span>
+      <div className="flex-1 min-w-0 text-xs font-medium text-slate-800 dark:text-slate-100 break-words">
+        {display === '—' ? (
+          <span className="text-slate-400">—</span>
+        ) : phone ? (
+          <a href={`tel:${display}`} className="inline-flex items-center gap-1.5 hover:text-blue-600 dark:hover:text-blue-400">
+            <span>{display}</span>
+            <span className="h-5 w-5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 inline-flex items-center justify-center">
+              <Phone className="h-3 w-3" />
+            </span>
+          </a>
+        ) : isLink && href ? (
+          href.startsWith('http') || href.startsWith('mailto:') ? (
+            <a href={href} target={href.startsWith('http') ? '_blank' : undefined} rel="noreferrer" className="text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1">
+              <span>{display}</span>
+              {href.startsWith('http') && <ExternalLink className="h-3 w-3 shrink-0" />}
+            </a>
+          ) : (
+            <Link to={href} className="text-blue-600 dark:text-blue-400 hover:underline">{display}</Link>
+          )
+        ) : (
+          display
+        )}
+      </div>
+    </div>
+  );
+}
+
+function getTimelineNodeMeta(kind) {
+  switch (kind) {
+    case 'created':
+      return { Icon: Sparkles, bg: 'bg-emerald-100 dark:bg-emerald-950/70', color: 'text-emerald-600 dark:text-emerald-400' };
+    case 'status':
+      return { Icon: CheckCircle2, bg: 'bg-blue-100 dark:bg-blue-950/70', color: 'text-blue-600 dark:text-blue-400' };
+    case 'note':
+      return { Icon: MessageSquarePlus, bg: 'bg-amber-100 dark:bg-amber-950/70', color: 'text-amber-600 dark:text-amber-400' };
+    case 'attachment':
+      return { Icon: Paperclip, bg: 'bg-violet-100 dark:bg-violet-950/70', color: 'text-violet-600 dark:text-violet-400' };
+    case 'activity':
+      return { Icon: CalendarClock, bg: 'bg-sky-100 dark:bg-sky-950/70', color: 'text-sky-600 dark:text-sky-400' };
+    default:
+      return { Icon: Pencil, bg: 'bg-slate-200 dark:bg-slate-800', color: 'text-slate-600 dark:text-slate-300' };
+  }
+}
+
+export default function CrmRecordDetailPage({ entityType = 'lead' }) {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const fileRef = useRef(null);
+
+  const cfg = ENTITY_CONFIG[entityType] || ENTITY_CONFIG.lead;
+  const HeaderIcon = cfg.icon;
+
+  const [tab, setTab] = useState('overview'); // 'overview' | 'timeline'
+  const [timelineTab, setTimelineTab] = useState('all'); // 'all' | 'history' | 'interaction'
+  const [timelineFilter, setTimelineFilter] = useState('all');
+  const [showRelated, setShowRelated] = useState(true);
+  const [showFullDetails, setShowFullDetails] = useState(true);
+  const [noteText, setNoteText] = useState('');
+  const [showInlineNote, setShowInlineNote] = useState(false);
+
+  const { data, isLoading, isError, error } = useQuery({
+    queryKey: ['crm-record-detail', cfg.apiType, id],
+    queryFn: async () => (await api.get(`/crm/records/${cfg.apiType}/${id}/detail`)).data,
+    enabled: Boolean(id),
+  });
+
+  const rec = data?.record || null;
+  const notes = data?.notes || [];
+  const attachments = data?.attachments || [];
+  const openActivities = data?.openActivities || [];
+  const closedActivities = data?.closedActivities || [];
+  const relatedContacts = data?.relatedContacts || [];
+  const relatedDeals = data?.relatedDeals || [];
+  const rawTimeline = useMemo(() => data?.timeline || [], [data]);
+
+  const invalidateAll = () => {
+    qc.invalidateQueries({ queryKey: ['crm-record-detail', cfg.apiType, id] });
+    qc.invalidateQueries({ queryKey: ['crm-leads'] });
+    qc.invalidateQueries({ queryKey: ['crm-contacts'] });
+    qc.invalidateQueries({ queryKey: ['crm-accounts'] });
+    qc.invalidateQueries({ queryKey: ['crm-opportunities'] });
+    qc.invalidateQueries({ queryKey: ['crm-dashboard'] });
+  };
+
+  const changeStatusMutation = useMutation({
+    mutationFn: async (patch) => (await api.put(cfg.updateEndpoint(id), patch)).data,
+    onSuccess: () => {
+      invalidateAll();
+      Swal.fire({
+        icon: 'success',
+        title: `${entityType === 'deal' ? 'Stage' : 'Status'} updated`,
+        timer: 1100,
+        toast: true,
+        position: 'top-end',
+        showConfirmButton: false,
+      });
+    },
+    onError: (err) => Swal.fire({ icon: 'error', title: 'Update Failed', text: err.response?.data?.message || err.message }),
+  });
+
+  const addNoteMutation = useMutation({
+    mutationFn: async (body) => (await api.post(`/crm/records/${cfg.apiType}/${id}/notes`, { body })).data,
+    onSuccess: () => {
+      setNoteText('');
+      setShowInlineNote(false);
+      invalidateAll();
+      Swal.fire({ icon: 'success', title: 'Note added', timer: 1100, toast: true, position: 'top-end', showConfirmButton: false });
+    },
+    onError: (err) => Swal.fire({ icon: 'error', title: 'Error', text: err.response?.data?.message || err.message }),
+  });
+
+  const uploadMutation = useMutation({
+    mutationFn: async (file) => {
+      const fd = new FormData();
+      fd.append('module', cfg.apiType);
+      fd.append('file', file);
+      return (await api.post(`/crm/records/${cfg.apiType}/${id}/attachments`, fd)).data;
+    },
+    onSuccess: () => {
+      invalidateAll();
+      Swal.fire({ icon: 'success', title: 'Attachment uploaded', timer: 1100, toast: true, position: 'top-end', showConfirmButton: false });
+    },
+    onError: (err) => Swal.fire({ icon: 'error', title: 'Upload Failed', text: err.response?.data?.message || err.message }),
+  });
+
+  const groupedTimeline = useMemo(() => {
+    const filtered = rawTimeline.filter((item) => {
+      if (timelineTab !== 'all' && item.category !== timelineTab) return false;
+      if (timelineFilter !== 'all' && item.kind !== timelineFilter) return false;
+      return true;
+    });
+    const map = new Map();
+    for (const ev of filtered) {
+      const key = fmtDateGroup(ev.createdAt);
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(ev);
+    }
+    return Array.from(map.entries());
+  }, [rawTimeline, timelineTab, timelineFilter]);
+
+  const scrollToSection = (sectionId) => {
+    setTab('overview');
+    setTimeout(() => {
+      document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
+
+  if (isLoading) {
+    return (
+      <div className="py-24 flex items-center justify-center gap-2 text-xs text-slate-500">
+        <Loader2 className="h-4 w-4 animate-spin text-blue-600" /> Loading {cfg.label.toLowerCase()} record...
+      </div>
+    );
+  }
+
+  if (isError || !rec) {
+    return (
+      <div className="py-20 text-center space-y-3">
+        <p className="text-sm font-bold text-rose-600">{error?.response?.data?.message || `${cfg.label} not found.`}</p>
+        <button type="button" onClick={() => navigate(cfg.backPath)} className="h-9 px-4 rounded-lg bg-blue-600 text-white text-xs font-bold cursor-pointer">
+          Back to {cfg.label}s
+        </button>
+      </div>
+    );
+  }
+
+  // Derive display header values per entity type
+  const recordNo = rec.lead_no || rec.contact_no || rec.account_no || rec.opp_no || '';
+  const recordTitle =
+    entityType === 'lead'
+      ? (rec.contact_person || rec.company_name)
+      : entityType === 'contact'
+        ? rec.name
+        : entityType === 'account'
+          ? rec.account_name
+          : rec.title;
+  const recordSubtitle =
+    entityType === 'lead'
+      ? rec.company_name
+      : entityType === 'contact'
+        ? (rec.account_name || rec.resolved_vendor_name || rec.title || '')
+        : entityType === 'account'
+          ? (rec.website || rec.industry || rec.account_type || '')
+          : `${rec.account_display_name || rec.customer_name || ''} · ${rec.stage || ''}`;
+  const avatarUrl = resolveMediaUrl(rec.lead_image || rec.contact_image || rec.account_image);
+  const primaryEmail = rec.email || rec.customer_email || '';
+  const lastUpdated = rec.updated_at || rec.created_at;
+
+  // Top 5 Summary rows matching screenshots
+  const summaryRows =
+    entityType === 'lead'
+      ? [
+          { label: 'Lead Owner', value: rec.owner_name },
+          { label: 'Email', value: rec.email, isLink: true, href: rec.email ? `mailto:${rec.email}` : '' },
+          { label: 'Phone', value: rec.phone, phone: true },
+          { label: 'Mobile', value: rec.mobile, phone: true },
+          { label: 'Lead Status', value: rec.status },
+        ]
+      : entityType === 'contact'
+        ? [
+            { label: 'Contact Owner', value: rec.owner_name },
+            { label: 'Account', value: rec.account_name || rec.resolved_vendor_name },
+            { label: 'Email', value: rec.email, isLink: true, href: rec.email ? `mailto:${rec.email}` : '' },
+            { label: 'Phone', value: rec.phone || rec.mobile, phone: true },
+            { label: 'Department', value: rec.department },
+          ]
+        : entityType === 'account'
+          ? [
+              { label: 'Account Owner', value: rec.owner_name },
+              { label: 'Industry', value: rec.industry },
+              { label: 'Employees', value: rec.employees },
+              { label: 'Annual Revenue', value: rec.annual_revenue ? formatINR(rec.annual_revenue) : '' },
+              { label: 'Phone', value: rec.phone, phone: true },
+            ]
+          : [
+              { label: 'Deal Owner', value: rec.owner_name },
+              { label: 'Account Name', value: rec.account_display_name || rec.customer_name, isLink: Boolean(rec.account_id), href: rec.account_id ? `/crm/accounts/${rec.account_id}` : '' },
+              { label: 'Amount', value: formatINR(rec.value) },
+              { label: 'Closing Date', value: formatDateShort(rec.expected_close) },
+              { label: 'Stage', value: `${rec.stage} (${rec.probability}%)` },
+            ];
+
+  const mapsLink = (lat, lng, addr) => {
+    if (lat !== null && lat !== undefined && lng !== null && lng !== undefined) {
+      return `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+    }
+    if (addr) return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`;
+    return '';
+  };
+
+  return (
+    <div className="pb-10 pt-2 space-y-3">
+      {/* Top Record Header Bar (matches screenshots) */}
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={() => navigate(cfg.backPath)}
+            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0"
+            title={`Back to ${cfg.label}s`}
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </button>
+          <div className={`h-10 w-10 rounded-xl ${avatarUrl ? 'bg-slate-100 dark:bg-slate-800' : cfg.accent} overflow-hidden flex items-center justify-center text-white shrink-0`}>
+            {avatarUrl ? (
+              <img src={avatarUrl} alt={recordTitle} className="w-full h-full object-cover" />
+            ) : (
+              <HeaderIcon className="h-5 w-5" />
+            )}
+          </div>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white truncate">{recordTitle}</h1>
+              {recordNo && (
+                <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[10.5px] font-bold text-indigo-600 dark:text-indigo-400">
+                  {recordNo}
+                </span>
+              )}
+              {(rec.status || rec.stage) && <CrmStatusBadge status={rec.status || rec.stage} />}
+            </div>
+            {recordSubtitle && (
+              <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{recordSubtitle}</p>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {primaryEmail && (
+            <a
+              href={`mailto:${primaryEmail}`}
+              className="h-8 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              <Send className="h-3.5 w-3.5" /> Send Email
+            </a>
+          )}
+          {entityType === 'lead' && rec.status !== 'Converted' && (
+            <button
+              type="button"
+              onClick={() => navigate('/crm/leads')}
+              className="h-8 px-3 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-xs font-bold cursor-pointer"
+            >
+              Convert
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => navigate(`${cfg.editBase}/${id}/edit`)}
+            className="h-8 px-3.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Edit3 className="h-3.5 w-3.5" /> Edit
+          </button>
+        </div>
+      </div>
+
+      {/* Main Split: Left Related List Sidebar + Right Overview/Timeline Canvas */}
+      <div className="flex flex-col lg:flex-row gap-3 items-start">
+        {showRelated && (
+          <aside className="w-full lg:w-56 shrink-0 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-1 text-xs shadow-sm lg:sticky lg:top-3">
+            <p className="px-2 py-1 text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">Related List</p>
+            {[
+              { id: 'sec-notes', label: 'Notes', count: notes.length, icon: MessageSquarePlus },
+              { id: 'sec-attachments', label: 'Attachments', count: attachments.length, icon: Paperclip },
+              ...(entityType === 'account' || entityType === 'contact' || relatedDeals.length > 0
+                ? [{ id: 'sec-related', label: 'Deals', count: relatedDeals.length, icon: Briefcase }]
+                : []),
+              ...(entityType === 'account'
+                ? [{ id: 'sec-related', label: 'Contacts', count: relatedContacts.length, icon: Users }]
+                : []),
+              { id: 'sec-activities', label: 'Open Activities', count: openActivities.length, icon: Activity },
+              { id: 'sec-activities', label: 'Closed Activities', count: closedActivities.length, icon: Clock },
+              { id: 'sec-details', label: 'Details & Map', count: null, icon: MapPin },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={`${item.id}-${item.label}`}
+                  type="button"
+                  onClick={() => scrollToSection(item.id)}
+                  className="w-full px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200 font-medium cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2 truncate">
+                    <Icon className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {item.count !== null && item.count > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-[10px] font-bold tabular-nums">
+                      {item.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setTab('timeline')}
+              className="w-full mt-2 px-2.5 py-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 flex items-center justify-between font-bold cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2">
+                <History className="h-3.5 w-3.5" /> Timeline
+              </span>
+              <span className="px-1.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold tabular-nums">
+                {rawTimeline.length}
+              </span>
+            </button>
+          </aside>
+        )}
+
+        {/* Right Content Area */}
+        <div className="flex-1 min-w-0 w-full space-y-3">
+          {/* Overview / Timeline Pill Bar */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowRelated((p) => !p)}
+                title="Toggle Related List"
+                className="h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <PanelLeft className="h-4 w-4" />
+              </button>
+              <div className="inline-flex items-center gap-1 p-0.5 rounded-full bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setTab('overview')}
+                  className={`px-4 py-1 rounded-full text-xs font-bold cursor-pointer transition-colors ${
+                    tab === 'overview'
+                      ? 'bg-white dark:bg-slate-800 text-blue-700 dark:text-blue-300 border border-blue-400 dark:border-blue-500 shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  Overview
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTab('timeline')}
+                  className={`px-4 py-1 rounded-full text-xs font-bold cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
+                    tab === 'timeline'
+                      ? 'bg-white dark:bg-slate-800 text-blue-700 dark:text-blue-300 border border-blue-400 dark:border-blue-500 shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <span>Timeline</span>
+                  <span className="px-1.5 py-0 rounded-full bg-slate-200 dark:bg-slate-700 text-[10px] tabular-nums">
+                    {rawTimeline.length}
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+              <Clock className="h-3.5 w-3.5" />
+              Last Update : <strong className="text-slate-700 dark:text-slate-200">{fmtDateTime(lastUpdated)}</strong>
+            </span>
+          </div>
+
+          {tab === 'overview' ? (
+            <div className="space-y-3">
+              {/* Interactive Status / Stage Chevron Bar (Leads & Deals) */}
+              {entityType === 'lead' && (
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 overflow-x-auto shadow-sm">
+                  <div className="flex items-center gap-1 min-w-max">
+                    {LEAD_STATUS_BAR.map((st) => {
+                      const active = String(rec.status || '').toLowerCase() === st.toLowerCase();
+                      return (
+                        <button
+                          key={st}
+                          type="button"
+                          disabled={changeStatusMutation.isPending}
+                          onClick={() => !active && changeStatusMutation.mutate({ status: st })}
+                          className={`px-3 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-blue-600 text-white shadow-sm ring-2 ring-blue-500/20'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-blue-50 dark:hover:bg-slate-700'
+                          }`}
+                        >
+                          {st}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {entityType === 'deal' && (
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 overflow-x-auto shadow-sm">
+                  <div className="flex items-center gap-1 min-w-max">
+                    {DEAL_STAGES.map((st) => {
+                      const active = String(rec.stage || '').toLowerCase() === st.key.toLowerCase();
+                      return (
+                        <button
+                          key={st.key}
+                          type="button"
+                          disabled={changeStatusMutation.isPending}
+                          onClick={() => !active && changeStatusMutation.mutate({ stage: st.key })}
+                          style={active ? { background: st.color } : undefined}
+                          className={`px-3 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                            active
+                              ? 'text-white shadow-sm'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                          }`}
+                        >
+                          {st.label} ({st.probability}%)
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Summary Card */}
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-5 py-4 shadow-sm">
+                <div className="max-w-xl">
+                  {summaryRows.map((row) => (
+                    <DetailRow key={row.label} {...row} />
+                  ))}
+                </div>
+              </div>
+
+              {/* Next Action + Related Contacts / Deals Split Card (matches Screenshot 3) */}
+              <div id="sec-activities" className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-extrabold text-slate-800 dark:text-slate-100">Next Action (Open Activities)</h3>
+                    <span className="text-[11px] font-semibold text-slate-400">{openActivities.length} open · {closedActivities.length} closed</span>
+                  </div>
+                  {openActivities.length === 0 ? (
+                    <p className="text-xs text-slate-400 py-3">No open activities linked yet.</p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {openActivities.slice(0, 6).map((a) => (
+                        <Link
+                          key={`${a.kind}-${a.id}`}
+                          to={a.path}
+                          className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg border border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60 text-xs"
+                        >
+                          <span className="px-2 py-0.5 rounded bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 text-[10px] font-bold shrink-0">
+                            {formatDateShort(a.date)}
+                          </span>
+                          <span className="font-semibold text-slate-800 dark:text-slate-100 truncate flex-1">{a.subject}</span>
+                          <span className="text-[10.5px] text-slate-400 shrink-0">{a.kind}</span>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div id="sec-related" className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm space-y-2.5">
+                  <h3 className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                    {entityType === 'account' ? 'Related Contacts & Deals' : 'Related Deals'}
+                  </h3>
+                  {relatedContacts.length === 0 && relatedDeals.length === 0 ? (
+                    <p className="text-xs text-slate-400 py-3">No related records linked yet.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {relatedContacts.map((ct) => (
+                        <Link
+                          key={ct.id}
+                          to={`/crm/contacts/${ct.id}`}
+                          className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-bold text-blue-600 dark:text-blue-400 truncate">{ct.name}</p>
+                            <p className="text-[10.5px] text-slate-400 truncate">{ct.email || ct.phone || ct.title || 'Contact'}</p>
+                          </div>
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300">Contact</span>
+                        </Link>
+                      ))}
+                      {relatedDeals.map((d) => (
+                        <Link
+                          key={d.id}
+                          to={`/crm/deals/${d.id}`}
+                          className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-bold text-blue-600 dark:text-blue-400 truncate">{d.title}</p>
+                            <p className="text-[10.5px] text-slate-400">{d.opp_no} · {d.stage}</p>
+                          </div>
+                          <span className="font-bold text-slate-800 dark:text-slate-100 shrink-0">{formatINR(d.value)}</span>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Collapsible Full Details Card (matches Hide Details in Screenshots 1 & 3) */}
+              <div id="sec-details" className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setShowFullDetails((p) => !p)}
+                  className="w-full px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer"
+                >
+                  <span>{showFullDetails ? 'Hide Details' : 'Show Details'}</span>
+                  {showFullDetails ? <ChevronUp className="h-4 w-4 text-slate-400" /> : <ChevronDown className="h-4 w-4 text-slate-400" />}
+                </button>
+
+                {showFullDetails && (
+                  <div className="p-5 space-y-5">
+                    <div>
+                      <h4 className="text-xs font-bold text-slate-800 dark:text-slate-100 mb-3">{cfg.label} Information</h4>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8">
+                        {entityType === 'lead' && (
+                          <>
+                            <DetailRow label="Lead Owner" value={rec.owner_name} />
+                            <DetailRow label="Company" value={rec.company_name} />
+                            <DetailRow label="Title" value={rec.title} />
+                            <DetailRow label="Lead Name" value={rec.contact_person} />
+                            <DetailRow label="Phone" value={rec.phone} phone />
+                            <DetailRow label="Email" value={rec.email} isLink href={rec.email ? `mailto:${rec.email}` : ''} />
+                            <DetailRow label="Mobile" value={rec.mobile} phone />
+                            <DetailRow label="Website" value={rec.website} isLink href={rec.website?.startsWith('http') ? rec.website : (rec.website ? `https://${rec.website}` : '')} />
+                            <DetailRow label="Lead Source" value={rec.source} />
+                            <DetailRow label="Lead Status" value={rec.status} />
+                            <DetailRow label="Industry" value={rec.industry} />
+                            <DetailRow label="No. of Employees" value={rec.no_of_employees} />
+                            <DetailRow label="Annual Revenue" value={rec.annual_revenue ? formatINR(rec.annual_revenue) : ''} />
+                            <DetailRow label="Rating" value={rec.rating} />
+                            <DetailRow label="Created By" value={rec.created_by_name} />
+                            <DetailRow label="Modified By" value={rec.updated_by_name} />
+                          </>
+                        )}
+                        {entityType === 'contact' && (
+                          <>
+                            <DetailRow label="Contact Owner" value={rec.owner_name} />
+                            <DetailRow label="Account Name" value={rec.account_name || rec.resolved_vendor_name} />
+                            <DetailRow label="Title" value={rec.title} />
+                            <DetailRow label="Department" value={rec.department} />
+                            <DetailRow label="Email" value={rec.email} isLink href={rec.email ? `mailto:${rec.email}` : ''} />
+                            <DetailRow label="Secondary Email" value={rec.secondary_email} />
+                            <DetailRow label="Phone" value={rec.phone} phone />
+                            <DetailRow label="Mobile" value={rec.mobile} phone />
+                            <DetailRow label="Lead Source" value={rec.lead_source} />
+                            <DetailRow label="Date of Birth" value={rec.dob ? formatDateShort(rec.dob) : ''} />
+                            <DetailRow label="Created By" value={rec.created_by_name} />
+                            <DetailRow label="Modified By" value={rec.updated_by_name} />
+                          </>
+                        )}
+                        {entityType === 'account' && (
+                          <>
+                            <DetailRow label="Account Owner" value={rec.owner_name} />
+                            <DetailRow label="Rating" value={rec.rating} />
+                            <DetailRow label="Account Name" value={rec.account_name} />
+                            <DetailRow label="Phone" value={rec.phone} phone />
+                            <DetailRow label="Account Site" value={rec.account_site} />
+                            <DetailRow label="Fax" value={rec.fax} />
+                            <DetailRow label="Parent Account" value={rec.parent_account_name} />
+                            <DetailRow label="Website" value={rec.website} isLink href={rec.website?.startsWith('http') ? rec.website : (rec.website ? `https://${rec.website}` : '')} />
+                            <DetailRow label="Account Number" value={rec.account_number || rec.account_no} />
+                            <DetailRow label="Ownership" value={rec.ownership} />
+                            <DetailRow label="Account Type" value={rec.account_type} />
+                            <DetailRow label="Employees" value={rec.employees} />
+                            <DetailRow label="Industry" value={rec.industry} />
+                            <DetailRow label="Annual Revenue" value={rec.annual_revenue ? formatINR(rec.annual_revenue) : ''} />
+                            <DetailRow label="Created By" value={rec.created_by_name} />
+                            <DetailRow label="Modified By" value={rec.updated_by_name} />
+                          </>
+                        )}
+                        {entityType === 'deal' && (
+                          <>
+                            <DetailRow label="Deal Owner" value={rec.owner_name} />
+                            <DetailRow label="Amount" value={formatINR(rec.value)} />
+                            <DetailRow label="Deal Name" value={rec.title} />
+                            <DetailRow label="Closing Date" value={formatDateShort(rec.expected_close)} />
+                            <DetailRow label="Account Name" value={rec.account_display_name || rec.customer_name} isLink={Boolean(rec.account_id)} href={rec.account_id ? `/crm/accounts/${rec.account_id}` : ''} />
+                            <DetailRow label="Stage" value={rec.stage} />
+                            <DetailRow label="Type" value={rec.deal_type} />
+                            <DetailRow label="Probability (%)" value={`${rec.probability}%`} />
+                            <DetailRow label="Next Step" value={rec.next_step} />
+                            <DetailRow label="Expected Revenue" value={formatINR(rec.weighted_value)} />
+                            <DetailRow label="Lead Source" value={rec.lead_source} />
+                            <DetailRow label="Campaign Source" value={rec.campaign_source} />
+                            <DetailRow label="Contact Name" value={rec.contact_display_name || rec.contact_name} isLink={Boolean(rec.contact_id)} href={rec.contact_id ? `/crm/contacts/${rec.contact_id}` : ''} />
+                            <DetailRow label="Created By" value={rec.created_by_name} />
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Address & Map Links */}
+                    <div className="border-t border-slate-100 dark:border-slate-800 pt-4">
+                      <h4 className="text-xs font-bold text-slate-800 dark:text-slate-100 mb-3">Address Information</h4>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8">
+                        {(entityType === 'lead' || entityType === 'deal') && (
+                          <DetailRow
+                            label={entityType === 'deal' ? 'Deal Location' : 'Address'}
+                            value={rec.address_line || [rec.flat_no, rec.street, rec.city, rec.state, rec.zip_code].filter(Boolean).join(', ')}
+                            isLink={Boolean(mapsLink(rec.latitude, rec.longitude, rec.address_line || rec.city))}
+                            href={mapsLink(rec.latitude, rec.longitude, rec.address_line || rec.city)}
+                          />
+                        )}
+                        {entityType === 'contact' && (
+                          <>
+                            <DetailRow
+                              label="Mailing Address"
+                              value={rec.mailing_address || [rec.mailing_city, rec.mailing_state, rec.mailing_zip].filter(Boolean).join(', ')}
+                              isLink={Boolean(mapsLink(rec.mailing_lat, rec.mailing_lng, rec.mailing_address || rec.mailing_city))}
+                              href={mapsLink(rec.mailing_lat, rec.mailing_lng, rec.mailing_address || rec.mailing_city)}
+                            />
+                            <DetailRow
+                              label="Other Address"
+                              value={rec.other_address || [rec.other_city, rec.other_state, rec.other_zip].filter(Boolean).join(', ')}
+                              isLink={Boolean(mapsLink(rec.other_lat, rec.other_lng, rec.other_address || rec.other_city))}
+                              href={mapsLink(rec.other_lat, rec.other_lng, rec.other_address || rec.other_city)}
+                            />
+                          </>
+                        )}
+                        {entityType === 'account' && (
+                          <>
+                            <DetailRow
+                              label="Billing Address"
+                              value={rec.billing_address || [rec.billing_city, rec.billing_state, rec.billing_zip].filter(Boolean).join(', ')}
+                              isLink={Boolean(mapsLink(rec.billing_lat, rec.billing_lng, rec.billing_address || rec.billing_city))}
+                              href={mapsLink(rec.billing_lat, rec.billing_lng, rec.billing_address || rec.billing_city)}
+                            />
+                            <DetailRow
+                              label="Shipping Address"
+                              value={rec.shipping_address || [rec.shipping_city, rec.shipping_state, rec.shipping_zip].filter(Boolean).join(', ')}
+                              isLink={Boolean(mapsLink(rec.shipping_lat, rec.shipping_lng, rec.shipping_address || rec.shipping_city))}
+                              href={mapsLink(rec.shipping_lat, rec.shipping_lng, rec.shipping_address || rec.shipping_city)}
+                            />
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Description & Notes */}
+                    <div className="border-t border-slate-100 dark:border-slate-800 pt-4">
+                      <h4 className="text-xs font-bold text-slate-800 dark:text-slate-100 mb-2">Description Information</h4>
+                      <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-wrap">
+                        {rec.description || rec.notes || '—'}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Notes Card */}
+              <div id="sec-notes" className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm space-y-3">
+                <h3 className="text-xs font-extrabold text-slate-800 dark:text-slate-100">Notes ({notes.length})</h3>
+                <div className="flex gap-2">
+                  <input
+                    value={noteText}
+                    onChange={(e) => setNoteText(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && noteText.trim() && addNoteMutation.mutate(noteText)}
+                    placeholder="Add a note (also logged in Timeline)..."
+                    className="flex-1 h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs focus:outline-none focus:border-blue-500"
+                  />
+                  <button
+                    type="button"
+                    disabled={!noteText.trim() || addNoteMutation.isPending}
+                    onClick={() => addNoteMutation.mutate(noteText)}
+                    className="h-9 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    Add Note
+                  </button>
+                </div>
+                {notes.length === 0 ? (
+                  <p className="text-xs text-slate-400">No notes yet.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {notes.map((n) => (
+                      <div key={n.id} className="rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 text-xs space-y-1">
+                        <p className="text-slate-800 dark:text-slate-100 whitespace-pre-wrap">{n.body}</p>
+                        <p className="text-[10.5px] text-slate-400">by {n.created_by_name || 'User'} · {fmtDateTime(n.created_at)}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Attachments Card */}
+              <div id="sec-attachments" className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-extrabold text-slate-800 dark:text-slate-100">Attachments ({attachments.length})</h3>
+                  <button
+                    type="button"
+                    onClick={() => fileRef.current?.click()}
+                    disabled={uploadMutation.isPending}
+                    className="h-8 px-3 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Upload className="h-3.5 w-3.5" /> Attach File
+                  </button>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = '';
+                      if (f) uploadMutation.mutate(f);
+                    }}
+                  />
+                </div>
+                {attachments.length === 0 ? (
+                  <p className="text-xs text-slate-400">No attachments yet.</p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {attachments.map((att) => (
+                      <a
+                        key={att.id}
+                        href={resolveMediaUrl(att.file_url)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-2.5 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-blue-400 text-xs"
+                      >
+                        <FileText className="h-4 w-4 text-blue-600 shrink-0" />
+                        <div className="min-w-0 flex-1">
+                          <p className="font-semibold text-blue-600 dark:text-blue-400 truncate">{att.file_name}</p>
+                          <p className="text-[10px] text-slate-400">by {att.created_by_name || 'User'} · {fmtDateTime(att.created_at)}</p>
+                        </div>
+                        <ExternalLink className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                      </a>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : (
+            /* TIMELINE TAB (matches Screenshot 2!) */
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
+              {/* Sub-tabs: History | Interactions | All */}
+              <div className="px-5 pt-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-4 text-xs font-bold">
+                  {[
+                    { key: 'all', label: 'All Activity' },
+                    { key: 'history', label: 'History' },
+                    { key: 'interaction', label: 'Interactions' },
+                  ].map((st) => (
+                    <button
+                      key={st.key}
+                      type="button"
+                      onClick={() => setTimelineTab(st.key)}
+                      className={`pb-2.5 border-b-2 transition-colors cursor-pointer ${
+                        timelineTab === st.key
+                          ? 'border-blue-600 text-blue-600 dark:text-blue-400'
+                          : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      {st.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-2 pb-2">
+                  <SearchableSelect
+                    value={timelineFilter}
+                    onChange={(e) => setTimelineFilter(e.target.value)}
+                    className="h-8 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold"
+                  >
+                    <option value="all">All Event Types</option>
+                    <option value="status">Status / Stage Changes</option>
+                    <option value="field_update">Field Updates</option>
+                    <option value="note">Notes</option>
+                    <option value="attachment">Attachments</option>
+                    <option value="activity">Tasks / Meetings / Calls</option>
+                    <option value="created">Created</option>
+                  </SearchableSelect>
+                  <button
+                    type="button"
+                    onClick={() => setShowInlineNote((p) => !p)}
+                    className="h-8 px-3 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add Note
+                  </button>
+                </div>
+              </div>
+
+              {showInlineNote && (
+                <div className="px-5 py-3 bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 flex gap-2">
+                  <input
+                    autoFocus
+                    value={noteText}
+                    onChange={(e) => setNoteText(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && noteText.trim() && addNoteMutation.mutate(noteText)}
+                    placeholder="Write a timeline note..."
+                    className="flex-1 h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                  />
+                  <button
+                    type="button"
+                    disabled={!noteText.trim() || addNoteMutation.isPending}
+                    onClick={() => addNoteMutation.mutate(noteText)}
+                    className="h-9 px-4 rounded-lg bg-blue-600 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    Save
+                  </button>
+                </div>
+              )}
+
+              <div className="p-5">
+                <h3 className="text-xs font-extrabold text-slate-700 dark:text-slate-200 mb-4">Timeline History</h3>
+                {groupedTimeline.length === 0 ? (
+                  <p className="text-xs text-slate-400 py-8 text-center">No timeline events match the current filter.</p>
+                ) : (
+                  <div className="space-y-6">
+                    {groupedTimeline.map(([dateLabel, events]) => (
+                      <div key={dateLabel} className="space-y-3">
+                        <span className="inline-block px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 tabular-nums">
+                          {dateLabel}
+                        </span>
+                        <div className="relative space-y-4">
+                          {/* Vertical timeline spine */}
+                          <div className="hidden sm:block absolute left-[110px] top-3 bottom-3 w-px bg-slate-200 dark:bg-slate-800" />
+                          {events.map((ev) => {
+                            const meta = getTimelineNodeMeta(ev.kind);
+                            const EvIcon = meta.Icon;
+                            return (
+                              <div key={ev.id} className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-4 relative">
+                                <span className="sm:w-20 sm:text-right text-[11px] text-slate-400 tabular-nums shrink-0 sm:pt-1.5">
+                                  {fmtTime(ev.createdAt)}
+                                </span>
+                                <span className={`h-7 w-7 rounded-full ${meta.bg} ${meta.color} border-2 border-white dark:border-slate-900 flex items-center justify-center shrink-0 z-10`}>
+                                  <EvIcon className="h-3.5 w-3.5" />
+                                </span>
+                                <div className="flex-1 min-w-0 pt-0.5 text-xs space-y-0.5">
+                                  <p className="text-slate-800 dark:text-slate-100 font-semibold leading-snug">
+                                    {ev.summary}
+                                  </p>
+                                  <p className="text-[11px] text-slate-400">
+                                    by <span className="font-medium text-slate-500 dark:text-slate-300">{ev.userName}</span> · {dateLabel}
+                                  </p>
+                                  {ev.path && (
+                                    <Link to={ev.path} className="inline-block text-[11px] text-blue-600 dark:text-blue-400 hover:underline mt-0.5">
+                                      Open Activity →
+                                    </Link>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -802,6 +802,15 @@ class CrmOpsController {
         `INSERT INTO crm_notes (id, entity_type, entity_id, body, created_by, created_by_name) VALUES ($1,$2,$3,$4,$5,$6)`,
         id, entityType, entityId, String(body).trim(), getUserId(req), getUserName(req)
       );
+      await logCrmAudit(
+        req,
+        entityType,
+        entityId,
+        'NOTE_ADD',
+        `Note added: "${String(body).trim().slice(0, 140)}"`,
+        null,
+        { noteId: id }
+      ).catch(() => {});
       const [row] = await prisma.$queryRawUnsafe(`SELECT * FROM crm_notes WHERE id = $1`, id);
       res.status(201).json(row);
     } catch (err) { next(err); }
@@ -853,6 +862,15 @@ class CrmOpsController {
         req.body?.category || 'General', req.body?.revision || null,
         getUserId(req), getUserName(req)
       );
+      await logCrmAudit(
+        req,
+        entityType,
+        entityId,
+        'ATTACHMENT_ADD',
+        `Attachment uploaded: ${req.file.originalname}`,
+        null,
+        { attachmentId: id, fileName: req.file.originalname }
+      ).catch(() => {});
       const [row] = await prisma.$queryRawUnsafe(`SELECT * FROM crm_attachments WHERE id = $1`, id);
       res.status(201).json(row);
     } catch (err) { next(err); }

@@ -360,7 +360,7 @@ export default function CrmContactsPage({ bootstrap }) {
                   raw: c,
                 };
               })}
-              onSelect={(c) => navigate(`/crm/contacts/${c.id}/edit`)}
+              onSelect={(c) => navigate(`/crm/contacts/${c.id}`)}
             />
           ) : viewMode === 'tile' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
@@ -383,7 +383,7 @@ export default function CrmContactsPage({ bootstrap }) {
                         <div className="min-w-0 flex-1">
                           <button
                             type="button"
-                            onClick={() => navigate(`/crm/contacts/${r.id}/edit`)}
+                            onClick={() => navigate(`/crm/contacts/${r.id}`)}
                             className="font-bold text-sm text-blue-600 dark:text-blue-400 hover:underline truncate block cursor-pointer"
                           >
                             {r.name}
@@ -485,7 +485,7 @@ export default function CrmContactsPage({ bootstrap }) {
                             <td className="px-3 py-2.5 whitespace-nowrap">
                               <button
                                 type="button"
-                                onClick={() => navigate(`/crm/contacts/${r.id}/edit`)}
+                                onClick={() => navigate(`/crm/contacts/${r.id}`)}
                                 className="font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
                               >
                                 {r.name}

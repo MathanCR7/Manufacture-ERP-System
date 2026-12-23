@@ -417,7 +417,7 @@ export default function CrmAccountsPage({ bootstrap }) {
                   raw: a,
                 };
               })}
-              onSelect={(a) => navigate(`/crm/accounts/${a.id}/edit`)}
+              onSelect={(a) => navigate(`/crm/accounts/${a.id}`)}
             />
           ) : viewMode === 'tile' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
@@ -440,7 +440,7 @@ export default function CrmAccountsPage({ bootstrap }) {
                         <div className="min-w-0 flex-1">
                           <button
                             type="button"
-                            onClick={() => navigate(`/crm/accounts/${r.id}/edit`)}
+                            onClick={() => navigate(`/crm/accounts/${r.id}`)}
                             className="font-bold text-sm text-blue-600 dark:text-blue-400 hover:underline truncate block cursor-pointer"
                           >
                             {r.account_name}
@@ -561,7 +561,7 @@ export default function CrmAccountsPage({ bootstrap }) {
                               <div className="flex items-center gap-2">
                                 <button
                                   type="button"
-                                  onClick={() => navigate(`/crm/accounts/${r.id}/edit`)}
+                                  onClick={() => navigate(`/crm/accounts/${r.id}`)}
                                   className="font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
                                 >
                                   {r.account_name}

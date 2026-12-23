@@ -251,6 +251,56 @@ async function logCrmAudit(req, entityType, entityId, action, summary, beforeJso
   }
 }
 
+function normAuditVal(v) {
+  if (v === undefined || v === null) return '';
+  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  if (typeof v === 'object') {
+    if (typeof v.toNumber === 'function') return String(v.toNumber());
+    if (typeof v.toString === 'function' && v.toString !== Object.prototype.toString) {
+      return v.toString().trim();
+    }
+    return JSON.stringify(v);
+  }
+  const s = String(v).trim();
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) return s.slice(0, 10);
+  return s;
+}
+
+function isSameAuditVal(a, b) {
+  if (a === b) return true;
+  if (a !== '' && b !== '' && /^-?\d+(\.\d+)?$/.test(a) && /^-?\d+(\.\d+)?$/.test(b)) {
+    return Number(a) === Number(b);
+  }
+  return false;
+}
+
+/**
+ * Compares beforeRow & afterRow column-by-column for human-friendly field labels
+ * and inserts granular timeline entries in crm_audit_logs for every changed field.
+ */
+async function logFieldChanges(req, entityType, entityId, beforeRow, afterRow, fieldLabels = {}) {
+  if (!beforeRow || !afterRow) return 0;
+  const changes = [];
+  for (const [col, label] of Object.entries(fieldLabels)) {
+    const oldVal = normAuditVal(beforeRow[col]);
+    const newVal = normAuditVal(afterRow[col]);
+    if (isSameAuditVal(oldVal, newVal)) continue;
+    changes.push({ col, label, from: oldVal || '—', to: newVal || '—' });
+  }
+  for (const ch of changes) {
+    await logCrmAudit(
+      req,
+      entityType,
+      entityId,
+      'FIELD_UPDATE',
+      `${ch.label} was updated from ${ch.from} to ${ch.to}`,
+      { field: ch.col, label: ch.label, value: ch.from },
+      { field: ch.col, label: ch.label, value: ch.to }
+    );
+  }
+  return changes.length;
+}
+
 async function getStageProbability(stageName) {
   const key = String(stageName || '').trim().toLowerCase();
   const dealDefaults = {
@@ -381,6 +431,7 @@ module.exports = {
   getSetting,
   getAllSettingsMap,
   logCrmAudit,
+  logFieldChanges,
   getStageProbability,
   resolveMarginApprover,
   safeJsonArray,

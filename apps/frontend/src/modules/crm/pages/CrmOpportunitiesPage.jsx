@@ -139,6 +139,7 @@ export default function CrmOpportunitiesPage({ bootstrap }) {
   };
 
   const goEdit = (dealId) => navigate(`/crm/deals/${dealId}/edit`);
+  const goDetail = (dealId) => navigate(`/crm/deals/${dealId}`);
 
   const moveStage = async (deal, nextStage) => {
     if (!nextStage || nextStage === '__unaccounted__' || deal.stage === nextStage) return;
@@ -408,7 +409,7 @@ export default function CrmOpportunitiesPage({ bootstrap }) {
             lng: d.longitude,
             raw: d,
           }))}
-          onSelect={(d) => goEdit(d.id)}
+          onSelect={(d) => goDetail(d.id)}
         />
       ) : view === 'kanban' ? (
         <div className="overflow-x-auto pb-3">
@@ -513,7 +514,7 @@ export default function CrmOpportunitiesPage({ bootstrap }) {
                           <div className="flex items-start justify-between gap-2">
                             <button
                               type="button"
-                              onClick={() => goEdit(d.id)}
+                              onClick={() => goDetail(d.id)}
                               className="font-bold text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 leading-snug text-left cursor-pointer"
                             >
                               {d.title}
@@ -626,7 +627,7 @@ export default function CrmOpportunitiesPage({ bootstrap }) {
                         </td>
                         <td className="px-3 py-2.5 font-mono font-bold text-indigo-600 whitespace-nowrap">{d.opp_no}</td>
                         <td className="px-3 py-2.5">
-                          <button type="button" onClick={() => goEdit(d.id)} className="font-bold text-blue-600 dark:text-blue-400 hover:underline text-left cursor-pointer">
+                          <button type="button" onClick={() => goDetail(d.id)} className="font-bold text-blue-600 dark:text-blue-400 hover:underline text-left cursor-pointer">
                             {d.title}
                           </button>
                         </td>
@@ -639,7 +640,7 @@ export default function CrmOpportunitiesPage({ bootstrap }) {
                         <td className="px-3 py-2.5 whitespace-nowrap text-slate-500">{formatDateShort(d.expected_close)}</td>
                         <td className="px-3 py-2.5">
                           {textLoc ? (
-                            <button type="button" onClick={() => goEdit(d.id)} className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 hover:underline max-w-[160px] cursor-pointer">
+                            <button type="button" onClick={() => goDetail(d.id)} className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 hover:underline max-w-[160px] cursor-pointer">
                               <MapPin className={`h-3.5 w-3.5 shrink-0 ${hasPin ? 'text-rose-500' : 'text-slate-400'}`} />
                               <span className="truncate">{textLoc}</span>
                             </button>

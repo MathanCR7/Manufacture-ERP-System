@@ -189,7 +189,8 @@ router.put('/settings/:key', (req, res, next) => ops.updateSetting(req, res, nex
 router.put('/settings/sequences/:prefix', (req, res, next) => ops.updateSequence(req, res, next));
 router.post('/settings/price-lists', (req, res, next) => ops.savePriceList(req, res, next));
 
-// Shared Notes & Attachments on every CRM entity
+// Shared Record Detail (Overview + Timeline), Notes & Attachments on every CRM entity
+router.get('/records/:entityType/:entityId/detail', (req, res, next) => core.getRecordDetail(req, res, next));
 router.get('/records/:entityType/:entityId/meta', (req, res, next) => ops.listNotesAndAttachments(req, res, next));
 router.post('/records/:entityType/:entityId/notes', (req, res, next) => ops.addNote(req, res, next));
 router.post('/records/:entityType/:entityId/attachments', upload.single('file'), (req, res, next) => ops.uploadAttachment(req, res, next));

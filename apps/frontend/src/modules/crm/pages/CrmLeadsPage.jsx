@@ -457,7 +457,7 @@ export default function CrmLeadsPage({ bootstrap }) {
                 lng: l.longitude,
                 raw: l,
               }))}
-              onSelect={(l) => navigate(`/crm/leads/${l.id}/edit`)}
+              onSelect={(l) => navigate(`/crm/leads/${l.id}`)}
             />
           ) : viewMode === 'tile' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
@@ -481,7 +481,7 @@ export default function CrmLeadsPage({ bootstrap }) {
                           <div className="min-w-0">
                             <button
                               type="button"
-                              onClick={() => navigate(`/crm/leads/${r.id}/edit`)}
+                              onClick={() => navigate(`/crm/leads/${r.id}`)}
                               className="font-bold text-sm text-blue-600 dark:text-blue-400 hover:underline truncate block cursor-pointer"
                             >
                               {r.contact_person}
@@ -590,7 +590,7 @@ export default function CrmLeadsPage({ bootstrap }) {
                             <td className="px-3 py-2.5 whitespace-nowrap">
                               <button
                                 type="button"
-                                onClick={() => navigate(`/crm/leads/${r.id}/edit`)}
+                                onClick={() => navigate(`/crm/leads/${r.id}`)}
                                 className="font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer text-left"
                               >
                                 {r.contact_person}
