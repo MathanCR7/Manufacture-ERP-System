@@ -66,6 +66,7 @@ const DEFAULT_SEQUENCES = [
   ['MTG', 'Meetings', 1, 4, true],
   ['CAL', 'Calls', 1, 4, true],
   ['CMP', 'Complaints & Returns', 1, 4, true],
+  ['CMPN', 'Campaigns', 1, 4, true],
 ];
 
 /**
@@ -906,6 +907,34 @@ async function ensureCrmSchema(prisma = defaultPrisma, force = false) {
     `ALTER TABLE crm_opportunities ADD COLUMN IF NOT EXISTS zip_code TEXT;`,
     `ALTER TABLE crm_opportunities ADD COLUMN IF NOT EXISTS latitude NUMERIC(10,7);`,
     `ALTER TABLE crm_opportunities ADD COLUMN IF NOT EXISTS longitude NUMERIC(10,7);`,
+
+    // ─── Campaigns module (accessible at /crm/activities and /crm/campaigns) ───
+    `CREATE TABLE IF NOT EXISTS crm_campaigns (
+      id TEXT PRIMARY KEY,
+      campaign_no TEXT UNIQUE NOT NULL,
+      campaign_name TEXT NOT NULL,
+      owner_id TEXT,
+      campaign_type TEXT,
+      status TEXT,
+      start_date DATE,
+      end_date DATE,
+      expected_revenue NUMERIC(14,2) DEFAULT 0,
+      budgeted_cost NUMERIC(14,2) DEFAULT 0,
+      actual_cost NUMERIC(14,2) DEFAULT 0,
+      expected_response TEXT,
+      numbers_sent INTEGER,
+      parent_campaign_id TEXT,
+      description TEXT,
+      is_active BOOLEAN NOT NULL DEFAULT true,
+      created_by TEXT,
+      updated_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_campaigns_status ON crm_campaigns(status);`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_campaigns_type ON crm_campaigns(campaign_type);`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_campaigns_owner ON crm_campaigns(owner_id);`,
+    `CREATE INDEX IF NOT EXISTS idx_crm_campaigns_parent ON crm_campaigns(parent_campaign_id);`,
   ];
 
   let applied = 0;

@@ -777,7 +777,7 @@ const MENU_GROUPS = [
           { name: 'Accounts', path: '/crm/accounts', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
           { name: 'Deals', path: '/crm/deals', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
           { name: 'Documents', path: '/crm/documents', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
-          { name: 'Activities', path: '/crm/activities', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
+          { name: 'Campaigns', path: '/crm/activities', roles: ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'SALES_TEAM'] },
         ]
       },
       {

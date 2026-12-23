@@ -837,6 +837,7 @@ class CrmOpsController {
           leads: ['crm_leads', 'lead_no'],
           contacts: ['crm_contacts', 'contact_no'],
           accounts: ['crm_accounts', 'account_no'],
+          campaigns: ['crm_campaigns', 'campaign_no'],
           tasks: ['crm_tasks', 'task_no'],
           meetings: ['crm_meetings', 'meeting_no'],
           calls: ['crm_calls', 'call_no'],

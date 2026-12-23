@@ -785,7 +785,22 @@ class CrmCoreController {
         );
         if (matched[0]) {
           customerId = matched[0].id;
-        } else {
+        } else if (entityType === 'Campaign') {
+        [record] = await queryCrmRowsWithRetry(
+          `SELECT c.*,
+                  c.expected_revenue::float AS expected_revenue,
+                  c.budgeted_cost::float AS budgeted_cost,
+                  c.actual_cost::float AS actual_cost,
+                  u.name AS owner_name, cu.name AS created_by_name, uu.name AS updated_by_name,
+                  pc.campaign_name AS parent_campaign_name
+           FROM crm_campaigns c
+           LEFT JOIN "User" u ON u.id = c.owner_id
+           LEFT JOIN "User" cu ON cu.id = c.created_by
+           LEFT JOIN "User" uu ON uu.id = c.updated_by
+           LEFT JOIN crm_campaigns pc ON pc.id = c.parent_campaign_id
+           WHERE c.id = $1`, entityId
+        );
+      } else {
           const createdCust = await prisma.customer.create({
             data: {
               name: lead.company_name,
@@ -2188,6 +2203,8 @@ class CrmCoreController {
         contacts: 'Contact',
         account: 'Account',
         accounts: 'Account',
+        campaign: 'Campaign',
+        campaigns: 'Campaign',
         deal: 'Opportunity',
         deals: 'Opportunity',
         opportunity: 'Opportunity',
@@ -2235,6 +2252,21 @@ class CrmCoreController {
            LEFT JOIN crm_accounts pa ON pa.id = a.parent_account_id
            LEFT JOIN "Customer" c ON c.id = a.customer_id
            WHERE a.id = $1`, entityId
+        );
+      } else if (entityType === 'Campaign') {
+        [record] = await queryCrmRowsWithRetry(
+          `SELECT c.*,
+                  c.expected_revenue::float AS expected_revenue,
+                  c.budgeted_cost::float AS budgeted_cost,
+                  c.actual_cost::float AS actual_cost,
+                  u.name AS owner_name, cu.name AS created_by_name, uu.name AS updated_by_name,
+                  pc.campaign_name AS parent_campaign_name
+           FROM crm_campaigns c
+           LEFT JOIN "User" u ON u.id = c.owner_id
+           LEFT JOIN "User" cu ON cu.id = c.created_by
+           LEFT JOIN "User" uu ON uu.id = c.updated_by
+           LEFT JOIN crm_campaigns pc ON pc.id = c.parent_campaign_id
+           WHERE c.id = $1`, entityId
         );
       } else {
         [record] = await queryCrmRowsWithRetry(
@@ -2332,9 +2364,11 @@ class CrmCoreController {
       const openActivities = allActivities.filter((a) => !closedStatuses.has(String(a.status || '').toLowerCase()));
       const closedActivities = allActivities.filter((a) => closedStatuses.has(String(a.status || '').toLowerCase()));
 
-      // Related Contacts & Related Deals
+      // Related Contacts, Related Deals & Child Campaigns
       let relatedContacts = [];
       let relatedDeals = [];
+      let childCampaigns = [];
+      let campaignMetrics = null;
       if (entityType === 'Account') {
         [relatedDeals, relatedContacts] = await Promise.all([
           prisma.$queryRawUnsafe(
@@ -2366,6 +2400,55 @@ class CrmCoreController {
            FROM crm_opportunities WHERE id = $1`,
           record.converted_opportunity_id
         ).catch(() => []);
+      } else if (entityType === 'Campaign') {
+        const campName = String(record.campaign_name || '').trim();
+        const campNo = String(record.campaign_no || '').trim();
+        const [dealsRows, childRows, leadCountRows, contactCountRows] = await Promise.all([
+          prisma.$queryRawUnsafe(
+            `SELECT id, opp_no, title, stage, value::float AS value, probability::float AS probability, expected_close
+             FROM crm_opportunities
+             WHERE is_active = true AND (LOWER(COALESCE(campaign_source,'')) = LOWER($1) OR campaign_source = $2)
+             ORDER BY created_at DESC LIMIT 50`,
+            campName, campNo
+          ).catch(() => []),
+          prisma.$queryRawUnsafe(
+            `SELECT id, campaign_no, campaign_name, campaign_type, status, start_date, end_date, actual_cost::float AS actual_cost
+             FROM crm_campaigns
+             WHERE is_active = true AND parent_campaign_id = $1
+             ORDER BY created_at DESC LIMIT 50`,
+            entityId
+          ).catch(() => []),
+          prisma.$queryRawUnsafe(
+            `SELECT COUNT(*)::int AS cnt FROM crm_leads
+             WHERE is_active = true AND (LOWER(COALESCE(source,'')) = LOWER($1) OR LOWER(COALESCE(description,'')) LIKE LOWER($2))`,
+            campName, `%${campNo}%`
+          ).catch(() => [{ cnt: 0 }]),
+          prisma.$queryRawUnsafe(
+            `SELECT COUNT(*)::int AS cnt FROM crm_contacts
+             WHERE is_active = true AND (LOWER(COALESCE(lead_source,'')) = LOWER($1) OR LOWER(COALESCE(description,'')) LIKE LOWER($2))`,
+            campName, `%${campNo}%`
+          ).catch(() => [{ cnt: 0 }]),
+        ]);
+        relatedDeals = dealsRows || [];
+        childCampaigns = childRows || [];
+        const lostSet = new Set(['closed lost', 'closed lost to competition', 'lost']);
+        const closedDeals = relatedDeals.filter((d) => String(d.stage || '').toLowerCase() === 'closed won');
+        const openDeals = relatedDeals.filter((d) => {
+          const st = String(d.stage || '').toLowerCase();
+          return st !== 'closed won' && !lostSet.has(st);
+        });
+        const leadsCount = Number(leadCountRows?.[0]?.cnt || 0);
+        const contactsCount = Number(contactCountRows?.[0]?.cnt || 0);
+        campaignMetrics = {
+          leadsCount,
+          contactsCount,
+          totalCount: leadsCount + contactsCount,
+          actualCost: num(record.actual_cost),
+          wonRevenue: closedDeals.reduce((s, d) => s + num(d.value), 0),
+          closedDealCount: closedDeals.length,
+          pipelineValue: openDeals.reduce((s, d) => s + num(d.value), 0),
+          openDealCount: openDeals.length,
+        };
       }
 
       // Build unified Timeline (reverse chronological)
@@ -2469,6 +2552,8 @@ class CrmCoreController {
         closedActivities,
         relatedContacts,
         relatedDeals,
+        childCampaigns,
+        campaignMetrics,
         timeline,
       });
     } catch (err) { next(err); }

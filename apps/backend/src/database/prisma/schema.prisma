@@ -4258,3 +4258,32 @@ model CrmAttachment {
   @@index([entityType, entityId], map: "idx_crm_att_entity")
   @@map("crm_attachments")
 }
+
+model CrmCampaign {
+  id               String    @id @default(uuid())
+  campaignNo       String    @unique @map("campaign_no")
+  campaignName     String    @map("campaign_name")
+  ownerId          String?   @map("owner_id")
+  campaignType     String?   @map("campaign_type")
+  status           String?
+  startDate        DateTime? @map("start_date") @db.Date
+  endDate          DateTime? @map("end_date") @db.Date
+  expectedRevenue  Decimal?  @default(0) @map("expected_revenue") @db.Decimal(14, 2)
+  budgetedCost     Decimal?  @default(0) @map("budgeted_cost") @db.Decimal(14, 2)
+  actualCost       Decimal?  @default(0) @map("actual_cost") @db.Decimal(14, 2)
+  expectedResponse String?   @map("expected_response")
+  numbersSent      Int?      @map("numbers_sent")
+  parentCampaignId String?   @map("parent_campaign_id")
+  description      String?
+  isActive         Boolean   @default(true) @map("is_active")
+  createdBy        String?   @map("created_by")
+  updatedBy        String?   @map("updated_by")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status], map: "idx_crm_campaigns_status")
+  @@index([campaignType], map: "idx_crm_campaigns_type")
+  @@index([ownerId], map: "idx_crm_campaigns_owner")
+  @@index([parentCampaignId], map: "idx_crm_campaigns_parent")
+  @@map("crm_campaigns")
+}

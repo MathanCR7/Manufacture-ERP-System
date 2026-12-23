@@ -6,6 +6,7 @@ const core = require('./crm.core.controller');
 const workflow = require('./crm.workflow.controller');
 const ops = require('./crm.ops.controller');
 const activities = require('./crm.activities.controller');
+const campaigns = require('./crm.campaigns.controller');
 const driveCtrl = require('./crm.drive.controller');
 
 const router = express.Router();
@@ -146,6 +147,13 @@ router.get('/orders', (req, res, next) => ops.listOrders(req, res, next));
 router.post('/orders', (req, res, next) => ops.createOrder(req, res, next));
 router.put('/orders/:id/action', (req, res, next) => ops.updateOrderAction(req, res, next));
 router.get('/tracking', (req, res, next) => ops.getOrderTracking(req, res, next));
+
+// Campaigns (accessible via /crm/activities and /crm/campaigns)
+router.get('/campaigns', (req, res, next) => campaigns.listCampaigns(req, res, next));
+router.get('/campaigns/:id', (req, res, next) => campaigns.getCampaignById(req, res, next));
+router.post('/campaigns', (req, res, next) => campaigns.createCampaign(req, res, next));
+router.put('/campaigns/:id', (req, res, next) => campaigns.updateCampaign(req, res, next));
+router.delete('/campaigns/:id', (req, res, next) => campaigns.deactivateCampaign(req, res, next));
 
 // Activities (legacy unified stream + full Zoho Tasks, Meetings, Calls suite)
 router.get('/activities/related-lookup', (req, res, next) => activities.lookupRelatedRecords(req, res, next));

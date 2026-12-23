@@ -14,7 +14,8 @@ import CrmDealFormPage from './pages/CrmDealFormPage';
 import CrmRecordDetailPage from './pages/CrmRecordDetailPage';
 import CrmDocumentsPage from './pages/CrmDocumentsPage';
 import CrmEnquiriesPage from './pages/CrmEnquiriesPage';
-import CrmActivitiesPage from './pages/CrmActivitiesPage';
+import CrmCampaignsPage from './pages/CrmCampaignsPage';
+import CrmCampaignFormPage from './pages/CrmCampaignFormPage';
 import CrmTasksPage from './pages/CrmTasksPage';
 import CrmTaskFormPage from './pages/CrmTaskFormPage';
 import CrmMeetingsPage from './pages/CrmMeetingsPage';
@@ -60,7 +61,14 @@ export default function CRMModule() {
         <Route path="opportunities/:id" element={<CrmRecordDetailPage entityType="deal" />} />
         <Route path="documents" element={<CrmDocumentsPage bootstrap={bootstrap} />} />
         <Route path="enquiries" element={<CrmEnquiriesPage bootstrap={bootstrap} />} />
-        <Route path="activities" element={<CrmActivitiesPage bootstrap={bootstrap} />} />
+        <Route path="activities" element={<CrmCampaignsPage bootstrap={bootstrap} />} />
+        <Route path="activities/create" element={<CrmCampaignFormPage bootstrap={bootstrap} />} />
+        <Route path="activities/:id/edit" element={<CrmCampaignFormPage bootstrap={bootstrap} />} />
+        <Route path="activities/:id" element={<CrmRecordDetailPage entityType="campaign" />} />
+        <Route path="campaigns" element={<CrmCampaignsPage bootstrap={bootstrap} />} />
+        <Route path="campaigns/create" element={<CrmCampaignFormPage bootstrap={bootstrap} />} />
+        <Route path="campaigns/:id/edit" element={<CrmCampaignFormPage bootstrap={bootstrap} />} />
+        <Route path="campaigns/:id" element={<CrmRecordDetailPage entityType="campaign" />} />
         <Route path="tasks" element={<CrmTasksPage bootstrap={bootstrap} />} />
         <Route path="tasks/create" element={<CrmTaskFormPage bootstrap={bootstrap} />} />
         <Route path="tasks/:id/edit" element={<CrmTaskFormPage bootstrap={bootstrap} />} />

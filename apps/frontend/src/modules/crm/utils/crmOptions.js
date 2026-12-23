@@ -89,6 +89,31 @@ export const DEAL_STAGES = [
   { key: 'Closed Lost to Competition', label: 'Closed Lost to Competition', probability: 0, color: '#e11d48' },
 ];
 
+export const CAMPAIGN_TYPE_OPTIONS = [
+  '-None-',
+  'Conference',
+  'Webinar',
+  'Trade Show',
+  'Public Relations',
+  'Partners',
+  'Referral Program',
+  'Advertisement',
+  'Banner Ads',
+  'Direct Mail',
+  'Email',
+  'Telemarketing',
+  'Others',
+];
+
+export const CAMPAIGN_STATUS_OPTIONS = [
+  '-None-',
+  'Planning',
+  'Active',
+  'Inactive',
+  'Complete',
+  'Aborted',
+];
+
 export const DEAL_TYPE_OPTIONS = [
   '-None-',
   'Existing Business',

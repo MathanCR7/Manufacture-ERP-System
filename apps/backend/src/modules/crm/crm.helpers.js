@@ -17,6 +17,8 @@ const MODULE_FOLDER_MAP = {
   contacts: 'contacts',
   account: 'accounts',
   accounts: 'accounts',
+  campaign: 'campaigns',
+  campaigns: 'campaigns',
   customer: 'customers',
   customers: 'customers',
   task: 'tasks',

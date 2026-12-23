@@ -18,6 +18,7 @@ import {
   History,
   Loader2,
   MapPin,
+  Megaphone,
   MessageSquarePlus,
   PanelLeft,
   Paperclip,
@@ -46,6 +47,14 @@ const LEAD_STATUS_BAR = [
   'Not Qualified',
   'Junk Lead',
   'Lost Lead',
+];
+
+const CAMPAIGN_STATUS_BAR = [
+  'Planning',
+  'Active',
+  'Inactive',
+  'Complete',
+  'Aborted',
 ];
 
 const ENTITY_CONFIG = {
@@ -88,6 +97,16 @@ const ENTITY_CONFIG = {
     updateEndpoint: (id) => `/crm/deals/${id}`,
     icon: Briefcase,
     accent: 'bg-violet-600',
+  },
+  campaign: {
+    apiType: 'Campaign',
+    label: 'Campaign',
+    backPath: '/crm/activities',
+    editBase: '/crm/activities',
+    detailBase: '/crm/activities',
+    updateEndpoint: (id) => `/crm/campaigns/${id}`,
+    icon: Megaphone,
+    accent: 'bg-amber-600',
   },
 };
 
@@ -200,6 +219,8 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
   const closedActivities = data?.closedActivities || [];
   const relatedContacts = data?.relatedContacts || [];
   const relatedDeals = data?.relatedDeals || [];
+  const childCampaigns = data?.childCampaigns || [];
+  const campaignMetrics = data?.campaignMetrics || null;
   const rawTimeline = useMemo(() => data?.timeline || [], [data]);
 
   const invalidateAll = () => {
@@ -208,6 +229,7 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
     qc.invalidateQueries({ queryKey: ['crm-contacts'] });
     qc.invalidateQueries({ queryKey: ['crm-accounts'] });
     qc.invalidateQueries({ queryKey: ['crm-opportunities'] });
+    qc.invalidateQueries({ queryKey: ['crm-campaigns'] });
     qc.invalidateQueries({ queryKey: ['crm-dashboard'] });
   };
 
@@ -294,7 +316,7 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
   }
 
   // Derive display header values per entity type
-  const recordNo = rec.lead_no || rec.contact_no || rec.account_no || rec.opp_no || '';
+  const recordNo = rec.lead_no || rec.contact_no || rec.account_no || rec.opp_no || rec.campaign_no || '';
   const recordTitle =
     entityType === 'lead'
       ? (rec.contact_person || rec.company_name)
@@ -302,7 +324,9 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
         ? rec.name
         : entityType === 'account'
           ? rec.account_name
-          : rec.title;
+          : entityType === 'campaign'
+            ? rec.campaign_name
+            : rec.title;
   const recordSubtitle =
     entityType === 'lead'
       ? rec.company_name
@@ -310,7 +334,9 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
         ? (rec.account_name || rec.resolved_vendor_name || rec.title || '')
         : entityType === 'account'
           ? (rec.website || rec.industry || rec.account_type || '')
-          : `${rec.account_display_name || rec.customer_name || ''} · ${rec.stage || ''}`;
+          : entityType === 'campaign'
+            ? [rec.campaign_type, rec.parent_campaign_name ? `Parent: ${rec.parent_campaign_name}` : ''].filter(Boolean).join(' · ')
+            : `${rec.account_display_name || rec.customer_name || ''} · ${rec.stage || ''}`;
   const avatarUrl = resolveMediaUrl(rec.lead_image || rec.contact_image || rec.account_image);
   const primaryEmail = rec.email || rec.customer_email || '';
   const lastUpdated = rec.updated_at || rec.created_at;
@@ -341,13 +367,20 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
               { label: 'Annual Revenue', value: rec.annual_revenue ? formatINR(rec.annual_revenue) : '' },
               { label: 'Phone', value: rec.phone, phone: true },
             ]
-          : [
-              { label: 'Deal Owner', value: rec.owner_name },
-              { label: 'Account Name', value: rec.account_display_name || rec.customer_name, isLink: Boolean(rec.account_id), href: rec.account_id ? `/crm/accounts/${rec.account_id}` : '' },
-              { label: 'Amount', value: formatINR(rec.value) },
-              { label: 'Closing Date', value: formatDateShort(rec.expected_close) },
-              { label: 'Stage', value: `${rec.stage} (${rec.probability}%)` },
-            ];
+          : entityType === 'campaign'
+            ? [
+                { label: 'Campaign Owner', value: rec.owner_name },
+                { label: 'Type', value: rec.campaign_type },
+                { label: 'Status', value: rec.status },
+                { label: 'Actual Cost', value: rec.actual_cost ? formatINR(rec.actual_cost) : '₹0' },
+              ]
+            : [
+                { label: 'Deal Owner', value: rec.owner_name },
+                { label: 'Account Name', value: rec.account_display_name || rec.customer_name, isLink: Boolean(rec.account_id), href: rec.account_id ? `/crm/accounts/${rec.account_id}` : '' },
+                { label: 'Amount', value: formatINR(rec.value) },
+                { label: 'Closing Date', value: formatDateShort(rec.expected_close) },
+                { label: 'Stage', value: `${rec.stage} (${rec.probability}%)` },
+              ];
 
   const mapsLink = (lat, lng, addr) => {
     if (lat !== null && lat !== undefined && lng !== null && lng !== undefined) {
@@ -429,7 +462,10 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
             {[
               { id: 'sec-notes', label: 'Notes', count: notes.length, icon: MessageSquarePlus },
               { id: 'sec-attachments', label: 'Attachments', count: attachments.length, icon: Paperclip },
-              ...(entityType === 'account' || entityType === 'contact' || relatedDeals.length > 0
+              ...(entityType === 'campaign'
+                ? [{ id: 'sec-child-campaigns', label: 'Child Campaigns', count: childCampaigns.length, icon: Megaphone }]
+                : []),
+              ...(entityType === 'account' || entityType === 'contact' || entityType === 'campaign' || relatedDeals.length > 0
                 ? [{ id: 'sec-related', label: 'Deals', count: relatedDeals.length, icon: Briefcase }]
                 : []),
               ...(entityType === 'account'
@@ -437,7 +473,7 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
                 : []),
               { id: 'sec-activities', label: 'Open Activities', count: openActivities.length, icon: Activity },
               { id: 'sec-activities', label: 'Closed Activities', count: closedActivities.length, icon: Clock },
-              { id: 'sec-details', label: 'Details & Map', count: null, icon: MapPin },
+              { id: 'sec-details', label: entityType === 'campaign' ? 'Details' : 'Details & Map', count: null, icon: entityType === 'campaign' ? FileText : MapPin },
             ].map((item) => {
               const Icon = item.icon;
               return (
@@ -576,6 +612,31 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
                 </div>
               )}
 
+              {entityType === 'campaign' && (
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 overflow-x-auto shadow-sm">
+                  <div className="flex items-center gap-1 min-w-max">
+                    {CAMPAIGN_STATUS_BAR.map((st) => {
+                      const active = String(rec.status || '').toLowerCase() === st.toLowerCase();
+                      return (
+                        <button
+                          key={st}
+                          type="button"
+                          disabled={changeStatusMutation.isPending}
+                          onClick={() => !active && changeStatusMutation.mutate({ status: st })}
+                          className={`px-3 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-blue-600 text-white shadow-sm ring-2 ring-blue-500/20'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-blue-50 dark:hover:bg-slate-700'
+                          }`}
+                        >
+                          {st}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* Summary Card */}
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-5 py-4 shadow-sm">
                 <div className="max-w-xl">
@@ -584,6 +645,38 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
                   ))}
                 </div>
               </div>
+
+              {/* Campaign KPI Metrics Strip (matches Screenshot 3) */}
+              {entityType === 'campaign' && campaignMetrics && (
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm flex flex-wrap items-stretch gap-3">
+                  <div className="rounded-lg border border-slate-200 dark:border-slate-700 px-4 py-3 flex items-center gap-5 bg-slate-50/70 dark:bg-slate-950/60">
+                    <div className="text-center">
+                      <p className="text-[10.5px] font-semibold text-slate-500">Total Count</p>
+                      <p className="text-xl font-black text-slate-900 dark:text-white tabular-nums">{campaignMetrics.totalCount}</p>
+                    </div>
+                    <div className="text-[11px] text-slate-600 dark:text-slate-300 space-y-0.5">
+                      <p><span className="inline-block h-2 w-2 rounded-full bg-indigo-500 mr-1.5" />{campaignMetrics.leadsCount} Leads</p>
+                      <p><span className="inline-block h-2 w-2 rounded-full bg-teal-500 mr-1.5" />{campaignMetrics.contactsCount} Contacts</p>
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-slate-200 dark:border-slate-700 px-5 py-3 flex flex-wrap items-center gap-6 bg-slate-50/70 dark:bg-slate-950/60">
+                    <div>
+                      <p className="text-[10.5px] font-semibold text-slate-500">Actual Cost</p>
+                      <p className="text-base font-black text-slate-900 dark:text-white tabular-nums">{formatINR(campaignMetrics.actualCost)}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10.5px] font-semibold text-slate-500">Revenue</p>
+                      <p className="text-base font-black text-emerald-600 dark:text-emerald-400 tabular-nums">{formatINR(campaignMetrics.wonRevenue)}</p>
+                      <p className="text-[10px] text-slate-400">From {campaignMetrics.closedDealCount} Closed Deal(s)</p>
+                    </div>
+                    <div>
+                      <p className="text-[10.5px] font-semibold text-slate-500">In Pipeline</p>
+                      <p className="text-base font-black text-blue-600 dark:text-blue-400 tabular-nums">{formatINR(campaignMetrics.pipelineValue)}</p>
+                      <p className="text-[10px] text-slate-400">From {campaignMetrics.openDealCount} Open Deal(s)</p>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* Next Action + Related Contacts / Deals Split Card (matches Screenshot 3) */}
               <div id="sec-activities" className="grid grid-cols-1 xl:grid-cols-2 gap-3">
@@ -742,10 +835,29 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
                             <DetailRow label="Created By" value={rec.created_by_name} />
                           </>
                         )}
+                        {entityType === 'campaign' && (
+                          <>
+                            <DetailRow label="Campaign Owner" value={rec.owner_name} />
+                            <DetailRow label="Type" value={rec.campaign_type} />
+                            <DetailRow label="Campaign Name" value={rec.campaign_name} />
+                            <DetailRow label="Status" value={rec.status} />
+                            <DetailRow label="Start Date" value={rec.start_date ? formatDateShort(rec.start_date) : ''} />
+                            <DetailRow label="End Date" value={rec.end_date ? formatDateShort(rec.end_date) : ''} />
+                            <DetailRow label="Expected Revenue" value={rec.expected_revenue ? formatINR(rec.expected_revenue) : ''} />
+                            <DetailRow label="Budgeted Cost" value={rec.budgeted_cost ? formatINR(rec.budgeted_cost) : ''} />
+                            <DetailRow label="Actual Cost" value={rec.actual_cost ? formatINR(rec.actual_cost) : ''} />
+                            <DetailRow label="Expected Response" value={rec.expected_response} />
+                            <DetailRow label="Numbers Sent" value={rec.numbers_sent ?? ''} />
+                            <DetailRow label="Parent Campaign" value={rec.parent_campaign_name} isLink={Boolean(rec.parent_campaign_id)} href={rec.parent_campaign_id ? `/crm/activities/${rec.parent_campaign_id}` : ''} />
+                            <DetailRow label="Created By" value={rec.created_by_name} />
+                            <DetailRow label="Modified By" value={rec.updated_by_name} />
+                          </>
+                        )}
                       </div>
                     </div>
 
                     {/* Address & Map Links */}
+                    {entityType !== 'campaign' && (
                     <div className="border-t border-slate-100 dark:border-slate-800 pt-4">
                       <h4 className="text-xs font-bold text-slate-800 dark:text-slate-100 mb-3">Address Information</h4>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8">
@@ -791,6 +903,7 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
                         )}
                       </div>
                     </div>
+                    )}
 
                     {/* Description & Notes */}
                     <div className="border-t border-slate-100 dark:border-slate-800 pt-4">
@@ -802,6 +915,43 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
                   </div>
                 )}
               </div>
+
+              {/* Child Campaigns Card (for Campaign detail view) */}
+              {entityType === 'campaign' && (
+                <div id="sec-child-campaigns" className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-xs font-extrabold text-slate-800 dark:text-slate-100">Child Campaigns ({childCampaigns.length})</h3>
+                    <Link
+                      to={`/crm/activities/create?parentId=${id}`}
+                      className="h-7 px-3 rounded-lg bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 text-[11px] font-bold inline-flex items-center gap-1"
+                    >
+                      <Plus className="h-3 w-3" /> New Child Campaign
+                    </Link>
+                  </div>
+                  {childCampaigns.length === 0 ? (
+                    <p className="text-xs text-slate-400">No child campaigns linked yet.</p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {childCampaigns.map((ch) => (
+                        <Link
+                          key={ch.id}
+                          to={`/crm/activities/${ch.id}`}
+                          className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-bold text-blue-600 dark:text-blue-400 truncate">{ch.campaign_name}</p>
+                            <p className="text-[10.5px] text-slate-400">{ch.campaign_no} · {ch.campaign_type || '—'}</p>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {ch.status && <CrmStatusBadge status={ch.status} />}
+                            <span className="font-semibold tabular-nums">{formatINR(ch.actual_cost)}</span>
+                          </div>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Notes Card */}
               <div id="sec-notes" className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm space-y-3">
