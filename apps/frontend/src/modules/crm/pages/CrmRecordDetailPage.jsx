@@ -8,6 +8,7 @@ import {
   Briefcase,
   Building2,
   CalendarClock,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -27,6 +28,7 @@ import {
   Plus,
   Send,
   Sparkles,
+  Trash2,
   Upload,
   UserRound,
   Users,
@@ -189,6 +191,14 @@ function getTimelineNodeMeta(kind) {
   }
 }
 
+function formatBytesCompact(bytes) {
+  const b = Number(bytes || 0);
+  if (!Number.isFinite(b) || b <= 0) return '';
+  if (b < 1024) return `${b} B`;
+  if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+  return `${(b / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 export default function CrmRecordDetailPage({ entityType = 'lead' }) {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -205,6 +215,10 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
   const [showFullDetails, setShowFullDetails] = useState(true);
   const [noteText, setNoteText] = useState('');
   const [showInlineNote, setShowInlineNote] = useState(false);
+  const [editingNoteId, setEditingNoteId] = useState(null);
+  const [editingNoteBody, setEditingNoteBody] = useState('');
+  const [editingAttId, setEditingAttId] = useState(null);
+  const [editingAttForm, setEditingAttForm] = useState({ fileName: '', revision: '', file: null });
 
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ['crm-record-detail', cfg.apiType, id],
@@ -225,6 +239,7 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
 
   const invalidateAll = () => {
     qc.invalidateQueries({ queryKey: ['crm-record-detail'] });
+    qc.invalidateQueries({ queryKey: ['crm-meta'] });
     qc.invalidateQueries({ queryKey: ['crm-leads'] });
     qc.invalidateQueries({ queryKey: ['crm-contacts'] });
     qc.invalidateQueries({ queryKey: ['crm-accounts'] });
@@ -278,6 +293,84 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
     },
     onError: (err) => Swal.fire({ icon: 'error', title: 'Upload Failed', text: err.response?.data?.message || err.message }),
   });
+
+  const updateNoteMutation = useMutation({
+    mutationFn: async ({ noteId, body }) => (await api.put(`/crm/records/${cfg.apiType}/${id}/notes/${noteId}`, { body })).data,
+    onSuccess: () => {
+      setEditingNoteId(null);
+      setEditingNoteBody('');
+      invalidateAll();
+      Swal.fire({ icon: 'success', title: 'Note updated', timer: 1100, toast: true, position: 'top-end', showConfirmButton: false });
+    },
+    onError: (err) => Swal.fire({ icon: 'error', title: 'Update Failed', text: err.response?.data?.message || err.message }),
+  });
+
+  const deleteNoteMutation = useMutation({
+    mutationFn: async (noteId) => (await api.delete(`/crm/records/${cfg.apiType}/${id}/notes/${noteId}`)).data,
+    onSuccess: () => {
+      if (editingNoteId) setEditingNoteId(null);
+      invalidateAll();
+      Swal.fire({ icon: 'success', title: 'Note deleted', timer: 1100, toast: true, position: 'top-end', showConfirmButton: false });
+    },
+    onError: (err) => Swal.fire({ icon: 'error', title: 'Delete Failed', text: err.response?.data?.message || err.message }),
+  });
+
+  const updateAttMutation = useMutation({
+    mutationFn: async ({ attachmentId, form }) => {
+      const fd = new FormData();
+      fd.append('module', cfg.apiType);
+      fd.append('fileName', form.fileName.trim());
+      fd.append('revision', form.revision.trim());
+      if (form.file) fd.append('file', form.file);
+      return (await api.put(`/crm/records/${cfg.apiType}/${id}/attachments/${attachmentId}`, fd)).data;
+    },
+    onSuccess: (res) => {
+      setEditingAttId(null);
+      setEditingAttForm({ fileName: '', revision: '', file: null });
+      invalidateAll();
+      const freed = res?.freedBytes ? ` · old file freed (${formatBytesCompact(res.freedBytes)})` : '';
+      Swal.fire({ icon: 'success', title: `Attachment updated${freed}`, timer: 1700, toast: true, position: 'top-end', showConfirmButton: false });
+    },
+    onError: (err) => Swal.fire({ icon: 'error', title: 'Update Failed', text: err.response?.data?.message || err.message }),
+  });
+
+  const deleteAttMutation = useMutation({
+    mutationFn: async (attachmentId) => (await api.delete(`/crm/records/${cfg.apiType}/${id}/attachments/${attachmentId}`)).data,
+    onSuccess: (res) => {
+      if (editingAttId) setEditingAttId(null);
+      invalidateAll();
+      const msg = res?.storageDeleted && res?.freedBytes
+        ? `Freed ${formatBytesCompact(res.freedBytes)} from storage`
+        : 'Attachment deleted permanently';
+      Swal.fire({ icon: 'success', title: msg, timer: 1700, toast: true, position: 'top-end', showConfirmButton: false });
+    },
+    onError: (err) => Swal.fire({ icon: 'error', title: 'Delete Failed', text: err.response?.data?.message || err.message }),
+  });
+
+  const confirmDeleteNote = async (n) => {
+    const ok = await Swal.fire({
+      icon: 'warning',
+      title: 'Delete this note?',
+      text: String(n.body || '').slice(0, 100),
+      showCancelButton: true,
+      confirmButtonColor: '#e11d48',
+      confirmButtonText: 'Delete',
+    });
+    if (ok.isConfirmed) deleteNoteMutation.mutate(n.id);
+  };
+
+  const confirmDeleteAtt = async (att) => {
+    const sizeText = formatBytesCompact(att.size_bytes);
+    const ok = await Swal.fire({
+      icon: 'warning',
+      title: 'Delete attachment permanently?',
+      text: `This removes "${att.file_name}"${sizeText ? ` (${sizeText})` : ''} from both this record and server storage space.`,
+      showCancelButton: true,
+      confirmButtonColor: '#e11d48',
+      confirmButtonText: 'Delete Permanently',
+    });
+    if (ok.isConfirmed) deleteAttMutation.mutate(att.id);
+  };
 
   const groupedTimeline = useMemo(() => {
     const filtered = rawTimeline.filter((item) => {
@@ -984,12 +1077,73 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
                   <p className="text-xs text-slate-400">No notes yet.</p>
                 ) : (
                   <div className="space-y-2">
-                    {notes.map((n) => (
-                      <div key={n.id} className="rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 text-xs space-y-1">
-                        <p className="text-slate-800 dark:text-slate-100 whitespace-pre-wrap">{n.body}</p>
-                        <p className="text-[10.5px] text-slate-400">by {n.created_by_name || 'User'} · {fmtDateTime(n.created_at)}</p>
-                      </div>
-                    ))}
+                    {notes.map((n) => {
+                      const isEditing = editingNoteId === n.id;
+                      return (
+                        <div key={n.id} className="rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 text-xs space-y-1">
+                          {isEditing ? (
+                            <div className="space-y-2">
+                              <input
+                                value={editingNoteBody}
+                                onChange={(e) => setEditingNoteBody(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' && editingNoteBody.trim()) {
+                                    updateNoteMutation.mutate({ noteId: n.id, body: editingNoteBody });
+                                  } else if (e.key === 'Escape') {
+                                    setEditingNoteId(null);
+                                  }
+                                }}
+                                autoFocus
+                                className="w-full h-8 px-2.5 rounded-lg border border-blue-400 bg-white dark:bg-slate-900 text-xs focus:outline-none"
+                              />
+                              <div className="flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingNoteId(null)}
+                                  className="h-7 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={!editingNoteBody.trim() || updateNoteMutation.isPending}
+                                  onClick={() => updateNoteMutation.mutate({ noteId: n.id, body: editingNoteBody })}
+                                  className="h-7 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold inline-flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+                                >
+                                  <Check className="h-3 w-3" /> Save
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <p className="text-slate-800 dark:text-slate-100 whitespace-pre-wrap break-words">{n.body}</p>
+                                <p className="text-[10.5px] text-slate-400">by {n.created_by_name || 'User'} · {fmtDateTime(n.created_at)}</p>
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => { setEditingNoteId(n.id); setEditingNoteBody(n.body || ''); }}
+                                  title="Edit note"
+                                  className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-slate-800 cursor-pointer"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={deleteNoteMutation.isPending}
+                                  onClick={() => confirmDeleteNote(n)}
+                                  title="Delete note"
+                                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer disabled:opacity-50"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -1021,22 +1175,117 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
                   <p className="text-xs text-slate-400">No attachments yet.</p>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {attachments.map((att) => (
-                      <a
-                        key={att.id}
-                        href={resolveMediaUrl(att.file_url)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex items-center gap-2.5 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-blue-400 text-xs"
-                      >
-                        <FileText className="h-4 w-4 text-blue-600 shrink-0" />
-                        <div className="min-w-0 flex-1">
-                          <p className="font-semibold text-blue-600 dark:text-blue-400 truncate">{att.file_name}</p>
-                          <p className="text-[10px] text-slate-400">by {att.created_by_name || 'User'} · {fmtDateTime(att.created_at)}</p>
+                    {attachments.map((att) => {
+                      const isEditing = editingAttId === att.id;
+                      const sizeText = formatBytesCompact(att.size_bytes);
+                      return (
+                        <div key={att.id} className={`p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 text-xs ${isEditing ? 'sm:col-span-2 bg-slate-50/70 dark:bg-slate-950/60' : 'hover:border-blue-400'}`}>
+                          {isEditing ? (
+                            <div className="space-y-2">
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                <input
+                                  type="text"
+                                  value={editingAttForm.fileName}
+                                  onChange={(e) => setEditingAttForm((p) => ({ ...p, fileName: e.target.value }))}
+                                  placeholder="File name"
+                                  className="sm:col-span-2 h-8 px-2.5 rounded-lg border border-blue-400 bg-white dark:bg-slate-900 text-xs focus:outline-none"
+                                />
+                                <input
+                                  type="text"
+                                  value={editingAttForm.revision}
+                                  onChange={(e) => setEditingAttForm((p) => ({ ...p, revision: e.target.value }))}
+                                  placeholder="Rev (optional)"
+                                  className="h-8 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs focus:outline-none"
+                                />
+                              </div>
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <label className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 text-[11px] font-semibold cursor-pointer hover:bg-indigo-100 max-w-full">
+                                  <Upload className="h-3 w-3 shrink-0" />
+                                  <span className="truncate">
+                                    {editingAttForm.file ? editingAttForm.file.name : 'Replace file (deletes old from storage)'}
+                                  </span>
+                                  <input
+                                    type="file"
+                                    className="hidden"
+                                    onChange={(e) => {
+                                      const f = e.target.files?.[0];
+                                      if (f) setEditingAttForm((p) => ({ ...p, file: f, fileName: f.name }));
+                                      e.target.value = '';
+                                    }}
+                                  />
+                                </label>
+                                <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+                                  <button
+                                    type="button"
+                                    onClick={() => { setEditingAttId(null); setEditingAttForm({ fileName: '', revision: '', file: null }); }}
+                                    className="h-7 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
+                                  >
+                                    Cancel
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={!editingAttForm.fileName.trim() || updateAttMutation.isPending}
+                                    onClick={() => updateAttMutation.mutate({ attachmentId: att.id, form: editingAttForm })}
+                                    className="h-7 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold inline-flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+                                  >
+                                    <Check className="h-3 w-3" /> {updateAttMutation.isPending ? 'Saving...' : 'Save'}
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-2">
+                              <FileText className="h-4 w-4 text-blue-600 shrink-0" />
+                              <a
+                                href={resolveMediaUrl(att.file_url)}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="min-w-0 flex-1"
+                              >
+                                <p className="font-semibold text-blue-600 dark:text-blue-400 hover:underline truncate">
+                                  {att.file_name} {att.revision ? <span className="text-indigo-500">(Rev {att.revision})</span> : null}
+                                </p>
+                                <p className="text-[10px] text-slate-400 truncate">
+                                  by {att.created_by_name || 'User'} · {fmtDateTime(att.created_at)}
+                                  {sizeText ? ` · ${sizeText}` : ''}
+                                </p>
+                              </a>
+                              <div className="flex items-center gap-0.5 shrink-0">
+                                <a
+                                  href={resolveMediaUrl(att.file_url)}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  title="Open file"
+                                  className="p-1 rounded-md text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-slate-800"
+                                >
+                                  <ExternalLink className="h-3.5 w-3.5" />
+                                </a>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingAttId(att.id);
+                                    setEditingAttForm({ fileName: att.file_name || '', revision: att.revision || '', file: null });
+                                  }}
+                                  title="Edit or replace file"
+                                  className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-slate-800 cursor-pointer"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={deleteAttMutation.isPending}
+                                  onClick={() => confirmDeleteAtt(att)}
+                                  title="Delete permanently from storage"
+                                  className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer disabled:opacity-50"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          )}
                         </div>
-                        <ExternalLink className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                      </a>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>

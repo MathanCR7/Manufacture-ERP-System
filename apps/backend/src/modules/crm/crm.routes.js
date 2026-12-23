@@ -201,7 +201,11 @@ router.post('/settings/price-lists', (req, res, next) => ops.savePriceList(req, 
 router.get('/records/:entityType/:entityId/detail', (req, res, next) => core.getRecordDetail(req, res, next));
 router.get('/records/:entityType/:entityId/meta', (req, res, next) => ops.listNotesAndAttachments(req, res, next));
 router.post('/records/:entityType/:entityId/notes', (req, res, next) => ops.addNote(req, res, next));
+router.put('/records/:entityType/:entityId/notes/:noteId', (req, res, next) => ops.updateNote(req, res, next));
+router.delete('/records/:entityType/:entityId/notes/:noteId', (req, res, next) => ops.deleteNote(req, res, next));
 router.post('/records/:entityType/:entityId/attachments', upload.single('file'), (req, res, next) => ops.uploadAttachment(req, res, next));
+router.put('/records/:entityType/:entityId/attachments/:attachmentId', upload.single('file'), (req, res, next) => ops.updateAttachment(req, res, next));
+router.delete('/records/:entityType/:entityId/attachments/:attachmentId', (req, res, next) => ops.deleteAttachment(req, res, next));
 
 // Google Drive Documents (folders, multi-file uploads incl. images/PDF/MP3/video, live storage quota)
 router.get('/drive/status', (req, res, next) => driveCtrl.getStatus(req, res, next));

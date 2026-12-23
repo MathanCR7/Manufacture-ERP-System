@@ -881,6 +881,289 @@ class CrmOpsController {
       res.status(201).json(row);
     } catch (err) { next(err); }
   }
+
+  /**
+   * Safely unlink a file inside uploads/crm/ to reclaim disk storage space.
+   * Rejects any path outside uploads/crm/ (prevents path traversal).
+   */
+  _deleteCrmUploadFile(fileUrl) {
+    const fsMod = require('fs');
+    const pathMod = require('path');
+    if (!fileUrl || typeof fileUrl !== 'string') return { removed: false, freedBytes: 0, reason: 'EMPTY' };
+
+    let clean = fileUrl.trim();
+    // Strip origin if a full URL was stored
+    try {
+      if (/^https?:\/\//i.test(clean)) clean = new URL(clean).pathname;
+    } catch {
+      // keep raw
+    }
+    clean = clean.split('?')[0].split('#')[0];
+    try { clean = decodeURIComponent(clean); } catch { /* ignore */ }
+    if (!clean.startsWith('/uploads/crm/')) {
+      return { removed: false, freedBytes: 0, reason: 'OUTSIDE_CRM_UPLOADS' };
+    }
+
+    const crmRoot = pathMod.resolve(__dirname, '../../../uploads/crm');
+    const rel = clean.slice('/uploads/crm/'.length).replace(/^[/\\]+/, '');
+    const resolved = pathMod.resolve(crmRoot, rel);
+    if (!resolved.startsWith(crmRoot + pathMod.sep)) {
+      return { removed: false, freedBytes: 0, reason: 'PATH_TRAVERSAL_BLOCKED' };
+    }
+
+    try {
+      if (!fsMod.existsSync(resolved)) {
+        return { removed: false, freedBytes: 0, reason: 'NOT_FOUND' };
+      }
+      const stat = fsMod.statSync(resolved);
+      if (!stat.isFile()) return { removed: false, freedBytes: 0, reason: 'NOT_A_FILE' };
+      const freedBytes = stat.size || 0;
+      fsMod.unlinkSync(resolved);
+
+      // Clean up empty record/draft subfolder (stop before removing module folders or crmRoot)
+      let parent = pathMod.dirname(resolved);
+      for (let depth = 0; depth < 2; depth += 1) {
+        if (!parent.startsWith(crmRoot + pathMod.sep)) break;
+        const parentRel = pathMod.relative(crmRoot, parent);
+        if (!parentRel.includes(pathMod.sep)) break; // keep top-level module folder
+        try {
+          if (fsMod.readdirSync(parent).length === 0) {
+            fsMod.rmdirSync(parent);
+            parent = pathMod.dirname(parent);
+          } else {
+            break;
+          }
+        } catch {
+          break;
+        }
+      }
+      return { removed: true, freedBytes };
+    } catch (err) {
+      return { removed: false, freedBytes: 0, reason: err.code || 'UNLINK_ERROR' };
+    }
+  }
+
+  async updateNote(req, res, next) {
+    try {
+      await ensureReady();
+      const { entityType, entityId, noteId } = req.params;
+      const body = String(req.body?.body || '').trim();
+      if (!body) return res.status(400).json({ message: 'Note text is required.' });
+
+      const [existing] = await prisma.$queryRawUnsafe(
+        `SELECT * FROM crm_notes WHERE id = $1 AND entity_id = $2 LIMIT 1`,
+        noteId, entityId
+      );
+      if (!existing) return res.status(404).json({ message: 'Note not found.' });
+
+      await prisma.$executeRawUnsafe(
+        `UPDATE crm_notes SET body = $1 WHERE id = $2`,
+        body, noteId
+      );
+      await logCrmAudit(
+        req,
+        existing.entity_type || entityType,
+        entityId,
+        'NOTE_UPDATE',
+        `Note updated: "${body.slice(0, 140)}"`,
+        { body: existing.body },
+        { noteId, body }
+      ).catch(() => {});
+
+      const [updated] = await prisma.$queryRawUnsafe(`SELECT * FROM crm_notes WHERE id = $1`, noteId);
+      res.json(updated);
+    } catch (err) { next(err); }
+  }
+
+  async deleteNote(req, res, next) {
+    try {
+      await ensureReady();
+      const { entityType, entityId, noteId } = req.params;
+
+      const [existing] = await prisma.$queryRawUnsafe(
+        `SELECT * FROM crm_notes WHERE id = $1 AND entity_id = $2 LIMIT 1`,
+        noteId, entityId
+      );
+      if (!existing) return res.status(404).json({ message: 'Note not found.' });
+
+      await prisma.$executeRawUnsafe(`DELETE FROM crm_notes WHERE id = $1`, noteId);
+      await logCrmAudit(
+        req,
+        existing.entity_type || entityType,
+        entityId,
+        'NOTE_DELETE',
+        `Note deleted: "${String(existing.body || '').slice(0, 140)}"`,
+        { noteId, body: existing.body },
+        null
+      ).catch(() => {});
+
+      res.json({ deleted: true, id: noteId });
+    } catch (err) { next(err); }
+  }
+
+  async updateAttachment(req, res, next) {
+    const fsMod = require('fs');
+    const pathMod = require('path');
+    let stagedFileUrl = null;
+    try {
+      await ensureReady();
+      const { entityType, entityId, attachmentId } = req.params;
+
+      const [existing] = await prisma.$queryRawUnsafe(
+        `SELECT * FROM crm_attachments WHERE id = $1 AND entity_id = $2 LIMIT 1`,
+        attachmentId, entityId
+      );
+      if (!existing) {
+        if (req.file?.path) {
+          try { fsMod.unlinkSync(req.file.path); } catch { /* ignore */ }
+        }
+        return res.status(404).json({ message: 'Attachment not found.' });
+      }
+
+      const nextRevision = req.body?.revision !== undefined
+        ? (String(req.body.revision || '').trim() || null)
+        : existing.revision;
+      const nextCategory = req.body?.category !== undefined
+        ? (String(req.body.category || '').trim() || 'General')
+        : existing.category;
+
+      let nextFileName = req.body?.fileName !== undefined
+        ? String(req.body.fileName || '').trim()
+        : existing.file_name;
+      let nextFileUrl = existing.file_url;
+      let nextMimeType = existing.mime_type;
+      let nextSizeBytes = existing.size_bytes;
+
+      if (req.file) {
+        const moduleFolder = resolveCrmModuleFolder(existing.entity_type || entityType);
+        const lookupMap = {
+          leads: ['crm_leads', 'lead_no'],
+          contacts: ['crm_contacts', 'contact_no'],
+          accounts: ['crm_accounts', 'account_no'],
+          campaigns: ['crm_campaigns', 'campaign_no'],
+          tasks: ['crm_tasks', 'task_no'],
+          meetings: ['crm_meetings', 'meeting_no'],
+          calls: ['crm_calls', 'call_no'],
+          opportunities: ['crm_opportunities', 'opp_no'],
+          enquiries: ['crm_enquiries', 'enq_no'],
+          quotations: ['crm_quotations', 'quote_no'],
+          samples: ['crm_samples', 'sample_no'],
+          orders: ['crm_sales_orders', 'so_no'],
+          complaints: ['crm_complaints', 'cmp_no'],
+        };
+        let recordNo = req.body?.recordNo || null;
+        const spec = lookupMap[moduleFolder];
+        if (!recordNo && spec) {
+          const [rec] = await prisma.$queryRawUnsafe(`SELECT ${spec[1]} AS no FROM ${spec[0]} WHERE id = $1 LIMIT 1`, entityId).catch(() => []);
+          recordNo = rec?.no || null;
+        }
+        const uploadsRoot = pathMod.join(__dirname, '../../../uploads');
+        const relInitial = '/uploads/' + pathMod.relative(uploadsRoot, req.file.path).replace(/\\/g, '/').replace(/^\/+/, '');
+        const baseSuffix = pathMod.basename(req.file.originalname || 'file', pathMod.extname(req.file.originalname || ''));
+        stagedFileUrl = promoteCrmUploadToRecordFolder(relInitial, moduleFolder, recordNo || entityId, baseSuffix);
+        nextFileUrl = stagedFileUrl;
+        nextFileName = req.body?.fileName && String(req.body.fileName).trim()
+          ? String(req.body.fileName).trim()
+          : req.file.originalname;
+        nextMimeType = req.file.mimetype || null;
+        nextSizeBytes = req.file.size || 0;
+      } else if (!nextFileName) {
+        return res.status(400).json({ message: 'File name is required.' });
+      }
+
+      await prisma.$executeRawUnsafe(
+        `UPDATE crm_attachments
+         SET file_name = $1, file_url = $2, mime_type = $3, size_bytes = $4, category = $5, revision = $6
+         WHERE id = $7`,
+        nextFileName, nextFileUrl, nextMimeType, nextSizeBytes, nextCategory, nextRevision, attachmentId
+      );
+
+      // Delete old file from disk ONLY after DB update succeeded and no other row references it
+      let storageResult = { removed: false, freedBytes: 0 };
+      if (req.file && existing.file_url && existing.file_url !== nextFileUrl) {
+        const [{ cnt } = { cnt: 0 }] = await prisma.$queryRawUnsafe(
+          `SELECT COUNT(*)::int AS cnt FROM crm_attachments WHERE file_url = $1`,
+          existing.file_url
+        );
+        if (Number(cnt || 0) === 0) {
+          storageResult = this._deleteCrmUploadFile(existing.file_url);
+        }
+      }
+
+      await logCrmAudit(
+        req,
+        existing.entity_type || entityType,
+        entityId,
+        'ATTACHMENT_UPDATE',
+        req.file
+          ? `Attachment replaced: ${existing.file_name} → ${nextFileName}`
+          : `Attachment updated: ${nextFileName}`,
+        { fileName: existing.file_name, revision: existing.revision, fileUrl: existing.file_url },
+        { attachmentId, fileName: nextFileName, revision: nextRevision, freedBytes: storageResult.freedBytes }
+      ).catch(() => {});
+
+      const [updated] = await prisma.$queryRawUnsafe(`SELECT * FROM crm_attachments WHERE id = $1`, attachmentId);
+      res.json({
+        ...updated,
+        oldFileRemoved: storageResult.removed,
+        freedBytes: storageResult.freedBytes,
+      });
+    } catch (err) {
+      // Roll back newly staged replacement file on error so no orphan file remains
+      if (stagedFileUrl) {
+        this._deleteCrmUploadFile(stagedFileUrl);
+      } else if (req.file?.path) {
+        try { fsMod.unlinkSync(req.file.path); } catch { /* ignore */ }
+      }
+      next(err);
+    }
+  }
+
+  async deleteAttachment(req, res, next) {
+    try {
+      await ensureReady();
+      const { entityType, entityId, attachmentId } = req.params;
+
+      const [existing] = await prisma.$queryRawUnsafe(
+        `SELECT * FROM crm_attachments WHERE id = $1 AND entity_id = $2 LIMIT 1`,
+        attachmentId, entityId
+      );
+      if (!existing) return res.status(404).json({ message: 'Attachment not found.' });
+
+      await prisma.$executeRawUnsafe(`DELETE FROM crm_attachments WHERE id = $1`, attachmentId);
+
+      // Verify no other attachment row shares this physical file before deleting from disk
+      const [{ cnt } = { cnt: 0 }] = existing.file_url
+        ? await prisma.$queryRawUnsafe(
+          `SELECT COUNT(*)::int AS cnt FROM crm_attachments WHERE file_url = $1`,
+          existing.file_url
+        )
+        : [{ cnt: 0 }];
+
+      const storageResult = Number(cnt || 0) === 0
+        ? this._deleteCrmUploadFile(existing.file_url)
+        : { removed: false, freedBytes: 0, reason: 'SHARED_FILE' };
+
+      await logCrmAudit(
+        req,
+        existing.entity_type || entityType,
+        entityId,
+        'ATTACHMENT_DELETE',
+        `Attachment deleted: ${existing.file_name}`,
+        { attachmentId, fileName: existing.file_name, sizeBytes: existing.size_bytes },
+        { storageDeleted: storageResult.removed, freedBytes: storageResult.freedBytes }
+      ).catch(() => {});
+
+      res.json({
+        deleted: true,
+        id: attachmentId,
+        fileName: existing.file_name,
+        storageDeleted: storageResult.removed,
+        freedBytes: storageResult.freedBytes,
+        storageReason: storageResult.reason || null,
+      });
+    } catch (err) { next(err); }
+  }
 }
 
 module.exports = new CrmOpsController();
