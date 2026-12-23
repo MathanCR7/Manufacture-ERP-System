@@ -6,6 +6,7 @@ const core = require('./crm.core.controller');
 const workflow = require('./crm.workflow.controller');
 const ops = require('./crm.ops.controller');
 const activities = require('./crm.activities.controller');
+const driveCtrl = require('./crm.drive.controller');
 
 const router = express.Router();
 
@@ -48,6 +49,23 @@ const imageUpload = multer({
     if (!ok) return cb(new Error('Only PNG, JPG, WEBP, or GIF images are allowed.'));
     cb(null, true);
   },
+});
+
+// Temporary staging directory for Google Drive uploads (always unlinked after upload)
+const driveTmpDir = path.join(__dirname, '../../../uploads/tmp-drive');
+fs.mkdirSync(driveTmpDir, { recursive: true });
+const driveUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => {
+      fs.mkdirSync(driveTmpDir, { recursive: true });
+      cb(null, driveTmpDir);
+    },
+    filename: (_req, file, cb) => {
+      const ext = path.extname(String(file.originalname || '')).replace(/[^a-zA-Z0-9.]/g, '') || '';
+      cb(null, `drv-${Date.now()}-${Math.round(Math.random() * 1e6)}${ext}`);
+    },
+  }),
+  limits: { fileSize: 100 * 1024 * 1024 }, // 100 MB per file (docs, images, mp3, video, archives, etc.)
 });
 
 // Shared Lead / Contact Avatar Image Upload
@@ -168,5 +186,16 @@ router.post('/settings/price-lists', (req, res, next) => ops.savePriceList(req, 
 router.get('/records/:entityType/:entityId/meta', (req, res, next) => ops.listNotesAndAttachments(req, res, next));
 router.post('/records/:entityType/:entityId/notes', (req, res, next) => ops.addNote(req, res, next));
 router.post('/records/:entityType/:entityId/attachments', upload.single('file'), (req, res, next) => ops.uploadAttachment(req, res, next));
+
+// Google Drive Documents (folders, multi-file uploads incl. images/PDF/MP3/video, live storage quota)
+router.get('/drive/status', (req, res, next) => driveCtrl.getStatus(req, res, next));
+router.get('/drive/storage', (req, res, next) => driveCtrl.getStorage(req, res, next));
+router.get('/drive/folders', (req, res, next) => driveCtrl.listFolders(req, res, next));
+router.get('/drive/items', (req, res, next) => driveCtrl.listItems(req, res, next));
+router.post('/drive/folders', (req, res, next) => driveCtrl.createFolder(req, res, next));
+router.post('/drive/upload', driveUpload.array('files', 20), (req, res, next) => driveCtrl.uploadFiles(req, res, next));
+router.patch('/drive/items/:id', (req, res, next) => driveCtrl.updateItem(req, res, next));
+router.delete('/drive/items/:id', (req, res, next) => driveCtrl.deleteItem(req, res, next));
+router.get('/drive/items/:id/download', (req, res, next) => driveCtrl.downloadItem(req, res, next));
 
 module.exports = router;

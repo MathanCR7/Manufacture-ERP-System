@@ -10,6 +10,7 @@ import CrmAccountsPage from './pages/CrmAccountsPage';
 import CrmAccountFormPage from './pages/CrmAccountFormPage';
 import CrmCustomersPage from './pages/CrmCustomersPage';
 import CrmOpportunitiesPage from './pages/CrmOpportunitiesPage';
+import CrmDocumentsPage from './pages/CrmDocumentsPage';
 import CrmEnquiriesPage from './pages/CrmEnquiriesPage';
 import CrmActivitiesPage from './pages/CrmActivitiesPage';
 import CrmTasksPage from './pages/CrmTasksPage';
@@ -45,6 +46,7 @@ export default function CRMModule() {
         <Route path="customers" element={<CrmCustomersPage bootstrap={bootstrap} />} />
         <Route path="customers/:id" element={<CrmCustomersPage bootstrap={bootstrap} />} />
         <Route path="opportunities" element={<CrmOpportunitiesPage bootstrap={bootstrap} />} />
+        <Route path="documents" element={<CrmDocumentsPage bootstrap={bootstrap} />} />
         <Route path="enquiries" element={<CrmEnquiriesPage bootstrap={bootstrap} />} />
         <Route path="activities" element={<CrmActivitiesPage bootstrap={bootstrap} />} />
         <Route path="tasks" element={<CrmTasksPage bootstrap={bootstrap} />} />
