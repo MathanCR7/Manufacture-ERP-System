@@ -114,13 +114,13 @@ function ChooseAccountModal({ onSelect, onClose, onNewAccount, selectedAccountId
         phone: a.phone || '',
         website: a.website || '',
         ownerName: a.owner_name || '—',
-        addressLine: a.billing_address_line || '',
+        addressLine: a.billing_address || a.billing_address_line || '',
         city: a.billing_city || '',
         state: a.billing_state || '',
         country: a.billing_country || 'India',
-        zipCode: a.billing_zip_code || '',
-        latitude: a.billing_latitude ?? '',
-        longitude: a.billing_longitude ?? '',
+        zipCode: a.billing_zip || a.billing_zip_code || '',
+        latitude: a.billing_lat ?? a.billing_latitude ?? '',
+        longitude: a.billing_lng ?? a.billing_longitude ?? '',
       });
     }
     const q = search.trim().toLowerCase();

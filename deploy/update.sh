@@ -135,7 +135,9 @@ fi
 chmod -R 777 /var/www/manufacture-erp/apps/backend/uploads || true
 
 echo "🌐 [5/5] Updating & Reloading Nginx Web Server..."
-if [ -f /etc/nginx/sites-available/erp.leonex.net ]; then
+if [ -f /etc/nginx/sites-available/erp.leonex.net ] && grep -q "ssl_certificate" /etc/nginx/sites-available/erp.leonex.net; then
+    echo "🔒 Preserving existing HTTPS/SSL Nginx config for erp.leonex.net"
+else
     sudo cp /var/www/manufacture-erp/deploy/nginx/erp.leonex.net.conf /etc/nginx/sites-available/erp.leonex.net
     sudo ln -sf /etc/nginx/sites-available/erp.leonex.net /etc/nginx/sites-enabled/ || true
 fi
