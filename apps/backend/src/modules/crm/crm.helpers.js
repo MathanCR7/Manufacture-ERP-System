@@ -41,7 +41,7 @@ const resolveCrmModuleFolder = (entityType) => {
 
 /**
  * Moves a draft/temp CRM upload (e.g. /uploads/crm/leads/draft/...) into its
- * permanent running-number folder: /uploads/crm/leads/LD-0001/LD-0001-image-<ts>.<ext>.
+ * permanent running-number folder: /uploads/crm/leads/LD-2627120001/LD-2627120001-image-<ts>.<ext>.
  * Returns the final public relative URL (/uploads/crm/...).
  */
 const promoteCrmUploadToRecordFolder = (rawUrl, moduleFolder, recordNo, suffix = 'image') => {
@@ -186,34 +186,78 @@ function stateNameFromGstin(gstin, fallback = '') {
 }
 
 /**
- * Generates the next automatic CRM document number (e.g. LD-0001, QT-0001, SO-0001).
- * Atomically increments crm_sequences inside PostgreSQL.
+ * Computes Indian Financial Year (Apr–Mar) last-2-digit pair + 2-digit month in IST.
+ * Example (Dec 2026): { fyStart: 2026, fyEnd: 2027, fyCode: '2627', mm: '12', periodStr: '262712', periodKey: 262712 }
+ * Example (Jan 2027): { fyStart: 2026, fyEnd: 2027, fyCode: '2627', mm: '01', periodStr: '262701', periodKey: 262701 }
+ * Example (Apr 2027): { fyStart: 2027, fyEnd: 2028, fyCode: '2728', mm: '04', periodStr: '272804', periodKey: 272804 }
  */
-async function nextCrmNumber(prefix) {
-  const currentYear = new Date().getFullYear();
+function getCrmPeriodParts(dateInput = new Date()) {
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  const safeDate = Number.isNaN(d.getTime()) ? new Date() : d;
+  let year = safeDate.getFullYear();
+  let monthNum = safeDate.getMonth() + 1;
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+    }).formatToParts(safeDate);
+    const yPart = parts.find((p) => p.type === 'year')?.value;
+    const mPart = parts.find((p) => p.type === 'month')?.value;
+    if (yPart && mPart) {
+      year = parseInt(yPart, 10);
+      monthNum = parseInt(mPart, 10);
+    }
+  } catch {
+    // Fallback to host clock if Intl timezone data is unavailable
+  }
+  const fyStart = monthNum >= 4 ? year : year - 1;
+  const fyEnd = fyStart + 1;
+  const fyCode = `${String(fyStart).slice(-2)}${String(fyEnd).slice(-2)}`;
+  const mm = String(monthNum).padStart(2, '0');
+  const periodStr = `${fyCode}${mm}`;
+  const periodKey = Number(periodStr);
+  return { fyStart, fyEnd, fyCode, mm, periodStr, periodKey };
+}
+
+/**
+ * Formats any CRM running number as <PREFIX>-<FY><MM><SEQ>.
+ * Example: formatCrmNumber('CUS', 1, 4, new Date('2026-12-23')) -> 'CUS-2627120001'
+ */
+function formatCrmNumber(prefix, seqNum = 1, padding = 4, dateInput = new Date()) {
+  const cleanPrefix = String(prefix || 'CRM').trim().toUpperCase();
+  const { periodStr } = getCrmPeriodParts(dateInput);
+  const pad = Math.max(3, Math.min(8, Number(padding || 4)));
+  const n = Math.max(1, Number(seqNum || 1));
+  return `${cleanPrefix}-${periodStr}${String(n).padStart(pad, '0')}`;
+}
+
+/**
+ * Generates the next automatic CRM document number in format <PREFIX>-<FY><MM><SEQ4>
+ * (e.g. CUS-2627120001, LD-2627120001, CNT-2627120001, ACC-2627120001, OPP-2627120001).
+ * Atomically increments crm_sequences inside PostgreSQL using INSERT ... ON CONFLICT DO UPDATE.
+ */
+async function nextCrmNumber(prefix, dateInput = new Date()) {
+  const cleanPrefix = String(prefix || 'CRM').trim().toUpperCase();
+  const { periodStr, periodKey } = getCrmPeriodParts(dateInput);
   const rows = await prisma.$queryRawUnsafe(
-    `SELECT prefix, next_num, padding, yearly_reset, last_year FROM crm_sequences WHERE prefix = $1`,
-    prefix
+    `INSERT INTO crm_sequences (prefix, label, next_num, padding, yearly_reset, last_year, updated_at)
+     VALUES ($1, $1, 2, 4, true, $2, NOW())
+     ON CONFLICT (prefix) DO UPDATE SET
+       next_num = CASE
+         WHEN crm_sequences.yearly_reset AND crm_sequences.last_year <> $2 THEN 2
+         ELSE crm_sequences.next_num + 1
+       END,
+       last_year = $2,
+       updated_at = NOW()
+     RETURNING (crm_sequences.next_num - 1) AS issued_num, crm_sequences.padding AS padding`,
+    cleanPrefix,
+    periodKey
   );
-  if (!rows || rows.length === 0) {
-    await prisma.$executeRawUnsafe(
-      `INSERT INTO crm_sequences (prefix, label, next_num, padding, yearly_reset, last_year)
-       VALUES ($1, $1, 2, 4, true, $2) ON CONFLICT (prefix) DO NOTHING`,
-      prefix, currentYear
-    );
-    return `${prefix}-0001`;
-  }
-  const seq = rows[0];
-  let issuedNum = Number(seq.next_num || 1);
-  if (seq.yearly_reset && Number(seq.last_year) !== currentYear) {
-    issuedNum = 1;
-  }
-  const padding = Math.max(3, Math.min(8, Number(seq.padding || 4)));
-  await prisma.$executeRawUnsafe(
-    `UPDATE crm_sequences SET next_num = $2, last_year = $3, updated_at = NOW() WHERE prefix = $1`,
-    prefix, issuedNum + 1, currentYear
-  );
-  return `${prefix}-${String(issuedNum).padStart(padding, '0')}`;
+  const row = rows && rows[0] ? rows[0] : { issued_num: 1, padding: 4 };
+  const padding = Math.max(3, Math.min(8, Number(row.padding || 4)));
+  const issuedNum = Math.max(1, Number(row.issued_num || 1));
+  return `${cleanPrefix}-${periodStr}${String(issuedNum).padStart(padding, '0')}`;
 }
 
 async function getSetting(key, fallback = null) {
@@ -427,6 +471,8 @@ module.exports = {
   isAdminRole,
   INDIAN_STATES,
   stateNameFromGstin,
+  getCrmPeriodParts,
+  formatCrmNumber,
   nextCrmNumber,
   getSetting,
   getAllSettingsMap,

@@ -8,6 +8,7 @@ const {
   getUserId,
   getUserName,
   isAdminRole,
+  formatCrmNumber,
   nextCrmNumber,
   getAllSettingsMap,
   logCrmAudit,
@@ -710,7 +711,11 @@ class CrmOpsController {
         prisma.$queryRawUnsafe(`SELECT * FROM crm_price_lists WHERE is_active = true ORDER BY is_default DESC, name ASC`),
         prisma.$queryRawUnsafe(`SELECT * FROM crm_audit_logs ORDER BY created_at DESC LIMIT 100`),
       ]);
-      res.json({ settings, sequences, priceLists, auditLogs });
+      const withPreview = (sequences || []).map((s) => ({
+        ...s,
+        preview: formatCrmNumber(s.prefix, s.next_num, s.padding),
+      }));
+      res.json({ settings, sequences: withPreview, priceLists, auditLogs });
     } catch (err) { next(err); }
   }
 
@@ -750,7 +755,7 @@ class CrmOpsController {
       );
       await logCrmAudit(req, 'Sequence', prefix, 'UPDATE', `Updated number series ${prefix}`);
       const [updated] = await prisma.$queryRawUnsafe(`SELECT * FROM crm_sequences WHERE prefix = $1`, prefix);
-      res.json(updated);
+      res.json(updated ? { ...updated, preview: formatCrmNumber(updated.prefix, updated.next_num, updated.padding) } : updated);
     } catch (err) { next(err); }
   }
 
@@ -825,7 +830,7 @@ class CrmOpsController {
       const id = newId();
       const moduleFolder = resolveCrmModuleFolder(entityType);
 
-      // Resolve actual running number (LD-0001, CNT-0001, ACC-0001, TSK-0001, etc.)
+      // Resolve actual running number (LD-2627120001, CNT-2627120001, ACC-2627120001, TSK-2627120001, etc.)
       let recordNo = req.body?.recordNo || null;
       if (!recordNo) {
         const lookupMap = {

@@ -25,6 +25,24 @@ export const CRM_NAV_ITEMS = [
   { key: 'enquiries', label: 'Enquiries / RFQs', path: '/crm/enquiries', icon: ClipboardList },
 ];
 
+/**
+ * Returns a live preview of the CRM running number format: <PREFIX>-<FY><MM><SEQ4>.
+ * Example (Dec 2026): formatCrmNumberPreview('CUS') -> 'CUS-2627120001'
+ */
+export const formatCrmNumberPreview = (prefix, seqNum = 1, padding = 4, dateInput = new Date()) => {
+  const cleanPrefix = String(prefix || 'CRM').trim().toUpperCase();
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  const safe = Number.isNaN(d.getTime()) ? new Date() : d;
+  const year = safe.getFullYear();
+  const monthNum = safe.getMonth() + 1;
+  const fyStart = monthNum >= 4 ? year : year - 1;
+  const fyCode = `${String(fyStart).slice(-2)}${String(fyStart + 1).slice(-2)}`;
+  const mm = String(monthNum).padStart(2, '0');
+  const pad = Math.max(3, Math.min(8, Number(padding || 4)));
+  const n = Math.max(1, Number(seqNum || 1));
+  return `${cleanPrefix}-${fyCode}${mm}${String(n).padStart(pad, '0')}`;
+};
+
 export const formatINR = (val, decimals = 0) => {
   const n = Number(val);
   if (!Number.isFinite(n)) return '₹0';

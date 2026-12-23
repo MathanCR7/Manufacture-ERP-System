@@ -5,7 +5,7 @@ import { ArrowRight, Paperclip, Plus, Trash2 } from 'lucide-react';
 import Swal from 'sweetalert2';
 import { api } from '@/lib/axios';
 import { CrmDataTable, CrmModal, CrmNotesAttachmentsModal, CrmStatusBadge } from '../components/CrmShared';
-import { formatDateShort } from '../utils/crmUtils';
+import { formatCrmNumberPreview, formatDateShort } from '../utils/crmUtils';
 import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const EMPTY_ITEM = { description: '', partNo: '', drawingNo: '', revision: 'A', materialName: '', qty: 1, uom: 'PCS', annualVolume: '', deliveryDate: '', finishTests: '' };
@@ -93,7 +93,7 @@ export default function CrmEnquiriesPage({ bootstrap }) {
       <CrmDataTable storageKey="enquiries" rows={enquiries} columns={columns} loading={isLoading} exportName="crm-enquiries" />
 
       {showNew && (
-        <CrmModal title="New Enquiry / RFQ" subtitle="Auto number ENQ-XXXX" onClose={() => setShowNew(false)} maxWidth="max-w-4xl">
+        <CrmModal title="New Enquiry / RFQ" subtitle={`Auto number ${formatCrmNumberPreview('ENQ')}`} onClose={() => setShowNew(false)} maxWidth="max-w-4xl">
           <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <label className="space-y-1"><span className="font-bold">Customer *</span>

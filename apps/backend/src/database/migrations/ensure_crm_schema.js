@@ -83,7 +83,15 @@ async function ensureCrmSchema(prisma = defaultPrisma, force = false) {
       next_num INTEGER NOT NULL DEFAULT 1,
       padding INTEGER NOT NULL DEFAULT 4,
       yearly_reset BOOLEAN NOT NULL DEFAULT true,
-      last_year INTEGER NOT NULL DEFAULT EXTRACT(YEAR FROM NOW())::int,
+      last_year INTEGER NOT NULL DEFAULT (
+        (CASE
+          WHEN EXTRACT(MONTH FROM NOW() AT TIME ZONE 'Asia/Kolkata')::int >= 4
+            THEN ((EXTRACT(YEAR FROM NOW() AT TIME ZONE 'Asia/Kolkata')::int % 100) * 100
+                  + ((EXTRACT(YEAR FROM NOW() AT TIME ZONE 'Asia/Kolkata')::int + 1) % 100))
+          ELSE (((EXTRACT(YEAR FROM NOW() AT TIME ZONE 'Asia/Kolkata')::int - 1) % 100) * 100
+                + (EXTRACT(YEAR FROM NOW() AT TIME ZONE 'Asia/Kolkata')::int % 100))
+        END) * 100 + EXTRACT(MONTH FROM NOW() AT TIME ZONE 'Asia/Kolkata')::int
+      ),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );`,
 
@@ -913,13 +921,25 @@ async function ensureCrmSchema(prisma = defaultPrisma, force = false) {
   }
 
   // Seed sequences & configuration defaults idempotently (no fake business records)
+  const nowIst = new Date();
+  let fyYear = nowIst.getFullYear();
+  let fyMonth = nowIst.getMonth() + 1;
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit' }).formatToParts(nowIst);
+    fyYear = parseInt(parts.find((p) => p.type === 'year')?.value || fyYear, 10);
+    fyMonth = parseInt(parts.find((p) => p.type === 'month')?.value || fyMonth, 10);
+  } catch { /* fallback to local clock */ }
+  const fyStart = fyMonth >= 4 ? fyYear : fyYear - 1;
+  const seedPeriodKey = Number(
+    `${String(fyStart).slice(-2)}${String(fyStart + 1).slice(-2)}${String(fyMonth).padStart(2, '0')}`
+  );
   for (const [prefix, label, nextNum, padding, yearlyReset] of DEFAULT_SEQUENCES) {
     try {
       await prisma.$executeRawUnsafe(
-        `INSERT INTO crm_sequences (prefix, label, next_num, padding, yearly_reset)
-         VALUES ($1, $2, $3, $4, $5)
+        `INSERT INTO crm_sequences (prefix, label, next_num, padding, yearly_reset, last_year)
+         VALUES ($1, $2, $3, $4, $5, $6)
          ON CONFLICT (prefix) DO NOTHING`,
-        prefix, label, nextNum, padding, yearlyReset
+        prefix, label, nextNum, padding, yearlyReset, seedPeriodKey
       );
       applied += 1;
     } catch (err) {

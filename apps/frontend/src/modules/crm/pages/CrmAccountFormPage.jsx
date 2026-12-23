@@ -24,6 +24,7 @@ import {
   mergeUniqueOptions,
 } from '../utils/crmOptions';
 import { CrmLocationPickerModal } from '../components/CrmLocationPickerModal';
+import { formatCrmNumberPreview } from '../utils/crmUtils';
 import SearchableSelect from '@/components/ui/SearchableSelect';
 
 const buildEmptyAccount = (defaultOwnerId = '') => ({
@@ -380,7 +381,7 @@ function CrmAccountFormInner({ id, isEdit, existingAccount, bootstrap }) {
                   type="text"
                   value={form.accountNumber}
                   onChange={(e) => setField('accountNumber', e.target.value)}
-                  placeholder="Auto-assigned ACC-XXXX if blank"
+                  placeholder={`Auto-assigned ${formatCrmNumberPreview('ACC')} if blank`}
                   className={inputCls}
                 />
               </div>
