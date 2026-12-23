@@ -186,6 +186,7 @@ model User {
   hrmTimeLogs             HrmTimeLog[]            @relation("HrmTimeLogUser")
   hrmTimesheets           HrmTimesheet[]          @relation("HrmTimesheetUser")
   hrmAnnouncements        HrmAnnouncement[]       @relation("HrmAnnouncementAuthor")
+  hrmAnnouncementViews    HrmAnnouncementView[]   @relation("HrmAnnouncementViewUser")
   hrmPollVotes            HrmPollVote[]           @relation("HrmPollVoteUser")
   hrmAssetAllocations     HrmAssetAllocation[]    @relation("HrmAssetAllocationUser")
   hrmHrRequests           HrmHrRequest[]          @relation("HrmHrRequestUser")
@@ -4626,23 +4627,49 @@ model HrmTimesheet {
 }
 
 model HrmAnnouncement {
-  id             String   @id @default(uuid())
+  id             String                @id @default(uuid())
   title          String
-  content        String   @db.Text
-  category       String   @default("ANNOUNCEMENT")
-  authorId       String?  @map("author_id")
-  authorName     String?  @map("author_name")
-  isPinned       Boolean  @default(false) @map("is_pinned")
-  targetAudience String   @default("ALL") @map("target_audience")
-  likes          Json     @default("[]")
-  comments       Json     @default("[]")
-  createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  content        String                @db.Text
+  category       String                @default("ANNOUNCEMENT")
+  authorId       String?               @map("author_id")
+  authorName     String?               @map("author_name")
+  authorRole     String?               @map("author_role")
+  isPinned       Boolean               @default(false) @map("is_pinned")
+  targetAudience String                @default("ALL") @map("target_audience")
+  targetRoles    Json                  @default("[]") @map("target_roles")
+  targetUserIds  Json                  @default("[]") @map("target_user_ids")
+  mentions       Json                  @default("[]")
+  holidayId      String?               @map("holiday_id")
+  likes          Json                  @default("[]")
+  comments       Json                  @default("[]")
+  createdAt      DateTime              @default(now()) @map("created_at")
+  updatedAt      DateTime              @updatedAt @map("updated_at")
 
-  author User? @relation("HrmAnnouncementAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  author User?                 @relation("HrmAnnouncementAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  views  HrmAnnouncementView[]
 
   @@index([createdAt])
+  @@index([holidayId])
   @@map("hrm_announcements")
+}
+
+model HrmAnnouncementView {
+  id             String          @id @default(uuid())
+  announcementId String          @map("announcement_id")
+  userId         String          @map("user_id")
+  userName       String?         @map("user_name")
+  empId          String?         @map("emp_id")
+  userRole       String?         @map("user_role")
+  viewedAt       DateTime        @default(now()) @map("viewed_at")
+  lastViewedAt   DateTime        @default(now()) @map("last_viewed_at")
+
+  announcement HrmAnnouncement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  user         User            @relation("HrmAnnouncementViewUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([announcementId, userId])
+  @@index([announcementId])
+  @@index([userId])
+  @@map("hrm_announcement_views")
 }
 
 model HrmPoll {

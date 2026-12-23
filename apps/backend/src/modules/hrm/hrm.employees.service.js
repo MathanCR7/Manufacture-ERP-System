@@ -1,5 +1,6 @@
 const prisma = require('../../database/prisma');
 const userService = require('../user/user.service');
+const opsService = require('./hrm.operations.service');
 const {
   USER_PUBLIC_SELECT,
   USER_MINI_SELECT,
@@ -456,7 +457,7 @@ async function getMySpaceOverview(currentUser) {
     : [[], [], []];
 
   const [announcements, openJobs, leaveBalances, myLeaveRequests, activeLeaveTypes] = await Promise.all([
-    prisma.hrmAnnouncement.findMany({ orderBy: [{ isPinned: 'desc' }, { createdAt: 'desc' }], take: 15 }),
+    opsService.listAnnouncements(currentUser),
     prisma.hrmJobOpening.findMany({ where: { status: 'OPEN' }, orderBy: { createdAt: 'desc' }, take: 20 }),
     prisma.hrmLeaveBalance.findMany({
       where: { userId, year: currentYear },

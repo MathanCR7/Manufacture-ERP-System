@@ -78,16 +78,35 @@ const enrichNotifications = async (notifs) => {
 };
 
 const filterTargetedNotifications = (notifs, user) => {
-  const isMgr = ['MAIN_MASTER', 'SUPERVISOR'].includes(user?.role);
-  if (isMgr) return notifs;
+  const userId = user?.id;
+  const userRole = user?.role;
+  const isAdmin = userRole === 'MAIN_MASTER';
+  const isMgr = ['MAIN_MASTER', 'SUPERVISOR'].includes(userRole);
   return notifs.filter((n) => {
     let meta = {};
     try {
       meta = typeof n.metadata === 'string' ? JSON.parse(n.metadata) : (n.metadata || {});
     } catch {}
+
+    // Leave decision notifications stay private to the applicant (and Admin/Supervisor)
     if (meta && meta.targetUserId) {
-      return meta.targetUserId === user?.id;
+      if (isMgr) return true;
+      return meta.targetUserId === userId;
     }
+
+    // Targeted HRM Feeds & Holidays respect exact audience / mentions / roles
+    if (n.type === 'HRM_FEED_POSTED' || n.type === 'HRM_HOLIDAY_ADDED') {
+      if (isAdmin) return true;
+      if (meta?.isGlobal) return true;
+      if (meta?.authorId && meta.authorId === userId) return true;
+      if (meta?.adminOnly) return isAdmin;
+      const tRoles = Array.isArray(meta?.targetRoles) ? meta.targetRoles : [];
+      const tUsers = Array.isArray(meta?.targetUserIds) ? meta.targetUserIds : [];
+      if (tUsers.includes(userId)) return true;
+      if (tRoles.includes(userRole)) return true;
+      return tRoles.length === 0 && tUsers.length === 0;
+    }
+
     return true;
   });
 };

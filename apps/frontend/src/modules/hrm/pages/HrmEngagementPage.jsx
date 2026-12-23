@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   MessageSquareHeart, Heart, MessageCircle, Pin, Send, Plus, Trash2,
-  BarChart2, Cake, Award, Briefcase,
+  BarChart2, Cake, Award, Briefcase, Eye,
 } from 'lucide-react';
 import { api } from '@/lib/axios';
 import useAuthStore from '@/app/store/authStore';
@@ -10,6 +10,7 @@ import {
 } from '../components/HrmUI';
 import { fmtDateDisplay, toastSuccess, toastError, extractErrMsg } from '../utils/hrmUtils';
 import SearchableSelect from '@/components/ui/SearchableSelect';
+import { FeedViewsModal } from '../components/HrmFeedsSection';
 
 export default function HrmEngagementPage() {
   const user = useAuthStore((s) => s.user);
@@ -27,6 +28,7 @@ export default function HrmEngagementPage() {
   const [pollForm, setPollForm] = useState({ question: '', optionsText: '', isAnonymous: false });
   const [showJobModal, setShowJobModal] = useState(false);
   const [jobForm, setJobForm] = useState({ title: '', department: 'Production', location: 'Main Plant', openPositions: 1, experienceRange: '', salaryRange: '', description: '' });
+  const [viewsTarget, setViewsTarget] = useState(null);
 
   const loadAll = useCallback(async () => {
     try {
@@ -232,6 +234,15 @@ export default function HrmEngagementPage() {
                     <span className="inline-flex items-center gap-1.5 text-slate-500 font-semibold">
                       <MessageCircle className="h-4 w-4" /> {comments.length}
                     </span>
+                    {(a.canSeeViews || isAdmin || a.authorId === user?.id) && (
+                      <button
+                        type="button"
+                        onClick={() => setViewsTarget(a)}
+                        className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-700 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-300 cursor-pointer transition"
+                      >
+                        <Eye className="h-3.5 w-3.5" /> Views ({a.viewCount ?? 0})
+                      </button>
+                    )}
                   </div>
                   {comments.length > 0 && (
                     <div className="space-y-1.5 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/50">
@@ -367,6 +378,14 @@ export default function HrmEngagementPage() {
           ))}
         </div>
       )}
+
+      {/* Feed / Holiday Views Modal */}
+      <FeedViewsModal
+        open={Boolean(viewsTarget)}
+        onClose={() => setViewsTarget(null)}
+        announcementId={viewsTarget?.id}
+        title={viewsTarget?.title || 'Feed Views'}
+      />
 
       {/* Poll Modal */}
       <HrmModal open={showPollModal} onClose={() => setShowPollModal(false)} title="Create Pulse Poll" maxWidth="max-w-md"

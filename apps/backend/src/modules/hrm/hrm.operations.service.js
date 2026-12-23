@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const prisma = require('../../database/prisma');
+const notificationService = require('../notifications/notifications.service');
 const {
   USER_MINI_SELECT,
   toIstDateStr,
@@ -9,6 +10,17 @@ const {
   cleanStr,
   buildError,
 } = require('./hrm.helpers');
+
+const ALL_ERP_ROLES = [
+  'MAIN_MASTER',
+  'SUPERVISOR',
+  'PURCHASE_ACCOUNTANT',
+  'MATERIALS_RECEIVER',
+  'LAB_ASSISTANT',
+  'PRODUCTION_STAFF',
+  'SALES_TEAM',
+  'DELIVERY_STAFF',
+];
 
 // ── DEPARTMENTS & DESIGNATIONS ───────────────────────────────────────────────
 
@@ -317,28 +329,319 @@ async function reviewTimesheet(id, reqUser, action, remarks = null) {
 
 // ── ANNOUNCEMENTS, POLLS, CELEBRATIONS & OPEN JOBS ───────────────────────────
 
-async function listAnnouncements() {
-  return prisma.hrmAnnouncement.findMany({
+function canUserSeeAnnouncement(ann, reqUser) {
+  if (!ann || !reqUser) return false;
+  if (reqUser.role === 'MAIN_MASTER') return true;
+  if (ann.authorId && ann.authorId === reqUser.id) return true;
+  const audience = String(ann.targetAudience || 'ALL').toUpperCase();
+  if (audience === 'ALL' || ann.holidayId || String(ann.category || '').toUpperCase() === 'EVENT') return true;
+  if (audience === 'ADMIN_ONLY') return false;
+
+  const targetRoles = parseJsonArray(ann.targetRoles, []);
+  const targetUserIds = parseJsonArray(ann.targetUserIds, []);
+  const mentions = parseJsonArray(ann.mentions, []);
+  const mentionedIds = mentions.map((m) => m?.id).filter(Boolean);
+
+  if (targetUserIds.includes(reqUser.id) || mentionedIds.includes(reqUser.id)) return true;
+  if (targetRoles.includes(reqUser.role)) return true;
+
+  // Legacy holiday announcements formatted as "Shifts: ..." / "Department: ..." without structured arrays
+  if (!targetRoles.length && !targetUserIds.length && !audience.startsWith('TARGETED')) return true;
+  return false;
+}
+
+function canUserSeeAnnouncementViews(ann, reqUser) {
+  if (!ann || !reqUser) return false;
+  if (reqUser.role === 'MAIN_MASTER') return true;
+  if (ann.authorId && ann.authorId === reqUser.id) return true;
+  if (reqUser.role === 'SUPERVISOR' && (ann.holidayId || String(ann.targetAudience || 'ALL').toUpperCase() === 'ALL')) return true;
+  return false;
+}
+
+async function listMentionUsers(reqUser) {
+  const isBroadSender = ['MAIN_MASTER', 'SUPERVISOR'].includes(reqUser?.role);
+  const where = isBroadSender ? { isActive: true } : { isActive: true, role: 'MAIN_MASTER' };
+  const users = await prisma.user.findMany({
+    where,
+    select: {
+      id: true,
+      empId: true,
+      name: true,
+      username: true,
+      role: true,
+      profilePhoto: true,
+      hasAppAccess: true,
+    },
+    orderBy: [{ name: 'asc' }],
+  });
+  return users;
+}
+
+async function listAnnouncements(reqUser = null) {
+  const rows = await prisma.hrmAnnouncement.findMany({
+    include: {
+      views: {
+        orderBy: { viewedAt: 'desc' },
+      },
+    },
     orderBy: [{ isPinned: 'desc' }, { createdAt: 'desc' }],
-    take: 100,
+    take: 150,
+  });
+
+  const filtered = reqUser ? rows.filter((a) => canUserSeeAnnouncement(a, reqUser)) : rows;
+
+  return filtered.map((a) => {
+    const views = Array.isArray(a.views) ? a.views : [];
+    const hasViewed = reqUser ? views.some((v) => v.userId === reqUser.id) : false;
+    const canSeeViews = reqUser ? canUserSeeAnnouncementViews(a, reqUser) : true;
+    return {
+      ...a,
+      targetRoles: parseJsonArray(a.targetRoles, []),
+      targetUserIds: parseJsonArray(a.targetUserIds, []),
+      mentions: parseJsonArray(a.mentions, []),
+      likes: parseJsonArray(a.likes, []),
+      comments: parseJsonArray(a.comments, []),
+      viewCount: views.length,
+      hasViewed,
+      canSeeViews,
+      // Only attach detailed viewer records when requester is authorized (sender / Admin / Supervisor for global/holidays)
+      views: canSeeViews ? views : undefined,
+    };
   });
 }
 
 async function createAnnouncement(reqUser, body) {
-  const title = cleanStr(body.title);
   const content = cleanStr(body.content);
-  if (!title || !content) throw buildError(400, 'Title and content are required.');
-  return prisma.hrmAnnouncement.create({
+  const title = cleanStr(body.title) || (content ? content.slice(0, 60) : null);
+  if (!title || !content) throw buildError(400, 'Content is required.');
+
+  const isBroadSender = ['MAIN_MASTER', 'SUPERVISOR'].includes(reqUser.role);
+  let targetAudience = 'ALL';
+  let targetRoles = [];
+  let targetUserIds = [];
+  let mentions = [];
+
+  if (!isBroadSender) {
+    // Non-admin / non-supervisor can ONLY send feeds to Master Admin
+    targetAudience = 'ADMIN_ONLY';
+    targetRoles = ['MAIN_MASTER'];
+    targetUserIds = [];
+    const admins = await prisma.user.findMany({
+      where: { isActive: true, role: 'MAIN_MASTER' },
+      select: { id: true, name: true, empId: true, role: true },
+    });
+    const rawMentions = parseJsonArray(body.mentions, []);
+    mentions = admins.filter((adm) => rawMentions.some((m) => m?.id === adm.id));
+  } else {
+    const rawAud = body.targetAudience ? String(body.targetAudience).toUpperCase() : '';
+    const rawRoles = parseJsonArray(body.targetRoles, []).filter((r) => ALL_ERP_ROLES.includes(r));
+    const rawUserIds = [...new Set(parseJsonArray(body.targetUserIds, []).map(String).filter(Boolean))];
+    const rawMentionIds = [...new Set(parseJsonArray(body.mentions, []).map((m) => (typeof m === 'string' ? m : m?.id)).filter(Boolean))];
+
+    // Resolve all mentioned/targeted users from DB for accurate metadata & roles
+    const combinedUserIds = [...new Set([...rawUserIds, ...rawMentionIds])];
+    const resolvedUsers = combinedUserIds.length > 0
+      ? await prisma.user.findMany({
+          where: { id: { in: combinedUserIds }, isActive: true },
+          select: { id: true, name: true, empId: true, role: true },
+        })
+      : [];
+
+    mentions = resolvedUsers.filter((u) => rawMentionIds.includes(u.id));
+    targetUserIds = resolvedUsers.map((u) => u.id);
+
+    if (rawAud === 'ADMIN_ONLY') {
+      targetAudience = 'ADMIN_ONLY';
+      targetRoles = ['MAIN_MASTER'];
+      targetUserIds = [];
+    } else if (rawAud === 'ALL') {
+      // Explicit Global feed stays visible to everyone even when @mentions are included
+      targetAudience = 'ALL';
+      targetRoles = [];
+      targetUserIds = [];
+    } else if (rawAud === 'TARGETED' || rawRoles.length > 0 || targetUserIds.length > 0) {
+      targetAudience = 'TARGETED';
+      targetRoles = [...new Set(rawRoles)];
+    } else {
+      targetAudience = 'ALL';
+      targetRoles = [];
+      targetUserIds = [];
+    }
+  }
+
+  const created = await prisma.hrmAnnouncement.create({
     data: {
       title,
       content,
-      category: cleanStr(body.category) || 'ANNOUNCEMENT',
+      category: cleanStr(body.category) || 'FEED',
       authorId: reqUser.id,
       authorName: reqUser.name,
-      isPinned: Boolean(body.isPinned),
-      targetAudience: cleanStr(body.targetAudience) || 'ALL',
+      authorRole: reqUser.role,
+      isPinned: reqUser.role === 'MAIN_MASTER' ? Boolean(body.isPinned) : false,
+      targetAudience,
+      targetRoles,
+      targetUserIds,
+      mentions,
     },
   });
+
+  // Auto-record sender's own view? No — keep Views strictly for recipients who view it so author sees who read it!
+
+  // Push live Notification bar alert
+  try {
+    let recipientRoles = ALL_ERP_ROLES;
+    let notifMeta = {
+      announcementId: created.id,
+      authorId: reqUser.id,
+      authorName: reqUser.name,
+      authorRole: reqUser.role,
+      targetAudience,
+      targetRoles,
+      targetUserIds,
+      isGlobal: targetAudience === 'ALL',
+      adminOnly: targetAudience === 'ADMIN_ONLY',
+      category: created.category,
+    };
+
+    if (targetAudience === 'ADMIN_ONLY') {
+      recipientRoles = ['MAIN_MASTER'];
+    } else if (targetAudience === 'TARGETED') {
+      const userRoles = new Set(targetRoles);
+      if (targetUserIds.length > 0) {
+        const users = await prisma.user.findMany({
+          where: { id: { in: targetUserIds } },
+          select: { role: true },
+        });
+        users.forEach((u) => { if (u.role) userRoles.add(u.role); });
+      }
+      // Always include MAIN_MASTER in notification stream for visibility
+      userRoles.add('MAIN_MASTER');
+      recipientRoles = [...userRoles];
+    }
+
+    const audLabel =
+      targetAudience === 'ALL'
+        ? 'All employees'
+        : targetAudience === 'ADMIN_ONLY'
+          ? 'Master Admin'
+          : [
+              targetRoles.length ? targetRoles.map((r) => r.replace(/_/g, ' ')).join(', ') : null,
+              targetUserIds.length ? `${targetUserIds.length} user(s)` : null,
+            ].filter(Boolean).join(' · ');
+
+    await notificationService.createNotification({
+      type: 'HRM_FEED_POSTED',
+      recipient_roles: recipientRoles,
+      sender_role: reqUser.role || 'SYSTEM',
+      sender_id: reqUser.id || 'system',
+      reference_type: 'HRM_FEED',
+      reference_id: created.id,
+      event_at: new Date(),
+      message: `${reqUser.name} posted a feed to ${audLabel}: "${title}"`,
+      metadata: notifMeta,
+    });
+  } catch (err) {
+    console.warn('[HRM Feed Notification] Failed to push notification:', err?.message || err);
+  }
+
+  return {
+    ...created,
+    targetRoles,
+    targetUserIds,
+    mentions,
+    viewCount: 0,
+    hasViewed: false,
+    canSeeViews: true,
+    views: [],
+  };
+}
+
+async function markAnnouncementViewed(id, reqUser) {
+  const ann = await prisma.hrmAnnouncement.findUnique({ where: { id } });
+  if (!ann) throw buildError(404, 'Feed post not found.');
+  if (!canUserSeeAnnouncement(ann, reqUser)) throw buildError(403, 'Not authorized to view this post.');
+
+  const now = new Date();
+  await prisma.hrmAnnouncementView.upsert({
+    where: { announcementId_userId: { announcementId: id, userId: reqUser.id } },
+    update: { lastViewedAt: now, userName: reqUser.name, userRole: reqUser.role },
+    create: {
+      announcementId: id,
+      userId: reqUser.id,
+      userName: reqUser.name || 'User',
+      empId: reqUser.empId || null,
+      userRole: reqUser.role || null,
+      viewedAt: now,
+      lastViewedAt: now,
+    },
+  });
+
+  const viewCount = await prisma.hrmAnnouncementView.count({ where: { announcementId: id } });
+  return { success: true, announcementId: id, viewCount };
+}
+
+async function markAnnouncementsViewed(ids, reqUser) {
+  const cleanIds = [...new Set(parseJsonArray(ids, []).map(String).filter(Boolean))].slice(0, 100);
+  if (cleanIds.length === 0) return { success: true, marked: 0 };
+
+  const anns = await prisma.hrmAnnouncement.findMany({ where: { id: { in: cleanIds } } });
+  const visible = anns.filter((a) => canUserSeeAnnouncement(a, reqUser));
+  const dbUser = await prisma.user.findUnique({ where: { id: reqUser.id }, select: { empId: true, name: true, role: true } });
+  const now = new Date();
+
+  let marked = 0;
+  for (const a of visible) {
+    // Do not count the author's own passive load as a recipient view
+    if (a.authorId && a.authorId === reqUser.id) continue;
+    await prisma.hrmAnnouncementView.upsert({
+      where: { announcementId_userId: { announcementId: a.id, userId: reqUser.id } },
+      update: { lastViewedAt: now },
+      create: {
+        announcementId: a.id,
+        userId: reqUser.id,
+        userName: dbUser?.name || reqUser.name || 'User',
+        empId: dbUser?.empId || reqUser.empId || null,
+        userRole: dbUser?.role || reqUser.role || null,
+        viewedAt: now,
+        lastViewedAt: now,
+      },
+    });
+    marked += 1;
+  }
+
+  return { success: true, marked };
+}
+
+async function getAnnouncementViews(id, reqUser) {
+  const ann = await prisma.hrmAnnouncement.findUnique({ where: { id } });
+  if (!ann) throw buildError(404, 'Feed post not found.');
+  if (!canUserSeeAnnouncementViews(ann, reqUser)) {
+    throw buildError(403, 'Only the sender, Master Admin, or Supervisor (for global/holidays) can see the viewed list.');
+  }
+
+  const views = await prisma.hrmAnnouncementView.findMany({
+    where: { announcementId: id },
+    include: {
+      user: { select: { id: true, name: true, empId: true, role: true, profilePhoto: true } },
+    },
+    orderBy: { viewedAt: 'desc' },
+  });
+
+  return {
+    announcementId: id,
+    title: ann.title,
+    count: views.length,
+    views: views.map((v) => ({
+      id: v.id,
+      userId: v.userId,
+      userName: v.user?.name || v.userName || 'User',
+      empId: v.user?.empId || v.empId || '—',
+      userRole: v.user?.role || v.userRole || '',
+      profilePhoto: v.user?.profilePhoto || null,
+      viewedAt: v.viewedAt,
+      lastViewedAt: v.lastViewedAt,
+    })),
+  };
 }
 
 async function toggleAnnouncementLike(id, reqUser) {
@@ -729,8 +1032,12 @@ module.exports = {
   listTimesheets,
   submitTimesheet,
   reviewTimesheet,
+  listMentionUsers,
   listAnnouncements,
   createAnnouncement,
+  markAnnouncementViewed,
+  markAnnouncementsViewed,
+  getAnnouncementViews,
   toggleAnnouncementLike,
   addAnnouncementComment,
   deleteAnnouncement,

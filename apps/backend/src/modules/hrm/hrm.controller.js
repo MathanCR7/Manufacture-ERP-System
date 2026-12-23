@@ -325,13 +325,24 @@ module.exports = {
   }),
 
   // ── Engagement (Announcements, Polls, Celebrations, Jobs) ────────────────
+  listMentionUsers: handle(async (req, res) => {
+    res.json(await opsService.listMentionUsers(req.user));
+  }),
   listAnnouncements: handle(async (req, res) => {
-    if (!isHrViewer(req.user)) throw buildError(403, 'Only Admin and Supervisor can view engagement feeds.');
-    res.json(await opsService.listAnnouncements());
+    res.json(await opsService.listAnnouncements(req.user));
   }),
   createAnnouncement: handle(async (req, res) => {
-    if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can create announcements.');
+    // All 8 roles can post; non-admin/non-supervisor audience is locked server-side to ADMIN_ONLY
     res.status(201).json(await opsService.createAnnouncement(req.user, req.body));
+  }),
+  markAnnouncementViewed: handle(async (req, res) => {
+    res.json(await opsService.markAnnouncementViewed(req.params.id, req.user));
+  }),
+  markAnnouncementsViewed: handle(async (req, res) => {
+    res.json(await opsService.markAnnouncementsViewed(req.body?.ids, req.user));
+  }),
+  getAnnouncementViews: handle(async (req, res) => {
+    res.json(await opsService.getAnnouncementViews(req.params.id, req.user));
   }),
   likeAnnouncement: handle(async (req, res) => {
     if (!isHrAdmin(req.user)) throw buildError(403, 'Only HR Admin can interact with announcements.');

@@ -736,7 +736,7 @@ async function reviewLeaveRequest(id, action, reqUser, rejectionReason = null) {
 
 async function listHolidays(query = {}) {
   const year = query.year ? Number(query.year) : new Date().getFullYear();
-  const holidays = await prisma.hrmHoliday.findMany({
+  let holidays = await prisma.hrmHoliday.findMany({
     where: { year },
     orderBy: { date: 'asc' },
   });
@@ -746,10 +746,25 @@ async function listHolidays(query = {}) {
       prisma.hrmEmployeeProfile.findUnique({ where: { userId: query.userId }, include: { defaultShift: true } }),
       getEffectiveShiftForUser(query.userId),
     ]);
-    return holidays.filter((h) => isHolidayApplicableToEmployee(h, profile, shift));
+    holidays = holidays.filter((h) => isHolidayApplicableToEmployee(h, profile, shift));
   }
 
-  return holidays;
+  // Enrich holidays with linked feed announcement view counts
+  const holidayIds = holidays.map((h) => h.id);
+  if (holidayIds.length === 0) return holidays;
+  const linkedAnns = await prisma.hrmAnnouncement.findMany({
+    where: { holidayId: { in: holidayIds } },
+    select: { id: true, holidayId: true, _count: { select: { views: true } } },
+  });
+  const annByHoliday = new Map(linkedAnns.map((a) => [a.holidayId, a]));
+  return holidays.map((h) => {
+    const ann = annByHoliday.get(h.id);
+    return {
+      ...h,
+      announcementId: ann?.id || null,
+      viewCount: ann?._count?.views || 0,
+    };
+  });
 }
 
 async function createHoliday(body, reqUser) {
@@ -781,18 +796,60 @@ async function createHoliday(body, reqUser) {
     },
   });
 
-  // Automatically publish feed announcement if requested (matching screenshot 7 checkbox!)
+  // Automatically publish feed announcement + notification bar alert (with view tracking linked via holidayId)
   if (holiday.notifyViaFeeds) {
-    await prisma.hrmAnnouncement.create({
+    const allUsers = await prisma.user.findMany({
+      where: { isActive: true },
+      select: { id: true, role: true, hrmProfile: { include: { defaultShift: true } } },
+    });
+    const isAll = applicabilityType === 'ALL' || applicabilityValues.length === 0;
+    const applicableUsers = isAll
+      ? allUsers
+      : allUsers.filter((u) => isHolidayApplicableToEmployee(holiday, u.hrmProfile, u.hrmProfile?.defaultShift));
+    const targetUserIds = isAll ? [] : applicableUsers.map((u) => u.id);
+    const recipientRoles = isAll
+      ? ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'MATERIALS_RECEIVER', 'LAB_ASSISTANT', 'PRODUCTION_STAFF', 'SALES_TEAM', 'DELIVERY_STAFF']
+      : [...new Set(['MAIN_MASTER', 'SUPERVISOR', ...applicableUsers.map((u) => u.role).filter(Boolean)])];
+
+    const ann = await prisma.hrmAnnouncement.create({
       data: {
         title: `Holiday Announced: ${holiday.name}`,
         content: `${holiday.name} (${holiday.classification}) is scheduled on ${holiday.date}${holiday.endDate && holiday.endDate !== holiday.date ? ` to ${holiday.endDate}` : ''}.${holiday.description ? `\n${holiday.description}` : ''}`,
         category: 'EVENT',
         authorId: reqUser?.id || null,
         authorName: reqUser?.name || 'HR Admin',
-        targetAudience: applicabilityType === 'ALL' ? 'ALL' : `${applicabilityType}: ${applicabilityValues.join(', ')}`,
+        authorRole: reqUser?.role || 'MAIN_MASTER',
+        targetAudience: isAll ? 'ALL' : 'TARGETED',
+        targetRoles: [],
+        targetUserIds,
+        holidayId: holiday.id,
       },
     });
+
+    try {
+      await notificationService.createNotification({
+        type: 'HRM_HOLIDAY_ADDED',
+        recipient_roles: recipientRoles,
+        sender_role: reqUser?.role || 'MAIN_MASTER',
+        sender_id: reqUser?.id || 'system',
+        reference_type: 'HRM_FEED',
+        reference_id: ann.id,
+        event_at: new Date(),
+        message: `Common Holiday Added: ${holiday.name} (${holiday.date}${holiday.endDate && holiday.endDate !== holiday.date ? ` to ${holiday.endDate}` : ''}) — ${holiday.classification}.`,
+        metadata: {
+          announcementId: ann.id,
+          holidayId: holiday.id,
+          holidayName: holiday.name,
+          holidayDate: holiday.date,
+          isGlobal: isAll,
+          targetRoles: [],
+          targetUserIds,
+          authorId: reqUser?.id || null,
+        },
+      });
+    } catch (err) {
+      console.warn('[HRM Holiday Notification] Failed to push notification:', err?.message || err);
+    }
   }
 
   // Optionally reprocess overlapping leaves if requested (matching screenshot 7 checkbox!)

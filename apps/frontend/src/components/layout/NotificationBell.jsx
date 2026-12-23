@@ -163,10 +163,26 @@ const NotificationBell = () => {
 
   const visibleNotifications = notifications.filter((n) => {
     if (!isVisibleToRole(n.type, user?.role)) return false;
+    const isAdmin = user?.role === 'MAIN_MASTER';
     const isMgr = ['MAIN_MASTER', 'SUPERVISOR'].includes(user?.role);
-    if (!isMgr && n.metadata?.targetUserId && n.metadata.targetUserId !== user?.id) {
+    const meta = n.metadata || {};
+
+    if (!isMgr && meta?.targetUserId && meta.targetUserId !== user?.id) {
       return false;
     }
+
+    if (n.type === 'HRM_FEED_POSTED' || n.type === 'HRM_HOLIDAY_ADDED') {
+      if (isAdmin) return true;
+      if (meta?.isGlobal) return true;
+      if (meta?.authorId && meta.authorId === user?.id) return true;
+      if (meta?.adminOnly) return isAdmin;
+      const tRoles = Array.isArray(meta?.targetRoles) ? meta.targetRoles : [];
+      const tUsers = Array.isArray(meta?.targetUserIds) ? meta.targetUserIds : [];
+      if (tUsers.includes(user?.id)) return true;
+      if (tRoles.includes(user?.role)) return true;
+      return tRoles.length === 0 && tUsers.length === 0;
+    }
+
     return true;
   });
   const unreadCount = visibleNotifications.filter(n => !n.seenAt).length;
@@ -174,6 +190,39 @@ const NotificationBell = () => {
   const renderNotificationContent = (notif) => {
     const { type, metadata = {}, message, eventAt, referenceType } = notif;
     const role = user?.role;
+
+    // HRM Feed Posted / Common Holiday Added
+    if (type === 'HRM_FEED_POSTED' || type === 'HRM_HOLIDAY_ADDED') {
+      const fid = metadata?.announcementId || notif.referenceId;
+      const redirectUrl = fid && fid !== 'NONE' ? `/hrm/my-space?tab=feeds&feedId=${fid}` : '/hrm/my-space?tab=feeds';
+      const isHoliday = type === 'HRM_HOLIDAY_ADDED';
+      return (
+        <div
+          className={`p-2.5 sm:p-3 rounded-lg border cursor-pointer transition-colors min-w-0 ${
+            isHoliday
+              ? 'bg-sky-50/80 dark:bg-sky-950/20 border-sky-200 dark:border-sky-800/40'
+              : 'bg-indigo-50/80 dark:bg-indigo-950/20 border-indigo-200 dark:border-indigo-800/40'
+          }`}
+          onClick={(e) => handleActionClick(e, redirectUrl)}
+        >
+          <div className="flex items-center gap-1.5 mb-1">
+            <Mail className={`w-3.5 h-3.5 shrink-0 ${isHoliday ? 'text-sky-600 dark:text-sky-400' : 'text-indigo-600 dark:text-indigo-400'}`} />
+            <span className={`text-[10px] sm:text-[11px] font-bold uppercase tracking-wider truncate ${isHoliday ? 'text-sky-700 dark:text-sky-300' : 'text-indigo-700 dark:text-indigo-300'}`}>
+              {isHoliday ? 'Common Holiday Added' : 'New Feed Update'}
+            </span>
+          </div>
+          <p className="text-[11px] sm:text-xs font-semibold text-slate-800 dark:text-slate-100 mb-2 leading-snug break-words">{message}</p>
+          <button
+            type="button"
+            onClick={(e) => handleActionClick(e, redirectUrl)}
+            className={`text-[10.5px] sm:text-[11px] text-white font-bold px-2.5 py-1 rounded-lg flex items-center gap-1 shadow-sm transition-all cursor-pointer ${isHoliday ? 'bg-sky-600 hover:bg-sky-700' : 'bg-indigo-600 hover:bg-indigo-700'}`}
+          >
+            <span>{isHoliday ? 'View Holiday' : 'Open Feed'}</span>
+            <ExternalLink className="w-3 h-3" />
+          </button>
+        </div>
+      );
+    }
 
     // Leave Request Submitted / Approved / Rejected / Updated
     if (type.startsWith('LEAVE_REQUEST_')) {

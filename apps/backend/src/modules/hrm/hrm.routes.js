@@ -73,8 +73,12 @@ router.post('/timesheets/submit', controller.submitTimesheet);
 router.patch('/timesheets/:id/review', controller.reviewTimesheet);
 
 // Employee Engagement
+router.get('/announcements/mention-users', controller.listMentionUsers);
+router.post('/announcements/mark-viewed', controller.markAnnouncementsViewed);
 router.get('/announcements', controller.listAnnouncements);
 router.post('/announcements', controller.createAnnouncement);
+router.post('/announcements/:id/view', controller.markAnnouncementViewed);
+router.get('/announcements/:id/views', controller.getAnnouncementViews);
 router.post('/announcements/:id/like', controller.likeAnnouncement);
 router.post('/announcements/:id/comments', controller.commentAnnouncement);
 router.delete('/announcements/:id', controller.deleteAnnouncement);

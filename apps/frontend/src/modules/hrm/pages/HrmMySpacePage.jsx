@@ -21,6 +21,7 @@ import {
 } from '../utils/hrmUtils';
 import SearchableSelect from '@/components/ui/SearchableSelect';
 import LeaveApplicationModal from '../components/LeaveApplicationModal';
+import HrmFeedsSection from '../components/HrmFeedsSection';
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const CHART_COLORS = ['#4F46E5', '#10B981', '#F59E0B', '#0EA5E9', '#8B5CF6', '#EC4899', '#EF4444'];
@@ -34,7 +35,10 @@ export default function HrmMySpacePage() {
 
   const [scope, setScope] = useState('my'); // my | team | org
   const [topTab, setTopTab] = useState('overview'); // overview | dashboard | calendar | delegation
-  const [innerTab, setInnerTab] = useState(() => (searchParams.get('tab') === 'leave' ? 'leave' : 'activities'));
+  const [innerTab, setInnerTab] = useState(() => {
+    const q = searchParams.get('tab');
+    return q === 'leave' || q === 'feeds' ? q : 'activities';
+  });
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [editingLeave, setEditingLeave] = useState(null);
   const [leaveFilter, setLeaveFilter] = useState('active'); // active | rejected
@@ -96,6 +100,10 @@ export default function HrmMySpacePage() {
       setScope('my');
       setTopTab('overview');
       setInnerTab('leave');
+    } else if (qTab === 'feeds') {
+      setScope('my');
+      setTopTab('overview');
+      setInnerTab('feeds');
     } else if (qTab === 'approvals' && isViewer) {
       setScope('my');
       setTopTab('overview');
@@ -106,7 +114,7 @@ export default function HrmMySpacePage() {
   useEffect(() => {
     if (!isViewer && scope !== 'my') setScope('my');
     if (!isViewer && !['overview', 'calendar'].includes(topTab)) setTopTab('overview');
-    if (!isViewer && !['activities', 'profile', 'attendance', 'leave'].includes(innerTab)) setInnerTab('activities');
+    if (!isViewer && !['activities', 'profile', 'attendance', 'leave', 'feeds'].includes(innerTab)) setInnerTab('activities');
   }, [isViewer, scope, topTab, innerTab]);
 
   useEffect(() => {
@@ -569,8 +577,8 @@ export default function HrmMySpacePage() {
                         { value: 'profile', label: 'Profile' },
                         { value: 'attendance', label: 'Attendance' },
                         { value: 'leave', label: 'Leave' },
+                        { value: 'feeds', label: 'Feeds' },
                         ...(isViewer ? [
-                          { value: 'feeds', label: 'Feeds' },
                           { value: 'approvals', label: 'Approvals', count: totalPendingApprovals },
                           { value: 'timelogs', label: 'Time Logs' },
                           { value: 'timesheets', label: 'Timesheets' },
@@ -695,51 +703,14 @@ export default function HrmMySpacePage() {
                       </div>
                     )}
 
-                    {/* FEEDS */}
-                    {isViewer && innerTab === 'feeds' && (
-                      <div className="space-y-4">
-                        {isAdmin && (
-                        <form onSubmit={handlePostFeed} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/40 space-y-2.5">
-                          <input
-                            type="text"
-                            value={feedTitle}
-                            onChange={(e) => setFeedTitle(e.target.value)}
-                            placeholder="Title (optional)..."
-                            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                          />
-                          <textarea
-                            rows={2}
-                            value={feedText}
-                            onChange={(e) => setFeedText(e.target.value)}
-                            placeholder="Share an update, appreciation, or announcement with your team..."
-                            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                          />
-                          <div className="flex justify-end">
-                            <button
-                              type="submit"
-                              disabled={postingFeed || !feedText.trim()}
-                              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
-                            >
-                              <Send className="h-3.5 w-3.5" /> Post Update
-                            </button>
-                          </div>
-                        </form>
-                        )}
-                        <div className="space-y-3">
-                          {(data?.announcements || []).map((a) => (
-                            <div key={a.id} className="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
-                              <div className="flex items-start justify-between gap-2">
-                                <div>
-                                  <p className="text-sm font-bold text-slate-900 dark:text-white">{a.title}</p>
-                                  <p className="text-[11px] text-slate-400">{a.authorName || 'HR Admin'} · {fmtDateDisplay(a.createdAt)}</p>
-                                </div>
-                                <HrmStatusBadge status={a.category === 'EVENT' ? 'HOLIDAY' : 'IN_PROGRESS'} label={a.category} />
-                              </div>
-                              <p className="mt-2 text-xs text-slate-600 dark:text-slate-300 whitespace-pre-line">{a.content}</p>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
+                    {/* FEEDS (All 8 roles: targeted feeds, @mentions, view tracking & common holidays) */}
+                    {innerTab === 'feeds' && (
+                      <HrmFeedsSection
+                        user={user}
+                        initialAnnouncements={data?.announcements}
+                        highlightFeedId={searchParams.get('feedId')}
+                        onFeedChanged={loadData}
+                      />
                     )}
 
                     {/* PROFILE */}

@@ -383,13 +383,38 @@ async function ensureHrmSchema(prisma = defaultPrisma, force = false) {
       "category" TEXT NOT NULL DEFAULT 'ANNOUNCEMENT',
       "author_id" TEXT REFERENCES "User"("id") ON DELETE SET NULL,
       "author_name" TEXT,
+      "author_role" TEXT,
       "is_pinned" BOOLEAN NOT NULL DEFAULT false,
       "target_audience" TEXT NOT NULL DEFAULT 'ALL',
+      "target_roles" JSONB NOT NULL DEFAULT '[]'::jsonb,
+      "target_user_ids" JSONB NOT NULL DEFAULT '[]'::jsonb,
+      "mentions" JSONB NOT NULL DEFAULT '[]'::jsonb,
+      "holiday_id" TEXT,
       "likes" JSONB NOT NULL DEFAULT '[]'::jsonb,
       "comments" JSONB NOT NULL DEFAULT '[]'::jsonb,
       "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
       "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
     );`,
+
+    `ALTER TABLE "hrm_announcements" ADD COLUMN IF NOT EXISTS "author_role" TEXT;`,
+    `ALTER TABLE "hrm_announcements" ADD COLUMN IF NOT EXISTS "target_roles" JSONB NOT NULL DEFAULT '[]'::jsonb;`,
+    `ALTER TABLE "hrm_announcements" ADD COLUMN IF NOT EXISTS "target_user_ids" JSONB NOT NULL DEFAULT '[]'::jsonb;`,
+    `ALTER TABLE "hrm_announcements" ADD COLUMN IF NOT EXISTS "mentions" JSONB NOT NULL DEFAULT '[]'::jsonb;`,
+    `ALTER TABLE "hrm_announcements" ADD COLUMN IF NOT EXISTS "holiday_id" TEXT;`,
+
+    `CREATE TABLE IF NOT EXISTS "hrm_announcement_views" (
+      "id" TEXT PRIMARY KEY,
+      "announcement_id" TEXT NOT NULL REFERENCES "hrm_announcements"("id") ON DELETE CASCADE,
+      "user_id" TEXT NOT NULL REFERENCES "User"("id") ON DELETE CASCADE,
+      "user_name" TEXT,
+      "emp_id" TEXT,
+      "user_role" TEXT,
+      "viewed_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "last_viewed_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE ("announcement_id", "user_id")
+    );`,
+    `CREATE INDEX IF NOT EXISTS "hrm_announcement_views_ann_idx" ON "hrm_announcement_views" ("announcement_id");`,
+    `CREATE INDEX IF NOT EXISTS "hrm_announcement_views_user_idx" ON "hrm_announcement_views" ("user_id");`,
 
     `CREATE TABLE IF NOT EXISTS "hrm_polls" (
       "id" TEXT PRIMARY KEY,

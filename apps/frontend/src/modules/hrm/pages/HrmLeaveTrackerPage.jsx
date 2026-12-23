@@ -4,7 +4,7 @@ import {
   Umbrella, CalendarDays, Plus, ChevronLeft, ChevronRight, Download,
   Stethoscope, Sunrise, Timer, AlertCircle, Heart, RefreshCw, List,
   Calendar, Check, X, Settings, Trash2, Users, Loader2, Pencil,
-  Briefcase, Shield, Star, ChevronUp,
+  Briefcase, Shield, Star, ChevronUp, Eye,
 } from 'lucide-react';
 import { api } from '@/lib/axios';
 import useAuthStore from '@/app/store/authStore';
@@ -18,6 +18,7 @@ import {
 } from '../utils/hrmUtils';
 import SearchableSelect from '@/components/ui/SearchableSelect';
 import LeaveApplicationModal from '../components/LeaveApplicationModal';
+import { FeedViewsModal } from '../components/HrmFeedsSection';
 
 const LEAVE_ICONS = {
   sunrise: Sunrise,
@@ -140,6 +141,7 @@ export default function HrmLeaveTrackerPage() {
   // Reject Reason Modal
   const [rejectTarget, setRejectTarget] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
+  const [holidayViewsTarget, setHolidayViewsTarget] = useState(null);
 
   // Add Holiday Modal (matching Image 7)
   const [showHolidayModal, setShowHolidayModal] = useState(false);
@@ -264,6 +266,14 @@ export default function HrmLeaveTrackerPage() {
       setShowApply(true);
     }
   }, [searchParams]);
+
+  // Mark linked common holiday announcements as viewed when opening Holidays tab
+  useEffect(() => {
+    if (scope !== 'holidays' || !holidays.length) return;
+    const ids = holidays.map((h) => h.announcementId).filter(Boolean);
+    if (!ids.length) return;
+    api.post('/hrm/announcements/mark-viewed', { ids }).catch(() => {});
+  }, [scope, holidays]);
 
   const totalBooked = balances.reduce((s, b) => s + Number(b.used || 0), 0);
 
@@ -997,11 +1007,23 @@ export default function HrmLeaveTrackerPage() {
                     <HrmStatusBadge status="HOLIDAY" label={h.classification} />
                   </div>
                   {h.description && <p className="text-xs text-slate-500">{h.description}</p>}
-                  <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500">
-                    <span>Applies to: <strong>{h.applicabilityType}</strong>{Array.isArray(h.applicabilityValues) && h.applicabilityValues.length > 0 ? ` (${h.applicabilityValues.join(', ')})` : ''}</span>
-                    {isAdmin && (
-                      <button onClick={() => handleDeleteHoliday(h.id)} className="rounded-lg p-1 text-rose-500 hover:bg-rose-50 cursor-pointer"><Trash2 className="h-3.5 w-3.5" /></button>
-                    )}
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500">
+                    <span className="min-w-0 truncate">Applies to: <strong>{h.applicabilityType}</strong>{Array.isArray(h.applicabilityValues) && h.applicabilityValues.length > 0 ? ` (${h.applicabilityValues.join(', ')})` : ''}</span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {h.announcementId && isViewer && (
+                        <button
+                          type="button"
+                          onClick={() => setHolidayViewsTarget(h)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2 py-1 text-[10.5px] font-bold text-sky-700 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-300 cursor-pointer transition"
+                          title="View who saw this holiday with date & time"
+                        >
+                          <Eye className="h-3 w-3" /> Views ({h.viewCount ?? 0})
+                        </button>
+                      )}
+                      {isAdmin && (
+                        <button onClick={() => handleDeleteHoliday(h.id)} className="rounded-lg p-1 text-rose-500 hover:bg-rose-50 cursor-pointer"><Trash2 className="h-3.5 w-3.5" /></button>
+                      )}
+                    </div>
                   </div>
                 </div>
               ))}
@@ -1009,6 +1031,14 @@ export default function HrmLeaveTrackerPage() {
           )}
         </div>
       )}
+
+      {/* ── HOLIDAY VIEWS MODAL ───────────────────────────────────────── */}
+      <FeedViewsModal
+        open={Boolean(holidayViewsTarget)}
+        onClose={() => setHolidayViewsTarget(null)}
+        announcementId={holidayViewsTarget?.announcementId}
+        title={holidayViewsTarget ? `${holidayViewsTarget.name} · ${fmtDateDisplay(holidayViewsTarget.date)}` : 'Holiday Views'}
+      />
 
       {/* ── SHARED ZOHO-STYLE APPLY / EDIT LEAVE MODAL ─────────────────── */}
       <LeaveApplicationModal
