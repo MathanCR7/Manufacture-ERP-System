@@ -702,6 +702,50 @@ class CrmOpsController {
   }
 
   // ─────────────────────── 14. SETTINGS, PRICE LISTS, AUDIT LOG ───────────────────────
+  async getTourStatus(req, res, next) {
+    try {
+      await ensureReady();
+      const userId = getUserId(req);
+      if (!userId) return res.json({ seen: false, seenAt: null });
+      const [row] = await prisma.$queryRawUnsafe(
+        `SELECT value_json FROM crm_settings WHERE key = 'crm_tour_seen_users' LIMIT 1`
+      ).catch(() => []);
+      const seenAt = row?.value_json?.[userId] || null;
+      res.json({ seen: Boolean(seenAt), seenAt });
+    } catch (err) { next(err); }
+  }
+
+  async markTourSeen(req, res, next) {
+    try {
+      await ensureReady();
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: 'Unauthorized' });
+      const seen = req.body?.seen !== false;
+      const nowIso = new Date().toISOString();
+      if (seen) {
+        await prisma.$executeRawUnsafe(
+          `INSERT INTO crm_settings (key, value_json, updated_by, updated_at)
+           VALUES ('crm_tour_seen_users', jsonb_build_object($1::text, $2::text), $3, NOW())
+           ON CONFLICT (key) DO UPDATE SET
+             value_json = COALESCE(crm_settings.value_json, '{}'::jsonb) || jsonb_build_object($1::text, $2::text),
+             updated_by = $3,
+             updated_at = NOW()`,
+          userId, nowIso, getUserName(req)
+        );
+        return res.json({ seen: true, seenAt: nowIso });
+      }
+      await prisma.$executeRawUnsafe(
+        `UPDATE crm_settings
+         SET value_json = COALESCE(value_json, '{}'::jsonb) - $1::text,
+             updated_by = $2,
+             updated_at = NOW()
+         WHERE key = 'crm_tour_seen_users'`,
+        userId, getUserName(req)
+      );
+      res.json({ seen: false, seenAt: null });
+    } catch (err) { next(err); }
+  }
+
   async getSettings(req, res, next) {
     try {
       await ensureReady();

@@ -333,6 +333,12 @@ export default function CrmDealFormPage({ bootstrap }) {
   const [searchParams] = useSearchParams();
   const isEdit = Boolean(id);
   const presetStage = searchParams.get('stage') || 'Qualification';
+  const presetKey = [
+    presetStage,
+    searchParams.get('accountId') || '',
+    searchParams.get('customerId') || '',
+    searchParams.get('contactId') || '',
+  ].join('|');
 
   const { data: existingDeal, isLoading } = useQuery({
     queryKey: ['crm-deal-detail', id],
@@ -350,17 +356,24 @@ export default function CrmDealFormPage({ bootstrap }) {
 
   return (
     <CrmDealFormInner
-      key={isEdit ? (existingDeal?.id || id) : `create-${presetStage}`}
+      key={isEdit ? (existingDeal?.id || id) : `create-${presetKey}`}
       id={id}
       isEdit={isEdit}
       existingDeal={existingDeal}
       presetStage={presetStage}
+      presetLink={{
+        accountId: searchParams.get('accountId') || '',
+        customerId: searchParams.get('customerId') || '',
+        accountName: searchParams.get('accountName') || '',
+        contactId: searchParams.get('contactId') || '',
+        contactName: searchParams.get('contactName') || '',
+      }}
       bootstrap={bootstrap}
     />
   );
 }
 
-function CrmDealFormInner({ id, isEdit, existingDeal, presetStage, bootstrap }) {
+function CrmDealFormInner({ id, isEdit, existingDeal, presetStage, presetLink, bootstrap }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
 
@@ -374,7 +387,17 @@ function CrmDealFormInner({ id, isEdit, existingDeal, presetStage, bootstrap }) 
   const lostReasons = dropdowns.lostReasons || ['Price', 'Lead time', 'Quality', 'Competitor', 'Cancelled', 'Other'];
   const CLOSED_LOST_KEYS = ['lost', 'closed lost', 'closed lost to competition'];
 
-  const [form, setForm] = useState(() => mapDealToForm(existingDeal, defaultOwnerId, presetStage));
+  const [form, setForm] = useState(() => {
+    const base = mapDealToForm(existingDeal, defaultOwnerId, presetStage);
+    if (!isEdit && presetLink) {
+      if (presetLink.accountId) base.accountId = presetLink.accountId;
+      if (presetLink.customerId) base.customerId = presetLink.customerId;
+      if (presetLink.accountName) base.accountName = presetLink.accountName;
+      if (presetLink.contactId) base.contactId = presetLink.contactId;
+      if (presetLink.contactName) base.contactName = presetLink.contactName;
+    }
+    return base;
+  });
   const [showAccountPicker, setShowAccountPicker] = useState(false);
   const [showContactPicker, setShowContactPicker] = useState(false);
   const [showMapPicker, setShowMapPicker] = useState(false);

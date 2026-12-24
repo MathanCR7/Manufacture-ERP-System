@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Swal from 'sweetalert2';
 import {
@@ -48,6 +48,7 @@ const buildEmptyContact = (defaultOwnerId = '') => ({
   assistant: '',
   dob: '',
   asstPhone: '',
+  isPrimary: false,
   emailOptOut: false,
   skypeId: '',
   secondaryEmail: '',
@@ -100,6 +101,7 @@ const mapContactToForm = (c, defaultOwnerId = '') => {
     assistant: c.assistant || '',
     dob: c.dob ? String(c.dob).slice(0, 10) : '',
     asstPhone: c.asst_phone || '',
+    isPrimary: Boolean(c.is_primary),
     emailOptOut: Boolean(c.email_opt_out),
     skypeId: c.skype_id || '',
     secondaryEmail: c.secondary_email || '',
@@ -165,9 +167,21 @@ export default function CrmContactFormPage({ bootstrap }) {
 
 function CrmContactFormInner({ id, isEdit, existingContact, bootstrap }) {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const qc = useQueryClient();
 
-  const [form, setForm] = useState(() => mapContactToForm(existingContact, bootstrap?.currentUser?.id || ''));
+  const [form, setForm] = useState(() => {
+    const base = mapContactToForm(existingContact, bootstrap?.currentUser?.id || '');
+    if (!isEdit) {
+      const qAccId = searchParams.get('accountId') || '';
+      const qCustId = searchParams.get('customerId') || '';
+      const qAccName = searchParams.get('accountName') || '';
+      if (qAccId) base.accountId = qAccId;
+      if (qCustId) base.customerId = qCustId;
+      if (qAccName) base.accountName = qAccName;
+    }
+    return base;
+  });
   const [mapTarget, setMapTarget] = useState(null); // 'mailing' | 'other' | null
   const [lookupTarget, setLookupTarget] = useState(null); // 'customer' | 'vendor' | 'reporting' | null
   const [showAddrDetails, setShowAddrDetails] = useState(() =>
@@ -523,6 +537,19 @@ function CrmContactFormInner({ id, isEdit, existingContact, bootstrap }) {
               <div className="flex flex-col sm:flex-row sm:items-center gap-1">
                 <label className={labelCls}>Asst Phone</label>
                 <input type="text" value={form.asstPhone} onChange={(e) => setField('asstPhone', e.target.value)} className={inputCls} />
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center gap-1 pt-0.5">
+                <label className={labelCls}>Primary Contact</label>
+                <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.isPrimary}
+                    onChange={(e) => setField('isPrimary', e.target.checked)}
+                    className="h-4 w-4 rounded border-slate-300 text-amber-500 focus:ring-amber-500"
+                  />
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">Syncs name, phone &amp; email to ERP Customer master</span>
+                </label>
               </div>
 
               <div className="flex flex-col sm:flex-row sm:items-center gap-1 pt-0.5">

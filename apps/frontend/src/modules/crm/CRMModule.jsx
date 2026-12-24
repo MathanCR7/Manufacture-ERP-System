@@ -24,6 +24,7 @@ const CrmTasksPage = lazy(() => import('./pages/CrmTasksPage'));
 const CrmTaskFormPage = lazy(() => import('./pages/CrmTaskFormPage'));
 const CrmMeetingsPage = lazy(() => import('./pages/CrmMeetingsPage'));
 const CrmCallsPage = lazy(() => import('./pages/CrmCallsPage'));
+const CrmGuideTour = lazy(() => import('./components/CrmGuideTour'));
 
 function CrmRouteFallback() {
   return (
@@ -96,6 +97,11 @@ export default function CRMModule() {
           <Route path="*" element={<Navigate to="/crm" replace />} />
         </Routes>
       </Suspense>
+      {!skipBootstrap && bootstrap?.currentUser?.id && (
+        <Suspense fallback={null}>
+          <CrmGuideTour bootstrap={bootstrap} />
+        </Suspense>
+      )}
     </div>
   );
 }

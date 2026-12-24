@@ -1000,6 +1000,14 @@ class CrmCoreController {
       // Create full standalone CRM Contact carrying over all Lead fields, FK links & map pin
       const cntNo = await nextCrmNumber('CNT');
       const contactId = newId();
+      const [existingPrimary] = await prisma.$queryRawUnsafe(
+        `SELECT id FROM crm_contacts
+         WHERE is_active = true AND is_primary = true
+           AND (($1::text IS NOT NULL AND account_id = $1) OR ($2::text IS NOT NULL AND customer_id = $2))
+         LIMIT 1`,
+        resolvedAccId, customerId
+      ).catch(() => []);
+      const shouldBePrimary = !existingPrimary;
       await prisma.$executeRawUnsafe(
         `INSERT INTO crm_contacts (
           id, contact_no, customer_id, account_id, lead_id, name, role, phone, mobile, fax, email, secondary_email,
@@ -1009,12 +1017,12 @@ class CrmCoreController {
           mailing_country, mailing_zip, mailing_lat, mailing_lng,
           is_primary, notes, description, created_by, updated_by
         ) VALUES (
-          $1,$2,$3,$4,$5,$6,'Primary Contact',$7,$8,$9,$10,$11,
+          $1,$2,$3,$4,$5,$6,$34,$7,$8,$9,$10,$11,
           $12,$13,$14,$15,$16,$17,
           $18,$19,$20,$21,
           $22,$23,$24,$25,$26,
           $27,$28,$29,$30,
-          true,$31,$32,$33,$33
+          $35,$31,$32,$33,$33
         )`,
         contactId, cntNo, customerId, resolvedAccId, lead.id, lead.contact_person,
         lead.phone || null, lead.mobile || null, lead.fax || null, lead.email || null, lead.secondary_email || null,
@@ -1025,7 +1033,9 @@ class CrmCoreController {
         lead.country || 'India', lead.zip_code || null,
         lead.latitude !== null ? num(lead.latitude) : null,
         lead.longitude !== null ? num(lead.longitude) : null,
-        `Converted from ${lead.lead_no}`, lead.description || lead.notes || null, getUserId(req)
+        `Converted from ${lead.lead_no}`, lead.description || lead.notes || null, getUserId(req),
+        shouldBePrimary ? 'Primary Contact' : (lead.title || 'Contact'),
+        shouldBePrimary
       );
 
       // Create Opportunity from Lead (linked to Account, Contact & Lead FKs)
@@ -1257,6 +1267,25 @@ class CrmCoreController {
         getUserId(req)
       );
 
+      if (Boolean(b.isPrimary) && (resolvedAccountId || resolvedCustomerId)) {
+        await prisma.$executeRawUnsafe(
+          `UPDATE crm_contacts SET is_primary = false, updated_at = NOW()
+           WHERE id <> $1 AND is_active = true AND is_primary = true
+             AND (($2::text IS NOT NULL AND account_id = $2) OR ($3::text IS NOT NULL AND customer_id = $3))`,
+          id, resolvedAccountId || null, resolvedCustomerId || null
+        ).catch(() => {});
+        if (resolvedCustomerId) {
+          await prisma.customer.update({
+            where: { id: resolvedCustomerId },
+            data: {
+              contactPerson: resolvedName || undefined,
+              phone: optStr(b.phone) || optStr(b.mobile) || null,
+              email: cleanEm || null,
+            },
+          }).catch(() => {});
+        }
+      }
+
       await logCrmAudit(req, 'Contact', id, 'CREATE', `Created contact ${contactNo} (${resolvedName})`);
       const [created] = await prisma.$queryRawUnsafe(
         `SELECT ct.*, ct.mailing_lat::float AS mailing_lat, ct.mailing_lng::float AS mailing_lng,
@@ -1473,6 +1502,15 @@ class CrmCoreController {
           id,
           updated.name
         ).catch(() => {});
+
+        if (updated.is_primary && (updated.account_id || updated.customer_id)) {
+          await prisma.$executeRawUnsafe(
+            `UPDATE crm_contacts SET is_primary = false, updated_at = NOW()
+             WHERE id <> $1 AND is_active = true AND is_primary = true
+               AND (($2::text IS NOT NULL AND account_id = $2) OR ($3::text IS NOT NULL AND customer_id = $3))`,
+            id, updated.account_id || null, updated.customer_id || null
+          ).catch(() => {});
+        }
 
         if (updated.is_primary && updated.customer_id) {
           await prisma.customer.update({
@@ -2821,10 +2859,10 @@ class CrmCoreController {
             entityId, record.customer_id || null
           ).catch(() => []),
           prisma.$queryRawUnsafe(
-            `SELECT id, contact_no, name, title, email, phone, mobile
+            `SELECT id, contact_no, name, title, role, email, phone, mobile, is_primary
              FROM crm_contacts
              WHERE is_active = true AND (account_id = $1 OR ($2::text IS NOT NULL AND customer_id = $2))
-             ORDER BY name ASC LIMIT 30`,
+             ORDER BY is_primary DESC, name ASC LIMIT 30`,
             entityId, record.customer_id || null
           ).catch(() => []),
         ]);

@@ -552,6 +552,11 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
                 </span>
               )}
               {(rec.status || rec.stage) && <CrmStatusBadge status={rec.status || rec.stage} />}
+              {entityType === 'contact' && rec.is_primary && (
+                <span className="px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 text-[10.5px] font-bold">
+                  Primary Contact
+                </span>
+              )}
             </div>
             {recordSubtitle && (
               <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{recordSubtitle}</p>
@@ -878,11 +883,51 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
                 </div>
 
                 <div id="sec-related" className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm space-y-2.5">
-                  <h3 className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
-                    {entityType === 'account' || (entityType === 'lead' && relatedContacts.length > 0)
-                      ? 'Related Contacts & Deals'
-                      : 'Related Deals'}
-                  </h3>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                      {entityType === 'account' || (entityType === 'lead' && relatedContacts.length > 0)
+                        ? 'Related Contacts & Deals'
+                        : 'Related Deals'}
+                    </h3>
+                    {entityType === 'account' && (
+                      <div className="flex items-center gap-1.5">
+                        <Link
+                          to={`/crm/contacts/create?${new URLSearchParams({
+                            accountId: id,
+                            ...(rec.customer_id ? { customerId: rec.customer_id } : {}),
+                            ...(rec.account_name ? { accountName: rec.account_name } : {}),
+                          }).toString()}`}
+                          className="h-6 px-2 rounded-md border border-teal-200 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 text-[10.5px] font-bold inline-flex items-center gap-1 hover:bg-teal-100"
+                        >
+                          <Plus className="h-3 w-3" /> Contact
+                        </Link>
+                        <Link
+                          to={`/crm/deals/create?${new URLSearchParams({
+                            accountId: id,
+                            ...(rec.customer_id ? { customerId: rec.customer_id } : {}),
+                            ...(rec.account_name ? { accountName: rec.account_name } : {}),
+                          }).toString()}`}
+                          className="h-6 px-2 rounded-md border border-violet-200 dark:border-violet-800 bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 text-[10.5px] font-bold inline-flex items-center gap-1 hover:bg-violet-100"
+                        >
+                          <Plus className="h-3 w-3" /> Deal
+                        </Link>
+                      </div>
+                    )}
+                    {entityType === 'contact' && (
+                      <Link
+                        to={`/crm/deals/create?${new URLSearchParams({
+                          contactId: id,
+                          ...(rec.name ? { contactName: rec.name } : {}),
+                          ...(rec.account_id ? { accountId: rec.account_id } : {}),
+                          ...(rec.customer_id ? { customerId: rec.customer_id } : {}),
+                          ...(rec.account_name ? { accountName: rec.account_name } : {}),
+                        }).toString()}`}
+                        className="h-6 px-2 rounded-md border border-violet-200 dark:border-violet-800 bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 text-[10.5px] font-bold inline-flex items-center gap-1 hover:bg-violet-100"
+                      >
+                        <Plus className="h-3 w-3" /> New Deal
+                      </Link>
+                    )}
+                  </div>
                   {relatedContacts.length === 0 && relatedDeals.length === 0 ? (
                     <p className="text-xs text-slate-400 py-3">No related records linked yet.</p>
                   ) : (
@@ -896,10 +941,17 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
                               className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60 text-xs"
                             >
                               <div className="min-w-0">
-                                <p className="font-bold text-blue-600 dark:text-blue-400 truncate">{ct.name}</p>
+                                <p className="font-bold text-blue-600 dark:text-blue-400 truncate inline-flex items-center gap-1.5">
+                                  <span className="truncate">{ct.name}</span>
+                                  {ct.is_primary && (
+                                    <span className="px-1.5 py-0 rounded bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 text-[9.5px] font-bold shrink-0">
+                                      Primary
+                                    </span>
+                                  )}
+                                </p>
                                 <p className="text-[10.5px] text-slate-400 truncate">{ct.email || ct.phone || ct.title || 'Contact'}</p>
                               </div>
-                              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300">Contact</span>
+                              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 shrink-0">Contact</span>
                             </Link>
                           ))}
                         </div>

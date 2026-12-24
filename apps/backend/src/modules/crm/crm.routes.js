@@ -72,9 +72,11 @@ const driveUpload = multer({
 // Shared Lead / Contact Avatar Image Upload
 router.post('/upload-image', imageUpload.single('file'), (req, res, next) => core.uploadImage(req, res, next));
 
-// Bootstrap & Dashboard
+// Bootstrap, Dashboard & Onboarding Tour Preference
 router.get('/bootstrap', (req, res, next) => core.getBootstrap(req, res, next));
 router.get('/dashboard', (req, res, next) => core.getDashboard(req, res, next));
+router.get('/tour-status', (req, res, next) => ops.getTourStatus(req, res, next));
+router.post('/tour-status', (req, res, next) => ops.markTourSeen(req, res, next));
 
 // Leads
 router.get('/leads', (req, res, next) => core.listLeads(req, res, next));
