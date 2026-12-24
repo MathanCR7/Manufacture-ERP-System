@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Bell, CheckCircle2, Circle, ExternalLink, Activity, Package, AlertTriangle, XCircle, FlaskConical, Eye, Truck, Mail, FileText } from 'lucide-react';
+import { Bell, CheckCircle2, Circle, ExternalLink, Activity, Package, AlertTriangle, XCircle, FlaskConical, Eye, Truck, Mail, FileText, ShieldAlert, Volume2, VolumeX } from 'lucide-react';
 import useAuthStore from '@/app/store/authStore';
 import { api } from '@/lib/axios';
 import { useNavigate } from 'react-router-dom';
@@ -25,10 +25,51 @@ const relativeTime = (dateStr) => {
   return `${diffDays}d ago`;
 };
 
+const SECURITY_MUTE_KEY = 'erp_security_alert_muted';
+
+const playSecurityChime = () => {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const freqs = [880, 660];
+    freqs.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.16);
+      gain.gain.setValueAtTime(0.001, now + idx * 0.16);
+      gain.gain.exponentialRampToValueAtTime(0.18, now + idx * 0.16 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.16 + 0.15);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.16);
+      osc.stop(now + idx * 0.16 + 0.16);
+    });
+    setTimeout(() => ctx.close().catch(() => {}), 600);
+  } catch (_) {}
+};
+
 const NotificationBell = () => {
   const user = useAuthStore(state => state.user);
   const [notifications, setNotifications] = useState([]);
   const [isOpen, setIsOpen] = useState(false);
+  const [isSecurityMuted, setIsSecurityMuted] = useState(() => {
+    try { return localStorage.getItem(SECURITY_MUTE_KEY) === 'true'; } catch { return false; }
+  });
+  const isSecurityMutedRef = useRef(isSecurityMuted);
+  useEffect(() => { isSecurityMutedRef.current = isSecurityMuted; }, [isSecurityMuted]);
+  const userRoleRef = useRef(user?.role);
+  useEffect(() => { userRoleRef.current = user?.role; }, [user?.role]);
+  const toggleSecurityMute = (e) => {
+    e.stopPropagation();
+    setIsSecurityMuted((prev) => {
+      const next = !prev;
+      try { localStorage.setItem(SECURITY_MUTE_KEY, String(next)); } catch (_) {}
+      return next;
+    });
+  };
   const dropdownRef = useRef(null);
   const navigate = useNavigate();
 
@@ -61,6 +102,9 @@ const NotificationBell = () => {
         if (brandNew.length > 0) {
           brandNew.forEach(n => {
             knownNotificationIdsRef.current.add(n.id);
+            if (n.type === 'SECURITY_ALERT' && userRoleRef.current === 'MAIN_MASTER' && !isSecurityMutedRef.current) {
+              playSecurityChime();
+            }
             // Dispatch live notification event for real-time stacked toast
             window.dispatchEvent(new CustomEvent('notification-received', { detail: n }));
           });
@@ -78,7 +122,11 @@ const NotificationBell = () => {
     // Subscribe to unified multi-tab SSE manager (BroadcastChannel leader election)
     const handleIncoming = (newNotif) => {
       if (!isSubscribed || !newNotif || !newNotif.id) return;
+      const isFresh = !knownNotificationIdsRef.current.has(newNotif.id);
       knownNotificationIdsRef.current.add(newNotif.id);
+      if (isFresh && !isInitialLoadRef.current && newNotif.type === 'SECURITY_ALERT' && userRoleRef.current === 'MAIN_MASTER' && !isSecurityMutedRef.current) {
+        playSecurityChime();
+      }
 
       setNotifications(prev => {
         if (prev.some(n => n.id === newNotif.id)) return prev;
@@ -186,10 +234,38 @@ const NotificationBell = () => {
     return true;
   });
   const unreadCount = visibleNotifications.filter(n => !n.seenAt).length;
+  const hasUnreadSecurityAlert = visibleNotifications.some(n => !n.seenAt && n.type === 'SECURITY_ALERT');
 
   const renderNotificationContent = (notif) => {
     const { type, metadata = {}, message, eventAt, referenceType } = notif;
     const role = user?.role;
+
+    // Security Alert (MAIN_MASTER only)
+    if (type === 'SECURITY_ALERT') {
+      const targetUrl = '/admin/system-logs?folder=security';
+      return (
+        <div
+          className="p-2.5 sm:p-3 rounded-lg border cursor-pointer transition-colors min-w-0 bg-rose-50 dark:bg-rose-950/30 border-rose-300 dark:border-rose-800/60"
+          onClick={(e) => handleActionClick(e, targetUrl)}
+        >
+          <div className="flex items-center gap-1.5 mb-1">
+            <ShieldAlert className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
+            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider truncate text-rose-700 dark:text-rose-300">
+              Security Alert{metadata?.eventType ? ` · ${metadata.eventType.replace(/_/g, ' ')}` : ''}
+            </span>
+          </div>
+          <p className="text-[11px] sm:text-xs font-semibold text-rose-950 dark:text-rose-100 mb-2 leading-snug break-words">{message}</p>
+          <button
+            type="button"
+            onClick={(e) => handleActionClick(e, targetUrl)}
+            className="text-[10.5px] sm:text-[11px] bg-rose-600 hover:bg-rose-700 text-white font-bold px-2.5 py-1 rounded-lg flex items-center gap-1 shadow-sm transition-all cursor-pointer"
+          >
+            <span>View Security Logs</span>
+            <ExternalLink className="w-3 h-3" />
+          </button>
+        </div>
+      );
+    }
 
     // HRM Feed Posted / Common Holiday Added
     if (type === 'HRM_FEED_POSTED' || type === 'HRM_HOLIDAY_ADDED') {
@@ -753,7 +829,7 @@ const NotificationBell = () => {
       >
         <Bell className="w-[18px] h-[18px] sm:w-5 sm:h-5 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400" />
         {unreadCount > 0 && (
-          <span className="absolute top-1 right-1 w-2 h-2 sm:w-2.5 sm:h-2.5 bg-indigo-600 dark:bg-indigo-500 rounded-full border border-white dark:border-slate-900 animate-pulse"></span>
+          <span className={`absolute top-1 right-1 w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full border border-white dark:border-slate-900 animate-pulse ${hasUnreadSecurityAlert ? 'bg-rose-600 dark:bg-rose-500' : 'bg-indigo-600 dark:bg-indigo-500'}`}></span>
         )}
       </button>
 
@@ -769,16 +845,33 @@ const NotificationBell = () => {
                 </span>
               )}
             </div>
-            {unreadCount > 0 && (
-              <button 
-                type="button"
-                onClick={handleMarkAllRead} 
-                className="text-[10px] sm:text-xs text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 font-semibold transition-colors bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 sm:py-1 rounded-md border border-indigo-200/70 dark:border-indigo-800/60 whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <span className="sm:hidden">Mark all</span>
-                <span className="hidden sm:inline">Mark all as read</span>
-              </button>
-            )}
+            <div className="flex items-center gap-1.5 shrink-0">
+              {user?.role === 'MAIN_MASTER' && (
+                <button
+                  type="button"
+                  onClick={toggleSecurityMute}
+                  title={isSecurityMuted ? 'Unmute security alert chime' : 'Mute security alert chime'}
+                  aria-label={isSecurityMuted ? 'Unmute security alert chime' : 'Mute security alert chime'}
+                  className={`p-1 rounded-md border transition-colors cursor-pointer ${
+                    isSecurityMuted
+                      ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-700'
+                      : 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800/60'
+                  }`}
+                >
+                  {isSecurityMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                </button>
+              )}
+              {unreadCount > 0 && (
+                <button 
+                  type="button"
+                  onClick={handleMarkAllRead} 
+                  className="text-[10px] sm:text-xs text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 font-semibold transition-colors bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 sm:py-1 rounded-md border border-indigo-200/70 dark:border-indigo-800/60 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <span className="sm:hidden">Mark all</span>
+                  <span className="hidden sm:inline">Mark all as read</span>
+                </button>
+              )}
+            </div>
           </div>
           
           <div className="flex-1 overflow-y-auto overflow-x-hidden scrollbar-thin scrollbar-thumb-slate-200 dark:scrollbar-thumb-slate-700 max-h-[56vh] sm:max-h-[55vh]">

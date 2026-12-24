@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   FileText, Folder, FolderOpen, RefreshCw, Download, Trash2, Search,
   AlertTriangle, AlertCircle, Activity, Clock, HardDrive, ChevronDown,
@@ -103,11 +104,22 @@ const STATUS_BADGE = (code) => {
 export default function SystemLogsPage() {
   const user = useAuthStore((s) => s.user);
   const isMasterAdmin = user?.role === 'MAIN_MASTER';
+  const [searchParams] = useSearchParams();
+  const initialFolderParam = String(searchParams.get('folder') || '').trim().toLowerCase();
 
   const [summary, setSummary] = useState(null);
   const [folders, setFolders] = useState([]);
   const [folderSearch, setFolderSearch] = useState('');
-  const [selectedFolder, setSelectedFolder] = useState('all');
+  const [selectedFolder, setSelectedFolder] = useState(/^[a-z0-9_-]{1,40}$/.test(initialFolderParam) ? initialFolderParam : 'all');
+
+  useEffect(() => {
+    const param = String(searchParams.get('folder') || '').trim().toLowerCase();
+    if (/^[a-z0-9_-]{1,40}$/.test(param) && param !== selectedFolder) {
+      setSelectedFolder(param);
+      setSelectedFile('');
+      setPage(1);
+    }
+  }, [searchParams]);
   const [selectedFile, setSelectedFile] = useState('');
   const [level, setLevel] = useState('ALL');
   const [method, setMethod] = useState('ALL');

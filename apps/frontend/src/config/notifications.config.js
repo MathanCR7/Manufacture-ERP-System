@@ -125,6 +125,7 @@ export const NOTIFICATION_ROLE_MAP = {
   HRM_HOLIDAY_ADDED:       ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT', 'MATERIALS_RECEIVER', 'LAB_ASSISTANT', 'PRODUCTION_STAFF', 'SALES_TEAM', 'DELIVERY_STAFF'],
   COMPANY_REQ_UPDATED:     ['MAIN_MASTER', 'SUPERVISOR', 'PURCHASE_ACCOUNTANT'],
   SYSTEM_BACKUP_UPDATED:   ['MAIN_MASTER'],
+  SECURITY_ALERT:          ['MAIN_MASTER'],
 };
 
 export const isVisibleToRole = (type, role) => {
@@ -273,6 +274,7 @@ export const NOTIFICATION_PHASE_COLORS = {
   HRM_HOLIDAY_ADDED: SKY,
   COMPANY_REQ_UPDATED: SKY,
   SYSTEM_BACKUP_UPDATED: BLUE,
+  SECURITY_ALERT: ROSE,
 };
 
 export function getNotificationTargetUrl(notif, user) {
@@ -355,6 +357,7 @@ export function getNotificationTargetUrl(notif, user) {
   if (type === 'ATTENDANCE_UPDATED') return '/attendance';
   if (type === 'COMPANY_REQ_UPDATED') return '/company-directory';
   if (type === 'SYSTEM_BACKUP_UPDATED') return '/admin/backups';
+  if (type === 'SECURITY_ALERT') return '/admin/system-logs?folder=security';
 
   return '/notifications';
 }

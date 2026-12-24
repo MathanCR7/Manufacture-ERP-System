@@ -1,5 +1,6 @@
 const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const logger = require('../utilities/logger');
+const { notifySecurityEvent } = require('../utilities/securityAlert');
 
 function getCleanIdentifier(req) {
   const body = req.body && typeof req.body === 'object' ? req.body : {};
@@ -30,6 +31,16 @@ function buildHandler(scopeLabel) {
       attemptedIdentifier,
       userAgent: req.headers?.['user-agent'] ? String(req.headers['user-agent']).slice(0, 180) : undefined,
     }, 'security');
+
+    // Non-blocking SSE + Email alert (15-min cooldown per IP)
+    notifySecurityEvent({
+      eventType: 'BRUTE_FORCE_LIMIT_HIT',
+      ip,
+      attemptedIdentifier,
+      path: req.originalUrl || req.url,
+      userAgent: req.headers?.['user-agent'],
+      scope: scopeLabel,
+    }).catch(() => {});
 
     return res.status(options.statusCode || 429).json({
       error: 'Too many failed login attempts. Please wait 15 minutes and try again.',

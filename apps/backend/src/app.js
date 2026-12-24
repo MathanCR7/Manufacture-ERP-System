@@ -92,6 +92,13 @@ app.use(['/uploads', '/api/uploads'], (req, res, next) => {
       return res.status(400).json({ error: 'Invalid file path' });
     }
     if (!reqPath || reqPath.includes('\0')) {
+      try {
+        const logger = require('./utilities/logger');
+        const { notifySecurityEvent } = require('./utilities/securityAlert');
+        const ip = String(req.ip || req.headers?.['x-forwarded-for'] || 'unknown').split(',')[0].trim();
+        logger.warn(`PATH_TRAVERSAL_BLOCKED ${req.method} ${req.originalUrl || req.url} 400 (null byte)`, { ip, path: req.originalUrl || req.url, statusCode: 400 }, 'security');
+        notifySecurityEvent({ eventType: 'PATH_TRAVERSAL_BLOCKED', ip, path: req.originalUrl || req.url, userAgent: req.headers?.['user-agent'] }).catch(() => {});
+      } catch (_) {}
       return res.status(400).json({ error: 'Invalid file path' });
     }
 
@@ -106,6 +113,13 @@ app.use(['/uploads', '/api/uploads'], (req, res, next) => {
     const cleanDirectPath = path.resolve(uploadsDir, cleanRelPath);
 
     if (!isInsideUploads(directPath) || !isInsideUploads(cleanDirectPath)) {
+      try {
+        const logger = require('./utilities/logger');
+        const { notifySecurityEvent } = require('./utilities/securityAlert');
+        const ip = String(req.ip || req.headers?.['x-forwarded-for'] || 'unknown').split(',')[0].trim();
+        logger.warn(`PATH_TRAVERSAL_BLOCKED ${req.method} ${req.originalUrl || req.url} 403`, { ip, path: req.originalUrl || req.url, statusCode: 403 }, 'security');
+        notifySecurityEvent({ eventType: 'PATH_TRAVERSAL_BLOCKED', ip, path: req.originalUrl || req.url, userAgent: req.headers?.['user-agent'] }).catch(() => {});
+      } catch (_) {}
       return res.status(403).json({ error: 'Access denied' });
     }
 

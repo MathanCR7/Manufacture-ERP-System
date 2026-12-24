@@ -1,4 +1,5 @@
 const authService = require('./auth.service');
+const { recordFailedLogin } = require('../../utilities/securityAlert');
 
 class AuthController {
   async login(req, res, next) {
@@ -12,6 +13,14 @@ class AuthController {
       const result = await authService.login(loginId, password, ip);
       res.json({ message: 'Login successful', ...result });
     } catch (error) {
+      if (error?.status === 401 && req._attemptedLoginId) {
+        recordFailedLogin({
+          identifier: req._attemptedLoginId,
+          ip: req.ip || req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '127.0.0.1',
+          path: req.originalUrl || req.url,
+          userAgent: req.headers?.['user-agent'],
+        }).catch(() => {});
+      }
       next(error);
     }
   }
