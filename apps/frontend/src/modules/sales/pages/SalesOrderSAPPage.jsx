@@ -5,7 +5,7 @@ import { api } from '@/lib/axios';
 import {
   FileText, Plus, Trash2, Printer, Check, X,
   AlertTriangle, ArrowRight, Building2, Calendar, Truck, DollarSign, Percent,
-  ChevronDown, ChevronUp, RefreshCw, Search, ArrowLeft, ShieldAlert,
+  ChevronDown, ChevronUp, ArrowUpDown, ArrowUp, ArrowDown, RefreshCw, Search, ArrowLeft, ShieldAlert,
   Sparkles, Layers, Receipt, Clock, CheckCircle2, Download, Tag, UserPlus, Eye,
   GitFork, CheckCheck, Lock,
   Package, Boxes, CreditCard, Banknote, HelpCircle, ShieldCheck, Info,
@@ -536,25 +536,149 @@ export default function SalesOrderPage() {
     }, 0);
   }, [colWidths, isSampleMode]);
 
+  const [docRowSort, setDocRowSort] = useState({ key: null, dir: null });
+  const computedLinesRef = useRef([]);
+
+  const handleDocRowSort = useCallback((colKey) => {
+    if (colKey === 'rowNo' || colKey === 'actions') return;
+    const nextDir = docRowSort.key === colKey && docRowSort.dir === 'asc' ? 'desc' : 'asc';
+    setDocRowSort({ key: colKey, dir: nextDir });
+
+    const compMap = new Map((computedLinesRef.current || []).map((c) => [c.id, c]));
+    const isFilled = (l) => Boolean(
+      l?.productId ||
+      l?.rawMaterialId ||
+      String(l?.systemCode || '').trim() ||
+      String(l?.itemDescription || '').trim()
+    );
+    const getSortValue = (l) => {
+      const comp = compMap.get(l.id) || l;
+      switch (colKey) {
+        case 'itemType':
+          return (l.rawMaterialId || l.itemType === 'RAW_MATERIAL') ? 'Raw Material' : 'Product';
+        case 'systemCode':
+          return String(l.systemCode || '').trim();
+        case 'productName':
+          return String(l.itemDescription || '').trim();
+        case 'category':
+          return String(l.category || '').trim();
+        case 'subcategory':
+          return l.baseCategory
+            ? `${l.baseCategory}${l.subcategory && l.subcategory !== '-' ? ` • ${l.subcategory}` : ''}`.trim()
+            : '';
+        case 'uom':
+          return String(l.unitOfSale || (l.rawMaterialId ? 'kg' : 'pcs')).trim();
+        case 'packing':
+          return l.isPackingCharge ? 1 : 0;
+        case 'quantity':
+          return Number(l.quantity) || 0;
+        case 'salePrice':
+          return Number(l.unitPrice) || 0;
+        case 'discount':
+          return Number(l.discountPercent) || 0;
+        case 'taxCode':
+          return String(l.taxCode || '').trim();
+        case 'total':
+          return Number(comp.lineTotal) || 0;
+        case 'inStock':
+          return Number(comp.inStock) || 0;
+        case 'remainingStock':
+          return Number(comp.remainingStock) || 0;
+        case 'reserved':
+          return l.productId ? (orderMode === 'QUOTATION' ? 0 : Number(comp.reservedQty) || 0) : 0;
+        case 'stockCheck': {
+          if (l.rawMaterialId || l.itemType === 'RAW_MATERIAL') {
+            const totalAllocated = (l.batchAllocations || []).reduce((s, b) => s + Number(b.allocatedQty || b.quantity || 0), 0);
+            const reqQty = Number(l.quantity) || 0;
+            if (totalAllocated >= reqQty && reqQty > 0) return `${totalAllocated} Allocated`;
+            if (totalAllocated > 0) return `${totalAllocated}/${reqQty} Allocated`;
+            return `Allocate (${reqQty})`;
+          }
+          if (l.productId) {
+            if (orderMode === 'INVOICE' || orderMode === 'SAMPLE') {
+              return comp.isSufficient ? 'Available' : `Short -${comp.deficit || 0}`;
+            }
+            if (orderMode === 'STANDARD') {
+              return (comp.shortfallQty || 0) > 0 ? `Short -${comp.shortfallQty}` : '0 (Covered)';
+            }
+          }
+          return '';
+        }
+        default:
+          return '';
+      }
+    };
+
+    const isNumericCol = new Set(['packing', 'quantity', 'salePrice', 'discount', 'total', 'inStock', 'remainingStock', 'reserved']).has(colKey);
+    const mult = nextDir === 'asc' ? 1 : -1;
+
+    setLines((prev) => {
+      const filled = [];
+      const empty = [];
+      prev.forEach((line, idx) => {
+        if (isFilled(line)) filled.push({ line, idx });
+        else empty.push(line);
+      });
+      if (filled.length <= 1) return prev;
+      filled.sort((a, b) => {
+        const av = getSortValue(a.line);
+        const bv = getSortValue(b.line);
+        let cmp = 0;
+        if (isNumericCol) {
+          cmp = (Number(av) || 0) - (Number(bv) || 0);
+        } else {
+          const sa = String(av || '').trim();
+          const sb = String(bv || '').trim();
+          if (!sa && sb) return 1;
+          if (sa && !sb) return -1;
+          cmp = sa.localeCompare(sb, undefined, { numeric: true, sensitivity: 'base' });
+        }
+        return cmp !== 0 ? cmp * mult : a.idx - b.idx;
+      });
+      return [...filled.map((f) => f.line), ...empty].map((l, i) => ({ ...l, rowNo: i + 1 }));
+    });
+  }, [docRowSort.key, docRowSort.dir, orderMode]);
+
   const renderTh = (colKey, label, align = 'left', tooltip = null) => {
     const width = colWidths[colKey] || DEFAULT_SAP_DOC_COL_WIDTHS[colKey];
     const isResizingThis = resizingCol === colKey;
     const isLastCol = colKey === 'actions';
+    const isSortable = colKey !== 'rowNo' && colKey !== 'actions';
+    const isSorted = isSortable && docRowSort.key === colKey;
+    const sortDir = isSorted ? docRowSort.dir : null;
+    const sortHint = isSortable
+      ? (sortDir === 'asc'
+          ? `${tooltip || label} — Sorted A → Z (click for Z → A)`
+          : sortDir === 'desc'
+          ? `${tooltip || label} — Sorted Z → A (click for A → Z)`
+          : `${tooltip || label} — Click to sort A → Z / Z → A`)
+      : (tooltip || label);
 
     return (
       <th
         key={colKey}
         style={{ width: `${width}px`, minWidth: `${width}px`, maxWidth: `${width}px` }}
-        className={`relative py-1 px-1.5 ${!isLastCol ? 'border-r border-[var(--sap-border-inner)]' : ''} select-none group/th overflow-hidden`}
-        title={tooltip || label}
+        onClick={isSortable ? () => handleDocRowSort(colKey) : undefined}
+        className={`relative py-1 px-1.5 ${!isLastCol ? 'border-r border-[var(--sap-border-inner)]' : ''} ${isSortable ? 'cursor-pointer hover:bg-slate-200/70 dark:hover:bg-slate-700/60 transition-colors' : ''} select-none group/th overflow-hidden`}
+        title={sortHint}
       >
-        <div className={`truncate flex items-center ${align === 'center' ? 'justify-center' : (align === 'right' ? 'justify-end' : 'justify-start')} w-full pr-0.5 font-bold text-[10.5px]`}>
+        <div className={`truncate flex items-center gap-0.5 ${align === 'center' ? 'justify-center' : (align === 'right' ? 'justify-end' : 'justify-start')} w-full ${!isLastCol ? 'pr-1' : ''} font-bold text-[10.5px]`}>
           <span className="truncate">{label}</span>
+          {isSortable && (
+            sortDir === 'asc' ? (
+              <ArrowUp className="w-2.5 h-2.5 shrink-0 text-blue-600 dark:text-blue-400" />
+            ) : sortDir === 'desc' ? (
+              <ArrowDown className="w-2.5 h-2.5 shrink-0 text-blue-600 dark:text-blue-400" />
+            ) : (
+              <ArrowUpDown className="w-2.5 h-2.5 shrink-0 text-slate-400/90 group-hover/th:text-slate-700 dark:group-hover/th:text-slate-200" />
+            )
+          )}
         </div>
         {!isLastCol && (
           <div
-            onMouseDown={(e) => handleResizeMouseDown(colKey, e)}
-            onDoubleClick={() => handleColDoubleClick(colKey)}
+            onMouseDown={(e) => { e.stopPropagation(); handleResizeMouseDown(colKey, e); }}
+            onClick={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => { e.stopPropagation(); handleColDoubleClick(colKey); }}
             title="Drag border to resize column • Double-click to reset"
             className={`absolute right-0 top-0 bottom-0 w-2 cursor-col-resize hover:bg-amber-500/80 active:bg-amber-600 transition-all z-20 flex items-center justify-center ${
               isResizingThis ? 'bg-amber-500 opacity-100' : 'opacity-0 group-hover/th:opacity-100'
@@ -1401,6 +1525,7 @@ export default function SalesOrderPage() {
       loadedOrderData
     });
   }, [lines, productMap, rmMap, orderMode, isSampleMode, editOrderId, loadedOrderData]);
+  computedLinesRef.current = computedLines;
 
   // Active (Non-Empty) Lines (Finished Products or Raw Materials)
   const activeLines = useMemo(() => {
