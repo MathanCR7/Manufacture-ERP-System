@@ -21,6 +21,7 @@ import {
   getItemIconSpec,
   stripLeadingEmoji,
 } from './sidebarIcons';
+import useCompanyStore from '@/app/store/companyStore';
 
 const SIDEBAR_SECTIONS = [
   {
@@ -213,6 +214,17 @@ const SidebarNav = ({
   const isDesktop = useIsDesktop();
   // Mobile drawer is always expanded even when desktop icon-rail preference is collapsed
   const collapsed = isSidebarCollapsed && isDesktop;
+  const companyName = useCompanyStore((s) => s.company?.companyName);
+  const fetchCompany = useCompanyStore((s) => s.fetchCompany);
+
+  useEffect(() => {
+    if (!companyName) {
+      fetchCompany?.();
+    }
+  }, [companyName, fetchCompany]);
+
+  const displayCompanyName = String(companyName || '').trim() || 'ERP';
+  const isLongCompanyName = displayCompanyName.length > 14;
 
   const [flyout, setFlyout] = useState(null);
   const closeTimerRef = useRef(null);
@@ -499,26 +511,26 @@ const SidebarNav = ({
                 transition={SPRING_ICON}
                 onClick={() => setIsSidebarCollapsed(false)}
                 className="group flex h-11 w-11 items-center justify-center rounded-xl border border-indigo-100 bg-indigo-50/80 text-indigo-600 shadow-sm transition-colors hover:bg-indigo-100 dark:border-indigo-900/50 dark:bg-indigo-950/40 dark:text-indigo-400 dark:hover:bg-indigo-500/20"
-                title="Expand Sidebar"
-                aria-label="Expand Sidebar"
+                title={`${displayCompanyName} — Expand Sidebar`}
+                aria-label={`${displayCompanyName} — Expand Sidebar`}
               >
                 <img
                   src="/favicon.ico"
                   onError={(e) => {
                     e.currentTarget.src = '/favicon.svg';
                   }}
-                  alt="ERP Logo"
+                  alt={displayCompanyName}
                   className="h-6 w-6 flex-shrink-0 object-contain transition-transform duration-200 group-hover:scale-110"
                 />
               </motion.button>
             </div>
           ) : (
-            <div className="flex w-full items-center justify-between px-4">
+            <div className="flex w-full items-center justify-between gap-2 px-3 sm:px-4">
               <motion.div
                 initial={{ opacity: 0, x: -6 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ duration: 0.22, ease: ACCORDION_EASE }}
-                className="flex items-center gap-2.5 overflow-hidden"
+                className="flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden"
               >
                 <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl border border-indigo-100 bg-indigo-50/90 shadow-sm dark:border-indigo-900/50 dark:bg-indigo-950/50">
                   <img
@@ -526,23 +538,30 @@ const SidebarNav = ({
                     onError={(e) => {
                       e.currentTarget.src = '/favicon.svg';
                     }}
-                    alt="ERP Logo"
+                    alt={displayCompanyName}
                     className="h-5 w-5 object-contain"
                   />
                 </div>
-                <div className="flex flex-col leading-none">
-                  <span className="whitespace-nowrap bg-gradient-to-r from-indigo-600 to-violet-600 bg-clip-text text-lg font-extrabold tracking-tight text-transparent dark:from-indigo-400 dark:to-violet-400">
-                    ERP
+                <div className="flex min-w-0 flex-1 flex-col leading-tight">
+                  <span
+                    title={displayCompanyName}
+                    className={`line-clamp-2 break-words bg-gradient-to-r from-indigo-600 to-violet-600 bg-clip-text font-extrabold uppercase tracking-tight text-transparent dark:from-indigo-400 dark:to-violet-400 ${
+                      isLongCompanyName
+                        ? 'text-[13px] leading-[1.15] sm:text-[13.5px]'
+                        : 'text-base leading-none sm:text-[17px]'
+                    }`}
+                  >
+                    {displayCompanyName}
                   </span>
-                  <span className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
-                    Control Suite
+                  <span className="mt-0.5 truncate text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500 sm:text-[9.5px]">
+                    ERP Control Suite
                   </span>
                 </div>
               </motion.div>
 
               <button
                 type="button"
-                className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200 md:hidden"
+                className="shrink-0 rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200 md:hidden"
                 onClick={() => setIsMobileMenuOpen(false)}
                 aria-label="Close Navigation Menu"
               >

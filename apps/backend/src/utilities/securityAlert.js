@@ -100,6 +100,30 @@ function getTransporter() {
   });
 }
 
+function sanitizeHeaderName(name = '') {
+  return String(name || '')
+    .replace(/["\r\n<>]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80);
+}
+
+async function getCompanyBranding() {
+  try {
+    const { getTaxSettingsData } = require('../modules/setup/tax.controller');
+    const settings = await getTaxSettingsData();
+    const companyName = sanitizeHeaderName(settings?.companyName) || 'Manufacturing ERP';
+    const companyEmail = String(settings?.email || '').trim();
+    return {
+      companyName,
+      companyEmail: companyEmail.includes('@') ? companyEmail : '',
+    };
+  } catch (err) {
+    logger.warn(`Failed to load company branding from tax settings: ${err.message}`, {}, 'security');
+    return { companyName: 'Manufacturing ERP', companyEmail: '' };
+  }
+}
+
 async function resolveRecipients() {
   const override = String(process.env.SECURITY_ALERT_EMAIL || '').trim();
   if (override) {
@@ -122,7 +146,8 @@ async function resolveRecipients() {
   }
 }
 
-function buildSecurityEmailHtml({ eventType, message, details, recipients, alertId, isTest = false }) {
+function buildSecurityEmailHtml({ eventType, message, details, recipients, alertId, isTest = false, companyName = 'Manufacturing ERP' }) {
+  const safeBrand = sanitizeHeaderName(companyName) || 'Manufacturing ERP';
   const profile = EVENT_PROFILES[eventType] || {
     severity: 'HIGH',
     actionBadge: 'ALERT TRIGGERED',
@@ -135,6 +160,9 @@ function buildSecurityEmailHtml({ eventType, message, details, recipients, alert
       'Block suspicious external IPs at the firewall or Nginx if needed.',
     ],
   };
+  const resolvedTitle = eventType === 'SECURITY_ALERT_TEST'
+    ? `${safeBrand} — Security Alert Test Email`
+    : profile.title;
 
   const detailEntries = Object.entries(details || {}).filter(
     ([, v]) => v !== undefined && v !== null && v !== ''
@@ -174,7 +202,7 @@ function buildSecurityEmailHtml({ eventType, message, details, recipients, alert
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
   <meta http-equiv="X-UA-Compatible" content="IE=edge" />
-  <title>${escapeHtml(profile.title)}</title>
+  <title>${escapeHtml(resolvedTitle)}</title>
   <style>
     @media only screen and (max-width: 620px) {
       .outer-pad { padding: 12px 8px !important; }
@@ -214,10 +242,10 @@ function buildSecurityEmailHtml({ eventType, message, details, recipients, alert
                 <tr>
                   <td style="padding-top:12px;">
                     <h1 class="hero-title" style="margin:0;font-size:22px;font-weight:800;line-height:1.25;color:#ffffff;">
-                      ${escapeHtml(profile.title)}
+                      ${escapeHtml(resolvedTitle)}
                     </h1>
                     <p style="margin:6px 0 0;font-size:12px;color:#fee2e2;letter-spacing:0.3px;">
-                      Manufacturing ERP Security Shield &bull; ${escapeHtml(ERP_BASE_URL)} &bull; Ref: ${escapeHtml(alertId)}
+                      ${escapeHtml(safeBrand)} &bull; Security Shield &bull; ${escapeHtml(ERP_BASE_URL)} &bull; Ref: ${escapeHtml(alertId)}
                     </p>
                   </td>
                 </tr>
@@ -301,7 +329,7 @@ function buildSecurityEmailHtml({ eventType, message, details, recipients, alert
                 <strong>Recipients:</strong> ${escapeHtml((recipients || []).join(', '))}
               </p>
               <p style="margin:0;color:#991b1b;">
-                Alert cooldown: 15 minutes per Event Type + IP &bull; Automated alert from Manufacturing ERP Security Shield.
+                Alert cooldown: 15 minutes per Event Type + IP &bull; Automated alert from ${escapeHtml(safeBrand)} Security Shield.
               </p>
             </td>
           </tr>
@@ -326,8 +354,14 @@ async function sendSecurityEmail({ subject, eventType, message, details, isTest 
     return { sent: false, recipients };
   }
 
+  const { companyName, companyEmail } = await getCompanyBranding();
   const alertId = details.Alert_ID || `SEC-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
-  const enrichedDetails = { Alert_ID: alertId, ...details };
+  const enrichedDetails = { Alert_ID: alertId, Company: companyName, ...details };
+  const resolvedSubject = subject || (
+    isTest
+      ? `[TEST] ${companyName} Security Alert: System Verification`
+      : `[${EVENT_PROFILES[eventType]?.severity || 'HIGH'}] ${companyName} Security Alert: ${eventType} from ${details.Source_IP || 'unknown'}`
+  );
   const html = buildSecurityEmailHtml({
     eventType,
     message,
@@ -335,10 +369,11 @@ async function sendSecurityEmail({ subject, eventType, message, details, isTest 
     recipients,
     alertId,
     isTest,
+    companyName,
   });
 
   const text = [
-    `[${eventType}] ${subject}`,
+    `${companyName} — ${resolvedSubject}`,
     '',
     message,
     '',
@@ -351,22 +386,26 @@ async function sendSecurityEmail({ subject, eventType, message, details, isTest 
     `Recipients: ${recipients.join(', ')}`,
   ].join('\n');
 
-  const info = await transporter.sendMail({
-    from: `"ERP Security Shield" <${process.env.SMTP_EMAIL}>`,
+  const mailOptions = {
+    from: `"${companyName}" <${process.env.SMTP_EMAIL}>`,
     to: recipients.join(', '),
-    subject,
+    subject: resolvedSubject,
     text,
     html,
-  });
+  };
+  if (companyEmail) mailOptions.replyTo = companyEmail;
+
+  const info = await transporter.sendMail(mailOptions);
 
   logger.info(`Security alert email sent (${eventType}) to ${recipients.length} recipient(s)`, {
     eventType,
+    companyName,
     recipients,
     alertId,
     messageId: info?.messageId,
   }, 'security');
 
-  return { sent: true, recipients, alertId, messageId: info?.messageId, accepted: info?.accepted || [] };
+  return { sent: true, companyName, recipients, alertId, messageId: info?.messageId, accepted: info?.accepted || [] };
 }
 
 function buildSummaryMessage({ eventType, ip, attemptedIdentifier, path }) {
@@ -451,7 +490,6 @@ async function notifySecurityEvent({ eventType, ip = 'unknown', attemptedIdentif
   let emailed = false;
   try {
     const mailRes = await sendSecurityEmail({
-      subject: `[${profile.severity}] ERP SECURITY ALERT: ${eventType} from ${safeIp}`,
       eventType,
       message,
       details,
@@ -485,9 +523,8 @@ async function sendTestSecurityEmail() {
   };
 
   return sendSecurityEmail({
-    subject: `[TEST] ERP SECURITY ALERT: System Verification (${ERP_BASE_URL})`,
     eventType: 'SECURITY_ALERT_TEST',
-    message: 'This is a live test alert confirming that your red-coded, mobile-responsive ERP security alert email system is active and delivering to your primary inbox first.',
+    message: 'This is a live test alert confirming that your red-coded, mobile-responsive security alert email system is active and dynamically using your Company Name from /setup/tax.',
     details,
     isTest: true,
   });
@@ -560,6 +597,7 @@ module.exports = {
   notifySecurityEvent,
   recordFailedLogin,
   resolveRecipients,
+  getCompanyBranding,
   sendTestSecurityEmail,
   buildSecurityEmailHtml,
   __resetForTest,
