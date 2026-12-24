@@ -2,17 +2,19 @@ const notificationService = require('./notifications.service');
 const sse = require('./notifications.sse');
 const prisma = require('../../database/prisma');
 
+const MAX_FUZZY_SCAN = 2000;
+const VALID_SORT_FIELDS = new Set(['eventAt', 'type', 'senderRole', 'status']);
+
 const connectSSE = (req, res) => {
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
   res.setHeader('X-Accel-Buffering', 'no');
-  res.flushHeaders(); 
+  res.flushHeaders();
 
   const userId = req.user.id;
   const role = req.user.role;
 
-  // Send initial handshake so client knows stream is live
   res.write(`event: connected\n`);
   res.write(`data: ${JSON.stringify({ connected: true, userId, role, timestamp: new Date().toISOString() })}\n\n`);
   if (typeof res.flush === 'function') res.flush();
@@ -24,7 +26,8 @@ const markAsSeen = async (req, res, next) => {
   try {
     const { id } = req.params;
     const userId = req.user.id;
-    await notificationService.markAsSeen(id, userId);
+    const source = req.body?.source || req.query?.source || 'MARK_READ';
+    await notificationService.markAsSeen(id, userId, prisma, source);
     res.status(200).json({ success: true });
   } catch (err) {
     next(err);
@@ -32,15 +35,15 @@ const markAsSeen = async (req, res, next) => {
 };
 
 const enrichNotifications = async (notifs) => {
-  const grnSubscribedNotifs = notifs.filter(n => n.type === 'GRN_SUBMITTED');
+  const grnSubscribedNotifs = notifs.filter((n) => n.type === 'GRN_SUBMITTED');
   if (grnSubscribedNotifs.length === 0) return notifs;
 
   const grnIds = grnSubscribedNotifs
-    .map(n => {
+    .map((n) => {
       let meta = {};
       try {
         meta = typeof n.metadata === 'string' ? JSON.parse(n.metadata) : (n.metadata || {});
-      } catch (e) {}
+      } catch (_) {}
       return meta.grn_id || n.referenceId;
     })
     .filter(Boolean);
@@ -49,17 +52,17 @@ const enrichNotifications = async (notifs) => {
 
   const grns = await prisma.gRNReceive.findMany({
     where: { id: { in: grnIds } },
-    select: { id: true, status: true }
+    select: { id: true, status: true },
   });
 
-  const statusMap = new Map(grns.map(g => [g.id, g.status]));
+  const statusMap = new Map(grns.map((g) => [g.id, g.status]));
 
-  return notifs.map(n => {
+  return notifs.map((n) => {
     if (n.type === 'GRN_SUBMITTED') {
       let meta = {};
       try {
         meta = typeof n.metadata === 'string' ? JSON.parse(n.metadata) : (n.metadata || {});
-      } catch (e) {}
+      } catch (_) {}
       const grnId = meta.grn_id || n.referenceId;
       const grnStatus = statusMap.get(grnId);
       if (grnStatus && grnStatus !== 'PENDING_LAB') {
@@ -68,8 +71,8 @@ const enrichNotifications = async (notifs) => {
           metadata: {
             ...meta,
             grn_status: grnStatus,
-            is_tested: true
-          }
+            is_tested: true,
+          },
         };
       }
     }
@@ -86,15 +89,13 @@ const filterTargetedNotifications = (notifs, user) => {
     let meta = {};
     try {
       meta = typeof n.metadata === 'string' ? JSON.parse(n.metadata) : (n.metadata || {});
-    } catch {}
+    } catch (_) {}
 
-    // Leave decision notifications stay private to the applicant (and Admin/Supervisor)
     if (meta && meta.targetUserId) {
       if (isMgr) return true;
       return meta.targetUserId === userId;
     }
 
-    // Targeted HRM Feeds & Holidays respect exact audience / mentions / roles
     if (n.type === 'HRM_FEED_POSTED' || n.type === 'HRM_HOLIDAY_ADDED') {
       if (isAdmin) return true;
       if (meta?.isGlobal) return true;
@@ -111,107 +112,402 @@ const filterTargetedNotifications = (notifs, user) => {
   });
 };
 
+function matchesCategory(type = '', category = 'ALL') {
+  if (!category || category === 'ALL') return true;
+  const t = String(type || '').toUpperCase();
+  switch (String(category).toUpperCase()) {
+    case 'ALERTS':
+      return t.includes('STOCK_') || t.includes('LOW_STOCK') || t.includes('REORDER') || t.includes('VARIANCE') || t.includes('WASTE');
+    case 'PRODUCTION':
+      return t.startsWith('PRODUCTION_') || t.startsWith('QC_') || t === 'STOCK_REPRODUCTION' || t === 'FINAL_QTY_SUBMITTED';
+    case 'FINANCE':
+      return t.startsWith('EXPENSE_') || t.startsWith('PAYMENT_') || t.startsWith('BANK_');
+    case 'PARTIES':
+      return t.startsWith('PARTY_') || t.startsWith('COMPANY_REQ_');
+    case 'ITEM_SETUP':
+      return t === 'ITEM_SETUP_UPDATED' || t === 'PRODUCT_UPDATED' || t === 'TAX_SETTINGS_UPDATED' || t.includes('_STOCK_ADJUSTED');
+    case 'HRM':
+      return t.startsWith('HRM_') || t.startsWith('LEAVE_') || t.startsWith('ATTENDANCE_');
+    case 'SECURITY':
+      return t.startsWith('SECURITY_') || t === 'PASSWORD_CHANGE_REQUEST';
+    case 'ADMIN':
+      return t.startsWith('USER_') || t === 'PASSWORD_CHANGE_REQUEST' || t.startsWith('SYSTEM_') || t.startsWith('SECURITY_');
+    case 'PO':
+      return t.startsWith('PO_') || t.startsWith('QUOTATION_') || t.startsWith('PURCHASE_RETURN_') || t === 'UPCOMING_DELIVERY' || t.startsWith('EMAIL_');
+    default:
+      return t.startsWith(`${String(category).toUpperCase()}_`);
+  }
+}
+
+function parseDateBound(dateStr, isEnd) {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(String(dateStr).trim())) return null;
+  const d = new Date(`${String(dateStr).trim()}${isEnd ? 'T23:59:59.999+05:30' : 'T00:00:00.000+05:30'}`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function normalizeStr(s = '') {
+  return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function matchesSearch(notif, searchRaw) {
+  const q = String(searchRaw || '').toLowerCase().trim();
+  if (!q) return true;
+  const qNorm = normalizeStr(q);
+  const fields = [
+    notif.message,
+    notif.type,
+    String(notif.type || '').replace(/_/g, ' '),
+    notif.senderRole,
+    String(notif.senderRole || '').replace(/_/g, ' '),
+    notif.referenceType,
+    notif.referenceId,
+    notif.userSeenBy?.name,
+    typeof notif.metadata === 'string' ? notif.metadata : JSON.stringify(notif.metadata || {}),
+  ]
+    .filter(Boolean)
+    .map((x) => String(x).toLowerCase());
+
+  if (fields.some((f) => f.includes(q))) return true;
+  if (qNorm && fields.some((f) => normalizeStr(f).includes(qNorm))) return true;
+
+  const tokens = q.split(/\s+/).filter(Boolean);
+  return tokens.every((tok) => {
+    const tn = normalizeStr(tok);
+    return fields.some((f) => f.includes(tok) || (tn && normalizeStr(f).includes(tn)));
+  });
+}
+
+async function attachViewCounts(notifs) {
+  const dbIds = notifs
+    .map((n) => n.id)
+    .filter((id) => id && !String(id).startsWith('upcoming-delivery-'));
+  if (dbIds.length === 0) return notifs;
+  try {
+    const rows = await prisma.$queryRawUnsafe(
+      `SELECT notification_id, COUNT(*)::int AS view_count
+       FROM notification_views
+       WHERE notification_id = ANY($1::text[])
+       GROUP BY notification_id`,
+      dbIds
+    );
+    const countMap = new Map(rows.map((r) => [r.notification_id, Number(r.view_count || 0)]));
+    return notifs.map((n) => ({
+      ...n,
+      viewCount: countMap.get(n.id) ?? (n.seenAt && n.seenBy ? 1 : 0),
+    }));
+  } catch (_) {
+    return notifs.map((n) => ({
+      ...n,
+      viewCount: n.seenAt && n.seenBy ? 1 : 0,
+    }));
+  }
+}
+
+async function fetchUpcomingNotifications(role) {
+  if (!['MAIN_MASTER', 'SUPERVISOR', 'MATERIALS_RECEIVER'].includes(role)) return [];
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  const todayEnd = new Date();
+  todayEnd.setHours(23, 59, 59, 999);
+
+  const posToday = await prisma.rawMaterialPO.findMany({
+    where: {
+      status: { in: ['RECEIVED', 'APPROVED', 'ORDERED'] },
+      expectedDelivery: { gte: todayStart, lte: todayEnd },
+    },
+    include: { supplier: true },
+  });
+
+  const poIds = posToday.map((p) => p.id);
+  if (poIds.length === 0) return [];
+  const existingGrns = await prisma.gRNReceive.findMany({
+    where: { poId: { in: poIds } },
+    select: { poId: true },
+  });
+  const grnPoIds = new Set(existingGrns.map((g) => g.poId));
+  return posToday
+    .filter((p) => !grnPoIds.has(p.id))
+    .map((po) => ({
+      id: `upcoming-delivery-${po.id}`,
+      type: 'UPCOMING_DELIVERY',
+      title: 'Upcoming RM Delivery Today',
+      message: `Raw material ${po.name} (PO: ${po.referenceNo}) is expected for delivery today.`,
+      eventAt: new Date().toISOString(),
+      referenceType: 'PO',
+      referenceId: po.id,
+      senderRole: 'SYSTEM',
+      metadata: {
+        po_id: po.id,
+        po_ref: po.referenceNo,
+        rm_id: po.rmId,
+        rm_name: po.name,
+        qty: po.quantity,
+        supplier: po.supplier?.name || 'Unknown',
+      },
+      recipientRoles: ['MAIN_MASTER', 'SUPERVISOR', 'MATERIALS_RECEIVER'],
+      seenAt: null,
+      seenBy: null,
+      viewCount: 0,
+    }));
+}
+
 const getNotifications = async (req, res, next) => {
   try {
     const role = req.user.role;
-    const { paginated, page, limit } = req.query;
+    const isAdmin = role === 'MAIN_MASTER';
+    const {
+      paginated,
+      page,
+      limit,
+      status = 'ALL',
+      category = 'ALL',
+      type = 'ALL',
+      senderRole = 'ALL',
+      recipientRole = 'ALL',
+      dateFrom = '',
+      dateTo = '',
+      search = '',
+      sortBy = 'eventAt',
+      sortOrder = 'desc',
+    } = req.query;
 
-    let queryOptions = {
-      where: {
-        recipientRoles: {
-          has: role
-        }
-      },
-      orderBy: { eventAt: 'desc' },
-    };
-
-    // Calculate upcoming deliveries expected today
-    let upcomingNotifications = [];
-    if (['MAIN_MASTER', 'SUPERVISOR', 'MATERIALS_RECEIVER'].includes(role)) {
-      const todayStart = new Date();
-      todayStart.setHours(0, 0, 0, 0);
-      const todayEnd = new Date();
-      todayEnd.setHours(23, 59, 59, 999);
-
-      const posToday = await prisma.rawMaterialPO.findMany({
-        where: {
-          status: { in: ['RECEIVED', 'APPROVED', 'ORDERED'] },
-          expectedDelivery: {
-            gte: todayStart,
-            lte: todayEnd
-          }
-        },
-        include: { supplier: true }
-      });
-
-      const poIds = posToday.map(p => p.id);
-      if (poIds.length > 0) {
-        const existingGrns = await prisma.gRNReceive.findMany({
-          where: { poId: { in: poIds } },
-          select: { poId: true }
-        });
-        const grnPoIds = new Set(existingGrns.map(g => g.poId));
-        const pendingPOs = posToday.filter(p => !grnPoIds.has(p.id));
-
-        upcomingNotifications = pendingPOs.map(po => ({
-          id: `upcoming-delivery-${po.id}`,
-          type: 'UPCOMING_DELIVERY',
-          title: 'Upcoming RM Delivery Today',
-          message: `Raw material ${po.name} (PO: ${po.referenceNo}) is expected for delivery today.`,
-          eventAt: new Date().toISOString(),
-          referenceId: po.id,
-          metadata: {
-            po_id: po.id,
-            po_ref: po.referenceNo,
-            rm_id: po.rmId,
-            rm_name: po.name,
-            qty: po.quantity,
-            supplier: po.supplier?.name || 'Unknown'
-          },
-          recipientRoles: ['MAIN_MASTER', 'SUPERVISOR', 'MATERIALS_RECEIVER'],
-          seenBy: []
-        }));
-      }
-    }
+    const baseWhere = { recipientRoles: { has: role } };
+    const upcomingNotifications = await fetchUpcomingNotifications(role);
 
     if (paginated === 'true') {
-      const pageNum = parseInt(page, 10) || 1;
-      const limitNum = parseInt(limit, 10) || 50;
-      queryOptions.skip = (pageNum - 1) * limitNum;
-      queryOptions.take = limitNum;
+      const pageNum = Math.max(1, parseInt(page, 10) || 1);
+      const limitNum = Math.min(200, Math.max(1, parseInt(limit, 10) || 15));
+      const cleanSearch = String(search || '').trim();
+      const safeSortBy = VALID_SORT_FIELDS.has(sortBy) ? sortBy : 'eventAt';
+      const safeSortOrder = String(sortOrder || 'desc').toLowerCase() === 'asc' ? 'asc' : 'desc';
 
-      const notifications = await prisma.notification.findMany(queryOptions);
-      const total = await prisma.notification.count({
-        where: {
-          recipientRoles: {
-            has: role
-          }
-        }
+      const and = [baseWhere];
+      const fromDt = parseDateBound(dateFrom, false);
+      const toDt = parseDateBound(dateTo, true);
+      if (fromDt || toDt) {
+        const eventAt = {};
+        if (fromDt) eventAt.gte = fromDt;
+        if (toDt) eventAt.lte = toDt;
+        and.push({ eventAt });
+      }
+      if (status === 'UNREAD') and.push({ seenAt: null });
+      if (status === 'READ') and.push({ seenAt: { not: null } });
+      if (type && type !== 'ALL') and.push({ type: String(type).trim() });
+      if (senderRole && senderRole !== 'ALL') and.push({ senderRole: String(senderRole).trim() });
+      if (isAdmin && recipientRole && recipientRole !== 'ALL') {
+        and.push({ recipientRoles: { has: String(recipientRole).trim() } });
+      }
+
+      const where = { AND: and };
+      const orderBy = safeSortBy === 'status'
+        ? [{ seenAt: safeSortOrder === 'asc' ? 'asc' : 'desc' }, { eventAt: 'desc' }]
+        : [{ [safeSortBy]: safeSortOrder }, { eventAt: 'desc' }];
+
+      const needsMemoryFilter = (category && category !== 'ALL') || Boolean(cleanSearch);
+      const include = { userSeenBy: { select: { name: true, role: true } } };
+
+      const nowMs = Date.now();
+      const upcomingInDateRange = (!fromDt || nowMs >= fromDt.getTime()) && (!toDt || nowMs <= toDt.getTime());
+
+      if (!needsMemoryFilter) {
+        const skip = (pageNum - 1) * limitNum;
+        const [notifications, totalDb] = await Promise.all([
+          prisma.notification.findMany({ where, orderBy, skip, take: limitNum, include }),
+          prisma.notification.count({ where }),
+        ]);
+
+        const enriched = filterTargetedNotifications(await enrichNotifications(notifications), req.user);
+        const includeUpcoming = pageNum === 1
+          && upcomingInDateRange
+          && status !== 'READ'
+          && (type === 'ALL' || type === 'UPCOMING_DELIVERY')
+          && (senderRole === 'ALL' || senderRole === 'SYSTEM')
+          && (recipientRole === 'ALL' || ['MAIN_MASTER', 'SUPERVISOR', 'MATERIALS_RECEIVER'].includes(recipientRole));
+
+        const combined = [...(includeUpcoming ? upcomingNotifications : []), ...enriched];
+        const finalData = isAdmin ? await attachViewCounts(combined) : combined;
+        const total = totalDb + (includeUpcoming ? upcomingNotifications.length : 0);
+
+        return res.status(200).json({
+          data: finalData,
+          meta: {
+            total,
+            page: pageNum,
+            limit: limitNum,
+            totalPages: Math.max(1, Math.ceil(total / limitNum)),
+          },
+        });
+      }
+
+      const candidates = await prisma.notification.findMany({
+        where,
+        orderBy,
+        take: MAX_FUZZY_SCAN,
+        include,
       });
 
-      const enriched = filterTargetedNotifications(await enrichNotifications(notifications), req.user);
-      const combined = [...upcomingNotifications, ...enriched];
+      const enrichedAll = filterTargetedNotifications(await enrichNotifications(candidates), req.user);
+      const combinedAll = [
+        ...(status !== 'READ' && upcomingInDateRange ? upcomingNotifications : []),
+        ...enrichedAll,
+      ];
+
+      const filtered = combinedAll.filter((n) => {
+        if (!matchesCategory(n.type, category)) return false;
+        if (type && type !== 'ALL' && n.type !== type) return false;
+        if (senderRole && senderRole !== 'ALL' && (n.senderRole || 'SYSTEM') !== senderRole) return false;
+        if (isAdmin && recipientRole && recipientRole !== 'ALL' && !(n.recipientRoles || []).includes(recipientRole)) return false;
+        if (cleanSearch && !matchesSearch(n, cleanSearch)) return false;
+        return true;
+      });
+
+      const total = filtered.length;
+      const skip = (pageNum - 1) * limitNum;
+      const pageSlice = filtered.slice(skip, skip + limitNum);
+      const finalData = isAdmin ? await attachViewCounts(pageSlice) : pageSlice;
 
       return res.status(200).json({
-        data: combined,
+        data: finalData,
         meta: {
-          total: total + upcomingNotifications.length,
+          total,
           page: pageNum,
           limit: limitNum,
-          totalPages: Math.ceil((total + upcomingNotifications.length) / limitNum)
-        }
+          totalPages: Math.max(1, Math.ceil(total / limitNum)),
+        },
       });
     }
 
+    // Legacy non-paginated response (used by NotificationBell.jsx) — kept unchanged!
     const notifications = await prisma.notification.findMany({
-      ...queryOptions,
-      take: 50
+      where: baseWhere,
+      orderBy: { eventAt: 'desc' },
+      take: 50,
     });
     const enriched = filterTargetedNotifications(await enrichNotifications(notifications), req.user);
-    const combined = [...upcomingNotifications, ...enriched];
-    res.status(200).json(combined);
+    return res.status(200).json([...upcomingNotifications, ...enriched]);
+  } catch (err) {
+    return next(err);
+  }
+};
+
+const getFacets = async (req, res, next) => {
+  try {
+    const role = req.user.role;
+    const isAdmin = role === 'MAIN_MASTER';
+    const baseWhere = { recipientRoles: { has: role } };
+
+    const [typeRows, senderRows, roleRows] = await Promise.all([
+      prisma.notification.findMany({ where: baseWhere, distinct: ['type'], select: { type: true }, orderBy: { type: 'asc' }, take: 200 }),
+      prisma.notification.findMany({ where: baseWhere, distinct: ['senderRole'], select: { senderRole: true }, orderBy: { senderRole: 'asc' }, take: 50 }),
+      isAdmin
+        ? prisma.notification.findMany({ where: baseWhere, select: { recipientRoles: true }, take: 500 })
+        : Promise.resolve([]),
+    ]);
+
+    const recipientSet = new Set();
+    for (const r of roleRows) {
+      for (const rr of (r.recipientRoles || [])) recipientSet.add(rr);
+    }
+
+    res.status(200).json({
+      types: typeRows.map((r) => r.type).filter(Boolean).sort(),
+      senderRoles: senderRows.map((r) => r.senderRole).filter(Boolean).sort(),
+      recipientRoles: Array.from(recipientSet).sort(),
+    });
   } catch (err) {
     next(err);
+  }
+};
+
+const getNotificationViews = async (req, res, next) => {
+  try {
+    if (req.user.role !== 'MAIN_MASTER') {
+      return res.status(403).json({ error: 'Only MAIN_MASTER can view notification seen timelines.' });
+    }
+    const { id } = req.params;
+    if (!id || String(id).startsWith('upcoming-delivery-')) {
+      return res.status(404).json({ error: 'View timeline is not available for live reminder items.' });
+    }
+
+    const notif = await prisma.notification.findUnique({
+      where: { id },
+      include: {
+        userSender: { select: { id: true, name: true, role: true, empId: true } },
+        userSeenBy: { select: { id: true, name: true, role: true, empId: true } },
+      },
+    });
+    if (!notif) return res.status(404).json({ error: 'Notification not found.' });
+
+    let viewRows = [];
+    try {
+      viewRows = await prisma.$queryRawUnsafe(
+        `SELECT nv.id, nv.user_id, nv.source, nv.first_viewed_at, nv.last_viewed_at, nv.view_count,
+                u.name AS user_name, u.role AS user_role, u.emp_id AS user_emp_id, u.email AS user_email
+         FROM notification_views nv
+         LEFT JOIN "User" u ON u.id = nv.user_id
+         WHERE nv.notification_id = $1
+         ORDER BY nv.first_viewed_at ASC`,
+        id
+      );
+    } catch (_) {
+      viewRows = [];
+    }
+
+    const views = viewRows.map((r) => ({
+      id: r.id,
+      userId: r.user_id,
+      userName: r.user_name || r.user_id,
+      userRole: r.user_role || 'UNKNOWN',
+      empId: r.user_emp_id || null,
+      email: r.user_email || null,
+      source: r.source || 'MARK_READ',
+      firstViewedAt: r.first_viewed_at,
+      lastViewedAt: r.last_viewed_at,
+      viewCount: Number(r.view_count || 1),
+    }));
+
+    // Synthesize legacy record if notification_views didn't have it yet
+    if (views.length === 0 && notif.seenAt && notif.userSeenBy) {
+      views.push({
+        id: `legacy-${notif.id}`,
+        userId: notif.userSeenBy.id,
+        userName: notif.userSeenBy.name,
+        userRole: notif.userSeenBy.role,
+        empId: notif.userSeenBy.empId || null,
+        email: null,
+        source: 'LEGACY',
+        firstViewedAt: notif.seenAt,
+        lastViewedAt: notif.seenAt,
+        viewCount: 1,
+      });
+    }
+
+    return res.status(200).json({
+      notification: {
+        id: notif.id,
+        type: notif.type,
+        message: notif.message,
+        eventAt: notif.eventAt,
+        createdAt: notif.createdAt,
+        recipientRoles: notif.recipientRoles || [],
+        senderRole: notif.senderRole,
+        senderName: notif.userSender?.name || notif.senderRole,
+        referenceType: notif.referenceType,
+        referenceId: notif.referenceId,
+        seenAt: notif.seenAt,
+      },
+      summary: {
+        uniqueViewers: views.length,
+        totalViews: views.reduce((acc, v) => acc + v.viewCount, 0),
+        firstSeenAt: views.length ? views[0].firstViewedAt : null,
+        lastSeenAt: views.length
+          ? views.reduce((latest, v) => (new Date(v.lastViewedAt) > new Date(latest) ? v.lastViewedAt : latest), views[0].lastViewedAt)
+          : null,
+      },
+      views,
+    });
+  } catch (err) {
+    return next(err);
   }
 };
 
@@ -233,12 +529,12 @@ const getAuditLogs = async (req, res, next) => {
     }
     const notifications = await prisma.notification.findMany({
       include: {
-        userSeenBy: { select: { name: true, role: true } }
+        userSeenBy: { select: { name: true, role: true } },
       },
-      orderBy: { eventAt: 'desc' }
+      orderBy: { eventAt: 'desc' },
     });
     res.status(200).json(notifications);
-  } catch(err) {
+  } catch (err) {
     next(err);
   }
 };
@@ -248,5 +544,7 @@ module.exports = {
   markAsSeen,
   markAllAsSeen,
   getNotifications,
-  getAuditLogs
+  getFacets,
+  getNotificationViews,
+  getAuditLogs,
 };

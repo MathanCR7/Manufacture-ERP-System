@@ -1,7 +1,10 @@
+const crypto = require('crypto');
 const prisma = require('../../database/prisma');
 const sse = require('./notifications.sse');
 const { NOTIFICATION_ROLE_MAP } = require('./notifications.config');
 const { requestContext } = require('../../lib/context');
+
+const VALID_VIEW_SOURCES = new Set(['MARK_READ', 'VIEW_DETAILS', 'MARK_ALL', 'LEGACY']);
 
 class NotificationService {
   async createNotification(data, prismaClient = prisma) {
@@ -74,18 +77,54 @@ class NotificationService {
     return notification;
   }
 
-  async markAsSeen(id, userId, prismaClient = prisma) {
-    return prismaClient.notification.update({
+  async recordNotificationView(notificationId, userId, source = 'MARK_READ', prismaClient = prisma) {
+    if (!notificationId || !userId || String(notificationId).startsWith('upcoming-delivery-')) return;
+    const safeSource = VALID_VIEW_SOURCES.has(String(source || '').toUpperCase())
+      ? String(source).toUpperCase()
+      : 'MARK_READ';
+    try {
+      await prismaClient.$executeRawUnsafe(
+        `INSERT INTO notification_views (id, notification_id, user_id, source, first_viewed_at, last_viewed_at, view_count)
+         VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1)
+         ON CONFLICT (notification_id, user_id) DO UPDATE SET
+           last_viewed_at = CURRENT_TIMESTAMP,
+           view_count = notification_views.view_count + 1,
+           source = EXCLUDED.source`,
+        crypto.randomUUID(),
+        String(notificationId),
+        String(userId),
+        safeSource
+      );
+    } catch (_) {
+      // Non-fatal if table not yet migrated in an isolated test
+    }
+  }
+
+  async markAsSeen(id, userId, prismaClient = prisma, source = 'MARK_READ') {
+    if (!id || String(id).startsWith('upcoming-delivery-')) return null;
+    const updated = await prismaClient.notification.update({
       where: { id },
       data: {
         seenAt: new Date(),
         seenBy: userId
       }
     });
+    await this.recordNotificationView(id, userId, source, prismaClient);
+    return updated;
   }
 
   async markAllAsSeen(role, userId, prismaClient = prisma) {
-    return prismaClient.notification.updateMany({
+    let unreadIds = [];
+    try {
+      const rows = await prismaClient.notification.findMany({
+        where: { recipientRoles: { has: role }, seenAt: null },
+        select: { id: true },
+        take: 1000,
+      });
+      unreadIds = rows.map((r) => r.id);
+    } catch (_) {}
+
+    const result = await prismaClient.notification.updateMany({
       where: {
         recipientRoles: {
           has: role
@@ -97,6 +136,27 @@ class NotificationService {
         seenBy: userId
       }
     });
+
+    if (unreadIds.length > 0 && userId) {
+      try {
+        const rowIds = unreadIds.map(() => crypto.randomUUID());
+        await prismaClient.$executeRawUnsafe(
+          `INSERT INTO notification_views (id, notification_id, user_id, source, first_viewed_at, last_viewed_at, view_count)
+           SELECT t.id, t.notification_id, $3, 'MARK_ALL', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1
+           FROM UNNEST($1::text[], $2::text[]) AS t(id, notification_id)
+           ON CONFLICT (notification_id, user_id) DO UPDATE SET
+             last_viewed_at = CURRENT_TIMESTAMP,
+             view_count = notification_views.view_count + 1,
+             source = EXCLUDED.source`,
+          rowIds,
+          unreadIds.map(String),
+          String(userId)
+        );
+      } catch (_) {
+        // Non-fatal if table not yet migrated in an isolated test
+      }
+    }
+    return result;
   }
 
   async checkProductStockAlerts(productId, prismaClient = prisma) {
