@@ -148,6 +148,7 @@ function QuotationItemSelect({ items, value, onChange, selectedIds = [] }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [typeTab, setTypeTab] = useState('ALL'); // 'ALL' | 'RAW_MATERIAL' | 'NON_INVENTORY'
+  const [hoveredItem, setHoveredItem] = useState(null);
   const containerRef = useRef(null);
   const addedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
 
@@ -170,6 +171,7 @@ function QuotationItemSelect({ items, value, onChange, selectedIds = [] }) {
       if (containerRef.current && !containerRef.current.contains(e.target)) {
         setOpen(false);
         setSearch('');
+        setHoveredItem(null);
       }
     };
     document.addEventListener('mousedown', handler);
@@ -259,17 +261,28 @@ function QuotationItemSelect({ items, value, onChange, selectedIds = [] }) {
                 const isLow = Boolean(it.isLowStock);
                 const isAdded = addedSet.has(it.id);
 
+                const fullTooltip = [
+                  it.name,
+                  it.description && it.description !== it.name ? `(${it.description})` : '',
+                  it.code ? `• ${it.code}` : '',
+                  `• ${it.categoryName || 'General'}`,
+                  !isNonInv && liveStockQty !== null ? `• Stock: ${formatStockQty(liveStockQty)} ${uomLabel}` : `• ${uomLabel}`,
+                ].filter(Boolean).join(' ');
+
                 return (
                   <li
                     key={`${it.itemType}-${it.id}`}
-                    onClick={() => { onChange(it); setOpen(false); setSearch(''); }}
+                    title={fullTooltip}
+                    onMouseEnter={() => setHoveredItem(it)}
+                    onMouseLeave={() => setHoveredItem((prev) => (prev?.id === it.id && prev?.itemType === it.itemType ? null : prev))}
+                    onClick={() => { onChange(it); setOpen(false); setSearch(''); setHoveredItem(null); }}
                     className={`px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-xl text-[11px] sm:text-xs cursor-pointer transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
                       isAdded
                         ? 'bg-emerald-50/50 dark:bg-emerald-950/20 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
                         : 'hover:bg-indigo-50/70 dark:hover:bg-indigo-950/40'
                     }`}
                   >
-                    <div className="flex items-start sm:items-center gap-2 min-w-0">
+                    <div className="flex items-start sm:items-center gap-2 min-w-0 flex-1">
                       <span className={`px-2 py-0.5 rounded-md text-[9.5px] font-extrabold uppercase shrink-0 ${
                         isNonInv
                           ? 'bg-purple-100 text-purple-700 dark:bg-purple-950/80 dark:text-purple-300 border border-purple-200 dark:border-purple-800'
@@ -277,9 +290,12 @@ function QuotationItemSelect({ items, value, onChange, selectedIds = [] }) {
                       }`}>
                         {isNonInv ? 'Non-Inventory' : 'Raw Material'}
                       </span>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className={`font-bold truncate ${isLow ? 'text-amber-800 dark:text-amber-300' : 'text-slate-900 dark:text-slate-100'}`}>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span
+                            title={it.name}
+                            className={`font-bold truncate ${isLow ? 'text-amber-800 dark:text-amber-300' : 'text-slate-900 dark:text-slate-100'}`}
+                          >
                             {it.name}
                           </span>
                           {isAdded && (
@@ -289,7 +305,7 @@ function QuotationItemSelect({ items, value, onChange, selectedIds = [] }) {
                           )}
                         </div>
                         {it.description && it.description !== it.name && (
-                          <div className="text-[10px] text-slate-400 dark:text-slate-500 truncate">{it.description}</div>
+                          <div title={it.description} className="text-[10px] text-slate-400 dark:text-slate-500 truncate">{it.description}</div>
                         )}
                       </div>
                     </div>
@@ -347,6 +363,25 @@ function QuotationItemSelect({ items, value, onChange, selectedIds = [] }) {
               })
             )}
           </ul>
+
+          {/* Instant Full-Name Hover Preview Bar (never clips long item names) */}
+          <div className="px-3 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-950/80 min-h-[34px] flex items-center gap-2 text-[11px]">
+            {hoveredItem ? (
+              <div className="min-w-0 break-words leading-snug">
+                <span className="font-extrabold text-slate-900 dark:text-white">{hoveredItem.name}</span>
+                {hoveredItem.description && hoveredItem.description !== hoveredItem.name && (
+                  <span className="text-slate-500 dark:text-slate-400"> — {hoveredItem.description}</span>
+                )}
+                {hoveredItem.code && (
+                  <span className="ml-1.5 font-mono text-[10px] text-indigo-600 dark:text-indigo-400">({hoveredItem.code})</span>
+                )}
+              </div>
+            ) : (
+              <span className="text-slate-400 dark:text-slate-500 text-[10.5px]">
+                Hover over any item to view its full name &amp; details
+              </span>
+            )}
+          </div>
         </div>
       )}
     </div>
