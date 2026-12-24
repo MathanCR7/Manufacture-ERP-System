@@ -1,12 +1,10 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, UserPlus, Check } from 'lucide-react';
 import { api } from '@/lib/axios';
 import Swal from 'sweetalert2';
-
-import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Button } from '@/components/ui/button';
 import CustomerFormFields from '@/components/forms/CustomerFormFields';
 import {
   createEmptyCustomerFormState,
@@ -49,21 +47,19 @@ function AddCustomerFormInner({ id, isEditMode, initialCustomer }) {
       queryClient.invalidateQueries({ queryKey: ['customers-list'] });
       const isDark = document.documentElement.classList.contains('dark');
       Swal.fire({
-        title: `<span class="font-extrabold text-sm text-slate-800 dark:text-slate-100">${isEditMode ? 'Customer Updated!' : 'Customer Added!'}</span>`,
-        html: `<p class="text-xs text-slate-500 dark:text-slate-400 mt-1">${isEditMode ? `Customer "${data.name}" has been updated.` : `Customer "${data.name}" has been registered successfully.`}</p>`,
+        title: `<span class="font-extrabold text-xs text-slate-800 dark:text-slate-100">${isEditMode ? 'Customer Updated!' : 'Customer Added!'}</span>`,
+        html: `<p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">${isEditMode ? `Customer "${data.name}" updated.` : `Customer "${data.name}" saved.`}</p>`,
         icon: 'success',
         iconColor: '#10b981',
         toast: true,
         position: 'top-end',
         showConfirmButton: false,
-        timer: 3500,
+        timer: 2500,
         timerProgressBar: true,
         background: isDark ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.95)',
         color: isDark ? '#f8fafc' : '#0f172a',
-        showClass: { popup: 'animate__animated animate__slideInRight animate__faster' },
-        hideClass: { popup: 'animate__animated animate__fadeOutRight animate__faster' },
         customClass: {
-          popup: 'rounded-2xl border border-emerald-100 dark:border-emerald-950 shadow-xl backdrop-blur-md p-4',
+          popup: 'rounded-xl border border-emerald-100 dark:border-emerald-950 shadow-lg p-3',
           timerProgressBar: 'bg-emerald-500',
         },
       });
@@ -72,8 +68,8 @@ function AddCustomerFormInner({ id, isEditMode, initialCustomer }) {
     onError: (err) => {
       const isDark = document.documentElement.classList.contains('dark');
       Swal.fire({
-        title: `<span class="font-extrabold text-sm text-slate-800 dark:text-slate-100">Operation Failed</span>`,
-        html: `<p class="text-xs text-slate-500 dark:text-slate-400 mt-1">${err.response?.data?.message || 'Failed to save customer details.'}</p>`,
+        title: `<span class="font-extrabold text-xs text-slate-800 dark:text-slate-100">Operation Failed</span>`,
+        html: `<p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">${err.response?.data?.message || 'Failed to save customer details.'}</p>`,
         icon: 'error',
         iconColor: '#ef4444',
         toast: true,
@@ -83,10 +79,8 @@ function AddCustomerFormInner({ id, isEditMode, initialCustomer }) {
         timerProgressBar: true,
         background: isDark ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.95)',
         color: isDark ? '#f8fafc' : '#0f172a',
-        showClass: { popup: 'animate__animated animate__slideInRight animate__faster' },
-        hideClass: { popup: 'animate__animated animate__fadeOutRight animate__faster' },
         customClass: {
-          popup: 'rounded-2xl border border-red-100 dark:border-red-950 shadow-xl backdrop-blur-md p-4',
+          popup: 'rounded-xl border border-red-100 dark:border-red-950 shadow-lg p-3',
           timerProgressBar: 'bg-red-500',
         },
       });
@@ -111,39 +105,55 @@ function AddCustomerFormInner({ id, isEditMode, initialCustomer }) {
   };
 
   return (
-    <div className="w-full max-w-full px-4 sm:px-6 lg:px-8 py-5 space-y-4 mx-auto transition-all duration-300">
-      <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-        {isEditMode ? 'Edit Customer' : 'Add Customer'}
-      </h1>
-
-      <form onSubmit={handleSubmit} noValidate>
-        <Card className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xs overflow-visible text-xs">
-          <CardContent className="p-5">
-            <CustomerFormFields
-              form={form}
-              setForm={setForm}
-              errors={errors}
-              onClearError={handleClearError}
-              variant="page"
-            />
-          </CardContent>
-        </Card>
-
-        <div className="mt-4 flex space-x-3">
-          <Button
-            type="submit"
-            disabled={mutation.isPending}
-            className="px-6 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-md font-bold text-xs cursor-pointer h-9"
-          >
-            {mutation.isPending ? 'Submitting...' : 'Submit'}
-          </Button>
-          <Button
+    <div className="w-full max-w-full overflow-x-clip px-1.5 sm:px-2.5 py-1.5 space-y-1.5 text-[11px]">
+      {/* Compact Header */}
+      <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200 dark:border-slate-800">
+        <div className="flex items-center gap-2 min-w-0">
+          <button
             type="button"
             onClick={() => navigate('/parties/customers')}
-            className="px-6 py-2 bg-rose-600 hover:bg-rose-700 dark:bg-rose-700 dark:hover:bg-rose-800 text-white rounded-xl shadow-md font-bold text-xs cursor-pointer h-9 transition-colors"
+            aria-label="Back to customers"
+            className="w-6 h-6 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+          </button>
+          <div className="w-6 h-6 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center border border-indigo-100 dark:border-indigo-800 shrink-0">
+            <UserPlus className="w-3.5 h-3.5" />
+          </div>
+          <h1 className="text-sm font-bold tracking-tight text-slate-900 dark:text-white truncate">
+            {isEditMode ? 'Edit Customer' : 'Add Customer'}
+          </h1>
+        </div>
+      </div>
+
+      {/* Compact Form Container */}
+      <form onSubmit={handleSubmit} noValidate className="space-y-2">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xs p-2.5 sm:p-3 overflow-visible">
+          <CustomerFormFields
+            form={form}
+            setForm={setForm}
+            errors={errors}
+            onClearError={handleClearError}
+            variant="page"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="submit"
+            disabled={mutation.isPending}
+            className="inline-flex items-center justify-center gap-1 h-7 px-4 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white rounded-lg font-bold text-[11px] cursor-pointer transition-colors"
+          >
+            <Check className="w-3.5 h-3.5" />
+            <span>{mutation.isPending ? 'Saving...' : isEditMode ? 'Update' : 'Save Customer'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/parties/customers')}
+            className="inline-flex items-center justify-center h-7 px-3.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg font-bold text-[11px] cursor-pointer transition-colors"
           >
             Cancel
-          </Button>
+          </button>
         </div>
       </form>
     </div>
@@ -165,9 +175,9 @@ export default function AddCustomerPage() {
 
   if (isEditMode && isFetching) {
     return (
-      <div className="space-y-6">
-        <Skeleton className="h-8 w-64" />
-        <Skeleton className="h-[400px] w-full" />
+      <div className="p-2.5 space-y-2">
+        <Skeleton className="h-7 w-44 rounded-lg" />
+        <Skeleton className="h-[240px] w-full rounded-xl" />
       </div>
     );
   }

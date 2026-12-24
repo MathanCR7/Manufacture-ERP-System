@@ -72,7 +72,7 @@ export function createEmptyCustomerFormState() {
     gstin: '',
     defaultDiscount: '',
     dob: '',
-    doa: getTodayLocalYmd(),
+    doa: '',
     addressLine1: '',
     addressLine2: '',
     addressLine3: '',
