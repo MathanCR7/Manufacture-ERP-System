@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { getUserId, getUserName, logCrmAudit } = require('./crm.helpers');
+const zohoWorkDrive = require('./crm.zoho-workdrive');
 
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const DEFAULT_ROOT_FOLDER_NAME = process.env.GOOGLE_DRIVE_ROOT_FOLDER_NAME || 'ERP Sales CRM';
@@ -418,18 +419,28 @@ function handleDriveError(res, err, next) {
       message: err.message,
     });
   }
-  const googleStatus = err?.code || err?.response?.status;
-  const googleMsg = err?.response?.data?.error_description || err?.response?.data?.error?.message || err?.message || 'Google Drive error';
-  if (googleStatus === 400 && String(googleMsg).includes('invalid_grant')) {
+  const status = err?.statusCode || err?.code || err?.response?.status;
+  const errMsg = err?.response?.data?.error_description || err?.response?.data?.error?.message || err?.message || 'Drive error';
+  if (err?.code === 'ZOHO_INVALID_GRANT' || err?.code === 'ZOHO_OAUTH_ERROR') {
+    zohoWorkDrive.resetZohoClientCache();
+    return res.status(401).json({
+      code: err.code,
+      message: errMsg,
+    });
+  }
+  if (status === 400 && String(errMsg).includes('invalid_grant')) {
     resetDriveClientCache();
     return res.status(401).json({
       code: 'DRIVE_INVALID_GRANT',
       message: 'Google Drive refresh token expired or invalid (invalid_grant). Regenerate REFRESH_TOKEN in OAuth Playground after publishing the app.',
     });
   }
-  if (googleStatus === 401 || googleStatus === 403 || googleStatus === 404) {
-    if (googleStatus === 404) cachedRootFolder = null;
-    return res.status(Number(googleStatus)).json({ message: googleMsg });
+  if (status === 401 || status === 403 || status === 404 || status === 400) {
+    if (status === 404) {
+      cachedRootFolder = null;
+      zohoWorkDrive.invalidateZohoDataCaches({ includeRoot: true, includeStorage: false });
+    }
+    return res.status(Number(status)).json({ message: errMsg });
   }
   return next(err);
 }
@@ -437,9 +448,67 @@ function handleDriveError(res, err, next) {
 class CrmDriveController {
   // GET /api/crm/drive/init — single fast initial load (status + storage + folders + root items in parallel)
   async getInit(req, res) {
+    const provider = zohoWorkDrive.resolveDriveProvider(process.env);
+    const forceRefresh = req.query?.refresh === '1' || req.query?.refresh === 'true';
+
+    if (provider === 'zoho') {
+      const zCfg = zohoWorkDrive.readZohoWorkDriveConfig(process.env);
+      if (!zCfg.configured) {
+        return res.json({
+          provider: 'zoho',
+          configured: false,
+          missingKeys: zCfg.missingKeys,
+          rootFolderName: zCfg.rootFolderName,
+          storage: null,
+          folderTree: null,
+          itemsData: null,
+        });
+      }
+      try {
+        const root = await zohoWorkDrive.resolveRootFolder(zCfg, { forceRefresh });
+        const requestedFolderId = String(req.query?.folderId || root.id).trim() || root.id;
+        const [storage, folderTree, itemsData] = await Promise.all([
+          zohoWorkDrive.fetchStorageCached(zCfg, root, { forceRefresh }),
+          zohoWorkDrive.fetchFoldersCached(zCfg, root, { forceRefresh }),
+          zohoWorkDrive.fetchItemsPayload(zCfg, root, {
+            folderId: requestedFolderId,
+            search: req.query?.search || '',
+            typeFilter: req.query?.type || 'all',
+            sort: req.query?.sort || 'modified_desc',
+            forceRefresh,
+          }),
+        ]);
+        return res.json({
+          provider: 'zoho',
+          configured: true,
+          missingKeys: [],
+          rootFolderId: root.id,
+          rootFolderName: root.name,
+          storage,
+          folderTree,
+          itemsData,
+        });
+      } catch (err) {
+        if (err?.code === 'ZOHO_INVALID_GRANT' || err?.code === 'ZOHO_OAUTH_ERROR') {
+          zohoWorkDrive.resetZohoClientCache();
+        }
+        return res.json({
+          provider: 'zoho',
+          configured: false,
+          error: err?.message || 'Zoho WorkDrive error',
+          missingKeys: [],
+          rootFolderName: zCfg.rootFolderName,
+          storage: null,
+          folderTree: null,
+          itemsData: null,
+        });
+      }
+    }
+
     const cfg = readDriveConfig();
     if (!cfg.configured) {
       return res.json({
+        provider: 'google',
         configured: false,
         missingKeys: cfg.missingKeys,
         rootFolderName: DEFAULT_ROOT_FOLDER_NAME,
@@ -448,7 +517,6 @@ class CrmDriveController {
         itemsData: null,
       });
     }
-    const forceRefresh = req.query?.refresh === '1' || req.query?.refresh === 'true';
     try {
       const { drive } = getDriveClient();
       const [root, storage] = await Promise.all([
@@ -467,6 +535,7 @@ class CrmDriveController {
         }),
       ]);
       return res.json({
+        provider: 'google',
         configured: true,
         missingKeys: [],
         rootFolderId: root.id,
@@ -479,6 +548,7 @@ class CrmDriveController {
       const googleMsg = err?.response?.data?.error_description || err?.response?.data?.error?.message || err?.message;
       if (String(googleMsg).includes('invalid_grant')) resetDriveClientCache();
       return res.json({
+        provider: 'google',
         configured: false,
         error: googleMsg,
         missingKeys: [],
@@ -492,16 +562,56 @@ class CrmDriveController {
 
   // GET /api/crm/drive/status
   async getStatus(req, res) {
+    const provider = zohoWorkDrive.resolveDriveProvider(process.env);
+    const forceRefresh = req.query?.refresh === '1' || req.query?.refresh === 'true';
+
+    if (provider === 'zoho') {
+      const zCfg = zohoWorkDrive.readZohoWorkDriveConfig(process.env);
+      if (!zCfg.configured) {
+        return res.json({
+          provider: 'zoho',
+          configured: false,
+          missingKeys: zCfg.missingKeys,
+          rootFolderName: zCfg.rootFolderName,
+          storage: null,
+        });
+      }
+      try {
+        const root = await zohoWorkDrive.resolveRootFolder(zCfg, { forceRefresh });
+        const storage = await zohoWorkDrive.fetchStorageCached(zCfg, root, { forceRefresh });
+        return res.json({
+          provider: 'zoho',
+          configured: true,
+          missingKeys: [],
+          rootFolderId: root.id,
+          rootFolderName: root.name,
+          storage,
+        });
+      } catch (err) {
+        if (err?.code === 'ZOHO_INVALID_GRANT' || err?.code === 'ZOHO_OAUTH_ERROR') {
+          zohoWorkDrive.resetZohoClientCache();
+        }
+        return res.json({
+          provider: 'zoho',
+          configured: false,
+          error: err?.message || 'Zoho WorkDrive error',
+          missingKeys: [],
+          rootFolderName: zCfg.rootFolderName,
+          storage: null,
+        });
+      }
+    }
+
     const cfg = readDriveConfig();
     if (!cfg.configured) {
       return res.json({
+        provider: 'google',
         configured: false,
         missingKeys: cfg.missingKeys,
         rootFolderName: DEFAULT_ROOT_FOLDER_NAME,
         storage: null,
       });
     }
-    const forceRefresh = req.query?.refresh === '1' || req.query?.refresh === 'true';
     try {
       const { drive } = getDriveClient();
       const [storage, root] = await Promise.all([
@@ -509,6 +619,7 @@ class CrmDriveController {
         resolveRootFolder(drive, cfg, { forceRefresh }),
       ]);
       return res.json({
+        provider: 'google',
         configured: true,
         missingKeys: [],
         rootFolderId: root.id,
@@ -519,6 +630,7 @@ class CrmDriveController {
       const googleMsg = err?.response?.data?.error_description || err?.response?.data?.error?.message || err?.message;
       if (String(googleMsg).includes('invalid_grant')) resetDriveClientCache();
       return res.json({
+        provider: 'google',
         configured: false,
         error: googleMsg,
         missingKeys: [],
@@ -532,6 +644,11 @@ class CrmDriveController {
   async getStorage(req, res, next) {
     try {
       const forceRefresh = req.query?.refresh === '1' || req.query?.refresh === 'true';
+      if (zohoWorkDrive.resolveDriveProvider(process.env) === 'zoho') {
+        const zCfg = zohoWorkDrive.readZohoWorkDriveConfig(process.env);
+        const root = await zohoWorkDrive.resolveRootFolder(zCfg, { forceRefresh });
+        return res.json(await zohoWorkDrive.fetchStorageCached(zCfg, root, { forceRefresh }));
+      }
       const { drive } = getDriveClient();
       res.json(await fetchStorageCached(drive, { forceRefresh }));
     } catch (err) {
@@ -543,6 +660,11 @@ class CrmDriveController {
   async listFolders(req, res, next) {
     try {
       const forceRefresh = req.query?.refresh === '1' || req.query?.refresh === 'true';
+      if (zohoWorkDrive.resolveDriveProvider(process.env) === 'zoho') {
+        const zCfg = zohoWorkDrive.readZohoWorkDriveConfig(process.env);
+        const root = await zohoWorkDrive.resolveRootFolder(zCfg, { forceRefresh });
+        return res.json(await zohoWorkDrive.fetchFoldersCached(zCfg, root, { forceRefresh }));
+      }
       const { drive, cfg } = getDriveClient();
       const root = await resolveRootFolder(drive, cfg, { forceRefresh });
       res.json(await fetchFoldersCached(drive, cfg, root, { forceRefresh }));
@@ -555,6 +677,18 @@ class CrmDriveController {
   async listItems(req, res, next) {
     try {
       const forceRefresh = req.query?.refresh === '1' || req.query?.refresh === 'true';
+      if (zohoWorkDrive.resolveDriveProvider(process.env) === 'zoho') {
+        const zCfg = zohoWorkDrive.readZohoWorkDriveConfig(process.env);
+        const root = await zohoWorkDrive.resolveRootFolder(zCfg, { forceRefresh });
+        const payload = await zohoWorkDrive.fetchItemsPayload(zCfg, root, {
+          folderId: req.query.folderId || root.id,
+          search: req.query.search || '',
+          typeFilter: req.query.type || 'all',
+          sort: req.query.sort || 'modified_desc',
+          forceRefresh,
+        });
+        return res.json(payload);
+      }
       const { drive, cfg } = getDriveClient();
       const root = await resolveRootFolder(drive, cfg, { forceRefresh });
       const payload = await fetchItemsPayload(drive, root, {
@@ -575,6 +709,15 @@ class CrmDriveController {
     try {
       const name = String(req.body?.name || '').trim();
       if (!name) return res.status(400).json({ message: 'Folder name is required.' });
+      if (zohoWorkDrive.resolveDriveProvider(process.env) === 'zoho') {
+        const zCfg = zohoWorkDrive.readZohoWorkDriveConfig(process.env);
+        const root = await zohoWorkDrive.resolveRootFolder(zCfg);
+        const parentId = String(req.body?.parentId || root.id).trim() || root.id;
+        const created = await zohoWorkDrive.createFolder(zCfg, { name, parentId });
+        zohoWorkDrive.invalidateZohoDataCaches({ includeStorage: false });
+        await logCrmAudit(req, 'DriveFolder', created.id, 'CREATE', `Created Zoho WorkDrive folder "${name}"`).catch(() => {});
+        return res.status(201).json(created);
+      }
       const { drive, cfg } = getDriveClient();
       const root = await resolveRootFolder(drive, cfg);
       const parentId = String(req.body?.parentId || root.id).trim() || root.id;
@@ -603,6 +746,26 @@ class CrmDriveController {
       return res.status(400).json({ message: 'Please choose at least one file to upload.' });
     }
     try {
+      if (zohoWorkDrive.resolveDriveProvider(process.env) === 'zoho') {
+        const zCfg = zohoWorkDrive.readZohoWorkDriveConfig(process.env);
+        const root = await zohoWorkDrive.resolveRootFolder(zCfg);
+        const parentId = String(req.body?.folderId || root.id).trim() || root.id;
+        const results = await zohoWorkDrive.uploadFiles(zCfg, { files: uploadedTempFiles, parentId });
+        zohoWorkDrive.invalidateZohoDataCaches({ includeStorage: true });
+        await logCrmAudit(
+          req,
+          'DriveFile',
+          results[0]?.id || null,
+          'UPLOAD',
+          `Uploaded ${results.length} file(s) to Zoho WorkDrive: ${results.map((r) => r.name).join(', ')}`
+        ).catch(() => {});
+        const storage = await zohoWorkDrive.fetchStorageCached(zCfg, root, { forceRefresh: true }).catch(() => null);
+        return res.status(201).json({
+          uploaded: results,
+          storage,
+        });
+      }
+
       const { drive, cfg } = getDriveClient();
       const root = await resolveRootFolder(drive, cfg);
       const parentId = String(req.body?.folderId || root.id).trim() || root.id;
@@ -665,6 +828,12 @@ class CrmDriveController {
       if (!Object.keys(body).length) {
         return res.status(400).json({ message: 'Nothing to update.' });
       }
+      if (zohoWorkDrive.resolveDriveProvider(process.env) === 'zoho') {
+        const zCfg = zohoWorkDrive.readZohoWorkDriveConfig(process.env);
+        const updated = await zohoWorkDrive.updateItem(zCfg, id, body);
+        zohoWorkDrive.invalidateZohoDataCaches({ includeStorage: false });
+        return res.json(updated);
+      }
       const { drive } = getDriveClient();
       const updated = await drive.files.update({
         fileId: id,
@@ -678,10 +847,23 @@ class CrmDriveController {
     }
   }
 
-  // DELETE /api/crm/drive/items/:id — safe move to Google Drive Trash
+  // DELETE /api/crm/drive/items/:id — safe move to Trash
   async deleteItem(req, res, next) {
     try {
       const { id } = req.params;
+      if (zohoWorkDrive.resolveDriveProvider(process.env) === 'zoho') {
+        const zCfg = zohoWorkDrive.readZohoWorkDriveConfig(process.env);
+        const root = await zohoWorkDrive.resolveRootFolder(zCfg);
+        await zohoWorkDrive.deleteItem(zCfg, id);
+        zohoWorkDrive.invalidateZohoDataCaches({ includeStorage: true });
+        await logCrmAudit(req, 'DriveItem', id, 'DELETE', 'Moved Zoho WorkDrive item to trash').catch(() => {});
+        const storage = await zohoWorkDrive.fetchStorageCached(zCfg, root, { forceRefresh: true }).catch(() => null);
+        return res.json({
+          success: true,
+          id,
+          storage,
+        });
+      }
       const { drive } = getDriveClient();
       await drive.files.update({
         fileId: id,
@@ -706,6 +888,18 @@ class CrmDriveController {
     try {
       const { id } = req.params;
       const inline = req.query.inline === '1' || req.query.inline === 'true';
+      if (zohoWorkDrive.resolveDriveProvider(process.env) === 'zoho') {
+        const zCfg = zohoWorkDrive.readZohoWorkDriveConfig(process.env);
+        const dl = await zohoWorkDrive.downloadItemStream(zCfg, id);
+        res.setHeader('Content-Type', dl.mimeType);
+        res.setHeader(
+          'Content-Disposition',
+          `${inline ? 'inline' : 'attachment'}; filename="${encodeURIComponent(dl.fileName)}"`
+        );
+        if (dl.sizeBytes) res.setHeader('Content-Length', String(dl.sizeBytes));
+        dl.stream.on('error', (err) => next(err));
+        return dl.stream.pipe(res);
+      }
       const { drive } = getDriveClient();
       const meta = await drive.files.get({ fileId: id, fields: 'id, name, mimeType, size' });
       const fileName = meta.data.name || 'download';
@@ -733,6 +927,8 @@ class CrmDriveController {
 
 module.exports = new CrmDriveController();
 module.exports.readDriveConfig = readDriveConfig;
+module.exports.resolveDriveProvider = zohoWorkDrive.resolveDriveProvider;
+module.exports.readZohoWorkDriveConfig = zohoWorkDrive.readZohoWorkDriveConfig;
 module.exports.classifyMimeType = classifyMimeType;
 module.exports.computeStoragePayload = computeStoragePayload;
 module.exports.invalidateDriveDataCaches = invalidateDriveDataCaches;
