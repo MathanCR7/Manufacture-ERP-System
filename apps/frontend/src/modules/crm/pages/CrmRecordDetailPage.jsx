@@ -18,6 +18,7 @@ import {
   FileText,
   History,
   Loader2,
+  Lock,
   MapPin,
   Megaphone,
   MessageSquarePlus,
@@ -58,6 +59,9 @@ const CAMPAIGN_STATUS_BAR = [
   'Complete',
   'Aborted',
 ];
+
+const CLOSED_LOST_STAGES = ['lost', 'closed lost', 'closed lost to competition'];
+const DEFAULT_LOST_REASONS = ['Price', 'Lead time', 'Quality', 'Competitor', 'Cancelled', 'Other'];
 
 const ENTITY_CONFIG = {
   lead: {
@@ -439,6 +443,37 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
   const primaryEmail = rec.email || rec.customer_email || '';
   const lastUpdated = rec.updated_at || rec.created_at;
 
+  const isConvertedLead = Boolean(
+    entityType === 'lead' && rec.status === 'Converted' && rec.converted_customer_id
+  );
+  const contactAccountHref = rec.account_id
+    ? `/crm/accounts/${rec.account_id}`
+    : (rec.customer_id ? `/crm/customers/${rec.customer_id}` : '');
+  const dealAccountHref = rec.account_id
+    ? `/crm/accounts/${rec.account_id}`
+    : (rec.customer_id ? `/crm/customers/${rec.customer_id}` : '');
+
+  const handleDealStageClick = async (stageKey) => {
+    const active = String(rec.stage || '').toLowerCase() === stageKey.toLowerCase();
+    if (active) return;
+    if (CLOSED_LOST_STAGES.includes(stageKey.toLowerCase()) && !rec.lost_reason) {
+      const pick = await Swal.fire({
+        title: `Mark "${rec.title}" as ${stageKey}`,
+        input: 'select',
+        inputOptions: Object.fromEntries(DEFAULT_LOST_REASONS.map((r) => [r, r])),
+        inputPlaceholder: 'Select lost reason',
+        showCancelButton: true,
+        confirmButtonColor: '#e11d48',
+        confirmButtonText: 'Update Stage',
+        inputValidator: (v) => (!v ? 'Please select a lost reason.' : undefined),
+      });
+      if (!pick.isConfirmed) return;
+      changeStatusMutation.mutate({ stage: stageKey, lostReason: pick.value });
+      return;
+    }
+    changeStatusMutation.mutate({ stage: stageKey });
+  };
+
   // Top 5 Summary rows matching screenshots
   const summaryRows =
     entityType === 'lead'
@@ -452,7 +487,7 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
       : entityType === 'contact'
         ? [
             { label: 'Contact Owner', value: rec.owner_name },
-            { label: 'Account', value: rec.account_name || rec.resolved_vendor_name },
+            { label: 'Account', value: rec.account_name || rec.resolved_vendor_name, isLink: Boolean(rec.account_name && contactAccountHref), href: rec.account_name ? contactAccountHref : '' },
             { label: 'Email', value: rec.email, isLink: true, href: rec.email ? `mailto:${rec.email}` : '' },
             { label: 'Phone', value: rec.phone || rec.mobile, phone: true },
             { label: 'Department', value: rec.department },
@@ -474,7 +509,7 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
               ]
             : [
                 { label: 'Deal Owner', value: rec.owner_name },
-                { label: 'Account Name', value: rec.account_display_name || rec.customer_name, isLink: Boolean(rec.account_id), href: rec.account_id ? `/crm/accounts/${rec.account_id}` : '' },
+                { label: 'Account Name', value: rec.account_display_name || rec.customer_name, isLink: Boolean(dealAccountHref), href: dealAccountHref },
                 { label: 'Amount', value: formatINR(rec.value) },
                 { label: 'Closing Date', value: formatDateShort(rec.expected_close) },
                 { label: 'Stage', value: `${rec.stage} (${rec.probability}%)` },
@@ -533,10 +568,10 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
               <Send className="h-3.5 w-3.5" /> Send Email
             </a>
           )}
-          {entityType === 'lead' && rec.status !== 'Converted' && (
+          {entityType === 'lead' && !isConvertedLead && rec.status !== 'Converted' && (
             <button
               type="button"
-              onClick={() => navigate('/crm/leads')}
+              onClick={() => navigate(`/crm/leads?convert=${id}`)}
               className="h-8 px-3 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-xs font-bold cursor-pointer"
             >
               Convert
@@ -565,10 +600,10 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
                 ? [{ id: 'sec-child-campaigns', label: 'Child Campaigns', count: childCampaigns.length, icon: Megaphone }]
                 : []),
               ...(entityType === 'account' || entityType === 'contact' || entityType === 'campaign' || relatedDeals.length > 0
-                ? [{ id: 'sec-related', label: 'Deals', count: relatedDeals.length, icon: Briefcase }]
+                ? [{ id: 'sec-related-deals', label: 'Deals', count: relatedDeals.length, icon: Briefcase }]
                 : []),
-              ...(entityType === 'account'
-                ? [{ id: 'sec-related', label: 'Contacts', count: relatedContacts.length, icon: Users }]
+              ...(entityType === 'account' || relatedContacts.length > 0
+                ? [{ id: 'sec-related-contacts', label: 'Contacts', count: relatedContacts.length, icon: Users }]
                 : []),
               { id: 'sec-activities', label: 'Open Activities', count: openActivities.length, icon: Activity },
               { id: 'sec-activities', label: 'Closed Activities', count: closedActivities.length, icon: Clock },
@@ -661,7 +696,43 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
           {tab === 'overview' ? (
             <div className="space-y-3">
               {/* Interactive Status / Stage Chevron Bar (Leads & Deals) */}
-              {entityType === 'lead' && (
+              {entityType === 'lead' && isConvertedLead && (
+                <div className="rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/90 dark:bg-amber-950/30 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200">
+                    <Lock className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                    <div>
+                      <p className="font-bold">Converted Lead · Read-Only History</p>
+                      <p className="text-[11px] text-amber-800/90 dark:text-amber-300/90 mt-0.5">
+                        Edit the linked Account, Contact, or Deal below to keep all CRM views in sync.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {rec.converted_account_id && (
+                      <Link to={`/crm/accounts/${rec.converted_account_id}`} className="h-7 px-2.5 rounded-md bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-800 text-[11px] font-semibold text-blue-700 dark:text-blue-300 hover:bg-blue-50 inline-flex items-center gap-1">
+                        Account{rec.converted_account_no ? ` · ${rec.converted_account_no}` : ''} <ExternalLink className="h-3 w-3" />
+                      </Link>
+                    )}
+                    {rec.converted_customer_id && (
+                      <Link to={`/crm/customers/${rec.converted_customer_id}`} className="h-7 px-2.5 rounded-md bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-800 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 inline-flex items-center gap-1">
+                        Customer 360° <ExternalLink className="h-3 w-3" />
+                      </Link>
+                    )}
+                    {rec.converted_contact_id && (
+                      <Link to={`/crm/contacts/${rec.converted_contact_id}`} className="h-7 px-2.5 rounded-md bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-800 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 inline-flex items-center gap-1">
+                        Contact <ExternalLink className="h-3 w-3" />
+                      </Link>
+                    )}
+                    {rec.converted_opportunity_id && (
+                      <Link to={`/crm/deals/${rec.converted_opportunity_id}`} className="h-7 px-2.5 rounded-md bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-800 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 inline-flex items-center gap-1">
+                        Deal <ExternalLink className="h-3 w-3" />
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {entityType === 'lead' && !isConvertedLead && (
                 <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 overflow-x-auto shadow-sm">
                   <div className="flex items-center gap-1 min-w-max">
                     {LEAD_STATUS_BAR.map((st) => {
@@ -696,7 +767,7 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
                           key={st.key}
                           type="button"
                           disabled={changeStatusMutation.isPending}
-                          onClick={() => !active && changeStatusMutation.mutate({ stage: st.key })}
+                          onClick={() => handleDealStageClick(st.key)}
                           style={active ? { background: st.color } : undefined}
                           className={`px-3 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap cursor-pointer transition-colors ${
                             active
@@ -808,38 +879,48 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
 
                 <div id="sec-related" className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm space-y-2.5">
                   <h3 className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
-                    {entityType === 'account' ? 'Related Contacts & Deals' : 'Related Deals'}
+                    {entityType === 'account' || (entityType === 'lead' && relatedContacts.length > 0)
+                      ? 'Related Contacts & Deals'
+                      : 'Related Deals'}
                   </h3>
                   {relatedContacts.length === 0 && relatedDeals.length === 0 ? (
                     <p className="text-xs text-slate-400 py-3">No related records linked yet.</p>
                   ) : (
                     <div className="space-y-2">
-                      {relatedContacts.map((ct) => (
-                        <Link
-                          key={ct.id}
-                          to={`/crm/contacts/${ct.id}`}
-                          className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60 text-xs"
-                        >
-                          <div className="min-w-0">
-                            <p className="font-bold text-blue-600 dark:text-blue-400 truncate">{ct.name}</p>
-                            <p className="text-[10.5px] text-slate-400 truncate">{ct.email || ct.phone || ct.title || 'Contact'}</p>
-                          </div>
-                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300">Contact</span>
-                        </Link>
-                      ))}
-                      {relatedDeals.map((d) => (
-                        <Link
-                          key={d.id}
-                          to={`/crm/deals/${d.id}`}
-                          className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60 text-xs"
-                        >
-                          <div className="min-w-0">
-                            <p className="font-bold text-blue-600 dark:text-blue-400 truncate">{d.title}</p>
-                            <p className="text-[10.5px] text-slate-400">{d.opp_no} · {d.stage}</p>
-                          </div>
-                          <span className="font-bold text-slate-800 dark:text-slate-100 shrink-0">{formatINR(d.value)}</span>
-                        </Link>
-                      ))}
+                      {relatedContacts.length > 0 && (
+                        <div id="sec-related-contacts" className="space-y-2">
+                          {relatedContacts.map((ct) => (
+                            <Link
+                              key={ct.id}
+                              to={`/crm/contacts/${ct.id}`}
+                              className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60 text-xs"
+                            >
+                              <div className="min-w-0">
+                                <p className="font-bold text-blue-600 dark:text-blue-400 truncate">{ct.name}</p>
+                                <p className="text-[10.5px] text-slate-400 truncate">{ct.email || ct.phone || ct.title || 'Contact'}</p>
+                              </div>
+                              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300">Contact</span>
+                            </Link>
+                          ))}
+                        </div>
+                      )}
+                      {relatedDeals.length > 0 && (
+                        <div id="sec-related-deals" className="space-y-2">
+                          {relatedDeals.map((d) => (
+                            <Link
+                              key={d.id}
+                              to={`/crm/deals/${d.id}`}
+                              className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60 text-xs"
+                            >
+                              <div className="min-w-0">
+                                <p className="font-bold text-blue-600 dark:text-blue-400 truncate">{d.title}</p>
+                                <p className="text-[10.5px] text-slate-400">{d.opp_no} · {d.stage}</p>
+                              </div>
+                              <span className="font-bold text-slate-800 dark:text-slate-100 shrink-0">{formatINR(d.value)}</span>
+                            </Link>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -884,7 +965,7 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
                         {entityType === 'contact' && (
                           <>
                             <DetailRow label="Contact Owner" value={rec.owner_name} />
-                            <DetailRow label="Account Name" value={rec.account_name || rec.resolved_vendor_name} />
+                            <DetailRow label="Account Name" value={rec.account_name || rec.resolved_vendor_name} isLink={Boolean(rec.account_name && contactAccountHref)} href={rec.account_name ? contactAccountHref : ''} />
                             <DetailRow label="Title" value={rec.title} />
                             <DetailRow label="Department" value={rec.department} />
                             <DetailRow label="Email" value={rec.email} isLink href={rec.email ? `mailto:${rec.email}` : ''} />
@@ -893,6 +974,12 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
                             <DetailRow label="Mobile" value={rec.mobile} phone />
                             <DetailRow label="Lead Source" value={rec.lead_source} />
                             <DetailRow label="Date of Birth" value={rec.dob ? formatDateShort(rec.dob) : ''} />
+                            {rec.reporting_to && (
+                              <DetailRow label="Reporting To" value={rec.reporting_to_name} isLink href={`/crm/contacts/${rec.reporting_to}`} />
+                            )}
+                            {rec.lead_id && (
+                              <DetailRow label="Converted From" value={rec.lead_no || 'Lead'} isLink href={`/crm/leads/${rec.lead_id}`} />
+                            )}
                             <DetailRow label="Created By" value={rec.created_by_name} />
                             <DetailRow label="Modified By" value={rec.updated_by_name} />
                           </>
@@ -905,7 +992,10 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
                             <DetailRow label="Phone" value={rec.phone} phone />
                             <DetailRow label="Account Site" value={rec.account_site} />
                             <DetailRow label="Fax" value={rec.fax} />
-                            <DetailRow label="Parent Account" value={rec.parent_account_name} />
+                            <DetailRow label="Parent Account" value={rec.parent_account_name} isLink={Boolean(rec.parent_account_id)} href={rec.parent_account_id ? `/crm/accounts/${rec.parent_account_id}` : ''} />
+                            {rec.customer_id && (
+                              <DetailRow label="ERP Customer" value={rec.erp_customer_name || 'Open Customer 360°'} isLink href={`/crm/customers/${rec.customer_id}`} />
+                            )}
                             <DetailRow label="Website" value={rec.website} isLink href={rec.website?.startsWith('http') ? rec.website : (rec.website ? `https://${rec.website}` : '')} />
                             <DetailRow label="Account Number" value={rec.account_number || rec.account_no} />
                             <DetailRow label="Ownership" value={rec.ownership} />
@@ -923,8 +1013,9 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
                             <DetailRow label="Amount" value={formatINR(rec.value)} />
                             <DetailRow label="Deal Name" value={rec.title} />
                             <DetailRow label="Closing Date" value={formatDateShort(rec.expected_close)} />
-                            <DetailRow label="Account Name" value={rec.account_display_name || rec.customer_name} isLink={Boolean(rec.account_id)} href={rec.account_id ? `/crm/accounts/${rec.account_id}` : ''} />
+                            <DetailRow label="Account Name" value={rec.account_display_name || rec.customer_name} isLink={Boolean(dealAccountHref)} href={dealAccountHref} />
                             <DetailRow label="Stage" value={rec.stage} />
+                            {rec.lost_reason && <DetailRow label="Lost Reason" value={rec.lost_reason} />}
                             <DetailRow label="Type" value={rec.deal_type} />
                             <DetailRow label="Probability (%)" value={`${rec.probability}%`} />
                             <DetailRow label="Next Step" value={rec.next_step} />
@@ -932,6 +1023,9 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
                             <DetailRow label="Lead Source" value={rec.lead_source} />
                             <DetailRow label="Campaign Source" value={rec.campaign_source} />
                             <DetailRow label="Contact Name" value={rec.contact_display_name || rec.contact_name} isLink={Boolean(rec.contact_id)} href={rec.contact_id ? `/crm/contacts/${rec.contact_id}` : ''} />
+                            {rec.lead_id && (
+                              <DetailRow label="Converted From" value={rec.lead_no || 'Lead'} isLink href={`/crm/leads/${rec.lead_id}`} />
+                            )}
                             <DetailRow label="Created By" value={rec.created_by_name} />
                           </>
                         )}

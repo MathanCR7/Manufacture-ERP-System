@@ -885,21 +885,32 @@ class CrmCoreController {
         return res.status(400).json({ message: 'Lead is already converted.' });
       }
 
-      const { existingCustomerId, opportunityTitle, estimatedValue, expectedClose, productGroup } = req.body || {};
+      const { existingCustomerId, existingAccountId, opportunityTitle, estimatedValue, expectedClose, productGroup } = req.body || {};
       const fullAddress = lead.address_line || [lead.flat_no, lead.street, lead.city, lead.state, lead.zip_code, lead.country].filter(Boolean).join(', ') || null;
 
-      let customerId = existingCustomerId || null;
+      let selectedAccount = null;
+      if (existingAccountId) {
+        const [acc] = await prisma.$queryRawUnsafe(
+          `SELECT id, account_no, account_name, customer_id FROM crm_accounts WHERE id = $1 LIMIT 1`,
+          existingAccountId
+        ).catch(() => []);
+        if (!acc) return res.status(404).json({ message: 'Selected CRM Account not found.' });
+        selectedAccount = acc;
+      }
+
+      let customerId = selectedAccount?.customer_id || existingCustomerId || null;
       if (!customerId) {
+        const matchName = selectedAccount?.account_name || lead.company_name;
         const matched = await prisma.$queryRawUnsafe(
           `SELECT id FROM "Customer" WHERE LOWER(TRIM(name)) = LOWER(TRIM($1)) LIMIT 1`,
-          lead.company_name
+          matchName
         );
         if (matched[0]) {
           customerId = matched[0].id;
         } else {
           const createdCust = await prisma.customer.create({
             data: {
-              name: lead.company_name,
+              name: matchName,
               contactPerson: lead.contact_person,
               phone: lead.phone || lead.mobile || null,
               email: lead.email || null,
@@ -926,11 +937,22 @@ class CrmCoreController {
         );
       }
 
-      // Auto-find or auto-create CRM Account (Zoho-style: Lead -> Account + Contact + Deal)
-      let [matchingAcc] = await prisma.$queryRawUnsafe(
-        `SELECT id, account_no, account_name FROM crm_accounts WHERE customer_id = $1 AND is_active = true LIMIT 1`,
-        customerId
-      ).catch(() => []);
+      // Auto-find, link selected, or auto-create CRM Account (Zoho-style: Lead -> Account + Contact + Deal)
+      let matchingAcc = selectedAccount;
+      if (matchingAcc && !matchingAcc.customer_id && customerId) {
+        await prisma.$executeRawUnsafe(
+          `UPDATE crm_accounts SET customer_id = $2, updated_by = $3, updated_at = NOW()
+           WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM crm_accounts WHERE customer_id = $2 AND id <> $1)`,
+          matchingAcc.id, customerId, getUserId(req)
+        ).catch(() => {});
+        matchingAcc = { ...matchingAcc, customer_id: customerId };
+      }
+      if (!matchingAcc) {
+        [matchingAcc] = await prisma.$queryRawUnsafe(
+          `SELECT id, account_no, account_name FROM crm_accounts WHERE customer_id = $1 AND is_active = true LIMIT 1`,
+          customerId
+        ).catch(() => []);
+      }
       if (!matchingAcc) {
         const newAccId = newId();
         const newAccNo = await nextCrmNumber('ACC');
@@ -1649,6 +1671,19 @@ class CrmCoreController {
       );
 
       await logCrmAudit(req, 'Account', id, 'CREATE', `Created account ${accountNo} (${optStr(b.accountName)})`);
+      const createdCustomerId = optStr(b.customerId);
+      if (createdCustomerId) {
+        await Promise.all([
+          prisma.$executeRawUnsafe(
+            `UPDATE crm_contacts SET account_id = $1, updated_at = NOW() WHERE customer_id = $2 AND account_id IS NULL`,
+            id, createdCustomerId
+          ).catch(() => {}),
+          prisma.$executeRawUnsafe(
+            `UPDATE crm_opportunities SET account_id = $1, account_name = COALESCE(NULLIF($3,''), account_name), updated_at = NOW() WHERE customer_id = $2 AND account_id IS NULL`,
+            id, createdCustomerId, optStr(b.accountName)
+          ).catch(() => {}),
+        ]);
+      }
       const [created] = await prisma.$queryRawUnsafe(`
         SELECT a.*, a.annual_revenue::float AS annual_revenue,
                a.billing_lat::float AS billing_lat, a.billing_lng::float AS billing_lng,
@@ -1661,7 +1696,12 @@ class CrmCoreController {
         WHERE a.id = $1
       `, id);
       res.status(201).json(created);
-    } catch (err) { next(err); }
+    } catch (err) {
+      if (err?.code === '23505' || err?.meta?.code === '23505') {
+        return res.status(409).json({ message: 'That ERP Customer is already linked to another CRM Account.' });
+      }
+      next(err);
+    }
   }
 
   async updateAccount(req, res, next) {
@@ -1792,9 +1832,16 @@ class CrmCoreController {
             updated.phone,
             updated.website
           ).catch(() => {});
+          await prisma.$executeRawUnsafe(
+            `UPDATE crm_contacts SET account_id = $1, updated_at = NOW() WHERE customer_id = $2 AND account_id IS NULL`,
+            id, updated.customer_id
+          ).catch(() => {});
         }
         await prisma.$executeRawUnsafe(
-          `UPDATE crm_opportunities SET account_name = $2, updated_at = NOW()
+          `UPDATE crm_opportunities SET
+             account_id = COALESCE(account_id, $1),
+             account_name = $2,
+             updated_at = NOW()
            WHERE account_id = $1 OR ($3::text IS NOT NULL AND customer_id = $3)`,
           id,
           updated.account_name,
@@ -1802,7 +1849,12 @@ class CrmCoreController {
         ).catch(() => {});
       }
       res.json(updated);
-    } catch (err) { next(err); }
+    } catch (err) {
+      if (err?.code === '23505' || err?.meta?.code === '23505') {
+        return res.status(409).json({ message: 'That ERP Customer is already linked to another CRM Account.' });
+      }
+      next(err);
+    }
   }
 
   async deactivateAccount(req, res, next) {
@@ -2282,21 +2334,41 @@ class CrmCoreController {
 
       const resolvedTitle = String(title || '').trim();
       let resolvedCustomerId = optStr(customerId);
-      const resolvedAccountId = optStr(accountId);
+      let resolvedAccountId = optStr(accountId);
       let resolvedAccountName = optStr(accountName);
+      let resolvedContactId = optStr(contactId);
+      let resolvedContactName = optStr(contactName);
 
+      if (resolvedContactId) {
+        const [ct] = await prisma.$queryRawUnsafe(
+          `SELECT name, account_id, customer_id FROM crm_contacts WHERE id = $1 LIMIT 1`, resolvedContactId
+        ).catch(() => []);
+        if (ct) {
+          if (!resolvedContactName) resolvedContactName = ct.name;
+          if (!resolvedAccountId && ct.account_id) resolvedAccountId = ct.account_id;
+          if (!resolvedCustomerId && ct.customer_id) resolvedCustomerId = ct.customer_id;
+        }
+      }
       if (resolvedAccountId) {
         const [acc] = await prisma.$queryRawUnsafe(
-          `SELECT id, account_name, customer_id FROM crm_accounts WHERE id = $1`, resolvedAccountId
+          `SELECT id, account_name, customer_id FROM crm_accounts WHERE id = $1 LIMIT 1`, resolvedAccountId
         ).catch(() => []);
         if (acc) {
           if (!resolvedAccountName) resolvedAccountName = acc.account_name;
           if (!resolvedCustomerId && acc.customer_id) resolvedCustomerId = acc.customer_id;
         }
+      } else if (resolvedCustomerId) {
+        const [acc] = await prisma.$queryRawUnsafe(
+          `SELECT id, account_name FROM crm_accounts WHERE customer_id = $1 AND is_active = true LIMIT 1`, resolvedCustomerId
+        ).catch(() => []);
+        if (acc) {
+          resolvedAccountId = acc.id;
+          if (!resolvedAccountName) resolvedAccountName = acc.account_name;
+        }
       }
       if (!resolvedAccountName && resolvedCustomerId) {
         const [cust] = await prisma.$queryRawUnsafe(
-          `SELECT name FROM "Customer" WHERE id = $1`, resolvedCustomerId
+          `SELECT name FROM "Customer" WHERE id = $1 LIMIT 1`, resolvedCustomerId
         ).catch(() => []);
         if (cust) resolvedAccountName = cust.name;
       }
@@ -2309,6 +2381,11 @@ class CrmCoreController {
       }
 
       const st = stage || 'Qualification';
+      const isLostStage = ['lost', 'closed lost', 'closed lost to competition'].includes(String(st).toLowerCase());
+      const resolvedLostReason = isLostStage ? optStr(req.body?.lostReason) : null;
+      if (isLostStage && !resolvedLostReason) {
+        return res.status(400).json({ message: 'Lost reason is required when marking a deal as Closed Lost.' });
+      }
       const defaultProb = await getStageProbability(st);
       const finalProb = probability !== undefined && probability !== null && String(probability).trim() !== ''
         ? Math.max(0, Math.min(100, num(probability, defaultProb)))
@@ -2323,24 +2400,24 @@ class CrmCoreController {
           id, opp_no, customer_id, account_id, account_name, contact_id, contact_name,
           title, deal_type, next_step, lead_source, campaign_source, description,
           value, stage, probability, expected_close,
-          owner_id, region, product_group, competitor, notes,
+          owner_id, region, product_group, competitor, lost_reason, notes,
           address_line, city, state, country, zip_code, latitude, longitude,
           closed_at, created_by, updated_by
         ) VALUES (
           $1,$2,$3,$4,$5,$6,$7,
           $8,$9,$10,$11,$12,$13,
           $14,$15,$16,$17::date,
-          $18,$19,$20,$21,$22,
-          $23,$24,$25,$26,$27,$28,$29,
-          CASE WHEN $30 THEN NOW() ELSE NULL END, $31, $31
+          $18,$19,$20,$21,$22,$23,
+          $24,$25,$26,$27,$28,$29,$30,
+          CASE WHEN $31 THEN NOW() ELSE NULL END, $32, $32
         )`,
         id, oppNo, resolvedCustomerId, resolvedAccountId, resolvedAccountName,
-        optStr(contactId), optStr(contactName),
+        resolvedContactId, resolvedContactName,
         resolvedTitle, optStr(dealType), optStr(nextStep), optStr(leadSource), optStr(campaignSource),
         optStr(description) || optStr(notes),
         dealValue, st, finalProb, toIsoDate(expectedClose) || null,
         ownerId || getUserId(req),
-        optStr(region), optStr(productGroup), optStr(competitor), optStr(notes) || optStr(description),
+        optStr(region), optStr(productGroup), optStr(competitor), resolvedLostReason, optStr(notes) || optStr(description),
         optStr(addressLine), optStr(city), optStr(state), optStr(country) || 'India', optStr(zipCode),
         optDec(latitude), optDec(longitude),
         isClosed, getUserId(req)
@@ -2381,9 +2458,10 @@ class CrmCoreController {
 
       const nextStage = stage !== undefined ? stage : existing.stage;
       const stageLower = String(nextStage || '').toLowerCase();
+      const prevStageLower = String(existing.stage || '').toLowerCase();
       const isLostStage = ['lost', 'closed lost', 'closed lost to competition'].includes(stageLower);
-      if (isLostStage && !(lostReason || existing.lost_reason) && stage !== undefined && req.body.requireLostReason) {
-        return res.status(400).json({ message: 'Lost reason is required when marking a deal as Lost.' });
+      if (isLostStage && stage !== undefined && stageLower !== prevStageLower && !(optStr(lostReason) || existing.lost_reason)) {
+        return res.status(400).json({ message: 'Lost reason is required when marking a deal as Closed Lost.' });
       }
       const defaultProb = stage !== undefined ? await getStageProbability(nextStage) : num(existing.probability);
       const prob = probability !== undefined && probability !== null && String(probability).trim() !== ''
@@ -2393,6 +2471,55 @@ class CrmCoreController {
       const nextValue = amount !== undefined && amount !== ''
         ? num(amount, 0)
         : (value !== undefined ? num(value, 0) : num(existing.value));
+
+      let resolvedAccountId = accountId !== undefined ? optStr(accountId) : existing.account_id;
+      let resolvedCustomerId = customerId !== undefined ? optStr(customerId) : existing.customer_id;
+      let resolvedAccountName = accountName !== undefined ? optStr(accountName) : existing.account_name;
+      let resolvedContactId = contactId !== undefined ? optStr(contactId) : existing.contact_id;
+      let resolvedContactName = contactName !== undefined ? optStr(contactName) : existing.contact_name;
+
+      if (contactId !== undefined && resolvedContactId) {
+        const [ct] = await prisma.$queryRawUnsafe(
+          `SELECT name, account_id, customer_id FROM crm_contacts WHERE id = $1 LIMIT 1`, resolvedContactId
+        ).catch(() => []);
+        if (ct) {
+          if (contactName === undefined || !resolvedContactName) resolvedContactName = ct.name;
+          if (accountId === undefined && !resolvedAccountId && ct.account_id) resolvedAccountId = ct.account_id;
+          if (customerId === undefined && !resolvedCustomerId && ct.customer_id) resolvedCustomerId = ct.customer_id;
+        }
+      }
+      if (accountId !== undefined && resolvedAccountId) {
+        const [acc] = await prisma.$queryRawUnsafe(
+          `SELECT account_name, customer_id FROM crm_accounts WHERE id = $1 LIMIT 1`, resolvedAccountId
+        ).catch(() => []);
+        if (acc) {
+          if (accountName === undefined || !resolvedAccountName) resolvedAccountName = acc.account_name;
+          if (customerId === undefined || (customerId === '' && acc.customer_id)) {
+            resolvedCustomerId = acc.customer_id || null;
+          }
+        }
+      } else if (customerId !== undefined && resolvedCustomerId && accountId === undefined) {
+        const [acc] = await prisma.$queryRawUnsafe(
+          `SELECT id, account_name FROM crm_accounts WHERE customer_id = $1 AND is_active = true LIMIT 1`, resolvedCustomerId
+        ).catch(() => []);
+        if (acc) {
+          resolvedAccountId = acc.id;
+          if (accountName === undefined || !resolvedAccountName) resolvedAccountName = acc.account_name;
+        } else {
+          resolvedAccountId = null;
+        }
+      } else if (!resolvedAccountId && resolvedCustomerId) {
+        const [acc] = await prisma.$queryRawUnsafe(
+          `SELECT id, account_name FROM crm_accounts WHERE customer_id = $1 AND is_active = true LIMIT 1`, resolvedCustomerId
+        ).catch(() => []);
+        if (acc) {
+          resolvedAccountId = acc.id;
+          if (!resolvedAccountName) resolvedAccountName = acc.account_name;
+        }
+      }
+      if (customerId !== undefined && !resolvedCustomerId && accountId === undefined && existing.customer_id) {
+        resolvedAccountId = null;
+      }
 
       await prisma.$executeRawUnsafe(
         `UPDATE crm_opportunities SET
@@ -2406,11 +2533,11 @@ class CrmCoreController {
           is_active = $31, updated_by = $32, updated_at = NOW()
          WHERE id = $1`,
         id,
-        customerId !== undefined ? optStr(customerId) : existing.customer_id,
-        accountId !== undefined ? optStr(accountId) : existing.account_id,
-        accountName !== undefined ? optStr(accountName) : existing.account_name,
-        contactId !== undefined ? optStr(contactId) : existing.contact_id,
-        contactName !== undefined ? optStr(contactName) : existing.contact_name,
+        resolvedCustomerId,
+        resolvedAccountId,
+        resolvedAccountName,
+        resolvedContactId,
+        resolvedContactName,
         title !== undefined ? String(title).trim() : existing.title,
         dealType !== undefined ? optStr(dealType) : existing.deal_type,
         nextStep !== undefined ? optStr(nextStep) : existing.next_step,
@@ -2520,11 +2647,13 @@ class CrmCoreController {
       if (entityType === 'Lead') {
         [record] = await queryCrmRowsWithRetry(
           `SELECT l.*, l.annual_revenue::float AS annual_revenue, l.latitude::float AS latitude, l.longitude::float AS longitude,
-                  u.name AS owner_name, cu.name AS created_by_name, uu.name AS updated_by_name
+                  u.name AS owner_name, cu.name AS created_by_name, uu.name AS updated_by_name,
+                  a.id AS converted_account_id, a.account_no AS converted_account_no
            FROM crm_leads l
            LEFT JOIN "User" u ON u.id = l.owner_id
            LEFT JOIN "User" cu ON cu.id = l.created_by
            LEFT JOIN "User" uu ON uu.id = l.updated_by
+           LEFT JOIN crm_accounts a ON a.customer_id = l.converted_customer_id AND l.converted_customer_id IS NOT NULL
            WHERE l.id = $1`, entityId
         );
       } else if (entityType === 'Contact') {
@@ -2534,7 +2663,8 @@ class CrmCoreController {
                   COALESCE(NULLIF(a.account_name,''), NULLIF(c.name,''), '') AS account_name,
                   a.account_no AS account_no,
                   COALESCE(s.name, ct.vendor_name) AS resolved_vendor_name,
-                  u.name AS owner_name, cu.name AS created_by_name, uu.name AS updated_by_name
+                  u.name AS owner_name, cu.name AS created_by_name, uu.name AS updated_by_name,
+                  rt.name AS reporting_to_name, l.lead_no AS lead_no
            FROM crm_contacts ct
            LEFT JOIN crm_accounts a ON a.id = ct.account_id
            LEFT JOIN "Customer" c ON c.id = ct.customer_id
@@ -2542,6 +2672,8 @@ class CrmCoreController {
            LEFT JOIN "User" u ON u.id = ct.owner_id
            LEFT JOIN "User" cu ON cu.id = ct.created_by
            LEFT JOIN "User" uu ON uu.id = ct.updated_by
+           LEFT JOIN crm_contacts rt ON rt.id = ct.reporting_to
+           LEFT JOIN crm_leads l ON l.id = ct.lead_id
            WHERE ct.id = $1`, entityId
         );
       } else if (entityType === 'Account') {
@@ -2583,11 +2715,15 @@ class CrmCoreController {
                   COALESCE(a.phone, c.phone, '') AS customer_phone,
                   COALESCE(a.website, '') AS account_website,
                   COALESCE(c.email, '') AS customer_email,
+                  a.account_no AS account_no,
+                  ct.contact_no AS contact_no,
+                  l.lead_no AS lead_no,
                   u.name AS owner_name, cu.name AS created_by_name, uu.name AS updated_by_name,
                   ROUND((o.value * o.probability) / 100.0, 2)::float AS weighted_value
            FROM crm_opportunities o
            LEFT JOIN crm_accounts a ON a.id = o.account_id
            LEFT JOIN crm_contacts ct ON ct.id = o.contact_id
+           LEFT JOIN crm_leads l ON l.id = o.lead_id
            LEFT JOIN "Customer" c ON c.id = o.customer_id
            LEFT JOIN "User" u ON u.id = o.owner_id
            LEFT JOIN "User" cu ON cu.id = o.created_by
@@ -2684,28 +2820,39 @@ class CrmCoreController {
              ORDER BY created_at DESC LIMIT 30`,
             entityId, record.customer_id || null
           ).catch(() => []),
-          record.customer_id
-            ? prisma.$queryRawUnsafe(
-                `SELECT id, contact_no, name, title, email, phone, mobile
-                 FROM crm_contacts WHERE is_active = true AND customer_id = $1 ORDER BY name ASC LIMIT 30`,
-                record.customer_id
-              ).catch(() => [])
-            : Promise.resolve([]),
+          prisma.$queryRawUnsafe(
+            `SELECT id, contact_no, name, title, email, phone, mobile
+             FROM crm_contacts
+             WHERE is_active = true AND (account_id = $1 OR ($2::text IS NOT NULL AND customer_id = $2))
+             ORDER BY name ASC LIMIT 30`,
+            entityId, record.customer_id || null
+          ).catch(() => []),
         ]);
       } else if (entityType === 'Contact') {
         relatedDeals = await prisma.$queryRawUnsafe(
           `SELECT id, opp_no, title, stage, value::float AS value, probability::float AS probability, expected_close
            FROM crm_opportunities
-           WHERE is_active = true AND (contact_id = $1 OR ($2::text IS NOT NULL AND customer_id = $2))
+           WHERE is_active = true AND (contact_id = $1 OR ($2::text IS NOT NULL AND account_id = $2) OR ($3::text IS NOT NULL AND customer_id = $3))
            ORDER BY created_at DESC LIMIT 30`,
-          entityId, record.customer_id || null
+          entityId, record.account_id || null, record.customer_id || null
         ).catch(() => []);
-      } else if (entityType === 'Lead' && record.converted_opportunity_id) {
-        relatedDeals = await prisma.$queryRawUnsafe(
-          `SELECT id, opp_no, title, stage, value::float AS value, probability::float AS probability, expected_close
-           FROM crm_opportunities WHERE id = $1`,
+      } else if (entityType === 'Lead' && (record.converted_opportunity_id || record.converted_contact_id)) {
+        [relatedDeals, relatedContacts] = await Promise.all([
           record.converted_opportunity_id
-        ).catch(() => []);
+            ? prisma.$queryRawUnsafe(
+                `SELECT id, opp_no, title, stage, value::float AS value, probability::float AS probability, expected_close
+                 FROM crm_opportunities WHERE id = $1`,
+                record.converted_opportunity_id
+              ).catch(() => [])
+            : Promise.resolve([]),
+          record.converted_contact_id
+            ? prisma.$queryRawUnsafe(
+                `SELECT id, contact_no, name, title, email, phone, mobile
+                 FROM crm_contacts WHERE id = $1`,
+                record.converted_contact_id
+              ).catch(() => [])
+            : Promise.resolve([]),
+        ]);
       } else if (entityType === 'Campaign') {
         const campName = String(record.campaign_name || '').trim();
         const campNo = String(record.campaign_no || '').trim();

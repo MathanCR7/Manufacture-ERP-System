@@ -48,6 +48,7 @@ const buildEmptyDeal = (defaultOwnerId = '', presetStage = 'Qualification') => {
     amount: '',
     expectedClose: '',
     stage: stObj.key,
+    lostReason: '',
     probability: stObj.probability,
     campaignSource: '',
     addressLine: '',
@@ -77,6 +78,7 @@ const mapDealToForm = (d, defaultOwnerId = '', presetStage = 'Qualification') =>
     amount: d.amount ?? d.value ?? '',
     expectedClose: d.expected_close ? String(d.expected_close).slice(0, 10) : '',
     stage: d.stage || 'Qualification',
+    lostReason: d.lost_reason || '',
     probability: d.probability ?? 10,
     campaignSource: d.campaign_source || '',
     addressLine: d.address_line || '',
@@ -369,6 +371,8 @@ function CrmDealFormInner({ id, isEdit, existingDeal, presetStage, bootstrap }) 
     DEFAULT_LEAD_SOURCES.filter((s) => s !== '-None-'),
     dropdowns.sources || []
   );
+  const lostReasons = dropdowns.lostReasons || ['Price', 'Lead time', 'Quality', 'Competitor', 'Cancelled', 'Other'];
+  const CLOSED_LOST_KEYS = ['lost', 'closed lost', 'closed lost to competition'];
 
   const [form, setForm] = useState(() => mapDealToForm(existingDeal, defaultOwnerId, presetStage));
   const [showAccountPicker, setShowAccountPicker] = useState(false);
@@ -390,6 +394,10 @@ function CrmDealFormInner({ id, isEdit, existingDeal, presetStage, bootstrap }) 
       if (!String(form.accountName || '').trim() && !form.accountId && !form.customerId) {
         throw new Error('Account Name is required.');
       }
+      const isLost = CLOSED_LOST_KEYS.includes(String(form.stage || '').toLowerCase());
+      if (isLost && !String(form.lostReason || '').trim()) {
+        throw new Error('Lost Reason is required when marking a deal as Closed Lost.');
+      }
       const payload = {
         ownerId: form.ownerId || null,
         title: form.title.trim(),
@@ -405,6 +413,7 @@ function CrmDealFormInner({ id, isEdit, existingDeal, presetStage, bootstrap }) 
         value: form.amount === '' ? 0 : Number(form.amount),
         expectedClose: form.expectedClose || null,
         stage: form.stage,
+        lostReason: CLOSED_LOST_KEYS.includes(String(form.stage || '').toLowerCase()) ? (form.lostReason || null) : null,
         probability: form.probability === '' ? undefined : Number(form.probability),
         campaignSource: form.campaignSource || null,
         addressLine: form.addressLine || null,
@@ -582,9 +591,11 @@ function CrmDealFormInner({ id, isEdit, existingDeal, presetStage, bootstrap }) 
                   onChange={(e) => {
                     const next = e.target.value;
                     const found = DEAL_STAGES.find((s) => s.key === next);
+                    const nextIsLost = CLOSED_LOST_KEYS.includes(String(next || '').toLowerCase());
                     setForm((p) => ({
                       ...p,
                       stage: next,
+                      lostReason: nextIsLost ? p.lostReason : '',
                       probability: found ? found.probability : p.probability,
                     }));
                   }}
@@ -594,6 +605,22 @@ function CrmDealFormInner({ id, isEdit, existingDeal, presetStage, bootstrap }) 
                 </SearchableSelect>
               </div>
             </div>
+
+            {CLOSED_LOST_KEYS.includes(String(form.stage || '').toLowerCase()) && (
+              <div className="flex flex-col sm:flex-row sm:items-center gap-1">
+                <label className={labelCls}>Lost Reason <span className="text-rose-500">*</span></label>
+                <div className="flex-1 min-w-0">
+                  <SearchableSelect
+                    value={form.lostReason}
+                    onChange={(e) => setField('lostReason', e.target.value)}
+                    className={requiredInputCls}
+                  >
+                    <option value="">Select lost reason...</option>
+                    {lostReasons.map((r) => <option key={r} value={r}>{r}</option>)}
+                  </SearchableSelect>
+                </div>
+              </div>
+            )}
 
             {/* Row 4 */}
             <div className="flex flex-col sm:flex-row sm:items-center gap-1">

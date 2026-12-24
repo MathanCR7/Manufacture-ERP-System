@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as XLSX from 'xlsx';
 import Swal from 'sweetalert2';
@@ -61,6 +61,7 @@ const STATUS_SEGMENT_KEYS = new Set(['New', 'Contacted', 'Qualified', 'Converted
 export default function CrmLeadsPage({ bootstrap }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('newest');
@@ -82,6 +83,7 @@ export default function CrmLeadsPage({ bootstrap }) {
     opportunityTitle: '',
     estimatedValue: '',
     expectedClose: '',
+    existingAccountId: '',
     existingCustomerId: '',
   });
   const [metaTarget, setMetaTarget] = useState(null);
@@ -111,6 +113,52 @@ export default function CrmLeadsPage({ bootstrap }) {
     queryKey: ['crm-leads', queryParams],
     queryFn: async () => (await api.get('/crm/leads', { params: queryParams })).data,
   });
+
+  const { data: allAccounts = [] } = useQuery({
+    queryKey: ['crm-accounts-lookup'],
+    queryFn: async () => (await api.get('/crm/accounts')).data,
+    staleTime: 30 * 1000,
+  });
+
+  const convertTargetOptions = useMemo(() => {
+    const linkedCustomerIds = new Set();
+    const crmAccounts = (Array.isArray(allAccounts) ? allAccounts : []).map((a) => {
+      if (a.customer_id) linkedCustomerIds.add(a.customer_id);
+      return {
+        value: `acc:${a.id}`,
+        accountId: a.id,
+        customerId: a.customer_id || '',
+        label: `Account: ${a.account_name}${a.account_no ? ` (${a.account_no})` : ''}`,
+      };
+    });
+    const erpCustomers = (Array.isArray(bootstrap?.customers) ? bootstrap.customers : [])
+      .filter((c) => !linkedCustomerIds.has(c.id))
+      .map((c) => ({
+        value: `cust:${c.id}`,
+        accountId: '',
+        customerId: c.id,
+        label: `Customer: ${c.name}${c.gstin ? ` (${c.gstin})` : ''}`,
+      }));
+    return [...crmAccounts, ...erpCustomers];
+  }, [allAccounts, bootstrap?.customers]);
+
+  useEffect(() => {
+    const convertId = searchParams.get('convert');
+    if (!convertId || !leads.length) return;
+    const target = leads.find((l) => l.id === convertId);
+    if (!target || ['Converted', 'Dropped'].includes(target.status)) return;
+    setConvertTarget(target);
+    setConvertForm({
+      opportunityTitle: `${target.company_name} — ${target.product_interest || 'Requirement'}`,
+      estimatedValue: '',
+      expectedClose: '',
+      existingAccountId: '',
+      existingCustomerId: '',
+    });
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('convert');
+    setSearchParams(nextParams, { replace: true });
+  }, [searchParams, leads, setSearchParams]);
 
   const totalPages = Math.max(1, Math.ceil(leads.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -664,6 +712,7 @@ export default function CrmLeadsPage({ bootstrap }) {
                                           opportunityTitle: `${r.company_name} — ${r.product_interest || 'Requirement'}`,
                                           estimatedValue: '',
                                           expectedClose: '',
+                                          existingAccountId: '',
                                           existingCustomerId: '',
                                         });
                                       }}
@@ -732,10 +781,28 @@ export default function CrmLeadsPage({ bootstrap }) {
           maxWidth="max-w-lg"
         >
           <div className="space-y-3">
-            <label className="block space-y-1"><span className="font-bold">Link Existing Customer (optional)</span>
-              <SearchableSelect value={convertForm.existingCustomerId} onChange={(e) => setConvertForm((p) => ({ ...p, existingCustomerId: e.target.value }))} className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950">
+            <label className="block space-y-1"><span className="font-bold">Link Existing Account / Customer (optional)</span>
+              <SearchableSelect
+                value={
+                  convertForm.existingAccountId
+                    ? `acc:${convertForm.existingAccountId}`
+                    : (convertForm.existingCustomerId ? `cust:${convertForm.existingCustomerId}` : '')
+                }
+                onChange={(e) => {
+                  const val = e.target.value;
+                  const match = convertTargetOptions.find((o) => o.value === val);
+                  setConvertForm((p) => ({
+                    ...p,
+                    existingAccountId: match?.accountId || '',
+                    existingCustomerId: match?.customerId || '',
+                  }));
+                }}
+                className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
+              >
                 <option value="">Create new Account &amp; Customer: {convertTarget.company_name}</option>
-                {(bootstrap?.customers || []).map((c) => <option key={c.id} value={c.id}>{c.name} {c.gstin ? `(${c.gstin})` : ''}</option>)}
+                {convertTargetOptions.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
               </SearchableSelect>
             </label>
             <label className="block space-y-1"><span className="font-bold">Opportunity Title *</span>
