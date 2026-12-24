@@ -236,8 +236,13 @@ function CrmContactFormInner({ id, isEdit, existingContact, bootstrap }) {
       isEdit
         ? (await api.put(`/crm/contacts/${id}`, payload)).data
         : (await api.post('/crm/contacts', payload)).data,
-    onSuccess: () => {
+    onSuccess: (res) => {
       invalidateAllCrmQueries(qc);
+      if (!isEdit) {
+        window.dispatchEvent(new CustomEvent('crm-tour:event', {
+          detail: { type: 'contact-created', id: res?.id },
+        }));
+      }
       Swal.fire({
         icon: 'success',
         title: isEdit ? 'Contact Updated' : 'Contact Created',
@@ -349,6 +354,7 @@ function CrmContactFormInner({ id, isEdit, existingContact, bootstrap }) {
           )}
           <button
             type="button"
+            data-tour="contact-save-btn"
             disabled={saveMutation.isPending}
             onClick={() => handleSubmit(false)}
             className="h-8 px-5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
@@ -415,7 +421,7 @@ function CrmContactFormInner({ id, isEdit, existingContact, bootstrap }) {
 
               <div className="flex flex-col sm:flex-row sm:items-center gap-1">
                 <label className={labelCls}>Account Name</label>
-                <div className="flex flex-1 min-w-0">
+                <div className="flex flex-1 min-w-0" data-tour="contact-account-input">
                   <input
                     type="text"
                     readOnly
@@ -475,6 +481,7 @@ function CrmContactFormInner({ id, isEdit, existingContact, bootstrap }) {
                 <input
                   type="text"
                   required
+                  data-tour="contact-lastname-input"
                   value={form.lastName}
                   onChange={(e) => setField('lastName', e.target.value)}
                   className={requiredInputCls}
@@ -539,7 +546,7 @@ function CrmContactFormInner({ id, isEdit, existingContact, bootstrap }) {
                 <input type="text" value={form.asstPhone} onChange={(e) => setField('asstPhone', e.target.value)} className={inputCls} />
               </div>
 
-              <div className="flex flex-col sm:flex-row sm:items-center gap-1 pt-0.5">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-1 pt-0.5" data-tour="contact-primary-checkbox">
                 <label className={labelCls}>Primary Contact</label>
                 <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
                   <input

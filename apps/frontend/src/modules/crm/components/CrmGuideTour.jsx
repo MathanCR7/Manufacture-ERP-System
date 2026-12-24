@@ -12,6 +12,7 @@ import {
   Compass,
   HelpCircle,
   Lock,
+  MousePointerClick,
   Play,
   RefreshCw,
   Sparkles,
@@ -20,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '@/lib/axios';
+import CrmLiveTour from './CrmLiveTour';
 
 const TOUR_STEPS = [
   {
@@ -212,6 +214,7 @@ export default function CrmGuideTour({ bootstrap }) {
   const userId = bootstrap?.currentUser?.id || '';
   const storageKey = useMemo(() => (userId ? `crm_tour_seen_${userId}` : 'crm_tour_seen_anon'), [userId]);
 
+  const [liveTourOpen, setLiveTourOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
   const [stepIdx, setStepIdx] = useState(0);
   const [guideOpen, setGuideOpen] = useState(false);
@@ -233,13 +236,13 @@ export default function CrmGuideTour({ bootstrap }) {
         if (res.data?.seen) {
           try { localStorage.setItem(storageKey, '1'); } catch { /* ignore */ }
         } else {
-          setStepIdx(0);
-          setTourOpen(true);
+          // Launch the LIVE spotlight click-and-fill tour directly on first visit
+          setLiveTourOpen(true);
         }
       } catch {
         // Fallback: if API fails, do not block user; keep tour available via Guide button
       }
-    }, 350);
+    }, 450);
 
     return () => {
       cancelled = true;
@@ -256,12 +259,21 @@ export default function CrmGuideTour({ bootstrap }) {
 
   const closeTour = useCallback(() => {
     setTourOpen(false);
+    setLiveTourOpen(false);
     persistSeen();
   }, [persistSeen]);
+
+  const startLiveTour = useCallback(() => {
+    setMenuOpen(false);
+    setGuideOpen(false);
+    setTourOpen(false);
+    setLiveTourOpen(true);
+  }, []);
 
   const startTour = useCallback(() => {
     setMenuOpen(false);
     setGuideOpen(false);
+    setLiveTourOpen(false);
     setStepIdx(0);
     setTourOpen(true);
   }, []);
@@ -269,6 +281,7 @@ export default function CrmGuideTour({ bootstrap }) {
   const openGuide = useCallback((tab = 'overview') => {
     setMenuOpen(false);
     setTourOpen(false);
+    setLiveTourOpen(false);
     setGuideTab(tab);
     setGuideOpen(true);
   }, []);
@@ -305,11 +318,19 @@ export default function CrmGuideTour({ bootstrap }) {
           <div className="w-56 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl p-1.5 text-xs space-y-0.5">
             <button
               type="button"
+              onClick={startLiveTour}
+              className="w-full px-3 py-2 rounded-lg text-left font-bold text-blue-700 dark:text-blue-300 bg-blue-50/70 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-950/70 flex items-center gap-2 cursor-pointer"
+            >
+              <MousePointerClick className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+              <span>Start Live Tour (Click &amp; Fill)</span>
+            </button>
+            <button
+              type="button"
               onClick={startTour}
               className="w-full px-3 py-2 rounded-lg text-left font-semibold text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
             >
               <Play className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-              <span>Start Interactive Tour</span>
+              <span>Quick Overview Slides</span>
             </button>
             <button
               type="button"
@@ -524,10 +545,17 @@ export default function CrmGuideTour({ bootstrap }) {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={startTour}
-                  className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                  onClick={startLiveTour}
+                  className="h-8 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
                 >
-                  <Play className="h-3.5 w-3.5" /> Replay Tour
+                  <MousePointerClick className="h-3.5 w-3.5" /> Live Tour
+                </button>
+                <button
+                  type="button"
+                  onClick={startTour}
+                  className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer hidden sm:inline-flex"
+                >
+                  <Play className="h-3.5 w-3.5" /> Overview
                 </button>
                 <button
                   type="button"
@@ -721,6 +749,12 @@ export default function CrmGuideTour({ bootstrap }) {
           </div>
         </div>
       )}
+      {/* Non-blocking Live Spotlight Tour (click real buttons & fill real inputs) */}
+      <CrmLiveTour
+        open={liveTourOpen}
+        onClose={closeTour}
+        onOpenGuide={openGuide}
+      />
     </>
   );
 }

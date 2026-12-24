@@ -172,6 +172,11 @@ function CrmLeadFormInner({ id, isEdit, existingLead, bootstrap }) {
         : (await api.post('/crm/leads', payload)).data,
     onSuccess: (res) => {
       invalidateAllCrmQueries(qc);
+      if (!isEdit) {
+        window.dispatchEvent(new CustomEvent('crm-tour:event', {
+          detail: { type: 'lead-created', id: res?.id },
+        }));
+      }
       if (res?.duplicateWarning?.length) {
         Swal.fire({
           icon: 'warning',
@@ -283,6 +288,7 @@ function CrmLeadFormInner({ id, isEdit, existingLead, bootstrap }) {
           )}
           <button
             type="button"
+            data-tour="lead-save-btn"
             disabled={saveMutation.isPending || isConverted}
             title={isConverted ? 'Converted leads are read-only history. Edit the linked Account, Contact, or Deal instead.' : undefined}
             onClick={() => handleSubmit(false)}
@@ -404,7 +410,7 @@ function CrmLeadFormInner({ id, isEdit, existingLead, bootstrap }) {
 
               <div className="flex flex-col sm:flex-row sm:items-center gap-1">
                 <label className={labelCls}>Phone</label>
-                <input type="text" value={form.phone} onChange={(e) => setField('phone', e.target.value)} className={inputCls} />
+                <input type="text" data-tour="lead-phone-input" value={form.phone} onChange={(e) => setField('phone', e.target.value)} className={inputCls} />
               </div>
 
               <div className="flex flex-col sm:flex-row sm:items-center gap-1">
@@ -471,6 +477,7 @@ function CrmLeadFormInner({ id, isEdit, existingLead, bootstrap }) {
                 <input
                   type="text"
                   required
+                  data-tour="lead-company-input"
                   value={form.companyName}
                   onChange={(e) => setField('companyName', e.target.value)}
                   className={requiredInputCls}
@@ -482,6 +489,7 @@ function CrmLeadFormInner({ id, isEdit, existingLead, bootstrap }) {
                 <input
                   type="text"
                   required
+                  data-tour="lead-lastname-input"
                   value={form.lastName}
                   onChange={(e) => setField('lastName', e.target.value)}
                   className={requiredInputCls}
@@ -490,7 +498,7 @@ function CrmLeadFormInner({ id, isEdit, existingLead, bootstrap }) {
 
               <div className="flex flex-col sm:flex-row sm:items-center gap-1">
                 <label className={labelCls}>Email</label>
-                <input type="email" value={form.email} onChange={(e) => setField('email', e.target.value)} className={inputCls} />
+                <input type="email" data-tour="lead-email-input" value={form.email} onChange={(e) => setField('email', e.target.value)} className={inputCls} />
               </div>
 
               <div className="flex flex-col sm:flex-row sm:items-center gap-1">

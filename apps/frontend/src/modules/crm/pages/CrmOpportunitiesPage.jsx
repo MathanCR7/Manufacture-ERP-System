@@ -217,6 +217,7 @@ export default function CrmOpportunitiesPage({ bootstrap }) {
             </button>
             <button
               type="button"
+              data-tour="deal-create-btn"
               onClick={() => goCreate()}
               className="h-8 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1 shadow-sm cursor-pointer"
             >

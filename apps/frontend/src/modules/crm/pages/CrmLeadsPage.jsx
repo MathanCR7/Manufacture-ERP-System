@@ -174,6 +174,14 @@ export default function CrmLeadsPage({ bootstrap }) {
       qc.invalidateQueries({ queryKey: ['crm-customers'] });
       qc.invalidateQueries({ queryKey: ['crm-bootstrap'] });
       setConvertTarget(null);
+      window.dispatchEvent(new CustomEvent('crm-tour:event', {
+        detail: {
+          type: 'lead-converted',
+          accountId: res.accountId,
+          contactId: res.contactId,
+          opportunityId: res.opportunityId,
+        },
+      }));
       Swal.fire({
         icon: 'success',
         title: 'Lead Converted!',
@@ -303,6 +311,7 @@ export default function CrmLeadsPage({ bootstrap }) {
             </button>
             <button
               type="button"
+              data-tour="lead-create-btn"
               onClick={() => navigate('/crm/leads/create')}
               className="inline-flex items-center gap-1.5 h-8 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer"
             >
@@ -706,6 +715,7 @@ export default function CrmLeadsPage({ bootstrap }) {
                                   <>
                                     <button
                                       type="button"
+                                      data-tour="lead-convert-btn"
                                       onClick={() => {
                                         setConvertTarget(r);
                                         setConvertForm({
@@ -780,7 +790,7 @@ export default function CrmLeadsPage({ bootstrap }) {
           onClose={() => setConvertTarget(null)}
           maxWidth="max-w-lg"
         >
-          <div className="space-y-3">
+          <div data-tour="lead-convert-modal" className="space-y-3">
             <label className="block space-y-1"><span className="font-bold">Link Existing Account / Customer (optional)</span>
               <SearchableSelect
                 value={
@@ -818,7 +828,7 @@ export default function CrmLeadsPage({ bootstrap }) {
             </div>
             <div className="pt-2 flex justify-end gap-2">
               <button type="button" onClick={() => setConvertTarget(null)} className="h-9 px-4 rounded-lg border border-slate-200 font-bold cursor-pointer">Cancel</button>
-              <button type="button" onClick={() => convertLead.mutate()} disabled={convertLead.isPending} className="h-9 px-4 rounded-lg bg-emerald-600 text-white font-bold inline-flex items-center gap-1 cursor-pointer">
+              <button type="button" data-tour="lead-convert-submit" onClick={() => convertLead.mutate()} disabled={convertLead.isPending} className="h-9 px-4 rounded-lg bg-emerald-600 text-white font-bold inline-flex items-center gap-1 cursor-pointer">
                 <UserCheck className="h-3.5 w-3.5" /> {convertLead.isPending ? 'Converting...' : 'Convert Now'}
               </button>
             </div>

@@ -576,6 +576,7 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
           {entityType === 'lead' && !isConvertedLead && rec.status !== 'Converted' && (
             <button
               type="button"
+              data-tour="lead-convert-btn"
               onClick={() => navigate(`/crm/leads?convert=${id}`)}
               className="h-8 px-3 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-xs font-bold cursor-pointer"
             >
@@ -892,6 +893,7 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
                     {entityType === 'account' && (
                       <div className="flex items-center gap-1.5">
                         <Link
+                          data-tour="account-add-contact"
                           to={`/crm/contacts/create?${new URLSearchParams({
                             accountId: id,
                             ...(rec.customer_id ? { customerId: rec.customer_id } : {}),
@@ -902,6 +904,7 @@ export default function CrmRecordDetailPage({ entityType = 'lead' }) {
                           <Plus className="h-3 w-3" /> Contact
                         </Link>
                         <Link
+                          data-tour="account-add-deal"
                           to={`/crm/deals/create?${new URLSearchParams({
                             accountId: id,
                             ...(rec.customer_id ? { customerId: rec.customer_id } : {}),

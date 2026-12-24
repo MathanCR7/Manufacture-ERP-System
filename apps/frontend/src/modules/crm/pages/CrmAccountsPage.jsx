@@ -208,6 +208,7 @@ export default function CrmAccountsPage({ bootstrap }) {
             </button>
             <button
               type="button"
+              data-tour="account-create-btn"
               onClick={() => navigate('/crm/accounts/create')}
               className="inline-flex items-center gap-1.5 h-8 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer"
             >

@@ -456,6 +456,11 @@ function CrmDealFormInner({ id, isEdit, existingDeal, presetStage, presetLink, b
     },
     onSuccess: (res, opts) => {
       invalidateAllCrmQueries(qc);
+      if (!isEdit) {
+        window.dispatchEvent(new CustomEvent('crm-tour:event', {
+          detail: { type: 'deal-created', id: res?.id },
+        }));
+      }
       Swal.fire({
         icon: 'success',
         title: isEdit ? 'Deal Updated' : `Deal ${res?.opp_no || ''} Created`,
@@ -513,6 +518,7 @@ function CrmDealFormInner({ id, isEdit, existingDeal, presetStage, presetLink, b
           )}
           <button
             type="button"
+            data-tour="deal-save-btn"
             disabled={saveMutation.isPending}
             onClick={() => handleSubmit(false)}
             className="h-8 px-5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
@@ -555,6 +561,7 @@ function CrmDealFormInner({ id, isEdit, existingDeal, presetStage, presetLink, b
                   type="number"
                   min="0"
                   step="0.01"
+                  data-tour="deal-amount-input"
                   value={form.amount}
                   onChange={(e) => setField('amount', e.target.value)}
                   placeholder="0.00"
@@ -567,6 +574,7 @@ function CrmDealFormInner({ id, isEdit, existingDeal, presetStage, presetLink, b
             <div className="flex flex-col sm:flex-row sm:items-center gap-1">
               <label className={labelCls}>Deal Name <span className="text-rose-500">*</span></label>
               <input
+                data-tour="deal-title-input"
                 value={form.title}
                 onChange={(e) => setField('title', e.target.value)}
                 placeholder="e.g. Bulk Ice Cream Mould Order"
@@ -606,7 +614,7 @@ function CrmDealFormInner({ id, isEdit, existingDeal, presetStage, presetLink, b
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row sm:items-center gap-1">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-1" data-tour="deal-stage-select">
               <label className={labelCls}>Stage <span className="text-rose-500">*</span></label>
               <div className="flex-1 min-w-0">
                 <SearchableSelect
