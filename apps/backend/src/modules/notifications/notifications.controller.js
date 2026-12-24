@@ -4,6 +4,7 @@ const prisma = require('../../database/prisma');
 
 const MAX_FUZZY_SCAN = 2000;
 const VALID_SORT_FIELDS = new Set(['eventAt', 'type', 'senderRole', 'status']);
+const isAdminRole = (role) => String(role || '').trim().toUpperCase() === 'MAIN_MASTER';
 
 const connectSSE = (req, res) => {
   res.setHeader('Content-Type', 'text/event-stream');
@@ -83,8 +84,8 @@ const enrichNotifications = async (notifs) => {
 const filterTargetedNotifications = (notifs, user) => {
   const userId = user?.id;
   const userRole = user?.role;
-  const isAdmin = userRole === 'MAIN_MASTER';
-  const isMgr = ['MAIN_MASTER', 'SUPERVISOR'].includes(userRole);
+  const isAdmin = isAdminRole(userRole);
+  const isMgr = isAdmin || String(userRole || '').trim().toUpperCase() === 'SUPERVISOR';
   return notifs.filter((n) => {
     let meta = {};
     try {
@@ -177,29 +178,92 @@ function matchesSearch(notif, searchRaw) {
   });
 }
 
-async function attachViewCounts(notifs) {
+async function attachViewSummaries(notifs, maxPreview = 5) {
   const dbIds = notifs
     .map((n) => n.id)
     .filter((id) => id && !String(id).startsWith('upcoming-delivery-'));
   if (dbIds.length === 0) return notifs;
   try {
     const rows = await prisma.$queryRawUnsafe(
-      `SELECT notification_id, COUNT(*)::int AS view_count
-       FROM notification_views
-       WHERE notification_id = ANY($1::text[])
-       GROUP BY notification_id`,
+      `SELECT nv.notification_id, nv.user_id, nv.source, nv.first_viewed_at, nv.last_viewed_at, nv.view_count,
+              u.name AS user_name, u.role AS user_role, u.emp_id AS user_emp_id
+       FROM notification_views nv
+       LEFT JOIN "User" u ON u.id = nv.user_id
+       WHERE nv.notification_id = ANY($1::text[])
+       ORDER BY nv.first_viewed_at ASC`,
       dbIds
     );
-    const countMap = new Map(rows.map((r) => [r.notification_id, Number(r.view_count || 0)]));
-    return notifs.map((n) => ({
-      ...n,
-      viewCount: countMap.get(n.id) ?? (n.seenAt && n.seenBy ? 1 : 0),
-    }));
+    const grouped = new Map();
+    for (const r of rows) {
+      const list = grouped.get(r.notification_id) || [];
+      list.push({
+        userId: r.user_id,
+        userName: r.user_name || r.user_id,
+        userRole: r.user_role || 'UNKNOWN',
+        empId: r.user_emp_id || null,
+        source: r.source || 'MARK_READ',
+        firstViewedAt: r.first_viewed_at,
+        lastViewedAt: r.last_viewed_at,
+        viewCount: Number(r.view_count || 1),
+      });
+      grouped.set(r.notification_id, list);
+    }
+
+    return notifs.map((n) => {
+      const list = grouped.get(n.id);
+      if (list && list.length > 0) {
+        return {
+          ...n,
+          viewCount: list.length,
+          totalViews: list.reduce((acc, v) => acc + v.viewCount, 0),
+          viewers: list.slice(0, maxPreview),
+        };
+      }
+      if (n.seenAt && n.seenBy) {
+        return {
+          ...n,
+          viewCount: 1,
+          totalViews: 1,
+          viewers: [{
+            userId: n.seenBy,
+            userName: n.userSeenBy?.name || n.seenBy,
+            userRole: n.userSeenBy?.role || 'UNKNOWN',
+            empId: n.userSeenBy?.empId || null,
+            source: 'LEGACY',
+            firstViewedAt: n.seenAt,
+            lastViewedAt: n.seenAt,
+            viewCount: 1,
+          }],
+        };
+      }
+      return {
+        ...n,
+        viewCount: 0,
+        totalViews: 0,
+        viewers: [],
+      };
+    });
   } catch (_) {
-    return notifs.map((n) => ({
-      ...n,
-      viewCount: n.seenAt && n.seenBy ? 1 : 0,
-    }));
+    return notifs.map((n) => {
+      if (n.seenAt && n.seenBy) {
+        return {
+          ...n,
+          viewCount: 1,
+          totalViews: 1,
+          viewers: [{
+            userId: n.seenBy,
+            userName: n.userSeenBy?.name || n.seenBy,
+            userRole: n.userSeenBy?.role || 'UNKNOWN',
+            empId: n.userSeenBy?.empId || null,
+            source: 'LEGACY',
+            firstViewedAt: n.seenAt,
+            lastViewedAt: n.seenAt,
+            viewCount: 1,
+          }],
+        };
+      }
+      return { ...n, viewCount: 0, totalViews: 0, viewers: [] };
+    });
   }
 }
 
@@ -254,7 +318,7 @@ async function fetchUpcomingNotifications(role) {
 const getNotifications = async (req, res, next) => {
   try {
     const role = req.user.role;
-    const isAdmin = role === 'MAIN_MASTER';
+    const isAdmin = isAdminRole(role);
     const {
       paginated,
       page,
@@ -325,7 +389,7 @@ const getNotifications = async (req, res, next) => {
           && (recipientRole === 'ALL' || ['MAIN_MASTER', 'SUPERVISOR', 'MATERIALS_RECEIVER'].includes(recipientRole));
 
         const combined = [...(includeUpcoming ? upcomingNotifications : []), ...enriched];
-        const finalData = isAdmin ? await attachViewCounts(combined) : combined;
+        const finalData = isAdmin ? await attachViewSummaries(combined, 5) : combined;
         const total = totalDb + (includeUpcoming ? upcomingNotifications.length : 0);
 
         return res.status(200).json({
@@ -364,7 +428,7 @@ const getNotifications = async (req, res, next) => {
       const total = filtered.length;
       const skip = (pageNum - 1) * limitNum;
       const pageSlice = filtered.slice(skip, skip + limitNum);
-      const finalData = isAdmin ? await attachViewCounts(pageSlice) : pageSlice;
+      const finalData = isAdmin ? await attachViewSummaries(pageSlice, 5) : pageSlice;
 
       return res.status(200).json({
         data: finalData,
@@ -377,14 +441,17 @@ const getNotifications = async (req, res, next) => {
       });
     }
 
-    // Legacy non-paginated response (used by NotificationBell.jsx) — kept unchanged!
+    // Legacy non-paginated response (used by NotificationBell.jsx) — kept as array; attaches viewer summaries for MAIN_MASTER
     const notifications = await prisma.notification.findMany({
       where: baseWhere,
       orderBy: { eventAt: 'desc' },
       take: 50,
+      include: isAdmin ? { userSeenBy: { select: { name: true, role: true, empId: true } } } : undefined,
     });
     const enriched = filterTargetedNotifications(await enrichNotifications(notifications), req.user);
-    return res.status(200).json([...upcomingNotifications, ...enriched]);
+    const combined = [...upcomingNotifications, ...enriched];
+    const finalData = isAdmin ? await attachViewSummaries(combined, 5) : combined;
+    return res.status(200).json(finalData);
   } catch (err) {
     return next(err);
   }
@@ -393,7 +460,7 @@ const getNotifications = async (req, res, next) => {
 const getFacets = async (req, res, next) => {
   try {
     const role = req.user.role;
-    const isAdmin = role === 'MAIN_MASTER';
+    const isAdmin = isAdminRole(role);
     const baseWhere = { recipientRoles: { has: role } };
 
     const [typeRows, senderRows, roleRows] = await Promise.all([
@@ -421,8 +488,8 @@ const getFacets = async (req, res, next) => {
 
 const getNotificationViews = async (req, res, next) => {
   try {
-    if (req.user.role !== 'MAIN_MASTER') {
-      return res.status(403).json({ error: 'Only MAIN_MASTER can view notification seen timelines.' });
+    if (!isAdminRole(req.user.role)) {
+      return res.status(403).json({ error: 'Only admin (MAIN_MASTER) users can view who saw a notification.' });
     }
     const { id } = req.params;
     if (!id || String(id).startsWith('upcoming-delivery-')) {
@@ -524,16 +591,17 @@ const markAllAsSeen = async (req, res, next) => {
 
 const getAuditLogs = async (req, res, next) => {
   try {
-    if (req.user.role !== 'MAIN_MASTER') {
+    if (!isAdminRole(req.user.role)) {
       return res.status(403).json({ error: 'Forbidden' });
     }
     const notifications = await prisma.notification.findMany({
       include: {
-        userSeenBy: { select: { name: true, role: true } },
+        userSeenBy: { select: { name: true, role: true, empId: true } },
       },
       orderBy: { eventAt: 'desc' },
     });
-    res.status(200).json(notifications);
+    const withViews = await attachViewSummaries(notifications, 10);
+    res.status(200).json(withViews);
   } catch (err) {
     next(err);
   }

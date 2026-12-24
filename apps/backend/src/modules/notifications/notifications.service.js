@@ -102,13 +102,25 @@ class NotificationService {
 
   async markAsSeen(id, userId, prismaClient = prisma, source = 'MARK_READ') {
     if (!id || String(id).startsWith('upcoming-delivery-')) return null;
-    const updated = await prismaClient.notification.update({
-      where: { id },
-      data: {
-        seenAt: new Date(),
-        seenBy: userId
-      }
-    });
+    // Preserve first-seen seenAt/seenBy when another user views an already-read notification
+    let updated = null;
+    if (typeof prismaClient.notification.updateMany === 'function') {
+      updated = await prismaClient.notification.updateMany({
+        where: { id, seenAt: null },
+        data: {
+          seenAt: new Date(),
+          seenBy: userId
+        }
+      });
+    } else {
+      updated = await prismaClient.notification.update({
+        where: { id },
+        data: {
+          seenAt: new Date(),
+          seenBy: userId
+        }
+      });
+    }
     await this.recordNotificationView(id, userId, source, prismaClient);
     return updated;
   }

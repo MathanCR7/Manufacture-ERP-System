@@ -9,6 +9,7 @@ import {
   getNotificationTargetUrl
 } from '@/config/notifications.config';
 import sseManager from '@/utils/sseManager';
+import { NotificationViewsModal } from '@/components/notifications/NotificationViewsModal';
 
 const relativeTime = (dateStr) => {
   if (!dateStr) return '';
@@ -53,8 +54,10 @@ const playSecurityChime = () => {
 
 const NotificationBell = () => {
   const user = useAuthStore(state => state.user);
+  const isAdmin = String(user?.role || '').trim().toUpperCase() === 'MAIN_MASTER';
   const [notifications, setNotifications] = useState([]);
   const [isOpen, setIsOpen] = useState(false);
+  const [viewModal, setViewModal] = useState({ open: false, loading: false, data: null, error: '' });
   const [isSecurityMuted, setIsSecurityMuted] = useState(() => {
     try { return localStorage.getItem(SECURITY_MUTE_KEY) === 'true'; } catch { return false; }
   });
@@ -144,12 +147,13 @@ const NotificationBell = () => {
 
   useEffect(() => {
     const handleClickOutside = (e) => {
+      if (e.target?.closest?.('[data-views-modal="true"]')) return;
       if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
         setIsOpen(false);
       }
     };
     const handleKey = (e) => {
-      if (e.key === 'Escape') setIsOpen(false);
+      if (e.key === 'Escape' && !viewModal.open) setIsOpen(false);
     };
     document.addEventListener('mousedown', handleClickOutside);
     document.addEventListener('keydown', handleKey);
@@ -157,7 +161,7 @@ const NotificationBell = () => {
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKey);
     };
-  }, []);
+  }, [viewModal.open]);
 
   const getNotificationUrl = (notif) => {
     const { type, metadata = {} } = notif;
@@ -173,14 +177,20 @@ const NotificationBell = () => {
   };
 
   const handleOpen = async (notif) => {
-    if (!notif.seenAt) {
-      try {
-        await api.patch(`/notifications/${notif.id}/seen`);
-        setNotifications(prev => prev.map(n => 
-          n.id === notif.id ? { ...n, seenAt: new Date().toISOString() } : n
-        ));
-      } catch (err) {
-        console.error("Failed to mark as seen", err);
+    const isSynthetic = String(notif.id).startsWith('upcoming-delivery-');
+    if (!isSynthetic) {
+      if (!notif.seenAt) {
+        try {
+          await api.patch(`/notifications/${notif.id}/seen`, { source: 'VIEW_DETAILS' });
+          setNotifications(prev => prev.map(n => 
+            n.id === notif.id ? { ...n, seenAt: new Date().toISOString() } : n
+          ));
+        } catch (err) {
+          console.error("Failed to mark as seen", err);
+        }
+      } else {
+        // Record this user's view in notification_views without altering first-seen timestamp
+        api.patch(`/notifications/${notif.id}/seen`, { source: 'VIEW_DETAILS' }).catch(() => {});
       }
     }
 
@@ -188,6 +198,23 @@ const NotificationBell = () => {
     if (targetUrl) {
       navigate(targetUrl, { state: { from: '/notifications' } });
       setIsOpen(false);
+    }
+  };
+
+  const handleOpenViewsTimeline = async (e, notif) => {
+    e.stopPropagation();
+    if (!isAdmin || String(notif.id).startsWith('upcoming-delivery-')) return;
+    setViewModal({ open: true, loading: true, data: null, error: '' });
+    try {
+      const { data } = await api.get(`/notifications/${notif.id}/views`);
+      setViewModal({ open: true, loading: false, data, error: '' });
+    } catch (err) {
+      setViewModal({
+        open: true,
+        loading: false,
+        data: null,
+        error: err?.response?.data?.error || 'Failed to load viewer timeline.',
+      });
     }
   };
 
@@ -901,6 +928,17 @@ const NotificationBell = () => {
                         <span className="text-[9.5px] sm:text-[10px] font-medium whitespace-nowrap" title={new Date(notif.eventAt).toLocaleString()}>
                           {relativeTime(notif.eventAt)}
                         </span>
+                        {isAdmin && !String(notif.id).startsWith('upcoming-delivery-') && (
+                          <button
+                            type="button"
+                            onClick={(e) => handleOpenViewsTimeline(e, notif)}
+                            title="See who viewed this notification"
+                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-slate-100 hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 dark:bg-slate-800 dark:hover:bg-indigo-950/50 dark:text-slate-300 dark:hover:text-indigo-300 border border-slate-200 dark:border-slate-700 text-[9px] font-bold cursor-pointer transition-colors"
+                          >
+                            <Eye className="w-2.5 h-2.5" />
+                            <span>{Number(notif.viewCount || 0)}</span>
+                          </button>
+                        )}
                         {notif.seenAt ? (
                           <div className="flex items-center text-emerald-500 shrink-0" title={`Seen at ${new Date(notif.seenAt).toLocaleString()}`}>
                             <span className="hidden sm:inline text-[9px] mr-1 opacity-75">{new Date(notif.seenAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</span>
@@ -915,6 +953,20 @@ const NotificationBell = () => {
                     <div className="text-slate-700 dark:text-slate-300 text-[11px] sm:text-xs leading-snug sm:leading-relaxed break-words min-w-0">
                       {renderNotificationContent(notif)}
                     </div>
+
+                    {isAdmin && !String(notif.id).startsWith('upcoming-delivery-') && Array.isArray(notif.viewers) && notif.viewers.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={(e) => handleOpenViewsTimeline(e, notif)}
+                        className="flex flex-wrap items-center gap-1 text-[9.5px] text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-300 cursor-pointer text-left"
+                      >
+                        <Eye className="w-2.5 h-2.5 text-emerald-500 shrink-0" />
+                        <span className="truncate max-w-full">
+                          Seen by {notif.viewers.slice(0, 3).map(v => v.userName).join(', ')}
+                          {Number(notif.viewCount || 0) > 3 ? ` +${Number(notif.viewCount) - 3} more` : ''}
+                        </span>
+                      </button>
+                    )}
                   </div>
                 );
               })
@@ -932,6 +984,16 @@ const NotificationBell = () => {
             </button>
           </div>
         </div>
+      )}
+
+      {isAdmin && (
+        <NotificationViewsModal
+          open={viewModal.open}
+          loading={viewModal.loading}
+          data={viewModal.data}
+          error={viewModal.error}
+          onClose={() => setViewModal({ open: false, loading: false, data: null, error: '' })}
+        />
       )}
     </div>
   );

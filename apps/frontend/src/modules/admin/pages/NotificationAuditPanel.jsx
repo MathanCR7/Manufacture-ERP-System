@@ -3,11 +3,16 @@ import { Download, RefreshCw, Eye, Calendar } from 'lucide-react';
 import { api } from '@/lib/axios';
 import Swal from 'sweetalert2';
 import { Pagination } from '@/components/ui/Pagination';
+import useAuthStore from '@/app/store/authStore';
+import { NotificationViewsModal } from '@/components/notifications/NotificationViewsModal';
 import { NOTIFICATION_PHASE_COLORS as PhaseColors } from '@/config/notifications.config';
 
 const NotificationAuditPanel = () => {
+  const user = useAuthStore((state) => state.user);
+  const isAdmin = String(user?.role || '').trim().toUpperCase() === 'MAIN_MASTER';
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [viewModal, setViewModal] = useState({ open: false, loading: false, data: null, error: '' });
 
   // Pagination states
   const [currentPage, setCurrentPage] = useState(1);
@@ -44,6 +49,22 @@ const NotificationAuditPanel = () => {
     return new Date(dateString).toLocaleString('en-GB', options);
   };
 
+  const handleOpenViewsTimeline = async (log) => {
+    if (!isAdmin) return;
+    setViewModal({ open: true, loading: true, data: null, error: '' });
+    try {
+      const { data } = await api.get(`/notifications/${log.id}/views`);
+      setViewModal({ open: true, loading: false, data, error: '' });
+    } catch (err) {
+      setViewModal({
+        open: true,
+        loading: false,
+        data: null,
+        error: err?.response?.data?.error || 'Failed to load viewer timeline.',
+      });
+    }
+  };
+
   const handleExportCSV = () => {
     if (logs.length === 0) return;
     
@@ -53,8 +74,11 @@ const NotificationAuditPanel = () => {
       'Type',
       'Event Time',
       'Message',
-      'Seen By',
+      'Seen By (First)',
       'Seen By Role',
+      'Unique Viewers',
+      'Total Opens',
+      'All Viewers',
       'Seen At',
       'Elapsed Time'
     ];
@@ -67,6 +91,11 @@ const NotificationAuditPanel = () => {
       log.message.replace(/"/g, '""'), // escape quotes
       log.userSeenBy ? log.userSeenBy.name : 'Unread',
       log.userSeenBy ? log.userSeenBy.role : '-',
+      Number(log.viewCount || 0),
+      Number(log.totalViews || 0),
+      Array.isArray(log.viewers) && log.viewers.length > 0
+        ? log.viewers.map(v => `${v.userName}${v.empId ? ` (${v.empId})` : ''}`).join('; ').replace(/"/g, '""')
+        : (log.userSeenBy ? log.userSeenBy.name : 'Unread'),
       log.seenAt ? formatDate(log.seenAt, true) : '-',
       calculateElapsed(log.eventAt, log.seenAt)
     ]);
@@ -172,8 +201,19 @@ const NotificationAuditPanel = () => {
                     <Calendar className="w-3.5 h-3.5 mr-1.5 text-slate-404 shrink-0" />
                     <span className="truncate">{formatDate(log.eventAt, true)}</span>
                   </div>
-                  <div className="flex items-center min-w-0">
-                    {log.userSeenBy ? (
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    {Array.isArray(log.viewers) && log.viewers.length > 0 ? (
+                      <div className="flex flex-wrap items-center gap-1 min-w-0">
+                        {log.viewers.slice(0, 3).map((v, i) => (
+                          <span key={v.userId || i} className="px-1.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/50 text-[9.5px] font-bold truncate max-w-[130px]">
+                            {v.userName}
+                          </span>
+                        ))}
+                        {Number(log.viewCount || 0) > 3 && (
+                          <span className="text-[9.5px] font-bold text-slate-500">+{Number(log.viewCount) - 3}</span>
+                        )}
+                      </div>
+                    ) : log.userSeenBy ? (
                       <div className="flex items-center min-w-0">
                         <div className="w-6 h-6 rounded-full bg-indigo-100 dark:bg-indigo-900/50 text-indigo-650 dark:text-indigo-400 flex items-center justify-center text-[10px] font-extrabold mr-2 shrink-0">
                           {log.userSeenBy.name.substring(0, 2).toUpperCase()}
@@ -185,6 +225,17 @@ const NotificationAuditPanel = () => {
                       </div>
                     ) : (
                       <span className="text-slate-400 italic font-semibold">Unread</span>
+                    )}
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenViewsTimeline(log)}
+                        className="inline-flex items-center gap-1 h-7 px-2 rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 dark:bg-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-[10px] font-bold cursor-pointer shrink-0"
+                        title="See all users who viewed this notification"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>{Number(log.viewCount || 0)}</span>
+                      </button>
                     )}
                   </div>
                   <div className="sm:col-span-2 flex items-center text-slate-600 dark:text-slate-350">
@@ -249,19 +300,43 @@ const NotificationAuditPanel = () => {
                       {log.message.substring(0, 45)}...
                     </td>
                     <td className="py-3 px-6">
-                      {log.userSeenBy ? (
-                        <div className="flex items-center">
-                          <div className="w-6 h-6 rounded-full bg-indigo-100 dark:bg-indigo-900/50 text-indigo-650 dark:text-indigo-400 flex items-center justify-center text-[10px] font-extrabold mr-2">
-                            {log.userSeenBy.name.substring(0, 2).toUpperCase()}
+                      <div className="flex items-center gap-2">
+                        {Array.isArray(log.viewers) && log.viewers.length > 0 ? (
+                          <div className="flex flex-wrap items-center gap-1 max-w-[240px] whitespace-normal">
+                            {log.viewers.slice(0, 3).map((v, i) => (
+                              <span key={v.userId || i} className="px-1.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/50 text-[9.5px] font-bold">
+                                {v.userName}
+                              </span>
+                            ))}
+                            {Number(log.viewCount || 0) > 3 && (
+                              <span className="text-[9.5px] font-bold text-slate-500">+{Number(log.viewCount) - 3} more</span>
+                            )}
                           </div>
-                          <div className="flex flex-col">
-                            <span className="text-slate-800 dark:text-slate-200 font-bold">{log.userSeenBy.name}</span>
-                            <span className="text-[9px] text-slate-404 font-bold">{log.userSeenBy.role.replace(/_/g, ' ')}</span>
+                        ) : log.userSeenBy ? (
+                          <div className="flex items-center">
+                            <div className="w-6 h-6 rounded-full bg-indigo-100 dark:bg-indigo-900/50 text-indigo-650 dark:text-indigo-400 flex items-center justify-center text-[10px] font-extrabold mr-2">
+                              {log.userSeenBy.name.substring(0, 2).toUpperCase()}
+                            </div>
+                            <div className="flex flex-col">
+                              <span className="text-slate-800 dark:text-slate-200 font-bold">{log.userSeenBy.name}</span>
+                              <span className="text-[9px] text-slate-404 font-bold">{log.userSeenBy.role.replace(/_/g, ' ')}</span>
+                            </div>
                           </div>
-                        </div>
-                      ) : (
-                        <span className="text-slate-400 italic font-semibold">Unread</span>
-                      )}
+                        ) : (
+                          <span className="text-slate-400 italic font-semibold">Unread</span>
+                        )}
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenViewsTimeline(log)}
+                            className="inline-flex items-center gap-1 h-7 px-2 rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 dark:bg-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-[10px] font-bold cursor-pointer shrink-0"
+                            title="See all users who viewed this notification"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>{Number(log.viewCount || 0)}</span>
+                          </button>
+                        )}
+                      </div>
                     </td>
                     <td className="py-3 px-6 text-slate-600 dark:text-slate-350">
                       {log.seenAt ? (
@@ -304,6 +379,16 @@ const NotificationAuditPanel = () => {
           </div>
         )}
       </div>
+
+      {isAdmin && (
+        <NotificationViewsModal
+          open={viewModal.open}
+          loading={viewModal.loading}
+          data={viewModal.data}
+          error={viewModal.error}
+          onClose={() => setViewModal({ open: false, loading: false, data: null, error: '' })}
+        />
+      )}
     </div>
   );
 };
