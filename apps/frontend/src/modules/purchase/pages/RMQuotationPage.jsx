@@ -6,7 +6,7 @@ import { format } from 'date-fns';
 import { 
   Plus, Search, RefreshCw, X, ChevronDown, ChevronRight, Calendar, Clock, 
   Send, FileText, CheckCircle2, AlertTriangle, Building2, Package, Tag, 
-  ArrowUpDown, ExternalLink, ArrowRight, ShieldCheck, Mail, Info, Filter, Trash2, RotateCcw, Boxes, Eye
+  ArrowUpDown, ExternalLink, ArrowRight, ShieldCheck, Mail, Info, Filter, Trash2, RotateCcw, Boxes, Eye, Scale
 } from 'lucide-react';
 import Swal from 'sweetalert2';
 
@@ -144,19 +144,26 @@ function MultiSupplierSelect({ suppliers, selectedIds, onChange, onAddNew }) {
 }
 
 // Searchable Catalog Item (Raw Material & Non-Inventory) Dropdown Component
-function QuotationItemSelect({ items, value, onChange }) {
+function QuotationItemSelect({ items, value, onChange, selectedIds = [] }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [typeTab, setTypeTab] = useState('ALL'); // 'ALL' | 'RAW_MATERIAL' | 'NON_INVENTORY'
   const containerRef = useRef(null);
+  const addedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
 
   const tabFiltered = items.filter(it => typeTab === 'ALL' || it.itemType === typeTab);
   const filtered = !search.trim()
     ? tabFiltered
-    : fuzzyFilterAndSort(tabFiltered, search, (it) => [it.name, it.code, it.categoryName]);
+    : fuzzyFilterAndSort(tabFiltered, search, (it) => [it.name, it.code, it.categoryName, it.displayUom]);
 
   const rmCount = items.filter(it => it.itemType === 'RAW_MATERIAL').length;
   const nonInvCount = items.filter(it => it.itemType === 'NON_INVENTORY').length;
+
+  const formatStockQty = (val) => {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return '0';
+    return Number.isInteger(n) ? String(n) : String(Number(n.toFixed(3)));
+  };
 
   useEffect(() => {
     const handler = (e) => {
@@ -239,34 +246,105 @@ function QuotationItemSelect({ items, value, onChange }) {
             </div>
           </div>
 
-          <ul className="max-h-60 overflow-y-auto p-1 divide-y divide-slate-100 dark:divide-slate-800/40">
+          <ul className="max-h-72 overflow-y-auto p-1.5 divide-y divide-slate-100 dark:divide-slate-800/40">
             {filtered.length === 0 ? (
               <li className="px-4 py-6 text-xs text-slate-400 text-center">No items found</li>
             ) : (
-              filtered.map(it => (
-                <li
-                  key={`${it.itemType}-${it.id}`}
-                  onClick={() => { onChange(it); setOpen(false); setSearch(''); }}
-                  className="px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-xl text-[11px] sm:text-xs cursor-pointer hover:bg-indigo-50 hover:text-indigo-700 dark:hover:bg-indigo-950/40 dark:hover:text-indigo-300 transition-colors flex items-center justify-between gap-2"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase shrink-0 ${
-                      it.itemType === 'NON_INVENTORY'
-                        ? 'bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border border-purple-200 dark:border-purple-800'
-                        : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800'
-                    }`}>
-                      {it.itemType === 'NON_INVENTORY' ? 'Non-Inv' : 'RM'}
-                    </span>
-                    <div className="truncate">
-                      <div className="font-bold text-slate-800 dark:text-slate-200 truncate">{it.name}</div>
-                      <div className="text-[10px] text-slate-400 font-mono truncate">
-                        {it.code ? `${it.code} • ` : ''}{it.categoryName || 'General'}
+              filtered.map(it => {
+                const isNonInv = it.itemType === 'NON_INVENTORY';
+                const uomLabel = String(it.displayUom || 'units').toUpperCase();
+                const liveStockQty = !isNonInv && it.currentStock !== null && it.currentStock !== undefined
+                  ? Number(it.currentStock)
+                  : null;
+                const isLow = Boolean(it.isLowStock);
+                const isAdded = addedSet.has(it.id);
+
+                return (
+                  <li
+                    key={`${it.itemType}-${it.id}`}
+                    onClick={() => { onChange(it); setOpen(false); setSearch(''); }}
+                    className={`px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-xl text-[11px] sm:text-xs cursor-pointer transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                      isAdded
+                        ? 'bg-emerald-50/50 dark:bg-emerald-950/20 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
+                        : 'hover:bg-indigo-50/70 dark:hover:bg-indigo-950/40'
+                    }`}
+                  >
+                    <div className="flex items-start sm:items-center gap-2 min-w-0">
+                      <span className={`px-2 py-0.5 rounded-md text-[9.5px] font-extrabold uppercase shrink-0 ${
+                        isNonInv
+                          ? 'bg-purple-100 text-purple-700 dark:bg-purple-950/80 dark:text-purple-300 border border-purple-200 dark:border-purple-800'
+                          : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                      }`}>
+                        {isNonInv ? 'Non-Inventory' : 'Raw Material'}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className={`font-bold truncate ${isLow ? 'text-amber-800 dark:text-amber-300' : 'text-slate-900 dark:text-slate-100'}`}>
+                            {it.name}
+                          </span>
+                          {isAdded && (
+                            <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/80 px-1.5 py-0.2 rounded border border-emerald-300 dark:border-emerald-700 shrink-0">
+                              <CheckCircle2 className="w-2.5 h-2.5" /> Added
+                            </span>
+                          )}
+                        </div>
+                        {it.description && it.description !== it.name && (
+                          <div className="text-[10px] text-slate-400 dark:text-slate-500 truncate">{it.description}</div>
+                        )}
                       </div>
                     </div>
-                  </div>
-                  <span className="font-mono text-slate-400 text-[11px] shrink-0">{it.displayUom || 'units'}</span>
-                </li>
-              ))
+
+                    <div className="flex items-center gap-1.5 shrink-0 flex-wrap sm:flex-nowrap justify-start sm:justify-end">
+                      {/* Live Available Stock Badge (matches /purchase-orders/create) */}
+                      {isNonInv ? (
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border border-purple-200/80 dark:border-purple-800/60">
+                          Non-Stock
+                        </span>
+                      ) : liveStockQty !== null ? (
+                        liveStockQty <= 0 ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold font-mono bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
+                            Out of Stock: 0 {uomLabel}
+                          </span>
+                        ) : isLow ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold font-mono bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                            Stock: {formatStockQty(liveStockQty)} {uomLabel} (Low)
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold font-mono bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800">
+                            Stock: {formatStockQty(liveStockQty)} {uomLabel}
+                          </span>
+                        )
+                      ) : null}
+
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/60">
+                        <Tag className="w-2.5 h-2.5 mr-1 opacity-70" />
+                        {it.categoryName || 'General'}
+                      </span>
+
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-mono">
+                        <Scale className="w-2.5 h-2.5 mr-1 opacity-70" />
+                        {uomLabel}
+                      </span>
+
+                      {it.code && (
+                        <span className="text-[10px] font-mono font-medium text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded-md border border-slate-200 dark:border-slate-700">
+                          {it.code}
+                        </span>
+                      )}
+
+                      {it.ratePerUnit ? (
+                        <span className="text-[10px] font-semibold text-slate-700 dark:text-slate-200 font-mono">
+                          ₹{Number(it.ratePerUnit).toFixed(2)}
+                        </span>
+                      ) : null}
+
+                      <span className="p-1 rounded-md text-indigo-600 dark:text-indigo-400 bg-indigo-50/70 dark:bg-indigo-950/40 shrink-0">
+                        <Plus className="w-3.5 h-3.5" />
+                      </span>
+                    </div>
+                  </li>
+                );
+              })
             )}
           </ul>
         </div>
@@ -369,16 +447,28 @@ export default function RMQuotationPage() {
   const [instructionNote, setInstructionNote] = useState('');
   const [quotationItems, setQuotationItems] = useState([]);
 
-  // Fetch Raw Materials from /rm-stock (working API)
+  // Fetch Raw Materials master catalog (canonical Primary UOM: unitId) — matches Direct Order (/purchase-orders/create)
   const { data: rawMaterials = [] } = useQuery({
-    queryKey: ['rawMaterials'],
+    queryKey: ['raw-materials-setup'],
+    queryFn: async () => {
+      try {
+        const res = await api.get('/item-setup/raw-material');
+        return res.data || [];
+      } catch (err) {
+        return [];
+      }
+    }
+  });
+
+  // Fetch live RM stock quantities & low-stock alert levels — matches Direct Order (/purchase-orders/create)
+  const { data: rmStock = [] } = useQuery({
+    queryKey: ['rm-stock'],
     queryFn: async () => {
       try {
         const res = await api.get('/rm-stock');
         return res.data || [];
       } catch (err) {
-        const res = await api.get('/item-setup/raw-material');
-        return res.data || [];
+        return [];
       }
     }
   });
@@ -396,24 +486,39 @@ export default function RMQuotationPage() {
     }
   });
 
-  // Unified purchasable catalog (Inventory Raw Materials + Non-Inventory Items)
+  // Unified purchasable catalog (uses Primary UOM + live available stock, identical to Direct Order)
   const purchasableItems = useMemo(() => {
-    const rmList = (rawMaterials || []).map(rm => ({
+    const stockMap = new Map();
+    const lowStockIds = new Set();
+    (rmStock || []).forEach(s => {
+      stockMap.set(s.id, Number(s.availableQuantity || 0));
+      if (s.alertLevel != null && Number(s.availableQuantity) <= Number(s.alertLevel)) {
+        lowStockIds.add(s.id);
+      }
+    });
+
+    const sourceRms = rawMaterials.length > 0 ? rawMaterials : rmStock;
+    const rmList = (sourceRms || []).map(rm => ({
       ...rm,
       itemType: 'RAW_MATERIAL',
       categoryName: rm.category?.name || (typeof rm.category === 'string' ? rm.category : '') || 'General',
-      displayUom: rm.consumptionUnit || rm.unit || rm.unitId || 'Kg'
+      // Always prefer Primary UOM (unitId), matching Direct Order (/purchase-orders/create)
+      displayUom: rm.unitId || rm.unit || rm.consumptionUnit || 'units',
+      isLowStock: lowStockIds.has(rm.id),
+      currentStock: stockMap.has(rm.id) ? stockMap.get(rm.id) : (Number(rm.currentStock) || 0),
     }));
 
     const nonInvList = (nonInventoryItems || []).map(ni => ({
       ...ni,
       itemType: 'NON_INVENTORY',
       categoryName: ni.category || 'Non-Inventory',
-      displayUom: ni.unitId || 'pcs'
+      displayUom: ni.unitId || 'pcs',
+      isLowStock: false,
+      currentStock: null,
     }));
 
     return [...rmList, ...nonInvList];
-  }, [rawMaterials, nonInventoryItems]);
+  }, [rawMaterials, rmStock, nonInventoryItems]);
 
   // Fetch Suppliers
   const { data: suppliers = [] } = useQuery({
@@ -514,7 +619,7 @@ export default function RMQuotationPage() {
         itemType: item.itemType || 'RAW_MATERIAL',
         category: item.categoryName || item.category || 'General',
         quantity: 1,
-        unit: item.displayUom || item.consumptionUnit || item.unit || 'Kg',
+        unit: item.displayUom || item.unitId || item.unit || 'units',
         gstApplicable: true
       }
     ]);
@@ -711,7 +816,7 @@ export default function RMQuotationPage() {
             <div className="p-2 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 shrink-0">
               <FileText className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
-            <h1 className="text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight truncate">RM Quotations</h1>
+            <h1 className="text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight truncate">Quotation Order</h1>
           </div>
           <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-1">
             Request raw material pricing from multiple suppliers via secure links & compare submitted quotes.
@@ -784,13 +889,13 @@ export default function RMQuotationPage() {
         {isLoading ? (
           <div className="p-12 text-center text-slate-400 space-y-3">
             <RefreshCw className="w-8 h-8 text-indigo-500 animate-spin mx-auto" />
-            <p className="text-xs">Loading RM Quotations...</p>
+            <p className="text-xs">Loading Quotation Orders...</p>
           </div>
         ) : quotationsData.length === 0 ? (
           <div className="p-16 text-center text-slate-400 space-y-4">
             <FileText className="w-12 h-12 text-slate-300 dark:text-slate-700 mx-auto" />
             <div>
-              <h3 className="text-base font-bold text-slate-700 dark:text-slate-300">No RM Quotations Found</h3>
+              <h3 className="text-base font-bold text-slate-700 dark:text-slate-300">No Quotation Orders Found</h3>
               <p className="text-xs text-slate-500 mt-1">Create a quotation request to send to suppliers and receive pricing.</p>
             </div>
             <Button
@@ -1598,7 +1703,7 @@ export default function RMQuotationPage() {
                   <FileText className="w-5 h-5 sm:w-6 sm:h-6 text-white drop-shadow-sm" />
                 </div>
                 <div className="min-w-0">
-                  <h2 className="text-base sm:text-xl font-black tracking-tight truncate">Create RM Quotation Request</h2>
+                  <h2 className="text-base sm:text-xl font-black tracking-tight truncate">Create Quotation Order Request</h2>
                   <p className="text-[11px] sm:text-xs text-purple-200/90 font-medium mt-0.5 truncate sm:whitespace-normal">
                     Send pricing requests to multiple suppliers via secure link
                   </p>
@@ -1685,6 +1790,7 @@ export default function RMQuotationPage() {
                     items={purchasableItems}
                     value={null}
                     onChange={handleAddQuotationItem}
+                    selectedIds={quotationItems.map((it) => it.materialId)}
                   />
                 </div>
 
