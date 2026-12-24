@@ -5,7 +5,41 @@ const { getUserId, getUserName, logCrmAudit } = require('./crm.helpers');
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const DEFAULT_ROOT_FOLDER_NAME = process.env.GOOGLE_DRIVE_ROOT_FOLDER_NAME || 'ERP Sales CRM';
 
-let cachedRootFolderId = null;
+// Short-lived in-memory caches (invalidated on every Drive write mutation & ?refresh=1)
+const ROOT_CACHE_TTL_MS = 10 * 60 * 1000;   // 10 min
+const STORAGE_CACHE_TTL_MS = 60 * 1000;     // 60 sec
+const FOLDERS_CACHE_TTL_MS = 60 * 1000;     // 60 sec
+const ITEMS_CACHE_TTL_MS = 30 * 1000;       // 30 sec
+
+let cachedDriveBundle = null; // { key, drive, cfg }
+let cachedRootFolder = null;  // { id, name, expiresAt }
+let cachedStorage = null;     // { data, expiresAt }
+let cachedFolders = null;     // { data, expiresAt }
+const itemsCache = new Map(); // cacheKey -> { data, expiresAt }
+const inFlight = new Map();   // key -> Promise
+
+function dedupeInFlight(key, factory) {
+  if (inFlight.has(key)) return inFlight.get(key);
+  const p = Promise.resolve()
+    .then(factory)
+    .finally(() => {
+      inFlight.delete(key);
+    });
+  inFlight.set(key, p);
+  return p;
+}
+
+function invalidateDriveDataCaches({ includeRoot = false, includeStorage = true } = {}) {
+  if (includeRoot) cachedRootFolder = null;
+  if (includeStorage) cachedStorage = null;
+  cachedFolders = null;
+  itemsCache.clear();
+}
+
+function resetDriveClientCache() {
+  cachedDriveBundle = null;
+  invalidateDriveDataCaches({ includeRoot: true, includeStorage: true });
+}
 
 function readDriveConfig() {
   const clientId = String(process.env.GOOGLE_DRIVE_CLIENT_ID || process.env.CLIENT_ID || '').trim();
@@ -35,6 +69,13 @@ function getDriveClient() {
     err.missingKeys = cfg.missingKeys;
     throw err;
   }
+
+  // Reuse singleton OAuth2 + Drive client so Google's cached access token is preserved across requests
+  const cfgKey = `${cfg.clientId}|${cfg.refreshToken}|${cfg.explicitRootId}`;
+  if (cachedDriveBundle && cachedDriveBundle.key === cfgKey) {
+    return { drive: cachedDriveBundle.drive, cfg };
+  }
+
   // Lazy-require googleapis so server startup & unrelated scripts stay fast
   const { google } = require('googleapis');
   const oauth2Client = new google.auth.OAuth2(
@@ -43,10 +84,9 @@ function getDriveClient() {
     'https://developers.google.com/oauthplayground'
   );
   oauth2Client.setCredentials({ refresh_token: cfg.refreshToken });
-  return {
-    drive: google.drive({ version: 'v3', auth: oauth2Client }),
-    cfg,
-  };
+  const drive = google.drive({ version: 'v3', auth: oauth2Client });
+  cachedDriveBundle = { key: cfgKey, drive, cfg };
+  return { drive, cfg };
 }
 
 function escapeDriveQuery(val) {
@@ -124,56 +164,146 @@ function computeStoragePayload(aboutData) {
   };
 }
 
-async function resolveRootFolder(drive, cfg) {
-  if (cfg.explicitRootId) {
-    try {
-      const meta = await drive.files.get({
-        fileId: cfg.explicitRootId,
-        fields: 'id, name, mimeType, trashed',
-      });
-      if (meta.data?.id && !meta.data.trashed) {
-        return { id: meta.data.id, name: meta.data.name || DEFAULT_ROOT_FOLDER_NAME };
-      }
-    } catch {
-      // Fallback to auto-find / auto-create root folder
+async function resolveRootFolder(drive, cfg, { forceRefresh = false } = {}) {
+  const now = Date.now();
+  if (!forceRefresh && cachedRootFolder && cachedRootFolder.expiresAt > now) {
+    return { id: cachedRootFolder.id, name: cachedRootFolder.name };
+  }
+
+  return dedupeInFlight('root-folder', async () => {
+    const innerNow = Date.now();
+    if (!forceRefresh && cachedRootFolder && cachedRootFolder.expiresAt > innerNow) {
+      return { id: cachedRootFolder.id, name: cachedRootFolder.name };
     }
-  }
 
-  if (cachedRootFolderId) {
-    try {
-      const meta = await drive.files.get({
-        fileId: cachedRootFolderId,
-        fields: 'id, name, trashed',
-      });
-      if (meta.data?.id && !meta.data.trashed) {
-        return { id: meta.data.id, name: meta.data.name || DEFAULT_ROOT_FOLDER_NAME };
+    if (cfg.explicitRootId) {
+      try {
+        const meta = await drive.files.get({
+          fileId: cfg.explicitRootId,
+          fields: 'id, name, mimeType, trashed',
+        });
+        if (meta.data?.id && !meta.data.trashed) {
+          cachedRootFolder = {
+            id: meta.data.id,
+            name: meta.data.name || DEFAULT_ROOT_FOLDER_NAME,
+            expiresAt: Date.now() + ROOT_CACHE_TTL_MS,
+          };
+          return { id: cachedRootFolder.id, name: cachedRootFolder.name };
+        }
+      } catch {
+        // Fallback to auto-find / auto-create root folder
       }
-    } catch {
-      cachedRootFolderId = null;
     }
-  }
 
-  const found = await drive.files.list({
-    q: `name = '${escapeDriveQuery(DEFAULT_ROOT_FOLDER_NAME)}' and mimeType = '${FOLDER_MIME}' and 'root' in parents and trashed = false`,
-    fields: 'files(id, name)',
-    pageSize: 1,
-    spaces: 'drive',
-  });
-  if (found.data?.files?.length) {
-    cachedRootFolderId = found.data.files[0].id;
-    return { id: found.data.files[0].id, name: found.data.files[0].name };
-  }
+    if (cachedRootFolder?.id) {
+      try {
+        const meta = await drive.files.get({
+          fileId: cachedRootFolder.id,
+          fields: 'id, name, trashed',
+        });
+        if (meta.data?.id && !meta.data.trashed) {
+          cachedRootFolder = {
+            id: meta.data.id,
+            name: meta.data.name || DEFAULT_ROOT_FOLDER_NAME,
+            expiresAt: Date.now() + ROOT_CACHE_TTL_MS,
+          };
+          return { id: cachedRootFolder.id, name: cachedRootFolder.name };
+        }
+      } catch {
+        cachedRootFolder = null;
+      }
+    }
 
-  const created = await drive.files.create({
-    requestBody: {
-      name: DEFAULT_ROOT_FOLDER_NAME,
-      mimeType: FOLDER_MIME,
-      description: 'System root folder for Manufacturing ERP — Sales CRM Documents (Google Drive Sync)',
-    },
-    fields: 'id, name',
+    const found = await drive.files.list({
+      q: `name = '${escapeDriveQuery(DEFAULT_ROOT_FOLDER_NAME)}' and mimeType = '${FOLDER_MIME}' and 'root' in parents and trashed = false`,
+      fields: 'files(id, name)',
+      pageSize: 1,
+      spaces: 'drive',
+    });
+    if (found.data?.files?.length) {
+      const f = found.data.files[0];
+      cachedRootFolder = {
+        id: f.id,
+        name: f.name,
+        expiresAt: Date.now() + ROOT_CACHE_TTL_MS,
+      };
+      return { id: f.id, name: f.name };
+    }
+
+    const created = await drive.files.create({
+      requestBody: {
+        name: DEFAULT_ROOT_FOLDER_NAME,
+        mimeType: FOLDER_MIME,
+        description: 'System root folder for Manufacturing ERP — Sales CRM Documents (Google Drive Sync)',
+      },
+      fields: 'id, name',
+    });
+    cachedRootFolder = {
+      id: created.data.id,
+      name: created.data.name,
+      expiresAt: Date.now() + ROOT_CACHE_TTL_MS,
+    };
+    return { id: created.data.id, name: created.data.name };
   });
-  cachedRootFolderId = created.data.id;
-  return { id: created.data.id, name: created.data.name };
+}
+
+async function fetchStorageCached(drive, { forceRefresh = false } = {}) {
+  const now = Date.now();
+  if (!forceRefresh && cachedStorage && cachedStorage.expiresAt > now) {
+    return cachedStorage.data;
+  }
+  return dedupeInFlight('storage', async () => {
+    const innerNow = Date.now();
+    if (!forceRefresh && cachedStorage && cachedStorage.expiresAt > innerNow) {
+      return cachedStorage.data;
+    }
+    const aboutRes = await drive.about.get({ fields: 'storageQuota,user' });
+    const payload = computeStoragePayload(aboutRes.data);
+    cachedStorage = { data: payload, expiresAt: Date.now() + STORAGE_CACHE_TTL_MS };
+    return payload;
+  });
+}
+
+async function fetchFoldersCached(drive, cfg, root, { forceRefresh = false } = {}) {
+  const now = Date.now();
+  if (!forceRefresh && cachedFolders && cachedFolders.expiresAt > now && cachedFolders.data?.rootFolderId === root.id) {
+    return cachedFolders.data;
+  }
+  return dedupeInFlight(`folders:${root.id}`, async () => {
+    const innerNow = Date.now();
+    if (!forceRefresh && cachedFolders && cachedFolders.expiresAt > innerNow && cachedFolders.data?.rootFolderId === root.id) {
+      return cachedFolders.data;
+    }
+    const listRes = await drive.files.list({
+      q: `mimeType = '${FOLDER_MIME}' and trashed = false`,
+      fields: 'files(id, name, parents, description, createdTime, modifiedTime, webViewLink, shared, owners(displayName,emailAddress,photoLink))',
+      pageSize: 200,
+      orderBy: 'name',
+      spaces: 'drive',
+    });
+    const all = (listRes.data.files || []).map(normalizeDriveItem);
+    const childrenMap = new Map();
+    all.forEach((f) => {
+      const pid = f.parents[0] || '__root__';
+      if (!childrenMap.has(pid)) childrenMap.set(pid, []);
+      childrenMap.get(pid).push(f);
+    });
+
+    const buildTree = (parentId, depth = 0) => {
+      if (depth > 8) return [];
+      const kids = childrenMap.get(parentId) || [];
+      return kids.map((k) => ({ ...k, children: buildTree(k.id, depth + 1) }));
+    };
+
+    const payload = {
+      rootFolderId: root.id,
+      rootFolderName: root.name,
+      tree: buildTree(root.id, 0),
+      flat: all,
+    };
+    cachedFolders = { data: payload, expiresAt: Date.now() + FOLDERS_CACHE_TTL_MS };
+    return payload;
+  });
 }
 
 async function buildBreadcrumbs(drive, currentFolderId, root) {
@@ -205,6 +335,80 @@ async function buildBreadcrumbs(drive, currentFolderId, root) {
   return chain.length ? chain : [{ id: root.id, name: root.name }];
 }
 
+async function fetchItemsPayload(drive, root, { folderId, search = '', typeFilter = 'all', sort = 'modified_desc', forceRefresh = false } = {}) {
+  const targetFolderId = String(folderId || root.id).trim() || root.id;
+  const cleanSearch = String(search || '').trim();
+  const cleanType = String(typeFilter || 'all').toLowerCase();
+  const cleanSort = String(sort || 'modified_desc');
+
+  const canCache = !cleanSearch;
+  const cacheKey = `${targetFolderId}|${cleanType}|${cleanSort}`;
+  const now = Date.now();
+  if (canCache && !forceRefresh) {
+    const cached = itemsCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) return cached.data;
+  }
+
+  const runFetch = async () => {
+    const qParts = ['trashed = false'];
+    if (cleanSearch) {
+      qParts.push(`name contains '${escapeDriveQuery(cleanSearch)}'`);
+    } else {
+      qParts.push(`'${escapeDriveQuery(targetFolderId)}' in parents`);
+    }
+
+    const orderMap = {
+      name_asc: 'folder,name',
+      name_desc: 'folder,name desc',
+      modified_desc: 'folder,modifiedTime desc',
+      modified_asc: 'folder,modifiedTime',
+      size_desc: 'folder,quotaBytesUsed desc',
+    };
+
+    const [folderMetaRes, listRes, breadcrumbs] = await Promise.all([
+      drive.files.get({
+        fileId: targetFolderId,
+        fields: 'id, name, mimeType, description, parents, createdTime, modifiedTime, webViewLink, shared, owners(displayName,emailAddress,photoLink), lastModifyingUser(displayName)',
+      }),
+      drive.files.list({
+        q: qParts.join(' and '),
+        fields: 'files(id, name, mimeType, size, parents, description, createdTime, modifiedTime, webViewLink, webContentLink, thumbnailLink, shared, owners(displayName,emailAddress,photoLink), lastModifyingUser(displayName))',
+        pageSize: 200,
+        orderBy: orderMap[cleanSort] || 'folder,modifiedTime desc',
+        spaces: 'drive',
+      }),
+      buildBreadcrumbs(drive, targetFolderId, root),
+    ]);
+
+    let items = (listRes.data.files || []).map(normalizeDriveItem);
+    if (cleanType && cleanType !== 'all') {
+      if (cleanType === 'documents') {
+        items = items.filter((it) => ['pdf', 'doc', 'sheet', 'slide'].includes(it.category));
+      } else {
+        items = items.filter((it) => it.category === cleanType);
+      }
+    }
+
+    const payload = {
+      rootFolderId: root.id,
+      rootFolderName: root.name,
+      folder: normalizeDriveItem(folderMetaRes.data),
+      breadcrumbs,
+      folders: items.filter((it) => it.isFolder),
+      files: items.filter((it) => !it.isFolder),
+      items,
+    };
+
+    if (canCache) {
+      if (itemsCache.size > 100) itemsCache.clear();
+      itemsCache.set(cacheKey, { data: payload, expiresAt: Date.now() + ITEMS_CACHE_TTL_MS });
+    }
+    return payload;
+  };
+
+  return canCache ? dedupeInFlight(`items:${cacheKey}`, runFetch) : runFetch();
+}
+
 function handleDriveError(res, err, next) {
   if (err?.code === 'DRIVE_NOT_CONFIGURED') {
     return res.status(503).json({
@@ -217,18 +421,75 @@ function handleDriveError(res, err, next) {
   const googleStatus = err?.code || err?.response?.status;
   const googleMsg = err?.response?.data?.error_description || err?.response?.data?.error?.message || err?.message || 'Google Drive error';
   if (googleStatus === 400 && String(googleMsg).includes('invalid_grant')) {
+    resetDriveClientCache();
     return res.status(401).json({
       code: 'DRIVE_INVALID_GRANT',
       message: 'Google Drive refresh token expired or invalid (invalid_grant). Regenerate REFRESH_TOKEN in OAuth Playground after publishing the app.',
     });
   }
   if (googleStatus === 401 || googleStatus === 403 || googleStatus === 404) {
+    if (googleStatus === 404) cachedRootFolder = null;
     return res.status(Number(googleStatus)).json({ message: googleMsg });
   }
   return next(err);
 }
 
 class CrmDriveController {
+  // GET /api/crm/drive/init — single fast initial load (status + storage + folders + root items in parallel)
+  async getInit(req, res) {
+    const cfg = readDriveConfig();
+    if (!cfg.configured) {
+      return res.json({
+        configured: false,
+        missingKeys: cfg.missingKeys,
+        rootFolderName: DEFAULT_ROOT_FOLDER_NAME,
+        storage: null,
+        folderTree: null,
+        itemsData: null,
+      });
+    }
+    const forceRefresh = req.query?.refresh === '1' || req.query?.refresh === 'true';
+    try {
+      const { drive } = getDriveClient();
+      const [root, storage] = await Promise.all([
+        resolveRootFolder(drive, cfg, { forceRefresh }),
+        fetchStorageCached(drive, { forceRefresh }),
+      ]);
+      const requestedFolderId = String(req.query?.folderId || root.id).trim() || root.id;
+      const [folderTree, itemsData] = await Promise.all([
+        fetchFoldersCached(drive, cfg, root, { forceRefresh }),
+        fetchItemsPayload(drive, root, {
+          folderId: requestedFolderId,
+          search: req.query?.search || '',
+          typeFilter: req.query?.type || 'all',
+          sort: req.query?.sort || 'modified_desc',
+          forceRefresh,
+        }),
+      ]);
+      return res.json({
+        configured: true,
+        missingKeys: [],
+        rootFolderId: root.id,
+        rootFolderName: root.name,
+        storage,
+        folderTree,
+        itemsData,
+      });
+    } catch (err) {
+      const googleMsg = err?.response?.data?.error_description || err?.response?.data?.error?.message || err?.message;
+      if (String(googleMsg).includes('invalid_grant')) resetDriveClientCache();
+      return res.json({
+        configured: false,
+        error: googleMsg,
+        missingKeys: [],
+        rootFolderName: DEFAULT_ROOT_FOLDER_NAME,
+        storage: null,
+        folderTree: null,
+        itemsData: null,
+      });
+    }
+  }
+
   // GET /api/crm/drive/status
   async getStatus(req, res) {
     const cfg = readDriveConfig();
@@ -240,21 +501,23 @@ class CrmDriveController {
         storage: null,
       });
     }
+    const forceRefresh = req.query?.refresh === '1' || req.query?.refresh === 'true';
     try {
       const { drive } = getDriveClient();
-      const [aboutRes, root] = await Promise.all([
-        drive.about.get({ fields: 'storageQuota,user' }),
-        resolveRootFolder(drive, cfg),
+      const [storage, root] = await Promise.all([
+        fetchStorageCached(drive, { forceRefresh }),
+        resolveRootFolder(drive, cfg, { forceRefresh }),
       ]);
       return res.json({
         configured: true,
         missingKeys: [],
         rootFolderId: root.id,
         rootFolderName: root.name,
-        storage: computeStoragePayload(aboutRes.data),
+        storage,
       });
     } catch (err) {
       const googleMsg = err?.response?.data?.error_description || err?.response?.data?.error?.message || err?.message;
+      if (String(googleMsg).includes('invalid_grant')) resetDriveClientCache();
       return res.json({
         configured: false,
         error: googleMsg,
@@ -268,9 +531,9 @@ class CrmDriveController {
   // GET /api/crm/drive/storage
   async getStorage(req, res, next) {
     try {
+      const forceRefresh = req.query?.refresh === '1' || req.query?.refresh === 'true';
       const { drive } = getDriveClient();
-      const aboutRes = await drive.about.get({ fields: 'storageQuota,user' });
-      res.json(computeStoragePayload(aboutRes.data));
+      res.json(await fetchStorageCached(drive, { forceRefresh }));
     } catch (err) {
       handleDriveError(res, err, next);
     }
@@ -279,35 +542,10 @@ class CrmDriveController {
   // GET /api/crm/drive/folders — flat list of folders inside root for sidebar tree
   async listFolders(req, res, next) {
     try {
+      const forceRefresh = req.query?.refresh === '1' || req.query?.refresh === 'true';
       const { drive, cfg } = getDriveClient();
-      const root = await resolveRootFolder(drive, cfg);
-      const listRes = await drive.files.list({
-        q: `mimeType = '${FOLDER_MIME}' and trashed = false`,
-        fields: 'files(id, name, parents, description, createdTime, modifiedTime, webViewLink, shared, owners(displayName,emailAddress,photoLink))',
-        pageSize: 200,
-        orderBy: 'name',
-        spaces: 'drive',
-      });
-      const all = (listRes.data.files || []).map(normalizeDriveItem);
-      const childrenMap = new Map();
-      all.forEach((f) => {
-        const pid = f.parents[0] || '__root__';
-        if (!childrenMap.has(pid)) childrenMap.set(pid, []);
-        childrenMap.get(pid).push(f);
-      });
-
-      const buildTree = (parentId, depth = 0) => {
-        if (depth > 8) return [];
-        const kids = childrenMap.get(parentId) || [];
-        return kids.map((k) => ({ ...k, children: buildTree(k.id, depth + 1) }));
-      };
-
-      res.json({
-        rootFolderId: root.id,
-        rootFolderName: root.name,
-        tree: buildTree(root.id, 0),
-        flat: all,
-      });
+      const root = await resolveRootFolder(drive, cfg, { forceRefresh });
+      res.json(await fetchFoldersCached(drive, cfg, root, { forceRefresh }));
     } catch (err) {
       handleDriveError(res, err, next);
     }
@@ -316,64 +554,17 @@ class CrmDriveController {
   // GET /api/crm/drive/items?folderId=&search=&type=&sort=
   async listItems(req, res, next) {
     try {
+      const forceRefresh = req.query?.refresh === '1' || req.query?.refresh === 'true';
       const { drive, cfg } = getDriveClient();
-      const root = await resolveRootFolder(drive, cfg);
-      const targetFolderId = String(req.query.folderId || root.id).trim() || root.id;
-      const search = String(req.query.search || '').trim();
-      const typeFilter = String(req.query.type || 'all').toLowerCase();
-      const sort = String(req.query.sort || 'modified_desc');
-
-      const qParts = ['trashed = false'];
-      if (search) {
-        qParts.push(`name contains '${escapeDriveQuery(search)}'`);
-      } else {
-        qParts.push(`'${escapeDriveQuery(targetFolderId)}' in parents`);
-      }
-
-      const orderMap = {
-        name_asc: 'folder,name',
-        name_desc: 'folder,name desc',
-        modified_desc: 'folder,modifiedTime desc',
-        modified_asc: 'folder,modifiedTime',
-        size_desc: 'folder,quotaBytesUsed desc',
-      };
-
-      const [folderMetaRes, listRes, breadcrumbs] = await Promise.all([
-        drive.files.get({
-          fileId: targetFolderId,
-          fields: 'id, name, mimeType, description, parents, createdTime, modifiedTime, webViewLink, shared, owners(displayName,emailAddress,photoLink), lastModifyingUser(displayName)',
-        }),
-        drive.files.list({
-          q: qParts.join(' and '),
-          fields: 'files(id, name, mimeType, size, parents, description, createdTime, modifiedTime, webViewLink, webContentLink, thumbnailLink, shared, owners(displayName,emailAddress,photoLink), lastModifyingUser(displayName))',
-          pageSize: 200,
-          orderBy: orderMap[sort] || 'folder,modifiedTime desc',
-          spaces: 'drive',
-        }),
-        buildBreadcrumbs(drive, targetFolderId, root),
-      ]);
-
-      let items = (listRes.data.files || []).map(normalizeDriveItem);
-      if (typeFilter && typeFilter !== 'all') {
-        if (typeFilter === 'documents') {
-          items = items.filter((it) => ['pdf', 'doc', 'sheet', 'slide'].includes(it.category));
-        } else {
-          items = items.filter((it) => it.category === typeFilter);
-        }
-      }
-
-      const folders = items.filter((it) => it.isFolder);
-      const files = items.filter((it) => !it.isFolder);
-
-      res.json({
-        rootFolderId: root.id,
-        rootFolderName: root.name,
-        folder: normalizeDriveItem(folderMetaRes.data),
-        breadcrumbs,
-        folders,
-        files,
-        items,
+      const root = await resolveRootFolder(drive, cfg, { forceRefresh });
+      const payload = await fetchItemsPayload(drive, root, {
+        folderId: req.query.folderId || root.id,
+        search: req.query.search || '',
+        typeFilter: req.query.type || 'all',
+        sort: req.query.sort || 'modified_desc',
+        forceRefresh,
       });
+      res.json(payload);
     } catch (err) {
       handleDriveError(res, err, next);
     }
@@ -397,6 +588,7 @@ class CrmDriveController {
         },
         fields: 'id, name, mimeType, parents, description, createdTime, modifiedTime, webViewLink, shared, owners(displayName,emailAddress,photoLink)',
       });
+      invalidateDriveDataCaches({ includeStorage: false });
       await logCrmAudit(req, 'DriveFolder', created.data.id, 'CREATE', `Created Google Drive folder "${name}"`).catch(() => {});
       res.status(201).json(normalizeDriveItem(created.data));
     } catch (err) {
@@ -432,6 +624,7 @@ class CrmDriveController {
         results.push(normalizeDriveItem(created.data));
       }
 
+      invalidateDriveDataCaches({ includeStorage: true });
       await logCrmAudit(
         req,
         'DriveFile',
@@ -440,10 +633,10 @@ class CrmDriveController {
         `Uploaded ${results.length} file(s) to Google Drive: ${results.map((r) => r.name).join(', ')}`
       ).catch(() => {});
 
-      const aboutRes = await drive.about.get({ fields: 'storageQuota,user' }).catch(() => null);
+      const storage = await fetchStorageCached(drive, { forceRefresh: true }).catch(() => null);
       res.status(201).json({
         uploaded: results,
-        storage: aboutRes ? computeStoragePayload(aboutRes.data) : null,
+        storage,
       });
     } catch (err) {
       handleDriveError(res, err, next);
@@ -462,7 +655,7 @@ class CrmDriveController {
       const { id } = req.params;
       const body = {};
       if (req.body?.name !== undefined) {
-        const n = String(req.body.name).trim();
+        const n = String(req.body.name || '').trim();
         if (!n) return res.status(400).json({ message: 'Name cannot be empty.' });
         body.name = n;
       }
@@ -478,6 +671,7 @@ class CrmDriveController {
         requestBody: body,
         fields: 'id, name, mimeType, size, parents, description, createdTime, modifiedTime, webViewLink, webContentLink, thumbnailLink, shared, owners(displayName,emailAddress,photoLink), lastModifyingUser(displayName)',
       });
+      invalidateDriveDataCaches({ includeStorage: false });
       res.json(normalizeDriveItem(updated.data));
     } catch (err) {
       handleDriveError(res, err, next);
@@ -494,12 +688,13 @@ class CrmDriveController {
         requestBody: { trashed: true },
         fields: 'id, trashed',
       });
+      invalidateDriveDataCaches({ includeStorage: true });
       await logCrmAudit(req, 'DriveItem', id, 'DELETE', 'Moved Google Drive item to trash').catch(() => {});
-      const aboutRes = await drive.about.get({ fields: 'storageQuota,user' }).catch(() => null);
+      const storage = await fetchStorageCached(drive, { forceRefresh: true }).catch(() => null);
       res.json({
         success: true,
         id,
-        storage: aboutRes ? computeStoragePayload(aboutRes.data) : null,
+        storage,
       });
     } catch (err) {
       handleDriveError(res, err, next);
@@ -540,3 +735,5 @@ module.exports = new CrmDriveController();
 module.exports.readDriveConfig = readDriveConfig;
 module.exports.classifyMimeType = classifyMimeType;
 module.exports.computeStoragePayload = computeStoragePayload;
+module.exports.invalidateDriveDataCaches = invalidateDriveDataCaches;
+module.exports.resetDriveClientCache = resetDriveClientCache;

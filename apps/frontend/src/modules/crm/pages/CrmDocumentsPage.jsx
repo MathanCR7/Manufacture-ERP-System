@@ -326,12 +326,58 @@ function DrivePreviewModal({ item, onClose, onDownload }) {
   );
 }
 
+import { Skeleton } from '@/components/ui/skeleton';
+
+function DriveWorkspaceSkeleton() {
+  return (
+    <div className="pt-2 pb-4 min-h-[580px] lg:h-[calc(100vh-88px)] flex flex-col">
+      <div className="flex-1 min-h-0 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-sm flex flex-col lg:flex-row">
+        <aside className="w-full lg:w-64 shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/80 p-3 flex flex-col justify-between gap-4">
+          <div className="space-y-2.5">
+            <Skeleton className="h-8 w-full rounded-lg" />
+            <Skeleton className="h-4 w-24 rounded" />
+            <Skeleton className="h-6 w-4/5 rounded-md" />
+            <Skeleton className="h-6 w-3/4 rounded-md ml-3" />
+            <Skeleton className="h-6 w-2/3 rounded-md ml-3" />
+          </div>
+          <div className="space-y-2 border-t border-slate-200 dark:border-slate-800 pt-3">
+            <Skeleton className="h-4 w-36 rounded" />
+            <Skeleton className="h-2.5 w-full rounded-full" />
+            <Skeleton className="h-3 w-28 rounded" />
+            <Skeleton className="h-7 w-full rounded-lg" />
+          </div>
+        </aside>
+        <main className="flex-1 min-w-0 p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-200 dark:border-slate-800">
+            <Skeleton className="h-5 w-40 rounded" />
+            <div className="flex gap-2">
+              <Skeleton className="h-8 w-24 rounded-lg" />
+              <Skeleton className="h-8 w-28 rounded-lg" />
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Skeleton className="h-8 w-56 rounded-lg" />
+            <Skeleton className="h-8 w-28 rounded-lg" />
+            <Skeleton className="h-8 w-36 rounded-lg" />
+          </div>
+          <div className="space-y-2 pt-2">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <Skeleton key={i} className="h-10 w-full rounded-lg" />
+            ))}
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}
+
 export default function CrmDocumentsPage() {
   const qc = useQueryClient();
   const fileInputRef = useRef(null);
 
   const [activeFolderId, setActiveFolderId] = useState('');
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('all');
   const [sort, setSort] = useState('modified_desc');
   const [viewMode, setViewMode] = useState('list'); // 'list' | 'grid'
@@ -341,51 +387,106 @@ export default function CrmDocumentsPage() {
   const [previewItem, setPreviewItem] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
   const [uploadPct, setUploadPct] = useState(null);
+  const [isManualRefreshing, setIsManualRefreshing] = useState(false);
 
-  const { data: statusData, isLoading: statusLoading, refetch: refetchStatus, isFetching: statusFetching } = useQuery({
-    queryKey: ['crm-drive-status'],
-    queryFn: async () => (await api.get('/crm/drive/status')).data,
-    staleTime: 30 * 1000,
+  // Debounce Drive search so typing doesn't spam Google Drive API on every keystroke
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search.trim()), 250);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  // Single fast initial request (status + storage + folder tree + root items fetched in parallel on server)
+  const { data: initData, isLoading: initLoading, refetch: refetchInit, isFetching: initFetching } = useQuery({
+    queryKey: ['crm-drive-init'],
+    queryFn: async () => {
+      const payload = (await api.get('/crm/drive/init')).data;
+      if (payload?.configured) {
+        if (payload.storage) qc.setQueryData(['crm-drive-storage'], payload.storage);
+        if (payload.folderTree) qc.setQueryData(['crm-drive-folders'], payload.folderTree);
+        if (payload.itemsData && payload.rootFolderId) {
+          qc.setQueryData(
+            ['crm-drive-items', payload.rootFolderId, '', 'all', 'modified_desc'],
+            payload.itemsData
+          );
+        }
+      }
+      return payload;
+    },
+    staleTime: 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 
-  const configured = Boolean(statusData?.configured);
-  const rootFolderId = statusData?.rootFolderId || '';
+  const configured = Boolean(initData?.configured);
+  const rootFolderId = initData?.rootFolderId || '';
   const effectiveFolderId = activeFolderId || rootFolderId;
 
   const { data: storageData, refetch: refetchStorage } = useQuery({
     queryKey: ['crm-drive-storage'],
     queryFn: async () => (await api.get('/crm/drive/storage')).data,
     enabled: configured,
-    initialData: statusData?.storage || undefined,
+    staleTime: 60 * 1000,
     refetchInterval: 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 
   const { data: folderTreeData, refetch: refetchFolders } = useQuery({
     queryKey: ['crm-drive-folders'],
     queryFn: async () => (await api.get('/crm/drive/folders')).data,
     enabled: configured,
+    staleTime: 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 
   const { data: itemsData, isLoading: itemsLoading, isFetching: itemsFetching, refetch: refetchItems } = useQuery({
-    queryKey: ['crm-drive-items', effectiveFolderId, search, typeFilter, sort],
+    queryKey: ['crm-drive-items', effectiveFolderId, debouncedSearch, typeFilter, sort],
     queryFn: async () =>
       (await api.get('/crm/drive/items', {
         params: {
           folderId: effectiveFolderId || undefined,
-          search: search.trim() || undefined,
+          search: debouncedSearch || undefined,
           type: typeFilter,
           sort,
         },
       })).data,
-    enabled: configured,
+    enabled: configured && Boolean(effectiveFolderId),
+    staleTime: 30 * 1000,
+    refetchOnWindowFocus: false,
   });
 
-  const currentFolder = itemsData?.folder || null;
-  const breadcrumbs = useMemo(() => itemsData?.breadcrumbs || [], [itemsData]);
+  const handleManualRefresh = async () => {
+    try {
+      setIsManualRefreshing(true);
+      const [freshStorage, freshFolders, freshItems] = await Promise.all([
+        api.get('/crm/drive/storage', { params: { refresh: 1 } }).then((r) => r.data),
+        api.get('/crm/drive/folders', { params: { refresh: 1 } }).then((r) => r.data),
+        api.get('/crm/drive/items', {
+          params: {
+            folderId: effectiveFolderId || undefined,
+            search: debouncedSearch || undefined,
+            type: typeFilter,
+            sort,
+            refresh: 1,
+          },
+        }).then((r) => r.data),
+      ]);
+      qc.setQueryData(['crm-drive-storage'], freshStorage);
+      qc.setQueryData(['crm-drive-folders'], freshFolders);
+      qc.setQueryData(['crm-drive-items', effectiveFolderId, debouncedSearch, typeFilter, sort], freshItems);
+    } catch {
+      refetchItems();
+      refetchFolders();
+      refetchStorage();
+    } finally {
+      setIsManualRefreshing(false);
+    }
+  };
+
+  const currentFolder = itemsData?.folder || initData?.itemsData?.folder || null;
+  const breadcrumbs = useMemo(() => itemsData?.breadcrumbs || initData?.itemsData?.breadcrumbs || [], [itemsData, initData]);
   const items = itemsData?.items || [];
   const inspectedItem = selectedItem || currentFolder;
 
-  const storage = storageData || statusData?.storage || null;
+  const storage = storageData || initData?.storage || null;
   const storageColors = getStorageColors(storage?.level || 'green');
 
   const createFolderMutation = useMutation({
@@ -553,12 +654,8 @@ export default function CrmDocumentsPage() {
     }
   };
 
-  if (statusLoading) {
-    return (
-      <div className="py-24 flex items-center justify-center gap-2 text-xs text-slate-500">
-        <Loader2 className="h-4 w-4 animate-spin text-blue-600" /> Checking Google Drive connection...
-      </div>
-    );
+  if (initLoading) {
+    return <DriveWorkspaceSkeleton />;
   }
 
   if (!configured) {
@@ -570,10 +667,10 @@ export default function CrmDocumentsPage() {
           </h1>
         </div>
         <DriveSetupGuide
-          missingKeys={statusData?.missingKeys || []}
-          errorMsg={statusData?.error || ''}
-          onRetry={() => refetchStatus()}
-          retrying={statusFetching}
+          missingKeys={initData?.missingKeys || []}
+          errorMsg={initData?.error || ''}
+          onRetry={() => refetchInit()}
+          retrying={initFetching}
         />
       </div>
     );
@@ -628,8 +725,8 @@ export default function CrmDocumentsPage() {
                 <FolderTreeNode
                   node={{
                     id: rootFolderId,
-                    name: statusData?.rootFolderName || 'ERP Sales CRM',
-                    children: folderTreeData?.tree || [],
+                    name: initData?.rootFolderName || 'ERP Sales CRM',
+                    children: folderTreeData?.tree || initData?.folderTree?.tree || [],
                   }}
                   activeFolderId={effectiveFolderId}
                   onSelect={(fid) => { setActiveFolderId(fid); setSelectedItem(null); }}
@@ -837,11 +934,11 @@ export default function CrmDocumentsPage() {
               </button>
               <button
                 type="button"
-                onClick={() => { refetchItems(); refetchFolders(); refetchStorage(); }}
+                onClick={handleManualRefresh}
                 title="Refresh Google Drive"
                 className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
-                <RefreshCw className={`h-3.5 w-3.5 ${itemsFetching ? 'animate-spin text-blue-600' : ''}`} />
+                <RefreshCw className={`h-3.5 w-3.5 ${(itemsFetching || isManualRefreshing) ? 'animate-spin text-blue-600' : ''}`} />
               </button>
               <button
                 type="button"

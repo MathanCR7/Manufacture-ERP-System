@@ -208,6 +208,7 @@ router.put('/records/:entityType/:entityId/attachments/:attachmentId', upload.si
 router.delete('/records/:entityType/:entityId/attachments/:attachmentId', (req, res, next) => ops.deleteAttachment(req, res, next));
 
 // Google Drive Documents (folders, multi-file uploads incl. images/PDF/MP3/video, live storage quota)
+router.get('/drive/init', (req, res, next) => driveCtrl.getInit(req, res, next));
 router.get('/drive/status', (req, res, next) => driveCtrl.getStatus(req, res, next));
 router.get('/drive/storage', (req, res, next) => driveCtrl.getStorage(req, res, next));
 router.get('/drive/folders', (req, res, next) => driveCtrl.listFolders(req, res, next));
