@@ -19,6 +19,7 @@ class AuthController {
           ip: req.ip || req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '127.0.0.1',
           path: req.originalUrl || req.url,
           userAgent: req.headers?.['user-agent'],
+          requestId: req.requestId,
         }).catch(() => {});
       }
       next(error);

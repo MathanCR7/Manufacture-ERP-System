@@ -40,6 +40,7 @@ function buildHandler(scopeLabel) {
       path: req.originalUrl || req.url,
       userAgent: req.headers?.['user-agent'],
       scope: scopeLabel,
+      requestId: req.requestId,
     }).catch(() => {});
 
     return res.status(options.statusCode || 429).json({

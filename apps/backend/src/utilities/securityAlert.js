@@ -1,13 +1,76 @@
+const crypto = require('crypto');
+const os = require('os');
 const nodemailer = require('nodemailer');
 const logger = require('./logger');
 
 const COOLDOWN_MS = 15 * 60 * 1000; // 15 minutes per eventType+IP
 const ADMIN_FAIL_WINDOW_MS = 15 * 60 * 1000;
 const ADMIN_FAIL_THRESHOLD = 3;
+const ERP_BASE_URL = String(process.env.ERP_PUBLIC_URL || 'https://erp.leonex.net').replace(/\/+$/, '');
+const SECURITY_LOGS_URL = `${ERP_BASE_URL}/admin/system-logs?folder=security`;
 
 const alertCooldowns = new Map();
 const adminFailBuckets = new Map();
 let cachedMainMasterIds = { at: 0, identifiers: new Set() };
+
+const EVENT_PROFILES = {
+  BRUTE_FORCE_LIMIT_HIT: {
+    severity: 'CRITICAL',
+    actionBadge: 'BLOCKED (HTTP 429)',
+    title: 'Brute-Force Login Attack Blocked',
+    bannerColor: '#b91c1c',
+    badgeBg: '#fee2e2',
+    badgeText: '#991b1b',
+    steps: [
+      'Open System Log Report (security folder) and verify whether the source IP belongs to your office or factory.',
+      'If the IP is unknown, consider blocking it permanently at the server firewall (iptables) or Nginx.',
+      'If the targeted username belongs to a real employee, confirm they did not forget their password and advise a strong password.',
+      'No action is needed for verified coworkers sharing the same office IP — successful logins are unaffected.',
+    ],
+  },
+  PATH_TRAVERSAL_BLOCKED: {
+    severity: 'CRITICAL',
+    actionBadge: 'BLOCKED (HTTP 403 / 400)',
+    title: 'Path Traversal Exploit Attempt Blocked',
+    bannerColor: '#991b1b',
+    badgeBg: '#fee2e2',
+    badgeText: '#7f1d1d',
+    steps: [
+      'Inspect the targeted path in System Log Report to see what file the attacker attempted to access.',
+      'The server blocked the request before reading any file outside uploads/.',
+      'If repeated attempts come from the same IP, block it in Nginx or iptables.',
+      'Confirm production .env and server credentials remain secure.',
+    ],
+  },
+  ADMIN_FAILED_LOGINS: {
+    severity: 'HIGH',
+    actionBadge: 'MONITORED (3+ FAILED)',
+    title: 'Repeated Failed MAIN_MASTER Login Attempts',
+    bannerColor: '#dc2626',
+    badgeBg: '#ffedd5',
+    badgeText: '#9a3412',
+    steps: [
+      'Check if an authorized Master Admin mistyped their password or if the IP is unfamiliar.',
+      'Verify the targeted username/email and browser user-agent shown below.',
+      'At 10 failed attempts from the same IP + username, login will automatically lock for 15 minutes (HTTP 429).',
+      'If this attempt was unauthorized, rotate the MAIN_MASTER password immediately.',
+    ],
+  },
+  SECURITY_ALERT_TEST: {
+    severity: 'TEST',
+    actionBadge: 'TEST VERIFICATION',
+    title: 'ERP Security Alert System — Test Email',
+    bannerColor: '#b91c1c',
+    badgeBg: '#fee2e2',
+    badgeText: '#991b1b',
+    steps: [
+      'No real attack occurred — this is a verification test triggered to confirm email delivery.',
+      'Primary recipient mathansethupathy@gmail.com is configured FIRST in SECURITY_ALERT_EMAIL.',
+      'Real attacks (429 brute-force lockouts, /uploads traversal attempts, and 3+ failed MAIN_MASTER logins) will arrive in this exact format.',
+      'Use the Mute/Unmute icon in the ERP Notification Bell to control the single in-app alert chime.',
+    ],
+  },
+};
 
 function escapeHtml(val = '') {
   return String(val)
@@ -59,67 +122,259 @@ async function resolveRecipients() {
   }
 }
 
-async function sendSecurityEmail({ subject, eventType, message, details }) {
+function buildSecurityEmailHtml({ eventType, message, details, recipients, alertId, isTest = false }) {
+  const profile = EVENT_PROFILES[eventType] || {
+    severity: 'HIGH',
+    actionBadge: 'ALERT TRIGGERED',
+    title: `Security Alert — ${eventType}`,
+    bannerColor: '#b91c1c',
+    badgeBg: '#fee2e2',
+    badgeText: '#991b1b',
+    steps: [
+      'Review the event details below and open System Log Report to inspect surrounding requests.',
+      'Block suspicious external IPs at the firewall or Nginx if needed.',
+    ],
+  };
+
+  const detailEntries = Object.entries(details || {}).filter(
+    ([, v]) => v !== undefined && v !== null && v !== ''
+  );
+
+  const detailRowsHtml = detailEntries
+    .map(([label, value], idx) => {
+      const bg = idx % 2 === 0 ? '#ffffff' : '#fef2f2';
+      const isMono = /IP|Path|Alert_ID|Request_ID|UTC|User|Browser/i.test(label);
+      return `
+        <tr>
+          <td class="detail-label" style="width:36%;padding:10px 14px;background:${bg};border-bottom:1px solid #fecaca;color:#7f1d1d;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.4px;vertical-align:top;">
+            ${escapeHtml(label.replace(/_/g, ' '))}
+          </td>
+          <td class="detail-value" style="width:64%;padding:10px 14px;background:${bg};border-bottom:1px solid #fecaca;color:#0f172a;font-size:13px;font-weight:600;vertical-align:top;word-break:break-word;overflow-wrap:anywhere;${isMono ? 'font-family:Consolas,Menlo,Monaco,monospace;' : ''}">
+            ${escapeHtml(value)}
+          </td>
+        </tr>`;
+    })
+    .join('');
+
+  const stepsHtml = profile.steps
+    .map(
+      (step, i) => `
+        <tr>
+          <td style="padding:5px 8px 5px 0;vertical-align:top;width:24px;">
+            <span style="display:inline-block;width:20px;height:20px;line-height:20px;text-align:center;border-radius:999px;background:#dc2626;color:#ffffff;font-size:11px;font-weight:700;">${i + 1}</span>
+          </td>
+          <td style="padding:5px 0;color:#450a0a;font-size:13px;line-height:1.5;">${escapeHtml(step)}</td>
+        </tr>`
+    )
+    .join('');
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <title>${escapeHtml(profile.title)}</title>
+  <style>
+    @media only screen and (max-width: 620px) {
+      .outer-pad { padding: 12px 8px !important; }
+      .email-card { width: 100% !important; border-radius: 10px !important; }
+      .hero-pad { padding: 20px 16px !important; }
+      .body-pad { padding: 18px 16px !important; }
+      .hero-title { font-size: 19px !important; line-height: 1.3 !important; }
+      .stat-cell { display: block !important; width: 100% !important; padding: 6px 0 !important; border-right: none !important; border-bottom: 1px solid #fecaca !important; }
+      .stat-cell:last-child { border-bottom: none !important; }
+      .detail-label, .detail-value { display: block !important; width: 100% !important; box-sizing: border-box !important; }
+      .detail-label { padding: 8px 12px 2px !important; border-bottom: none !important; }
+      .detail-value { padding: 0 12px 10px !important; }
+      .cta-btn { display: block !important; width: 100% !important; text-align: center !important; box-sizing: border-box !important; }
+    }
+  </style>
+</head>
+<body style="margin:0;padding:0;background-color:#fef2f2;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0f172a;-webkit-text-size-adjust:100%;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#fef2f2;">
+    <tr>
+      <td class="outer-pad" align="center" style="padding:28px 14px;">
+        <table role="presentation" class="email-card" width="620" cellspacing="0" cellpadding="0" border="0" style="width:100%;max-width:620px;background:#ffffff;border:2px solid #dc2626;border-radius:14px;overflow:hidden;box-shadow:0 10px 28px rgba(185,28,28,0.14);">
+
+          <!-- Top Red Alert Header -->
+          <tr>
+            <td class="hero-pad" style="background-color:${profile.bannerColor};background-image:linear-gradient(135deg,#7f1d1d 0%,#dc2626 100%);padding:24px 26px;color:#ffffff;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td>
+                    <span style="display:inline-block;padding:4px 10px;border-radius:999px;background:#ffffff;color:#991b1b;font-size:11px;font-weight:800;letter-spacing:0.8px;text-transform:uppercase;">
+                      &#9888; ${escapeHtml(profile.severity)}
+                    </span>
+                    <span style="display:inline-block;margin-left:6px;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,0.2);color:#ffffff;font-size:11px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;">
+                      ${escapeHtml(profile.actionBadge)}
+                    </span>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding-top:12px;">
+                    <h1 class="hero-title" style="margin:0;font-size:22px;font-weight:800;line-height:1.25;color:#ffffff;">
+                      ${escapeHtml(profile.title)}
+                    </h1>
+                    <p style="margin:6px 0 0;font-size:12px;color:#fee2e2;letter-spacing:0.3px;">
+                      Manufacturing ERP Security Shield &bull; ${escapeHtml(ERP_BASE_URL)} &bull; Ref: ${escapeHtml(alertId)}
+                    </p>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Status Banner Strip -->
+          <tr>
+            <td style="background:${profile.badgeBg};padding:12px 26px;border-bottom:1px solid #fecaca;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td class="stat-cell" style="width:33.3%;padding-right:10px;border-right:1px solid #fca5a5;">
+                    <div style="font-size:10px;font-weight:700;color:#991b1b;text-transform:uppercase;letter-spacing:0.6px;">Source IP</div>
+                    <div style="font-size:14px;font-weight:800;color:#7f1d1d;font-family:Consolas,Menlo,monospace;word-break:break-all;">${escapeHtml(details.Source_IP || 'N/A')}</div>
+                  </td>
+                  <td class="stat-cell" style="width:33.3%;padding:0 10px;border-right:1px solid #fca5a5;">
+                    <div style="font-size:10px;font-weight:700;color:#991b1b;text-transform:uppercase;letter-spacing:0.6px;">Status</div>
+                    <div style="font-size:13px;font-weight:800;color:${profile.badgeText};">${escapeHtml(profile.actionBadge)}</div>
+                  </td>
+                  <td class="stat-cell" style="width:33.3%;padding-left:10px;">
+                    <div style="font-size:10px;font-weight:700;color:#991b1b;text-transform:uppercase;letter-spacing:0.6px;">Time (IST)</div>
+                    <div style="font-size:12px;font-weight:700;color:#7f1d1d;">${escapeHtml(details.Time_IST || 'N/A')}</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Main Content -->
+          <tr>
+            <td class="body-pad" style="padding:22px 26px;">
+              <!-- Summary Box -->
+              <div style="padding:14px 16px;background:#fef2f2;border-left:4px solid #dc2626;border-radius:6px;margin-bottom:20px;">
+                <div style="font-size:11px;font-weight:800;color:#991b1b;text-transform:uppercase;letter-spacing:0.6px;margin-bottom:4px;">
+                  ${isTest ? 'Verification Notice' : 'Incident Summary'}
+                </div>
+                <p style="margin:0;font-size:14px;line-height:1.55;color:#1e293b;font-weight:600;word-break:break-word;">
+                  ${escapeHtml(message)}
+                </p>
+              </div>
+
+              <!-- Full Details Table -->
+              <div style="font-size:12px;font-weight:800;color:#991b1b;text-transform:uppercase;letter-spacing:0.6px;margin-bottom:8px;">
+                Full Incident &amp; Forensic Details
+              </div>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;border:1px solid #fecaca;border-radius:8px;overflow:hidden;margin-bottom:22px;">
+                ${detailRowsHtml}
+              </table>
+
+              <!-- Recommended Actions -->
+              <div style="padding:14px 16px;background:#fff5f5;border:1px solid #fecaca;border-radius:10px;margin-bottom:22px;">
+                <div style="font-size:12px;font-weight:800;color:#991b1b;text-transform:uppercase;letter-spacing:0.6px;margin-bottom:8px;">
+                  Recommended Actions
+                </div>
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                  ${stepsHtml}
+                </table>
+              </div>
+
+              <!-- Primary CTA -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td align="center" style="padding:4px 0 8px;">
+                    <a href="${SECURITY_LOGS_URL}" class="cta-btn" style="display:inline-block;padding:13px 26px;background-color:#dc2626;color:#ffffff;font-size:14px;font-weight:800;text-decoration:none;border-radius:8px;letter-spacing:0.2px;">
+                      Open Security Logs Dashboard &rarr;
+                    </a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Security Footer -->
+          <tr>
+            <td style="background:#fef2f2;padding:16px 26px;border-top:1px solid #fecaca;color:#7f1d1d;font-size:11.5px;line-height:1.55;">
+              <p style="margin:0 0 6px;">
+                <strong>&#128274; Privacy &amp; Safety:</strong> Passwords and secret tokens are <strong>never</strong> logged or sent by email.
+              </p>
+              <p style="margin:0 0 6px;">
+                <strong>Recipients:</strong> ${escapeHtml((recipients || []).join(', '))}
+              </p>
+              <p style="margin:0;color:#991b1b;">
+                Alert cooldown: 15 minutes per Event Type + IP &bull; Automated alert from Manufacturing ERP Security Shield.
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
+async function sendSecurityEmail({ subject, eventType, message, details, isTest = false }) {
   const recipients = await resolveRecipients();
   if (!recipients.length) {
     logger.warn(`Security alert email skipped (no recipient emails): ${eventType}`, {}, 'security');
-    return false;
+    return { sent: false, recipients: [] };
   }
 
   const transporter = getTransporter();
   if (!transporter) {
     logger.warn(`Security alert email skipped (SMTP not configured): ${eventType}`, {}, 'security');
-    return false;
+    return { sent: false, recipients };
   }
 
-  const rows = Object.entries(details || {})
-    .filter(([, v]) => v !== undefined && v !== null && v !== '')
-    .map(
-      ([k, v]) =>
-        `<tr><td style="padding:6px 12px;border:1px solid #e2e8f0;font-weight:600;color:#334155;">${escapeHtml(k)}</td>` +
-        `<td style="padding:6px 12px;border:1px solid #e2e8f0;color:#0f172a;font-family:monospace;">${escapeHtml(v)}</td></tr>`
-    )
-    .join('');
+  const alertId = details.Alert_ID || `SEC-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+  const enrichedDetails = { Alert_ID: alertId, ...details };
+  const html = buildSecurityEmailHtml({
+    eventType,
+    message,
+    details: enrichedDetails,
+    recipients,
+    alertId,
+    isTest,
+  });
 
-  const html = `
-    <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #fecaca;border-radius:12px;overflow:hidden;">
-      <div style="background:#dc2626;color:#fff;padding:16px 20px;">
-        <h2 style="margin:0;font-size:18px;">ERP Security Alert — ${escapeHtml(eventType)}</h2>
-      </div>
-      <div style="padding:20px;background:#fff;">
-        <p style="margin:0 0 14px;color:#0f172a;font-size:14px;line-height:1.5;">${escapeHtml(message)}</p>
-        <table style="border-collapse:collapse;width:100%;font-size:13px;">${rows}</table>
-        <p style="margin:16px 0 0;color:#64748b;font-size:12px;">
-          Review full logs at <a href="https://erp.leonex.net/admin/system-logs?folder=security" style="color:#4f46e5;">System Log Report (security)</a>.
-          Passwords are never recorded or emailed. Next identical alert from this IP is muted for 15 minutes.
-        </p>
-      </div>
-    </div>`;
+  const text = [
+    `[${eventType}] ${subject}`,
+    '',
+    message,
+    '',
+    ...Object.entries(enrichedDetails)
+      .filter(([, v]) => v !== undefined && v !== null && v !== '')
+      .map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`),
+    '',
+    `Security Logs: ${SECURITY_LOGS_URL}`,
+    'Passwords are never logged or sent by email.',
+    `Recipients: ${recipients.join(', ')}`,
+  ].join('\n');
 
-  await transporter.sendMail({
-    from: `"ERP Security" <${process.env.SMTP_EMAIL}>`,
+  const info = await transporter.sendMail({
+    from: `"ERP Security Shield" <${process.env.SMTP_EMAIL}>`,
     to: recipients.join(', '),
     subject,
-    text: `${message}\n\n${Object.entries(details || {})
-      .filter(([, v]) => v !== undefined && v !== null && v !== '')
-      .map(([k, v]) => `${k}: ${v}`)
-      .join('\n')}\n\nLogs: https://erp.leonex.net/admin/system-logs?folder=security`,
+    text,
     html,
   });
 
   logger.info(`Security alert email sent (${eventType}) to ${recipients.length} recipient(s)`, {
     eventType,
     recipients,
+    alertId,
+    messageId: info?.messageId,
   }, 'security');
-  return true;
+
+  return { sent: true, recipients, alertId, messageId: info?.messageId, accepted: info?.accepted || [] };
 }
 
 function buildSummaryMessage({ eventType, ip, attemptedIdentifier, path }) {
   if (eventType === 'BRUTE_FORCE_LIMIT_HIT') {
-    return `Brute-force attack blocked (429) from IP ${ip}${attemptedIdentifier ? ` targeting "${attemptedIdentifier}"` : ''} on ${path}.`;
+    return `Brute-force attack blocked (HTTP 429) from IP ${ip}${attemptedIdentifier ? ` targeting "${attemptedIdentifier}"` : ''} on ${path}.`;
   }
   if (eventType === 'PATH_TRAVERSAL_BLOCKED') {
-    return `Path traversal attack blocked from IP ${ip} on ${path}.`;
+    return `Path traversal exploit attempt blocked from IP ${ip} targeting ${path}.`;
   }
   if (eventType === 'ADMIN_FAILED_LOGINS') {
     return `Repeated failed login attempts targeting MAIN_MASTER account "${attemptedIdentifier || 'admin'}" from IP ${ip}.`;
@@ -127,7 +382,7 @@ function buildSummaryMessage({ eventType, ip, attemptedIdentifier, path }) {
   return `Security alert (${eventType}) from IP ${ip} on ${path || 'ERP'}.`;
 }
 
-async function notifySecurityEvent({ eventType, ip = 'unknown', attemptedIdentifier, path = '', userAgent, scope, count }) {
+async function notifySecurityEvent({ eventType, ip = 'unknown', attemptedIdentifier, path = '', userAgent, scope, count, requestId }) {
   const now = Date.now();
   pruneMap(alertCooldowns, COOLDOWN_MS, now);
 
@@ -142,19 +397,28 @@ async function notifySecurityEvent({ eventType, ip = 'unknown', attemptedIdentif
   }
   alertCooldowns.set(cooldownKey, now);
 
+  const alertId = `SEC-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+  const profile = EVENT_PROFILES[eventType] || { severity: 'HIGH', actionBadge: 'ALERT TRIGGERED' };
   const message = buildSummaryMessage({ eventType, ip: safeIp, attemptedIdentifier: safeId, path: safePath });
+  const nowDate = new Date();
   const details = {
-    Event: eventType,
-    Time_IST: logger.getIstTimestamp ? logger.getIstTimestamp() : new Date().toISOString(),
-    IP: safeIp,
-    Path: safePath,
-    Attempted_User: safeId || undefined,
-    Scope: scope || undefined,
-    Failed_Count: count || undefined,
-    Browser: userAgent ? String(userAgent).slice(0, 140) : undefined,
+    Alert_ID: alertId,
+    Event_Type: eventType,
+    Severity: profile.severity,
+    Action_Taken: profile.actionBadge,
+    Source_IP: safeIp,
+    Target_Path: safePath || 'N/A',
+    Attempted_User: safeId || 'Not supplied',
+    Detection_Scope: scope || 'security-monitor',
+    Failed_Attempts: count !== undefined ? String(count) : undefined,
+    Request_ID: requestId || undefined,
+    User_Agent: userAgent ? String(userAgent).slice(0, 180) : 'Unknown',
+    Time_IST: logger.getIstTimestamp ? logger.getIstTimestamp(nowDate) : nowDate.toISOString(),
+    Time_UTC: nowDate.toISOString(),
+    Server_Host: `${ERP_BASE_URL} (${os.hostname()})`,
+    Alert_Cooldown: '15 minutes per Event Type + IP',
   };
 
-  // 1. In-app SSE Notification Bell + DB persistence (MAIN_MASTER only)
   let notifiedInApp = false;
   try {
     const notificationService = require('../modules/notifications/notifications.service');
@@ -167,12 +431,16 @@ async function notifySecurityEvent({ eventType, ip = 'unknown', attemptedIdentif
       reference_id: safeIp,
       message,
       metadata: {
+        alertId,
         eventType,
+        severity: profile.severity,
+        actionTaken: profile.actionBadge,
         ip: safeIp,
         path: safePath,
         attemptedIdentifier: safeId,
         scope,
         count,
+        requestId,
       },
     });
     notifiedInApp = true;
@@ -180,20 +448,49 @@ async function notifySecurityEvent({ eventType, ip = 'unknown', attemptedIdentif
     logger.warn(`Security in-app notification failed: ${err.message}`, { eventType, ip: safeIp }, 'security');
   }
 
-  // 2. Email alert (never throws / never blocks request)
   let emailed = false;
   try {
-    emailed = await sendSecurityEmail({
-      subject: `[ERP SECURITY ALERT] ${eventType} from ${safeIp}`,
+    const mailRes = await sendSecurityEmail({
+      subject: `[${profile.severity}] ERP SECURITY ALERT: ${eventType} from ${safeIp}`,
       eventType,
       message,
       details,
     });
+    emailed = Boolean(mailRes.sent);
   } catch (err) {
     logger.warn(`Security alert email failed: ${err.message}`, { eventType, ip: safeIp }, 'security');
   }
 
-  return { skipped: false, notifiedInApp, emailed };
+  return { skipped: false, alertId, notifiedInApp, emailed };
+}
+
+async function sendTestSecurityEmail() {
+  const nowDate = new Date();
+  const alertId = `TEST-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+  const details = {
+    Alert_ID: alertId,
+    Event_Type: 'SECURITY_ALERT_TEST',
+    Severity: 'TEST',
+    Action_Taken: 'TEST VERIFICATION (No Real Attack)',
+    Source_IP: '127.0.0.1 (Server Self-Test)',
+    Target_Path: '/api/auth/login (Simulated)',
+    Attempted_User: 'test_verification@erp.local',
+    Detection_Scope: 'production-email-test',
+    Failed_Attempts: '0 (Verification Only)',
+    User_Agent: 'ERP Security Shield Self-Test',
+    Time_IST: logger.getIstTimestamp ? logger.getIstTimestamp(nowDate) : nowDate.toISOString(),
+    Time_UTC: nowDate.toISOString(),
+    Server_Host: `${ERP_BASE_URL} (${os.hostname()})`,
+    Alert_Cooldown: '15 minutes per Event Type + IP',
+  };
+
+  return sendSecurityEmail({
+    subject: `[TEST] ERP SECURITY ALERT: System Verification (${ERP_BASE_URL})`,
+    eventType: 'SECURITY_ALERT_TEST',
+    message: 'This is a live test alert confirming that your red-coded, mobile-responsive ERP security alert email system is active and delivering to your primary inbox first.',
+    details,
+    isTest: true,
+  });
 }
 
 async function getMainMasterIdentifiers() {
@@ -219,7 +516,7 @@ async function getMainMasterIdentifiers() {
   }
 }
 
-async function recordFailedLogin({ identifier, ip, path, userAgent }) {
+async function recordFailedLogin({ identifier, ip, path, userAgent, requestId }) {
   try {
     const cleanId = String(identifier || '').trim().toLowerCase();
     if (!cleanId) return;
@@ -245,7 +542,9 @@ async function recordFailedLogin({ identifier, ip, path, userAgent }) {
         attemptedIdentifier: identifier,
         path,
         userAgent,
+        scope: 'admin-login-monitor',
         count: bucket.count,
+        requestId,
       });
     }
   } catch (_) {}
@@ -261,5 +560,7 @@ module.exports = {
   notifySecurityEvent,
   recordFailedLogin,
   resolveRecipients,
+  sendTestSecurityEmail,
+  buildSecurityEmailHtml,
   __resetForTest,
 };
