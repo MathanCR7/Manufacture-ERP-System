@@ -3,13 +3,14 @@ const controller = require('./customerPortal.controller');
 const customerPortalAuth = require('../../middlewares/customerPortalAuth.middleware');
 const authMiddleware = require('../../middlewares/auth.middleware');
 const roleMiddleware = require('../../middlewares/role.middleware');
+const { loginIpLimiter, loginAccountLimiter } = require('../../middlewares/loginRateLimit.middleware');
 
 const router = express.Router();
 
 const erpAdminRoles = ['MAIN_MASTER', 'SUPERVISOR', 'SALES_TEAM', 'DELIVERY_STAFF', 'PURCHASE_ACCOUNTANT', 'PRODUCTION_STAFF'];
 
 // ── Customer-Side Portal Auth & Storefront Routes ──────────────────────────
-router.post('/auth/login', controller.portalLogin);
+router.post('/auth/login', loginIpLimiter, loginAccountLimiter, controller.portalLogin);
 router.get('/auth/me', customerPortalAuth, controller.getPortalProfile);
 
 router.get('/catalog', customerPortalAuth, controller.getPortalCatalog);

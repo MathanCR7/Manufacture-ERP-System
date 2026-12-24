@@ -84,17 +84,36 @@ app.use(['/uploads', '/api/uploads'], (req, res, next) => {
 
   try {
     const fs = require('fs');
-    const uploadsDir = path.join(__dirname, '../uploads');
-    const reqPath = decodeURIComponent(req.path || '').split('?')[0];
+    const uploadsDir = path.resolve(path.join(__dirname, '../uploads'));
+    let reqPath = '';
+    try {
+      reqPath = decodeURIComponent(req.path || '').split('?')[0];
+    } catch (_) {
+      return res.status(400).json({ error: 'Invalid file path' });
+    }
+    if (!reqPath || reqPath.includes('\0')) {
+      return res.status(400).json({ error: 'Invalid file path' });
+    }
+
+    const isInsideUploads = (candidatePath) => {
+      const resolved = path.resolve(candidatePath);
+      return resolved === uploadsDir || resolved.startsWith(uploadsDir + path.sep);
+    };
+
+    const relPath = reqPath.replace(/^\/+/, '');
+    const cleanRelPath = relPath.replace(/^uploads\/?/, '');
+    const directPath = path.resolve(uploadsDir, relPath);
+    const cleanDirectPath = path.resolve(uploadsDir, cleanRelPath);
+
+    if (!isInsideUploads(directPath) || !isInsideUploads(cleanDirectPath)) {
+      return res.status(403).json({ error: 'Access denied' });
+    }
 
     // 1. Check direct path on disk
-    const directPath = path.join(uploadsDir, reqPath);
     if (fs.existsSync(directPath) && fs.statSync(directPath).isFile()) {
       return res.sendFile(directPath);
     }
 
-    const cleanRelPath = reqPath.replace(/^\/uploads\/?/, '');
-    const cleanDirectPath = path.join(uploadsDir, cleanRelPath);
     if (fs.existsSync(cleanDirectPath) && fs.statSync(cleanDirectPath).isFile()) {
       return res.sendFile(cleanDirectPath);
     }
