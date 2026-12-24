@@ -57,8 +57,37 @@ async function ensureUserEmployeeMasterSchema() {
     `UPDATE "User" SET "emp_id" = regexp_replace("emp_id", '^VTE-?0*([0-9]+)$', 'VTE' || lpad('\\1', 4, '0')) WHERE "emp_id" ~* '^VTE-?0{4,}[0-9]+$';`
   ];
 
+  // Inspect existing enum values, columns & indexes first so non-owner app DB roles
+  // don't emit dozens of harmless 42501 "must be owner of table User" warnings on every boot.
+  const existingCols = new Set();
+  const existingIndexes = new Set();
+  const existingRoles = new Set();
+  try {
+    const cols = await prisma.$queryRawUnsafe(
+      `SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'User'`
+    );
+    for (const r of cols || []) existingCols.add(String(r.column_name));
+    const idxs = await prisma.$queryRawUnsafe(
+      `SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'User'`
+    );
+    for (const r of idxs || []) existingIndexes.add(String(r.indexname));
+    const roles = await prisma.$queryRawUnsafe(
+      `SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = 'Role'`
+    );
+    for (const r of roles || []) existingRoles.add(String(r.enumlabel));
+  } catch (_) {}
+
   let failedCount = 0;
   for (const sql of alterStatements) {
+    const roleMatch = sql.match(/^ALTER TYPE "Role" ADD VALUE IF NOT EXISTS '([^']+)'/i);
+    if (roleMatch && existingRoles.has(roleMatch[1])) continue;
+
+    const colMatch = sql.match(/^ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "([^"]+)"/i);
+    if (colMatch && existingCols.has(colMatch[1])) continue;
+
+    const idxMatch = sql.match(/^CREATE (?:UNIQUE )?INDEX IF NOT EXISTS "([^"]+)"/i);
+    if (idxMatch && existingIndexes.has(idxMatch[1])) continue;
+
     try {
       await prisma.$executeRawUnsafe(sql);
     } catch (err) {

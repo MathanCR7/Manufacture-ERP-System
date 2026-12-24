@@ -33,8 +33,10 @@ const errorHandler = async (err, req, res, next) => {
     };
     if (statusCode >= 500) {
       logger.error(`${req.method} ${reqPath} [${statusCode}]: ${errorMessage}`, logMeta, folder);
+      req._errorLogged = true;
     } else if (statusCode >= 400) {
       logger.warn(`${req.method} ${reqPath} [${statusCode}]: ${errorMessage}`, logMeta, folder);
+      req._errorLogged = true;
     }
   } catch (_) {}
 

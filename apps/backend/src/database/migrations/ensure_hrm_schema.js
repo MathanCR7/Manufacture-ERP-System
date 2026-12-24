@@ -542,11 +542,11 @@ async function ensureHrmSchema(prisma = defaultPrisma, force = false) {
     }
   }
 
-  // Seed default departments (idempotent)
+  // Seed default departments (idempotent; explicit updated_at for NOT NULL columns without SQL DEFAULT)
   for (const dept of DEFAULT_DEPARTMENTS) {
     try {
       await prisma.$executeRawUnsafe(
-        `INSERT INTO "hrm_departments" ("id", "name", "code", "description") VALUES ($1, $2, $3, $4) ON CONFLICT ("name") DO NOTHING`,
+        `INSERT INTO "hrm_departments" ("id", "name", "code", "description", "updated_at") VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP) ON CONFLICT ("name") DO NOTHING`,
         crypto.randomUUID(),
         dept.name,
         dept.code,
@@ -557,13 +557,13 @@ async function ensureHrmSchema(prisma = defaultPrisma, force = false) {
     }
   }
 
-  // Seed default shifts (idempotent)
+  // Seed default shifts (idempotent; explicit updated_at for NOT NULL columns without SQL DEFAULT)
   let defaultShiftId = null;
   for (const s of DEFAULT_SHIFTS) {
     try {
       await prisma.$executeRawUnsafe(
-        `INSERT INTO "hrm_shifts" ("id", "name", "code", "start_time", "end_time", "grace_minutes", "break_minutes", "half_day_hours", "full_day_hours", "weekly_off_days", "color", "is_default", "description")
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13)
+        `INSERT INTO "hrm_shifts" ("id", "name", "code", "start_time", "end_time", "grace_minutes", "break_minutes", "half_day_hours", "full_day_hours", "weekly_off_days", "color", "is_default", "description", "updated_at")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, CURRENT_TIMESTAMP)
          ON CONFLICT ("code") DO NOTHING`,
         crypto.randomUUID(),
         s.name,
@@ -593,12 +593,12 @@ async function ensureHrmSchema(prisma = defaultPrisma, force = false) {
     }
   } catch {}
 
-  // Seed default leave types (idempotent)
+  // Seed default leave types (idempotent; explicit updated_at for NOT NULL columns without SQL DEFAULT)
   for (const lt of DEFAULT_LEAVE_TYPES) {
     try {
       await prisma.$executeRawUnsafe(
-        `INSERT INTO "hrm_leave_types" ("id", "code", "name", "annual_quota", "is_paid", "allow_carry_forward", "max_carry_forward", "color", "icon", "sort_order", "description")
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        `INSERT INTO "hrm_leave_types" ("id", "code", "name", "annual_quota", "is_paid", "allow_carry_forward", "max_carry_forward", "color", "icon", "sort_order", "description", "updated_at")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, CURRENT_TIMESTAMP)
          ON CONFLICT ("code") DO NOTHING`,
         crypto.randomUUID(),
         lt.code,
@@ -630,8 +630,8 @@ async function ensureHrmSchema(prisma = defaultPrisma, force = false) {
 
       if (!existingProf || existingProf.length === 0) {
         await prisma.$executeRawUnsafe(
-          `INSERT INTO "hrm_employee_profiles" ("id", "user_id", "department", "designation", "default_shift_id", "onboarding_status", "onboarding_date", "badge_code", "bgv_status", "last_synced_at")
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CURRENT_TIMESTAMP)
+          `INSERT INTO "hrm_employee_profiles" ("id", "user_id", "department", "designation", "default_shift_id", "onboarding_status", "onboarding_date", "badge_code", "bgv_status", "last_synced_at", "updated_at")
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
            ON CONFLICT ("user_id") DO NOTHING`,
           crypto.randomUUID(),
           u.id,
@@ -647,8 +647,8 @@ async function ensureHrmSchema(prisma = defaultPrisma, force = false) {
         // Seed completed checklist items for already-existing employees
         for (const t of DEFAULT_ONBOARDING_TASKS) {
           await prisma.$executeRawUnsafe(
-            `INSERT INTO "hrm_onboarding_tasks" ("id", "user_id", "title", "category", "is_required", "is_completed", "completed_at", "completed_by", "sort_order")
-             VALUES ($1, $2, $3, $4, true, true, CURRENT_TIMESTAMP, 'System Sync', $5)`,
+            `INSERT INTO "hrm_onboarding_tasks" ("id", "user_id", "title", "category", "is_required", "is_completed", "completed_at", "completed_by", "sort_order", "updated_at")
+             VALUES ($1, $2, $3, $4, true, true, CURRENT_TIMESTAMP, 'System Sync', $5, CURRENT_TIMESTAMP)`,
             crypto.randomUUID(),
             u.id,
             t.title,
@@ -660,8 +660,8 @@ async function ensureHrmSchema(prisma = defaultPrisma, force = false) {
 
       for (const lt of leaveTypes || []) {
         await prisma.$executeRawUnsafe(
-          `INSERT INTO "hrm_leave_balances" ("id", "user_id", "leave_type_id", "year", "allocated", "carry_forward", "used", "pending")
-           VALUES ($1, $2, $3, $4, $5, 0, 0, 0)
+          `INSERT INTO "hrm_leave_balances" ("id", "user_id", "leave_type_id", "year", "allocated", "carry_forward", "used", "pending", "updated_at")
+           VALUES ($1, $2, $3, $4, $5, 0, 0, 0, CURRENT_TIMESTAMP)
            ON CONFLICT ("user_id", "leave_type_id", "year") DO NOTHING`,
           crypto.randomUUID(),
           u.id,
@@ -695,8 +695,8 @@ async function ensureHrmSchema(prisma = defaultPrisma, force = false) {
       const adminRows = await prisma.$queryRawUnsafe(`SELECT "id", "name" FROM "User" WHERE "role" = 'MAIN_MASTER' LIMIT 1`);
       const author = adminRows?.[0] || null;
       await prisma.$executeRawUnsafe(
-        `INSERT INTO "hrm_announcements" ("id", "title", "content", "category", "author_id", "author_name", "is_pinned", "target_audience")
-         VALUES ($1, $2, $3, 'ANNOUNCEMENT', $4, $5, true, 'ALL')`,
+        `INSERT INTO "hrm_announcements" ("id", "title", "content", "category", "author_id", "author_name", "is_pinned", "target_audience", "updated_at")
+         VALUES ($1, $2, $3, 'ANNOUNCEMENT', $4, $5, true, 'ALL', CURRENT_TIMESTAMP)`,
         crypto.randomUUID(),
         'Welcome to the new HR Management (HRM) Module',
         'Use My Space to check in/out with shift & location tracking, apply for leave, log your daily hours, and view schedules. All employees with and without app access are synced from User Management.',

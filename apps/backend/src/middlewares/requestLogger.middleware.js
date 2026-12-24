@@ -1,6 +1,36 @@
 const crypto = require('crypto');
 const logger = require('../utilities/logger');
 
+// Common internet bot / crawler / vulnerability scanner 404 paths.
+// Kept in logs/http/ for full audit, but not spammed as WARN in warnings/ or general/.
+const BOT_PROBE_PATTERNS = [
+  /^\/\.well-known(\/|$)/i,
+  /^\/favicon\.ico$/i,
+  /^\/robots\.txt$/i,
+  /^\/sitemap\.xml$/i,
+  /^\/autodiscover(\/|$)/i,
+  /^\/ews(\/|$)/i,
+  /^\/\.git(\/|$)/i,
+  /^\/config\.json$/i,
+  /^\/phpinfo\.php$/i,
+  /^\/solr(\/|$)/i,
+  /^\/cgi-bin(\/|$)/i,
+  /^\/@vite(\/|$)/i,
+  /^\/@fs(\/|$)/i,
+  /^\/_next(\/|$)/i,
+  /^\/_nuxt(\/|$)/i,
+  /^\/webpack-dev-server(\/|$)/i,
+  /^\/(api\/)?mcp(\/|$)/i,
+  /^\/sse(\/|$)/i,
+  /^\/api\/session\/properties$/i,
+  /\/etc\/passwd/i,
+];
+
+function isBotProbe404(urlPath = '', statusCode = 0) {
+  if (statusCode !== 404) return false;
+  return BOT_PROBE_PATTERNS.some((re) => re.test(urlPath));
+}
+
 function requestLoggerMiddleware(req, res, next) {
   const start = process.hrtime.bigint();
   const requestId = req.headers['x-request-id']
@@ -39,16 +69,19 @@ function requestLoggerMiddleware(req, res, next) {
     // Always capture full HTTP stream
     logger.http(msg, meta, 'http');
 
-    // Route meaningful module / security / error / slow events cleanly
+    // Route meaningful module / security / error / slow events cleanly without duplicates
     if (statusCode >= 500) {
-      logger.error(`HTTP ${msg}`, meta, moduleFolder);
+      if (!req._errorLogged) logger.error(`HTTP ${msg}`, meta, moduleFolder);
     } else if (statusCode === 401 || statusCode === 403) {
       logger.warn(`SECURITY ${msg}`, meta, 'security');
-      if (moduleFolder === 'auth') {
+      if (moduleFolder === 'auth' && !req._errorLogged) {
         logger.warn(`AUTH ${msg}`, meta, 'auth');
       }
+    } else if (isBotProbe404(urlPath, statusCode)) {
+      // Keep bot probes out of warnings/ & general/ noise; already saved in http/
+      return;
     } else if (statusCode >= 400 && urlPath !== '/api/health') {
-      logger.warn(`HTTP ${msg}`, meta, moduleFolder);
+      if (!req._errorLogged) logger.warn(`HTTP ${msg}`, meta, moduleFolder);
     } else if (durationMs >= logger.SLOW_REQUEST_MS) {
       logger.warn(`SLOW REQUEST ${msg}`, meta, moduleFolder);
     } else if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
