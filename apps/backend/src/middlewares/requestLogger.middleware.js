@@ -23,6 +23,7 @@ const BOT_PROBE_PATTERNS = [
   /^\/(api\/)?mcp(\/|$)/i,
   /^\/sse(\/|$)/i,
   /^\/api\/session\/properties$/i,
+  /^\/api\/?$/i,
   /\/etc\/passwd/i,
 ];
 
