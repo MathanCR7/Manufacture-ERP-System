@@ -120,6 +120,7 @@ export default function CrmLeadsPage({ bootstrap }) {
     mutationFn: async () => (await api.post(`/crm/leads/${convertTarget.id}/convert`, convertForm)).data,
     onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ['crm-leads'] });
+      qc.invalidateQueries({ queryKey: ['crm-accounts'] });
       qc.invalidateQueries({ queryKey: ['crm-contacts'] });
       qc.invalidateQueries({ queryKey: ['crm-opportunities'] });
       qc.invalidateQueries({ queryKey: ['crm-customers'] });
@@ -128,12 +129,12 @@ export default function CrmLeadsPage({ bootstrap }) {
       Swal.fire({
         icon: 'success',
         title: 'Lead Converted!',
-        text: `Created/linked Customer, Contact ${res.contactNo || ''} & Opportunity ${res.oppNo}.`,
-        confirmButtonText: 'Open Customer 360°',
+        text: `Created/linked Account ${res.accountNo || ''}, Contact ${res.contactNo || ''} & Deal ${res.oppNo || ''}.`,
+        confirmButtonText: res.accountId ? 'Open Account' : 'Open Customer 360°',
         showCancelButton: true,
         confirmButtonColor: '#2563eb',
       }).then((r) => {
-        if (r.isConfirmed) navigate(`/crm/customers/${res.customerId}`);
+        if (r.isConfirmed) navigate(res.accountId ? `/crm/accounts/${res.accountId}` : `/crm/customers/${res.customerId}`);
       });
     },
     onError: (err) => Swal.fire({ icon: 'error', title: 'Convert Failed', text: err.response?.data?.message || err.message }),
@@ -733,7 +734,7 @@ export default function CrmLeadsPage({ bootstrap }) {
           <div className="space-y-3">
             <label className="block space-y-1"><span className="font-bold">Link Existing Customer (optional)</span>
               <SearchableSelect value={convertForm.existingCustomerId} onChange={(e) => setConvertForm((p) => ({ ...p, existingCustomerId: e.target.value }))} className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950">
-                <option value="">Create new Customer: {convertTarget.company_name}</option>
+                <option value="">Create new Account &amp; Customer: {convertTarget.company_name}</option>
                 {(bootstrap?.customers || []).map((c) => <option key={c.id} value={c.id}>{c.name} {c.gstin ? `(${c.gstin})` : ''}</option>)}
               </SearchableSelect>
             </label>

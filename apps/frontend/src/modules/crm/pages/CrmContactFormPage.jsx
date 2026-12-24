@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Swal from 'sweetalert2';
@@ -32,6 +32,7 @@ const buildEmptyContact = (defaultOwnerId = '') => ({
   salutation: '-None-',
   firstName: '',
   lastName: '',
+  accountId: '',
   customerId: '',
   accountName: '',
   vendorId: '',
@@ -83,6 +84,7 @@ const mapContactToForm = (c, defaultOwnerId = '') => {
     salutation: c.salutation || '-None-',
     firstName: c.first_name || '',
     lastName: c.last_name || c.name || '',
+    accountId: c.account_id || '',
     customerId: c.customer_id || '',
     accountName: c.account_name || '',
     vendorId: c.vendor_id || '',
@@ -182,6 +184,36 @@ function CrmContactFormInner({ id, isEdit, existingContact, bootstrap }) {
     queryFn: async () => (await api.get('/crm/contacts')).data,
     staleTime: 30 * 1000,
   });
+
+  const { data: allAccounts = [] } = useQuery({
+    queryKey: ['crm-accounts-lookup'],
+    queryFn: async () => (await api.get('/crm/accounts')).data,
+    staleTime: 30 * 1000,
+  });
+
+  const accountLookupItems = useMemo(() => {
+    const linkedCustomerIds = new Set();
+    const crmItems = (Array.isArray(allAccounts) ? allAccounts : []).map((a) => {
+      if (a.customer_id) linkedCustomerIds.add(a.customer_id);
+      return {
+        id: a.id,
+        accountId: a.id,
+        customerId: a.customer_id || '',
+        name: a.account_name || a.erp_customer_name || a.account_no,
+        subtitle: [a.account_no, a.industry, a.phone, a.billing_state].filter(Boolean).join(' · '),
+      };
+    });
+    const erpOnlyItems = (Array.isArray(bootstrap?.customers) ? bootstrap.customers : [])
+      .filter((c) => !linkedCustomerIds.has(c.id))
+      .map((c) => ({
+        id: `cust:${c.id}`,
+        accountId: '',
+        customerId: c.id,
+        name: c.name,
+        subtitle: ['ERP Customer', c.gstin, c.phone, c.state].filter(Boolean).join(' · '),
+      }));
+    return [...crmItems, ...erpOnlyItems];
+  }, [allAccounts, bootstrap?.customers]);
 
   const setField = (key, val) => setForm((prev) => ({ ...prev, [key]: val }));
 
@@ -375,7 +407,7 @@ function CrmContactFormInner({ id, isEdit, existingContact, bootstrap }) {
                     readOnly
                     value={form.accountName}
                     onClick={() => setLookupTarget('customer')}
-                    placeholder="Select ERP customer..."
+                    placeholder="Select Account or ERP customer..."
                     className={`${inputCls} rounded-r-none border-r-0 cursor-pointer`}
                   />
                   <button
@@ -732,13 +764,18 @@ function CrmContactFormInner({ id, isEdit, existingContact, bootstrap }) {
       {/* Searchable ERP Lookup Modals */}
       {lookupTarget === 'customer' && (
         <CrmLookupModal
-          title="Select Account Name (ERP Customer)"
-          items={bootstrap?.customers || []}
-          selectedId={form.customerId}
-          getTitle={(c) => c.name}
-          getSubtitle={(c) => [c.gstin, c.phone, c.state].filter(Boolean).join(' · ')}
-          onSelect={(c) => {
-            setForm((prev) => ({ ...prev, customerId: c?.id || '', accountName: c?.name || '' }));
+          title="Select Account (CRM Account / ERP Customer)"
+          items={accountLookupItems}
+          selectedId={form.accountId || (form.customerId ? `cust:${form.customerId}` : '')}
+          getTitle={(item) => item.name}
+          getSubtitle={(item) => item.subtitle}
+          onSelect={(item) => {
+            setForm((prev) => ({
+              ...prev,
+              accountId: item?.accountId || '',
+              customerId: item?.customerId || '',
+              accountName: item?.name || '',
+            }));
             setLookupTarget(null);
           }}
           onClose={() => setLookupTarget(null)}

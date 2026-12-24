@@ -1,12 +1,14 @@
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Swal from 'sweetalert2';
 import {
   ChevronDown,
   ChevronUp,
+  ExternalLink,
   Info,
   Loader2,
+  Lock,
   MapPin,
   Maximize2,
   UserCog,
@@ -150,6 +152,10 @@ function CrmLeadFormInner({ id, isEdit, existingLead, bootstrap }) {
   );
   const [saveAndNew, setSaveAndNew] = useState(false);
 
+  const isConverted = Boolean(
+    isEdit && existingLead?.status === 'Converted' && existingLead?.converted_customer_id
+  );
+
   const effectiveOwnerId = form.ownerId || (!isEdit ? (bootstrap?.currentUser?.id || '') : '');
 
   const dropdowns = bootstrap?.settings?.dropdowns || {};
@@ -198,6 +204,14 @@ function CrmLeadFormInner({ id, isEdit, existingLead, bootstrap }) {
   });
 
   const handleSubmit = (andNew = false) => {
+    if (isConverted) {
+      Swal.fire({
+        icon: 'info',
+        title: 'Lead is Converted',
+        text: 'Converted leads are read-only history. Edit the linked Account, Contact, or Deal instead.',
+      });
+      return;
+    }
     if (!form.companyName.trim()) {
       Swal.fire({ icon: 'warning', title: 'Company is required', text: 'Please enter the Company name.' });
       return;
@@ -239,9 +253,15 @@ function CrmLeadFormInner({ id, isEdit, existingLead, bootstrap }) {
           <h1 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
             {isEdit ? `Edit Lead${existingLead?.lead_no ? ` · ${existingLead.lead_no}` : ''}` : 'Create Lead'}
           </h1>
-          <span className="text-xs text-slate-400 hidden sm:inline">
-            Auto-numbered &amp; stored in live CRM database
-          </span>
+          {isConverted ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-950/60 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+              <Lock className="h-3 w-3" /> Converted · Read-Only
+            </span>
+          ) : (
+            <span className="text-xs text-slate-400 hidden sm:inline">
+              Auto-numbered &amp; stored in live CRM database
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -249,7 +269,7 @@ function CrmLeadFormInner({ id, isEdit, existingLead, bootstrap }) {
             onClick={() => navigate('/crm/leads')}
             className="h-8 px-4 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
           >
-            Cancel
+            {isConverted ? 'Back to Leads' : 'Cancel'}
           </button>
           {!isEdit && (
             <button
@@ -263,18 +283,68 @@ function CrmLeadFormInner({ id, isEdit, existingLead, bootstrap }) {
           )}
           <button
             type="button"
-            disabled={saveMutation.isPending}
+            disabled={saveMutation.isPending || isConverted}
+            title={isConverted ? 'Converted leads are read-only history. Edit the linked Account, Contact, or Deal instead.' : undefined}
             onClick={() => handleSubmit(false)}
-            className="h-8 px-5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
+            className="h-8 px-5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
           >
-            {saveMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            {saveMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : isConverted ? <Lock className="h-3.5 w-3.5" /> : null}
             Save
           </button>
         </div>
       </div>
 
+      {isConverted && (
+        <div className="mt-3 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/90 dark:bg-amber-950/30 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200">
+            <Lock className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+            <div>
+              <p className="font-bold">This Lead has been converted and is read-only history.</p>
+              <p className="text-[11px] text-amber-800/90 dark:text-amber-300/90 mt-0.5">
+                To update company, contact, or deal details, edit the linked records below so all CRM views stay in sync.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {existingLead?.converted_account_id && (
+              <Link
+                to={`/crm/accounts/${existingLead.converted_account_id}`}
+                className="h-7 px-2.5 rounded-md bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-800 text-[11px] font-semibold text-blue-700 dark:text-blue-300 hover:bg-blue-50 inline-flex items-center gap-1"
+              >
+                Account{existingLead.converted_account_no ? ` · ${existingLead.converted_account_no}` : ''} <ExternalLink className="h-3 w-3" />
+              </Link>
+            )}
+            {existingLead?.converted_customer_id && (
+              <Link
+                to={`/crm/customers/${existingLead.converted_customer_id}`}
+                className="h-7 px-2.5 rounded-md bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-800 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 inline-flex items-center gap-1"
+              >
+                Customer 360° <ExternalLink className="h-3 w-3" />
+              </Link>
+            )}
+            {existingLead?.converted_contact_id && (
+              <Link
+                to={`/crm/contacts/${existingLead.converted_contact_id}`}
+                className="h-7 px-2.5 rounded-md bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-800 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 inline-flex items-center gap-1"
+              >
+                Contact <ExternalLink className="h-3 w-3" />
+              </Link>
+            )}
+            {existingLead?.converted_opportunity_id && (
+              <Link
+                to={`/crm/deals/${existingLead.converted_opportunity_id}`}
+                className="h-7 px-2.5 rounded-md bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-800 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 inline-flex items-center gap-1"
+              >
+                Deal <ExternalLink className="h-3 w-3" />
+              </Link>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Main Form Card */}
-      <div className="mt-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs p-5 sm:p-7 space-y-8">
+      <div className="mt-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs p-5 sm:p-7">
+        <fieldset disabled={isConverted} className={isConverted ? 'space-y-8 pointer-events-none opacity-80' : 'space-y-8'}>
         {/* Lead Image */}
         <section className="space-y-3">
           <h2 className="text-sm font-bold text-slate-800 dark:text-slate-100">Lead Image</h2>
@@ -618,6 +688,7 @@ function CrmLeadFormInner({ id, isEdit, existingLead, bootstrap }) {
             )}
           </div>
         </section>
+        </fieldset>
       </div>
 
       {mapOpen && (

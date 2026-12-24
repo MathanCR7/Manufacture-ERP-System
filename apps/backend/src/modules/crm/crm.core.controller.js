@@ -517,9 +517,12 @@ class CrmCoreController {
                 l.annual_revenue::float AS annual_revenue,
                 l.latitude::float AS latitude,
                 l.longitude::float AS longitude,
-                u.name AS owner_name
+                u.name AS owner_name,
+                a.id AS converted_account_id,
+                a.account_no AS converted_account_no
          FROM crm_leads l
          LEFT JOIN "User" u ON u.id = l.owner_id
+         LEFT JOIN crm_accounts a ON a.customer_id = l.converted_customer_id AND l.converted_customer_id IS NOT NULL
          WHERE l.id = $1`,
         req.params.id
       );
@@ -638,7 +641,13 @@ class CrmCoreController {
       const [existing] = await prisma.$queryRawUnsafe(`SELECT * FROM crm_leads WHERE id = $1`, id);
       if (!existing) return res.status(404).json({ message: 'Lead not found.' });
 
-      const b = req.body;
+      const b = req.body || {};
+      const isOnlyActiveToggle = Object.keys(b).length > 0 && Object.keys(b).every((k) => k === 'isActive');
+      if (existing.status === 'Converted' && existing.converted_customer_id && !isOnlyActiveToggle) {
+        return res.status(400).json({
+          message: 'Converted leads are read-only history. Edit the linked Account, Contact, or Deal instead.',
+        });
+      }
       const nextStatus = b.status !== undefined ? (b.status && b.status !== '-None-' ? b.status : existing.status) : existing.status;
       if (nextStatus === 'Dropped' && !(b.dropReason || existing.drop_reason)) {
         return res.status(400).json({ message: 'Drop reason is required when dropping a lead.' });
@@ -917,13 +926,58 @@ class CrmCoreController {
         );
       }
 
+      // Auto-find or auto-create CRM Account (Zoho-style: Lead -> Account + Contact + Deal)
+      let [matchingAcc] = await prisma.$queryRawUnsafe(
+        `SELECT id, account_no, account_name FROM crm_accounts WHERE customer_id = $1 AND is_active = true LIMIT 1`,
+        customerId
+      ).catch(() => []);
+      if (!matchingAcc) {
+        const newAccId = newId();
+        const newAccNo = await nextCrmNumber('ACC');
+        await prisma.$executeRawUnsafe(
+          `INSERT INTO crm_accounts (
+            id, account_no, customer_id, account_image, owner_id, account_name, account_number,
+            account_type, industry, annual_revenue, rating, phone, fax, website, employees,
+            billing_address, billing_flat_no, billing_street, billing_city, billing_state,
+            billing_country, billing_zip, billing_lat, billing_lng,
+            shipping_address, shipping_flat_no, shipping_street, shipping_city, shipping_state,
+            shipping_country, shipping_zip, shipping_lat, shipping_lng,
+            description, created_by, updated_by
+          ) VALUES (
+            $1,$2,$3,$4,$5,$6,$7,
+            'Customer',$8,$9,$10,$11,$12,$13,$14,
+            $15,$16,$17,$18,$19,
+            $20,$21,$22,$23,
+            $15,$16,$17,$18,$19,
+            $20,$21,$22,$23,
+            $24,$25,$25
+          ) ON CONFLICT (customer_id) WHERE customer_id IS NOT NULL DO NOTHING`,
+          newAccId, newAccNo, customerId, lead.lead_image || null,
+          lead.owner_id || getUserId(req), lead.company_name, newAccNo,
+          lead.industry || null,
+          lead.annual_revenue !== null && lead.annual_revenue !== undefined ? num(lead.annual_revenue) : null,
+          lead.rating || null,
+          lead.phone || lead.mobile || null, lead.fax || null, lead.website || null,
+          lead.no_of_employees !== null && lead.no_of_employees !== undefined ? optInt(lead.no_of_employees) : null,
+          fullAddress, lead.flat_no || null, lead.street || null, lead.city || null, lead.state || null,
+          lead.country || 'India', lead.zip_code || null,
+          lead.latitude !== null && lead.latitude !== undefined ? num(lead.latitude) : null,
+          lead.longitude !== null && lead.longitude !== undefined ? num(lead.longitude) : null,
+          lead.description || lead.notes || `Converted from ${lead.lead_no}`,
+          getUserId(req)
+        );
+        [matchingAcc] = await prisma.$queryRawUnsafe(
+          `SELECT id, account_no, account_name FROM crm_accounts WHERE customer_id = $1 LIMIT 1`,
+          customerId
+        ).catch(() => []);
+      }
+      const resolvedAccId = matchingAcc?.id || null;
+      const resolvedAccNo = matchingAcc?.account_no || null;
+      const resolvedAccName = matchingAcc?.account_name || lead.company_name || null;
+
       // Create full standalone CRM Contact carrying over all Lead fields, FK links & map pin
       const cntNo = await nextCrmNumber('CNT');
       const contactId = newId();
-      const [matchingAcc] = await prisma.$queryRawUnsafe(
-        `SELECT id FROM crm_accounts WHERE customer_id = $1 AND is_active = true LIMIT 1`,
-        customerId
-      ).catch(() => []);
       await prisma.$executeRawUnsafe(
         `INSERT INTO crm_contacts (
           id, contact_no, customer_id, account_id, lead_id, name, role, phone, mobile, fax, email, secondary_email,
@@ -940,7 +994,7 @@ class CrmCoreController {
           $27,$28,$29,$30,
           true,$31,$32,$33,$33
         )`,
-        contactId, cntNo, customerId, matchingAcc?.id || null, lead.id, lead.contact_person,
+        contactId, cntNo, customerId, resolvedAccId, lead.id, lead.contact_person,
         lead.phone || null, lead.mobile || null, lead.fax || null, lead.email || null, lead.secondary_email || null,
         lead.skype_id || null, lead.twitter || null, Boolean(lead.email_opt_out), lead.lead_image || null,
         lead.owner_id || getUserId(req), lead.source || null,
@@ -961,7 +1015,7 @@ class CrmCoreController {
           id, opp_no, customer_id, account_id, account_name, contact_id, contact_name, lead_id, title, value, stage, probability,
           expected_close, owner_id, region, product_group, notes, created_by, updated_by
         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'Qualification',$11,$12::date,$13,$14,$15,$16,$17,$17)`,
-        oppId, oppNo, customerId, matchingAcc?.id || null, lead.company_name || null, contactId, lead.contact_person || null, lead.id,
+        oppId, oppNo, customerId, resolvedAccId, resolvedAccName, contactId, lead.contact_person || null, lead.id,
         opportunityTitle || `${lead.company_name} — ${lead.product_interest || 'New Opportunity'}`,
         num(estimatedValue, 0),
         prob,
@@ -979,8 +1033,8 @@ class CrmCoreController {
         id, customerId, contactId, oppId, getUserId(req)
       );
 
-      await logCrmAudit(req, 'Lead', id, 'CONVERT', `Converted ${lead.lead_no} -> Customer ${customerId}, Contact ${cntNo} & Opportunity ${oppNo}`);
-      res.json({ ok: true, customerId, contactId, contactNo: cntNo, opportunityId: oppId, oppNo });
+      await logCrmAudit(req, 'Lead', id, 'CONVERT', `Converted ${lead.lead_no} -> Account ${resolvedAccNo || customerId}, Contact ${cntNo} & Opportunity ${oppNo}`);
+      res.json({ ok: true, customerId, accountId: resolvedAccId, accountNo: resolvedAccNo, contactId, contactNo: cntNo, opportunityId: oppId, oppNo });
     } catch (err) {
       next(err);
     }
@@ -1004,7 +1058,7 @@ class CrmCoreController {
       if (customerId) { params.push(customerId); where.push(`ct.customer_id = $${params.length}`); }
       if (vendorId) { params.push(vendorId); where.push(`ct.vendor_id = $${params.length}`); }
       if (leadSource) { params.push(leadSource); where.push(`LOWER(COALESCE(ct.lead_source,'')) = LOWER($${params.length})`); }
-      if (accountName && String(accountName).trim()) { params.push(`%${String(accountName).trim()}%`); where.push(`COALESCE(c.name,'') ILIKE $${params.length}`); }
+      if (accountName && String(accountName).trim()) { params.push(`%${String(accountName).trim()}%`); where.push(`(COALESCE(a.account_name,'') ILIKE $${params.length} OR COALESCE(c.name,'') ILIKE $${params.length})`); }
       if (vendorName && String(vendorName).trim()) { params.push(`%${String(vendorName).trim()}%`); where.push(`(COALESCE(s.name,'') ILIKE $${params.length} OR COALESCE(ct.vendor_name,'') ILIKE $${params.length})`); }
       if (assistant && String(assistant).trim()) { params.push(`%${String(assistant).trim()}%`); where.push(`COALESCE(ct.assistant,'') ILIKE $${params.length}`); }
       if (asstPhone && String(asstPhone).trim()) { params.push(`%${String(asstPhone).trim()}%`); where.push(`COALESCE(ct.asst_phone,'') ILIKE $${params.length}`); }
@@ -1020,12 +1074,12 @@ class CrmCoreController {
       if (systemFilter === 'activities') where.push(`EXISTS (SELECT 1 FROM crm_activities a WHERE a.is_active = true AND a.status = 'Open' AND ((a.related_type = 'Contact' AND a.related_id = ct.id) OR (ct.customer_id IS NOT NULL AND a.related_type = 'Customer' AND a.related_id = ct.customer_id)))`);
       if (systemFilter === 'with_pin') where.push(`((ct.mailing_lat IS NOT NULL AND ct.mailing_lng IS NOT NULL) OR (ct.other_lat IS NOT NULL AND ct.other_lng IS NOT NULL))`);
       if (systemFilter === 'opt_out') where.push(`ct.email_opt_out = true`);
-      if (systemFilter === 'has_account') where.push(`ct.customer_id IS NOT NULL`);
+      if (systemFilter === 'has_account') where.push(`(ct.account_id IS NOT NULL OR ct.customer_id IS NOT NULL)`);
       if (systemFilter === 'has_vendor') where.push(`ct.vendor_id IS NOT NULL`);
       if (search && String(search).trim()) {
         params.push(`%${String(search).trim()}%`);
         const idx = params.length;
-        where.push(`(COALESCE(ct.contact_no,'') ILIKE $${idx} OR ct.name ILIKE $${idx} OR COALESCE(ct.first_name,'') ILIKE $${idx} OR COALESCE(ct.last_name,'') ILIKE $${idx} OR COALESCE(c.name,'') ILIKE $${idx} OR COALESCE(s.name,'') ILIKE $${idx} OR COALESCE(ct.vendor_name,'') ILIKE $${idx} OR COALESCE(ct.email,'') ILIKE $${idx} OR COALESCE(ct.phone,'') ILIKE $${idx} OR COALESCE(ct.mobile,'') ILIKE $${idx} OR COALESCE(ct.mailing_address,'') ILIKE $${idx})`);
+        where.push(`(COALESCE(ct.contact_no,'') ILIKE $${idx} OR ct.name ILIKE $${idx} OR COALESCE(ct.first_name,'') ILIKE $${idx} OR COALESCE(ct.last_name,'') ILIKE $${idx} OR COALESCE(a.account_name,'') ILIKE $${idx} OR COALESCE(c.name,'') ILIKE $${idx} OR COALESCE(s.name,'') ILIKE $${idx} OR COALESCE(ct.vendor_name,'') ILIKE $${idx} OR COALESCE(ct.email,'') ILIKE $${idx} OR COALESCE(ct.phone,'') ILIKE $${idx} OR COALESCE(ct.mobile,'') ILIKE $${idx} OR COALESCE(ct.mailing_address,'') ILIKE $${idx})`);
       }
 
       const sortMap = {
@@ -1033,7 +1087,7 @@ class CrmCoreController {
         oldest: 'ct.created_at ASC',
         name_asc: 'LOWER(ct.name) ASC',
         name_desc: 'LOWER(ct.name) DESC',
-        account_asc: 'LOWER(COALESCE(c.name, \'\')) ASC, LOWER(ct.name) ASC',
+        account_asc: 'LOWER(COALESCE(NULLIF(a.account_name,\'\'), c.name, \'\')) ASC, LOWER(ct.name) ASC',
       };
       const orderBy = sortMap[sort] || 'ct.created_at DESC';
 
@@ -1043,7 +1097,8 @@ class CrmCoreController {
                ct.mailing_lng::float AS mailing_lng,
                ct.other_lat::float AS other_lat,
                ct.other_lng::float AS other_lng,
-               c.name AS account_name,
+               COALESCE(NULLIF(a.account_name,''), NULLIF(c.name,''), '') AS account_name,
+               a.account_no AS account_no,
                COALESCE(s.name, ct.vendor_name) AS resolved_vendor_name,
                u.name AS owner_name,
                rt.name AS reporting_to_name,
@@ -1051,6 +1106,7 @@ class CrmCoreController {
                act.due_at AS next_activity_due_at,
                act.activity_type AS next_activity_type
         FROM crm_contacts ct
+        LEFT JOIN crm_accounts a ON a.id = ct.account_id
         LEFT JOIN "Customer" c ON c.id = ct.customer_id
         LEFT JOIN "Supplier" s ON s.id = ct.vendor_id
         LEFT JOIN "User" u ON u.id = ct.owner_id
@@ -1083,11 +1139,13 @@ class CrmCoreController {
                ct.mailing_lng::float AS mailing_lng,
                ct.other_lat::float AS other_lat,
                ct.other_lng::float AS other_lng,
-               c.name AS account_name,
+               COALESCE(NULLIF(a.account_name,''), NULLIF(c.name,''), '') AS account_name,
+               a.account_no AS account_no,
                COALESCE(s.name, ct.vendor_name) AS resolved_vendor_name,
                u.name AS owner_name,
                rt.name AS reporting_to_name
         FROM crm_contacts ct
+        LEFT JOIN crm_accounts a ON a.id = ct.account_id
         LEFT JOIN "Customer" c ON c.id = ct.customer_id
         LEFT JOIN "Supplier" s ON s.id = ct.vendor_id
         LEFT JOIN "User" u ON u.id = ct.owner_id
@@ -1122,9 +1180,25 @@ class CrmCoreController {
       const cleanSrc = b.leadSource && b.leadSource !== '-None-' ? optStr(b.leadSource) : null;
       const finalOwner = optStr(b.ownerId) || getUserId(req);
 
+      let resolvedAccountId = optStr(b.accountId);
+      let resolvedCustomerId = optStr(b.customerId);
+      if (resolvedAccountId && !resolvedCustomerId) {
+        const [acc] = await prisma.$queryRawUnsafe(
+          `SELECT customer_id FROM crm_accounts WHERE id = $1 LIMIT 1`,
+          resolvedAccountId
+        ).catch(() => []);
+        if (acc?.customer_id) resolvedCustomerId = acc.customer_id;
+      } else if (!resolvedAccountId && resolvedCustomerId) {
+        const [acc] = await prisma.$queryRawUnsafe(
+          `SELECT id FROM crm_accounts WHERE customer_id = $1 AND is_active = true LIMIT 1`,
+          resolvedCustomerId
+        ).catch(() => []);
+        if (acc?.id) resolvedAccountId = acc.id;
+      }
+
       await prisma.$executeRawUnsafe(
         `INSERT INTO crm_contacts (
-          id, contact_no, customer_id, name, role, contact_image, owner_id, lead_source,
+          id, contact_no, customer_id, account_id, name, role, contact_image, owner_id, lead_source,
           salutation, first_name, last_name, vendor_id, vendor_name, title, department,
           email, phone, other_phone, home_phone, mobile, fax, dob, assistant, asst_phone,
           email_opt_out, skype_id, secondary_email, twitter, reporting_to,
@@ -1134,17 +1208,17 @@ class CrmCoreController {
           other_country, other_zip, other_lat, other_lng,
           is_primary, notes, description, created_by, updated_by
         ) VALUES (
-          $1,$2,$3,$4,$5,$6,$7,$8,
-          $9,$10,$11,$12,$13,$14,$15,
-          $16,$17,$18,$19,$20,$21,$22::date,$23,$24,
-          $25,$26,$27,$28,$29,
-          $30,$31,$32,$33,$34,
-          $35,$36,$37,$38,
-          $39,$40,$41,$42,$43,
-          $44,$45,$46,$47,
-          $48,$49,$50,$51,$51
+          $1,$2,$3,$4,$5,$6,$7,$8,$9,
+          $10,$11,$12,$13,$14,$15,$16,
+          $17,$18,$19,$20,$21,$22,$23::date,$24,$25,
+          $26,$27,$28,$29,$30,
+          $31,$32,$33,$34,$35,
+          $36,$37,$38,$39,
+          $40,$41,$42,$43,$44,
+          $45,$46,$47,$48,
+          $49,$50,$51,$52,$52
         )`,
-        id, contactNo, optStr(b.customerId), resolvedName, optStr(b.title) || optStr(b.role),
+        id, contactNo, resolvedCustomerId, resolvedAccountId, resolvedName, optStr(b.title) || optStr(b.role),
         promoteCrmUploadToRecordFolder(optStr(b.contactImage), 'contacts', contactNo, 'image'), finalOwner, cleanSrc,
         cleanSal, optStr(b.firstName), optStr(b.lastName) || resolvedName,
         optStr(b.vendorId), optStr(b.vendorName), optStr(b.title), optStr(b.department),
@@ -1165,9 +1239,12 @@ class CrmCoreController {
       const [created] = await prisma.$queryRawUnsafe(
         `SELECT ct.*, ct.mailing_lat::float AS mailing_lat, ct.mailing_lng::float AS mailing_lng,
                 ct.other_lat::float AS other_lat, ct.other_lng::float AS other_lng,
-                c.name AS account_name, COALESCE(s.name, ct.vendor_name) AS resolved_vendor_name,
+                COALESCE(NULLIF(a.account_name,''), NULLIF(c.name,''), '') AS account_name,
+                a.account_no AS account_no,
+                COALESCE(s.name, ct.vendor_name) AS resolved_vendor_name,
                 u.name AS owner_name, rt.name AS reporting_to_name
          FROM crm_contacts ct
+         LEFT JOIN crm_accounts a ON a.id = ct.account_id
          LEFT JOIN "Customer" c ON c.id = ct.customer_id
          LEFT JOIN "Supplier" s ON s.id = ct.vendor_id
          LEFT JOIN "User" u ON u.id = ct.owner_id
@@ -1202,26 +1279,49 @@ class CrmCoreController {
         : (b.name !== undefined ? String(b.name).trim() : existing.name);
       const nextDesc = b.description !== undefined ? optStr(b.description) : (b.notes !== undefined ? optStr(b.notes) : existing.description);
 
+      let resolvedAccountId = b.accountId !== undefined ? optStr(b.accountId) : existing.account_id;
+      let resolvedCustomerId = b.customerId !== undefined ? optStr(b.customerId) : existing.customer_id;
+      if (b.accountId !== undefined && resolvedAccountId && b.customerId === undefined) {
+        const [acc] = await prisma.$queryRawUnsafe(
+          `SELECT customer_id FROM crm_accounts WHERE id = $1 LIMIT 1`,
+          resolvedAccountId
+        ).catch(() => []);
+        if (acc?.customer_id) resolvedCustomerId = acc.customer_id;
+      } else if (b.customerId !== undefined && resolvedCustomerId && b.accountId === undefined) {
+        const [acc] = await prisma.$queryRawUnsafe(
+          `SELECT id FROM crm_accounts WHERE customer_id = $1 AND is_active = true LIMIT 1`,
+          resolvedCustomerId
+        ).catch(() => []);
+        if (acc?.id) resolvedAccountId = acc.id;
+      } else if (!resolvedAccountId && resolvedCustomerId) {
+        const [acc] = await prisma.$queryRawUnsafe(
+          `SELECT id FROM crm_accounts WHERE customer_id = $1 AND is_active = true LIMIT 1`,
+          resolvedCustomerId
+        ).catch(() => []);
+        if (acc?.id) resolvedAccountId = acc.id;
+      }
+
       await prisma.$executeRawUnsafe(
         `UPDATE crm_contacts SET
-          customer_id = $2, name = $3, role = $4, contact_image = $5, owner_id = $6,
-          lead_source = $7, salutation = $8, first_name = $9, last_name = $10,
-          vendor_id = $11, vendor_name = $12, title = $13, department = $14,
-          email = $15, phone = $16, other_phone = $17, home_phone = $18, mobile = $19,
-          fax = $20, dob = $21::date, assistant = $22, asst_phone = $23,
-          email_opt_out = $24, skype_id = $25, secondary_email = $26, twitter = $27,
-          reporting_to = $28,
-          mailing_address = $29, mailing_flat_no = $30, mailing_street = $31,
-          mailing_city = $32, mailing_state = $33, mailing_country = $34,
-          mailing_zip = $35, mailing_lat = $36, mailing_lng = $37,
-          other_address = $38, other_flat_no = $39, other_street = $40,
-          other_city = $41, other_state = $42, other_country = $43,
-          other_zip = $44, other_lat = $45, other_lng = $46,
-          is_primary = $47, notes = $48, description = $49, is_active = $50,
-          updated_by = $51, updated_at = NOW()
+          customer_id = $2, account_id = $3, name = $4, role = $5, contact_image = $6, owner_id = $7,
+          lead_source = $8, salutation = $9, first_name = $10, last_name = $11,
+          vendor_id = $12, vendor_name = $13, title = $14, department = $15,
+          email = $16, phone = $17, other_phone = $18, home_phone = $19, mobile = $20,
+          fax = $21, dob = $22::date, assistant = $23, asst_phone = $24,
+          email_opt_out = $25, skype_id = $26, secondary_email = $27, twitter = $28,
+          reporting_to = $29,
+          mailing_address = $30, mailing_flat_no = $31, mailing_street = $32,
+          mailing_city = $33, mailing_state = $34, mailing_country = $35,
+          mailing_zip = $36, mailing_lat = $37, mailing_lng = $38,
+          other_address = $39, other_flat_no = $40, other_street = $41,
+          other_city = $42, other_state = $43, other_country = $44,
+          other_zip = $45, other_lat = $46, other_lng = $47,
+          is_primary = $48, notes = $49, description = $50, is_active = $51,
+          updated_by = $52, updated_at = NOW()
          WHERE id = $1`,
         id,
-        b.customerId !== undefined ? optStr(b.customerId) : existing.customer_id,
+        resolvedCustomerId,
+        resolvedAccountId,
         nextName || existing.name,
         b.title !== undefined ? optStr(b.title) : (b.role !== undefined ? optStr(b.role) : existing.role),
         b.contactImage !== undefined
@@ -1276,9 +1376,12 @@ class CrmCoreController {
       const [updated] = await prisma.$queryRawUnsafe(
         `SELECT ct.*, ct.mailing_lat::float AS mailing_lat, ct.mailing_lng::float AS mailing_lng,
                 ct.other_lat::float AS other_lat, ct.other_lng::float AS other_lng,
-                c.name AS account_name, COALESCE(s.name, ct.vendor_name) AS resolved_vendor_name,
+                COALESCE(NULLIF(a.account_name,''), NULLIF(c.name,''), '') AS account_name,
+                a.account_no AS account_no,
+                COALESCE(s.name, ct.vendor_name) AS resolved_vendor_name,
                 u.name AS owner_name, rt.name AS reporting_to_name
          FROM crm_contacts ct
+         LEFT JOIN crm_accounts a ON a.id = ct.account_id
          LEFT JOIN "Customer" c ON c.id = ct.customer_id
          LEFT JOIN "Supplier" s ON s.id = ct.vendor_id
          LEFT JOIN "User" u ON u.id = ct.owner_id
@@ -2428,9 +2531,12 @@ class CrmCoreController {
         [record] = await queryCrmRowsWithRetry(
           `SELECT ct.*, ct.mailing_lat::float AS mailing_lat, ct.mailing_lng::float AS mailing_lng,
                   ct.other_lat::float AS other_lat, ct.other_lng::float AS other_lng,
-                  c.name AS account_name, COALESCE(s.name, ct.vendor_name) AS resolved_vendor_name,
+                  COALESCE(NULLIF(a.account_name,''), NULLIF(c.name,''), '') AS account_name,
+                  a.account_no AS account_no,
+                  COALESCE(s.name, ct.vendor_name) AS resolved_vendor_name,
                   u.name AS owner_name, cu.name AS created_by_name, uu.name AS updated_by_name
            FROM crm_contacts ct
+           LEFT JOIN crm_accounts a ON a.id = ct.account_id
            LEFT JOIN "Customer" c ON c.id = ct.customer_id
            LEFT JOIN "Supplier" s ON s.id = ct.vendor_id
            LEFT JOIN "User" u ON u.id = ct.owner_id
