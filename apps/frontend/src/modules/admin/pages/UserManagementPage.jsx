@@ -292,41 +292,41 @@ function ProofUploadButton({ label, value, onUpload, onRemove, accept = "image/*
 }
 
 function UserRowActions({ user, onView, onEdit, onToggleStatus, onDelete, compact = false, readOnly = false }) {
-  const btnHeight = compact ? 'h-8' : 'h-9';
+  const btnHeight = 'h-6';
   return (
-    <div className={`flex flex-wrap items-center ${compact ? 'justify-start gap-1.5 w-full' : 'justify-end gap-1.5'}`}>
-      <Button
-        variant="ghost"
-        size="sm"
+    <div className={`flex flex-wrap items-center ${compact ? 'justify-start gap-1 w-full' : 'justify-end gap-1 flex-nowrap'}`}>
+      <button
+        type="button"
         onClick={onView}
-        className={`rounded-xl ${btnHeight} px-2.5 border text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 border-slate-200 cursor-pointer`}
+        className={`inline-flex items-center justify-center rounded-md ${btnHeight} ${compact ? 'px-2 gap-1 text-[10px]' : 'w-6'} border text-slate-600 dark:text-slate-300 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 border-slate-200 dark:border-slate-700 cursor-pointer font-semibold`}
         title="View Employee Dossier"
       >
-        <Eye className="w-3.5 h-3.5" />
-        {compact && <span className="ml-1 text-xs">View</span>}
-      </Button>
+        <Eye className="w-3 h-3 shrink-0" />
+        {compact && <span>View</span>}
+      </button>
 
       {!readOnly && (
         <>
-          <Button
-            variant="ghost"
-            size="sm"
+          <button
+            type="button"
             onClick={onEdit}
-            className={`rounded-xl ${btnHeight} px-3 border text-indigo-650 hover:bg-indigo-50 border-indigo-200 font-medium flex items-center gap-1.5 cursor-pointer`}
+            className={`inline-flex items-center justify-center rounded-md ${btnHeight} ${compact ? 'px-2 gap-1 text-[10px]' : 'w-6'} border text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 border-indigo-200 dark:border-indigo-800/60 font-semibold cursor-pointer`}
+            title="Edit Employee"
           >
-            <Edit className="w-3.5 h-3.5" />
-            <span>Edit</span>
-          </Button>
+            <Edit className="w-3 h-3 shrink-0" />
+            {compact && <span>Edit</span>}
+          </button>
 
           <AlertDialog>
             <AlertDialogTrigger
-              className={`rounded-xl ${btnHeight} px-3 border transition-all font-medium inline-flex items-center justify-center cursor-pointer text-xs ${
+              className={`rounded-md ${btnHeight} ${compact ? 'px-2 text-[10px]' : 'px-1.5 text-[9.5px]'} border transition-all font-semibold inline-flex items-center justify-center cursor-pointer whitespace-nowrap ${
                 user.isActive
-                  ? 'text-amber-600 hover:bg-amber-50 border-amber-200'
-                  : 'text-emerald-600 hover:bg-emerald-50 border-emerald-200'
+                  ? 'text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/40 border-amber-200 dark:border-amber-800/60'
+                  : 'text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60'
               }`}
+              title={user.isActive ? 'Deactivate Employee' : 'Activate Employee'}
             >
-              {user.isActive ? 'Deactivate' : 'Activate'}
+              {compact ? (user.isActive ? 'Deactivate' : 'Activate') : (user.isActive ? 'Off' : 'On')}
             </AlertDialogTrigger>
             <AlertDialogContent className="bg-white dark:bg-slate-900 border border-slate-200 rounded-2xl max-w-[calc(100vw-2rem)] sm:max-w-md">
               <AlertDialogHeader>
@@ -352,11 +352,11 @@ function UserRowActions({ user, onView, onEdit, onToggleStatus, onDelete, compac
           {/* Permanent Hard Delete Button */}
           <AlertDialog>
             <AlertDialogTrigger
-              className={`rounded-xl ${btnHeight} px-2.5 border transition-all font-medium inline-flex items-center justify-center cursor-pointer text-xs text-rose-600 hover:bg-rose-50 border-rose-200 dark:border-rose-900/40`}
+              className={`rounded-md ${btnHeight} ${compact ? 'px-2 gap-1 text-[10px]' : 'w-6'} border transition-all font-semibold inline-flex items-center justify-center cursor-pointer text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 border-rose-200 dark:border-rose-900/40`}
               title="Permanently Delete Employee"
             >
-              <Trash2 className="w-3.5 h-3.5 mr-1 text-rose-500" />
-              Delete
+              <Trash2 className="w-3 h-3 text-rose-500 shrink-0" />
+              {compact && <span>Delete</span>}
             </AlertDialogTrigger>
             <AlertDialogContent className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-[calc(100vw-2rem)] sm:max-w-md">
               <AlertDialogHeader>
@@ -1164,86 +1164,79 @@ export default function UserManagementPage() {
   };
 
   return (
-    <div className="w-full max-w-full px-3 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-4 mx-auto transition-all duration-300">
-      {/* Top Header Section */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-4 border-b border-slate-200 dark:border-slate-800 pb-4 sm:pb-6">
-        <div className="min-w-0">
-          <h1 className="text-lg sm:text-2xl lg:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white flex items-center gap-2 sm:gap-2.5">
-            <div className="p-1.5 sm:p-2 bg-indigo-500/10 text-indigo-500 rounded-xl dark:bg-indigo-500/20 dark:text-indigo-400 shrink-0">
-              <Shield className="w-5 h-5 sm:w-6 sm:h-6" />
-            </div>
-            <span className="leading-tight">Employee Master & User Configuration</span>
+    <div className="w-full max-w-full overflow-x-clip px-1.5 sm:px-2.5 py-1.5 space-y-1.5 text-[11px]">
+      {/* Compact Header */}
+      <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200 dark:border-slate-800">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-6 h-6 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center border border-indigo-100 dark:border-indigo-800 shrink-0">
+            <Shield className="w-3.5 h-3.5" />
+          </div>
+          <h1 className="text-sm font-bold tracking-tight text-slate-900 dark:text-white truncate">
+            Employees &amp; Users
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Running ID sequence (<strong className="text-indigo-600 dark:text-indigo-400 font-mono">VTE0001</strong>), mandatory validations (Man: x), per-field document proofs (Attac: X / XX), multi-contacts (++), and GPS-tagged selfie verification.
-          </p>
+          <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800 shrink-0">
+            {totalUsers}
+          </span>
         </div>
         {!isReadOnly && !isCreating && !editingUser && (
-          <Button 
-            onClick={handleAddUserClick} 
-            className="w-full sm:w-auto justify-center bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-lg shadow-indigo-600/20 hover:shadow-indigo-600/30 transition-all font-semibold flex items-center gap-2 h-10 sm:h-11 px-4 sm:px-5 cursor-pointer shrink-0"
+          <button
+            type="button"
+            onClick={handleAddUserClick}
+            className="h-7 px-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition-all font-semibold inline-flex items-center gap-1 text-[11px] cursor-pointer shrink-0 whitespace-nowrap"
           >
-            <Plus className="w-4 h-4 sm:w-5 sm:h-5" />
-            Add Employee
-          </Button>
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Employee</span>
+          </button>
         )}
       </div>
 
-      {/* Stats Cards Section */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
-        <div className="bg-white dark:bg-slate-900/40 backdrop-blur-md border border-slate-200 dark:border-slate-800/80 rounded-2xl p-3.5 sm:p-5 hover:-translate-y-1 transition-all duration-300 shadow-md min-w-0">
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-[11px] sm:text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">Total Staff</p>
-              <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white mt-1">
-                {isLoading ? <Skeleton className="h-8 w-12" /> : totalUsers}
-              </h3>
+      {/* Compact Stats Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
+            <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider truncate">Total Staff</p>
+            <div className="text-sm font-extrabold text-slate-900 dark:text-white leading-tight">
+              {isLoading ? <Skeleton className="h-4 w-8" /> : totalUsers}
             </div>
-            <div className="p-2 sm:p-3 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 dark:bg-indigo-500/10 dark:text-indigo-400 shrink-0">
-              <Users className="w-5 h-5 sm:w-6 sm:h-6" />
-            </div>
+          </div>
+          <div className="w-6 h-6 rounded-md bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400 flex items-center justify-center shrink-0">
+            <Users className="w-3.5 h-3.5" />
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900/40 backdrop-blur-md border border-slate-200 dark:border-slate-800/80 rounded-2xl p-3.5 sm:p-5 hover:-translate-y-1 transition-all duration-300 shadow-md min-w-0">
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-[11px] sm:text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">Active Employees</p>
-              <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white mt-1 text-emerald-600">
-                {isLoading ? <Skeleton className="h-8 w-12" /> : activeUsers}
-              </h3>
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
+            <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider truncate">Active</p>
+            <div className="text-sm font-extrabold text-emerald-600 leading-tight">
+              {isLoading ? <Skeleton className="h-4 w-8" /> : activeUsers}
             </div>
-            <div className="p-2 sm:p-3 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-400 shrink-0">
-              <Activity className="w-5 h-5 sm:w-6 sm:h-6" />
-            </div>
+          </div>
+          <div className="w-6 h-6 rounded-md bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400 flex items-center justify-center shrink-0">
+            <Activity className="w-3.5 h-3.5" />
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900/40 backdrop-blur-md border border-slate-200 dark:border-slate-800/80 rounded-2xl p-3.5 sm:p-5 hover:-translate-y-1 transition-all duration-300 shadow-md min-w-0">
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-[11px] sm:text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">IP Restricted</p>
-              <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white mt-1 text-amber-600">
-                {isLoading ? <Skeleton className="h-8 w-12" /> : ipLockedUsers}
-              </h3>
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
+            <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider truncate">IP Locked</p>
+            <div className="text-sm font-extrabold text-amber-600 leading-tight">
+              {isLoading ? <Skeleton className="h-4 w-8" /> : ipLockedUsers}
             </div>
-            <div className="p-2 sm:p-3 rounded-xl bg-amber-50 text-amber-600 border border-amber-100 dark:bg-amber-500/10 dark:text-amber-400 shrink-0">
-              <Lock className="w-5 h-5 sm:w-6 sm:h-6" />
-            </div>
+          </div>
+          <div className="w-6 h-6 rounded-md bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400 flex items-center justify-center shrink-0">
+            <Lock className="w-3.5 h-3.5" />
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900/40 backdrop-blur-md border border-slate-200 dark:border-slate-800/80 rounded-2xl p-3.5 sm:p-5 hover:-translate-y-1 transition-all duration-300 shadow-md min-w-0">
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-[11px] sm:text-xs font-semibold text-slate-500 uppercase tracking-wider truncate">Administrators</p>
-              <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white mt-1 text-rose-600">
-                {isLoading ? <Skeleton className="h-8 w-12" /> : adminUsers}
-              </h3>
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
+            <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider truncate">Admins</p>
+            <div className="text-sm font-extrabold text-rose-600 leading-tight">
+              {isLoading ? <Skeleton className="h-4 w-8" /> : adminUsers}
             </div>
-            <div className="p-2 sm:p-3 rounded-xl bg-rose-50 text-rose-600 border border-rose-100 dark:bg-rose-500/10 dark:text-rose-400 shrink-0">
-              <Shield className="w-5 h-5 sm:w-6 sm:h-6" />
-            </div>
+          </div>
+          <div className="w-6 h-6 rounded-md bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400 flex items-center justify-center shrink-0">
+            <Shield className="w-3.5 h-3.5" />
           </div>
         </div>
       </div>
@@ -2553,405 +2546,343 @@ export default function UserManagementPage() {
         </div>
       )}
 
-      {/* Control Panel: Search & Filters */}
-      <div className="bg-white dark:bg-slate-900/40 backdrop-blur-md border border-slate-200 dark:border-slate-800/80 rounded-2xl p-3 sm:p-4 flex flex-col lg:flex-row gap-2.5 sm:gap-3 items-stretch lg:items-center justify-between shadow-sm">
-        <div className="relative w-full lg:w-80 min-w-0 group">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-          <Input 
-            value={searchTerm} 
-            onChange={e => {
-              setSearchTerm(e.target.value);
-              setCurrentPage(1);
-            }} 
-            placeholder="Search Arun, VTE0001, phone, role..." 
-            className="pl-10 pr-8 bg-slate-50/50 dark:bg-slate-950/60 border-slate-200 dark:border-slate-850 focus:border-indigo-500 rounded-xl h-10 w-full text-xs"
-          />
-          {searchTerm && (
-            <button 
-              onClick={() => {
-                setSearchTerm('');
-                setCurrentPage(1);
-              }} 
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-900 p-0.5 rounded-full cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap items-center gap-2 sm:gap-2.5 w-full lg:w-auto justify-start lg:justify-end">
-          {/* Access Filter (All, With App Access, Staff Master Only) */}
-          <div className="relative min-w-0 lg:min-w-[160px]">
-            <GlobalSearchableSelect
-              value={selectedAccess}
+      {/* Compact Control Panel + Table Container */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xs overflow-hidden">
+        <div className="px-2 py-1.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 flex flex-col lg:flex-row gap-1.5 items-stretch lg:items-center justify-between">
+          <div className="relative w-full lg:w-60 min-w-0">
+            <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-400 pointer-events-none" />
+            <input
+              type="text"
+              value={searchTerm}
               onChange={(e) => {
-                setSelectedAccess(e.target.value);
+                setSearchTerm(e.target.value);
                 setCurrentPage(1);
               }}
-              className="h-10 w-full pl-3 pr-8 text-xs font-semibold border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50/50 dark:bg-slate-950/60 text-slate-700 dark:text-slate-200 focus:outline-none focus:border-indigo-500 appearance-none cursor-pointer truncate"
-            >
-              <option value="ALL">All Access Types</option>
-              <option value="WITH_APP">With Login Access</option>
-              <option value="NO_APP">Staff Master (No Login)</option>
-            </GlobalSearchableSelect>
-            
-          </div>
-
-          {/* Role Filter */}
-          <div className="relative min-w-0 lg:min-w-[150px]">
-            <GlobalSearchableSelect
-              value={selectedRole}
-              onChange={(e) => {
-                setSelectedRole(e.target.value);
-                setCurrentPage(1);
-              }}
-              className="h-10 w-full pl-3 pr-8 text-xs font-medium border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50/50 dark:bg-slate-950/60 text-slate-700 dark:text-slate-200 focus:outline-none focus:border-indigo-500 appearance-none cursor-pointer truncate"
-            >
-              <option value="ALL">All Roles</option>
-              {availableRoles.map(role => (
-                <option key={role} value={role}>{role.replace(/_/g, ' ')}</option>
-              ))}
-            </GlobalSearchableSelect>
-            
-          </div>
-
-          {/* Status Filter */}
-          <div className="relative min-w-0 lg:min-w-[130px]">
-            <GlobalSearchableSelect
-              value={selectedStatus}
-              onChange={(e) => {
-                setSelectedStatus(e.target.value);
-                setCurrentPage(1);
-              }}
-              className="h-10 w-full pl-3 pr-8 text-xs font-medium border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50/50 dark:bg-slate-950/60 text-slate-700 dark:text-slate-200 focus:outline-none focus:border-indigo-500 appearance-none cursor-pointer truncate"
-            >
-              <option value="ALL">All Status</option>
-              <option value="ACTIVE">Active Only</option>
-              <option value="INACTIVE">Inactive Only</option>
-            </GlobalSearchableSelect>
-            
-          </div>
-
-          {/* Sort Dropdown + Quick Reset */}
-          <div className="flex items-center gap-2 min-w-0 sm:col-span-2 lg:col-span-1">
-            <div className="relative flex items-center flex-1 lg:flex-none min-w-0 lg:min-w-[190px]">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-indigo-600">
-                <ArrowUpDown className="w-3.5 h-3.5" />
-              </span>
-              <GlobalSearchableSelect
-                value={sortBy}
-                onChange={(e) => {
-                  setSortBy(e.target.value);
+              placeholder="Search name, VTE0001, phone, role..."
+              className="w-full h-7 pl-7 pr-6 border border-slate-200 dark:border-slate-700/80 rounded-lg text-[11px] bg-white dark:bg-slate-950 dark:text-white focus:outline-none focus:ring-1 focus:ring-indigo-500/30 focus:border-indigo-500 placeholder:text-slate-400"
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchTerm('');
                   setCurrentPage(1);
                 }}
-                className="h-10 w-full pl-9 pr-8 text-xs font-semibold border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50/50 dark:bg-slate-950/60 text-slate-700 dark:text-slate-200 focus:outline-none focus:border-indigo-500 appearance-none cursor-pointer truncate"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-0.5 rounded-full cursor-pointer"
               >
-                <option value="name_asc">Sort: Name (A → Z)</option>
-                <option value="name_desc">Sort: Name (Z → A)</option>
-                <option value="empId_asc">Sort: Emp ID (Ascending)</option>
-                <option value="empId_desc">Sort: Emp ID (Descending)</option>
-                <option value="role_asc">Sort: Role (A → Z)</option>
-                <option value="role_desc">Sort: Role (Z → A)</option>
-                <option value="status_active">Sort: Active First</option>
-                <option value="status_inactive">Sort: Inactive First</option>
-                <option value="latest">Sort: Registered (Newest)</option>
-                <option value="oldest">Sort: Registered (Oldest)</option>
-              </GlobalSearchableSelect>
-              
-            </div>
-
-            {isFilterActive && (
-              <button
-                onClick={handleResetFilters}
-                className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-100 text-slate-600 dark:text-slate-300 flex items-center gap-1.5 text-xs font-medium cursor-pointer shrink-0"
-                title="Reset filters"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Reset</span>
+                <X className="w-3 h-3" />
               </button>
             )}
           </div>
-        </div>
-      </div>
 
-      {/* Employees Table & Mobile/Tablet Card List */}
-      <div className="bg-white dark:bg-slate-900/40 backdrop-blur-md border border-slate-200 dark:border-slate-800/80 rounded-2xl shadow-md overflow-hidden">
-        {/* Mobile & Tablet Card List (< lg) */}
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 w-full lg:w-auto justify-start lg:justify-end">
+            <div className="min-w-0">
+              <GlobalSearchableSelect
+                value={selectedAccess}
+                onChange={(e) => {
+                  setSelectedAccess(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="h-7 w-full sm:w-32 px-2 text-[10.5px] font-medium border border-slate-200 dark:border-slate-700/80 rounded-lg bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200"
+              >
+                <option value="ALL">Access: All</option>
+                <option value="WITH_APP">With Login</option>
+                <option value="NO_APP">Staff (No Login)</option>
+              </GlobalSearchableSelect>
+            </div>
+
+            <div className="min-w-0">
+              <GlobalSearchableSelect
+                value={selectedRole}
+                onChange={(e) => {
+                  setSelectedRole(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="h-7 w-full sm:w-32 px-2 text-[10.5px] font-medium border border-slate-200 dark:border-slate-700/80 rounded-lg bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200"
+              >
+                <option value="ALL">Role: All</option>
+                {availableRoles.map((role) => (
+                  <option key={role} value={role}>{role.replace(/_/g, ' ')}</option>
+                ))}
+              </GlobalSearchableSelect>
+            </div>
+
+            <div className="min-w-0">
+              <GlobalSearchableSelect
+                value={selectedStatus}
+                onChange={(e) => {
+                  setSelectedStatus(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="h-7 w-full sm:w-24 px-2 text-[10.5px] font-medium border border-slate-200 dark:border-slate-700/80 rounded-lg bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200"
+              >
+                <option value="ALL">Status: All</option>
+                <option value="ACTIVE">Active</option>
+                <option value="INACTIVE">Inactive</option>
+              </GlobalSearchableSelect>
+            </div>
+
+            <div className="col-span-2 sm:col-span-1 flex items-center gap-1.5 min-w-0">
+              <div className="relative flex-1 sm:flex-none sm:w-36 min-w-0">
+                <span className="absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none text-indigo-600 z-10">
+                  <ArrowUpDown className="w-3 h-3" />
+                </span>
+                <GlobalSearchableSelect
+                  value={sortBy}
+                  onChange={(e) => {
+                    setSortBy(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className="h-7 w-full pl-6 pr-5 text-[10.5px] font-semibold border border-slate-200 dark:border-slate-700/80 rounded-lg bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200"
+                >
+                  <option value="name_asc">Name (A → Z)</option>
+                  <option value="name_desc">Name (Z → A)</option>
+                  <option value="empId_asc">Emp ID (Asc)</option>
+                  <option value="empId_desc">Emp ID (Desc)</option>
+                  <option value="role_asc">Role (A → Z)</option>
+                  <option value="role_desc">Role (Z → A)</option>
+                  <option value="status_active">Active First</option>
+                  <option value="status_inactive">Inactive First</option>
+                  <option value="latest">Newest First</option>
+                  <option value="oldest">Oldest First</option>
+                </GlobalSearchableSelect>
+              </div>
+
+              {isFilterActive && (
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="h-7 px-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center gap-1 text-[10px] font-semibold cursor-pointer shrink-0"
+                  title="Reset filters"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span className="hidden sm:inline">Reset</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Mobile & Tablet Compact Card List (< lg) */}
         <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800/80">
           {isLoading ? (
             Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="p-3.5 space-y-2.5">
-                <div className="flex items-center gap-3">
-                  <Skeleton className="w-10 h-10 rounded-xl shrink-0" />
-                  <div className="space-y-1.5 flex-1">
-                    <Skeleton className="h-4 w-40" />
-                    <Skeleton className="h-3 w-28" />
-                  </div>
-                </div>
+              <div key={i} className="p-2.5 space-y-1.5">
                 <Skeleton className="h-8 w-full rounded-lg" />
               </div>
             ))
           ) : paginatedUsers.length === 0 ? (
-            <div className="py-14 px-4 text-center text-slate-400 text-xs">
+            <div className="py-8 px-3 text-center text-slate-400 text-[11px]">
               No employees found matching filter.
             </div>
           ) : (
             paginatedUsers.map((user) => (
-              <div key={user.id} className="p-3.5 sm:p-4 space-y-3 hover:bg-slate-50/50 dark:hover:bg-slate-800/35 transition-colors">
-                <div className="flex items-start justify-between gap-2.5">
-                  <div className="flex items-start gap-2.5 sm:gap-3 min-w-0 flex-1">
-                    {user.profilePhoto ? (
-                      <img
-                        src={getFileUrl(user.profilePhoto)}
-                        alt={user.name}
-                        className="w-10 h-10 rounded-xl object-cover border border-slate-200 dark:border-slate-700 shrink-0"
-                      />
-                    ) : (
-                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm border bg-gradient-to-br shrink-0 ${getAvatarGradient(user.name)}`}>
-                        {getInitials(user.name)}
-                      </div>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
-                        <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 tracking-wider">
-                          {user.empId || '—'}
-                        </span>
-                        {user.isActive ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            Active
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
-                            Inactive
-                          </span>
-                        )}
-                      </div>
-                      <p className="font-bold uppercase tracking-wider text-slate-900 dark:text-white text-xs sm:text-sm break-words leading-snug">
+              <div key={user.id} className="p-2 sm:p-2.5 space-y-1.5 hover:bg-slate-50/50 dark:hover:bg-slate-800/35 transition-colors">
+                <div className="flex items-start gap-2">
+                  {user.profilePhoto ? (
+                    <img
+                      src={getFileUrl(user.profilePhoto)}
+                      alt={user.name}
+                      className="w-8 h-8 rounded-lg object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+                    />
+                  ) : (
+                    <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-[10.5px] border bg-gradient-to-br shrink-0 ${getAvatarGradient(user.name)}`}>
+                      {getInitials(user.name)}
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1">
+                      <span className="font-mono text-[9.5px] font-bold px-1.5 py-0 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                        {user.empId || '—'}
+                      </span>
+                      <span className="font-bold uppercase text-slate-900 dark:text-white text-[11px] break-words leading-tight">
                         {user.name}
-                        {user.gender && <span className="text-[10px] text-slate-400 font-normal ml-1">({user.gender})</span>}
-                      </p>
-                      {user.hasAppAccess === false || user.email?.includes('@staff.local') ? (
-                        <span className="text-[11px] text-slate-400 italic flex items-center gap-1 font-sans mt-0.5">
-                          <UserX className="w-3 h-3 text-slate-400 shrink-0" /> No Login Access (Staff)
+                      </span>
+                      <span
+                        className={`inline-flex items-center px-1.5 py-0 rounded text-[8.5px] font-bold border ${
+                          user.isActive
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-slate-100 text-slate-600 border-slate-200'
+                        }`}
+                      >
+                        {user.isActive ? 'Active' : 'Inactive'}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[10px] text-slate-500">
+                      {user.hasAppAccess === false ? (
+                        <span className="inline-flex items-center gap-0.5 font-semibold text-slate-500">
+                          <UserX className="w-2.5 h-2.5" /> STAFF (NO LOGIN)
                         </span>
                       ) : (
-                        <p className="text-[11px] text-slate-500 font-mono break-all mt-0.5">
-                          {user.username ? <span className="text-indigo-600 dark:text-indigo-400 font-semibold mr-1.5">@{user.username}</span> : null}
-                          {user.email}
-                        </p>
+                        <span className={`inline-flex items-center px-1 py-0 rounded text-[8.5px] font-bold border ${getRoleBadgeStyle(user.role)}`}>
+                          {user.role.replace(/_/g, ' ')}
+                        </span>
+                      )}
+                      {user.hasAppAccess !== false && !user.email?.includes('@staff.local') && (
+                        <span className="font-mono break-all">
+                          {user.username ? `@${user.username} · ` : ''}{user.email}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5 text-[10px] font-mono text-slate-700 dark:text-slate-300">
+                      <span>{user.contactNo || (Array.isArray(user.contacts) ? user.contacts[0] : '—')}</span>
+                      {(user.grossPay || user.yearlyCtc) && (
+                        <span className="text-slate-500">
+                          ₹{Number(user.grossPay || 0).toLocaleString()} / CTC ₹{Number(user.yearlyCtc || 0).toLocaleString()}
+                        </span>
                       )}
                     </div>
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {user.hasAppAccess === false ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold border bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700">
-                      <UserX className="w-3 h-3 text-slate-400" />
-                      <span>STAFF (NO LOGIN)</span>
-                    </span>
-                  ) : (
-                    <span className={`inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-semibold border ${getRoleBadgeStyle(user.role)}`}>
-                      {user.role.replace(/_/g, ' ')}
-                    </span>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50/70 dark:bg-slate-950/40 rounded-xl p-2.5 border border-slate-100 dark:border-slate-800 text-xs font-mono">
-                  <div className="min-w-0">
-                    <span className="block font-sans text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Mobile Numbers</span>
-                    <div className="text-slate-800 dark:text-slate-200 font-semibold mt-0.5 break-all">
-                      {user.contactNo || (Array.isArray(user.contacts) ? user.contacts[0] : '—')}
-                    </div>
-                    {Array.isArray(user.contacts) && user.contacts[1] && (
-                      <div className="text-[10px] text-slate-500 flex items-center gap-1 mt-0.5">
-                        <span className="text-[9px] uppercase font-bold text-slate-400 bg-slate-100 dark:bg-slate-800 px-1 rounded">Sec</span>
-                        <span>{user.contacts[1]}</span>
-                      </div>
-                    )}
-                  </div>
-                  <div className="min-w-0 sm:text-right">
-                    <span className="block font-sans text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Gross / Yearly CTC</span>
-                    {user.grossPay || user.yearlyCtc ? (
-                      <div className="mt-0.5">
-                        <span className="text-slate-900 dark:text-white font-semibold">₹{Number(user.grossPay || 0).toLocaleString()}</span>
-                        <span className="text-slate-400 text-[11px] block">CTC: ₹{Number(user.yearlyCtc || 0).toLocaleString()}/yr</span>
-                      </div>
-                    ) : (
-                      <span className="text-slate-400">—</span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="pt-1">
-                  <UserRowActions
-                    user={user}
-                    compact
-                    readOnly={isReadOnly}
-                    onView={() => setViewingUser(user)}
-                    onEdit={() => handleEditClick(user)}
-                    onToggleStatus={() => toggleStatusMutation.mutate({ id: user.id, isActive: user.isActive })}
-                    onDelete={() => deleteMutation.mutate(user.id)}
-                  />
-                </div>
+                <UserRowActions
+                  user={user}
+                  compact
+                  readOnly={isReadOnly}
+                  onView={() => setViewingUser(user)}
+                  onEdit={() => handleEditClick(user)}
+                  onToggleStatus={() => toggleStatusMutation.mutate({ id: user.id, isActive: user.isActive })}
+                  onDelete={() => deleteMutation.mutate(user.id)}
+                />
               </div>
             ))
           )}
         </div>
 
-        {/* Desktop Table (>= lg) */}
-        <div className="hidden lg:block overflow-x-auto">
-          <Table>
-            <TableHeader className="bg-slate-50/60 dark:bg-slate-950/40 border-b border-slate-200 dark:border-slate-800/85">
-              <TableRow>
-                <TableHead className="text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider text-xs h-11 py-2 px-4">
-                  <button onClick={handleToggleSortName} className="inline-flex items-center gap-1.5 uppercase font-bold text-xs cursor-pointer">
-                    <span>Employee (ALL CAPITAL)</span>
-                    {sortBy === 'name_asc' ? <ArrowUp className="w-3.5 h-3.5 text-indigo-600" /> : <ArrowDown className="w-3.5 h-3.5 text-indigo-600" />}
+        {/* Desktop Compact Table (>= lg) — zero overflow */}
+        <div className="hidden lg:block w-full overflow-x-auto">
+          <table className="w-full table-fixed text-left border-collapse text-[10.5px]">
+            <thead className="bg-slate-50/90 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 text-[9.5px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400">
+              <tr>
+                <th className="py-1.5 px-2 w-[27%]">
+                  <button type="button" onClick={handleToggleSortName} className="inline-flex items-center gap-1 uppercase font-bold cursor-pointer hover:text-indigo-600">
+                    <span>Employee</span>
+                    {sortBy === 'name_asc' ? <ArrowUp className="w-2.5 h-2.5 text-indigo-600" /> : sortBy === 'name_desc' ? <ArrowDown className="w-2.5 h-2.5 text-indigo-600" /> : <ArrowUpDown className="w-2.5 h-2.5 opacity-40" />}
                   </button>
-                </TableHead>
-
-                <TableHead className="text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider text-xs h-11 py-2 px-3">
-                  <button onClick={handleToggleSortEmpId} className="inline-flex items-center gap-1.5 uppercase font-bold text-xs cursor-pointer">
-                    <span>Emp ID (VTE0001)</span>
-                    {sortBy === 'empId_asc' ? <ArrowUp className="w-3.5 h-3.5 text-indigo-600" /> : <ArrowDown className="w-3.5 h-3.5 text-indigo-600" />}
+                </th>
+                <th className="py-1.5 px-1.5 w-[74px]">
+                  <button type="button" onClick={handleToggleSortEmpId} className="inline-flex items-center gap-1 uppercase font-bold cursor-pointer hover:text-indigo-600">
+                    <span>Emp ID</span>
+                    {sortBy === 'empId_asc' ? <ArrowUp className="w-2.5 h-2.5 text-indigo-600" /> : sortBy === 'empId_desc' ? <ArrowDown className="w-2.5 h-2.5 text-indigo-600" /> : <ArrowUpDown className="w-2.5 h-2.5 opacity-40" />}
                   </button>
-                </TableHead>
-
-                <TableHead className="text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider text-xs h-11 py-2 px-3">
-                  <button onClick={handleToggleSortRole} className="inline-flex items-center gap-1.5 uppercase font-bold text-xs cursor-pointer">
+                </th>
+                <th className="py-1.5 px-1.5 w-[16%]">
+                  <button type="button" onClick={handleToggleSortRole} className="inline-flex items-center gap-1 uppercase font-bold cursor-pointer hover:text-indigo-600">
                     <span>Role</span>
                   </button>
-                </TableHead>
-
-                <TableHead className="text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider text-xs h-11 py-2 px-3 hidden md:table-cell">
-                  Mobile Numbers (Primary / Sec)
-                </TableHead>
-
-                <TableHead className="text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider text-xs h-11 py-2 px-3 hidden lg:table-cell">
-                  Gross / Yearly CTC
-                </TableHead>
-
-                <TableHead className="text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider text-xs h-11 py-2 px-3">
-                  <button onClick={handleToggleSortStatus} className="inline-flex items-center gap-1.5 uppercase font-bold text-xs cursor-pointer">
+                </th>
+                <th className="py-1.5 px-1.5 w-[13%]">Mobile</th>
+                <th className="py-1.5 px-1.5 w-[12%]">Gross / CTC</th>
+                <th className="py-1.5 px-1.5 w-[64px]">
+                  <button type="button" onClick={handleToggleSortStatus} className="inline-flex items-center gap-1 uppercase font-bold cursor-pointer hover:text-indigo-600">
                     <span>Status</span>
                   </button>
-                </TableHead>
-
-                <TableHead className="text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider text-xs text-right h-11 py-2 pr-6">
-                  Actions
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                </th>
+                <th className="py-1.5 px-2 w-[124px] text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
               {isLoading ? (
                 Array.from({ length: 4 }).map((_, i) => (
-                  <TableRow key={i}>
-                    <TableCell><Skeleton className="h-10 w-40" /></TableCell>
-                    <TableCell><Skeleton className="h-6 w-24" /></TableCell>
-                    <TableCell><Skeleton className="h-6 w-28" /></TableCell>
-                    <TableCell className="hidden md:table-cell"><Skeleton className="h-6 w-24" /></TableCell>
-                    <TableCell className="hidden lg:table-cell"><Skeleton className="h-6 w-24" /></TableCell>
-                    <TableCell><Skeleton className="h-4 w-20" /></TableCell>
-                    <TableCell><Skeleton className="h-9 w-24 ml-auto" /></TableCell>
-                  </TableRow>
+                  <tr key={i}>
+                    <td colSpan={7} className="py-2 px-2"><Skeleton className="h-7 w-full rounded" /></td>
+                  </tr>
                 ))
               ) : paginatedUsers.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={7} className="h-40 text-center text-slate-400 text-xs">
+                <tr>
+                  <td colSpan={7} className="py-8 text-center text-slate-400 text-[11px]">
                     No employees found matching filter.
-                  </TableCell>
-                </TableRow>
+                  </td>
+                </tr>
               ) : (
                 paginatedUsers.map((user) => (
-                  <TableRow key={user.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/35 transition-colors">
-                    <TableCell>
-                      <div className="flex items-center gap-3">
+                  <tr key={user.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/35 transition-colors">
+                    <td className="py-1.5 px-2 min-w-0">
+                      <div className="flex items-center gap-2 min-w-0">
                         {user.profilePhoto ? (
-                          <img 
-                            src={getFileUrl(user.profilePhoto)} 
-                            alt={user.name} 
-                            className="w-10 h-10 rounded-xl object-cover border border-slate-200 dark:border-slate-700 shrink-0" 
+                          <img
+                            src={getFileUrl(user.profilePhoto)}
+                            alt={user.name}
+                            className="w-7 h-7 rounded-lg object-cover border border-slate-200 dark:border-slate-700 shrink-0"
                           />
                         ) : (
-                          <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm border bg-gradient-to-br shrink-0 ${getAvatarGradient(user.name)}`}>
+                          <div className={`w-7 h-7 rounded-lg flex items-center justify-center font-bold text-[10px] border bg-gradient-to-br shrink-0 ${getAvatarGradient(user.name)}`}>
                             {getInitials(user.name)}
                           </div>
                         )}
-                        <div>
-                          <p className="font-bold uppercase tracking-wider text-slate-900 dark:text-white text-sm flex items-center gap-1.5">
+                        <div className="min-w-0 flex-1">
+                          <div className="font-bold uppercase text-slate-900 dark:text-white text-[10.5px] truncate" title={user.name}>
                             {user.name}
-                            {user.gender && <span className="text-[10px] text-slate-400 font-normal">({user.gender})</span>}
-                          </p>
+                          </div>
                           {user.hasAppAccess === false || user.email?.includes('@staff.local') ? (
-                            <span className="text-[11px] text-slate-400 italic flex items-center gap-1 font-sans">
-                              <UserX className="w-3 h-3 text-slate-400" /> No Login Access (Staff)
+                            <span className="text-[9.5px] text-slate-400 italic inline-flex items-center gap-0.5 truncate">
+                              <UserX className="w-2.5 h-2.5 shrink-0" /> No Login
                             </span>
                           ) : (
-                            <p className="text-xs text-slate-500 font-mono">
-                              {user.username ? <span className="text-indigo-600 dark:text-indigo-400 font-semibold mr-1.5">@{user.username}</span> : null}
+                            <div className="text-[9.5px] text-slate-500 font-mono truncate" title={user.email}>
+                              {user.username ? <span className="text-indigo-600 dark:text-indigo-400 font-semibold mr-1">@{user.username}</span> : null}
                               {user.email}
-                            </p>
+                            </div>
                           )}
                         </div>
                       </div>
-                    </TableCell>
+                    </td>
 
-                    <TableCell>
-                      <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 tracking-wider">
+                    <td className="py-1.5 px-1.5">
+                      <span className="font-mono text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 whitespace-nowrap">
                         {user.empId || '—'}
                       </span>
-                    </TableCell>
+                    </td>
 
-                    <TableCell>
+                    <td className="py-1.5 px-1.5 min-w-0">
                       {user.hasAppAccess === false ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700">
-                          <UserX className="w-3 h-3 text-slate-400" />
-                          <span>STAFF (NO LOGIN)</span>
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[8.5px] font-bold border bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700 truncate max-w-full">
+                          <UserX className="w-2.5 h-2.5 shrink-0" />
+                          <span className="truncate">STAFF</span>
                         </span>
                       ) : (
-                        <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold border ${getRoleBadgeStyle(user.role)}`}>
+                        <span
+                          className={`inline-flex items-center px-1.5 py-0.5 rounded text-[8.5px] font-bold border truncate max-w-full ${getRoleBadgeStyle(user.role)}`}
+                          title={user.role.replace(/_/g, ' ')}
+                        >
                           {user.role.replace(/_/g, ' ')}
                         </span>
                       )}
-                    </TableCell>
+                    </td>
 
-                    <TableCell className="hidden md:table-cell text-xs font-mono">
-                      <div className="space-y-0.5">
-                        <div className="text-slate-800 dark:text-slate-200 font-semibold">{user.contactNo || (Array.isArray(user.contacts) ? user.contacts[0] : '—')}</div>
-                        {Array.isArray(user.contacts) && user.contacts[1] && (
-                          <div className="text-[10px] text-slate-500 font-mono flex items-center gap-1">
-                            <span className="text-[9px] uppercase font-bold text-slate-400 bg-slate-100 dark:bg-slate-800 px-1 rounded">Sec</span>
-                            {user.contacts[1]}
-                          </div>
-                        )}
+                    <td className="py-1.5 px-1.5 font-mono text-[10px] min-w-0">
+                      <div className="text-slate-800 dark:text-slate-200 font-semibold truncate">
+                        {user.contactNo || (Array.isArray(user.contacts) ? user.contacts[0] : '—')}
                       </div>
-                    </TableCell>
+                      {Array.isArray(user.contacts) && user.contacts[1] && (
+                        <div className="text-[9px] text-slate-400 truncate">{user.contacts[1]}</div>
+                      )}
+                    </td>
 
-                    <TableCell className="hidden lg:table-cell text-xs font-mono">
+                    <td className="py-1.5 px-1.5 font-mono text-[10px] min-w-0">
                       {user.grossPay || user.yearlyCtc ? (
-                        <div>
+                        <div className="truncate">
                           <span className="text-slate-900 dark:text-white font-semibold">₹{Number(user.grossPay || 0).toLocaleString()}</span>
-                          <span className="text-slate-400 text-[11px] block">CTC: ₹{Number(user.yearlyCtc || 0).toLocaleString()}/yr</span>
+                          <span className="text-slate-400 text-[9px] block truncate">CTC ₹{Number(user.yearlyCtc || 0).toLocaleString()}</span>
                         </div>
                       ) : (
                         <span className="text-slate-400">—</span>
                       )}
-                    </TableCell>
+                    </td>
 
-                    <TableCell>
+                    <td className="py-1.5 px-1.5">
                       {user.isActive ? (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                           Active
                         </span>
                       ) : (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">
-                          Inactive
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                          Off
                         </span>
                       )}
-                    </TableCell>
+                    </td>
 
-                    <TableCell className="text-right pr-6">
+                    <td className="py-1.5 px-2 text-right">
                       <UserRowActions
                         user={user}
                         readOnly={isReadOnly}
@@ -2960,67 +2891,57 @@ export default function UserManagementPage() {
                         onToggleStatus={() => toggleStatusMutation.mutate({ id: user.id, isActive: user.isActive })}
                         onDelete={() => deleteMutation.mutate(user.id)}
                       />
-                    </TableCell>
-                  </TableRow>
+                    </td>
+                  </tr>
                 ))
               )}
-            </TableBody>
-          </Table>
+            </tbody>
+          </table>
         </div>
 
-        {/* Pagination Bar */}
-        <div className="px-3 sm:px-4 py-3 sm:py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex flex-col sm:flex-row justify-between items-center gap-3 text-xs text-slate-500">
-          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 sm:gap-2.5">
-            <span className="text-slate-500 font-medium">Rows per page:</span>
-            <GlobalSearchableSelect
-              value={itemsPerPage}
-              onChange={(e) => {
-                setItemsPerPage(Number(e.target.value));
-                setCurrentPage(1);
-              }}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:border-indigo-500 cursor-pointer shadow-sm"
-            >
-              <option value={5}>5</option>
-              <option value={10}>10</option>
-              <option value={25}>25</option>
-              <option value={50}>50</option>
-              <option value={100}>100</option>
-            </GlobalSearchableSelect>
-            <span className="text-slate-500 text-center sm:text-left">
-              Showing <strong className="text-slate-800 dark:text-slate-200 font-bold">{sortedAndFiltered.length === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1}</strong> to <strong className="text-slate-800 dark:text-slate-200 font-bold">{Math.min(currentPage * itemsPerPage, sortedAndFiltered.length)}</strong> of <strong className="text-slate-800 dark:text-slate-200 font-bold">{sortedAndFiltered.length}</strong> employees
-            </span>
+        {/* Compact Pagination Footer */}
+        <div className="px-2 py-1 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 flex flex-col sm:flex-row justify-between items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400">
+          <div className="text-center sm:text-left">
+            {sortedAndFiltered.length > 0 ? (
+              <span>
+                Showing <strong className="text-slate-700 dark:text-slate-200">{(currentPage - 1) * itemsPerPage + 1}</strong>–
+                <strong className="text-slate-700 dark:text-slate-200">{Math.min(currentPage * itemsPerPage, sortedAndFiltered.length)}</strong> of{' '}
+                <strong className="text-slate-700 dark:text-slate-200">{sortedAndFiltered.length}</strong>
+              </span>
+            ) : (
+              <span>0 employees</span>
+            )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-1.5 max-w-full">
-            <button
-              onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-              disabled={currentPage <= 1}
-              className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-sm cursor-pointer"
-            >
-              Previous
-            </button>
+          {totalPages > 1 && (
+            <div className="w-full sm:w-auto flex justify-center overflow-x-auto max-w-full">
+              <Pagination
+                currentPage={currentPage}
+                totalPages={totalPages}
+                onPageChange={setCurrentPage}
+              />
+            </div>
+          )}
 
-            {Array.from({ length: totalPages }, (_, i) => i + 1).map(pageNum => (
-              <button
-                key={pageNum}
-                onClick={() => setCurrentPage(pageNum)}
-                className={`min-w-[30px] h-8 px-2 rounded-lg text-xs font-bold transition-all shadow-sm cursor-pointer ${
-                  currentPage === pageNum
-                    ? 'bg-indigo-600 text-white shadow-indigo-200 dark:shadow-none'
-                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
-                }`}
+          <div className="flex items-center gap-1.5 text-[10px] text-slate-400 shrink-0">
+            <span>Pg {currentPage}/{totalPages}</span>
+            <div className="flex items-center gap-1 border-l border-slate-200 dark:border-slate-800 pl-1.5">
+              <span>Rows:</span>
+              <GlobalSearchableSelect
+                value={itemsPerPage}
+                onChange={(e) => {
+                  setItemsPerPage(Number(e.target.value));
+                  setCurrentPage(1);
+                }}
+                className="h-6 px-1.5 text-[10px] font-semibold border border-slate-200 dark:border-slate-700 rounded bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300"
               >
-                {pageNum}
-              </button>
-            ))}
-
-            <button
-              onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-              disabled={currentPage >= totalPages}
-              className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-sm cursor-pointer"
-            >
-              Next
-            </button>
+                <option value={5}>5</option>
+                <option value={10}>10</option>
+                <option value={25}>25</option>
+                <option value={50}>50</option>
+                <option value={100}>100</option>
+              </GlobalSearchableSelect>
+            </div>
           </div>
         </div>
       </div>
