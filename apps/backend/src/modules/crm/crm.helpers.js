@@ -342,7 +342,7 @@ const buildCrmInviteEmailHtml = ({
 };
 
 const sendCrmEmail = async ({ to, subject, html, text, attachments = [], documentType = 'CRM_ACTIVITY', documentNo = 'CRM' }) => {
-  const nodemailer = require('nodemailer');
+  const { getSmtpCredentials, createMailTransporter } = require('../../utils/mailer');
   const { logCommunication } = require('../../utils/communication');
   const recipients = (Array.isArray(to) ? to : String(to || '').split(','))
     .map((e) => String(e || '').trim().toLowerCase())
@@ -350,9 +350,8 @@ const sendCrmEmail = async ({ to, subject, html, text, attachments = [], documen
   const unique = [...new Set(recipients)];
   if (unique.length === 0) return { sent: 0, skipped: 0, logged: 0, recipients: [], status: 'NO_RECIPIENTS' };
 
-  const smtpUser = process.env.SMTP_EMAIL;
-  const smtpPass = process.env.SMTP_PASSWORD;
-  if (!smtpUser || !smtpPass) {
+  const { user: smtpUser, configured: smtpConfigured } = getSmtpCredentials();
+  if (!smtpConfigured) {
     await logCommunication({
       documentType,
       documentNo,
@@ -367,10 +366,7 @@ const sendCrmEmail = async ({ to, subject, html, text, attachments = [], documen
   }
 
   try {
-    const transporter = nodemailer.createTransport({
-      service: 'gmail',
-      auth: { user: smtpUser, pass: smtpPass },
-    });
+    const transporter = createMailTransporter();
     await transporter.sendMail({
       from: smtpUser,
       to: unique.join(', '),

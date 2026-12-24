@@ -1,9 +1,9 @@
 const PDFDocument = require('pdfkit');
-const nodemailer = require('nodemailer');
 const prisma = require('../../database/prisma');
 const { numberToIndianWords } = require('../../utils/gstEngine');
 const { logCommunication } = require('../../utils/communication');
 const { isValidEmailNoSpaces, sanitizeEmailValue } = require('../../utils/emailSanitize');
+const { getSmtpCredentials, createMailTransporter } = require('../../utils/mailer');
 
 function fmtInr(val) {
   const num = Number(val || 0);
@@ -459,9 +459,8 @@ async function sendPaymentAdviceEmail({
     throw new Error(`Valid recipient email address is required for ${advice.partyName}. Update email in Supplier/Customer master or enter below.`);
   }
 
-  const smtpUser = process.env.SMTP_EMAIL;
-  const smtpPass = process.env.SMTP_PASSWORD;
-  if (!smtpUser || !smtpPass) {
+  const { user: smtpUser, configured: smtpConfigured } = getSmtpCredentials();
+  if (!smtpConfigured) {
     throw new Error('SMTP email credentials (SMTP_EMAIL / SMTP_PASSWORD) are not configured on the backend server.');
   }
 
@@ -523,10 +522,7 @@ async function sendPaymentAdviceEmail({
     </table>
   </body></html>`;
 
-  const transporter = nodemailer.createTransport({
-    service: 'gmail',
-    auth: { user: smtpUser, pass: smtpPass },
-  });
+  const transporter = createMailTransporter();
 
   const safeSlug = String(advice.partyName || 'Party').replace(/[^a-zA-Z0-9]/g, '_').slice(0, 24);
   const filename = `${advice.seriesCode}_${advice.adviceNo}_${safeSlug}.pdf`;

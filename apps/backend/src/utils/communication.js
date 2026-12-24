@@ -1,8 +1,8 @@
-const nodemailer = require('nodemailer');
 const PDFDocument = require('pdfkit');
 const axios = require('axios');
 const prisma = require('../database/prisma');
 const { sanitizeEmailValue } = require('./emailSanitize');
+const { createMailTransporter, getSmtpCredentials, resolveSmtpConfig } = require('./mailer');
 const { getTaxSettingsData } = require('../modules/setup/tax.controller');
 const {
   buildRMQuotationEmailContent,
@@ -17,26 +17,23 @@ const {
   round2 
 } = require('./gstEngine');
 
-// Create standard Nodemailer transporter using credentials supplied by user in environment
-const transporter = nodemailer.createTransport({
-  service: 'gmail',
-  auth: {
-    user: process.env.SMTP_EMAIL,
-    pass: process.env.SMTP_PASSWORD
-  }
-});
+// Shared Nodemailer transporter supporting Gmail, Zoho Mail, and custom SMTP via .env
+const transporter = createMailTransporter();
 
 const getMailTransporter = () => {
-  if (transporter?.options?.auth?.user && transporter?.options?.auth?.pass) {
+  const config = resolveSmtpConfig();
+  if (
+    config.configured &&
+    transporter?.options?.auth?.user === config.auth.user &&
+    transporter?.options?.auth?.pass === config.auth.pass &&
+    (transporter?.options?.host || '') === (config.transportOptions.host || '') &&
+    (transporter?.options?.service || '') === (config.transportOptions.service || '') &&
+    (transporter?.options?.port ?? null) === (config.transportOptions.port ?? null) &&
+    (transporter?.options?.secure ?? null) === (config.transportOptions.secure ?? null)
+  ) {
     return transporter;
   }
-  return nodemailer.createTransport({
-    service: 'gmail',
-    auth: {
-      user: process.env.SMTP_EMAIL,
-      pass: process.env.SMTP_PASSWORD
-    }
-  });
+  return createMailTransporter();
 };
 
 /**
@@ -3307,13 +3304,14 @@ const sendRMQuotationRequestEmail = async ({ quotation, supplier, secureToken, l
   });
 
   try {
-    if (!process.env.SMTP_EMAIL || !process.env.SMTP_PASSWORD) {
+    const { user: smtpUser, configured: smtpConfigured } = getSmtpCredentials();
+    if (!smtpConfigured) {
       throw new Error('SMTP credentials (SMTP_EMAIL / SMTP_PASSWORD) are not configured on the server.');
     }
 
     const activeTransporter = getMailTransporter();
     const sendInfo = await activeTransporter.sendMail({
-      from: `"${settings?.companyName || 'Leonex'}" <${process.env.SMTP_EMAIL}>`,
+      from: `"${settings?.companyName || 'Leonex'}" <${smtpUser}>`,
       to: email,
       subject,
       text: textBody,

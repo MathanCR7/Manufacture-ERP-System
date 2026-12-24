@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const os = require('os');
-const nodemailer = require('nodemailer');
 const logger = require('./logger');
+const { createOrNullMailTransporter, getSmtpCredentials } = require('../utils/mailer');
 
 const COOLDOWN_MS = 15 * 60 * 1000; // 15 minutes per eventType+IP
 const ADMIN_FAIL_WINDOW_MS = 15 * 60 * 1000;
@@ -90,14 +90,7 @@ function pruneMap(map, ttlMs, now) {
 }
 
 function getTransporter() {
-  if (!process.env.SMTP_EMAIL || !process.env.SMTP_PASSWORD) return null;
-  return nodemailer.createTransport({
-    service: 'gmail',
-    auth: {
-      user: process.env.SMTP_EMAIL,
-      pass: process.env.SMTP_PASSWORD,
-    },
-  });
+  return createOrNullMailTransporter();
 }
 
 function sanitizeHeaderName(name = '') {
@@ -386,8 +379,9 @@ async function sendSecurityEmail({ subject, eventType, message, details, isTest 
     `Recipients: ${recipients.join(', ')}`,
   ].join('\n');
 
+  const { user: smtpUser } = getSmtpCredentials();
   const mailOptions = {
-    from: `"${companyName}" <${process.env.SMTP_EMAIL}>`,
+    from: `"${companyName}" <${smtpUser}>`,
     to: recipients.join(', '),
     subject: resolvedSubject,
     text,
