@@ -6060,6 +6060,8 @@ export default function ExpensesPage() {
                   <Label className="text-[10px] font-bold text-slate-500 uppercase">GST Rate %</Label>
                   <SearchableSelect
                     {...registerEdit('gstPercentage')}
+                    value={editGstPercentage ?? 0}
+                    onChange={(e) => setValueEdit('gstPercentage', e.target.value, { shouldValidate: true, shouldDirty: true })}
                     className="w-full h-8 px-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-bold text-indigo-600"
                   >
                     <option value={0}>0% GST</option>

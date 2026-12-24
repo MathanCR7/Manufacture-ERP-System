@@ -1,6 +1,7 @@
 import {
   Children,
   Fragment,
+  forwardRef,
   isValidElement,
   useCallback,
   useEffect,
@@ -112,31 +113,34 @@ function buildSyntheticEvent(nextVal, name, id) {
  * Supports <option>, <optgroup>, fragments, controlled/uncontrolled values,
  * fuzzy search, keyboard navigation, dark/light themes, and viewport portals.
  */
-export function SearchableSelect({
-  children,
-  value,
-  defaultValue = '',
-  onChange,
-  onBlur,
-  onFocus,
-  disabled = false,
-  required = false,
-  multiple = false,
-  size,
-  name,
-  id,
-  className = '',
-  style,
-  title,
-  placeholder,
-  searchPlaceholder,
-  menuClassName = '',
-  chevronClassName = '',
-  align = 'left',
-  'aria-label': ariaLabel,
-  'aria-labelledby': ariaLabelledBy,
-  ...rest
-}) {
+export const SearchableSelect = forwardRef(function SearchableSelect(
+  {
+    children,
+    value,
+    defaultValue = '',
+    onChange,
+    onBlur,
+    onFocus,
+    disabled = false,
+    required = false,
+    multiple = false,
+    size,
+    name,
+    id,
+    className = '',
+    style,
+    title,
+    placeholder,
+    searchPlaceholder,
+    menuClassName = '',
+    chevronClassName = '',
+    align = 'left',
+    'aria-label': ariaLabel,
+    'aria-labelledby': ariaLabelledBy,
+    ...rest
+  },
+  forwardedRef
+) {
   // Always keep multi-select / listbox elements native
   const useNativeFallback = multiple || (size && Number(size) > 1);
 
@@ -159,6 +163,20 @@ export function SearchableSelect({
   const menuRef = useRef(null);
   const searchInputRef = useRef(null);
   const listRef = useRef(null);
+
+  // Merge internal triggerRef with any forwarded ref (e.g. React Hook Form register())
+  // so an external ref can never overwrite triggerRef.current and hide the dropdown menu.
+  const setTriggerRef = useCallback(
+    (node) => {
+      triggerRef.current = node;
+      if (typeof forwardedRef === 'function') {
+        forwardedRef(node);
+      } else if (forwardedRef && typeof forwardedRef === 'object') {
+        forwardedRef.current = node;
+      }
+    },
+    [forwardedRef]
+  );
 
   const options = useMemo(() => extractOptions(children), [children]);
   const visibleOptions = useMemo(
@@ -366,6 +384,7 @@ export function SearchableSelect({
   if (useNativeFallback) {
     return (
       <select
+        ref={forwardedRef}
         value={value}
         defaultValue={isControlled ? undefined : defaultValue}
         onChange={onChange}
@@ -521,10 +540,11 @@ export function SearchableSelect({
     </div>
   );
 
+  const { ref: _unusedRef, ...safeRest } = rest;
   return (
     <>
       <button
-        ref={triggerRef}
+        ref={setTriggerRef}
         type="button"
         id={id}
         role="combobox"
@@ -554,7 +574,7 @@ export function SearchableSelect({
           cleanTriggerClasses(className),
           open ? 'border-blue-500 ring-2 ring-blue-500/20' : ''
         )}
-        {...rest}
+        {...safeRest}
       >
         <span
           className={twMerge(
@@ -589,6 +609,6 @@ export function SearchableSelect({
       {open && menuStyle && (typeof document !== 'undefined' ? createPortal(portalMenu, document.body) : portalMenu)}
     </>
   );
-}
+});
 
 export default SearchableSelect;

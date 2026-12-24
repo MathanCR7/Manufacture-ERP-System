@@ -92,6 +92,7 @@ function ProductCategoryForm({ editId, onBack }) {
     handleSubmit,
     reset,
     watch,
+    setValue,
     formState: { errors },
   } = useForm({
     defaultValues: { name: '', description: '', status: 'ACTIVE' },
@@ -322,6 +323,8 @@ function ProductCategoryForm({ editId, onBack }) {
                 <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">Status *</label>
                 <SearchableSelect
                   {...register('status', { required: true })}
+                  value={watch('status') || 'ACTIVE'}
+                  onChange={(e) => setValue('status', e.target.value, { shouldValidate: true, shouldDirty: true })}
                   className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 dark:text-white focus:outline-none focus:ring-1.5 focus:ring-indigo-500/30 focus:border-indigo-500 font-medium h-8"
                 >
                   <option value="ACTIVE">Active</option>

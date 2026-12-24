@@ -89,6 +89,8 @@ export default function ExpenseMasterListPage() {
   const currentStatus = useWatch({ control, name: 'status', defaultValue: 'ACTIVE' });
   const currentName = useWatch({ control, name: 'name', defaultValue: '' });
   const currentWithSupplier = useWatch({ control, name: 'expenseWithSupplier', defaultValue: false });
+  const currentExpenseType = useWatch({ control, name: 'expenseType', defaultValue: 'INDIRECT' });
+  const currentDefaultGstRate = useWatch({ control, name: 'defaultGstRate', defaultValue: '0' });
   const [debouncedName, setDebouncedName] = useState('');
   const [nameMatches, setNameMatches] = useState([]);
   const [isNameFocused, setIsNameFocused] = useState(false);
@@ -1071,6 +1073,8 @@ export default function ExpenseMasterListPage() {
                     </Label>
                     <SearchableSelect
                       {...register('expenseType')}
+                      value={currentExpenseType || 'INDIRECT'}
+                      onChange={(e) => setValue('expenseType', e.target.value, { shouldValidate: true, shouldDirty: true })}
                       className="w-full h-10 px-2.5 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                     >
                       <option value="INDIRECT">INDIRECT (Admin / Sales)</option>
@@ -1090,6 +1094,8 @@ export default function ExpenseMasterListPage() {
                     </Label>
                     <SearchableSelect
                       {...register('defaultGstRate')}
+                      value={currentDefaultGstRate ?? '0'}
+                      onChange={(e) => setValue('defaultGstRate', e.target.value, { shouldValidate: true, shouldDirty: true })}
                       className="w-full h-10 px-2.5 text-xs font-bold font-mono rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-indigo-600 dark:text-indigo-400"
                     >
                       <option value="0">0% (Exempt)</option>
