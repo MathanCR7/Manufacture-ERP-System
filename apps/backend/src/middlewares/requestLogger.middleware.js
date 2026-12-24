@@ -61,11 +61,13 @@ function requestLoggerMiddleware(req, res, next) {
       durationMs,
       ip,
       module: moduleFolder,
+      attemptedIdentifier: statusCode >= 400 && req._attemptedLoginId ? req._attemptedLoginId : undefined,
       userAgent: req.headers['user-agent'] ? String(req.headers['user-agent']).slice(0, 180) : undefined,
       query: req.query && Object.keys(req.query).length ? logger.redact(req.query) : undefined,
     };
 
     const msg = `${req.method} ${urlPath} ${statusCode} (${durationMs}ms)`;
+    const securitySuffix = statusCode >= 400 && req._attemptedLoginId ? ` [user: ${req._attemptedLoginId}]` : '';
 
     // Always capture full HTTP stream
     logger.http(msg, meta, 'http');
@@ -74,9 +76,9 @@ function requestLoggerMiddleware(req, res, next) {
     if (statusCode >= 500) {
       if (!req._errorLogged) logger.error(`HTTP ${msg}`, meta, moduleFolder);
     } else if (statusCode === 401 || statusCode === 403) {
-      logger.warn(`SECURITY ${msg}`, meta, 'security');
+      logger.warn(`SECURITY ${msg}${securitySuffix}`, meta, 'security');
       if (moduleFolder === 'auth' && !req._errorLogged) {
-        logger.warn(`AUTH ${msg}`, meta, 'auth');
+        logger.warn(`AUTH ${msg}${securitySuffix}`, meta, 'auth');
       }
     } else if (isBotProbe404(urlPath, statusCode)) {
       // Keep bot probes out of warnings/ & general/ noise; already saved in http/

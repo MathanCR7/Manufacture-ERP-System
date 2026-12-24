@@ -5,6 +5,9 @@ class AuthController {
     try {
       const { email, username, identifier, password } = req.body;
       const loginId = identifier || username || email;
+      if (typeof loginId === 'string' && loginId.trim()) {
+        req._attemptedLoginId = loginId.trim().replace(/[\r\n]+/g, ' ').slice(0, 120);
+      }
       const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress || req.ip || '127.0.0.1';
       const result = await authService.login(loginId, password, ip);
       res.json({ message: 'Login successful', ...result });

@@ -29,13 +29,15 @@ const errorHandler = async (err, req, res, next) => {
       path: reqPath,
       ip: String(req.ip || req.headers['x-forwarded-for'] || '127.0.0.1'),
       module: folder,
+      attemptedIdentifier: req._attemptedLoginId || undefined,
       error: isClientError ? undefined : err,
     };
+    const userSuffix = req._attemptedLoginId ? ` [user: ${req._attemptedLoginId}]` : '';
     if (statusCode >= 500) {
-      logger.error(`${req.method} ${reqPath} [${statusCode}]: ${errorMessage}`, logMeta, folder);
+      logger.error(`${req.method} ${reqPath} [${statusCode}]${userSuffix}: ${errorMessage}`, logMeta, folder);
       req._errorLogged = true;
     } else if (statusCode >= 400) {
-      logger.warn(`${req.method} ${reqPath} [${statusCode}]: ${errorMessage}`, logMeta, folder);
+      logger.warn(`${req.method} ${reqPath} [${statusCode}]${userSuffix}: ${errorMessage}`, logMeta, folder);
       req._errorLogged = true;
     }
   } catch (_) {}
