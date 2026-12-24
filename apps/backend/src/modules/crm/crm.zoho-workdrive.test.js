@@ -177,10 +177,17 @@ function readStreamToBuffer(stream) {
     if (u.endsWith('/files/file-a') && config.method === 'patch') {
       return { status: 200, headers: {}, data: { data: { id: 'file-a', attributes: { name: parsedData.data.attributes.name || 'Deck.pdf', is_folder: false, parent_id: 'root-123' } } } };
     }
+    if (u.endsWith('/users/me')) {
+      return {
+        status: 200,
+        headers: {},
+        data: { data: { id: 'u-1', attributes: { display_name: 'Vitta User', email_id: 'contact@vittaindustries.com', storage_info: { storage_used_in_bytes: 500 } } } },
+      };
+    }
     if (u.endsWith('/files/file-a') && config.method === 'get') {
       return { status: 200, headers: {}, data: { data: { id: 'file-a', attributes: { name: 'Deck.pdf', is_folder: false, extension: 'pdf', download_url: 'https://download.zoho.in/v1/workdrive/download/file-a', storage_info: { size_in_bytes: 5 } } } } };
     }
-    if (u === 'https://download.zoho.in/v1/workdrive/download/file-a') {
+    if (u === 'https://www.zohoapis.in/workdrive/api/v1/download/file-a') {
       return { status: 200, headers: { 'content-type': 'application/pdf', 'content-length': '5' }, data: Readable.from([Buffer.from('HELLO')]) };
     }
     throw new Error(`Unexpected mocked URL: ${config.method} ${u}`);

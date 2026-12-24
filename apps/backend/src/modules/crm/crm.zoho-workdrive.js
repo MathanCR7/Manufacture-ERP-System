@@ -524,6 +524,7 @@ async function fetchStorageCached(cfg, root, { forceRefresh = false } = {}) {
     let limit = 0;
     let userName = 'Zoho WorkDrive';
     let userEmail = '';
+    let userPhoto = null;
 
     // 1. Try Team storage info when ZOHO_DRIVE_TEAM_ID is configured
     if (cfg.teamId) {
@@ -538,11 +539,30 @@ async function fetchStorageCached(cfg, root, { forceRefresh = false } = {}) {
         limit = Number(si.total_storage_in_bytes ?? si.storage_limit_in_bytes ?? 0);
         if (attrs.team_name) userName = attrs.team_name;
       } catch {
-        // Fallback to root folder storage_info below
+        // Fallback to user profile / root folder storage_info below
       }
     }
 
-    // 2. Fallback to root folder metadata storage_info
+    // 2. Try /users/me (works for Personal/Individual WorkDrive and populates owner name/email/avatar)
+    try {
+      const meRes = await zohoRequest(cfg, {
+        method: 'GET',
+        url: `${cfg.hosts.api}/users/me`,
+      });
+      const meAttrs = meRes.data?.data?.attributes || {};
+      const si = meAttrs.storage_info || {};
+      if (!usage) usage = Number(si.storage_used_in_bytes ?? si.size_in_bytes ?? 0);
+      if (!limit && Number(meAttrs.allowed_myspace_storage) > 0) {
+        limit = Number(meAttrs.allowed_myspace_storage);
+      }
+      if (!userEmail && meAttrs.email_id) userEmail = meAttrs.email_id;
+      if (userName === 'Zoho WorkDrive' && meAttrs.display_name) userName = meAttrs.display_name;
+      if (meAttrs.avatar_url) userPhoto = meAttrs.avatar_url;
+    } catch {
+      // Fallback to root folder storage_info below
+    }
+
+    // 3. Fallback to root folder metadata storage_info
     if (!usage) {
       try {
         const meta = await fetchResourceMeta(cfg, root?.id || cfg.rootFolderId);
@@ -553,7 +573,10 @@ async function fetchStorageCached(cfg, root, { forceRefresh = false } = {}) {
       }
     }
 
-    const payload = buildStoragePayload({ usage, limit, userEmail, userName });
+    const payload = {
+      ...buildStoragePayload({ usage, limit, userEmail, userName }),
+      userPhoto,
+    };
     cachedStorage = { key, data: payload, expiresAt: Date.now() + STORAGE_CACHE_TTL_MS };
     return payload;
   });
@@ -846,15 +869,35 @@ async function downloadItemStream(cfg, id) {
     err.statusCode = 400;
     throw err;
   }
-  const downloadUrl = metaRaw?.attributes?.download_url || `${cfg.hosts.download}/v1/workdrive/download/${encodeURIComponent(id)}`;
-  const streamRes = await zohoRequest(cfg, {
-    method: 'GET',
-    url: downloadUrl,
-    headers: { Accept: '*/*' },
-    responseType: 'stream',
-    timeout: 120000,
-    maxRedirects: 5,
-  });
+  // Always use the regional API download endpoint first (works with WorkDrive.files.ALL;
+  // download-accl.zoho.* / download.zoho.* reject that scope with 401 INVALID_OAUTHSCOPE).
+  const candidateUrls = [
+    `${cfg.hosts.api}/download/${encodeURIComponent(id)}`,
+    `${cfg.hosts.download}/v1/workdrive/download/${encodeURIComponent(id)}`,
+    metaRaw?.attributes?.download_url || null,
+  ].filter(Boolean);
+
+  let streamRes = null;
+  let lastErr = null;
+  for (const downloadUrl of candidateUrls) {
+    try {
+      streamRes = await zohoRequest(cfg, {
+        method: 'GET',
+        url: downloadUrl,
+        headers: { Accept: '*/*' },
+        responseType: 'stream',
+        timeout: 120000,
+        maxRedirects: 5,
+      });
+      break;
+    } catch (err) {
+      lastErr = err;
+      if (err?.statusCode !== 401 && err?.statusCode !== 403 && err?.statusCode !== 404) {
+        throw err;
+      }
+    }
+  }
+  if (!streamRes) throw lastErr || new Error('Failed to download file from Zoho WorkDrive.');
   return {
     fileName: norm.name || 'download',
     mimeType: streamRes.headers?.['content-type'] || norm.mimeType || 'application/octet-stream',
