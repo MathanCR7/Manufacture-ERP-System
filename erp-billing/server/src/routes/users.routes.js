@@ -2,7 +2,18 @@ const express = require('express');
 const { z } = require('zod');
 const prisma = require('../lib/prisma');
 const { rupeesToPaise } = require('../lib/money');
-const { formatDateISTISO, getEffectiveUserStatus, isUserEffectivelyActive, startOfDayIST } = require('../lib/dates');
+const {
+  addDaysUTC,
+  diffDaysUTC,
+  formatDateISO,
+  formatDateISTISO,
+  getCycleMonths,
+  getEffectiveUserStatus,
+  isUserEffectivelyActive,
+  startOfDayIST,
+  startOfDayUTC,
+} = require('../lib/dates');
+const { evaluateLicense } = require('../lib/licenseEngine');
 const { logAudit } = require('../lib/audit');
 const { validate } = require('../middlewares/validate');
 
@@ -81,7 +92,21 @@ const updateAccessSchema = z
 
 const userInclude = {
   customer: {
-    select: { id: true, code: true, name: true, status: true, userLimit: true, billingMethod: true },
+    select: {
+      id: true,
+      code: true,
+      name: true,
+      email: true,
+      status: true,
+      userLimit: true,
+      billingMethod: true,
+      billingCycle: true,
+      customBillingMonths: true,
+      graceDays: true,
+      startDate: true,
+      nextBillingDate: true,
+      paidThroughDate: true,
+    },
   },
   userAccesses: {
     include: {
@@ -91,6 +116,243 @@ const userInclude = {
     orderBy: { erpInstance: { name: 'asc' } },
   },
 };
+
+function computeUserMonthlyAndCycleCharge(user, serializedAccesses) {
+  const effectiveStatus = getEffectiveUserStatus(user);
+  if (effectiveStatus === 'INACTIVE') {
+    return { monthlyChargePaise: 0, cycleChargePaise: 0 };
+  }
+  const activeAccesses = (serializedAccesses || []).filter((a) => a.isActive);
+  if (activeAccesses.length === 0) return { monthlyChargePaise: 0, cycleChargePaise: 0 };
+
+  const method = user.customer?.billingMethod || 'GLOBAL';
+  let monthlyPaise = 0;
+  if (method === 'COMPANY_WISE') {
+    monthlyPaise = 0;
+  } else if (method === 'PER_ERP' || method === 'ROLE_WISE') {
+    monthlyPaise = activeAccesses.reduce((s, a) => s + Number(a.effectivePricePaise || 0), 0);
+  } else {
+    monthlyPaise = Math.max(...activeAccesses.map((a) => Number(a.effectivePricePaise || 0)));
+  }
+  const months = Math.max(1, getCycleMonths(user.customer?.billingCycle || 'MONTHLY', user.customer?.customBillingMonths || 1));
+  return {
+    monthlyChargePaise: monthlyPaise,
+    cycleChargePaise: monthlyPaise * months,
+  };
+}
+
+function inspectInvoiceForUser(inv, userId) {
+  const snap = inv.priceSnapshot && typeof inv.priceSnapshot === 'object' ? inv.priceSnapshot : {};
+  const userLines = Array.isArray(snap.userLines) ? snap.userLines : [];
+  const skippedUsers = Array.isArray(snap.skippedUsers) ? snap.skippedUsers : [];
+  const matchedLines = userLines.filter((l) => l.userId === userId);
+  const skipped = skippedUsers.find((s) => s.userId === userId) || null;
+  if (matchedLines.length > 0) {
+    return {
+      includedUser: true,
+      userChargePaise: matchedLines.reduce((s, l) => s + Number(l.periodPricePaise || 0), 0),
+      userMonthlyPaise: matchedLines.reduce((s, l) => s + Number(l.monthlyPricePaise || 0), 0),
+      userRoleCharged: matchedLines.map((l) => l.chargedRoleName).filter(Boolean).join(', ') || null,
+      skippedReason: null,
+    };
+  }
+  return {
+    includedUser: false,
+    userChargePaise: 0,
+    userMonthlyPaise: 0,
+    userRoleCharged: null,
+    skippedReason: skipped?.reason || null,
+  };
+}
+
+function computeUserBillingSummary(serializedUser, customerInvoices = [], now = new Date()) {
+  const customer = serializedUser.customer || {};
+  const today = startOfDayUTC(now);
+  const graceDays = Number(customer.graceDays ?? 7);
+  const nonVoid = customerInvoices.filter((inv) => inv.status !== 'VOID');
+
+  const annotatedInvoices = nonVoid.map((inv) => ({
+    inv,
+    userInfo: inspectInvoiceForUser(inv, serializedUser.id),
+  }));
+
+  // Prefer PAID invoices that specifically included the user; fall back to company PAID invoices
+  const paidUserScoped = annotatedInvoices
+    .filter((x) => x.inv.status === 'PAID' && x.userInfo.includedUser)
+    .sort((a, b) => new Date(b.inv.periodEnd) - new Date(a.inv.periodEnd));
+  const paidCompany = annotatedInvoices
+    .filter((x) => x.inv.status === 'PAID')
+    .sort((a, b) => new Date(b.inv.periodEnd) - new Date(a.inv.periodEnd));
+  const lastPaidEntry = paidUserScoped[0] || paidCompany[0] || null;
+
+  let paidThroughDate = customer.paidThroughDate ? startOfDayUTC(customer.paidThroughDate) : null;
+  for (const x of paidCompany) {
+    const end = startOfDayUTC(x.inv.periodEnd);
+    if (!paidThroughDate || end.getTime() > paidThroughDate.getTime()) {
+      paidThroughDate = end;
+    }
+  }
+
+  const openInvoices = annotatedInvoices
+    .filter((x) => x.inv.status === 'UNPAID' || x.inv.status === 'PARTIAL')
+    .sort((a, b) => new Date(a.inv.dueDate) - new Date(b.inv.dueDate));
+  const oldestOpen = openInvoices[0] || null;
+
+  const nextRenewalDate = customer.nextBillingDate ? formatDateISO(customer.nextBillingDate) : null;
+  const daysUntilRenewal = customer.nextBillingDate ? diffDaysUTC(customer.nextBillingDate, today) : null;
+
+  // Evaluate exact deactivation trigger & date
+  let deactivation = {
+    date: null,
+    daysRemaining: null,
+    source: 'ACTIVE_NO_EXPIRY',
+    label: 'Active',
+    detail: 'No deactivation date scheduled.',
+    tone: 'green',
+  };
+
+  if (serializedUser.effectiveStatus === 'INACTIVE') {
+    deactivation = {
+      date: serializedUser.inactiveFromDate || null,
+      daysRemaining: 0,
+      source: 'USER_INACTIVE',
+      label: 'Deactivated now',
+      detail: serializedUser.isActive
+        ? `Scheduled inactive-from date (${serializedUser.inactiveFromDate} IST) has been reached.`
+        : 'User account is manually deactivated.',
+      tone: 'red',
+    };
+  } else if (customer.status !== 'ACTIVE') {
+    deactivation = {
+      date: null,
+      daysRemaining: 0,
+      source: 'COMPANY_SUSPENDED',
+      label: 'Blocked now (Company suspended)',
+      detail: `${customer.name} is suspended — all ERP access is blocked.`,
+      tone: 'red',
+    };
+  } else {
+    const candidates = [];
+    if (serializedUser.inactiveFromDate) {
+      const schedDays = diffDaysUTC(serializedUser.inactiveFromDate, today);
+      candidates.push({
+        date: serializedUser.inactiveFromDate,
+        daysRemaining: schedDays,
+        source: 'SCHEDULED_INACTIVE',
+        label: `Scheduled on ${serializedUser.inactiveFromDate}`,
+        detail: `Admin scheduled deactivation at 00:00 IST (${schedDays} day${Math.abs(schedDays) === 1 ? '' : 's'} left).`,
+        tone: 'amber',
+      });
+    }
+    if (oldestOpen) {
+      const graceEnd = addDaysUTC(oldestOpen.inv.dueDate, graceDays);
+      const blockDate = addDaysUTC(graceEnd, 1);
+      const daysLeft = diffDaysUTC(blockDate, today);
+      candidates.push({
+        date: formatDateISO(blockDate),
+        daysRemaining: daysLeft,
+        source: 'INVOICE_OVERDUE_GRACE',
+        label: daysLeft <= 0 ? 'Deactivates / blocked now (overdue)' : `If unpaid: ${formatDateISO(blockDate)}`,
+        detail: `${oldestOpen.inv.invoiceNumber} is due ${formatDateISO(oldestOpen.inv.dueDate)} (+${graceDays}d grace through ${formatDateISO(graceEnd)}).`,
+        tone: daysLeft <= 7 ? 'red' : 'amber',
+      });
+    } else if (paidThroughDate) {
+      const graceEnd = addDaysUTC(paidThroughDate, graceDays);
+      const blockDate = addDaysUTC(graceEnd, 1);
+      const daysLeft = diffDaysUTC(blockDate, today);
+      candidates.push({
+        date: formatDateISO(blockDate),
+        daysRemaining: daysLeft,
+        source: 'SUBSCRIPTION_EXPIRY_GRACE',
+        label: daysLeft <= 0 ? 'Expired past grace' : `If unrenewed: ${formatDateISO(blockDate)}`,
+        detail: `Paid through ${formatDateISO(paidThroughDate)} (+${graceDays}d grace through ${formatDateISO(graceEnd)}).`,
+        tone: daysLeft <= 7 ? 'red' : 'blue',
+      });
+    } else if (customer.startDate) {
+      const graceEnd = addDaysUTC(customer.startDate, graceDays);
+      const blockDate = addDaysUTC(graceEnd, 1);
+      const daysLeft = diffDaysUTC(blockDate, today);
+      candidates.push({
+        date: formatDateISO(blockDate),
+        daysRemaining: daysLeft,
+        source: 'NOT_BILLED_GRACE',
+        label: daysLeft <= 0 ? 'Action required (unbilled)' : `Needs invoice by ${formatDateISO(graceEnd)}`,
+        detail: `Initial grace window ends ${formatDateISO(graceEnd)} (${graceDays}d from start date).`,
+        tone: daysLeft <= 3 ? 'red' : 'amber',
+      });
+    }
+    if (candidates.length > 0) {
+      candidates.sort((a, b) => a.date.localeCompare(b.date));
+      deactivation = candidates[0];
+    }
+  }
+
+  const latestPayment = lastPaidEntry?.inv?.payments?.[0] || null;
+  const charges = computeUserMonthlyAndCycleCharge(serializedUser, serializedUser.userAccesses);
+
+  const primaryAccess = (serializedUser.userAccesses || []).find((a) => a.isActive) || serializedUser.userAccesses?.[0] || null;
+  const licenseCheck = primaryAccess
+    ? evaluateLicense({
+        erpInstance: primaryAccess.erpInstance,
+        userAccess: {
+          ...primaryAccess,
+          user: {
+            id: serializedUser.id,
+            fullName: serializedUser.fullName,
+            isActive: serializedUser.isActive,
+            inactiveFrom: serializedUser.inactiveFrom,
+            customer,
+          },
+        },
+        invoices: customerInvoices,
+        now,
+      })
+    : { allowed: false, reason: 'NO_ACCESS', message: 'No ERP access assigned.' };
+
+  return {
+    monthlyChargePaise: charges.monthlyChargePaise,
+    cycleChargePaise: charges.cycleChargePaise,
+    paidThroughDate: paidThroughDate ? formatDateISO(paidThroughDate) : null,
+    nextRenewalDate,
+    daysUntilRenewal,
+    graceDays,
+    openInvoicesCount: openInvoices.length,
+    lastPaidInvoice: lastPaidEntry
+      ? {
+          id: lastPaidEntry.inv.id,
+          invoiceNumber: lastPaidEntry.inv.invoiceNumber,
+          periodStart: formatDateISO(lastPaidEntry.inv.periodStart),
+          periodEnd: formatDateISO(lastPaidEntry.inv.periodEnd),
+          totalPaise: lastPaidEntry.inv.totalPaise,
+          paidPaise: lastPaidEntry.inv.paidPaise,
+          userSharePaise: lastPaidEntry.userInfo.userChargePaise,
+          includedUser: lastPaidEntry.userInfo.includedUser,
+          paymentDate: latestPayment ? formatDateISO(latestPayment.paymentDate) : null,
+          paymentMethod: latestPayment?.method || null,
+          referenceNo: latestPayment?.referenceNo || null,
+        }
+      : null,
+    oldestOpenInvoice: oldestOpen
+      ? {
+          id: oldestOpen.inv.id,
+          invoiceNumber: oldestOpen.inv.invoiceNumber,
+          periodStart: formatDateISO(oldestOpen.inv.periodStart),
+          periodEnd: formatDateISO(oldestOpen.inv.periodEnd),
+          dueDate: formatDateISO(oldestOpen.inv.dueDate),
+          graceEndDate: formatDateISO(addDaysUTC(oldestOpen.inv.dueDate, graceDays)),
+          balancePaise: Math.max(0, oldestOpen.inv.totalPaise - oldestOpen.inv.paidPaise),
+          userSharePaise: oldestOpen.userInfo.userChargePaise,
+          includedUser: oldestOpen.userInfo.includedUser,
+        }
+      : null,
+    deactivation,
+    licenseCheck: {
+      allowed: licenseCheck.allowed,
+      reason: licenseCheck.reason,
+      message: licenseCheck.message,
+    },
+  };
+}
 
 function resolveOverridePaise(data, existingValue = null) {
   if (data.overridePricePaise !== undefined) return data.overridePricePaise;
@@ -176,7 +438,33 @@ router.get('/', async (req, res, next) => {
     });
 
     const now = new Date();
-    let users = rawUsers.map((u) => serializeUser(u, now));
+    const customerIds = [...new Set(rawUsers.map((u) => u.customerId))];
+    const companyInvoices = customerIds.length
+      ? await prisma.invoice.findMany({
+          where: { customerId: { in: customerIds }, status: { not: 'VOID' } },
+          include: {
+            payments: {
+              orderBy: { paymentDate: 'desc' },
+              select: { id: true, amountPaise: true, method: true, referenceNo: true, paymentDate: true },
+            },
+          },
+          orderBy: { periodEnd: 'desc' },
+        })
+      : [];
+    const invoicesByCustomer = new Map();
+    for (const inv of companyInvoices) {
+      const arr = invoicesByCustomer.get(inv.customerId) || [];
+      arr.push(inv);
+      invoicesByCustomer.set(inv.customerId, arr);
+    }
+
+    let users = rawUsers.map((u) => {
+      const serialized = serializeUser(u, now);
+      return {
+        ...serialized,
+        billingSummary: computeUserBillingSummary(serialized, invoicesByCustomer.get(u.customerId) || [], now),
+      };
+    });
     if (statusFilter === 'active') users = users.filter((u) => u.effectiveStatus === 'ACTIVE');
     else if (statusFilter === 'scheduled') users = users.filter((u) => u.effectiveStatus === 'SCHEDULED');
     else if (statusFilter === 'inactive') users = users.filter((u) => u.effectiveStatus === 'INACTIVE');
@@ -192,6 +480,213 @@ router.get('/:id', async (req, res, next) => {
     const user = await prisma.user.findUnique({ where: { id: req.params.id }, include: userInclude });
     if (!user) return res.status(404).json({ error: 'User not found' });
     return res.json({ user: serializeUser(user) });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// Full user-wise invoice history, paid/renewal/deactivation dates, and timeline
+router.get('/:id/details', async (req, res, next) => {
+  try {
+    const now = new Date();
+    const user = await prisma.user.findUnique({ where: { id: req.params.id }, include: userInclude });
+    if (!user) return res.status(404).json({ error: 'User not found' });
+
+    const serialized = serializeUser(user, now);
+    const accessIds = (user.userAccesses || []).map((a) => a.id);
+
+    const [customerInvoices, auditLogs] = await Promise.all([
+      prisma.invoice.findMany({
+        where: { customerId: user.customerId },
+        include: {
+          payments: {
+            orderBy: { paymentDate: 'desc' },
+            select: { id: true, amountPaise: true, method: true, referenceNo: true, paymentDate: true, notes: true },
+          },
+        },
+        orderBy: [{ periodStart: 'desc' }, { createdAt: 'desc' }],
+      }),
+      prisma.auditLog.findMany({
+        where: {
+          OR: [
+            { entityType: 'User', entityId: user.id },
+            ...(accessIds.length ? [{ entityType: 'UserAccess', entityId: { in: accessIds } }] : []),
+          ],
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 60,
+        select: {
+          id: true,
+          adminUsername: true,
+          action: true,
+          entityType: true,
+          entityId: true,
+          details: true,
+          createdAt: true,
+        },
+      }),
+    ]);
+
+    const summary = computeUserBillingSummary(serialized, customerInvoices, now);
+
+    const invoices = customerInvoices.map((inv) => {
+      const userInfo = inspectInvoiceForUser(inv, user.id);
+      return {
+        id: inv.id,
+        invoiceNumber: inv.invoiceNumber,
+        status: inv.status,
+        billingCycle: inv.billingCycle,
+        billingMethod: inv.billingMethod,
+        periodStart: formatDateISO(inv.periodStart),
+        periodEnd: formatDateISO(inv.periodEnd),
+        issueDate: formatDateISO(inv.issueDate),
+        dueDate: formatDateISO(inv.dueDate),
+        totalPaise: inv.totalPaise,
+        paidPaise: inv.paidPaise,
+        balancePaise: inv.status === 'VOID' ? 0 : Math.max(0, inv.totalPaise - inv.paidPaise),
+        voidReason: inv.voidReason,
+        includedUser: userInfo.includedUser,
+        userChargePaise: userInfo.userChargePaise,
+        userMonthlyPaise: userInfo.userMonthlyPaise,
+        userRoleCharged: userInfo.userRoleCharged,
+        skippedReason: userInfo.skippedReason,
+        payments: inv.payments.map((p) => ({
+          id: p.id,
+          amountPaise: p.amountPaise,
+          method: p.method,
+          referenceNo: p.referenceNo,
+          paymentDate: formatDateISO(p.paymentDate),
+          notes: p.notes,
+        })),
+      };
+    });
+
+    // Build chronological timeline (past/current events + upcoming renewal/deactivation milestones)
+    const timeline = [];
+    const todayIso = formatDateISO(now);
+
+    timeline.push({
+      id: `user-created-${user.id}`,
+      type: 'ACCOUNT_CREATED',
+      tone: 'blue',
+      isFuture: false,
+      date: user.createdAt,
+      title: 'Central user account created',
+      description: `${user.fullName} added under ${user.customer?.name || 'company'}.`,
+    });
+
+    for (const a of user.userAccesses || []) {
+      timeline.push({
+        id: `access-${a.id}`,
+        type: 'ACCESS_ASSIGNED',
+        tone: a.isActive ? 'indigo' : 'slate',
+        isFuture: false,
+        date: a.createdAt,
+        title: `${a.erpInstance?.name || 'ERP'} access assigned`,
+        description: `Role: ${a.role?.name || '-'} • External ID: ${a.externalUserId}${a.overridePricePaise !== null && a.overridePricePaise !== undefined ? ` • Manual rate: ₹${(a.overridePricePaise / 100).toFixed(2)}/mo` : ''}`,
+      });
+    }
+
+    for (const inv of invoices) {
+      if (!inv.includedUser && !inv.skippedReason) continue;
+      timeline.push({
+        id: `inv-${inv.id}`,
+        type: inv.includedUser ? 'INVOICE_GENERATED' : 'INVOICE_SKIPPED',
+        tone: inv.status === 'VOID' ? 'slate' : inv.status === 'PAID' ? 'green' : inv.includedUser ? 'amber' : 'slate',
+        isFuture: false,
+        date: `${inv.issueDate}T00:00:00.000Z`,
+        title: inv.includedUser
+          ? `Invoice ${inv.invoiceNumber} (${inv.status})`
+          : `Excluded from ${inv.invoiceNumber}`,
+        description: inv.includedUser
+          ? `${inv.periodStart} to ${inv.periodEnd} • User share: ₹${(inv.userChargePaise / 100).toFixed(2)} (${inv.userRoleCharged || '—'}) • Due ${inv.dueDate}`
+          : `Reason: ${inv.skippedReason || 'Not billable'}`,
+        meta: { invoiceId: inv.id, invoiceNumber: inv.invoiceNumber, status: inv.status },
+      });
+
+      if (inv.includedUser) {
+        for (const p of inv.payments) {
+          timeline.push({
+            id: `pay-${p.id}`,
+            type: 'PAYMENT_RECEIVED',
+            tone: 'green',
+            isFuture: false,
+            date: `${p.paymentDate}T00:00:00.000Z`,
+            title: `Payment received (${inv.invoiceNumber})`,
+            description: `₹${(p.amountPaise / 100).toFixed(2)} via ${p.method}${p.referenceNo ? ` • Ref: ${p.referenceNo}` : ''}`,
+          });
+        }
+      }
+    }
+
+    for (const log of auditLogs) {
+      // Avoid duplicating the creation event
+      if (log.action === 'USER_CREATED' || log.action === 'USER_ACCESS_ADDED') continue;
+      const d = log.details && typeof log.details === 'object' ? log.details : {};
+      let desc = log.adminUsername ? `By ${log.adminUsername}` : 'System';
+      if (log.action === 'USER_ACCESS_UPDATED' && d.previousRole && d.newRole) {
+        desc += ` • ${d.previousRole} → ${d.newRole}${d.isActive === false ? ' (disabled)' : ''}`;
+      } else if (d.inactiveFrom) {
+        desc += ` • Inactive from ${d.inactiveFrom} (IST)`;
+      }
+      timeline.push({
+        id: `audit-${log.id}`,
+        type: 'AUDIT_EVENT',
+        tone: log.action.includes('DEACTIVAT') || log.action.includes('REMOVED') || log.action.includes('SCHEDULED')
+          ? 'red'
+          : log.action.includes('ACTIVAT') || log.action.includes('CLEARED')
+          ? 'green'
+          : 'slate',
+        isFuture: false,
+        date: log.createdAt,
+        title: log.action.replace(/_/g, ' '),
+        description: desc,
+      });
+    }
+
+    // Upcoming future milestones
+    if (summary.nextRenewalDate && summary.nextRenewalDate >= todayIso && user.customer?.status === 'ACTIVE') {
+      timeline.push({
+        id: 'future-renewal',
+        type: 'NEXT_RENEWAL',
+        tone: 'blue',
+        isFuture: true,
+        date: `${summary.nextRenewalDate}T00:00:00.000Z`,
+        title: 'Next renewal date',
+        description: `Company renewal cycle (${user.customer.billingCycle}) — est. ₹${(summary.cycleChargePaise / 100).toFixed(2)} for this user.`,
+      });
+    }
+    if (serialized.inactiveFromDate && serialized.effectiveStatus === 'SCHEDULED') {
+      timeline.push({
+        id: 'future-scheduled-inactive',
+        type: 'SCHEDULED_DEACTIVATION',
+        tone: 'amber',
+        isFuture: true,
+        date: `${serialized.inactiveFromDate}T00:00:00.000Z`,
+        title: 'Scheduled deactivation (IST)',
+        description: 'Account automatically loses ERP access at 00:00 IST on this date.',
+      });
+    }
+    if (summary.deactivation?.date && summary.deactivation.source !== 'USER_INACTIVE' && summary.deactivation.source !== 'SCHEDULED_INACTIVE') {
+      timeline.push({
+        id: 'future-auto-deactivate',
+        type: 'AUTO_DEACTIVATION',
+        tone: 'red',
+        isFuture: true,
+        date: `${summary.deactivation.date}T00:00:00.000Z`,
+        title: summary.deactivation.source === 'INVOICE_OVERDUE_GRACE' ? 'Auto-deactivates if unpaid' : 'Expires if not renewed',
+        description: summary.deactivation.detail,
+      });
+    }
+
+    timeline.sort((a, b) => new Date(b.date) - new Date(a.date));
+
+    return res.json({
+      user: serialized,
+      summary,
+      invoices,
+      timeline,
+    });
   } catch (err) {
     return next(err);
   }

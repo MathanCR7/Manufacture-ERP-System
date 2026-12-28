@@ -1,5 +1,25 @@
 import { useEffect, useState } from 'react';
-import { Plus, Search, Pencil, Power, Trash2, Server, CalendarX } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import {
+  Plus,
+  Search,
+  Pencil,
+  Power,
+  Trash2,
+  Server,
+  CalendarX,
+  History,
+  Copy,
+  CheckCircle2,
+  Clock,
+  AlertTriangle,
+  Receipt,
+  RefreshCw,
+  Mail,
+  ShieldCheck,
+  ShieldAlert,
+  Calendar,
+} from 'lucide-react';
 import { api, getApiError } from '../lib/api';
 import { formatINR, paiseToRupeeInput } from '../lib/format';
 import { Badge, statusTone } from '../components/Badge';
@@ -48,7 +68,108 @@ export function UsersPage() {
   });
   const [saving, setSaving] = useState(false);
 
+  // User-wise Invoice, Renewal & Timeline modal state
+  const [detailUserId, setDetailUserId] = useState(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailData, setDetailData] = useState(null);
+  const [detailTab, setDetailTab] = useState('timeline');
+  const [renewForm, setRenewForm] = useState({
+    periodStart: '',
+    billingCycleOverride: 'MONTHLY',
+    notes: '',
+  });
+  const [schedDate, setSchedDate] = useState('');
+  const [renewing, setRenewing] = useState(false);
+  const [reminding, setReminding] = useState(false);
+
   const { showToast } = useToast();
+
+  const loadUserDetails = async (userId, switchTab) => {
+    setDetailUserId(userId);
+    if (switchTab) setDetailTab(switchTab);
+    setDetailLoading(true);
+    try {
+      const { data } = await api.get(`/users/${userId}/details`);
+      setDetailData(data);
+      setRenewForm({
+        periodStart: data.summary?.nextRenewalDate || new Date().toISOString().slice(0, 10),
+        billingCycleOverride: data.user?.customer?.billingCycle || 'MONTHLY',
+        notes: `User-wise renewal for ${data.user?.fullName || ''}`.trim(),
+      });
+      setSchedDate(data.user?.inactiveFromDate || '');
+    } catch (err) {
+      showToast(getApiError(err, 'Failed to load user details'), 'error');
+      setDetailUserId(null);
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  const handleCopyId = (val) => {
+    navigator.clipboard?.writeText(val);
+    showToast('External ERP User ID copied');
+  };
+
+  const handleGenerateUserRenewal = async (e) => {
+    e.preventDefault();
+    if (!detailData?.user) return;
+    setRenewing(true);
+    try {
+      const { data } = await api.post(`/billing/invoices/generate/${detailData.user.customerId}`, {
+        periodStart: renewForm.periodStart || undefined,
+        billingCycleOverride: renewForm.billingCycleOverride || undefined,
+        selectedUserIds: [detailData.user.id],
+        notes: renewForm.notes || undefined,
+      });
+      showToast(`Generated ${data.invoice?.invoiceNumber || 'renewal invoice'} for ${detailData.user.fullName}`);
+      await Promise.all([loadUserDetails(detailData.user.id, 'invoices'), loadUsers(), loadMeta()]);
+    } catch (err) {
+      showToast(getApiError(err, 'Could not generate renewal invoice'), 'error');
+    } finally {
+      setRenewing(false);
+    }
+  };
+
+  const handleSendUserReminder = async () => {
+    if (!detailData?.user) return;
+    setReminding(true);
+    try {
+      const { data } = await api.post(`/billing/reminders/send/${detailData.user.customerId}`, {
+        invoiceId: detailData.summary?.oldestOpenInvoice?.id || null,
+      });
+      showToast(data.message || 'Renewal reminder sent');
+    } catch (err) {
+      showToast(getApiError(err, 'Failed to send renewal reminder'), 'error');
+    } finally {
+      setReminding(false);
+    }
+  };
+
+  const handleSaveDetailSchedule = async (nextDate) => {
+    if (!detailData?.user) return;
+    setSaving(true);
+    try {
+      await api.put(`/users/${detailData.user.id}`, { inactiveFrom: nextDate || null });
+      showToast(nextDate ? `Scheduled deactivation for ${nextDate}` : 'Scheduled deactivation cleared');
+      await Promise.all([loadUserDetails(detailData.user.id), loadUsers(), loadMeta()]);
+    } catch (err) {
+      showToast(getApiError(err), 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleToggleFromDetail = async () => {
+    if (!detailData?.user) return;
+    const activate = detailData.user.effectiveStatus === 'INACTIVE';
+    try {
+      await api.patch(`/users/${detailData.user.id}/status`, { isActive: activate });
+      showToast(activate ? `${detailData.user.fullName} activated` : `${detailData.user.fullName} deactivated`);
+      await Promise.all([loadUserDetails(detailData.user.id), loadUsers(), loadMeta()]);
+    } catch (err) {
+      showToast(getApiError(err), 'error');
+    }
+  };
 
   const loadMeta = async () => {
     const [cRes, eRes, rRes] = await Promise.all([
@@ -283,7 +404,7 @@ export function UsersPage() {
     }
   };
 
-  const renderAccessChip = (a) => {
+  const renderAccessChip = (a, userId) => {
     const hasOverride = a.overridePricePaise !== null && a.overridePricePaise !== undefined;
     const price = hasOverride ? a.overridePricePaise : a.role?.monthlyPricePaise || 0;
     return (
@@ -291,8 +412,8 @@ export function UsersPage() {
         key={a.id}
         className={`inline-flex flex-wrap items-center gap-1 rounded-lg border px-2 py-1 text-xs ${
           a.isActive
-            ? 'border-slate-200 bg-white text-slate-800'
-            : 'border-rose-200 bg-rose-50 text-rose-700 line-through'
+            ? 'border-slate-200 bg-white text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100'
+            : 'border-rose-200 bg-rose-50 text-rose-700 line-through dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300'
         }`}
       >
         <Server className="h-3 w-3 shrink-0 text-slate-400" />
@@ -303,10 +424,50 @@ export function UsersPage() {
           ({price === 0 ? 'Free' : formatINR(price)}
           {hasOverride ? ' manual' : ''})
         </span>
-        <code className="rounded bg-slate-100 px-1 py-0.5 text-[10px] text-slate-600">
+        <button
+          type="button"
+          onClick={() => loadUserDetails(userId, 'timeline')}
+          className="rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-900/60"
+          title="Click to view invoice paid, deactivation date, renewal & timeline"
+        >
           ID:{a.externalUserId.length > 10 ? `${a.externalUserId.slice(0, 8)}…` : a.externalUserId}
-        </code>
+        </button>
       </span>
+    );
+  };
+
+  const renderBillingMini = (u) => {
+    const bs = u.billingSummary;
+    if (!bs) return <span className="text-xs text-slate-400">—</span>;
+    const toneClass =
+      bs.deactivation?.tone === 'red'
+        ? 'text-rose-700 dark:text-rose-400'
+        : bs.deactivation?.tone === 'amber'
+        ? 'text-amber-700 dark:text-amber-400'
+        : 'text-emerald-700 dark:text-emerald-400';
+    return (
+      <button
+        type="button"
+        onClick={() => loadUserDetails(u.id, 'timeline')}
+        className="group space-y-0.5 text-left text-[11px] leading-snug"
+        title="Click to open full renewal & timeline details"
+      >
+        <div className="text-slate-700 group-hover:text-indigo-600 dark:text-slate-200">
+          <strong>Paid:</strong>{' '}
+          {bs.lastPaidInvoice ? (
+            <>
+              {bs.lastPaidInvoice.invoiceNumber}{' '}
+              <span className="text-slate-400">({bs.paidThroughDate || '—'})</span>
+            </>
+          ) : (
+            <span className="text-slate-400">None</span>
+          )}
+        </div>
+        <div className="text-slate-600 dark:text-slate-400">
+          <strong>Renews:</strong> {bs.nextRenewalDate || '—'}
+        </div>
+        <div className={`font-semibold ${toneClass}`}>{bs.deactivation?.label || 'Active'}</div>
+      </button>
     );
   };
 
@@ -381,7 +542,8 @@ export function UsersPage() {
               <tr>
                 <th className="px-4 py-3">User</th>
                 <th className="px-4 py-3">Company</th>
-                <th className="px-4 py-3">ERP Access &amp; Price</th>
+                <th className="px-4 py-3">ERP Access &amp; User ID</th>
+                <th className="px-4 py-3">Paid / Renewal / Deactivates</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3 text-right">Actions</th>
               </tr>
@@ -389,13 +551,13 @@ export function UsersPage() {
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-10 text-center text-slate-500">
+                  <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
                     Loading users…
                   </td>
                 </tr>
               ) : users.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-10 text-center text-slate-500">
+                  <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
                     No users match your filters.
                   </td>
                 </tr>
@@ -403,7 +565,14 @@ export function UsersPage() {
                 users.slice((page - 1) * pageSize, page * pageSize).map((u) => (
                   <tr key={u.id} className="hover:bg-slate-50/70">
                     <td className="px-4 py-3.5">
-                      <div className="font-semibold text-slate-900">{u.fullName}</div>
+                      <button
+                        type="button"
+                        onClick={() => loadUserDetails(u.id, 'timeline')}
+                        className="text-left font-semibold text-indigo-700 hover:underline dark:text-indigo-400"
+                        title="Click for invoices, renewal date, deactivation & timeline"
+                      >
+                        {u.fullName}
+                      </button>
                       <div className="text-xs text-slate-500">{u.email || u.phone || 'No contact set'}</div>
                     </td>
                     <td className="px-4 py-3.5">
@@ -416,12 +585,23 @@ export function UsersPage() {
                       {(u.userAccesses || []).length === 0 ? (
                         <span className="text-xs text-slate-400">No ERP assigned</span>
                       ) : (
-                        <div className="flex flex-wrap gap-1.5">{u.userAccesses.map(renderAccessChip)}</div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {u.userAccesses.map((a) => renderAccessChip(a, u.id))}
+                        </div>
                       )}
                     </td>
+                    <td className="px-4 py-3.5">{renderBillingMini(u)}</td>
                     <td className="px-4 py-3.5">{renderStatus(u)}</td>
                     <td className="px-4 py-3.5">
                       <div className="flex items-center justify-end gap-1">
+                        <button
+                          type="button"
+                          onClick={() => loadUserDetails(u.id, 'timeline')}
+                          className="rounded-lg p-2 text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/50"
+                          title="Invoices, renewal & timeline"
+                        >
+                          <History className="h-4 w-4" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => openManage(u)}
@@ -462,16 +642,31 @@ export function UsersPage() {
               <div key={u.id} className="space-y-3 p-4">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="font-semibold text-slate-900">{u.fullName}</div>
+                    <button
+                      type="button"
+                      onClick={() => loadUserDetails(u.id, 'timeline')}
+                      className="text-left font-semibold text-indigo-700 hover:underline dark:text-indigo-400"
+                    >
+                      {u.fullName}
+                    </button>
                     <div className="truncate text-xs text-slate-500">{u.email || u.phone || '—'}</div>
                     <div className="mt-0.5 text-xs font-medium text-slate-700">{u.customer?.name}</div>
                   </div>
                   {renderStatus(u)}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {(u.userAccesses || []).map(renderAccessChip)}
+                  {(u.userAccesses || []).map((a) => renderAccessChip(a, u.id))}
                 </div>
+                <div className="rounded-lg bg-slate-50 p-2.5 dark:bg-slate-800/60">{renderBillingMini(u)}</div>
                 <div className="flex gap-2 border-t border-slate-100 pt-2.5">
+                  <button
+                    type="button"
+                    onClick={() => loadUserDetails(u.id, 'timeline')}
+                    className="btn-secondary flex-1 py-1.5 text-xs text-indigo-700 dark:text-indigo-300"
+                  >
+                    <History className="h-3.5 w-3.5" />
+                    Timeline
+                  </button>
                   <button type="button" onClick={() => openManage(u)} className="btn-secondary flex-1 py-1.5 text-xs">
                     <Pencil className="h-3.5 w-3.5" />
                     Manage
@@ -657,6 +852,436 @@ export function UsersPage() {
             </div>
           </div>
         </form>
+      </Modal>
+
+      {/* User-Wise Invoice, Renewal, Deactivation & Timeline Modal */}
+      <Modal
+        open={Boolean(detailUserId)}
+        onClose={() => {
+          setDetailUserId(null);
+          setDetailData(null);
+        }}
+        size="xl"
+        title={detailData?.user ? `${detailData.user.fullName} — Invoices, Renewal & Timeline` : 'Loading user…'}
+        subtitle={
+          detailData?.user
+            ? `${detailData.user.customer?.name} • ${detailData.user.email || detailData.user.phone || 'No contact'}`
+            : ''
+        }
+      >
+        {detailLoading && !detailData ? (
+          <div className="py-12 text-center text-sm text-slate-500">Loading user history &amp; renewal timeline…</div>
+        ) : detailData?.user ? (
+          <div className="space-y-5">
+            {/* Live License & Identity Banner */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/60">
+              <div className="flex items-center gap-3">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-blue-600 text-sm font-black text-white">
+                  {detailData.user.fullName.slice(0, 2).toUpperCase()}
+                </div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-slate-900">{detailData.user.fullName}</span>
+                    <Badge tone={statusTone(detailData.user.effectiveStatus)}>
+                      {detailData.user.effectiveStatus}
+                    </Badge>
+                    <Badge tone={detailData.summary.licenseCheck?.allowed ? 'green' : 'red'}>
+                      {detailData.summary.licenseCheck?.allowed ? (
+                        <span className="inline-flex items-center gap-1">
+                          <ShieldCheck className="h-3 w-3" /> ERP ALLOWED
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1">
+                          <ShieldAlert className="h-3 w-3" /> {detailData.summary.licenseCheck?.reason || 'BLOCKED'}
+                        </span>
+                      )}
+                    </Badge>
+                  </div>
+                  <div className="mt-0.5 text-xs text-slate-500">
+                    {detailData.summary.licenseCheck?.message}
+                  </div>
+                </div>
+              </div>
+              <div className="text-right">
+                <div className="text-[11px] uppercase tracking-wide text-slate-500">Monthly Rate</div>
+                <div className="tabular-nums text-lg font-extrabold text-slate-900">
+                  {formatINR(detailData.summary.monthlyChargePaise)}/mo
+                </div>
+              </div>
+            </div>
+
+            {/* 4 Key Dates & Billing Cards */}
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 dark:border-emerald-900/60 dark:bg-emerald-950/30">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase text-emerald-800 dark:text-emerald-300">
+                  <CheckCircle2 className="h-3.5 w-3.5" /> Last Invoice Paid
+                </div>
+                {detailData.summary.lastPaidInvoice ? (
+                  <>
+                    <div className="mt-1 text-sm font-extrabold text-emerald-950 dark:text-emerald-100">
+                      {detailData.summary.lastPaidInvoice.invoiceNumber}
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-emerald-800 dark:text-emerald-300">
+                      Share: <strong>{formatINR(detailData.summary.lastPaidInvoice.userSharePaise)}</strong>
+                      {detailData.summary.lastPaidInvoice.paymentMethod && (
+                        <> • {detailData.summary.lastPaidInvoice.paymentMethod}</>
+                      )}
+                    </div>
+                    <div className="text-[10.5px] text-emerald-700/80 dark:text-emerald-400">
+                      Paid {detailData.summary.lastPaidInvoice.paymentDate || '—'}
+                    </div>
+                  </>
+                ) : (
+                  <div className="mt-1.5 text-xs font-medium text-emerald-800/80">No paid invoice yet</div>
+                )}
+              </div>
+
+              <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-3.5 dark:border-blue-900/60 dark:bg-blue-950/30">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase text-blue-800 dark:text-blue-300">
+                  <Calendar className="h-3.5 w-3.5" /> Paid Through
+                </div>
+                <div className="tabular-nums mt-1 text-sm font-extrabold text-blue-950 dark:text-blue-100">
+                  {detailData.summary.paidThroughDate || 'Not covered'}
+                </div>
+                <div className="mt-0.5 text-[11px] text-blue-800 dark:text-blue-300">
+                  Grace period: {detailData.summary.graceDays} days
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-3.5 dark:border-indigo-900/60 dark:bg-indigo-950/30">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase text-indigo-800 dark:text-indigo-300">
+                  <Clock className="h-3.5 w-3.5" /> Next Renewal Date
+                </div>
+                <div className="tabular-nums mt-1 text-sm font-extrabold text-indigo-950 dark:text-indigo-100">
+                  {detailData.summary.nextRenewalDate || '—'}
+                </div>
+                <div className="mt-0.5 text-[11px] text-indigo-800 dark:text-indigo-300">
+                  {detailData.summary.daysUntilRenewal !== null
+                    ? detailData.summary.daysUntilRenewal >= 0
+                      ? `In ${detailData.summary.daysUntilRenewal} day(s)`
+                      : `${Math.abs(detailData.summary.daysUntilRenewal)} day(s) past due`
+                    : '—'}
+                </div>
+              </div>
+
+              <div
+                className={`rounded-xl border p-3.5 ${
+                  detailData.summary.deactivation?.tone === 'red'
+                    ? 'border-rose-200 bg-rose-50/80 dark:border-rose-900/60 dark:bg-rose-950/30'
+                    : detailData.summary.deactivation?.tone === 'amber'
+                    ? 'border-amber-200 bg-amber-50/80 dark:border-amber-900/60 dark:bg-amber-950/30'
+                    : 'border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/40'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase text-slate-700 dark:text-slate-200">
+                  <AlertTriangle className="h-3.5 w-3.5 text-rose-600" /> Deactivation Date
+                </div>
+                <div className="mt-1 text-sm font-extrabold text-slate-900">
+                  {detailData.summary.deactivation?.label || 'Active'}
+                </div>
+                <div className="mt-0.5 text-[10.5px] leading-snug text-slate-600">
+                  {detailData.summary.deactivation?.detail}
+                </div>
+              </div>
+            </div>
+
+            {/* External ERP User IDs (full copyable) */}
+            {(detailData.user.userAccesses || []).length > 0 && (
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                  Assigned ERP User IDs
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {detailData.user.userAccesses.map((a) => (
+                    <div
+                      key={a.id}
+                      className="inline-flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+                    >
+                      <Server className="h-3.5 w-3.5 text-slate-400" />
+                      <strong>{a.erpInstance?.name}</strong>
+                      <span className="text-slate-400">•</span>
+                      <span>{a.role?.name}</span>
+                      <code className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                        {a.externalUserId}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyId(a.externalUserId)}
+                        className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-indigo-600"
+                        title="Copy ERP User ID"
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Tabs */}
+            <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
+              {[
+                ['timeline', `Timeline (${(detailData.timeline || []).length})`, History],
+                ['invoices', `Invoices (${(detailData.invoices || []).length})`, Receipt],
+                ['renew', 'User Renewal & Schedule', RefreshCw],
+              ].map(([key, label, Icon]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setDetailTab(key)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    detailTab === key
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {/* Tab 1: Visual Chronological Timeline */}
+            {detailTab === 'timeline' && (
+              <div className="relative space-y-3 pl-6 before:absolute before:bottom-2 before:left-[9px] before:top-2 before:w-px before:bg-slate-200 dark:before:bg-slate-700">
+                {(detailData.timeline || []).length === 0 ? (
+                  <div className="py-6 text-center text-sm text-slate-500">No timeline events yet.</div>
+                ) : (
+                  detailData.timeline.map((ev) => {
+                    const dotColor =
+                      ev.tone === 'green'
+                        ? 'bg-emerald-500'
+                        : ev.tone === 'red'
+                        ? 'bg-rose-500'
+                        : ev.tone === 'amber'
+                        ? 'bg-amber-500'
+                        : ev.tone === 'blue'
+                        ? 'bg-blue-500'
+                        : ev.tone === 'indigo'
+                        ? 'bg-indigo-500'
+                        : 'bg-slate-400';
+                    return (
+                      <div
+                        key={ev.id}
+                        className={`relative rounded-xl border p-3 text-xs ${
+                          ev.isFuture
+                            ? 'border-dashed border-indigo-300 bg-indigo-50/40 dark:border-indigo-700 dark:bg-indigo-950/20'
+                            : 'border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900'
+                        }`}
+                      >
+                        <span
+                          className={`absolute -left-[22px] top-3.5 h-3 w-3 rounded-full ring-4 ring-white dark:ring-slate-900 ${dotColor}`}
+                        />
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 font-bold text-slate-900">
+                            <span>{ev.title}</span>
+                            {ev.isFuture && <Badge tone="indigo">UPCOMING</Badge>}
+                          </div>
+                          <span className="tabular-nums text-[11px] text-slate-500">
+                            {String(ev.date).slice(0, 10)}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-slate-600">{ev.description}</p>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+
+            {/* Tab 2: User-Wise Invoices */}
+            {detailTab === 'invoices' && (
+              <div className="space-y-3">
+                <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+                  <table className="w-full min-w-[680px] text-left text-xs">
+                    <thead className="border-b border-slate-200 bg-slate-50 font-semibold uppercase tracking-wide text-slate-500">
+                      <tr>
+                        <th className="px-3 py-2.5">Invoice #</th>
+                        <th className="px-3 py-2.5">Period</th>
+                        <th className="px-3 py-2.5">Due</th>
+                        <th className="px-3 py-2.5 text-right">User Share</th>
+                        <th className="px-3 py-2.5 text-right">Invoice Total</th>
+                        <th className="px-3 py-2.5">Status</th>
+                        <th className="px-3 py-2.5">Payment</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {(detailData.invoices || []).length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="px-3 py-6 text-center text-slate-500">
+                            No invoices found for this company.
+                          </td>
+                        </tr>
+                      ) : (
+                        detailData.invoices.map((inv) => (
+                          <tr key={inv.id}>
+                            <td className="px-3 py-2.5 font-semibold text-slate-900">
+                              <Link to="/billing" className="hover:text-indigo-600 hover:underline">
+                                {inv.invoiceNumber}
+                              </Link>
+                            </td>
+                            <td className="px-3 py-2.5 tabular-nums text-slate-600">
+                              {inv.periodStart} → {inv.periodEnd}
+                            </td>
+                            <td className="px-3 py-2.5 tabular-nums text-slate-600">{inv.dueDate}</td>
+                            <td className="px-3 py-2.5 text-right tabular-nums">
+                              {inv.includedUser ? (
+                                <div>
+                                  <strong className="text-slate-900">{formatINR(inv.userChargePaise)}</strong>
+                                  <div className="text-[10px] text-slate-500">{inv.userRoleCharged || '—'}</div>
+                                </div>
+                              ) : (
+                                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500 dark:bg-slate-800">
+                                  Excluded ({inv.skippedReason || 'not selected'})
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">
+                              {formatINR(inv.totalPaise, { decimals: 2 })}
+                            </td>
+                            <td className="px-3 py-2.5">
+                              <Badge tone={statusTone(inv.status)}>{inv.status}</Badge>
+                            </td>
+                            <td className="px-3 py-2.5 text-[11px] text-slate-600">
+                              {(inv.payments || []).length > 0 ? (
+                                inv.payments.map((p) => (
+                                  <div key={p.id}>
+                                    {p.method} • {p.paymentDate}
+                                  </div>
+                                ))
+                              ) : inv.status === 'VOID' ? (
+                                <span className="text-slate-400">Voided</span>
+                              ) : (
+                                <Link to="/payments" className="font-semibold text-indigo-600 hover:underline">
+                                  Record Payment
+                                </Link>
+                              )}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {/* Tab 3: User-Wise Renewal & Deactivation Controls */}
+            {detailTab === 'renew' && (
+              <div className="grid gap-4 lg:grid-cols-2">
+                <form
+                  onSubmit={handleGenerateUserRenewal}
+                  className="space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 dark:border-indigo-900/60 dark:bg-indigo-950/20"
+                >
+                  <div className="text-sm font-bold text-slate-900">Create User-Wise Renewal Invoice</div>
+                  <p className="text-xs text-slate-600">
+                    Generates a selective invoice billing only <strong>{detailData.user.fullName}</strong> (est.{' '}
+                    <strong>{formatINR(detailData.summary.monthlyChargePaise)}/mo</strong> ex-GST).
+                  </p>
+                  <div>
+                    <label className="label-text">Period Start Date</label>
+                    <input
+                      type="date"
+                      required
+                      className="input-field"
+                      value={renewForm.periodStart}
+                      onChange={(e) => setRenewForm({ ...renewForm, periodStart: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="label-text">Renewal Cycle</label>
+                    <SearchableSelect
+                      className="input-field w-full"
+                      value={renewForm.billingCycleOverride}
+                      onChange={(e) => setRenewForm({ ...renewForm, billingCycleOverride: e.target.value })}
+                    >
+                      <option value="MONTHLY">Monthly (1 mo)</option>
+                      <option value="QUARTERLY">Quarterly (3 mo • 3% off)</option>
+                      <option value="HALF_YEARLY">Half-Yearly (6 mo • 6% off)</option>
+                      <option value="YEARLY">Yearly (12 mo • 12% off)</option>
+                      <option value="TWO_YEARLY">2 Years (24 mo • 18% off)</option>
+                      <option value="THREE_YEARLY">3 Years (36 mo • 22% off)</option>
+                    </SearchableSelect>
+                  </div>
+                  <div>
+                    <label className="label-text">Notes</label>
+                    <input
+                      className="input-field"
+                      value={renewForm.notes}
+                      onChange={(e) => setRenewForm({ ...renewForm, notes: e.target.value })}
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <button type="submit" disabled={renewing} className="btn-primary flex-1 text-xs">
+                      <RefreshCw className={`h-3.5 w-3.5 ${renewing ? 'animate-spin' : ''}`} />
+                      {renewing ? 'Generating…' : 'Generate User Renewal'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={reminding}
+                      onClick={handleSendUserReminder}
+                      className="btn-secondary text-xs"
+                    >
+                      <Mail className="h-3.5 w-3.5" />
+                      {reminding ? 'Sending…' : 'Send Notice'}
+                    </button>
+                  </div>
+                </form>
+
+                <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/40">
+                  <div className="text-sm font-bold text-slate-900">Deactivation Schedule (IST)</div>
+                  <p className="text-xs text-slate-600">
+                    Schedule an automatic stop date (00:00 IST) for this user, or deactivate/reactivate immediately.
+                  </p>
+                  <div>
+                    <label className="label-text">Inactive From (IST)</label>
+                    <input
+                      type="date"
+                      className="input-field"
+                      value={schedDate}
+                      onChange={(e) => setSchedDate(e.target.value)}
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => handleSaveDetailSchedule(schedDate)}
+                      className="btn-primary flex-1 text-xs"
+                    >
+                      Save Deactivation Date
+                    </button>
+                    {detailData.user.inactiveFromDate && (
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => handleSaveDetailSchedule(null)}
+                        className="btn-secondary text-xs"
+                      >
+                        <CalendarX className="h-3.5 w-3.5 text-rose-600" />
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                  <div className="border-t border-slate-200 pt-3 dark:border-slate-700">
+                    <button
+                      type="button"
+                      onClick={handleToggleFromDetail}
+                      className={`w-full ${
+                        detailData.user.effectiveStatus === 'INACTIVE' ? 'btn-primary' : 'btn-danger'
+                      } text-xs`}
+                    >
+                      <Power className="h-3.5 w-3.5" />
+                      {detailData.user.effectiveStatus === 'INACTIVE'
+                        ? 'Reactivate User Now'
+                        : 'Deactivate User Immediately'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : null}
       </Modal>
 
       {/* Manage User & Access Modal */}
