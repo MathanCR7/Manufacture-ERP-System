@@ -325,7 +325,7 @@ export default function BankStatementPage() {
                     return;
                   }
                   const params = new URLSearchParams();
-                  params.set('txnId', String(row.id));
+                  params.set('bankTxnId', String(row.id));
                   if (row.bank_account_id) params.set('accountId', String(row.bank_account_id));
                   if (row.fin_year) params.set('finYear', String(row.fin_year));
                   if (row.txn_month) params.set('month', String(row.txn_month));

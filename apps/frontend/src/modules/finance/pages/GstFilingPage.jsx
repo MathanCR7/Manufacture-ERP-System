@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef, Fragment } from 'react';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
   FileSpreadsheet,
   FileDown,
@@ -27,6 +28,13 @@ import {
   Mail,
   Building2,
   Filter,
+  Link2,
+  Lock,
+  ArrowLeft,
+  Save,
+  Trash2,
+  AlertTriangle,
+  Loader2,
 } from 'lucide-react';
 import { api } from '@/lib/axios';
 import GstHubCharts from '../components/GstHubCharts';
@@ -110,6 +118,56 @@ const fmtInr = (val) =>
   })}`;
 
 const round2 = (v) => Number((Math.round(Number(v || 0) * 100) / 100).toFixed(2));
+
+const SOURCE_TO_CANONICAL = {
+  SALES_INVOICE: 'SALES_INVOICE',
+  POS: 'SALES_INVOICE',
+  SALES_ORDER: 'SALES_INVOICE',
+  SALES_RETURN: 'SALES_RETURN',
+  PURCHASE_PO: 'PURCHASE_ORDER',
+  PURCHASE_ORDER: 'PURCHASE_ORDER',
+  PURCHASE_RETURN: 'PURCHASE_RETURN',
+  EXPENSE: 'EXPENSE',
+  ASSET_AP_INVOICE: 'ASSET_AP_INVOICE',
+  ASSET_PO: 'ASSET_PO',
+};
+
+const SOURCE_TO_MODULE = {
+  SALES_INVOICE: 'sales',
+  POS: 'sales',
+  SALES_ORDER: 'sales',
+  SALES_RETURN: 'sales',
+  PURCHASE_PO: 'purchase',
+  PURCHASE_ORDER: 'purchase',
+  PURCHASE_RETURN: 'purchase',
+  EXPENSE: 'expense',
+  ASSET_AP_INVOICE: 'asset',
+  ASSET_PO: 'asset',
+};
+
+const MODULE_BADGE_CLASSES = {
+  sales: 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-200 dark:border-emerald-500/30',
+  purchase: 'bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-500/20 dark:text-blue-200 dark:border-blue-500/30',
+  expense: 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-500/20 dark:text-amber-200 dark:border-amber-500/30',
+  asset: 'bg-purple-100 text-purple-800 border-purple-200 dark:bg-purple-500/20 dark:text-purple-200 dark:border-purple-500/30',
+};
+
+const canonicalSourceOf = (src) => {
+  const up = String(src || '').trim().toUpperCase();
+  return SOURCE_TO_CANONICAL[up] || up;
+};
+
+const makeLinkKeyFromRow = (r) => {
+  const src = canonicalSourceOf(r.sourceType || r.invoice_source);
+  const idPart = r.invoiceId ?? r.id ?? '';
+  const noPart = String(r.invoiceNumber || r.invoiceNo || '').trim().toUpperCase();
+  return `${src}|${idPart || noPart}`;
+};
+
+const parseAllocNum = (val) => {
+  const n = Number(val);
+  return Number.isFinite(n) ? n : 0;
+};
 
 const statusBadgeClass = (status) => {
   const s = String(status || '').toLowerCase();
@@ -258,6 +316,10 @@ const SortIcon = ({ active, dir }) => {
 };
 
 export default function GstFilingPage() {
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const bankTxnId = searchParams.get('bankTxnId') || searchParams.get('txnId') || '';
+
   const [activeModule, setActiveModule] = useState('sales');
   const [periodMode, setPeriodMode] = useState('all');
   const [selectedFy, setSelectedFy] = useState('');
@@ -267,6 +329,17 @@ export default function GstFilingPage() {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [viewTab, setViewTab] = useState('invoices');
+
+  // Bank Statement Link Mode state (activated when ?bankTxnId=<id> is in URL)
+  const [linkTxn, setLinkTxn] = useState(null);
+  const [linkLoadedForId, setLinkLoadedForId] = useState('');
+  const [linkSaving, setLinkSaving] = useState(false);
+  const [linkError, setLinkError] = useState('');
+  const [linkSuccess, setLinkSuccess] = useState('');
+  const [linkNotes, setLinkNotes] = useState('');
+  const [selectedLinksMap, setSelectedLinksMap] = useState(() => new Map());
+  const [hasExistingLinks, setHasExistingLinks] = useState(false);
+  const [showSelectedTray, setShowSelectedTray] = useState(true);
 
   // Filters & sorting
   const [searchQuery, setSearchQuery] = useState('');
@@ -293,6 +366,127 @@ export default function GstFilingPage() {
   const currentTick = reloadTicks[activeModule] || 0;
   const loading = loadingModule === activeModule;
   const error = errorByModule[activeModule] || '';
+
+  // Load bank transaction & saved links whenever ?bankTxnId= is present
+  useEffect(() => {
+    if (!bankTxnId) return undefined;
+
+    let cancelled = false;
+    api
+      .get(`/finance/bank-statement/transactions/${encodeURIComponent(bankTxnId)}/links`)
+      .then((res) => {
+        if (cancelled) return;
+        const payload = res.data?.data;
+        if (!payload?.transaction) {
+          setLinkError('Could not load bank statement transaction.');
+          setLinkTxn(null);
+          return;
+        }
+        const txn = payload.transaction;
+        const savedLinks = Array.isArray(payload.links) ? payload.links : [];
+        const nextMap = new Map();
+        for (const al of savedLinks) {
+          const src = canonicalSourceOf(al.sourceType || al.invoice_source);
+          const key = `${src}|${al.invoiceId || String(al.invoiceNo || '').trim().toUpperCase()}`;
+          nextMap.set(key, {
+            key,
+            module: al.module || SOURCE_TO_MODULE[src] || 'purchase',
+            sourceType: src,
+            invoiceId: al.invoiceId || '',
+            invoiceNo: al.invoiceNo || '',
+            invoiceDate: al.invoiceDate || '',
+            partyName: al.partyName || '',
+            partyGstin: al.partyGstin || '',
+            taxableValue: Number(al.taxableValue || 0),
+            cgst: Number(al.cgst || 0),
+            sgst: Number(al.sgst || 0),
+            igst: Number(al.igst || 0),
+            invoiceTotal: Number(al.invoiceTotal || 0),
+            allocatedAmount: String(al.allocatedAmount ?? al.invoiceTotal ?? 0),
+          });
+        }
+        setLinkTxn(txn);
+        setLinkError('');
+        setLinkSuccess('');
+        setLinkNotes(txn.gst_notes || '');
+        setSelectedLinksMap(nextMap);
+        setHasExistingLinks(savedLinks.length > 0);
+        setShowSelectedTray(true);
+        setViewTab('invoices');
+        setPage(1);
+
+        // Enforce initial module matching CREDIT -> Sales, DEBIT -> Purchase/Expense/Asset
+        const targetModule =
+          txn.direction === 'CREDIT'
+            ? 'sales'
+            : savedLinks.length > 0 && ['purchase', 'expense', 'asset'].includes(savedLinks[0].module)
+              ? savedLinks[0].module
+              : 'purchase';
+        setActiveModule((prev) => {
+          const nextMod =
+            txn.direction === 'CREDIT'
+              ? 'sales'
+              : prev === 'sales'
+                ? targetModule
+                : prev;
+          if (!fetchedKeysRef.current.has(`${nextMod}#0`)) {
+            setLoadingModule(nextMod);
+          }
+          return nextMod;
+        });
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setLinkTxn(null);
+        setLinkError(err?.response?.data?.error || err?.message || 'Failed to load bank transaction.');
+      })
+      .finally(() => {
+        if (!cancelled) setLinkLoadedForId(bankTxnId);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [bankTxnId]);
+
+  const linkLoading = Boolean(bankTxnId && linkLoadedForId !== bankTxnId);
+  const activeLinkTxn = bankTxnId && linkTxn && String(linkTxn.id) === String(bankTxnId) ? linkTxn : null;
+  const inLinkMode = Boolean(activeLinkTxn);
+  const allowedLinkModules = useMemo(
+    () => (activeLinkTxn ? new Set(activeLinkTxn.allowedModules || []) : null),
+    [activeLinkTxn]
+  );
+  const isModuleAllowedForLink = (modId) => !inLinkMode || !allowedLinkModules || allowedLinkModules.has(modId);
+  const showLinkCheckboxes = inLinkMode && viewTab === 'invoices' && isModuleAllowedForLink(activeModule);
+
+  const selectedLinksList = useMemo(() => Array.from(selectedLinksMap.values()), [selectedLinksMap]);
+  const linkTally = useMemo(() => {
+    const bankAmountPaise = Math.round(Number(activeLinkTxn?.bank_amount || 0) * 100);
+    const linkedTotalPaise = selectedLinksList.reduce(
+      (sum, item) => sum + Math.round(parseAllocNum(item.allocatedAmount) * 100),
+      0
+    );
+    const deviationPaise = linkedTotalPaise - bankAmountPaise;
+    let status = 'UNLINKED';
+    if (selectedLinksList.length > 0) {
+      if (Math.abs(deviationPaise) <= 1) status = 'TALLIED';
+      else if (deviationPaise < -1) status = 'PARTIAL';
+      else status = 'OVER_ALLOCATED';
+    }
+    const pct = bankAmountPaise > 0
+      ? Math.min(100, Math.max(0, Math.round((linkedTotalPaise / bankAmountPaise) * 100)))
+      : 0;
+    return {
+      bankAmount: bankAmountPaise / 100,
+      linkedTotal: linkedTotalPaise / 100,
+      deviation: deviationPaise / 100,
+      remainingAmount: deviationPaise < 0 ? Math.abs(deviationPaise) / 100 : 0,
+      overAmount: deviationPaise > 0 ? deviationPaise / 100 : 0,
+      status,
+      progressPct: pct,
+      count: selectedLinksList.length,
+    };
+  }, [activeLinkTxn, selectedLinksList]);
 
   useEffect(() => {
     const fetchKey = `${activeModule}#${currentTick}`;
@@ -533,6 +727,7 @@ export default function GstFilingPage() {
   const dimLabel = viewTab === 'month' ? 'Month' : viewTab === 'gst' ? 'GST Rate' : moduleMeta.partyLabel;
 
   const handleSelectModule = (modId) => {
+    if (inLinkMode && !isModuleAllowedForLink(modId)) return;
     setActiveModule(modId);
     setExpandedRowId(null);
     setPage(1);
@@ -540,6 +735,216 @@ export default function GstFilingPage() {
     setRateFilter('ALL');
     setStateFilter('ALL');
     if (!cache[modId]) setLoadingModule(modId);
+  };
+
+  const toggleLinkRow = (row) => {
+    if (!showLinkCheckboxes) return;
+    const key = makeLinkKeyFromRow(row);
+    const canonical = canonicalSourceOf(row.sourceType);
+    const mod = SOURCE_TO_MODULE[canonical] || activeModule;
+    setLinkError('');
+    setLinkSuccess('');
+    setSelectedLinksMap((prev) => {
+      const next = new Map(prev);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        const invVal = Number(row.invoiceValue || 0);
+        next.set(key, {
+          key,
+          module: mod,
+          sourceType: canonical,
+          invoiceId: row.id !== undefined && row.id !== null ? String(row.id) : '',
+          invoiceNo: row.invoiceNumber || `${canonical}-${row.id}`,
+          invoiceDate: row.invoiceIsoDate || row.isoDate || '',
+          partyName: row.tradeName || '',
+          partyGstin: row.gstin || '',
+          taxableValue: Number(row.taxableValue || 0),
+          cgst: Number(row.cgst || 0),
+          sgst: Number(row.sgst || 0),
+          igst: Number(row.igst || 0),
+          invoiceTotal: invVal,
+          allocatedAmount: String(round2(invVal)),
+        });
+      }
+      return next;
+    });
+    setShowSelectedTray(true);
+  };
+
+  const allPagedRowsSelected = useMemo(
+    () => showLinkCheckboxes && pagedRows.length > 0 && pagedRows.every((r) => selectedLinksMap.has(makeLinkKeyFromRow(r))),
+    [showLinkCheckboxes, pagedRows, selectedLinksMap]
+  );
+
+  const toggleSelectAllPagedRows = (checked) => {
+    if (!showLinkCheckboxes) return;
+    setLinkError('');
+    setLinkSuccess('');
+    setSelectedLinksMap((prev) => {
+      const next = new Map(prev);
+      for (const row of pagedRows) {
+        const key = makeLinkKeyFromRow(row);
+        if (checked) {
+          if (!next.has(key)) {
+            const canonical = canonicalSourceOf(row.sourceType);
+            const mod = SOURCE_TO_MODULE[canonical] || activeModule;
+            const invVal = Number(row.invoiceValue || 0);
+            next.set(key, {
+              key,
+              module: mod,
+              sourceType: canonical,
+              invoiceId: row.id !== undefined && row.id !== null ? String(row.id) : '',
+              invoiceNo: row.invoiceNumber || `${canonical}-${row.id}`,
+              invoiceDate: row.invoiceIsoDate || row.isoDate || '',
+              partyName: row.tradeName || '',
+              partyGstin: row.gstin || '',
+              taxableValue: Number(row.taxableValue || 0),
+              cgst: Number(row.cgst || 0),
+              sgst: Number(row.sgst || 0),
+              igst: Number(row.igst || 0),
+              invoiceTotal: invVal,
+              allocatedAmount: String(round2(invVal)),
+            });
+          }
+        } else {
+          next.delete(key);
+        }
+      }
+      return next;
+    });
+    if (checked) setShowSelectedTray(true);
+  };
+
+  const updateLinkAllocatedAmount = (key, rawVal) => {
+    setLinkError('');
+    setLinkSuccess('');
+    setSelectedLinksMap((prev) => {
+      if (!prev.has(key)) return prev;
+      const next = new Map(prev);
+      next.set(key, { ...next.get(key), allocatedAmount: rawVal });
+      return next;
+    });
+  };
+
+  const removeSelectedLink = (key) => {
+    setLinkError('');
+    setLinkSuccess('');
+    setSelectedLinksMap((prev) => {
+      const next = new Map(prev);
+      next.delete(key);
+      return next;
+    });
+  };
+
+  const matchRemainingForLink = (key) => {
+    if (!linkTxn) return;
+    const bankPaise = Math.round(Number(linkTxn.bank_amount || 0) * 100);
+    const othersPaise = selectedLinksList.reduce(
+      (sum, it) => (it.key === key ? sum : sum + Math.round(parseAllocNum(it.allocatedAmount) * 100)),
+      0
+    );
+    const targetAmt = round2((bankPaise - othersPaise) / 100);
+    updateLinkAllocatedAmount(key, String(targetAmt));
+  };
+
+  const exitLinkMode = () => {
+    setLinkTxn(null);
+    setLinkLoadedForId('');
+    setLinkError('');
+    setLinkSuccess('');
+    setLinkNotes('');
+    setHasExistingLinks(false);
+    setSelectedLinksMap(new Map());
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('bankTxnId');
+    nextParams.delete('txnId');
+    nextParams.delete('accountId');
+    nextParams.delete('finYear');
+    nextParams.delete('month');
+    setSearchParams(nextParams, { replace: true });
+  };
+
+  const handleSaveLinks = async () => {
+    if (!bankTxnId || !linkTxn || linkSaving) return;
+    setLinkError('');
+    setLinkSuccess('');
+
+    // Validate allocated amounts before sending
+    const payloadLinks = [];
+    for (const item of selectedLinksList) {
+      const amt = parseAllocNum(item.allocatedAmount);
+      if (Math.abs(amt) < 0.01) {
+        setLinkError(`Enter a non-zero allocated amount for "${item.invoiceNo}".`);
+        return;
+      }
+      payloadLinks.push({
+        module: item.module,
+        sourceType: item.sourceType,
+        invoiceId: item.invoiceId || null,
+        invoiceNo: item.invoiceNo,
+        invoiceDate: item.invoiceDate || null,
+        partyName: item.partyName,
+        partyGstin: item.partyGstin,
+        taxableValue: item.taxableValue,
+        cgst: item.cgst,
+        sgst: item.sgst,
+        igst: item.igst,
+        invoiceTotal: item.invoiceTotal,
+        allocatedAmount: round2(amt),
+      });
+    }
+
+    try {
+      setLinkSaving(true);
+      const res = await api.put(`/finance/bank-statement/transactions/${encodeURIComponent(bankTxnId)}/links`, {
+        links: payloadLinks,
+        notes: linkNotes,
+      });
+      if (!res.data?.success) {
+        setLinkError(res.data?.error || 'Could not save linked documents.');
+        return;
+      }
+      const saved = res.data.data || {};
+      const nextLinks = Array.isArray(saved.links) ? saved.links : [];
+      const nextMap = new Map();
+      for (const al of nextLinks) {
+        const src = canonicalSourceOf(al.sourceType || al.invoice_source);
+        const key = `${src}|${al.invoiceId || String(al.invoiceNo || '').trim().toUpperCase()}`;
+        nextMap.set(key, {
+          key,
+          module: al.module || SOURCE_TO_MODULE[src] || 'purchase',
+          sourceType: src,
+          invoiceId: al.invoiceId || '',
+          invoiceNo: al.invoiceNo || '',
+          invoiceDate: al.invoiceDate || '',
+          partyName: al.partyName || '',
+          partyGstin: al.partyGstin || '',
+          taxableValue: Number(al.taxableValue || 0),
+          cgst: Number(al.cgst || 0),
+          sgst: Number(al.sgst || 0),
+          igst: Number(al.igst || 0),
+          invoiceTotal: Number(al.invoiceTotal || 0),
+          allocatedAmount: String(al.allocatedAmount ?? al.invoiceTotal ?? 0),
+        });
+      }
+      setSelectedLinksMap(nextMap);
+      setHasExistingLinks(nextLinks.length > 0);
+      const st = saved.tally?.status || 'UNLINKED';
+      if (st === 'TALLIED') {
+        setLinkSuccess(`Saved & Tallied! Linked ${nextLinks.length} document(s) matching ${fmtInr(saved.tally.bankAmount)} (Δ ₹0.00).`);
+      } else if (st === 'PARTIAL') {
+        setLinkSuccess(`Saved Partial Link (unfulfilled) — ${fmtInr(saved.tally.remainingAmount)} remaining. You can reopen anytime from Bank Statement to complete.`);
+      } else if (st === 'OVER_ALLOCATED') {
+        setLinkSuccess(`Link updated — Over-allocated by ${fmtInr(saved.tally.overAmount)}. Adjust allocated amounts to tally.`);
+      } else {
+        setLinkSuccess('Cleared all linked documents for this bank transaction.');
+      }
+    } catch (err) {
+      setLinkError(err?.response?.data?.error || err?.message || 'Failed to save linked documents.');
+    } finally {
+      setLinkSaving(false);
+    }
   };
 
   const handleRefresh = () => {
@@ -761,6 +1166,7 @@ export default function GstFilingPage() {
           {MODULES.map((m) => {
             const Icon = m.icon;
             const active = activeModule === m.id;
+            const locked = inLinkMode && !isModuleAllowedForLink(m.id);
             const count = cache[m.id]?.count;
             return (
               <button
@@ -768,16 +1174,26 @@ export default function GstFilingPage() {
                 type="button"
                 role="tab"
                 aria-selected={active}
+                disabled={locked}
                 onClick={() => handleSelectModule(m.id)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all cursor-pointer ${
-                  active
-                    ? 'bg-[#F5B400] text-slate-950 shadow-sm'
-                    : 'bg-white/10 text-white/85 hover:bg-white/20 hover:text-white'
+                title={
+                  locked
+                    ? activeLinkTxn?.direction === 'CREDIT'
+                      ? 'Credit bank transactions can only be linked to Sales documents'
+                      : 'Debit bank transactions can only be linked to Purchase, Expense, or Asset documents'
+                    : m.subtitle
+                }
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
+                  locked
+                    ? 'cursor-not-allowed bg-white/5 text-white/35 opacity-55'
+                    : active
+                      ? 'cursor-pointer bg-[#F5B400] text-slate-950 shadow-sm'
+                      : 'cursor-pointer bg-white/10 text-white/85 hover:bg-white/20 hover:text-white'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
+                {locked ? <Lock className="h-3 w-3" /> : <Icon className="h-3.5 w-3.5" />}
                 <span>{m.label}</span>
-                {typeof count === 'number' && (
+                {typeof count === 'number' && !locked && (
                   <span
                     className={`rounded-full px-1.5 py-0.5 text-[9.5px] font-extrabold tabular-nums leading-none ${
                       active ? 'bg-slate-950/15 text-slate-950' : 'bg-white/15 text-white'
@@ -789,8 +1205,283 @@ export default function GstFilingPage() {
               </button>
             );
           })}
+          {inLinkMode && (
+            <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[10.5px] font-bold text-[#FFE082]">
+              <Link2 className="h-3 w-3" />
+              {activeLinkTxn.direction === 'CREDIT'
+                ? 'CREDIT → Sales only'
+                : 'DEBIT → Purchase, Expense & Asset'}
+            </span>
+          )}
         </div>
       </div>
+
+      {/* Bank Statement Linking & Tally Bar (shown only when ?bankTxnId=<id>) */}
+      {bankTxnId && (
+        <div className="sticky top-2 z-20 overflow-hidden rounded-2xl border-2 border-[#3646C9]/40 bg-white shadow-lg dark:border-indigo-500/50 dark:bg-slate-900">
+          {linkLoading ? (
+            <div className="flex items-center gap-2.5 px-4 py-3 text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <Loader2 className="h-4 w-4 animate-spin text-[#3646C9] dark:text-indigo-400" />
+              <span>Loading bank statement transaction &amp; existing links…</span>
+            </div>
+          ) : !activeLinkTxn ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{linkError || 'Bank statement transaction not found.'}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('/finance/bank-statement')}
+                className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-xs font-bold text-slate-800 border border-slate-300 hover:bg-slate-100 cursor-pointer"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" /> Back to Bank Statement
+              </button>
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-200 dark:divide-slate-800">
+              {/* Top Row: Transaction Identity + Live Tally KPIs + Actions */}
+              <div className="flex flex-col gap-3 p-3 sm:p-4 xl:flex-row xl:items-center xl:justify-between">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10.5px] font-black uppercase tracking-wide ${
+                        activeLinkTxn.direction === 'CREDIT'
+                          ? 'bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/40'
+                          : 'bg-rose-100 text-rose-800 border border-rose-300 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/40'
+                      }`}
+                    >
+                      <Link2 className="h-3 w-3" />
+                      {activeLinkTxn.direction === 'CREDIT'
+                        ? 'CREDIT · Link Sales Only'
+                        : 'DEBIT · Link Purchase / Expense / Asset'}
+                    </span>
+                    <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[10.5px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                      {activeLinkTxn.txn_date_display}
+                    </span>
+                    <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                      {activeLinkTxn.account_name}
+                    </span>
+                    {(activeLinkTxn.utr || activeLinkTxn.ref_no) && (
+                      <span className="font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
+                        Ref: {activeLinkTxn.utr || activeLinkTxn.ref_no}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-xs font-bold text-slate-900 dark:text-slate-100 break-words">
+                    {activeLinkTxn.party_name ? `${activeLinkTxn.party_name} — ` : ''}
+                    <span className="font-medium text-slate-600 dark:text-slate-300">{activeLinkTxn.description}</span>
+                  </div>
+                </div>
+
+                {/* Live 3-Box Tally & Deviation Readout */}
+                <div className="grid grid-cols-3 gap-2 shrink-0">
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-right dark:border-slate-700 dark:bg-slate-800/80">
+                    <div className="text-[9.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Bank {activeLinkTxn.direction === 'CREDIT' ? 'Cr' : 'Dr'}
+                    </div>
+                    <div className="font-mono text-xs sm:text-sm font-black tabular-nums text-slate-900 dark:text-white">
+                      {fmtInr(linkTally.bankAmount)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-1.5 text-right dark:border-indigo-500/30 dark:bg-indigo-950/50">
+                    <div className="text-[9.5px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                      Linked ({linkTally.count})
+                    </div>
+                    <div className="font-mono text-xs sm:text-sm font-black tabular-nums text-indigo-900 dark:text-indigo-100">
+                      {fmtInr(linkTally.linkedTotal)}
+                    </div>
+                  </div>
+                  <div
+                    className={`rounded-xl border px-3 py-1.5 text-right ${
+                      linkTally.status === 'TALLIED'
+                        ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-200'
+                        : linkTally.status === 'PARTIAL'
+                          ? 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200'
+                          : linkTally.status === 'OVER_ALLOCATED'
+                            ? 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-200'
+                            : 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                    }`}
+                  >
+                    <div className="text-[9.5px] font-bold uppercase tracking-wider">
+                      {linkTally.status === 'TALLIED'
+                        ? '✓ Tallied'
+                        : linkTally.status === 'PARTIAL'
+                          ? 'Partial Left'
+                          : linkTally.status === 'OVER_ALLOCATED'
+                            ? 'Over By'
+                            : 'Deviation'}
+                    </div>
+                    <div className="font-mono text-xs sm:text-sm font-black tabular-nums">
+                      {linkTally.status === 'TALLIED'
+                        ? '₹0.00'
+                        : linkTally.status === 'PARTIAL'
+                          ? `-${fmtInr(linkTally.remainingAmount)}`
+                          : linkTally.status === 'OVER_ALLOCATED'
+                            ? `+${fmtInr(linkTally.overAmount)}`
+                            : fmtInr(linkTally.bankAmount)}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Action Buttons */}
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    disabled={linkSaving}
+                    onClick={handleSaveLinks}
+                    className={`inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold text-white shadow-sm transition-colors disabled:opacity-50 cursor-pointer ${
+                      linkTally.status === 'TALLIED'
+                        ? 'bg-emerald-600 hover:bg-emerald-700'
+                        : linkTally.status === 'PARTIAL'
+                          ? 'bg-amber-600 hover:bg-amber-700'
+                          : linkTally.status === 'OVER_ALLOCATED'
+                            ? 'bg-rose-600 hover:bg-rose-700'
+                            : 'bg-[#3646C9] hover:bg-[#2b39ab]'
+                    }`}
+                  >
+                    {linkSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+                    <span>
+                      {linkTally.count === 0
+                        ? hasExistingLinks ? 'Clear Saved Links' : 'Save Link'
+                        : linkTally.status === 'TALLIED'
+                          ? hasExistingLinks ? 'Update & Tally' : 'Save & Tally'
+                          : linkTally.status === 'PARTIAL'
+                            ? hasExistingLinks ? 'Update Partial Link' : 'Save Partial Link'
+                            : hasExistingLinks ? 'Update Link (Over)' : 'Save Link (Over)'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/finance/bank-statement')}
+                    className="inline-flex h-9 items-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 cursor-pointer"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" /> Back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={exitLinkMode}
+                    title="Exit link mode and browse GST register normally"
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Allocation Progress Bar + Notes + Status Messages */}
+              <div className="bg-slate-50/70 px-3 py-2 sm:px-4 dark:bg-slate-900/70 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="h-2 flex-1 min-w-[140px] overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                    <div
+                      className={`h-full transition-all duration-300 ${
+                        linkTally.status === 'TALLIED'
+                          ? 'bg-emerald-500'
+                          : linkTally.status === 'OVER_ALLOCATED'
+                            ? 'bg-rose-500'
+                            : 'bg-amber-500'
+                      }`}
+                      style={{ width: `${Math.min(100, linkTally.progressPct)}%` }}
+                    />
+                  </div>
+                  <span className="font-mono text-[10.5px] font-bold text-slate-600 dark:text-slate-300">
+                    {linkTally.progressPct}% allocated
+                  </span>
+                  <input
+                    type="text"
+                    value={linkNotes}
+                    onChange={(e) => setLinkNotes(e.target.value)}
+                    placeholder="Optional remark / reason if partial or deviation…"
+                    className="flex-1 min-w-[200px] max-w-md rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] text-slate-800 placeholder-slate-400 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  />
+                  {selectedLinksList.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowSelectedTray((v) => !v)}
+                      className="text-[11px] font-bold text-[#3646C9] hover:underline dark:text-indigo-400 cursor-pointer"
+                    >
+                      {showSelectedTray ? `Hide Selected (${selectedLinksList.length})` : `Show Selected (${selectedLinksList.length})`}
+                    </button>
+                  )}
+                </div>
+
+                {linkError && (
+                  <div className="flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                    <span>{linkError}</span>
+                  </div>
+                )}
+                {linkSuccess && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+                    <span className="flex items-center gap-1.5">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                      {linkSuccess}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/finance/bank-statement')}
+                      className="font-bold underline cursor-pointer"
+                    >
+                      Return to Bank Statement →
+                    </button>
+                  </div>
+                )}
+
+                {/* Multi-Selected Linked Documents Tray (persists across Purchase / Expense / Asset tabs!) */}
+                {showSelectedTray && selectedLinksList.length > 0 && (
+                  <div className="max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-950/80 divide-y divide-slate-100 dark:divide-slate-800">
+                    {selectedLinksList.map((item) => (
+                      <div
+                        key={item.key}
+                        className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 text-[11px]"
+                      >
+                        <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
+                          <span className={`rounded border px-1.5 py-0.5 text-[9.5px] font-bold uppercase ${MODULE_BADGE_CLASSES[item.module] || MODULE_BADGE_CLASSES.purchase}`}>
+                            {item.module}
+                          </span>
+                          <span className="font-mono font-bold text-slate-900 dark:text-slate-100">{item.invoiceNo}</span>
+                          <span className="truncate max-w-[180px] text-slate-600 dark:text-slate-300">{item.partyName || '—'}</span>
+                          <span className="font-mono text-[10px] text-slate-400">
+                            Inv Total: {fmtInr(item.invoiceTotal)}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <label className="text-[10px] font-bold uppercase text-slate-500">Alloc ₹</label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={item.allocatedAmount}
+                            onChange={(e) => updateLinkAllocatedAmount(item.key, e.target.value)}
+                            className="w-28 rounded-lg border border-slate-300 bg-white px-2 py-0.5 text-right font-mono text-[11px] font-bold text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+                          />
+                          {linkTally.status !== 'TALLIED' && (
+                            <button
+                              type="button"
+                              onClick={() => matchRemainingForLink(item.key)}
+                              title="Auto-fill this line so total matches the bank amount exactly"
+                              className="rounded-md border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-200 cursor-pointer"
+                            >
+                              Tally
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => removeSelectedLink(item.key)}
+                            title="Remove this linked document"
+                            className="rounded-md p-1 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Period, View Tabs & Advanced Filters Toolbar */}
       <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-2xs dark:border-slate-800 dark:bg-slate-900 space-y-2.5">
@@ -1152,6 +1843,17 @@ export default function GstFilingPage() {
               <table className="w-full table-fixed border-collapse text-xs">
                 <thead>
                   <tr className="bg-[#1B365D] text-white dark:bg-slate-800">
+                    {showLinkCheckboxes && (
+                      <th className="w-[3.2%] px-2 py-2.5 text-center" title="Select all visible rows to link">
+                        <input
+                          type="checkbox"
+                          checked={allPagedRowsSelected}
+                          onChange={(e) => toggleSelectAllPagedRows(e.target.checked)}
+                          aria-label="Select all visible invoices to link"
+                          className="h-3.5 w-3.5 rounded border-white/40 accent-[#F5B400] cursor-pointer"
+                        />
+                      </th>
+                    )}
                     <th className={`${hasIgst ? 'w-[8%]' : 'w-[8.5%]'} px-2 py-2.5 text-left font-bold cursor-pointer select-none text-[#FFE082]`} onClick={() => handleSort('isoDate')} title="Primary date filter column">
                       Inv Date <SortIcon active={sortConfig.key === 'isoDate'} dir={sortConfig.dir} />
                     </th>
@@ -1192,21 +1894,43 @@ export default function GstFilingPage() {
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {pagedRows.map((r, idx) => {
                     const rowKey = `${r.sourceType}-${r.id}`;
+                    const linkKey = makeLinkKeyFromRow(r);
+                    const isLinkedSelected = showLinkCheckboxes && selectedLinksMap.has(linkKey);
                     const isOpen = expandedRowId === rowKey;
-                    const colCount = hasIgst ? 11 : 10;
+                    const colCount = (hasIgst ? 11 : 10) + (showLinkCheckboxes ? 1 : 0);
                     return (
                       <Fragment key={rowKey}>
                         <tr
                           onClick={() => setExpandedRowId(isOpen ? null : rowKey)}
                           className={`cursor-pointer transition-colors ${
-                            isOpen
-                              ? 'bg-indigo-50/70 dark:bg-indigo-950/30'
-                              : idx % 2 === 1
-                              ? 'bg-slate-50/60 hover:bg-blue-50/50 dark:bg-slate-800/30 dark:hover:bg-slate-800/70'
-                              : 'bg-white hover:bg-blue-50/50 dark:bg-slate-900 dark:hover:bg-slate-800/70'
+                            isLinkedSelected
+                              ? 'bg-emerald-50/80 ring-1 ring-inset ring-emerald-400/50 hover:bg-emerald-50 dark:bg-emerald-950/35 dark:hover:bg-emerald-950/50'
+                              : isOpen
+                                ? 'bg-indigo-50/70 dark:bg-indigo-950/30'
+                                : idx % 2 === 1
+                                  ? 'bg-slate-50/60 hover:bg-blue-50/50 dark:bg-slate-800/30 dark:hover:bg-slate-800/70'
+                                  : 'bg-white hover:bg-blue-50/50 dark:bg-slate-900 dark:hover:bg-slate-800/70'
                           }`}
                           title="Click to view full GSTR details"
                         >
+                          {showLinkCheckboxes && (
+                            <td
+                              className="px-2 py-2.5 text-center"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleLinkRow(r);
+                              }}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isLinkedSelected}
+                                onChange={() => toggleLinkRow(r)}
+                                onClick={(e) => e.stopPropagation()}
+                                aria-label={`Link invoice ${r.invoiceNumber || r.tradeName}`}
+                                className="h-3.5 w-3.5 rounded border-slate-300 accent-emerald-600 cursor-pointer"
+                              />
+                            </td>
+                          )}
                           <td className="px-2 py-2.5 text-[11px] font-bold text-[#1B365D] dark:text-[#FFE082] whitespace-nowrap">
                             {r.invoiceDate || '—'}
                           </td>
@@ -1380,7 +2104,7 @@ export default function GstFilingPage() {
                 </tbody>
                 <tfoot>
                   <tr className="border-t-2 border-[#1B365D]/30 bg-[#DBEAFE] font-bold text-[#1B365D] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                    <td colSpan={5} className="px-2.5 py-2.5 text-xs">
+                    <td colSpan={showLinkCheckboxes ? 6 : 5} className="px-2.5 py-2.5 text-xs">
                       Filtered Total ({filteredRows.length} records)
                     </td>
                     <td className="px-2 py-2.5 text-right font-mono text-[11px] tabular-nums">{fmtInr(totals.taxableValue)}</td>
@@ -1400,22 +2124,39 @@ export default function GstFilingPage() {
             <div className="divide-y divide-slate-200 dark:divide-slate-800 md:hidden">
               {pagedRows.map((r) => {
                 const rowKey = `${r.sourceType}-${r.id}`;
+                const isLinkedSelected = showLinkCheckboxes && selectedLinksMap.has(makeLinkKeyFromRow(r));
                 const isOpen = expandedRowId === rowKey;
                 return (
                   <div
                     key={rowKey}
                     onClick={() => setExpandedRowId(isOpen ? null : rowKey)}
-                    className="p-3 active:bg-slate-50 dark:active:bg-slate-800/50 cursor-pointer"
+                    className={`p-3 cursor-pointer ${
+                      isLinkedSelected
+                        ? 'bg-emerald-50/80 ring-1 ring-inset ring-emerald-400/50 dark:bg-emerald-950/35'
+                        : 'active:bg-slate-50 dark:active:bg-slate-800/50'
+                    }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="truncate text-xs font-bold text-slate-900 dark:text-white">{r.tradeName}</div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-slate-500">
-                          <span>{r.invoiceNumber || '—'}</span>
-                          <span>·</span>
-                          <span className="font-bold text-[#1B365D] dark:text-[#FFE082]">Inv: {r.invoiceDate}</span>
-                          <span>·</span>
-                          <span>Date: {r.entryDate || r.invoiceDate}</span>
+                      <div className="flex items-start gap-2 min-w-0">
+                        {showLinkCheckboxes && (
+                          <input
+                            type="checkbox"
+                            checked={isLinkedSelected}
+                            onChange={() => toggleLinkRow(r)}
+                            onClick={(e) => e.stopPropagation()}
+                            aria-label={`Link invoice ${r.invoiceNumber || r.tradeName}`}
+                            className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 accent-emerald-600 cursor-pointer"
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <div className="truncate text-xs font-bold text-slate-900 dark:text-white">{r.tradeName}</div>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-slate-500">
+                            <span>{r.invoiceNumber || '—'}</span>
+                            <span>·</span>
+                            <span className="font-bold text-[#1B365D] dark:text-[#FFE082]">Inv: {r.invoiceDate}</span>
+                            <span>·</span>
+                            <span>Date: {r.entryDate || r.invoiceDate}</span>
+                          </div>
                         </div>
                       </div>
                       <div className="text-right shrink-0">

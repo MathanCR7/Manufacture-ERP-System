@@ -1237,6 +1237,42 @@ async function listTransactions(req, res) {
       rows = fuzzyMatched.slice(offset, offset + limitNum);
     }
 
+    // Batch-load active invoice link summaries for the current page rows (for Link/Partial/Tallied UI)
+    const linkSummaryByTxnId = new Map();
+    const pageTxnIds = rows.map((r) => r.id).filter(Boolean);
+    if (pageTxnIds.length > 0) {
+      try {
+        const linkRows = await prisma.$queryRawUnsafe(`
+          SELECT
+            txn_id::text as txn_id,
+            id::text as id,
+            invoice_source,
+            invoice_id,
+            invoice_no,
+            party_name,
+            invoice_total::text as invoice_total,
+            allocated_amount::text as allocated_amount
+          FROM bank_txn_invoice_allocations
+          WHERE company_id = $1 AND is_deleted = false AND txn_id = ANY($2::uuid[])
+          ORDER BY created_at ASC;
+        `, companyId, pageTxnIds);
+        for (const lr of linkRows || []) {
+          if (!linkSummaryByTxnId.has(lr.txn_id)) linkSummaryByTxnId.set(lr.txn_id, []);
+          linkSummaryByTxnId.get(lr.txn_id).push({
+            id: lr.id,
+            invoice_source: lr.invoice_source,
+            invoice_id: lr.invoice_id || '',
+            invoice_no: lr.invoice_no || '',
+            party_name: lr.party_name || '',
+            invoice_total: Number(lr.invoice_total || 0),
+            allocated_amount: Number(lr.allocated_amount || 0)
+          });
+        }
+      } catch (_) {
+        // Non-fatal fallback if link summary table is unavailable in isolated unit tests
+      }
+    }
+
     // Distinct types for filter dropdown
     const typeRows = await prisma.$queryRawUnsafe(`
       SELECT DISTINCT txn_type FROM bank_txn
@@ -1247,16 +1283,41 @@ async function listTransactions(req, res) {
     return res.json({
       success: true,
       data: {
-        rows: rows.map((r) => ({
-          ...r,
-          txn_date: String(r.txn_date).slice(0, 10),
-          txn_date_display: formatDisplayDate(String(r.txn_date).slice(0, 10)),
-          value_date: r.value_date ? String(r.value_date).slice(0, 10) : '',
-          value_date_display: r.value_date ? formatDisplayDate(String(r.value_date).slice(0, 10)) : '',
-          debit: Number(r.debit),
-          credit: Number(r.credit),
-          balance: r.balance !== null ? Number(r.balance) : null
-        })),
+        rows: rows.map((r) => {
+          const debitNum = Number(r.debit);
+          const creditNum = Number(r.credit);
+          const debitP = parseAmountToPaise(r.debit || '0').paise;
+          const creditP = parseAmountToPaise(r.credit || '0').paise;
+          const linkedInvoices = linkSummaryByTxnId.get(r.id) || [];
+          const bankAmtP = creditP > 0 ? creditP : debitP;
+          const linkedTotalP = linkedInvoices.reduce(
+            (sum, al) => sum + parseAmountToPaise(al.allocated_amount, { allowBlank: true, allowZero: true, allowNegative: true }).paise,
+            0
+          );
+          const deviationP = linkedTotalP - bankAmtP;
+          let linkTallyStatus = 'UNLINKED';
+          if (linkedInvoices.length > 0) {
+            if (Math.abs(deviationP) <= 1) linkTallyStatus = 'TALLIED';
+            else if (deviationP < -1) linkTallyStatus = 'PARTIAL';
+            else linkTallyStatus = 'OVER_ALLOCATED';
+          }
+          return {
+            ...r,
+            txn_date: String(r.txn_date).slice(0, 10),
+            txn_date_display: formatDisplayDate(String(r.txn_date).slice(0, 10)),
+            value_date: r.value_date ? String(r.value_date).slice(0, 10) : '',
+            value_date_display: r.value_date ? formatDisplayDate(String(r.value_date).slice(0, 10)) : '',
+            debit: debitNum,
+            credit: creditNum,
+            balance: r.balance !== null ? Number(r.balance) : null,
+            link_direction: creditP > 0 ? 'CREDIT' : debitP > 0 ? 'DEBIT' : 'NONE',
+            linked_count: linkedInvoices.length,
+            linked_total: paiseToNumber(linkedTotalP),
+            link_deviation: paiseToNumber(deviationP),
+            link_tally_status: linkTallyStatus,
+            linked_invoices: linkedInvoices
+          };
+        }),
         summary: {
           count: totalCount,
           totalDebit: paiseToNumber(totalDebitPaise),
@@ -4323,6 +4384,530 @@ async function exportGstExcel(req, res) {
   }
 }
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const LINK_SOURCE_META = {
+  SALES_INVOICE: { canonical: 'SALES_INVOICE', module: 'sales', isReturn: false },
+  POS: { canonical: 'SALES_INVOICE', module: 'sales', isReturn: false },
+  SALES_ORDER: { canonical: 'SALES_INVOICE', module: 'sales', isReturn: false },
+  SALES_RETURN: { canonical: 'SALES_RETURN', module: 'sales', isReturn: true },
+  PURCHASE_ORDER: { canonical: 'PURCHASE_ORDER', module: 'purchase', isReturn: false },
+  PURCHASE_PO: { canonical: 'PURCHASE_ORDER', module: 'purchase', isReturn: false },
+  PURCHASE_RETURN: { canonical: 'PURCHASE_RETURN', module: 'purchase', isReturn: true },
+  EXPENSE: { canonical: 'EXPENSE', module: 'expense', isReturn: false },
+  ASSET_AP_INVOICE: { canonical: 'ASSET_AP_INVOICE', module: 'asset', isReturn: false },
+  ASSET_PO: { canonical: 'ASSET_PO', module: 'asset', isReturn: false }
+};
+
+function computeLinkTally(bankAmountPaise, linkItems = []) {
+  const linkedTotalPaise = linkItems.reduce(
+    (sum, item) => sum + (Number.isFinite(item.allocatedPaise) ? item.allocatedPaise : 0),
+    0
+  );
+  const deviationPaise = linkedTotalPaise - bankAmountPaise;
+  let status = 'UNLINKED';
+  if (linkItems.length > 0) {
+    if (Math.abs(deviationPaise) <= 1) status = 'TALLIED';
+    else if (deviationPaise < -1) status = 'PARTIAL';
+    else status = 'OVER_ALLOCATED';
+  }
+  return {
+    bankAmount: paiseToNumber(bankAmountPaise),
+    linkedTotal: paiseToNumber(linkedTotalPaise),
+    deviation: paiseToNumber(deviationPaise),
+    remainingAmount: deviationPaise < 0 ? paiseToNumber(Math.abs(deviationPaise)) : 0,
+    overAmount: deviationPaise > 0 ? paiseToNumber(deviationPaise) : 0,
+    status,
+    count: linkItems.length
+  };
+}
+
+/**
+ * GET /transactions/:id/links (Load a bank transaction with its saved multi-entity GST links & tally summary)
+ */
+async function getTransactionLinks(req, res) {
+  try {
+    const companyId = await resolveCompanyId(req);
+    const txnId = String(req.params.id || '').trim();
+    if (!UUID_REGEX.test(txnId)) {
+      return res.status(400).json({ success: false, error: 'Invalid bank transaction ID.' });
+    }
+
+    const txnRows = await prisma.$queryRawUnsafe(`
+      SELECT
+        t.id::text as id,
+        t.bank_account_id::text as bank_account_id,
+        a.account_name,
+        a.account_number,
+        t.txn_date::text as txn_date,
+        t.value_date::text as value_date,
+        t.description,
+        t.ref_no,
+        t.utr,
+        t.mode,
+        t.txn_type,
+        t.party_name,
+        t.remarks,
+        t.debit::text as debit,
+        t.credit::text as credit,
+        t.balance::text as balance,
+        t.txn_month,
+        t.fin_year,
+        COALESCE(g.treatment, 'Unreviewed') as gst_treatment,
+        COALESCE(g.is_reviewed, false) as gst_reviewed,
+        COALESCE(g.needs_recheck, false) as gst_needs_recheck,
+        COALESCE(g.notes, '') as gst_notes
+      FROM bank_txn t
+      JOIN bank_statement_accounts a ON a.id = t.bank_account_id
+      LEFT JOIN bank_txn_gst g ON g.txn_id = t.id
+      WHERE t.id = $1::uuid AND t.company_id = $2 AND t.is_deleted = false
+      LIMIT 1;
+    `, txnId, companyId);
+
+    if (!txnRows || txnRows.length === 0) {
+      return res.status(404).json({ success: false, error: 'Bank transaction not found.' });
+    }
+
+    const t = txnRows[0];
+    const debitPaise = parseAmountToPaise(t.debit || '0').paise;
+    const creditPaise = parseAmountToPaise(t.credit || '0').paise;
+    const direction = creditPaise > 0 && debitPaise === 0
+      ? 'CREDIT'
+      : debitPaise > 0 && creditPaise === 0
+        ? 'DEBIT'
+        : creditPaise >= debitPaise && creditPaise > 0
+          ? 'CREDIT'
+          : debitPaise > 0
+            ? 'DEBIT'
+            : 'NONE';
+    const bankAmountPaise = direction === 'CREDIT' ? creditPaise : debitPaise;
+    const allowedModules = direction === 'CREDIT'
+      ? ['sales']
+      : direction === 'DEBIT'
+        ? ['purchase', 'expense', 'asset']
+        : [];
+
+    const allocRows = await prisma.$queryRawUnsafe(`
+      SELECT
+        id::text as id,
+        invoice_source,
+        invoice_id,
+        invoice_no,
+        invoice_date::text as invoice_date,
+        party_name,
+        party_gstin,
+        invoice_taxable::text as invoice_taxable,
+        invoice_cgst::text as invoice_cgst,
+        invoice_sgst::text as invoice_sgst,
+        invoice_igst::text as invoice_igst,
+        invoice_total::text as invoice_total,
+        allocated_amount::text as allocated_amount,
+        needs_recheck
+      FROM bank_txn_invoice_allocations
+      WHERE company_id = $1 AND txn_id = $2::uuid AND is_deleted = false
+      ORDER BY created_at ASC;
+    `, companyId, txnId);
+
+    const links = (allocRows || []).map((a) => {
+      const srcUpper = String(a.invoice_source || '').toUpperCase();
+      const meta = LINK_SOURCE_META[srcUpper] || { canonical: srcUpper, module: 'purchase', isReturn: false };
+      const allocatedPaise = parseAmountToPaise(a.allocated_amount || '0', {
+        allowBlank: true,
+        allowZero: true,
+        allowNegative: true
+      }).paise;
+      return {
+        id: a.id,
+        module: meta.module,
+        sourceType: meta.canonical,
+        invoice_source: meta.canonical,
+        invoiceId: a.invoice_id || '',
+        invoiceNo: a.invoice_no || '',
+        invoiceDate: a.invoice_date ? String(a.invoice_date).slice(0, 10) : '',
+        partyName: a.party_name || '',
+        partyGstin: a.party_gstin || '',
+        taxableValue: Number(a.invoice_taxable || 0),
+        cgst: Number(a.invoice_cgst || 0),
+        sgst: Number(a.invoice_sgst || 0),
+        igst: Number(a.invoice_igst || 0),
+        invoiceTotal: Number(a.invoice_total || 0),
+        allocatedAmount: paiseToNumber(allocatedPaise),
+        allocatedPaise,
+        needsRecheck: Boolean(a.needs_recheck)
+      };
+    });
+
+    const tally = computeLinkTally(bankAmountPaise, links);
+
+    return res.json({
+      success: true,
+      data: {
+        transaction: {
+          ...t,
+          txn_date: String(t.txn_date).slice(0, 10),
+          txn_date_display: formatDisplayDate(String(t.txn_date).slice(0, 10)),
+          value_date: t.value_date ? String(t.value_date).slice(0, 10) : '',
+          debit: paiseToNumber(debitPaise),
+          credit: paiseToNumber(creditPaise),
+          balance: t.balance !== null ? Number(t.balance) : null,
+          direction,
+          bank_amount: paiseToNumber(bankAmountPaise),
+          allowedModules
+        },
+        links: links.map(({ allocatedPaise: _omit, ...rest }) => rest),
+        tally
+      }
+    });
+  } catch (err) {
+    console.error('[bankStatement.getTransactionLinks]', err.message);
+    return res.status(500).json({ success: false, error: 'Failed to load bank transaction links.' });
+  }
+}
+
+/**
+ * PUT /transactions/:id/links (Save/update multi-select Sales/Purchase/Expense/Asset links with direction check & tally)
+ */
+async function saveTransactionLinks(req, res) {
+  try {
+    const companyId = await resolveCompanyId(req);
+    const txnId = String(req.params.id || '').trim();
+    if (!UUID_REGEX.test(txnId)) {
+      return res.status(400).json({ success: false, error: 'Invalid bank transaction ID.' });
+    }
+
+    const rawLinks = Array.isArray(req.body?.links) ? req.body.links : null;
+    if (!rawLinks) {
+      return res.status(400).json({ success: false, error: 'links array is required.' });
+    }
+    const notesInput = req.body?.notes !== undefined ? String(req.body.notes).trim() : null;
+    const userId = String(req.user?.id || 'SYSTEM');
+    const userName = String(req.user?.name || req.user?.email || 'User');
+
+    const result = await prisma.$transaction(async (tx) => {
+      const txnRows = await tx.$queryRawUnsafe(`
+        SELECT
+          t.id::text as id,
+          t.debit::text as debit,
+          t.credit::text as credit,
+          t.description,
+          t.ref_no,
+          t.utr
+        FROM bank_txn t
+        WHERE t.id = $1::uuid AND t.company_id = $2 AND t.is_deleted = false
+        FOR UPDATE;
+      `, txnId, companyId);
+
+      if (!txnRows || txnRows.length === 0) {
+        const err = new Error('Bank transaction not found.');
+        err.statusCode = 404;
+        throw err;
+      }
+
+      const txn = txnRows[0];
+      const debitPaise = parseAmountToPaise(txn.debit || '0').paise;
+      const creditPaise = parseAmountToPaise(txn.credit || '0').paise;
+      const direction = creditPaise > 0 && debitPaise === 0
+        ? 'CREDIT'
+        : debitPaise > 0 && creditPaise === 0
+          ? 'DEBIT'
+          : 'NONE';
+
+      if (direction === 'NONE') {
+        const err = new Error('This bank transaction has neither a valid debit nor credit amount.');
+        err.statusCode = 400;
+        throw err;
+      }
+
+      const bankAmountPaise = direction === 'CREDIT' ? creditPaise : debitPaise;
+
+      // Validate, normalize, enforce direction rule & deduplicate submitted links
+      const normalized = [];
+      const seenKeys = new Set();
+
+      for (const item of rawLinks) {
+        const rawSource = String(item?.sourceType || item?.invoice_source || item?.invoiceSource || '').trim().toUpperCase();
+        const meta = LINK_SOURCE_META[rawSource];
+        if (!meta) {
+          const err = new Error(`Unsupported document source "${rawSource || 'UNKNOWN'}".`);
+          err.statusCode = 400;
+          throw err;
+        }
+
+        if (direction === 'CREDIT' && meta.module !== 'sales') {
+          const err = new Error('Credit bank transactions can only be linked to Sales documents.');
+          err.statusCode = 400;
+          throw err;
+        }
+        if (direction === 'DEBIT' && !['purchase', 'expense', 'asset'].includes(meta.module)) {
+          const err = new Error('Debit bank transactions can only be linked to Purchase, Expense, or Asset documents.');
+          err.statusCode = 400;
+          throw err;
+        }
+
+        const invoiceId = item?.invoiceId || item?.invoice_id ? String(item.invoiceId || item.invoice_id).trim() : null;
+        const invoiceNo = String(item?.invoiceNo || item?.invoice_no || '').trim() || (invoiceId ? `${meta.canonical}-${invoiceId}` : '');
+        if (!invoiceNo) {
+          const err = new Error('Each linked document must have an invoice number or ID.');
+          err.statusCode = 400;
+          throw err;
+        }
+
+        const dedupeKey = `${meta.canonical}|${invoiceId || invoiceNo.toUpperCase()}`;
+        if (seenKeys.has(dedupeKey)) continue;
+        seenKeys.add(dedupeKey);
+
+        const invDateRaw = item?.invoiceDate || item?.invoice_date || '';
+        let invDateIso = null;
+        if (invDateRaw && String(invDateRaw).trim()) {
+          const dRes = parseStatementDate(invDateRaw);
+          if (dRes.ok) invDateIso = dRes.iso;
+        }
+
+        const allowNeg = meta.isReturn;
+        const allocRes = parseAmountToPaise(item?.allocatedAmount ?? item?.allocated_amount ?? 0, {
+          allowBlank: false,
+          allowZero: false,
+          allowNegative: allowNeg
+        });
+        if (!allocRes.ok) {
+          const err = new Error(`Allocated amount for "${invoiceNo}": ${allocRes.error}`);
+          err.statusCode = 400;
+          throw err;
+        }
+
+        const taxableRes = parseAmountToPaise(item?.taxableValue ?? item?.invoiceTaxable ?? item?.invoice_taxable ?? 0, {
+          allowBlank: true, allowZero: true, allowNegative: true
+        });
+        const cgstRes = parseAmountToPaise(item?.cgst ?? item?.invoiceCgst ?? item?.invoice_cgst ?? 0, {
+          allowBlank: true, allowZero: true, allowNegative: true
+        });
+        const sgstRes = parseAmountToPaise(item?.sgst ?? item?.invoiceSgst ?? item?.invoice_sgst ?? 0, {
+          allowBlank: true, allowZero: true, allowNegative: true
+        });
+        const igstRes = parseAmountToPaise(item?.igst ?? item?.invoiceIgst ?? item?.invoice_igst ?? 0, {
+          allowBlank: true, allowZero: true, allowNegative: true
+        });
+        const totalRes = parseAmountToPaise(item?.invoiceTotal ?? item?.invoiceValue ?? item?.invoice_total ?? 0, {
+          allowBlank: true, allowZero: true, allowNegative: true
+        });
+
+        normalized.push({
+          module: meta.module,
+          canonicalSource: meta.canonical,
+          invoiceId,
+          invoiceNo,
+          invoiceDate: invDateIso,
+          partyName: String(item?.partyName || item?.party_name || item?.tradeName || '').trim(),
+          partyGstin: String(item?.partyGstin || item?.party_gstin || item?.gstin || '').trim().toUpperCase(),
+          taxablePaise: taxableRes.ok ? taxableRes.paise : 0,
+          cgstPaise: cgstRes.ok ? cgstRes.paise : 0,
+          sgstPaise: sgstRes.ok ? sgstRes.paise : 0,
+          igstPaise: igstRes.ok ? igstRes.paise : 0,
+          totalPaise: totalRes.ok ? totalRes.paise : 0,
+          allocatedPaise: allocRes.paise
+        });
+      }
+
+      const prevAllocs = await tx.$queryRawUnsafe(`
+        SELECT invoice_source, invoice_id, invoice_no, allocated_amount::text as allocated_amount
+        FROM bank_txn_invoice_allocations
+        WHERE company_id = $1 AND txn_id = $2::uuid AND is_deleted = false;
+      `, companyId, txnId);
+
+      const prevGstRows = await tx.$queryRawUnsafe(`
+        SELECT * FROM bank_txn_gst WHERE txn_id = $1::uuid AND company_id = $2 LIMIT 1;
+      `, txnId, companyId);
+      const prevGst = prevGstRows?.[0] || {};
+
+      // Soft-delete previous active links and insert new multi-entity selection
+      await tx.$executeRawUnsafe(`
+        UPDATE bank_txn_invoice_allocations
+        SET is_deleted = true, updated_at = now()
+        WHERE company_id = $1 AND txn_id = $2::uuid AND is_deleted = false;
+      `, companyId, txnId);
+
+      for (const n of normalized) {
+        await tx.$executeRawUnsafe(`
+          INSERT INTO bank_txn_invoice_allocations (
+            company_id, txn_id, invoice_source, invoice_id, invoice_no, invoice_date,
+            party_name, party_gstin, invoice_taxable, invoice_cgst, invoice_sgst, invoice_igst,
+            invoice_total, allocated_amount, needs_recheck, is_deleted, created_by
+          ) VALUES (
+            $1, $2::uuid, $3, $4, $5, $6::date,
+            $7, $8, $9::decimal, $10::decimal, $11::decimal, $12::decimal,
+            $13::decimal, $14::decimal, false, false, $15
+          );
+        `,
+        companyId,
+        txnId,
+        n.canonicalSource,
+        n.invoiceId,
+        n.invoiceNo,
+        n.invoiceDate,
+        n.partyName,
+        n.partyGstin,
+        paiseToDecimalString(n.taxablePaise),
+        paiseToDecimalString(n.cgstPaise),
+        paiseToDecimalString(n.sgstPaise),
+        paiseToDecimalString(n.igstPaise),
+        paiseToDecimalString(n.totalPaise),
+        paiseToDecimalString(n.allocatedPaise),
+        userId
+        );
+      }
+
+      const tally = computeLinkTally(bankAmountPaise, normalized);
+
+      // Compute aggregate GST metadata from linked docs for bank_txn_gst
+      let nextTreatment = 'Unreviewed';
+      let isReviewed = false;
+      let needsRecheck = false;
+      let sumTaxableP = 0;
+      let sumCgstP = 0;
+      let sumSgstP = 0;
+      let sumIgstP = 0;
+      let primaryInvNo = '';
+      let primaryInvDate = null;
+      let primaryGstin = '';
+
+      if (normalized.length > 0) {
+        const allAsset = normalized.every((n) => n.module === 'asset');
+        nextTreatment = direction === 'CREDIT'
+          ? 'Sales receipt'
+          : allAsset
+            ? 'Asset / Capital Goods (ITC to verify)'
+            : 'Purchase: ITC to verify';
+        isReviewed = true;
+        // Partial or over-allocated links stay flagged for re-check until fully tallied
+        needsRecheck = tally.status !== 'TALLIED';
+
+        sumTaxableP = normalized.reduce((s, n) => s + n.taxablePaise, 0);
+        sumCgstP = normalized.reduce((s, n) => s + n.cgstPaise, 0);
+        sumSgstP = normalized.reduce((s, n) => s + n.sgstPaise, 0);
+        sumIgstP = normalized.reduce((s, n) => s + n.igstPaise, 0);
+        primaryInvNo = normalized.slice(0, 5).map((n) => n.invoiceNo).join(', ')
+          + (normalized.length > 5 ? ` +${normalized.length - 5}` : '');
+        primaryInvDate = normalized.find((n) => n.invoiceDate)?.invoiceDate || null;
+        primaryGstin = normalized.find((n) => n.partyGstin)?.partyGstin || '';
+      }
+
+      const sumTotalTaxP = sumCgstP + sumSgstP + sumIgstP;
+      const mergedNotes = notesInput !== null ? notesInput : (prevGst.notes || '');
+
+      await tx.$executeRawUnsafe(`
+        INSERT INTO bank_txn_gst (
+          company_id, txn_id, treatment, invoice_no, invoice_date, gstin, hsn_sac,
+          taxable_amount, cgst_amount, sgst_amount, igst_amount, total_tax,
+          found_in_gstr2b, ims_status, is_reviewed, needs_recheck, notes,
+          reviewed_by, reviewed_by_name, reviewed_at, updated_at
+        ) VALUES (
+          $1, $2::uuid, $3, $4, $5::date, $6, $7,
+          $8::decimal, $9::decimal, $10::decimal, $11::decimal, $12::decimal,
+          $13, $14, $15, $16, $17,
+          $18, $19, now(), now()
+        )
+        ON CONFLICT (txn_id) DO UPDATE SET
+          treatment = EXCLUDED.treatment,
+          invoice_no = EXCLUDED.invoice_no,
+          invoice_date = EXCLUDED.invoice_date,
+          gstin = EXCLUDED.gstin,
+          taxable_amount = EXCLUDED.taxable_amount,
+          cgst_amount = EXCLUDED.cgst_amount,
+          sgst_amount = EXCLUDED.sgst_amount,
+          igst_amount = EXCLUDED.igst_amount,
+          total_tax = EXCLUDED.total_tax,
+          is_reviewed = EXCLUDED.is_reviewed,
+          needs_recheck = EXCLUDED.needs_recheck,
+          notes = EXCLUDED.notes,
+          reviewed_by = EXCLUDED.reviewed_by,
+          reviewed_by_name = EXCLUDED.reviewed_by_name,
+          reviewed_at = now(),
+          updated_at = now();
+      `,
+      companyId,
+      txnId,
+      nextTreatment,
+      primaryInvNo,
+      primaryInvDate,
+      primaryGstin,
+      prevGst.hsn_sac || '',
+      paiseToDecimalString(sumTaxableP),
+      paiseToDecimalString(sumCgstP),
+      paiseToDecimalString(sumSgstP),
+      paiseToDecimalString(sumIgstP),
+      paiseToDecimalString(sumTotalTaxP),
+      prevGst.found_in_gstr2b || 'Not Checked',
+      prevGst.ims_status || 'Pending',
+      isReviewed,
+      needsRecheck,
+      mergedNotes,
+      userId,
+      userName
+      );
+
+      const afterData = {
+        direction,
+        treatment: nextTreatment,
+        isReviewed,
+        needsRecheck,
+        tally,
+        links: normalized.map((n) => ({
+          sourceType: n.canonicalSource,
+          module: n.module,
+          invoiceId: n.invoiceId,
+          invoiceNo: n.invoiceNo,
+          allocatedAmount: paiseToNumber(n.allocatedPaise),
+          invoiceTotal: paiseToNumber(n.totalPaise)
+        }))
+      };
+
+      await tx.$executeRawUnsafe(`
+        INSERT INTO bank_audit_log (
+          company_id, action, entity_type, entity_id, txn_id, before_data, after_data, changed_by, changed_by_name
+        ) VALUES ($1, 'GST_INVOICE_LINK', 'bank_txn_invoice_allocations', $2, $2::uuid, $3::jsonb, $4::jsonb, $5, $6);
+      `,
+      companyId,
+      txnId,
+      JSON.stringify({ previousLinks: prevAllocs }),
+      JSON.stringify(afterData),
+      userId,
+      userName
+      );
+
+      return {
+        tally,
+        treatment: nextTreatment,
+        isReviewed,
+        needsRecheck,
+        links: normalized.map((n) => ({
+          module: n.module,
+          sourceType: n.canonicalSource,
+          invoice_source: n.canonicalSource,
+          invoiceId: n.invoiceId || '',
+          invoiceNo: n.invoiceNo,
+          invoiceDate: n.invoiceDate || '',
+          partyName: n.partyName,
+          partyGstin: n.partyGstin,
+          taxableValue: paiseToNumber(n.taxablePaise),
+          cgst: paiseToNumber(n.cgstPaise),
+          sgst: paiseToNumber(n.sgstPaise),
+          igst: paiseToNumber(n.igstPaise),
+          invoiceTotal: paiseToNumber(n.totalPaise),
+          allocatedAmount: paiseToNumber(n.allocatedPaise),
+          needsRecheck: false
+        }))
+      };
+    });
+
+    return res.json({ success: true, data: result });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({
+      success: false,
+      error: err.message || 'Failed to save linked documents.'
+    });
+  }
+}
+
 module.exports = {
   requirePermission,
   resolveCompanyId,
@@ -4338,6 +4923,8 @@ module.exports = {
   recheckPreview,
   commitBatch,
   listTransactions,
+  getTransactionLinks,
+  saveTransactionLinks,
   createSingleTransaction,
   updateTransaction,
   deleteTransaction,

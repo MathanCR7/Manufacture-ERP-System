@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Search, Download, History, Pencil, Trash2, ArrowUpDown, Plus, PanelRightClose,
-  AlertTriangle, CheckCircle2, XCircle, Loader2, X, UploadCloud, Clock, FileCheck2,
-  RotateCcw, FileSpreadsheet, Layers
+  AlertTriangle, CheckCircle2, XCircle, Loader2, X, UploadCloud, FileCheck2,
+  RotateCcw, FileSpreadsheet, Layers, Link2
 } from 'lucide-react';
 import { api } from '@/lib/axios';
 import { formatINRBank, formatBankDisplayDate, downloadAuthenticatedExcel } from './bankStatementHelpers';
@@ -478,6 +478,69 @@ export default function BankStatementTransactionsTab({
     }
   };
 
+  const renderLinkStatusBadge = (r) => {
+    const status = r.link_tally_status || 'UNLINKED';
+    const count = Number(r.linked_count || 0);
+    const linkedTotal = Number(r.linked_total || 0);
+    const deviation = Number(r.link_deviation || 0);
+    const absDev = Math.abs(deviation);
+    const dirLabel = r.credit > 0 ? 'Sales' : 'Purchase / Expense / Asset';
+
+    if (count > 0 && status === 'TALLIED') {
+      return (
+        <span
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E6F5EF] dark:bg-emerald-500/15 text-[#087A55] dark:text-emerald-400 border border-[#087A55]/25 dark:border-emerald-500/30 text-[10px] font-bold"
+          title={`Linked ${count} doc(s) • Total ${formatINRBank(linkedTotal)} • Tallied`}
+        >
+          <FileCheck2 className="w-2.5 h-2.5" />
+          <span>{count > 1 ? `Linked (${count}) • Tallied` : 'Linked • Tallied'}</span>
+        </span>
+      );
+    }
+
+    if (count > 0 && status === 'PARTIAL') {
+      return (
+        <span
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FEF4E6] dark:bg-amber-500/15 text-[#8A5300] dark:text-amber-300 border border-amber-400/50 dark:border-amber-500/40 text-[10px] font-bold"
+          title={`Partially linked ${count} doc(s) • ${formatINRBank(linkedTotal)} • ${formatINRBank(absDev)} remaining — click to update`}
+        >
+          <Link2 className="w-2.5 h-2.5" />
+          <span>Link • Partial ({formatINRBank(absDev)} left)</span>
+        </span>
+      );
+    }
+
+    if (count > 0 && status === 'OVER_ALLOCATED') {
+      return (
+        <span
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FDECEC] dark:bg-rose-500/15 text-[#B4232F] dark:text-rose-300 border border-rose-400/50 dark:border-rose-500/40 text-[10px] font-bold"
+          title={`Over-allocated by ${formatINRBank(absDev)} across ${count} doc(s) — click to adjust`}
+        >
+          <Link2 className="w-2.5 h-2.5" />
+          <span>Link • Over (+{formatINRBank(absDev)})</span>
+        </span>
+      );
+    }
+
+    if (r.gst_reviewed && !r.gst_needs_recheck) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E6F5EF] dark:bg-emerald-500/15 text-[#087A55] dark:text-emerald-400 border border-[#087A55]/20 dark:border-emerald-500/30 text-[10px] font-bold">
+          <FileCheck2 className="w-2.5 h-2.5" /> {r.gst_treatment}
+        </span>
+      );
+    }
+
+    return (
+      <span
+        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#3646C9]/10 hover:bg-[#3646C9] text-[#3646C9] hover:text-white dark:bg-indigo-500/20 dark:hover:bg-indigo-500 dark:text-indigo-200 dark:hover:text-white border border-[#3646C9]/30 dark:border-indigo-400/40 text-[10px] font-bold transition-colors"
+        title={`Link this transaction to ${dirLabel} on /finance/gst`}
+      >
+        <Link2 className="w-2.5 h-2.5" />
+        <span>Link</span>
+      </span>
+    );
+  };
+
   return (
     <div className="space-y-3">
       {errorMsg && (
@@ -796,17 +859,9 @@ export default function BankStatementTransactionsTab({
                       type="button"
                       onClick={() => onGoToGst?.(r)}
                       className="cursor-pointer text-left"
-                      title="Open this transaction in GST & Filing"
+                      title="Open this transaction in /finance/gst to link documents"
                     >
-                      {r.gst_reviewed && !r.gst_needs_recheck ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E6F5EF] dark:bg-emerald-500/15 text-[#087A55] dark:text-emerald-400 border border-[#087A55]/20 dark:border-emerald-500/30 text-[10px] font-bold">
-                          <FileCheck2 className="w-2.5 h-2.5" /> {r.gst_treatment}
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FEF4E6] dark:bg-amber-500/15 text-[#8A5300] dark:text-amber-300 border border-[#8A5300]/20 dark:border-amber-500/30 text-[10px] font-bold">
-                          <Clock className="w-2.5 h-2.5" /> {r.gst_needs_recheck ? 'Re-check GST' : 'Needs Review'}
-                        </span>
-                      )}
+                      {renderLinkStatusBadge(r)}
                     </button>
                     {r.balance_gap_flag && (
                       <span className="text-[10px] text-[#8A5300] dark:text-amber-300 font-semibold">⚠ Gap</span>
@@ -873,7 +928,7 @@ export default function BankStatementTransactionsTab({
                   <span className="inline-flex items-center gap-1">Party <ArrowUpDown className="w-3 h-3" /></span>
                 </th>
                 <th className="py-2 px-2 whitespace-nowrap">UTR / Ref</th>
-                <th className="py-2 px-2 whitespace-nowrap">GST Status</th>
+                <th className="py-2 px-2 whitespace-nowrap">GST / Link</th>
                 <th className="py-2 px-2 text-right cursor-pointer select-none whitespace-nowrap" onClick={() => handleSort('debit')}>
                   <span className="inline-flex items-center justify-end gap-1">Debit <ArrowUpDown className="w-3 h-3" /></span>
                 </th>
@@ -982,17 +1037,9 @@ export default function BankStatementTransactionsTab({
                         type="button"
                         onClick={() => onGoToGst?.(r)}
                         className="cursor-pointer text-left"
-                        title="Open this transaction in GST & Filing"
+                        title="Open this transaction in /finance/gst to link documents"
                       >
-                        {r.gst_reviewed && !r.gst_needs_recheck ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E6F5EF] dark:bg-emerald-500/15 text-[#087A55] dark:text-emerald-400 border border-[#087A55]/20 dark:border-emerald-500/30 text-[10px] font-bold">
-                            <FileCheck2 className="w-2.5 h-2.5" /> {r.gst_treatment}
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FEF4E6] dark:bg-amber-500/15 text-[#8A5300] dark:text-amber-300 border border-[#8A5300]/20 dark:border-amber-500/30 text-[10px] font-bold">
-                            <Clock className="w-2.5 h-2.5" /> {r.gst_needs_recheck ? 'Re-check GST' : 'Needs Review'}
-                          </span>
-                        )}
+                        {renderLinkStatusBadge(r)}
                       </button>
                     </td>
                     <td className="py-1.5 px-2 text-right font-mono tabular-nums font-bold text-[#B4232F] dark:text-rose-400 whitespace-nowrap text-[11.5px]">
