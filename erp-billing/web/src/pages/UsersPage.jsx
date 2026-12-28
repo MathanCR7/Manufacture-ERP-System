@@ -5,6 +5,7 @@ import { formatINR, paiseToRupeeInput } from '../lib/format';
 import { Badge, statusTone } from '../components/Badge';
 import { Modal } from '../components/Modal';
 import { Pagination } from '../components/Pagination';
+import { SearchableSelect } from '../components/SearchableSelect';
 import { useToast } from '../context/ToastContext';
 
 export function UsersPage() {
@@ -348,28 +349,28 @@ export function UsersPage() {
             className="input-field pl-9"
           />
         </div>
-        <select aria-label="Filter by company" className="input-field" value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
+        <SearchableSelect aria-label="Filter by company" className="input-field w-full" value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
           <option value="">All companies</option>
           {companies.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name} ({c.activeUsers}/{c.userLimit})
             </option>
           ))}
-        </select>
-        <select aria-label="Filter by ERP" className="input-field" value={erpFilter} onChange={(e) => setErpFilter(e.target.value)}>
+        </SearchableSelect>
+        <SearchableSelect aria-label="Filter by ERP" className="input-field w-full" value={erpFilter} onChange={(e) => setErpFilter(e.target.value)}>
           <option value="">All ERPs</option>
           {erps.map((e) => (
             <option key={e.id} value={e.id}>
               {e.name}
             </option>
           ))}
-        </select>
-        <select aria-label="Filter by status" className="input-field" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+        </SearchableSelect>
+        <SearchableSelect aria-label="Filter by status" className="input-field w-full" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
           <option value="">All statuses</option>
           <option value="active">Active</option>
           <option value="scheduled">Scheduled Inactive</option>
           <option value="inactive">Inactive</option>
-        </select>
+        </SearchableSelect>
       </div>
 
       <div className="card overflow-hidden">
@@ -527,9 +528,9 @@ export function UsersPage() {
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <label className="label-text">Company *</label>
-              <select
+              <SearchableSelect
                 required
-                className="input-field"
+                className="input-field w-full"
                 value={createForm.customerId}
                 onChange={(e) => setCreateForm({ ...createForm, customerId: e.target.value })}
               >
@@ -539,7 +540,7 @@ export function UsersPage() {
                     {c.name} — {c.activeUsers}/{c.userLimit} active users
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
             <div>
               <label className="label-text">Full Name *</label>
@@ -591,9 +592,9 @@ export function UsersPage() {
                 <div key={idx} className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 sm:grid-cols-12">
                   <div className="sm:col-span-3">
                     <label className="mb-1 block text-[11px] font-semibold text-slate-500">ERP</label>
-                    <select
+                    <SearchableSelect
                       required
-                      className="input-field"
+                      className="input-field w-full"
                       value={a.erpInstanceId}
                       onChange={(e) => updateDraftAccess(idx, 'erpInstanceId', e.target.value)}
                     >
@@ -602,13 +603,13 @@ export function UsersPage() {
                           {e.name}
                         </option>
                       ))}
-                    </select>
+                    </SearchableSelect>
                   </div>
                   <div className="sm:col-span-3">
                     <label className="mb-1 block text-[11px] font-semibold text-slate-500">Role</label>
-                    <select
+                    <SearchableSelect
                       required
-                      className="input-field"
+                      className="input-field w-full"
                       value={a.roleId}
                       onChange={(e) => updateDraftAccess(idx, 'roleId', e.target.value)}
                     >
@@ -617,7 +618,7 @@ export function UsersPage() {
                           {r.name} ({r.monthlyPricePaise === 0 ? 'Free' : formatINR(r.monthlyPricePaise)})
                         </option>
                       ))}
-                    </select>
+                    </SearchableSelect>
                   </div>
                   <div className="sm:col-span-3">
                     <label className="mb-1 block text-[11px] font-semibold text-slate-500">ERP User ID *</label>
@@ -741,9 +742,9 @@ export function UsersPage() {
                       <Badge tone={a.isActive ? 'green' : 'red'}>{a.isActive ? 'ACTIVE' : 'DISABLED'}</Badge>
                     </div>
                     <div className="sm:col-span-3">
-                      <select
+                      <SearchableSelect
                         aria-label="ERP role"
-                        className="input-field py-1.5 text-xs"
+                        className="input-field w-full py-1.5 text-xs"
                         value={a.roleId}
                         onChange={(e) => handleUpdateAccess(a.id, { roleId: e.target.value })}
                       >
@@ -752,7 +753,7 @@ export function UsersPage() {
                             {r.name} ({r.monthlyPricePaise === 0 ? 'Free' : formatINR(r.monthlyPricePaise)})
                           </option>
                         ))}
-                      </select>
+                      </SearchableSelect>
                     </div>
                     <div className="sm:col-span-2">
                       <input
@@ -821,10 +822,10 @@ export function UsersPage() {
               </div>
               <div className="grid gap-2 sm:grid-cols-12">
                 <div className="sm:col-span-3">
-                  <select
+                  <SearchableSelect
                     required
                     aria-label="New ERP"
-                    className="input-field"
+                    className="input-field w-full"
                     value={newAccess.erpInstanceId}
                     onChange={(e) => setNewAccess({ ...newAccess, erpInstanceId: e.target.value })}
                   >
@@ -834,13 +835,13 @@ export function UsersPage() {
                         {e.name}
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
                 <div className="sm:col-span-3">
-                  <select
+                  <SearchableSelect
                     required
                     aria-label="New ERP role"
-                    className="input-field"
+                    className="input-field w-full"
                     value={newAccess.roleId}
                     onChange={(e) => setNewAccess({ ...newAccess, roleId: e.target.value })}
                   >
@@ -849,7 +850,7 @@ export function UsersPage() {
                         {r.name} ({r.monthlyPricePaise === 0 ? 'Free' : formatINR(r.monthlyPricePaise)})
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
                 <div className="sm:col-span-2">
                   <input

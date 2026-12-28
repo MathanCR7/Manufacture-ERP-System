@@ -16,6 +16,7 @@ import { formatDate, formatINR } from '../lib/format';
 import { Badge, billingMethodLabel, statusTone } from '../components/Badge';
 import { Modal } from '../components/Modal';
 import { Pagination } from '../components/Pagination';
+import { SearchableSelect } from '../components/SearchableSelect';
 import { useToast } from '../context/ToastContext';
 
 export function BillingPage() {
@@ -25,10 +26,19 @@ export function BillingPage() {
 
   const [companies, setCompanies] = useState([]);
   const [selectedCustomerId, setSelectedCustomerId] = useState(searchParams.get('customerId') || '');
+  const [billingCycleOverride, setBillingCycleOverride] = useState('');
+  const [customMonthsOverride, setCustomMonthsOverride] = useState('18');
   const [billingMethodOverride, setBillingMethodOverride] = useState('');
   const [selectedUserIds, setSelectedUserIds] = useState(null); // null = all
   const [selectedRoleIds, setSelectedRoleIds] = useState(null); // null = all
   const [baseFeeOverrideRupees, setBaseFeeOverrideRupees] = useState('');
+  const [setupFeeRupees, setSetupFeeRupees] = useState('');
+  const [hostingFeeRupees, setHostingFeeRupees] = useState('');
+  const [storageAddonRupees, setStorageAddonRupees] = useState('');
+  const [couponCode, setCouponCode] = useState('');
+  const [negotiatedDiscountPercent, setNegotiatedDiscountPercent] = useState('');
+  const [proRataDays, setProRataDays] = useState('');
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [preview, setPreview] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
 
@@ -80,15 +90,30 @@ export function BillingPage() {
     setPreviewLoading(true);
     try {
       const m = overrides.billingMethodOverride !== undefined ? overrides.billingMethodOverride : billingMethodOverride;
+      const cy = overrides.billingCycleOverride !== undefined ? overrides.billingCycleOverride : billingCycleOverride;
       const u = overrides.selectedUserIds !== undefined ? overrides.selectedUserIds : selectedUserIds;
       const r = overrides.selectedRoleIds !== undefined ? overrides.selectedRoleIds : selectedRoleIds;
       const b = overrides.baseFeeOverrideRupees !== undefined ? overrides.baseFeeOverrideRupees : baseFeeOverrideRupees;
 
       const params = {};
       if (m) params.billingMethod = m;
+      if (cy) params.billingCycle = cy;
+      if (cy === 'CUSTOM') params.customMonths = customMonthsOverride || 18;
       if (Array.isArray(u)) params.selectedUserIds = u.join(',');
       if (Array.isArray(r)) params.selectedRoleIds = r.join(',');
       if (b !== '' && b !== null && b !== undefined) params.baseFeeOverrideRupees = b;
+      if (setupFeeRupees !== '') {
+        params.includeSetupFee = Number(setupFeeRupees) > 0 ? 'true' : 'false';
+        params.setupFeeOverrideRupees = setupFeeRupees;
+      }
+      if (hostingFeeRupees !== '') params.hostingFeeOverrideRupees = hostingFeeRupees;
+      if (storageAddonRupees !== '') params.storageAddonOverrideRupees = storageAddonRupees;
+      if (couponCode.trim()) params.couponCode = couponCode.trim().toUpperCase();
+      if (negotiatedDiscountPercent !== '') params.negotiatedDiscountPercent = negotiatedDiscountPercent;
+      if (proRataDays !== '') {
+        params.proRataDays = proRataDays;
+        params.proRataTotalDays = 30;
+      }
 
       const { data } = await api.get(`/billing/preview/${customerId}`, { params });
       setPreview(data.preview);
@@ -107,10 +132,18 @@ export function BillingPage() {
   useEffect(() => {
     setSelectedUserIds(null);
     setSelectedRoleIds(null);
+    setBillingCycleOverride('');
     setBillingMethodOverride('');
     setBaseFeeOverrideRupees('');
+    setSetupFeeRupees('');
+    setHostingFeeRupees('');
+    setStorageAddonRupees('');
+    setCouponCode('');
+    setNegotiatedDiscountPercent('');
+    setProRataDays('');
     if (selectedCustomerId) {
       loadPreview(selectedCustomerId, {
+        billingCycleOverride: '',
         billingMethodOverride: '',
         selectedUserIds: null,
         selectedRoleIds: null,
@@ -121,9 +154,22 @@ export function BillingPage() {
 
   useEffect(() => {
     if (!selectedCustomerId) return;
-    const t = setTimeout(() => loadPreview(selectedCustomerId), 200);
+    const t = setTimeout(() => loadPreview(selectedCustomerId), 220);
     return () => clearTimeout(t);
-  }, [billingMethodOverride, selectedUserIds, selectedRoleIds, baseFeeOverrideRupees]);
+  }, [
+    billingCycleOverride,
+    customMonthsOverride,
+    billingMethodOverride,
+    selectedUserIds,
+    selectedRoleIds,
+    baseFeeOverrideRupees,
+    setupFeeRupees,
+    hostingFeeRupees,
+    storageAddonRupees,
+    couponCode,
+    negotiatedDiscountPercent,
+    proRataDays,
+  ]);
 
   useEffect(() => {
     setInvPage(1);
@@ -136,10 +182,20 @@ export function BillingPage() {
     setBusy(true);
     try {
       const payload = {
+        ...(billingCycleOverride ? { billingCycleOverride } : {}),
+        ...(billingCycleOverride === 'CUSTOM' ? { customMonthsOverride: Number(customMonthsOverride || 18) } : {}),
         ...(billingMethodOverride ? { billingMethodOverride } : {}),
         ...(Array.isArray(selectedUserIds) ? { selectedUserIds } : {}),
         ...(Array.isArray(selectedRoleIds) ? { selectedRoleIds } : {}),
         ...(baseFeeOverrideRupees !== '' ? { baseFeeOverrideRupees: Number(baseFeeOverrideRupees) } : {}),
+        ...(setupFeeRupees !== ''
+          ? { includeSetupFee: Number(setupFeeRupees) > 0, setupFeeOverrideRupees: Number(setupFeeRupees) }
+          : {}),
+        ...(hostingFeeRupees !== '' ? { hostingFeeOverrideRupees: Number(hostingFeeRupees) } : {}),
+        ...(storageAddonRupees !== '' ? { storageAddonOverrideRupees: Number(storageAddonRupees) } : {}),
+        ...(couponCode.trim() ? { couponCode: couponCode.trim().toUpperCase() } : {}),
+        ...(negotiatedDiscountPercent !== '' ? { negotiatedDiscountPercent: Number(negotiatedDiscountPercent) } : {}),
+        ...(proRataDays !== '' ? { proRataDays: Number(proRataDays), proRataTotalDays: 30 } : {}),
       };
       const { data } = await api.post(`/billing/invoices/generate/${selectedCustomerId}`, payload);
       showToast(`Invoice ${data.invoice.invoiceNumber} created`);
@@ -373,11 +429,11 @@ export function BillingPage() {
       {/* Live Preview Card with Selective Billing Controls */}
       <div className="card p-5">
         <div className="mb-4 grid items-end gap-3 lg:grid-cols-12">
-          <div className="lg:col-span-4">
+          <div className="lg:col-span-3">
             <label htmlFor="preview-customer-select" className="label-text">Company</label>
-            <select
+            <SearchableSelect
               id="preview-customer-select"
-              className="input-field"
+              className="input-field w-full"
               value={selectedCustomerId}
               onChange={(e) => setSelectedCustomerId(e.target.value)}
             >
@@ -387,13 +443,31 @@ export function BillingPage() {
                   {c.name} ({c.billingCycle})
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
-          <div className="lg:col-span-3">
+          <div className="lg:col-span-2">
+            <label htmlFor="preview-cycle-select" className="label-text">Billing Cycle</label>
+            <SearchableSelect
+              id="preview-cycle-select"
+              className="input-field w-full"
+              value={billingCycleOverride}
+              onChange={(e) => setBillingCycleOverride(e.target.value)}
+            >
+              <option value="">Company Default</option>
+              <option value="MONTHLY">Monthly (1 mo)</option>
+              <option value="QUARTERLY">Quarterly (3 mo)</option>
+              <option value="HALF_YEARLY">Half-Yearly (6 mo)</option>
+              <option value="YEARLY">Yearly (12 mo)</option>
+              <option value="TWO_YEARLY">2 Years (24 mo)</option>
+              <option value="THREE_YEARLY">3 Years (36 mo)</option>
+              <option value="CUSTOM">Custom Months</option>
+            </SearchableSelect>
+          </div>
+          <div className="lg:col-span-2">
             <label htmlFor="preview-method-select" className="label-text">Billing Mode</label>
-            <select
+            <SearchableSelect
               id="preview-method-select"
-              className="input-field"
+              className="input-field w-full"
               value={billingMethodOverride}
               onChange={(e) => {
                 setBillingMethodOverride(e.target.value);
@@ -406,7 +480,7 @@ export function BillingPage() {
               <option value="PER_ERP">User-wise (Per ERP)</option>
               <option value="ROLE_WISE">Role-wise</option>
               <option value="COMPANY_WISE">Company-wise (Flat Fee)</option>
-            </select>
+            </SearchableSelect>
           </div>
           <div className="lg:col-span-2">
             <label htmlFor="preview-base-override" className="label-text">
@@ -423,15 +497,111 @@ export function BillingPage() {
               onChange={(e) => setBaseFeeOverrideRupees(e.target.value)}
             />
           </div>
-          <div className="flex justify-end lg:col-span-3">
+          <div className="flex flex-wrap justify-end gap-2 lg:col-span-3">
+            <button
+              type="button"
+              onClick={() => setShowAdvanced((v) => !v)}
+              className="btn-secondary px-3 text-xs"
+            >
+              {showAdvanced ? 'Hide Extras' : 'Extras & Discount'}
+            </button>
             {preview && (
-              <button type="button" disabled={busy} onClick={handleGenerateSingle} className="btn-primary w-full lg:w-auto">
+              <button type="button" disabled={busy} onClick={handleGenerateSingle} className="btn-primary flex-1 lg:flex-none">
                 <FileText className="h-4 w-4" />
                 Create ({formatINR(preview.totalPaise, { decimals: 2 })})
               </button>
             )}
           </div>
         </div>
+
+        {/* Advanced Commercial Charges, Pro-rata & Coupon Controls */}
+        {(showAdvanced || billingCycleOverride === 'CUSTOM') && (
+          <div className="mb-4 grid gap-3 rounded-xl border border-slate-200 bg-slate-50/80 p-4 dark:border-slate-700 dark:bg-slate-800/40 sm:grid-cols-2 lg:grid-cols-6">
+            {billingCycleOverride === 'CUSTOM' && (
+              <div>
+                <label className="label-text">Custom Months</label>
+                <input
+                  type="number"
+                  min="1"
+                  max="60"
+                  className="input-field tabular-nums"
+                  value={customMonthsOverride}
+                  onChange={(e) => setCustomMonthsOverride(e.target.value)}
+                />
+              </div>
+            )}
+            <div>
+              <label className="label-text">Setup Fee (One-Time ₹)</label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="Auto"
+                className="input-field tabular-nums"
+                value={setupFeeRupees}
+                onChange={(e) => setSetupFeeRupees(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="label-text">Hosting (₹/mo)</label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="0"
+                className="input-field tabular-nums"
+                value={hostingFeeRupees}
+                onChange={(e) => setHostingFeeRupees(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="label-text">Storage Add-on (₹/mo)</label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="0"
+                className="input-field tabular-nums"
+                value={storageAddonRupees}
+                onChange={(e) => setStorageAddonRupees(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="label-text">Coupon Code</label>
+              <input
+                className="input-field uppercase"
+                placeholder="e.g. WELCOME10"
+                value={couponCode}
+                onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+              />
+            </div>
+            <div>
+              <label className="label-text">Negotiated Disc (%)</label>
+              <input
+                type="number"
+                min="0"
+                max="100"
+                step="0.5"
+                placeholder="0"
+                className="input-field tabular-nums"
+                value={negotiatedDiscountPercent}
+                onChange={(e) => setNegotiatedDiscountPercent(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="label-text">Pro-rata Days (/30)</label>
+              <input
+                type="number"
+                min="1"
+                max="30"
+                placeholder="Full"
+                className="input-field tabular-nums"
+                value={proRataDays}
+                onChange={(e) => setProRataDays(e.target.value)}
+              />
+            </div>
+          </div>
+        )}
 
         {/* Selective Checkboxes */}
         {preview && (billingMethodOverride || preview.billingMethod) === 'ROLE_WISE' && (preview.availableRoles || []).length > 0 && (
@@ -539,7 +709,7 @@ export function BillingPage() {
 
             {renderSnapshot(preview.priceSnapshot)}
 
-            <div className="ml-auto w-full max-w-xs space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">
+            <div className="ml-auto w-full max-w-sm space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">
               <div className="flex justify-between text-slate-600">
                 <span>Base Fee</span>
                 <span className="tabular-nums">{formatINR(preview.baseFeePaise, { decimals: 2 })}</span>
@@ -548,24 +718,39 @@ export function BillingPage() {
                 <span>User Charges</span>
                 <span className="tabular-nums">{formatINR(preview.userChargesPaise, { decimals: 2 })}</span>
               </div>
-              {preview.discountPaise > 0 && (
-                <div className="flex justify-between text-emerald-700">
-                  <span>Yearly Discount</span>
-                  <span className="tabular-nums">-{formatINR(preview.discountPaise, { decimals: 2 })}</span>
+              {(preview.extraLines || []).map((line, i) => (
+                <div key={i} className="flex justify-between text-slate-600">
+                  <span className="truncate pr-2">{line.label}</span>
+                  <span className="tabular-nums">{formatINR(line.periodPricePaise, { decimals: 2 })}</span>
                 </div>
+              ))}
+              {(preview.appliedDiscounts || []).map((d, i) => (
+                <div key={i} className="flex justify-between text-emerald-700">
+                  <span className="truncate pr-2">{d.name}</span>
+                  <span className="tabular-nums">-{formatINR(d.amountPaise, { decimals: 2 })}</span>
+                </div>
+              ))}
+              {preview.couponError && (
+                <div className="rounded bg-rose-50 px-2 py-1 text-xs text-rose-700">{preview.couponError}</div>
               )}
               <div className="flex justify-between border-t border-slate-200 pt-1.5 font-medium text-slate-800">
-                <span>Subtotal</span>
+                <span>Taxable Subtotal</span>
                 <span className="tabular-nums">{formatINR(preview.subtotalPaise, { decimals: 2 })}</span>
               </div>
-              <div className="flex justify-between text-slate-600">
-                <span>GST ({preview.gstPercent}%)</span>
+              <div className="flex justify-between text-xs text-slate-500">
+                <span>CGST ({(preview.gstPercent / 2).toFixed(1)}%) + SGST ({(preview.gstPercent / 2).toFixed(1)}%)</span>
                 <span className="tabular-nums">{formatINR(preview.gstAmountPaise, { decimals: 2 })}</span>
               </div>
               <div className="flex justify-between border-t-2 border-slate-900 pt-2 text-base font-extrabold text-slate-900">
-                <span>Total</span>
+                <span>Total Payable</span>
                 <span className="tabular-nums">{formatINR(preview.totalPaise, { decimals: 2 })}</span>
               </div>
+              {preview.setupFeePaise > 0 && (
+                <div className="flex justify-between border-t border-dashed border-slate-300 pt-1.5 text-xs text-slate-500">
+                  <span>Next Recurring Cycle</span>
+                  <span className="tabular-nums font-semibold">{formatINR(preview.recurringTotalPaise, { decimals: 2 })}</span>
+                </div>
+              )}
             </div>
           </div>
         ) : (
@@ -590,10 +775,10 @@ export function BillingPage() {
                 className="input-field w-full pl-9"
               />
             </div>
-            <select
+            <SearchableSelect
               id="invoice-status-filter"
               aria-label="Filter invoices by status"
-              className="input-field w-full sm:w-36"
+              className="input-field w-full sm:w-40"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
             >
@@ -602,18 +787,23 @@ export function BillingPage() {
               <option value="PARTIAL">Partial</option>
               <option value="PAID">Paid</option>
               <option value="VOID">Void</option>
-            </select>
-            <select
+            </SearchableSelect>
+            <SearchableSelect
               id="invoice-cycle-filter"
               aria-label="Filter invoices by billing cycle"
-              className="input-field w-full sm:w-36"
+              className="input-field w-full sm:w-44"
               value={cycleFilter}
               onChange={(e) => setCycleFilter(e.target.value)}
             >
               <option value="">All cycles</option>
               <option value="MONTHLY">Monthly</option>
+              <option value="QUARTERLY">Quarterly</option>
+              <option value="HALF_YEARLY">Half-Yearly</option>
               <option value="YEARLY">Yearly</option>
-            </select>
+              <option value="TWO_YEARLY">2 Years</option>
+              <option value="THREE_YEARLY">3 Years</option>
+              <option value="CUSTOM">Custom</option>
+            </SearchableSelect>
           </div>
         </div>
 

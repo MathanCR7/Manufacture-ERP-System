@@ -9,6 +9,9 @@ import {
   FileText,
   CreditCard,
   ShieldCheck,
+  Percent,
+  ReceiptText,
+  Sparkles,
   LogOut,
   Menu,
   X,
@@ -28,9 +31,12 @@ const NAV_ITEMS = [
   { to: '/companies', label: 'Companies', icon: Building2 },
   { to: '/users', label: 'Users', icon: Users },
   { to: '/roles', label: 'Roles & Pricing', icon: Tags },
-  { to: '/erps', label: 'ERP Hosting', icon: Server },
+  { to: '/discounts', label: 'Discounts & Rules', icon: Percent },
   { to: '/billing', label: 'Billing & Invoices', icon: FileText },
+  { to: '/payment-advice', label: 'Payment Advice', icon: ReceiptText },
   { to: '/payments', label: 'Payments', icon: CreditCard },
+  { to: '/pricing', label: 'Pricing & Plans', icon: Sparkles },
+  { to: '/erps', label: 'ERP Hosting', icon: Server },
   { to: '/audit-logs', label: 'Audit Logs', icon: ShieldCheck },
 ];
 

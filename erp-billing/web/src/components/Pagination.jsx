@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { SearchableSelect } from './SearchableSelect';
 
 export function Pagination({
   totalItems,
@@ -30,17 +31,17 @@ export function Pagination({
         {onPageSizeChange && (
           <label className="inline-flex items-center gap-1.5">
             <span>Per page</span>
-            <select
+            <SearchableSelect
               value={pageSize}
               onChange={(e) => onPageSizeChange(Number(e.target.value))}
-              className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              className="w-20 rounded-md px-2 py-1 text-xs font-medium"
             >
               {pageSizeOptions.map((n) => (
                 <option key={n} value={n}>
                   {n}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </label>
         )}
       </div>

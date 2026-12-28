@@ -54,11 +54,47 @@ async function allocateInvoiceNumber(tx, issueDate) {
   return `${prefix}${String(nextSeq).padStart(4, '0')}`;
 }
 
+async function loadBillingContext(tx = prisma) {
+  const [settings, discountRules] = await Promise.all([
+    tx.billingSettings.findUnique({ where: { id: 'default' } }).catch(() => null),
+    tx.discountRule.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }] }).catch(() => []),
+  ]);
+  return {
+    settings,
+    discountRules: Array.isArray(discountRules) ? discountRules : [],
+    gstPercent: Number(settings?.gstPercent ?? env.GST_PERCENT ?? 18),
+    allowDiscountStacking: Boolean(settings?.allowDiscountStacking),
+  };
+}
+
 async function previewCustomerInvoice(
   customerId,
-  { periodStart, billingMethodOverride, selectedUserIds, selectedRoleIds, baseFeeOverridePaise } = {}
+  {
+    periodStart,
+    billingCycleOverride,
+    customMonthsOverride,
+    billingMethodOverride,
+    selectedUserIds,
+    selectedRoleIds,
+    baseFeeOverridePaise,
+    includeSetupFee,
+    setupFeeOverridePaise,
+    hostingFeeOverridePaise,
+    storageAddonOverridePaise,
+    extraAddons,
+    proRataDays,
+    proRataTotalDays,
+    lateFeePaise,
+    couponCode,
+    negotiatedDiscountPercent,
+    overrideDiscountPercent,
+    creditAdjustmentPaise,
+  } = {}
 ) {
-  const customer = await loadCustomerForBilling(customerId);
+  const [customer, ctx] = await Promise.all([
+    loadCustomerForBilling(customerId),
+    loadBillingContext(),
+  ]);
   if (!customer) {
     const err = new Error('Company not found');
     err.status = 404;
@@ -68,14 +104,30 @@ async function previewCustomerInvoice(
   const calc = calculateInvoice({
     customer,
     users: customer.users,
-    gstPercent: env.GST_PERCENT,
+    gstPercent: ctx.gstPercent,
     periodStart: periodStart || customer.nextBillingDate || customer.startDate,
     evaluationDate: now,
     issuer: getIssuerInfo(),
+    billingCycleOverride,
+    customMonthsOverride,
     billingMethodOverride,
     selectedUserIds,
     selectedRoleIds,
     baseFeeOverridePaise,
+    includeSetupFee,
+    setupFeeOverridePaise,
+    hostingFeeOverridePaise,
+    storageAddonOverridePaise,
+    extraAddons,
+    proRataDays,
+    proRataTotalDays,
+    lateFeePaise,
+    discountRules: ctx.discountRules,
+    couponCode,
+    negotiatedDiscountPercent,
+    overrideDiscountPercent,
+    creditAdjustmentPaise,
+    allowDiscountStacking: ctx.allowDiscountStacking,
   });
 
   // Expose selectable active users and roles for the Billing page selective checkboxes
@@ -116,8 +168,18 @@ async function previewCustomerInvoice(
       email: customer.email,
       status: customer.status,
       billingCycle: customer.billingCycle,
+      customBillingMonths: customer.customBillingMonths || 1,
       billingMethod: customer.billingMethod,
+      paymentTerms: customer.paymentTerms || 'PREPAID',
+      renewalMode: customer.renewalMode || 'BOTH',
       baseFeePaise: customer.baseFeePaise,
+      setupFeePaise: customer.setupFeePaise || 0,
+      setupFeeBilled: Boolean(customer.setupFeeBilled),
+      hostingFeePaise: customer.hostingFeePaise || 0,
+      storageAddonPaise: customer.storageAddonPaise || 0,
+      includedUsers: customer.includedUsers || 0,
+      extraUserRatePaise: customer.extraUserRatePaise || 0,
+      advanceBalancePaise: customer.advanceBalancePaise || 0,
       userLimit: customer.userLimit,
       graceDays: customer.graceDays,
       nextBillingDate: customer.nextBillingDate,
@@ -135,14 +197,31 @@ async function generateCustomerInvoice(
     notes,
     admin = null,
     req = null,
+    billingCycleOverride = null,
+    customMonthsOverride = null,
     billingMethodOverride = null,
     selectedUserIds = null,
     selectedRoleIds = null,
     baseFeeOverridePaise = null,
+    includeSetupFee = null,
+    setupFeeOverridePaise = null,
+    hostingFeeOverridePaise = null,
+    storageAddonOverridePaise = null,
+    extraAddons = null,
+    proRataDays = null,
+    proRataTotalDays = null,
+    lateFeePaise = 0,
+    couponCode = null,
+    negotiatedDiscountPercent = 0,
+    overrideDiscountPercent = null,
+    creditAdjustmentPaise = 0,
   } = {}
 ) {
   return prisma.$transaction(async (tx) => {
-    const customer = await loadCustomerForBilling(customerId, tx);
+    const [customer, ctx] = await Promise.all([
+      loadCustomerForBilling(customerId, tx),
+      loadBillingContext(tx),
+    ]);
     if (!customer) {
       const err = new Error('Company not found');
       err.status = 404;
@@ -155,15 +234,31 @@ async function generateCustomerInvoice(
     const calc = calculateInvoice({
       customer,
       users: customer.users,
-      gstPercent: env.GST_PERCENT,
+      gstPercent: ctx.gstPercent,
       periodStart: targetStart,
       issueDate,
       evaluationDate: new Date(),
       issuer: getIssuerInfo(),
+      billingCycleOverride,
+      customMonthsOverride,
       billingMethodOverride,
       selectedUserIds,
       selectedRoleIds,
       baseFeeOverridePaise,
+      includeSetupFee,
+      setupFeeOverridePaise,
+      hostingFeeOverridePaise,
+      storageAddonOverridePaise,
+      extraAddons,
+      proRataDays,
+      proRataTotalDays,
+      lateFeePaise,
+      discountRules: ctx.discountRules,
+      couponCode,
+      negotiatedDiscountPercent,
+      overrideDiscountPercent,
+      creditAdjustmentPaise,
+      allowDiscountStacking: ctx.allowDiscountStacking,
     });
 
     const activePeriodKey = buildActivePeriodKey(customer.id, calc.periodStart, calc.periodEnd);
@@ -215,6 +310,9 @@ async function generateCustomerInvoice(
     if (calc.periodStart.getTime() >= currentNext.getTime()) {
       updates.nextBillingDate = calc.nextBillingDate;
     }
+    if (calc.setupFeePaise > 0 && !customer.setupFeeBilled) {
+      updates.setupFeeBilled = true;
+    }
     if (isZeroTotal) {
       const prevPaid = customer.paidThroughDate ? startOfDayUTC(customer.paidThroughDate) : null;
       if (!prevPaid || calc.periodEnd.getTime() > prevPaid.getTime()) {
@@ -223,6 +321,16 @@ async function generateCustomerInvoice(
     }
     if (Object.keys(updates).length > 0) {
       await tx.customer.update({ where: { id: customer.id }, data: updates });
+    }
+
+    // Track coupon usage count if a coupon rule was actually applied
+    for (const d of calc.appliedDiscounts || []) {
+      if (d.category === 'COUPON' && d.ruleId) {
+        await tx.discountRule.update({
+          where: { id: d.ruleId },
+          data: { usedCount: { increment: 1 } },
+        }).catch(() => {});
+      }
     }
 
     await logAudit({

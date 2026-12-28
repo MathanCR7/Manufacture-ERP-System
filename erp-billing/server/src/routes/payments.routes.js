@@ -12,7 +12,7 @@ const createPaymentSchema = z.object({
   invoiceId: z.string().min(1, 'Invoice is required'),
   amountRupees: z.coerce.number().positive('Payment amount must be greater than 0').optional(),
   amountPaise: z.coerce.number().int().positive('Payment amount must be greater than 0').optional(),
-  method: z.enum(['UPI', 'BANK', 'CASH', 'CARD', 'CHEQUE']),
+  method: z.enum(['UPI', 'BANK', 'CASH', 'CARD', 'CHEQUE', 'NEFT', 'RTGS', 'IMPS']),
   referenceNo: z.string().trim().max(120).optional().nullable(),
   paymentDate: z.string().optional(),
   notes: z.string().trim().max(500).optional().nullable(),
@@ -23,7 +23,7 @@ router.get('/', async (req, res, next) => {
     const customerId = req.query.customerId ? String(req.query.customerId) : undefined;
     const invoiceId = req.query.invoiceId ? String(req.query.invoiceId) : undefined;
     const method = req.query.method ? String(req.query.method).toUpperCase() : undefined;
-    const validMethods = ['UPI', 'BANK', 'CASH', 'CARD', 'CHEQUE'];
+    const validMethods = ['UPI', 'BANK', 'CASH', 'CARD', 'CHEQUE', 'NEFT', 'RTGS', 'IMPS'];
 
     const where = {
       ...(customerId ? { customerId } : {}),

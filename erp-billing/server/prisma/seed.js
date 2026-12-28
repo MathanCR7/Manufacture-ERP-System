@@ -294,11 +294,145 @@ async function seedSampleData(rolesByCode, erpsByCode) {
   console.log('✅ Seeded sample company "ABC Manufacturing Pvt Ltd" with Arun, Kumar, and Priya');
 }
 
+async function seedBillingSettingsAndDiscounts() {
+  await prisma.billingSettings.upsert({
+    where: { id: 'default' },
+    update: {},
+    create: {
+      id: 'default',
+      defaultBillingCycle: 'MONTHLY',
+      defaultBillingMethod: 'GLOBAL',
+      proRataEnabled: true,
+      proRataMode: 'DAILY',
+      defaultTrialDays: 14,
+      defaultGraceDays: 7,
+      defaultRenewalMode: 'BOTH',
+      gstPercent: env.GST_PERCENT || 18,
+      allowDiscountStacking: false,
+      multiErpDiscountPercent: 5,
+      loyaltyDiscountPercent: 5,
+      earlyRenewalDiscountPercent: 3,
+      defaultLateFeePaise: 0,
+    },
+  });
+
+  const defaultSlabs = [
+    {
+      code: 'SLAB_MONTHLY',
+      name: 'Monthly Plan',
+      category: 'ADVANCE_DURATION',
+      kind: 'PERCENT',
+      value: 0,
+      billingCycle: 'MONTHLY',
+      isCombinable: false,
+      description: 'Standard monthly billing (no advance discount)',
+      sortOrder: 1,
+    },
+    {
+      code: 'SLAB_QUARTERLY',
+      name: 'Quarterly Advance (3%)',
+      category: 'ADVANCE_DURATION',
+      kind: 'PERCENT',
+      value: 3,
+      billingCycle: 'QUARTERLY',
+      isCombinable: false,
+      description: '3% off when paying 3 months in advance',
+      sortOrder: 2,
+    },
+    {
+      code: 'SLAB_HALF_YEARLY',
+      name: 'Half-Yearly Advance (6%)',
+      category: 'ADVANCE_DURATION',
+      kind: 'PERCENT',
+      value: 6,
+      billingCycle: 'HALF_YEARLY',
+      isCombinable: false,
+      description: '6% off when paying 6 months in advance',
+      sortOrder: 3,
+    },
+    {
+      code: 'SLAB_YEARLY',
+      name: 'Yearly Advance (12%)',
+      category: 'ADVANCE_DURATION',
+      kind: 'PERCENT',
+      value: 12,
+      billingCycle: 'YEARLY',
+      isCombinable: false,
+      description: '12% off when paying 12 months in advance',
+      sortOrder: 4,
+    },
+    {
+      code: 'SLAB_TWO_YEARLY',
+      name: '2-Year Advance (18%)',
+      category: 'ADVANCE_DURATION',
+      kind: 'PERCENT',
+      value: 18,
+      billingCycle: 'TWO_YEARLY',
+      isCombinable: false,
+      description: '18% off when paying 24 months in advance',
+      sortOrder: 5,
+    },
+    {
+      code: 'SLAB_THREE_YEARLY',
+      name: '3-Year Advance (22%)',
+      category: 'ADVANCE_DURATION',
+      kind: 'PERCENT',
+      value: 22,
+      billingCycle: 'THREE_YEARLY',
+      isCombinable: false,
+      description: '22% off when paying 36 months in advance',
+      sortOrder: 6,
+    },
+    {
+      code: 'BULK_15',
+      name: 'Bulk Team Discount (15+ Users)',
+      category: 'BULK_USER',
+      kind: 'PERCENT',
+      value: 5,
+      minUsers: 15,
+      isCombinable: true,
+      description: 'Extra 5% off for companies with 15+ active users',
+      sortOrder: 10,
+    },
+    {
+      code: 'BULK_30',
+      name: 'Enterprise Team Discount (30+ Users)',
+      category: 'BULK_USER',
+      kind: 'PERCENT',
+      value: 10,
+      minUsers: 30,
+      isCombinable: true,
+      description: 'Extra 10% off for companies with 30+ active users',
+      sortOrder: 11,
+    },
+    {
+      code: 'MULTI_ERP_5',
+      name: 'Multi-ERP Suite Discount (5%)',
+      category: 'MULTI_ERP',
+      kind: 'PERCENT',
+      value: 5,
+      isCombinable: true,
+      description: '5% off when a company subscribes to 2 or more ERP instances',
+      sortOrder: 20,
+    },
+  ];
+
+  for (const slab of defaultSlabs) {
+    await prisma.discountRule.upsert({
+      where: { code: slab.code },
+      update: {},
+      create: slab,
+    });
+  }
+  console.log(`✅ Seeded billing settings and ${defaultSlabs.length} default discount slabs (edits preserved)`);
+}
+
 async function main() {
   console.log('🚀 Seeding ERP Billing Portal database...');
   await seedAdmins();
   const rolesByCode = await seedRoles();
   const erpsByCode = await seedIndustriesAndErps();
+  await seedBillingSettingsAndDiscounts();
   if (env.SEED_SAMPLE_DATA) {
     await seedSampleData(rolesByCode, erpsByCode);
   }

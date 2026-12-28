@@ -265,4 +265,118 @@ describe('Billing Engine Calculations', () => {
     expect(roleSel.userChargesPaise).toBe(110000);
     expect(roleSel.billableSeatCount).toBe(2);
   });
+
+  test('Multi-cycle advance discounts: Quarterly 3%, Half-Yearly 6%, Yearly 12%, 2-Year 18%, 3-Year 22%, Custom 18mo', () => {
+    const discountRules = [
+      { id: 'd1', code: 'Q', name: 'Quarterly 3%', category: 'ADVANCE_DURATION', kind: 'PERCENT', value: 3, billingCycle: 'QUARTERLY', isActive: true, isCombinable: false },
+      { id: 'd2', code: 'H', name: 'Half-Yearly 6%', category: 'ADVANCE_DURATION', kind: 'PERCENT', value: 6, billingCycle: 'HALF_YEARLY', isActive: true, isCombinable: false },
+      { id: 'd3', code: 'Y', name: 'Yearly 12%', category: 'ADVANCE_DURATION', kind: 'PERCENT', value: 12, billingCycle: 'YEARLY', isActive: true, isCombinable: false },
+      { id: 'd4', code: '2Y', name: '2-Year 18%', category: 'ADVANCE_DURATION', kind: 'PERCENT', value: 18, billingCycle: 'TWO_YEARLY', isActive: true, isCombinable: false },
+      { id: 'd5', code: '3Y', name: '3-Year 22%', category: 'ADVANCE_DURATION', kind: 'PERCENT', value: 22, billingCycle: 'THREE_YEARLY', isActive: true, isCombinable: false },
+    ];
+    const base = { billingMethod: 'COMPANY_WISE', baseFeePaise: 500000, yearlyDiscountPercent: 0 };
+
+    const q = calculateInvoice({ customer: { ...buildSampleData(base).customer, billingCycle: 'QUARTERLY' }, users: [], discountRules, gstPercent: 18 });
+    expect(q.multiplier).toBe(3);
+    expect(q.discountPaise).toBe(45000); // 3% of 15,000 = ₹450
+    expect(q.subtotalPaise).toBe(1455000);
+
+    const h = calculateInvoice({ customer: { ...buildSampleData(base).customer, billingCycle: 'HALF_YEARLY' }, users: [], discountRules, gstPercent: 18 });
+    expect(h.multiplier).toBe(6);
+    expect(h.subtotalPaise).toBe(2820000); // ₹28,200
+
+    const y = calculateInvoice({ customer: { ...buildSampleData(base).customer, billingCycle: 'YEARLY' }, users: [], discountRules, gstPercent: 18 });
+    expect(y.multiplier).toBe(12);
+    expect(y.subtotalPaise).toBe(5280000); // ₹52,800
+
+    const y2 = calculateInvoice({ customer: { ...buildSampleData(base).customer, billingCycle: 'TWO_YEARLY' }, users: [], discountRules, gstPercent: 18 });
+    expect(y2.multiplier).toBe(24);
+    expect(y2.discountPaise).toBe(2160000); // Save ₹21,600!
+    expect(y2.subtotalPaise).toBe(9840000); // ₹98,400
+
+    const y3 = calculateInvoice({ customer: { ...buildSampleData(base).customer, billingCycle: 'THREE_YEARLY' }, users: [], discountRules, gstPercent: 18 });
+    expect(y3.multiplier).toBe(36);
+    expect(y3.discountPaise).toBe(3960000); // 22% of ₹1,80,000 = ₹39,600
+
+    const cust = calculateInvoice({ customer: { ...buildSampleData(base).customer, billingCycle: 'CUSTOM', customBillingMonths: 18 }, users: [], discountRules, gstPercent: 18 });
+    expect(cust.multiplier).toBe(18);
+    expect(cust.baseFeePaise).toBe(9000000);
+  });
+
+  test('Commercial ABC example: Base ₹3,000 + 5 extra users × ₹300 + HR ₹1,000 + Hosting ₹2,000 + Setup ₹5,000 = ₹14,750 first, ₹8,850 recurring', () => {
+    const { roles, erps } = buildSampleData();
+    const customer = {
+      id: 'c_abc',
+      code: 'ABC_FULL',
+      name: 'ABC Manufacturing Pvt Ltd',
+      email: 'abc@example.com',
+      billingCycle: 'MONTHLY',
+      billingMethod: 'COMPANY_WISE',
+      baseFeePaise: 300000, // ₹3,000
+      setupFeePaise: 500000, // ₹5,000 one-time
+      setupFeeBilled: false,
+      includedUsers: 10,
+      extraUserRatePaise: 30000, // ₹300/extra user
+      hostingFeePaise: 200000, // ₹2,000
+      storageAddonPaise: 0,
+      addonModulesJson: [{ name: 'HR Module', monthlyPricePaise: 100000 }], // ₹1,000
+      yearlyDiscountPercent: 0,
+      userLimit: 50,
+      graceDays: 7,
+      startDate: new Date('2026-12-01T00:00:00.000Z'),
+      nextBillingDate: new Date('2026-12-01T00:00:00.000Z'),
+    };
+    // 15 active users -> 5 extra users above 10 included
+    const users = Array.from({ length: 15 }, (_, i) => ({
+      id: `u_${i}`,
+      fullName: `User ${i + 1}`,
+      isActive: true,
+      userAccesses: [{ id: `ua_${i}`, isActive: true, erpInstance: erps.MFG, role: roles.LAB_ASSISTANT, externalUserId: `${i}` }],
+    }));
+
+    const inv = calculateInvoice({ customer, users, gstPercent: 18, periodStart: '2026-12-01' });
+    expect(inv.subtotalPaise).toBe(1250000); // ₹12,500
+    expect(inv.gstAmountPaise).toBe(225000); // ₹2,250
+    expect(inv.cgstPaise).toBe(112500); // ₹1,125
+    expect(inv.sgstPaise).toBe(112500); // ₹1,125
+    expect(inv.totalPaise).toBe(1475000); // First invoice ₹14,750
+    expect(inv.recurringTotalPaise).toBe(885000); // Following monthly ₹8,850
+  });
+
+  test('Daily pro-rata billing scales mid-cycle user charge proportionally', () => {
+    const { customer, users } = buildSampleData({ billingMethod: 'GLOBAL', billingCycle: 'MONTHLY' });
+    // Half month (15/30): ₹1,800 -> ₹900 + 18% GST = ₹1,062
+    const inv = calculateInvoice({
+      customer,
+      users,
+      gstPercent: 18,
+      periodStart: '2026-12-01',
+      proRataDays: 15,
+      proRataTotalDays: 30,
+    });
+    expect(inv.userChargesPaise).toBe(90000);
+    expect(inv.gstAmountPaise).toBe(16200);
+    expect(inv.totalPaise).toBe(106200);
+  });
+
+  test('Coupon stacking and non-combinable discount rules behave safely', () => {
+    const rules = [
+      { id: 'y', code: 'SLAB_YEARLY', name: 'Yearly 12%', category: 'ADVANCE_DURATION', kind: 'PERCENT', value: 12, billingCycle: 'YEARLY', isActive: true, isCombinable: false },
+      { id: 'c1', code: 'SAVE10', name: 'Promo 10%', category: 'COUPON', kind: 'PERCENT', value: 10, isActive: true, isCombinable: false },
+      { id: 'b1', code: 'MULTI', name: 'Multi-ERP 5%', category: 'MULTI_ERP', kind: 'PERCENT', value: 5, isActive: true, isCombinable: true },
+    ];
+    const { customer, users } = buildSampleData({ billingMethod: 'COMPANY_WISE', billingCycle: 'YEARLY', baseFeePaise: 500000, yearlyDiscountPercent: 0 });
+    // Non-stacking: picks 12% (better than 10% coupon), plus Multi-ERP 5% if >1 ERP (Arun has 2 ERPs!)
+    const inv = calculateInvoice({
+      customer,
+      users,
+      discountRules: rules,
+      couponCode: 'SAVE10',
+      allowDiscountStacking: false,
+      gstPercent: 18,
+    });
+    expect(inv.appliedDiscounts.map((d) => d.code)).toContain('SLAB_YEARLY');
+    expect(inv.appliedDiscounts.map((d) => d.code)).not.toContain('SAVE10');
+    expect(inv.appliedDiscounts.map((d) => d.code)).toContain('MULTI');
+  });
 });

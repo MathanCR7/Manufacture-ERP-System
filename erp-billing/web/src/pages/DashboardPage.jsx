@@ -28,6 +28,7 @@ import {
 import { api, getApiError } from '../lib/api';
 import { downloadCsv, formatDate, formatINR } from '../lib/format';
 import { Badge, statusTone } from '../components/Badge';
+import { SearchableSelect } from '../components/SearchableSelect';
 import { Pagination } from '../components/Pagination';
 import { useToast } from '../context/ToastContext';
 import { useTheme } from '../context/ThemeContext';
@@ -368,10 +369,10 @@ export function DashboardPage() {
               className="input-field pl-9"
             />
           </div>
-          <select
+          <SearchableSelect
             id="report-status"
             aria-label="Filter report by status"
-            className="input-field"
+            className="input-field w-full"
             value={reportStatus}
             onChange={(e) => setReportStatus(e.target.value)}
           >
@@ -379,11 +380,11 @@ export function DashboardPage() {
             <option value="ACTIVE">Active</option>
             <option value="SCHEDULED">Scheduled Inactive</option>
             <option value="INACTIVE">Inactive</option>
-          </select>
-          <select
+          </SearchableSelect>
+          <SearchableSelect
             id="report-company"
             aria-label="Filter report by company"
-            className="input-field"
+            className="input-field w-full"
             value={reportCompany}
             onChange={(e) => setReportCompany(e.target.value)}
           >
@@ -393,7 +394,7 @@ export function DashboardPage() {
                 {c.name}
               </option>
             ))}
-          </select>
+          </SearchableSelect>
         </div>
 
         {/* Desktop Table */}

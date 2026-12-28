@@ -15,7 +15,12 @@ enum ErpStatus {
 
 enum BillingCycle {
   MONTHLY
+  QUARTERLY
+  HALF_YEARLY
   YEARLY
+  TWO_YEARLY
+  THREE_YEARLY
+  CUSTOM
 }
 
 enum BillingMethod {
@@ -23,6 +28,39 @@ enum BillingMethod {
   PER_ERP
   ROLE_WISE
   COMPANY_WISE
+}
+
+enum PaymentModeType {
+  PREPAID
+  POSTPAID
+}
+
+enum RenewalMode {
+  MANUAL
+  AUTO
+  BOTH
+}
+
+enum AdviceType {
+  RECEIPT
+  REFUND
+  ADJUSTMENT
+  CREDIT_NOTE
+}
+
+enum DiscountKind {
+  PERCENT
+  FLAT_PAISE
+}
+
+enum DiscountCategory {
+  ADVANCE_DURATION
+  BULK_USER
+  MULTI_ERP
+  LOYALTY
+  EARLY_RENEWAL
+  COUPON
+  NEGOTIATED
 }
 
 enum CustomerStatus {
@@ -44,6 +82,9 @@ enum PaymentMethod {
   CASH
   CARD
   CHEQUE
+  NEFT
+  RTGS
+  IMPS
 }
 
 enum OtpPurpose {
@@ -60,10 +101,11 @@ model Admin {
   createdAt    DateTime   @default(now()) @map("created_at")
   updatedAt    DateTime   @updatedAt @map("updated_at")
 
-  otps             Otp[]
-  createdInvoices  Invoice[]  @relation("InvoiceCreatedBy")
-  recordedPayments Payment[]  @relation("PaymentRecordedBy")
-  auditLogs        AuditLog[]
+  otps                   Otp[]
+  createdInvoices        Invoice[]       @relation("InvoiceCreatedBy")
+  recordedPayments       Payment[]       @relation("PaymentRecordedBy")
+  recordedPaymentAdvices PaymentAdvice[] @relation("PaymentAdviceRecordedBy")
+  auditLogs              AuditLog[]
 
   @@map("admins")
 }
@@ -116,8 +158,9 @@ model ErpInstance {
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
 
-  industry     Industry     @relation(fields: [industryId], references: [id], onDelete: Restrict)
-  userAccesses UserAccess[]
+  industry       Industry        @relation(fields: [industryId], references: [id], onDelete: Restrict)
+  userAccesses   UserAccess[]
+  paymentAdvices PaymentAdvice[]
 
   @@index([industryId])
   @@index([status])
@@ -150,23 +193,38 @@ model Customer {
   phone                 String?
   address               String?
   gstin                 String?
-  billingCycle          BillingCycle   @default(MONTHLY) @map("billing_cycle")
-  billingMethod         BillingMethod  @default(GLOBAL) @map("billing_method")
-  baseFeePaise          Int            @default(0) @map("base_fee_paise")
-  yearlyDiscountPercent Decimal        @default(0) @db.Decimal(5, 2) @map("yearly_discount_percent")
-  userLimit             Int            @default(10) @map("user_limit")
-  graceDays             Int            @default(7) @map("grace_days")
-  startDate             DateTime       @map("start_date")
-  nextBillingDate       DateTime       @map("next_billing_date")
-  paidThroughDate       DateTime?      @map("paid_through_date")
-  status                CustomerStatus @default(ACTIVE)
+  billingCycle          BillingCycle    @default(MONTHLY) @map("billing_cycle")
+  customBillingMonths   Int             @default(1) @map("custom_billing_months")
+  billingMethod         BillingMethod   @default(GLOBAL) @map("billing_method")
+  paymentTerms          PaymentModeType @default(PREPAID) @map("payment_terms")
+  renewalMode           RenewalMode     @default(BOTH) @map("renewal_mode")
+  baseFeePaise          Int             @default(0) @map("base_fee_paise")
+  setupFeePaise         Int             @default(0) @map("setup_fee_paise")
+  setupFeeBilled        Boolean         @default(false) @map("setup_fee_billed")
+  includedUsers         Int             @default(0) @map("included_users")
+  extraUserRatePaise    Int             @default(0) @map("extra_user_rate_paise")
+  hostingFeePaise       Int             @default(0) @map("hosting_fee_paise")
+  storageAddonPaise     Int             @default(0) @map("storage_addon_paise")
+  addonModulesJson      Json?           @map("addon_modules_json")
+  minimumChargePaise    Int             @default(0) @map("minimum_charge_paise")
+  lateFeePaise          Int             @default(0) @map("late_fee_paise")
+  trialDays             Int             @default(0) @map("trial_days")
+  advanceBalancePaise   Int             @default(0) @map("advance_balance_paise")
+  yearlyDiscountPercent Decimal         @default(0) @db.Decimal(5, 2) @map("yearly_discount_percent")
+  userLimit             Int             @default(10) @map("user_limit")
+  graceDays             Int             @default(7) @map("grace_days")
+  startDate             DateTime        @map("start_date")
+  nextBillingDate       DateTime        @map("next_billing_date")
+  paidThroughDate       DateTime?       @map("paid_through_date")
+  status                CustomerStatus  @default(ACTIVE)
   notes                 String?
-  createdAt             DateTime       @default(now()) @map("created_at")
-  updatedAt             DateTime       @updatedAt @map("updated_at")
+  createdAt             DateTime        @default(now()) @map("created_at")
+  updatedAt             DateTime        @updatedAt @map("updated_at")
 
-  users    User[]
-  invoices Invoice[]
-  payments Payment[]
+  users          User[]
+  invoices       Invoice[]
+  payments       Payment[]
+  paymentAdvices PaymentAdvice[]
 
   @@index([status])
   @@index([nextBillingDate])
@@ -296,4 +354,77 @@ model AuditLog {
   @@index([entityType, entityId])
   @@index([adminId])
   @@map("audit_logs")
+}
+
+model BillingSettings {
+  id                          String        @id @default("default")
+  defaultBillingCycle         BillingCycle  @default(MONTHLY) @map("default_billing_cycle")
+  defaultBillingMethod        BillingMethod @default(GLOBAL) @map("default_billing_method")
+  proRataEnabled              Boolean       @default(true) @map("pro_rata_enabled")
+  proRataMode                 String        @default("DAILY") @map("pro_rata_mode")
+  defaultTrialDays            Int           @default(14) @map("default_trial_days")
+  defaultGraceDays            Int           @default(7) @map("default_grace_days")
+  defaultRenewalMode          RenewalMode   @default(BOTH) @map("default_renewal_mode")
+  gstPercent                  Decimal       @default(18) @db.Decimal(5, 2) @map("gst_percent")
+  allowDiscountStacking       Boolean       @default(false) @map("allow_discount_stacking")
+  multiErpDiscountPercent     Decimal       @default(5) @db.Decimal(5, 2) @map("multi_erp_discount_percent")
+  loyaltyDiscountPercent      Decimal       @default(5) @db.Decimal(5, 2) @map("loyalty_discount_percent")
+  earlyRenewalDiscountPercent Decimal       @default(3) @db.Decimal(5, 2) @map("early_renewal_discount_percent")
+  defaultLateFeePaise         Int           @default(0) @map("default_late_fee_paise")
+  updatedAt                   DateTime      @updatedAt @map("updated_at")
+
+  @@map("billing_settings")
+}
+
+model DiscountRule {
+  id             String           @id @default(cuid())
+  name           String
+  code           String?          @unique
+  category       DiscountCategory
+  kind           DiscountKind     @default(PERCENT)
+  value          Decimal          @db.Decimal(12, 2)
+  billingCycle   BillingCycle?    @map("billing_cycle")
+  minUsers       Int?             @map("min_users")
+  minAmountPaise Int?             @map("min_amount_paise")
+  maxUses        Int?             @map("max_uses")
+  usedCount      Int              @default(0) @map("used_count")
+  validFrom      DateTime?        @map("valid_from")
+  validUntil     DateTime?        @map("valid_until")
+  isCombinable   Boolean          @default(false) @map("is_combinable")
+  isActive       Boolean          @default(true) @map("is_active")
+  description    String?
+  sortOrder      Int              @default(100) @map("sort_order")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+
+  @@index([category, isActive])
+  @@index([billingCycle, isActive])
+  @@map("discount_rules")
+}
+
+model PaymentAdvice {
+  id                    String        @id @default(cuid())
+  adviceNumber          String        @unique @map("advice_number")
+  customerId            String        @map("customer_id")
+  erpInstanceId         String?       @map("erp_instance_id")
+  adviceDate            DateTime      @map("advice_date")
+  adviceType            AdviceType    @default(RECEIPT) @map("advice_type")
+  method                PaymentMethod
+  referenceNo           String?       @map("reference_no")
+  amountReceivedPaise   Int           @default(0) @map("amount_received_paise")
+  allocatedPaise        Int           @default(0) @map("allocated_paise")
+  advancePaise          Int           @default(0) @map("advance_paise")
+  outstandingAfterPaise Int           @default(0) @map("outstanding_after_paise")
+  allocations           Json?
+  remarks               String?
+  recordedByAdminId     String?       @map("recorded_by_admin_id")
+  createdAt             DateTime      @default(now()) @map("created_at")
+
+  customer        Customer     @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  erpInstance     ErpInstance? @relation(fields: [erpInstanceId], references: [id], onDelete: SetNull)
+  recordedByAdmin Admin?       @relation("PaymentAdviceRecordedBy", fields: [recordedByAdminId], references: [id], onDelete: SetNull)
+
+  @@index([customerId, adviceDate])
+  @@index([adviceType, adviceDate])
+  @@map("payment_advices")
 }

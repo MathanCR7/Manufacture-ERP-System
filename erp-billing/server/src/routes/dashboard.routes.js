@@ -6,6 +6,7 @@ const {
   addDaysUTC,
   diffDaysUTC,
   formatDateISTISO,
+  getCycleMonths,
   getEffectiveUserStatus,
   startOfDayUTC,
 } = require('../lib/dates');
@@ -153,7 +154,8 @@ router.get('/', async (_req, res, next) => {
 
       if (isCompanyActive) {
         totalBillableUsers += calc.billableUserCount;
-        mrrPaise += c.billingCycle === 'YEARLY' ? Math.round(calc.subtotalPaise / 12) : calc.subtotalPaise;
+        const cycleMonths = Math.max(1, getCycleMonths(c.billingCycle, c.customBillingMonths));
+        mrrPaise += Math.round(Math.max(0, calc.recurringGrossPaise - calc.discountPaise) / cycleMonths);
 
         const renewalDate = startOfDayUTC(c.nextBillingDate);
         if (renewalDate.getTime() <= in7Days.getTime()) {
@@ -256,6 +258,7 @@ router.get('/', async (_req, res, next) => {
         billableUsers: totalBillableUsers,
         mrrPaise,
         pendingPaymentsPaise,
+        advanceBalancePaise: customers.reduce((s, c) => s + Number(c.advanceBalancePaise || 0), 0),
         openInvoicesCount: openInvoices.length,
         overdueCount: overdueAlerts.length,
         blockedCount: overdueAlerts.filter((a) => a.isBlocked).length,

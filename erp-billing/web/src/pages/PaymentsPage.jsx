@@ -5,9 +5,10 @@ import { api, getApiError } from '../lib/api';
 import { formatDate, formatINR, toDateInputValue } from '../lib/format';
 import { Badge } from '../components/Badge';
 import { Modal } from '../components/Modal';
+import { SearchableSelect } from '../components/SearchableSelect';
 import { useToast } from '../context/ToastContext';
 
-const METHODS = ['UPI', 'BANK', 'CASH', 'CARD', 'CHEQUE'];
+const METHODS = ['UPI', 'BANK', 'NEFT', 'RTGS', 'IMPS', 'CASH', 'CARD', 'CHEQUE'];
 
 export function PaymentsPage() {
   const [searchParams] = useSearchParams();
@@ -124,7 +125,7 @@ export function PaymentsPage() {
             {formatINR(summary.totalCollectedPaise, { decimals: 2 })}
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
           {METHODS.map((m) => {
             const item = (summary.byMethod || []).find((x) => x.method === m);
             return (
@@ -152,8 +153,8 @@ export function PaymentsPage() {
       <div className="card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-4">
           <h3 className="text-base font-bold text-slate-900">Payment Ledger</h3>
-          <select
-            className="input-field w-40"
+          <SearchableSelect
+            className="input-field w-44"
             value={methodFilter}
             onChange={(e) => setMethodFilter(e.target.value)}
           >
@@ -163,7 +164,7 @@ export function PaymentsPage() {
                 {m}
               </option>
             ))}
-          </select>
+          </SearchableSelect>
         </div>
         <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[760px] text-left text-sm">
@@ -264,9 +265,9 @@ export function PaymentsPage() {
         <form id="payment-form" onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="label-text">Open Invoice *</label>
-            <select
+            <SearchableSelect
               required
-              className="input-field"
+              className="input-field w-full"
               value={form.invoiceId}
               onChange={(e) => handleInvoicePick(e.target.value)}
             >
@@ -276,7 +277,7 @@ export function PaymentsPage() {
                   {inv.invoiceNumber} — {inv.customer?.name} (Balance: {formatINR(inv.balancePaise, { decimals: 2 })})
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
             {selectedInvoice && (
               <p className="mt-1 text-xs text-slate-500">
                 Total: {formatINR(selectedInvoice.totalPaise, { decimals: 2 })} • Paid:{' '}
@@ -301,8 +302,8 @@ export function PaymentsPage() {
             </div>
             <div>
               <label className="label-text">Payment Method *</label>
-              <select
-                className="input-field"
+              <SearchableSelect
+                className="input-field w-full"
                 value={form.method}
                 onChange={(e) => setForm({ ...form, method: e.target.value })}
               >
@@ -311,7 +312,7 @@ export function PaymentsPage() {
                     {m}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
             <div>
               <label className="label-text">Payment Date *</label>

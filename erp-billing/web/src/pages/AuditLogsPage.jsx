@@ -4,6 +4,7 @@ import { api, getApiError } from '../lib/api';
 import { formatDateTime } from '../lib/format';
 import { Badge } from '../components/Badge';
 import { Modal } from '../components/Modal';
+import { SearchableSelect } from '../components/SearchableSelect';
 import { useToast } from '../context/ToastContext';
 
 export function AuditLogsPage() {
@@ -57,7 +58,7 @@ export function AuditLogsPage() {
             className="input-field pl-9"
           />
         </div>
-        <select
+        <SearchableSelect
           className="input-field w-full sm:w-64"
           value={actionFilter}
           onChange={(e) => setActionFilter(e.target.value)}
@@ -68,7 +69,7 @@ export function AuditLogsPage() {
               {a}
             </option>
           ))}
-        </select>
+        </SearchableSelect>
       </div>
 
       <div className="card overflow-hidden">

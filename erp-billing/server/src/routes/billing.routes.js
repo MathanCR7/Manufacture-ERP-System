@@ -17,14 +17,35 @@ const { sendCustomerRenewalReminder, runDueRenewalReminders } = require('../serv
 const router = express.Router();
 
 const billingMethodEnum = z.enum(['GLOBAL', 'PER_ERP', 'ROLE_WISE', 'COMPANY_WISE']);
+const billingCycleEnum = z.enum([
+  'MONTHLY',
+  'QUARTERLY',
+  'HALF_YEARLY',
+  'YEARLY',
+  'TWO_YEARLY',
+  'THREE_YEARLY',
+  'CUSTOM',
+]);
 
 const generateBodySchema = z.object({
   periodStart: z.string().optional().nullable(),
   notes: z.string().trim().max(1000).optional().nullable(),
+  billingCycleOverride: billingCycleEnum.optional().nullable(),
+  customMonthsOverride: z.coerce.number().int().min(1).max(60).optional().nullable(),
   billingMethodOverride: billingMethodEnum.optional().nullable(),
   selectedUserIds: z.array(z.string()).optional().nullable(),
   selectedRoleIds: z.array(z.string()).optional().nullable(),
   baseFeeOverrideRupees: z.coerce.number().min(0).max(10000000).optional().nullable(),
+  includeSetupFee: z.boolean().optional().nullable(),
+  setupFeeOverrideRupees: z.coerce.number().min(0).max(10000000).optional().nullable(),
+  hostingFeeOverrideRupees: z.coerce.number().min(0).max(10000000).optional().nullable(),
+  storageAddonOverrideRupees: z.coerce.number().min(0).max(10000000).optional().nullable(),
+  proRataDays: z.coerce.number().int().min(1).max(31).optional().nullable(),
+  proRataTotalDays: z.coerce.number().int().min(1).max(31).optional().nullable(),
+  lateFeeRupees: z.coerce.number().min(0).max(1000000).optional().nullable(),
+  couponCode: z.string().trim().max(40).optional().nullable(),
+  negotiatedDiscountPercent: z.coerce.number().min(0).max(100).optional().nullable(),
+  creditAdjustmentRupees: z.coerce.number().min(0).max(10000000).optional().nullable(),
 });
 
 const voidBodySchema = z.object({
@@ -47,30 +68,45 @@ function formatInvoice(inv) {
 
 router.get('/preview/:customerId', async (req, res, next) => {
   try {
-    const periodStart = req.query.periodStart ? parseDateInput(String(req.query.periodStart)) : undefined;
-    const rawMethod = req.query.billingMethod ? String(req.query.billingMethod).toUpperCase() : null;
+    const q = req.query;
+    const periodStart = q.periodStart ? parseDateInput(String(q.periodStart)) : undefined;
+    const rawMethod = q.billingMethod ? String(q.billingMethod).toUpperCase() : null;
     const validMethods = ['GLOBAL', 'PER_ERP', 'ROLE_WISE', 'COMPANY_WISE'];
     const billingMethodOverride = rawMethod && validMethods.includes(rawMethod) ? rawMethod : null;
 
+    const rawCycle = q.billingCycle ? String(q.billingCycle).toUpperCase() : null;
+    const validCycles = ['MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY', 'TWO_YEARLY', 'THREE_YEARLY', 'CUSTOM'];
+    const billingCycleOverride = rawCycle && validCycles.includes(rawCycle) ? rawCycle : null;
+    const customMonthsOverride = q.customMonths ? Number(q.customMonths) : null;
+
     const selectedUserIds =
-      req.query.selectedUserIds !== undefined
-        ? String(req.query.selectedUserIds).split(',').map((s) => s.trim()).filter(Boolean)
+      q.selectedUserIds !== undefined
+        ? String(q.selectedUserIds).split(',').map((s) => s.trim()).filter(Boolean)
         : null;
     const selectedRoleIds =
-      req.query.selectedRoleIds !== undefined
-        ? String(req.query.selectedRoleIds).split(',').map((s) => s.trim()).filter(Boolean)
+      q.selectedRoleIds !== undefined
+        ? String(q.selectedRoleIds).split(',').map((s) => s.trim()).filter(Boolean)
         : null;
-    const baseFeeOverridePaise =
-      req.query.baseFeeOverrideRupees !== undefined && req.query.baseFeeOverrideRupees !== ''
-        ? rupeesToPaise(Number(req.query.baseFeeOverrideRupees))
-        : null;
+    const toOptPaise = (v) => (v !== undefined && v !== '' && v !== null ? rupeesToPaise(Number(v)) : null);
 
     const preview = await previewCustomerInvoice(req.params.customerId, {
       periodStart,
+      billingCycleOverride,
+      customMonthsOverride,
       billingMethodOverride,
       selectedUserIds,
       selectedRoleIds,
-      baseFeeOverridePaise,
+      baseFeeOverridePaise: toOptPaise(q.baseFeeOverrideRupees),
+      includeSetupFee: q.includeSetupFee === 'true' ? true : q.includeSetupFee === 'false' ? false : null,
+      setupFeeOverridePaise: toOptPaise(q.setupFeeOverrideRupees),
+      hostingFeeOverridePaise: toOptPaise(q.hostingFeeOverrideRupees),
+      storageAddonOverridePaise: toOptPaise(q.storageAddonOverrideRupees),
+      proRataDays: q.proRataDays ? Number(q.proRataDays) : null,
+      proRataTotalDays: q.proRataTotalDays ? Number(q.proRataTotalDays) : null,
+      lateFeePaise: q.lateFeeRupees ? rupeesToPaise(Number(q.lateFeeRupees)) : 0,
+      couponCode: q.couponCode ? String(q.couponCode).trim() : null,
+      negotiatedDiscountPercent: q.negotiatedDiscountPercent ? Number(q.negotiatedDiscountPercent) : 0,
+      creditAdjustmentPaise: q.creditAdjustmentRupees ? rupeesToPaise(Number(q.creditAdjustmentRupees)) : 0,
     });
     return res.json({ preview });
   } catch (err) {
@@ -85,7 +121,7 @@ router.get('/invoices', async (req, res, next) => {
     const billingCycle = req.query.billingCycle ? String(req.query.billingCycle).toUpperCase() : undefined;
     const customerId = req.query.customerId ? String(req.query.customerId) : undefined;
     const validStatuses = ['DRAFT', 'UNPAID', 'PARTIAL', 'PAID', 'VOID'];
-    const validCycles = ['MONTHLY', 'YEARLY'];
+    const validCycles = ['MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY', 'TWO_YEARLY', 'THREE_YEARLY', 'CUSTOM'];
 
     const where = {
       ...(customerId ? { customerId } : {}),
@@ -153,17 +189,28 @@ router.post('/invoices/generate/:customerId', validate(generateBodySchema), asyn
   try {
     const b = req.validated.body;
     const periodStart = b.periodStart ? parseDateInput(b.periodStart) : undefined;
-    const baseFeeOverridePaise =
-      typeof b.baseFeeOverrideRupees === 'number' ? rupeesToPaise(b.baseFeeOverrideRupees) : null;
+    const optPaise = (v) => (typeof v === 'number' ? rupeesToPaise(v) : null);
     const invoice = await generateCustomerInvoice(req.params.customerId, {
       periodStart,
       notes: b.notes,
       admin: req.admin,
       req,
+      billingCycleOverride: b.billingCycleOverride || null,
+      customMonthsOverride: b.customMonthsOverride || null,
       billingMethodOverride: b.billingMethodOverride || null,
       selectedUserIds: b.selectedUserIds || null,
       selectedRoleIds: b.selectedRoleIds || null,
-      baseFeeOverridePaise,
+      baseFeeOverridePaise: optPaise(b.baseFeeOverrideRupees),
+      includeSetupFee: b.includeSetupFee ?? null,
+      setupFeeOverridePaise: optPaise(b.setupFeeOverrideRupees),
+      hostingFeeOverridePaise: optPaise(b.hostingFeeOverrideRupees),
+      storageAddonOverridePaise: optPaise(b.storageAddonOverrideRupees),
+      proRataDays: b.proRataDays || null,
+      proRataTotalDays: b.proRataTotalDays || null,
+      lateFeePaise: typeof b.lateFeeRupees === 'number' ? rupeesToPaise(b.lateFeeRupees) : 0,
+      couponCode: b.couponCode || null,
+      negotiatedDiscountPercent: b.negotiatedDiscountPercent || 0,
+      creditAdjustmentPaise: typeof b.creditAdjustmentRupees === 'number' ? rupeesToPaise(b.creditAdjustmentRupees) : 0,
     });
     return res.status(201).json({ invoice: formatInvoice(invoice) });
   } catch (err) {

@@ -4,6 +4,7 @@ import { api, getApiError } from '../lib/api';
 import { formatDateTime } from '../lib/format';
 import { Badge, statusTone } from '../components/Badge';
 import { Modal } from '../components/Modal';
+import { SearchableSelect } from '../components/SearchableSelect';
 import { Pagination } from '../components/Pagination';
 import { useToast } from '../context/ToastContext';
 
@@ -330,9 +331,9 @@ export function ErpsPage() {
           </div>
           <div>
             <label className="label-text">Industry *</label>
-            <select
+            <SearchableSelect
               required
-              className="input-field"
+              className="input-field w-full"
               value={erpForm.industryId}
               onChange={(e) => setErpForm({ ...erpForm, industryId: e.target.value })}
             >
@@ -341,19 +342,19 @@ export function ErpsPage() {
                   {ind.name}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
           <div>
             <label className="label-text">Status</label>
-            <select
-              className="input-field"
+            <SearchableSelect
+              className="input-field w-full"
               value={erpForm.status}
               onChange={(e) => setErpForm({ ...erpForm, status: e.target.value })}
             >
               <option value="ACTIVE">Active</option>
               <option value="MAINTENANCE">Maintenance (blocks access)</option>
               <option value="INACTIVE">Inactive (blocks access)</option>
-            </select>
+            </SearchableSelect>
           </div>
           <div className="sm:col-span-2">
             <label className="label-text">Hosting URL *</label>

@@ -5,6 +5,7 @@ import { api, getApiError } from '../lib/api';
 import { formatDate, formatINR, paiseToRupeeInput, toDateInputValue } from '../lib/format';
 import { Badge, billingMethodLabel, statusTone } from '../components/Badge';
 import { Modal } from '../components/Modal';
+import { SearchableSelect } from '../components/SearchableSelect';
 import { useToast } from '../context/ToastContext';
 
 const emptyForm = () => ({
@@ -14,9 +15,20 @@ const emptyForm = () => ({
   address: '',
   gstin: '',
   billingCycle: 'MONTHLY',
+  customBillingMonths: '18',
   billingMethod: 'GLOBAL',
+  paymentTerms: 'PREPAID',
+  renewalMode: 'BOTH',
   baseFeeRupees: '0',
-  yearlyDiscountPercent: '10',
+  setupFeeRupees: '0',
+  hostingFeeRupees: '0',
+  storageAddonRupees: '0',
+  includedUsers: '0',
+  extraUserRateRupees: '0',
+  minimumChargeRupees: '0',
+  lateFeeRupees: '0',
+  trialDays: '0',
+  yearlyDiscountPercent: '12',
   userLimit: '10',
   graceDays: '7',
   startDate: toDateInputValue(),
@@ -69,8 +81,19 @@ export function CompaniesPage() {
       address: c.address || '',
       gstin: c.gstin || '',
       billingCycle: c.billingCycle || 'MONTHLY',
+      customBillingMonths: String(c.customBillingMonths ?? 18),
       billingMethod: c.billingMethod || 'GLOBAL',
+      paymentTerms: c.paymentTerms || 'PREPAID',
+      renewalMode: c.renewalMode || 'BOTH',
       baseFeeRupees: paiseToRupeeInput(c.baseFeePaise),
+      setupFeeRupees: paiseToRupeeInput(c.setupFeePaise),
+      hostingFeeRupees: paiseToRupeeInput(c.hostingFeePaise),
+      storageAddonRupees: paiseToRupeeInput(c.storageAddonPaise),
+      includedUsers: String(c.includedUsers ?? 0),
+      extraUserRateRupees: paiseToRupeeInput(c.extraUserRatePaise),
+      minimumChargeRupees: paiseToRupeeInput(c.minimumChargePaise),
+      lateFeeRupees: paiseToRupeeInput(c.lateFeePaise),
+      trialDays: String(c.trialDays ?? 0),
       yearlyDiscountPercent: String(c.yearlyDiscountPercent ?? 0),
       userLimit: String(c.userLimit ?? 10),
       graceDays: String(c.graceDays ?? 7),
@@ -91,8 +114,19 @@ export function CompaniesPage() {
         address: form.address || null,
         gstin: form.gstin || null,
         billingCycle: form.billingCycle,
+        customBillingMonths: Number(form.customBillingMonths || 1),
         billingMethod: form.billingMethod,
+        paymentTerms: form.paymentTerms,
+        renewalMode: form.renewalMode,
         baseFeeRupees: Number(form.baseFeeRupees || 0),
+        setupFeeRupees: Number(form.setupFeeRupees || 0),
+        hostingFeeRupees: Number(form.hostingFeeRupees || 0),
+        storageAddonRupees: Number(form.storageAddonRupees || 0),
+        includedUsers: Number(form.includedUsers || 0),
+        extraUserRateRupees: Number(form.extraUserRateRupees || 0),
+        minimumChargeRupees: Number(form.minimumChargeRupees || 0),
+        lateFeeRupees: Number(form.lateFeeRupees || 0),
+        trialDays: Number(form.trialDays || 0),
         yearlyDiscountPercent: Number(form.yearlyDiscountPercent || 0),
         userLimit: Number(form.userLimit || 10),
         graceDays: Number(form.graceDays || 0),
@@ -156,7 +190,7 @@ export function CompaniesPage() {
             className="input-field pl-9"
           />
         </div>
-        <select
+        <SearchableSelect
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
           className="input-field w-full sm:w-44"
@@ -164,7 +198,7 @@ export function CompaniesPage() {
           <option value="">All statuses</option>
           <option value="ACTIVE">Active</option>
           <option value="SUSPENDED">Suspended</option>
-        </select>
+        </SearchableSelect>
       </div>
 
       <div className="card overflow-hidden">
@@ -384,19 +418,37 @@ export function CompaniesPage() {
           </div>
           <div>
             <label className="label-text">Billing Cycle</label>
-            <select
-              className="input-field"
+            <SearchableSelect
+              className="input-field w-full"
               value={form.billingCycle}
               onChange={(e) => setForm({ ...form, billingCycle: e.target.value })}
             >
-              <option value="MONTHLY">Monthly</option>
-              <option value="YEARLY">Yearly (12x less discount)</option>
-            </select>
+              <option value="MONTHLY">Monthly (1 mo)</option>
+              <option value="QUARTERLY">Quarterly (3 mo)</option>
+              <option value="HALF_YEARLY">Half-Yearly (6 mo)</option>
+              <option value="YEARLY">Yearly (12 mo)</option>
+              <option value="TWO_YEARLY">Two-Yearly (24 mo)</option>
+              <option value="THREE_YEARLY">Three-Yearly (36 mo)</option>
+              <option value="CUSTOM">Custom Duration</option>
+            </SearchableSelect>
           </div>
+          {form.billingCycle === 'CUSTOM' && (
+            <div>
+              <label className="label-text">Custom Months</label>
+              <input
+                type="number"
+                min="1"
+                max="60"
+                className="input-field tabular-nums"
+                value={form.customBillingMonths}
+                onChange={(e) => setForm({ ...form, customBillingMonths: e.target.value })}
+              />
+            </div>
+          )}
           <div>
             <label className="label-text">Billing Method</label>
-            <select
-              className="input-field"
+            <SearchableSelect
+              className="input-field w-full"
               value={form.billingMethod}
               onChange={(e) => setForm({ ...form, billingMethod: e.target.value })}
             >
@@ -404,7 +456,30 @@ export function CompaniesPage() {
               <option value="PER_ERP">User-wise — Per ERP (each ERP access)</option>
               <option value="ROLE_WISE">Role-wise (grouped by role price)</option>
               <option value="COMPANY_WISE">Company-wise (flat base fee only)</option>
-            </select>
+            </SearchableSelect>
+          </div>
+          <div>
+            <label className="label-text">Payment Terms</label>
+            <SearchableSelect
+              className="input-field w-full"
+              value={form.paymentTerms}
+              onChange={(e) => setForm({ ...form, paymentTerms: e.target.value })}
+            >
+              <option value="PREPAID">Prepaid (pay in advance)</option>
+              <option value="POSTPAID">Postpaid (pay after period)</option>
+            </SearchableSelect>
+          </div>
+          <div>
+            <label className="label-text">Renewal Mode</label>
+            <SearchableSelect
+              className="input-field w-full"
+              value={form.renewalMode}
+              onChange={(e) => setForm({ ...form, renewalMode: e.target.value })}
+            >
+              <option value="BOTH">Both (Auto or Manual)</option>
+              <option value="AUTO">Automatic Renewal</option>
+              <option value="MANUAL">Manual Renewal</option>
+            </SearchableSelect>
           </div>
           <div>
             <label className="label-text">Monthly Base Fee (INR)</label>
@@ -415,6 +490,93 @@ export function CompaniesPage() {
               className="input-field tabular-nums"
               value={form.baseFeeRupees}
               onChange={(e) => setForm({ ...form, baseFeeRupees: e.target.value })}
+            />
+          </div>
+          <div>
+            <label className="label-text">One-Time Setup Fee (INR)</label>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              className="input-field tabular-nums"
+              value={form.setupFeeRupees}
+              onChange={(e) => setForm({ ...form, setupFeeRupees: e.target.value })}
+            />
+          </div>
+          <div>
+            <label className="label-text">Dedicated Hosting (INR/mo)</label>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              className="input-field tabular-nums"
+              value={form.hostingFeeRupees}
+              onChange={(e) => setForm({ ...form, hostingFeeRupees: e.target.value })}
+            />
+          </div>
+          <div>
+            <label className="label-text">Storage &amp; Backup (INR/mo)</label>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              className="input-field tabular-nums"
+              value={form.storageAddonRupees}
+              onChange={(e) => setForm({ ...form, storageAddonRupees: e.target.value })}
+            />
+          </div>
+          <div>
+            <label className="label-text">Included Users (Company-wise)</label>
+            <input
+              type="number"
+              min="0"
+              className="input-field tabular-nums"
+              value={form.includedUsers}
+              onChange={(e) => setForm({ ...form, includedUsers: e.target.value })}
+            />
+          </div>
+          <div>
+            <label className="label-text">Extra User Rate (INR/mo)</label>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              className="input-field tabular-nums"
+              value={form.extraUserRateRupees}
+              onChange={(e) => setForm({ ...form, extraUserRateRupees: e.target.value })}
+            />
+          </div>
+          <div>
+            <label className="label-text">Min. Monthly Charge (INR)</label>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              className="input-field tabular-nums"
+              value={form.minimumChargeRupees}
+              onChange={(e) => setForm({ ...form, minimumChargeRupees: e.target.value })}
+            />
+          </div>
+          <div>
+            <label className="label-text">Late Fee (INR)</label>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              className="input-field tabular-nums"
+              value={form.lateFeeRupees}
+              onChange={(e) => setForm({ ...form, lateFeeRupees: e.target.value })}
+            />
+          </div>
+          <div>
+            <label className="label-text">Free Trial Days</label>
+            <input
+              type="number"
+              min="0"
+              max="365"
+              className="input-field tabular-nums"
+              value={form.trialDays}
+              onChange={(e) => setForm({ ...form, trialDays: e.target.value })}
             />
           </div>
           <div>

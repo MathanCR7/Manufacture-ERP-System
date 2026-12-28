@@ -109,19 +109,37 @@ function diffDaysUTC(laterDate, earlierDate) {
   return Math.round((a - b) / MS_PER_DAY);
 }
 
+const CYCLE_MONTHS = {
+  MONTHLY: 1,
+  QUARTERLY: 3,
+  HALF_YEARLY: 6,
+  YEARLY: 12,
+  TWO_YEARLY: 24,
+  THREE_YEARLY: 36,
+};
+
+function getCycleMonths(billingCycle, customMonths = 1) {
+  if (billingCycle === 'CUSTOM') {
+    const parsed = Number.parseInt(customMonths, 10);
+    return Number.isFinite(parsed) && parsed >= 1 ? Math.min(60, parsed) : 1;
+  }
+  return CYCLE_MONTHS[billingCycle] || 1;
+}
+
 /**
  * Computes an inclusive advance billing period [periodStart, periodEnd]
  * and the following cycle's nextBillingDate.
  */
-function computeBillingPeriod(startInput, billingCycle) {
+function computeBillingPeriod(startInput, billingCycle, customMonths = 1) {
   const periodStart = startOfDayUTC(startInput);
-  const nextBillingDate =
-    billingCycle === 'YEARLY' ? addYearsUTC(periodStart, 1) : addMonthsUTC(periodStart, 1);
+  const months = getCycleMonths(billingCycle, customMonths);
+  const nextBillingDate = addMonthsUTC(periodStart, months);
   const periodEnd = addDaysUTC(nextBillingDate, -1);
   return {
     periodStart,
     periodEnd,
     nextBillingDate,
+    months,
   };
 }
 
@@ -145,5 +163,7 @@ module.exports = {
   addYearsUTC,
   diffDaysUTC,
   computeBillingPeriod,
+  getCycleMonths,
+  CYCLE_MONTHS,
   buildActivePeriodKey,
 };
