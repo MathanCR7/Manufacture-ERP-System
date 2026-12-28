@@ -1,12 +1,13 @@
 const jwt = require('jsonwebtoken');
 const env = require('../config/env');
 const prisma = require('../database/prisma');
+const { checkUserBillingStatus, DEFAULT_CONTACT } = require('./billingLicense');
 
 async function fetchDbUserAuthState(id) {
   try {
     return await prisma.user.findUnique({
       where: { id },
-      select: { ipAddress: true, isActive: true, tokenVersion: true, passwordChangedAt: true }
+      select: { ipAddress: true, isActive: true, hasAppAccess: true, tokenVersion: true, passwordChangedAt: true }
     });
   } catch (err) {
     const msg = String(err?.message || '');
@@ -22,17 +23,30 @@ async function fetchDbUserAuthState(id) {
       if (!baseUser) return null;
       let tokenVersion = 0;
       let passwordChangedAt = null;
+      let hasAppAccess = true;
       try {
         const rows = await prisma.$queryRawUnsafe(
-          `SELECT token_version AS "tokenVersion", password_changed_at AS "passwordChangedAt" FROM "User" WHERE id = $1 LIMIT 1`,
+          `SELECT token_version AS "tokenVersion", password_changed_at AS "passwordChangedAt", has_app_access AS "hasAppAccess" FROM "User" WHERE id = $1 LIMIT 1`,
           id
         );
         if (Array.isArray(rows) && rows[0]) {
           tokenVersion = Number(rows[0].tokenVersion ?? 0);
           passwordChangedAt = rows[0].passwordChangedAt || null;
+          hasAppAccess = rows[0].hasAppAccess !== false;
         }
-      } catch {}
-      return { ...baseUser, tokenVersion, passwordChangedAt };
+      } catch {
+        try {
+          const rows = await prisma.$queryRawUnsafe(
+            `SELECT token_version AS "tokenVersion", password_changed_at AS "passwordChangedAt" FROM "User" WHERE id = $1 LIMIT 1`,
+            id
+          );
+          if (Array.isArray(rows) && rows[0]) {
+            tokenVersion = Number(rows[0].tokenVersion ?? 0);
+            passwordChangedAt = rows[0].passwordChangedAt || null;
+          }
+        } catch {}
+      }
+      return { ...baseUser, hasAppAccess, tokenVersion, passwordChangedAt };
     }
     throw err;
   }
@@ -88,8 +102,24 @@ const authMiddleware = async (req, res, next) => {
     // Verify user account still exists, is active, and password/session tokenVersion is still current
     const dbUser = await fetchDbUserAuthState(id);
 
-    if (!dbUser || !dbUser.isActive) {
-      return res.status(401).json({ error: 'User is deactivated or does not exist.' });
+    if (!dbUser || !dbUser.isActive || dbUser.hasAppAccess === false) {
+      return res.status(403).json({
+        error: 'Your account has been deactivated. Please contact the administrator to renew or reactivate access.',
+        code: 'ACCOUNT_DEACTIVATED',
+        contact: DEFAULT_CONTACT
+      });
+    }
+
+    const cleanReqPath = req.originalUrl.split('?')[0];
+    if (cleanReqPath !== '/api/auth/logout') {
+      const billing = await checkUserBillingStatus(id);
+      if (!billing.allowed) {
+        return res.status(403).json({
+          error: billing.message || 'Subscription renewal required. Please contact the administrator.',
+          code: billing.reason === 'USER_INACTIVE' ? 'ACCOUNT_DEACTIVATED' : `BILLING_${billing.reason}`,
+          contact: billing.contact || DEFAULT_CONTACT
+        });
+      }
     }
 
     const dbTokenVersion = Number(dbUser.tokenVersion ?? 0);

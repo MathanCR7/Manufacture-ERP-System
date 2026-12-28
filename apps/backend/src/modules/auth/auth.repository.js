@@ -17,26 +17,33 @@ const AUTH_CORE_SELECT = {
 const AUTH_USER_SELECT = {
   ...AUTH_CORE_SELECT,
   username: true,
+  hasAppAccess: true,
   tokenVersion: true,
   passwordChangedAt: true
 };
 
 async function attachSecurityMetaIfMissing(user) {
   if (!user) return user;
-  if (user.tokenVersion !== undefined) return user;
+  if (user.tokenVersion !== undefined && user.hasAppAccess !== undefined) return user;
   try {
     const rows = await prisma.$queryRawUnsafe(
-      `SELECT token_version AS "tokenVersion", password_changed_at AS "passwordChangedAt" FROM "User" WHERE id = $1 LIMIT 1`,
+      `SELECT token_version AS "tokenVersion", password_changed_at AS "passwordChangedAt", has_app_access AS "hasAppAccess" FROM "User" WHERE id = $1 LIMIT 1`,
       user.id
     );
     const meta = Array.isArray(rows) ? rows[0] : null;
     return {
       ...user,
-      tokenVersion: Number(meta?.tokenVersion ?? 0),
-      passwordChangedAt: meta?.passwordChangedAt || null
+      hasAppAccess: user.hasAppAccess !== undefined ? user.hasAppAccess : (meta?.hasAppAccess !== false),
+      tokenVersion: user.tokenVersion !== undefined ? user.tokenVersion : Number(meta?.tokenVersion ?? 0),
+      passwordChangedAt: user.passwordChangedAt !== undefined ? user.passwordChangedAt : (meta?.passwordChangedAt || null)
     };
   } catch {
-    return { ...user, tokenVersion: 0, passwordChangedAt: null };
+    return {
+      ...user,
+      hasAppAccess: user.hasAppAccess !== undefined ? user.hasAppAccess : true,
+      tokenVersion: user.tokenVersion !== undefined ? user.tokenVersion : 0,
+      passwordChangedAt: user.passwordChangedAt !== undefined ? user.passwordChangedAt : null
+    };
   }
 }
 

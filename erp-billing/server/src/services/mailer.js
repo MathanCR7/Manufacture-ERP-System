@@ -1,6 +1,6 @@
 const nodemailer = require('nodemailer');
 const { env } = require('../config/env');
-const { buildOtpEmail, buildInvoiceEmail } = require('./emailTemplates');
+const { buildOtpEmail, buildInvoiceEmail, buildRenewalReminderEmail } = require('./emailTemplates');
 
 let cachedTransporter = null;
 
@@ -120,4 +120,33 @@ async function sendInvoiceEmail({ to, invoice, pdfBuffer }) {
   return { delivered: true, devLogged: false, messageId: info.messageId };
 }
 
-module.exports = { sendOtpEmail, sendInvoiceEmail, isSmtpConfigured };
+async function sendRenewalReminderEmail({ to, payload }) {
+  const message = buildRenewalReminderEmail({
+    issuerName: env.COMPANY_NAME,
+    contactEmail: env.SUPPORT_EMAIL,
+    contactPhone: env.SUPPORT_PHONE,
+    contactWhatsapp: env.SUPPORT_WHATSAPP,
+    portalUrl: env.PORTAL_URL,
+    ...payload,
+  });
+
+  if (!isSmtpConfigured()) {
+    if (env.IS_PRODUCTION) {
+      throw new Error('SMTP credentials are not configured in production; cannot send renewal reminder.');
+    }
+    console.log(`📧 [DEV RENEWAL REMINDER] Would send to ${to}: ${message.subject}`);
+    return { delivered: false, devLogged: true };
+  }
+
+  const transporter = getTransporter();
+  const info = await transporter.sendMail({
+    from: getFromHeader(),
+    to,
+    subject: message.subject,
+    text: message.text,
+    html: message.html,
+  });
+  return { delivered: true, devLogged: false, messageId: info.messageId };
+}
+
+module.exports = { sendOtpEmail, sendInvoiceEmail, sendRenewalReminderEmail, isSmtpConfigured };

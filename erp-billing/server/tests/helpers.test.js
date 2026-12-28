@@ -1,6 +1,6 @@
 const { looksLikeDbSecret, generateApiKey, hashApiKey } = require('../src/lib/crypto');
 const { formatINR, rupeesToPaise, percentOfPaise } = require('../src/lib/money');
-const { buildOtpEmail, buildInvoiceEmail } = require('../src/services/emailTemplates');
+const { buildOtpEmail, buildInvoiceEmail, buildRenewalReminderEmail } = require('../src/services/emailTemplates');
 const { generateInvoicePdfBuffer } = require('../src/services/invoicePdf');
 
 describe('Security, Money & Email Template Helpers', () => {
@@ -92,6 +92,52 @@ describe('Security, Money & Email Template Helpers', () => {
     expect(invMail.html).toContain('ABC &lt;Mfg&gt;');
     expect(invMail.html).toContain('Role-wise Summary');
     expect(invMail.html).toContain('User-wise Breakdown');
+  });
+
+  test('buildRenewalReminderEmail renders 7-day notice and overdue notice with users, dates, WhatsApp & escaped HTML', () => {
+    const reminder = buildRenewalReminderEmail({
+      companyName: 'VITTA <INDUSTRIES>',
+      issuerName: 'ERP Billing Console',
+      invoiceNumber: 'INV-202612-0009',
+      dueDate: new Date('2026-12-30T00:00:00.000Z'),
+      finalDate: new Date('2027-01-06T00:00:00.000Z'),
+      daysRemaining: 7,
+      amountPaise: 590000,
+      graceDays: 7,
+      users: [
+        { fullName: 'Arun <S>', email: 'arun@example.com', roleName: 'Supervisor', erpName: 'Manufacturing ERP' },
+        { fullName: 'Priya', email: 'priya@example.com', roleName: 'Main Admin', erpName: 'Manufacturing ERP' },
+      ],
+      contactEmail: 'mathansethupathy@gmail.com',
+      contactPhone: '9360163523',
+      contactWhatsapp: '9360163523',
+      portalUrl: 'https://billing.leonex.net',
+    });
+
+    expect(reminder.subject).toContain('Renewal Notice');
+    expect(reminder.subject).toContain('VITTA <INDUSTRIES>');
+    expect(reminder.html).toContain('VITTA &lt;INDUSTRIES&gt;');
+    expect(reminder.html).toContain('Arun &lt;S&gt;');
+    expect(reminder.html).toContain('Supervisor');
+    expect(reminder.html).toContain('Manufacturing ERP');
+    expect(reminder.html).toContain('7 day(s) remaining');
+    expect(reminder.html).toContain('30 Dec 2026');
+    expect(reminder.html).toContain('06 Jan 2027');
+    expect(reminder.html).toContain('mathansethupathy@gmail.com');
+    expect(reminder.html).toContain('9360163523');
+    expect(reminder.html).toContain('https://wa.me/919360163523?text=');
+    expect(reminder.html).toContain('Account%20Renewal%20Request');
+    expect(reminder.text).toContain('Arun <S> | Supervisor | Manufacturing ERP');
+
+    const overdue = buildRenewalReminderEmail({
+      companyName: 'VITTA INDUSTRIES',
+      dueDate: new Date('2026-12-20T00:00:00.000Z'),
+      finalDate: new Date('2026-12-27T00:00:00.000Z'),
+      daysRemaining: -3,
+      amountPaise: 590000,
+    });
+    expect(overdue.subject).toContain('OVERDUE');
+    expect(overdue.html).toContain('Overdue by 3 day(s)');
   });
 
   test('generateInvoicePdfBuffer emits a valid PDF binary', async () => {

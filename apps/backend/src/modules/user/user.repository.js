@@ -342,27 +342,36 @@ class UserRepository {
 
   async update(id, data) {
     const hasPasswordUpdate = Boolean(data && data.passwordHash);
+    const isDeactivating = Boolean(data && (data.isActive === false || data.hasAppAccess === false));
+    const shouldBumpTokenVersion = hasPasswordUpdate || isDeactivating;
     const executeUpdate = async (client, select, filteredData) => {
       const updated = await client.user.update({
         where: { id },
         data: filteredData,
         select
       });
-      if (hasPasswordUpdate) {
+      if (shouldBumpTokenVersion) {
         try {
-          await client.$executeRawUnsafe(
-            `UPDATE "User" SET token_version = COALESCE(token_version, 0) + 1, password_changed_at = CURRENT_TIMESTAMP WHERE id = $1`,
-            id
-          );
+          if (hasPasswordUpdate) {
+            await client.$executeRawUnsafe(
+              `UPDATE "User" SET token_version = COALESCE(token_version, 0) + 1, password_changed_at = CURRENT_TIMESTAMP WHERE id = $1`,
+              id
+            );
+          } else {
+            await client.$executeRawUnsafe(
+              `UPDATE "User" SET token_version = COALESCE(token_version, 0) + 1 WHERE id = $1`,
+              id
+            );
+          }
         } catch (err) {
-          console.warn('[UserRepository] Notice: Failed to bump token_version on password change:', err?.message || err);
+          console.warn('[UserRepository] Notice: Failed to bump token_version:', err?.message || err);
         }
       }
       return updated;
     };
 
     const runUpdateQuery = (select, filteredData) => {
-      if (!hasPasswordUpdate || typeof prisma.$transaction !== 'function') {
+      if (!shouldBumpTokenVersion || typeof prisma.$transaction !== 'function') {
         return executeUpdate(prisma, select, filteredData);
       }
       return prisma.$transaction((tx) => executeUpdate(tx, select, filteredData));
@@ -414,11 +423,20 @@ class UserRepository {
   }
 
   async delete(id) {
-    return prisma.user.update({
+    const updated = await prisma.user.update({
       where: { id },
       data: { isActive: false },
-      select: { id: true, isActive: true }
+      select: { id: true, name: true, isActive: true }
     });
+    try {
+      await prisma.$executeRawUnsafe(
+        `UPDATE "User" SET token_version = COALESCE(token_version, 0) + 1 WHERE id = $1`,
+        id
+      );
+    } catch (err) {
+      console.warn('[UserRepository] Notice: Failed to bump token_version on deactivate:', err?.message || err);
+    }
+    return updated;
   }
 
   async hardDelete(id) {

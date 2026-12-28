@@ -1208,10 +1208,25 @@ const AppShell = () => {
       const detail = e?.detail || {};
       if (detail?.userId && user?.id && detail.userId !== user.id) return;
       try {
+        const reasonCode = detail?.reason || '';
+        const isDeactivated = reasonCode === 'ACCOUNT_DEACTIVATED' || reasonCode.startsWith('BILLING_');
+        if (reasonCode) {
+          sessionStorage.setItem('leonex_logout_code', reasonCode);
+        } else {
+          sessionStorage.removeItem('leonex_logout_code');
+        }
         sessionStorage.setItem(
           'leonex_logout_reason',
-          detail?.message || 'Your password was updated. Please sign in again with your new password.'
+          detail?.message ||
+            (isDeactivated
+              ? 'Your account has been deactivated. Please contact the administrator to renew or reactivate access.'
+              : 'Your password was updated. Please sign in again with your new password.')
         );
+        if (detail?.contact) {
+          sessionStorage.setItem('leonex_logout_contact', JSON.stringify(detail.contact));
+        } else {
+          sessionStorage.removeItem('leonex_logout_contact');
+        }
       } catch {}
       performLogoutCleanup(user?.id);
       sseManager.disconnect();

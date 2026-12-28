@@ -5,6 +5,8 @@ process.env.OTP_TTL_SECONDS = '60';
 process.env.OTP_RESEND_COOLDOWN_SECONDS = '30';
 process.env.OTP_EMAIL = 'mathansethupathy@gmail.com';
 process.env.ADMIN1_USERNAME = 'Mathan';
+process.env.ADMIN1_PHONE = '9360163523';
+process.env.SUPPORT_PHONE = '9360163523';
 
 const request = require('supertest');
 
@@ -25,6 +27,7 @@ jest.mock('../src/services/mailer', () => ({
     return { delivered: true, devLogged: false };
   }),
   sendInvoiceEmail: jest.fn(async () => ({ delivered: true, devLogged: false })),
+  sendRenewalReminderEmail: jest.fn(async () => ({ delivered: true, devLogged: false })),
   isSmtpConfigured: () => true,
 }));
 
@@ -125,6 +128,25 @@ describe('Passwordless 1-Minute Email OTP Auth Flow', () => {
       .send({ username: 'mathansethupathy@gmail.com' });
     expect(res.status).toBe(200);
     expect(res.body.username).toBe('mathan');
+    expect(sentOtp).toMatch(/^\d{6}$/);
+  });
+
+  test('allows requesting OTP using registered mobile/WhatsApp number (with or without +91)', async () => {
+    const res1 = await request(app)
+      .post('/api/auth/request-otp')
+      .send({ username: '9360163523' });
+    expect(res1.status).toBe(200);
+    expect(res1.body.username).toBe('mathan');
+    expect(sentOtp).toMatch(/^\d{6}$/);
+
+    // Reset cooldown to test +91 formatted input
+    state.otps = [];
+    sentOtp = null;
+    const res2 = await request(app)
+      .post('/api/auth/request-otp')
+      .send({ username: '+91 93601 63523' });
+    expect(res2.status).toBe(200);
+    expect(res2.body.username).toBe('mathan');
     expect(sentOtp).toMatch(/^\d{6}$/);
   });
 

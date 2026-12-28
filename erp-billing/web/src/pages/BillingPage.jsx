@@ -334,6 +334,19 @@ export function BillingPage() {
     );
   };
 
+  const handleSendReminder = async () => {
+    if (!selectedCustomerId) return;
+    setBusy(true);
+    try {
+      const { data } = await api.post(`/billing/reminders/send/${selectedCustomerId}`, {});
+      showToast(data.message, data.devLogged ? 'info' : 'success');
+    } catch (err) {
+      showToast(getApiError(err, 'Failed to send renewal reminder'), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -343,10 +356,18 @@ export function BillingPage() {
             Preview role-wise and user-wise charges, generate advance invoices, PDF export &amp; email
           </p>
         </div>
-        <button type="button" disabled={busy} onClick={handleGenerateDue} className="btn-secondary">
-          <Zap className="h-4 w-4 text-amber-600" />
-          Generate All Due Invoices
-        </button>
+        <div className="flex flex-wrap gap-2">
+          {selectedCustomerId && (
+            <button type="button" disabled={busy} onClick={handleSendReminder} className="btn-secondary">
+              <Mail className="h-4 w-4 text-brand-600" />
+              Send Renewal Notice
+            </button>
+          )}
+          <button type="button" disabled={busy} onClick={handleGenerateDue} className="btn-secondary">
+            <Zap className="h-4 w-4 text-amber-600" />
+            Generate All Due Invoices
+          </button>
+        </div>
       </div>
 
       {/* Live Preview Card with Selective Billing Controls */}

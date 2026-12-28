@@ -505,9 +505,175 @@ function buildInvoiceEmail({ invoice, issuer }) {
   };
 }
 
+function buildRenewalReminderEmail({
+  companyName,
+  issuerName,
+  invoiceNumber = null,
+  dueDate,
+  finalDate,
+  daysRemaining,
+  amountPaise = 0,
+  graceDays = 7,
+  users = [],
+  contactEmail = 'mathansethupathy@gmail.com',
+  contactPhone = '9360163523',
+  contactWhatsapp = '9360163523',
+  portalUrl = '',
+}) {
+  const brand = issuerName || 'ERP Billing Console';
+  const safeCompany = escapeHtml(companyName);
+  const safeBrand = escapeHtml(brand);
+  const isOverdue = Number(daysRemaining) < 0;
+  const accent = isOverdue ? '#dc2626' : '#d97706';
+  const badgeBg = isOverdue ? '#fef2f2' : '#fef3c7';
+  const badgeText = isOverdue ? '#991b1b' : '#92400e';
+  const urgencyLabel = isOverdue
+    ? `Overdue by ${Math.abs(Number(daysRemaining))} day(s) — Action Required Immediately`
+    : Number(daysRemaining) === 0
+    ? 'Due Today — Renewal Action Required'
+    : `Renewal Reminder — ${Number(daysRemaining)} day(s) remaining`;
+
+  const waDigits = String(contactWhatsapp || contactPhone).replace(/\D/g, '');
+  const waFull = waDigits.length === 10 ? `91${waDigits}` : waDigits;
+  const waMessage = encodeURIComponent(
+    `Hello, regarding ERP Subscription Renewal for ${companyName}${invoiceNumber ? ` (${invoiceNumber})` : ''}.`
+  );
+  const mailSubject = encodeURIComponent(
+    `Account Renewal Request - ${companyName}`
+  );
+  const mailBody = encodeURIComponent(
+    `Company Name: ${companyName}\nInvoice: ${invoiceNumber || 'Upcoming Renewal'}\nDue Date: ${formatDateDisplay(dueDate)}\nFinal Date: ${formatDateDisplay(finalDate)}\n\nPlease help us renew our ERP subscription.`
+  );
+
+  const userRows = (users || [])
+    .map(
+      (u) => `
+      <tr>
+        <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;font-size:12px;color:#0f172a;">
+          <strong>${escapeHtml(u.fullName || u.username || '-')}</strong>
+          ${u.email ? `<br /><span style="font-size:11px;color:#64748b;">${escapeHtml(u.email)}</span>` : ''}
+        </td>
+        <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;font-size:12px;color:#334155;">${escapeHtml(u.roleName || '-')}</td>
+        <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;font-size:12px;color:#475569;">${escapeHtml(u.erpName || '-')}</td>
+      </tr>`
+    )
+    .join('');
+
+  const bodyHtml = `
+    <tr>
+      <td class="px-mobile" style="padding:26px 32px;background-color:#0f172a;background-image:linear-gradient(135deg,#0f172a 0%,${isOverdue ? '#7f1d1d' : '#78350f'} 100%);">
+        <div style="font-size:11px;font-weight:700;letter-spacing:1.3px;text-transform:uppercase;color:#fde68a;">${safeBrand}</div>
+        <div class="header-title" style="margin-top:8px;font-size:22px;font-weight:800;line-height:28px;color:#ffffff;">Subscription Renewal Required</div>
+        <div style="margin-top:8px;display:inline-block;padding:4px 12px;border-radius:999px;background-color:${badgeBg};color:${badgeText};font-size:11px;font-weight:700;">${escapeHtml(urgencyLabel)}</div>
+      </td>
+    </tr>
+    <tr>
+      <td class="px-mobile" style="padding:24px 32px;">
+        <p style="margin:0 0 16px 0;font-size:14px;line-height:22px;color:#334155;">
+          Dear <strong style="color:#0f172a;">${safeCompany}</strong> team, your ERP subscription requires renewal to avoid automatic account deactivation across all connected users and browsers.
+        </p>
+
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:20px;">
+          <tr>
+            <td style="padding:14px 18px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                ${buildDetailRow('Company Name', companyName)}
+                ${invoiceNumber ? buildDetailRow('Invoice Number', invoiceNumber) : ''}
+                ${buildDetailRow('Due Date', formatDateDisplay(dueDate))}
+                ${buildDetailRow('Final Date (Auto-Deactivation)', `${formatDateDisplay(finalDate)} (after ${graceDays} grace days)`)}
+                ${buildDetailRow('Amount Payable', formatINR(amountPaise, { showDecimals: true }), true)}
+              </table>
+            </td>
+          </tr>
+        </table>
+
+        ${
+          userRows
+            ? `
+        <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.9px;color:#475569;margin-bottom:8px;">Active Accounts Affected (${users.length})</div>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e2e8f0;border-radius:8px;margin-bottom:20px;">
+          <thead>
+            <tr style="background-color:#f1f5f9;">
+              <th align="left" style="padding:8px 10px;font-size:11px;font-weight:700;color:#475569;text-transform:uppercase;border-bottom:1px solid #e2e8f0;">User / Login</th>
+              <th align="left" style="padding:8px 10px;font-size:11px;font-weight:700;color:#475569;text-transform:uppercase;border-bottom:1px solid #e2e8f0;">Role</th>
+              <th align="left" style="padding:8px 10px;font-size:11px;font-weight:700;color:#475569;text-transform:uppercase;border-bottom:1px solid #e2e8f0;">ERP</th>
+            </tr>
+          </thead>
+          <tbody>${userRows}</tbody>
+        </table>`
+            : ''
+        }
+
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;margin-bottom:16px;">
+          <tr>
+            <td style="padding:16px 18px;font-size:13px;line-height:21px;color:#1e3a8a;">
+              <strong>Need help renewing? Contact Administrator:</strong><br />
+              <strong>Email:</strong> <a href="mailto:${escapeHtml(contactEmail)}?subject=${mailSubject}&body=${mailBody}" style="color:#1d4ed8;text-decoration:none;">${escapeHtml(contactEmail)}</a><br />
+              <strong>Mobile / WhatsApp:</strong> <a href="tel:+91${escapeHtml(contactPhone.replace(/\D/g, '').slice(-10))}" style="color:#1d4ed8;text-decoration:none;">+91 ${escapeHtml(contactPhone)}</a>
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:12px;">
+                <tr>
+                  <td style="padding-right:8px;padding-bottom:6px;">
+                    <a href="mailto:${escapeHtml(contactEmail)}?subject=${mailSubject}&body=${mailBody}" style="display:inline-block;padding:9px 16px;border-radius:7px;background-color:#2563eb;color:#ffffff;font-size:12px;font-weight:700;text-decoration:none;">Email Renewal Request</a>
+                  </td>
+                  <td style="padding-bottom:6px;">
+                    <a href="https://wa.me/${waFull}?text=${waMessage}" target="_blank" style="display:inline-block;padding:9px 16px;border-radius:7px;background-color:#16a34a;color:#ffffff;font-size:12px;font-weight:700;text-decoration:none;">WhatsApp Administrator</a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#fef2f2;border-left:4px solid #dc2626;border-radius:4px;">
+          <tr>
+            <td style="padding:11px 14px;font-size:12px;line-height:18px;color:#991b1b;">
+              <strong>Important Notice:</strong> If payment is not received by <strong>${escapeHtml(formatDateDisplay(finalDate))}</strong>, all listed ERP accounts will be automatically deactivated until renewal is completed.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  `;
+
+  const html = wrapEmailLayout({
+    title: `Renewal Notice — ${companyName}`,
+    preheader: `${urgencyLabel}. Final date: ${formatDateDisplay(finalDate)}.`,
+    accentColor: accent,
+    bodyHtml,
+    footerNote: `${brand} • Contact: ${contactEmail} • Phone/WhatsApp: +91 ${contactPhone}${portalUrl ? ` • ${portalUrl}` : ''}`,
+  });
+
+  const text = [
+    `${brand} — Subscription Renewal Required`,
+    urgencyLabel,
+    '',
+    `Company: ${companyName}`,
+    invoiceNumber ? `Invoice: ${invoiceNumber}` : '',
+    `Due Date: ${formatDateDisplay(dueDate)}`,
+    `Final Date (Auto-Deactivation): ${formatDateDisplay(finalDate)}`,
+    `Amount Payable: ${formatINR(amountPaise, { showDecimals: true })}`,
+    '',
+    'Affected Users:',
+    ...(users || []).map((u) => `  - ${u.fullName} | ${u.roleName} | ${u.erpName}`),
+    '',
+    `Contact Email: ${contactEmail}`,
+    `Phone / WhatsApp: +91 ${contactPhone}`,
+    `WhatsApp Link: https://wa.me/${waFull}?text=${waMessage}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  return {
+    subject: `${isOverdue ? 'OVERDUE' : 'Renewal Notice'}: ${companyName} ERP subscription (${formatDateDisplay(dueDate)})`,
+    html,
+    text,
+  };
+}
+
 module.exports = {
   buildOtpEmail,
   buildInvoiceEmail,
+  buildRenewalReminderEmail,
   escapeHtml,
   formatDateTimeIST,
   parseDeviceLabel,

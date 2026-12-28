@@ -2,6 +2,7 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const env = require('../../config/env');
 const authRepository = require('./auth.repository');
+const { checkUserBillingStatus, DEFAULT_CONTACT } = require('../../middlewares/billingLicense');
 
 class AuthService {
   async login(identifier, password, ip) {
@@ -10,13 +11,34 @@ class AuthService {
     }
 
     const user = await authRepository.findUserByLogin(identifier);
-    if (!user || !user.isActive) {
+    if (!user) {
       throw { status: 401, name: 'Unauthorized', code: 'INVALID_CREDENTIALS', message: 'Invalid username/email or password.' };
     }
 
     const isMatch = await bcrypt.compare(password, user.passwordHash);
     if (!isMatch) {
       throw { status: 401, name: 'Unauthorized', code: 'INVALID_CREDENTIALS', message: 'Invalid username/email or password.' };
+    }
+
+    if (!user.isActive || user.hasAppAccess === false) {
+      throw {
+        status: 403,
+        name: 'Forbidden',
+        code: 'ACCOUNT_DEACTIVATED',
+        message: 'Your account has been deactivated. Please contact the administrator to reactivate or renew your account.',
+        contact: DEFAULT_CONTACT
+      };
+    }
+
+    const billing = await checkUserBillingStatus(user.id);
+    if (!billing.allowed) {
+      throw {
+        status: 403,
+        name: 'Forbidden',
+        code: billing.reason === 'USER_INACTIVE' ? 'ACCOUNT_DEACTIVATED' : `BILLING_${billing.reason}`,
+        message: billing.message || 'Subscription renewal required. Please contact the administrator.',
+        contact: billing.contact || DEFAULT_CONTACT
+      };
     }
 
     const token = jwt.sign(

@@ -26,12 +26,20 @@ function evaluateLicense({
   userAccess,
   invoices = [],
   now = new Date(),
+  contact = null,
 }) {
+  const defaultContact = contact || {
+    email: process.env.SUPPORT_EMAIL || process.env.OTP_EMAIL || 'mathansethupathy@gmail.com',
+    phone: process.env.SUPPORT_PHONE || '9360163523',
+    whatsapp: process.env.SUPPORT_WHATSAPP || '9360163523',
+  };
+
   if (!erpInstance) {
     return {
       allowed: false,
       reason: 'INVALID_API_KEY',
       message: 'Invalid or unrecognized ERP API key.',
+      contact: defaultContact,
       role: null,
       company: null,
       user: null,
@@ -43,6 +51,7 @@ function evaluateLicense({
       allowed: false,
       reason: 'ERP_INACTIVE',
       message: `ERP instance "${erpInstance.name}" is currently ${erpInstance.status.toLowerCase()}.`,
+      contact: defaultContact,
       role: null,
       company: null,
       user: null,
@@ -54,7 +63,8 @@ function evaluateLicense({
     return {
       allowed: false,
       reason: 'NO_ACCESS',
-      message: 'No central license assignment found for this ERP user ID.',
+      message: 'No central license assignment found for this ERP user ID. Contact administrator.',
+      contact: defaultContact,
       role: null,
       company: null,
       user: null,
@@ -67,6 +77,7 @@ function evaluateLicense({
   const effectiveStatus = getEffectiveUserStatus(user, now);
 
   const basePayload = {
+    contact: defaultContact,
     role: { id: role.id, code: role.code, name: role.name },
     company: {
       id: company.id,
@@ -94,15 +105,15 @@ function evaluateLicense({
     return {
       allowed: false,
       reason: 'USER_INACTIVE',
-      message: 'Access to this ERP has been disabled for this user.',
+      message: 'Account deactivated. Please contact the administrator to renew or reactivate access.',
       ...basePayload,
     };
   }
 
   if (effectiveStatus === 'INACTIVE') {
     const msg = !user.isActive
-      ? 'This user account is deactivated in the central portal.'
-      : `This user became inactive on ${formatDateISTISO(user.inactiveFrom)} (IST).`;
+      ? 'Account deactivated. Please contact the administrator to renew or reactivate access.'
+      : `Account became inactive on ${formatDateISTISO(user.inactiveFrom)} (IST). Please contact administrator.`;
     return {
       allowed: false,
       reason: 'USER_INACTIVE',
@@ -115,7 +126,7 @@ function evaluateLicense({
     return {
       allowed: false,
       reason: 'SUSPENDED',
-      message: `Company "${company.name}" is suspended.`,
+      message: `Company "${company.name}" is suspended. Please contact administrator for renewal.`,
       ...basePayload,
     };
   }
@@ -143,13 +154,15 @@ function evaluateLicense({
   if (overdueInvoices.length > 0) {
     const oldest = overdueInvoices[0];
     const daysOverdue = diffDaysUTC(today, oldest.dueDate);
+    const finalDate = formatDateISO(addDaysUTC(oldest.dueDate, graceDays));
     return {
       allowed: false,
       reason: 'OVERDUE',
-      message: `Invoice ${oldest.invoiceNumber} is overdue by ${daysOverdue} day(s) (grace period: ${graceDays} days).`,
+      message: `Subscription renewal required: invoice ${oldest.invoiceNumber} is overdue by ${daysOverdue} day(s) (final date ${finalDate} passed). Please renew to restore access.`,
       overdueInvoice: {
         invoiceNumber: oldest.invoiceNumber,
         dueDate: formatDateISO(oldest.dueDate),
+        finalDate,
         daysOverdue,
         balancePaise: Math.max(0, Number(oldest.totalPaise || 0) - Number(oldest.paidPaise || 0)),
       },
@@ -175,10 +188,11 @@ function evaluateLicense({
   if (openInvoicesWithinGrace.length === 0) {
     if (coveredThrough) {
       if (today.getTime() > addDaysUTC(coveredThrough, graceDays).getTime()) {
+        const finalDate = formatDateISO(addDaysUTC(coveredThrough, graceDays));
         return {
           allowed: false,
           reason: 'EXPIRED',
-          message: `Subscription expired on ${formatDateISO(coveredThrough)} (grace period of ${graceDays} days has ended).`,
+          message: `Subscription renewal required: plan expired on ${formatDateISO(coveredThrough)} (final date ${finalDate} passed). Please take action to renew.`,
           ...basePayload,
         };
       }
@@ -187,7 +201,7 @@ function evaluateLicense({
         return {
           allowed: false,
           reason: 'NOT_BILLED',
-          message: `No paid or active invoice exists past the initial ${graceDays}-day grace window from ${formatDateISO(company.startDate)}.`,
+          message: `Subscription action required: no active or paid invoice past the ${graceDays}-day grace window from ${formatDateISO(company.startDate)}.`,
           ...basePayload,
         };
       }

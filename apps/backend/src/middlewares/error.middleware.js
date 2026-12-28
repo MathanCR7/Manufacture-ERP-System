@@ -88,7 +88,8 @@ const errorHandler = async (err, req, res, next) => {
   res.status(statusCode).json({
     error: isClientError ? errorMessage : (err?.name || defaultName),
     message: errorMessage,
-    code: err?.code || defaultCode
+    code: err?.code || defaultCode,
+    ...(err?.contact ? { contact: err.contact } : {})
   });
 };
 

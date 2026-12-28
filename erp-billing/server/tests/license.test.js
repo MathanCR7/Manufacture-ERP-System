@@ -87,6 +87,7 @@ describe('License & Access Blocking Engine', () => {
     const blocked = evaluateLicense({ ...sched, now: new Date('2026-12-04T18:30:00.000Z') });
     expect(blocked.allowed).toBe(false);
     expect(blocked.reason).toBe('USER_INACTIVE');
+    expect(blocked.contact.email).toBe('mathansethupathy@gmail.com');
   });
 
   test('blocks with SUSPENDED when company is suspended', () => {
@@ -119,7 +120,14 @@ describe('License & Access Blocking Engine', () => {
     const blocked = evaluateLicense({ ...f, now: new Date('2026-12-09T00:00:00.000Z') });
     expect(blocked.allowed).toBe(false);
     expect(blocked.reason).toBe('OVERDUE');
+    expect(blocked.message).toMatch(/renewal required/i);
     expect(blocked.overdueInvoice.invoiceNumber).toBe('INV-202612-0001');
+    expect(blocked.overdueInvoice.finalDate).toBe('2026-12-08');
+    expect(blocked.contact).toEqual({
+      email: 'mathansethupathy@gmail.com',
+      phone: '9360163523',
+      whatsapp: '9360163523',
+    });
   });
 
   test('blocks with EXPIRED when prior paid subscription ended past grace days', () => {
@@ -141,6 +149,8 @@ describe('License & Access Blocking Engine', () => {
     const blocked = evaluateLicense({ ...f, now: new Date('2026-12-08T00:00:00.000Z') });
     expect(blocked.allowed).toBe(false);
     expect(blocked.reason).toBe('EXPIRED');
+    expect(blocked.message).toMatch(/renewal required/i);
+    expect(blocked.contact.phone).toBe('9360163523');
   });
 
   test('blocks with NOT_BILLED when never billed past initial grace window', () => {

@@ -95,12 +95,16 @@ api.interceptors.response.use(
     const status = error.response?.status;
     const errorCode = error.response?.data?.code || '';
     const errorMessage = error.response?.data?.error || error.response?.data?.message || '';
+    const errorContact = error.response?.data?.contact || null;
     const reqUrl = String(error.config?.url || '');
     const isLoginRequest = reqUrl.includes('/auth/login');
+    const isAccountOrBillingBlock =
+      errorCode === 'ACCOUNT_DEACTIVATED' || String(errorCode).startsWith('BILLING_');
 
     const isUnauthorizedOrExpired =
       !isLoginRequest &&
       (status === 401 ||
+        (status === 403 && isAccountOrBillingBlock) ||
         (status === 403 && typeof errorMessage === 'string' && (
           errorMessage.toLowerCase().includes('expired token') ||
           errorMessage.toLowerCase().includes('invalid token') ||
@@ -108,17 +112,33 @@ api.interceptors.response.use(
         )));
 
     if (isUnauthorizedOrExpired) {
-      if (
-        errorCode === 'PASSWORD_CHANGED_SESSION_REVOKED' ||
-        (typeof errorMessage === 'string' && errorMessage.toLowerCase().includes('password was updated'))
-      ) {
-        try {
+      try {
+        if (isAccountOrBillingBlock) {
+          sessionStorage.setItem('leonex_logout_code', errorCode);
+          sessionStorage.setItem(
+            'leonex_logout_reason',
+            errorMessage ||
+              (errorCode === 'ACCOUNT_DEACTIVATED'
+                ? 'Your account has been deactivated. Please contact the administrator to renew or reactivate access.'
+                : 'Subscription renewal required. Please contact the administrator.')
+          );
+          if (errorContact) {
+            sessionStorage.setItem('leonex_logout_contact', JSON.stringify(errorContact));
+          } else {
+            sessionStorage.removeItem('leonex_logout_contact');
+          }
+        } else if (
+          errorCode === 'PASSWORD_CHANGED_SESSION_REVOKED' ||
+          (typeof errorMessage === 'string' && errorMessage.toLowerCase().includes('password was updated'))
+        ) {
+          sessionStorage.setItem('leonex_logout_code', errorCode || 'PASSWORD_CHANGED_SESSION_REVOKED');
           sessionStorage.setItem(
             'leonex_logout_reason',
             errorMessage || 'Your password was updated. Please sign in again with your new password.'
           );
-        } catch {}
-      }
+          sessionStorage.removeItem('leonex_logout_contact');
+        }
+      } catch {}
       useAuthStore.getState().clearAuth();
       if (window.location.pathname !== '/login') {
         window.location.href = '/login';

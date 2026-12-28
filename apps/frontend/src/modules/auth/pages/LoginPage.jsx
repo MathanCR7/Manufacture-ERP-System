@@ -2,8 +2,29 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLogin } from '../hooks/useLogin';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Lock, Mail, ChevronRight, LayoutDashboard, Factory, ShieldCheck, Sparkles, Activity, Eye, EyeOff } from 'lucide-react';
+import { Lock, Mail, ChevronRight, LayoutDashboard, Factory, ShieldCheck, Sparkles, Activity, Eye, EyeOff, Phone, MessageCircle, X, AlertTriangle, Building2, User } from 'lucide-react';
 import { getRedirectPathByRole } from '@/app/store/authStore';
+
+const DEFAULT_SUPPORT_CONTACT = {
+  email: 'mathansethupathy@gmail.com',
+  phone: '9360163523',
+  whatsapp: '9360163523',
+};
+
+const isRenewalOrDeactivationCode = (code) =>
+  code === 'ACCOUNT_DEACTIVATED' || String(code || '').startsWith('BILLING_');
+
+const formatWhatsAppHref = (contact, text) => {
+  const digits = String(contact?.whatsapp || contact?.phone || DEFAULT_SUPPORT_CONTACT.whatsapp).replace(/\D/g, '');
+  const full = digits.length === 10 ? `91${digits}` : digits;
+  return `https://wa.me/${full}?text=${encodeURIComponent(text)}`;
+};
+
+const formatPhoneDisplay = (phone) => {
+  const digits = String(phone || DEFAULT_SUPPORT_CONTACT.phone).replace(/\D/g, '').slice(-10);
+  if (digits.length === 10) return `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`;
+  return phone || `+91 ${DEFAULT_SUPPORT_CONTACT.phone}`;
+};
 
 const LoginPage = () => {
   const [email, setEmail] = useState('');
@@ -12,18 +33,69 @@ const LoginPage = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [isExiting, setIsExiting] = useState(false);
   const [sessionNotice, setSessionNotice] = useState('');
+  const [sessionCode, setSessionCode] = useState('');
+  const [sessionContact, setSessionContact] = useState(DEFAULT_SUPPORT_CONTACT);
+  const [showContactModal, setShowContactModal] = useState(false);
+  const [reqCompany, setReqCompany] = useState('');
+  const [reqUsername, setReqUsername] = useState('');
+  const [reqMobile, setReqMobile] = useState('');
+  const [reqSubmitted, setReqSubmitted] = useState(false);
 
   useEffect(() => {
     try {
       const reason = sessionStorage.getItem('leonex_logout_reason');
-      if (reason) {
-        setSessionNotice(reason);
+      const code = sessionStorage.getItem('leonex_logout_code') || '';
+      const rawContact = sessionStorage.getItem('leonex_logout_contact');
+      if (reason) setSessionNotice(reason);
+      if (code) setSessionCode(code);
+      if (rawContact) {
+        const parsed = JSON.parse(rawContact);
+        if (parsed && typeof parsed === 'object') {
+          setSessionContact({ ...DEFAULT_SUPPORT_CONTACT, ...parsed });
+        }
       }
     } catch {}
   }, []);
   
-  const { mutateAsync, isLoading, error } = useLogin();
+  const { mutateAsync, isLoading, error, errorCode, errorContact } = useLogin();
   const navigate = useNavigate();
+
+  const activeCode = error ? errorCode : sessionCode;
+  const activeMessage = error || sessionNotice;
+  const activeContact = (error ? errorContact : sessionContact) || DEFAULT_SUPPORT_CONTACT;
+  const showRenewalActions = isRenewalOrDeactivationCode(activeCode);
+  const isBillingBlock = String(activeCode || '').startsWith('BILLING_');
+
+  const openContactModal = () => {
+    if (!reqUsername && email.trim()) setReqUsername(email.trim());
+    setReqSubmitted(false);
+    setShowContactModal(true);
+  };
+
+  const buildRenewalBody = () => {
+    const lines = [
+      'Hello Administrator,',
+      '',
+      'I would like to request account renewal / reactivation.',
+      '',
+      `Company Name: ${reqCompany.trim() || '-'}`,
+      `Username: ${reqUsername.trim() || email.trim() || '-'}`,
+      `Mobile Number: ${reqMobile.trim() || '-'}`,
+      activeMessage ? `Status / Reason: ${activeMessage}` : '',
+      '',
+      'Please review and reactivate my access. Thank you.',
+    ];
+    return lines.filter((l, i, arr) => l !== '' || arr[i - 1] !== '').join('\n');
+  };
+
+  const handleRenewalMailSubmit = (e) => {
+    e.preventDefault();
+    const subject = 'Account Renewal Request';
+    const body = buildRenewalBody();
+    const mailtoUrl = `mailto:${activeContact.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    setReqSubmitted(true);
+    window.location.href = mailtoUrl;
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -41,7 +113,7 @@ const LoginPage = () => {
   };
 
   return (
-    <div className="h-screen w-full relative overflow-hidden bg-slate-950 text-slate-200 selection:bg-indigo-500/30 font-sans flex items-center justify-center">
+    <div className="min-h-screen w-full relative overflow-x-hidden overflow-y-auto py-8 sm:py-0 bg-slate-950 text-slate-200 selection:bg-indigo-500/30 font-sans flex items-center justify-center">
       
       {/* Animated Background Orbs */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
@@ -168,26 +240,69 @@ const LoginPage = () => {
 
               <form onSubmit={handleSubmit} className="space-y-5 relative z-10">
                 <AnimatePresence>
-                  {sessionNotice && !error && (
+                  {activeMessage && (
                     <motion.div
                       initial={{ opacity: 0, height: 0, y: -10 }}
                       animate={{ opacity: 1, height: 'auto', y: 0 }}
                       exit={{ opacity: 0, height: 0, y: -10 }}
-                      className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-sm flex items-start gap-3 mb-4"
+                      className={`p-3.5 rounded-xl text-sm mb-4 border ${
+                        showRenewalActions
+                          ? 'bg-red-500/10 border-red-500/30 text-red-200'
+                          : error
+                          ? 'bg-red-500/10 border-red-500/20 text-red-400'
+                          : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                      }`}
                     >
-                      <Lock className="w-5 h-5 shrink-0 mt-0.5 text-amber-400" />
-                      <span>{sessionNotice}</span>
-                    </motion.div>
-                  )}
-                  {error && (
-                    <motion.div
-                      initial={{ opacity: 0, height: 0, y: -10 }}
-                      animate={{ opacity: 1, height: 'auto', y: 0 }}
-                      exit={{ opacity: 0, height: 0, y: -10 }}
-                      className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm flex items-start gap-3 mb-4"
-                    >
-                      <ShieldCheck className="w-5 h-5 shrink-0 mt-0.5" />
-                      <span>{error}</span>
+                      <div className="flex items-start gap-3">
+                        {showRenewalActions ? (
+                          <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5 text-red-400" />
+                        ) : error ? (
+                          <ShieldCheck className="w-5 h-5 shrink-0 mt-0.5 text-red-400" />
+                        ) : (
+                          <Lock className="w-5 h-5 shrink-0 mt-0.5 text-amber-400" />
+                        )}
+                        <div className="space-y-1.5 min-w-0">
+                          {showRenewalActions && (
+                            <p className="font-semibold text-red-300 text-xs uppercase tracking-wider">
+                              {isBillingBlock ? 'Subscription Renewal Required' : 'Account Deactivated'}
+                            </p>
+                          )}
+                          <p className="leading-snug">{activeMessage}</p>
+                          {showRenewalActions && (
+                            <div className="pt-2 space-y-2">
+                              <button
+                                type="button"
+                                onClick={openContactModal}
+                                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500 hover:bg-red-400 text-white text-xs font-semibold transition-colors cursor-pointer"
+                              >
+                                <Mail className="w-3.5 h-3.5" />
+                                Click here to contact administrator
+                              </button>
+                              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-300">
+                                <a
+                                  href={`tel:+91${String(activeContact.phone).replace(/\D/g, '').slice(-10)}`}
+                                  className="inline-flex items-center gap-1 hover:text-white transition-colors"
+                                >
+                                  <Phone className="w-3 h-3 text-indigo-400" />
+                                  {formatPhoneDisplay(activeContact.phone)}
+                                </a>
+                                <a
+                                  href={formatWhatsAppHref(
+                                    activeContact,
+                                    `Hello Administrator, my ERP account is deactivated / needs renewal. Username: ${email.trim() || '-'}`
+                                  )}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300 transition-colors"
+                                >
+                                  <MessageCircle className="w-3 h-3" />
+                                  WhatsApp
+                                </a>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -285,7 +400,13 @@ const LoginPage = () => {
               <div className="mt-6 pt-5 border-t border-white/10 text-center relative z-10">
                 <p className="text-sm text-slate-500">
                   Having trouble logging in? <br/>
-                  <a href="#" className="font-medium text-slate-300 hover:text-white transition-colors mt-1 inline-block border-b border-transparent hover:border-white">Contact System Administrator</a>
+                  <button
+                    type="button"
+                    onClick={openContactModal}
+                    className="font-medium text-slate-300 hover:text-white transition-colors mt-1 inline-block border-b border-transparent hover:border-white cursor-pointer"
+                  >
+                    Contact System Administrator
+                  </button>
                 </p>
               </div>
             </div>
@@ -293,6 +414,122 @@ const LoginPage = () => {
         </motion.div>
       </motion.div>
       
+      {/* Contact / Account Renewal Request Modal */}
+      <AnimatePresence>
+        {showContactModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm"
+            onClick={() => setShowContactModal(false)}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 12 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md bg-slate-900 border border-white/10 rounded-2xl p-6 shadow-2xl text-slate-200"
+            >
+              <div className="flex items-start justify-between gap-3 mb-4">
+                <div>
+                  <h3 className="text-lg font-bold text-white">Account Renewal Request</h3>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Send your details to <span className="text-indigo-300">{activeContact.email}</span>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowContactModal(false)}
+                  aria-label="Close modal"
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleRenewalMailSubmit} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">Company Name *</label>
+                  <div className="relative">
+                    <Building2 className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      required
+                      value={reqCompany}
+                      onChange={(e) => setReqCompany(e.target.value)}
+                      placeholder="e.g. VITTA INDUSTRIES"
+                      className="w-full pl-9 pr-3 py-2.5 bg-slate-950/70 border border-white/10 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">Username *</label>
+                  <div className="relative">
+                    <User className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      required
+                      value={reqUsername}
+                      onChange={(e) => setReqUsername(e.target.value)}
+                      placeholder="Your ERP username or email"
+                      className="w-full pl-9 pr-3 py-2.5 bg-slate-950/70 border border-white/10 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">Mobile Number *</label>
+                  <div className="relative">
+                    <Phone className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="tel"
+                      required
+                      value={reqMobile}
+                      onChange={(e) => setReqMobile(e.target.value)}
+                      placeholder="10-digit mobile number"
+                      className="w-full pl-9 pr-3 py-2.5 bg-slate-950/70 border border-white/10 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+                    />
+                  </div>
+                </div>
+
+                {reqSubmitted && (
+                  <p className="text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-3 py-2">
+                    Your email client has been opened with subject &ldquo;Account Renewal Request&rdquo;. If it did not open, email <strong>{activeContact.email}</strong> or use WhatsApp below.
+                  </p>
+                )}
+
+                <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                  <button
+                    type="submit"
+                    className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition-colors cursor-pointer"
+                  >
+                    <Mail className="w-4 h-4" />
+                    Open Email Request
+                  </button>
+                  <a
+                    href={formatWhatsAppHref(
+                      activeContact,
+                      `Account Renewal Request\nCompany Name: ${reqCompany.trim() || '-'}\nUsername: ${reqUsername.trim() || email.trim() || '-'}\nMobile Number: ${reqMobile.trim() || '-'}`
+                    )}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition-colors"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    WhatsApp
+                  </a>
+                </div>
+                <p className="text-center text-xs text-slate-500">
+                  Direct phone / WhatsApp: <span className="text-slate-300">{formatPhoneDisplay(activeContact.phone)}</span>
+                </p>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Footer minimal */}
       <div className="absolute bottom-4 w-full text-center text-xs text-slate-600/80 hidden sm:block pointer-events-none">
         &copy; {new Date().getFullYear()} ERP. All rights reserved. Let's Build the Future.

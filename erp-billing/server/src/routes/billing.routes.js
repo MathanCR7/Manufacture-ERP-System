@@ -12,6 +12,7 @@ const {
 } = require('../services/invoiceService');
 const { generateInvoicePdfBuffer } = require('../services/invoicePdf');
 const { sendInvoiceEmail } = require('../services/mailer');
+const { sendCustomerRenewalReminder, runDueRenewalReminders } = require('../services/scheduler');
 
 const router = express.Router();
 
@@ -317,6 +318,34 @@ router.post('/invoices/:id/void', validate(voidBodySchema), async (req, res, nex
     });
 
     return res.json({ invoice: formatInvoice(voided) });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/reminders/send/:customerId', async (req, res, next) => {
+  try {
+    const result = await sendCustomerRenewalReminder(req.params.customerId, {
+      invoiceId: req.body?.invoiceId || null,
+      req,
+      admin: req.admin,
+      force: true,
+    });
+    return res.json({
+      message: result.devLogged
+        ? `Dev mode: renewal notice logged for ${result.recipients.join(', ')}.`
+        : `Renewal reminder emailed to ${result.recipients.join(', ')}.`,
+      ...result,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/reminders/send-due', async (_req, res, next) => {
+  try {
+    const summary = await runDueRenewalReminders();
+    return res.json(summary);
   } catch (err) {
     return next(err);
   }

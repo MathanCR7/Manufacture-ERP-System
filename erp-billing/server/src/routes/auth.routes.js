@@ -79,11 +79,19 @@ async function createAndDispatchOtp(admin, req, { isResend = false } = {}) {
 
 async function handleRequestOtp(req, res, next) {
   try {
-    const identifier = req.validated.body.username.toLowerCase();
+    const rawIdentifier = req.validated.body.username.trim();
+    const identifier = rawIdentifier.toLowerCase();
+    const digitsOnly = rawIdentifier.replace(/\D/g, '');
+    const normalizedPhone = digitsOnly.length >= 10 ? digitsOnly.slice(-10) : '';
+    const adminPhoneDigits = String(env.ADMIN1_PHONE || env.SUPPORT_PHONE || '').replace(/\D/g, '').slice(-10);
+
     let admin = await prisma.admin.findUnique({ where: { username: identifier } });
 
-    // Also allow entering the registered OTP_EMAIL (resolves to primary admin account).
-    if (!admin && env.OTP_EMAIL && identifier === env.OTP_EMAIL.trim().toLowerCase()) {
+    // Also allow entering registered OTP_EMAIL OR primary admin mobile/WhatsApp number.
+    const matchesPrimaryEmail = env.OTP_EMAIL && identifier === env.OTP_EMAIL.trim().toLowerCase();
+    const matchesPrimaryPhone = adminPhoneDigits && normalizedPhone && normalizedPhone === adminPhoneDigits;
+
+    if (!admin && (matchesPrimaryEmail || matchesPrimaryPhone)) {
       const primaryUsername = (env.ADMIN1_USERNAME || '').trim().toLowerCase();
       if (primaryUsername) {
         admin = await prisma.admin.findUnique({ where: { username: primaryUsername } });

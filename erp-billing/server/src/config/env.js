@@ -48,6 +48,11 @@ const env = {
   ADMIN2_NAME: process.env.ADMIN2_NAME || 'Operations Admin',
 
   OTP_EMAIL: process.env.OTP_EMAIL || 'mathansethupathy@gmail.com',
+  ADMIN1_PHONE: process.env.ADMIN1_PHONE || '9360163523',
+  SUPPORT_EMAIL: process.env.SUPPORT_EMAIL || process.env.OTP_EMAIL || 'mathansethupathy@gmail.com',
+  SUPPORT_PHONE: process.env.SUPPORT_PHONE || '9360163523',
+  SUPPORT_WHATSAPP: process.env.SUPPORT_WHATSAPP || '9360163523',
+  REMINDER_DAYS_BEFORE: Math.max(1, toNumber(process.env.REMINDER_DAYS_BEFORE, 7)),
   OTP_TTL_SECONDS: Math.max(30, toNumber(process.env.OTP_TTL_SECONDS, 60)),
   OTP_MAX_ATTEMPTS: Math.max(1, toNumber(process.env.OTP_MAX_ATTEMPTS, 5)),
   OTP_RESEND_COOLDOWN_SECONDS: Math.max(10, toNumber(process.env.OTP_RESEND_COOLDOWN_SECONDS, 30)),
