@@ -297,7 +297,7 @@ export function CompaniesPage() {
               className="input-field"
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="ABC Manufacturing Pvt Ltd"
+              placeholder="e.g. Acme Industries Pvt Ltd"
             />
           </div>
           <div>

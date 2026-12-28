@@ -244,9 +244,9 @@ export function BillingPage() {
                             <div key={i}>
                               {a.erpName}: <strong>{a.roleName}</strong> (ID: {a.externalUserId}){' '}
                               {a.isCharged ? (
-                                <span className="font-semibold text-brand-600">• Billed</span>
+                                <span className="whitespace-nowrap font-semibold text-brand-600">• Billed</span>
                               ) : (
-                                <span className="text-slate-400">• Included</span>
+                                <span className="whitespace-nowrap text-slate-400">• Included</span>
                               )}
                             </div>
                           ))}
@@ -285,8 +285,9 @@ export function BillingPage() {
       <div className="card p-5">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
           <div className="w-full max-w-sm">
-            <label className="label-text">Preview Next Invoice For Company</label>
+            <label htmlFor="preview-customer-select" className="label-text">Preview Next Invoice For Company</label>
             <select
+              id="preview-customer-select"
               className="input-field"
               value={selectedCustomerId}
               onChange={(e) => setSelectedCustomerId(e.target.value)}
@@ -311,19 +312,17 @@ export function BillingPage() {
           <div className="py-8 text-center text-sm text-slate-500">Calculating preview…</div>
         ) : preview ? (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 px-4 py-2.5 text-xs text-slate-700">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg bg-slate-50 px-4 py-2.5 text-xs text-slate-700">
               <Badge tone="indigo">{preview.billingCycle}</Badge>
               <Badge tone="slate">{preview.billingMethod === 'PER_ERP' ? 'Per ERP' : 'Global (Highest Role)'}</Badge>
-              <span>
+              <span className="whitespace-nowrap">
                 Period: <strong>{formatDate(preview.periodStart)}</strong> &ndash;{' '}
                 <strong>{formatDate(preview.periodEnd)}</strong>
               </span>
-              <span>&bull;</span>
-              <span>
+              <span className="whitespace-nowrap">
                 Due: <strong>{formatDate(preview.dueDate)}</strong>
               </span>
-              <span>&bull;</span>
-              <span>
+              <span className="whitespace-nowrap">
                 Billable: <strong>{preview.billableUserCount} user(s)</strong> ({preview.billableSeatCount} seat(s))
               </span>
             </div>
@@ -368,19 +367,23 @@ export function BillingPage() {
       <div className="card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
           <h3 className="text-base font-bold text-slate-900">Issued Invoices</h3>
-          <div className="flex flex-wrap gap-2">
-            <div className="relative">
+          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+            <div className="relative w-full sm:w-64">
               <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
               <input
+                id="invoice-search"
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search invoice # or company…"
-                className="input-field w-56 pl-9"
+                aria-label="Search invoices"
+                className="input-field w-full pl-9"
               />
             </div>
             <select
-              className="input-field w-36"
+              id="invoice-status-filter"
+              aria-label="Filter invoices by status"
+              className="input-field w-full sm:w-36"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
             >
@@ -422,7 +425,7 @@ export function BillingPage() {
               ) : (
                 invoices.map((inv) => (
                   <tr key={inv.id} className="hover:bg-slate-50/70">
-                    <td className="px-4 py-3.5">
+                    <td className="px-4 py-3.5 whitespace-nowrap">
                       <div className="font-semibold text-slate-900">{inv.invoiceNumber}</div>
                       <div className="text-xs text-slate-500">
                         {inv.billingCycle} • {inv.billingMethod === 'PER_ERP' ? 'Per ERP' : 'Global'}

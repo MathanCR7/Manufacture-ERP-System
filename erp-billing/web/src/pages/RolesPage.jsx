@@ -149,7 +149,7 @@ export function RolesPage() {
                       {r.activeAssignedCount ?? 0}
                     </td>
                     <td className="px-4 py-3.5">
-                      <Badge tone={r.isActive ? 'green' : 'red'}>{r.isActive ? 'Active' : 'Inactive'}</Badge>
+                      <Badge tone={r.isActive ? 'green' : 'red'}>{r.isActive ? 'ACTIVE' : 'INACTIVE'}</Badge>
                     </td>
                     <td className="px-4 py-3.5">
                       <div className="flex items-center justify-end gap-1">

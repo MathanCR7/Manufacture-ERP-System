@@ -19,6 +19,7 @@ import {
   Tooltip,
   CartesianGrid,
   Legend,
+  LabelList,
 } from 'recharts';
 import { api, getApiError } from '../lib/api';
 import { formatDate, formatINR } from '../lib/format';
@@ -62,6 +63,19 @@ export function DashboardPage() {
     Billed: Number((row.billedPaise / 100).toFixed(2)),
     Collected: Number((row.collectedPaise / 100).toFixed(2)),
   }));
+  const maxChartValue = chartData.reduce(
+    (max, r) => Math.max(max, r.Billed, r.Collected),
+    0
+  );
+  const formatYAxis = (v) => {
+    const n = Number(v || 0);
+    if (n === 0) return '₹0';
+    if (n >= 1000) {
+      const k = n / 1000;
+      return `₹${Number.isInteger(k) ? k : k.toFixed(1)}k`;
+    }
+    return `₹${n}`;
+  };
 
   const erpData = data?.usersPerErp || [];
 
@@ -83,7 +97,7 @@ export function DashboardPage() {
       to: '/users',
     },
     {
-      title: 'Monthly Recurring Rev.',
+      title: 'Monthly Recurring Revenue',
       value: formatINR(kpis.mrrPaise || 0),
       sub: 'Ex-GST normalized monthly run rate',
       icon: TrendingUp,
@@ -158,12 +172,15 @@ export function DashboardPage() {
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                 <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#64748b' }} axisLine={false} tickLine={false} />
                 <YAxis
+                  allowDecimals={false}
+                  domain={maxChartValue === 0 ? [0, 1000] : ['auto', 'auto']}
                   tick={{ fontSize: 12, fill: '#64748b' }}
                   axisLine={false}
                   tickLine={false}
-                  tickFormatter={(v) => `₹${v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v}`}
+                  tickFormatter={formatYAxis}
                 />
                 <Tooltip
+                  separator=": "
                   formatter={(value) => `₹${Number(value).toLocaleString('en-IN')}`}
                   contentStyle={{ borderRadius: 10, borderColor: '#e2e8f0', fontSize: 12 }}
                 />
@@ -184,18 +201,26 @@ export function DashboardPage() {
           </div>
           <div className="h-44 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={erpData} layout="vertical" margin={{ top: 0, right: 16, left: 0, bottom: 0 }}>
-                <XAxis type="number" hide />
+              <BarChart data={erpData} layout="vertical" margin={{ top: 0, right: 30, left: 0, bottom: 0 }}>
+                <XAxis type="number" allowDecimals={false} hide />
                 <YAxis
                   type="category"
                   dataKey="name"
-                  width={120}
+                  width={150}
+                  interval={0}
                   tick={{ fontSize: 11, fill: '#334155' }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} />
-                <Bar dataKey="activeUsers" name="Active Users" fill="#4f46e5" radius={[0, 6, 6, 0]} barSize={20} />
+                <Bar dataKey="activeUsers" name="Active Users" fill="#4f46e5" radius={[0, 6, 6, 0]} barSize={20} minPointSize={2}>
+                  <LabelList
+                    dataKey="activeUsers"
+                    position="right"
+                    formatter={(v) => String(v ?? 0)}
+                    style={{ fontSize: 11, fontWeight: 700, fill: '#334155' }}
+                  />
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
           </div>

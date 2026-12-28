@@ -342,7 +342,7 @@ export function UsersPage() {
                     </td>
                     <td className="px-4 py-3.5">
                       <Badge tone={u.isActive ? 'green' : 'red'}>
-                        {u.isActive ? 'Active' : 'Inactive'}
+                        {u.isActive ? 'ACTIVE' : 'INACTIVE'}
                       </Badge>
                     </td>
                     <td className="px-4 py-3.5">

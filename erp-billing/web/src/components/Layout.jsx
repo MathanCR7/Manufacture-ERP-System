@@ -106,6 +106,7 @@ export function Layout() {
                 type="button"
                 onClick={() => setDrawerOpen(false)}
                 className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+                aria-label="Close menu"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -148,9 +149,10 @@ export function Layout() {
               type="button"
               onClick={logout}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 lg:hidden"
+              aria-label="Sign Out"
             >
               <LogOut className="h-3.5 w-3.5" />
-              Out
+              <span className="hidden sm:inline">Sign Out</span>
             </button>
           </div>
         </header>

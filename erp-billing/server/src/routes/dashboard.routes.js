@@ -122,7 +122,7 @@ router.get('/', async (_req, res, next) => {
     for (let i = 5; i >= 0; i--) {
       const d = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - i, 1));
       const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
-      const label = d.toLocaleDateString('en-IN', { month: 'short', year: '2-digit', timeZone: 'UTC' });
+      const label = d.toLocaleDateString('en-US', { month: 'short', year: '2-digit', timeZone: 'UTC' });
       monthBuckets.set(key, { key, month: label, billedPaise: 0, collectedPaise: 0 });
       monthLabels.push(key);
     }

@@ -45,7 +45,7 @@ export function LoginPage() {
       setExpiresIn(data.expiresInSeconds || 300);
       setResendCooldown(data.resendCooldownSeconds || 30);
       setOtp('');
-      setInfo(data.message);
+      setInfo('');
       setStep('otp');
     } catch (err) {
       setError(getApiError(err, 'Invalid username or password'));

@@ -117,34 +117,36 @@ export function PaymentsPage() {
       </div>
 
       {/* Summary cards */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-        <div className="card p-4 lg:col-span-2">
+      <div className="space-y-3">
+        <div className="card flex flex-wrap items-center justify-between gap-2 px-5 py-4">
           <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Total Collected</div>
-          <div className="tabular-nums mt-1 text-2xl font-extrabold text-emerald-700">
+          <div className="tabular-nums text-2xl font-extrabold text-emerald-700">
             {formatINR(summary.totalCollectedPaise, { decimals: 2 })}
           </div>
         </div>
-        {METHODS.map((m) => {
-          const item = (summary.byMethod || []).find((x) => x.method === m);
-          return (
-            <button
-              key={m}
-              type="button"
-              onClick={() => setMethodFilter(methodFilter === m ? '' : m)}
-              className={`card p-3.5 text-left transition ${
-                methodFilter === m ? 'border-brand-600 ring-2 ring-brand-500/20' : 'hover:border-slate-300'
-              }`}
-            >
-              <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-                <span>{m}</span>
-                <span>{item?.count || 0}x</span>
-              </div>
-              <div className="tabular-nums mt-1 text-base font-bold text-slate-900">
-                {formatINR(item?.amountPaise || 0)}
-              </div>
-            </button>
-          );
-        })}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {METHODS.map((m) => {
+            const item = (summary.byMethod || []).find((x) => x.method === m);
+            return (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setMethodFilter(methodFilter === m ? '' : m)}
+                className={`card p-3.5 text-left transition ${
+                  methodFilter === m ? 'border-brand-600 ring-2 ring-brand-500/20' : 'hover:border-slate-300'
+                }`}
+              >
+                <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                  <span>{m}</span>
+                  <span>{item?.count || 0}x</span>
+                </div>
+                <div className="tabular-nums mt-1 text-base font-bold text-slate-900">
+                  {formatINR(item?.amountPaise || 0)}
+                </div>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div className="card overflow-hidden">
