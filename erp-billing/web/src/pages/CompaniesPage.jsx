@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Plus, Search, Pencil, Power, FileText } from 'lucide-react';
 import { api, getApiError } from '../lib/api';
 import { formatDate, formatINR, paiseToRupeeInput, toDateInputValue } from '../lib/format';
-import { Badge, statusTone } from '../components/Badge';
+import { Badge, billingMethodLabel, statusTone } from '../components/Badge';
 import { Modal } from '../components/Modal';
 import { useToast } from '../context/ToastContext';
 
@@ -207,7 +207,7 @@ export function CompaniesPage() {
                     <td className="px-4 py-3.5">
                       <div className="flex flex-wrap gap-1">
                         <Badge tone="indigo">{c.billingCycle}</Badge>
-                        <Badge tone="slate">{c.billingMethod === 'PER_ERP' ? 'Per ERP' : 'Global'}</Badge>
+                        <Badge tone="slate">{billingMethodLabel(c.billingMethod)}</Badge>
                       </div>
                       <div className="mt-1 text-xs text-slate-500">
                         Base: {formatINR(c.baseFeePaise)}/mo
@@ -394,14 +394,16 @@ export function CompaniesPage() {
             </select>
           </div>
           <div>
-            <label className="label-text">User Billing Method</label>
+            <label className="label-text">Billing Method</label>
             <select
               className="input-field"
               value={form.billingMethod}
               onChange={(e) => setForm({ ...form, billingMethod: e.target.value })}
             >
-              <option value="GLOBAL">Global (default — highest role once)</option>
-              <option value="PER_ERP">Per ERP (charged per ERP access)</option>
+              <option value="GLOBAL">User-wise — Global (highest role once)</option>
+              <option value="PER_ERP">User-wise — Per ERP (each ERP access)</option>
+              <option value="ROLE_WISE">Role-wise (grouped by role price)</option>
+              <option value="COMPANY_WISE">Company-wise (flat base fee only)</option>
             </select>
           </div>
           <div>

@@ -21,6 +21,8 @@ enum BillingCycle {
 enum BillingMethod {
   GLOBAL
   PER_ERP
+  ROLE_WISE
+  COMPANY_WISE
 }
 
 enum CustomerStatus {

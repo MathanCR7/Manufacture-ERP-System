@@ -13,8 +13,9 @@ import {
 } from 'lucide-react';
 import { api, getApiError } from '../lib/api';
 import { formatDate, formatINR } from '../lib/format';
-import { Badge, statusTone } from '../components/Badge';
+import { Badge, billingMethodLabel, statusTone } from '../components/Badge';
 import { Modal } from '../components/Modal';
+import { Pagination } from '../components/Pagination';
 import { useToast } from '../context/ToastContext';
 
 export function BillingPage() {
@@ -24,6 +25,10 @@ export function BillingPage() {
 
   const [companies, setCompanies] = useState([]);
   const [selectedCustomerId, setSelectedCustomerId] = useState(searchParams.get('customerId') || '');
+  const [billingMethodOverride, setBillingMethodOverride] = useState('');
+  const [selectedUserIds, setSelectedUserIds] = useState(null); // null = all
+  const [selectedRoleIds, setSelectedRoleIds] = useState(null); // null = all
+  const [baseFeeOverrideRupees, setBaseFeeOverrideRupees] = useState('');
   const [preview, setPreview] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
 
@@ -32,6 +37,8 @@ export function BillingPage() {
   const [statusFilter, setStatusFilter] = useState('');
   const [cycleFilter, setCycleFilter] = useState('');
   const [search, setSearch] = useState('');
+  const [invPage, setInvPage] = useState(1);
+  const [invPageSize, setInvPageSize] = useState(10);
 
   const [activeInvoice, setActiveInvoice] = useState(null);
   const [voidModal, setVoidModal] = useState(null);
@@ -65,14 +72,25 @@ export function BillingPage() {
     }
   };
 
-  const loadPreview = async (customerId) => {
+  const loadPreview = async (customerId, overrides = {}) => {
     if (!customerId) {
       setPreview(null);
       return;
     }
     setPreviewLoading(true);
     try {
-      const { data } = await api.get(`/billing/preview/${customerId}`);
+      const m = overrides.billingMethodOverride !== undefined ? overrides.billingMethodOverride : billingMethodOverride;
+      const u = overrides.selectedUserIds !== undefined ? overrides.selectedUserIds : selectedUserIds;
+      const r = overrides.selectedRoleIds !== undefined ? overrides.selectedRoleIds : selectedRoleIds;
+      const b = overrides.baseFeeOverrideRupees !== undefined ? overrides.baseFeeOverrideRupees : baseFeeOverrideRupees;
+
+      const params = {};
+      if (m) params.billingMethod = m;
+      if (Array.isArray(u)) params.selectedUserIds = u.join(',');
+      if (Array.isArray(r)) params.selectedRoleIds = r.join(',');
+      if (b !== '' && b !== null && b !== undefined) params.baseFeeOverrideRupees = b;
+
+      const { data } = await api.get(`/billing/preview/${customerId}`, { params });
       setPreview(data.preview);
     } catch (err) {
       showToast(getApiError(err, 'Failed to preview invoice'), 'error');
@@ -87,10 +105,28 @@ export function BillingPage() {
   }, []);
 
   useEffect(() => {
-    if (selectedCustomerId) loadPreview(selectedCustomerId);
+    setSelectedUserIds(null);
+    setSelectedRoleIds(null);
+    setBillingMethodOverride('');
+    setBaseFeeOverrideRupees('');
+    if (selectedCustomerId) {
+      loadPreview(selectedCustomerId, {
+        billingMethodOverride: '',
+        selectedUserIds: null,
+        selectedRoleIds: null,
+        baseFeeOverrideRupees: '',
+      });
+    }
   }, [selectedCustomerId]);
 
   useEffect(() => {
+    if (!selectedCustomerId) return;
+    const t = setTimeout(() => loadPreview(selectedCustomerId), 200);
+    return () => clearTimeout(t);
+  }, [billingMethodOverride, selectedUserIds, selectedRoleIds, baseFeeOverrideRupees]);
+
+  useEffect(() => {
+    setInvPage(1);
     const t = setTimeout(loadInvoices, 200);
     return () => clearTimeout(t);
   }, [statusFilter, cycleFilter, search]);
@@ -99,7 +135,13 @@ export function BillingPage() {
     if (!selectedCustomerId) return;
     setBusy(true);
     try {
-      const { data } = await api.post(`/billing/invoices/generate/${selectedCustomerId}`, {});
+      const payload = {
+        ...(billingMethodOverride ? { billingMethodOverride } : {}),
+        ...(Array.isArray(selectedUserIds) ? { selectedUserIds } : {}),
+        ...(Array.isArray(selectedRoleIds) ? { selectedRoleIds } : {}),
+        ...(baseFeeOverrideRupees !== '' ? { baseFeeOverrideRupees: Number(baseFeeOverrideRupees) } : {}),
+      };
+      const { data } = await api.post(`/billing/invoices/generate/${selectedCustomerId}`, payload);
       showToast(`Invoice ${data.invoice.invoiceNumber} created`);
       loadInvoices();
       loadCompanies();
@@ -109,6 +151,22 @@ export function BillingPage() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const toggleUserSelection = (userId) => {
+    const allIds = (preview?.availableUsers || []).map((u) => u.id);
+    const current = Array.isArray(selectedUserIds) ? new Set(selectedUserIds) : new Set(allIds);
+    if (current.has(userId)) current.delete(userId);
+    else current.add(userId);
+    setSelectedUserIds([...current]);
+  };
+
+  const toggleRoleSelection = (roleId) => {
+    const allIds = (preview?.availableRoles || []).map((r) => r.id);
+    const current = Array.isArray(selectedRoleIds) ? new Set(selectedRoleIds) : new Set(allIds);
+    if (current.has(roleId)) current.delete(roleId);
+    else current.add(roleId);
+    setSelectedRoleIds([...current]);
   };
 
   const handleGenerateDue = async () => {
@@ -291,11 +349,11 @@ export function BillingPage() {
         </button>
       </div>
 
-      {/* Live Preview Card */}
+      {/* Live Preview Card with Selective Billing Controls */}
       <div className="card p-5">
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
-          <div className="w-full max-w-sm">
-            <label htmlFor="preview-customer-select" className="label-text">Preview Next Invoice For Company</label>
+        <div className="mb-4 grid items-end gap-3 lg:grid-cols-12">
+          <div className="lg:col-span-4">
+            <label htmlFor="preview-customer-select" className="label-text">Company</label>
             <select
               id="preview-customer-select"
               className="input-field"
@@ -305,18 +363,139 @@ export function BillingPage() {
               <option value="">Select a company…</option>
               {companies.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name} ({c.billingCycle} • {c.billingMethod === 'PER_ERP' ? 'Per ERP' : 'Global'})
+                  {c.name} ({c.billingCycle})
                 </option>
               ))}
             </select>
           </div>
-          {preview && (
-            <button type="button" disabled={busy} onClick={handleGenerateSingle} className="btn-primary">
-              <FileText className="h-4 w-4" />
-              Create Invoice ({formatINR(preview.totalPaise, { decimals: 2 })})
-            </button>
-          )}
+          <div className="lg:col-span-3">
+            <label htmlFor="preview-method-select" className="label-text">Billing Mode</label>
+            <select
+              id="preview-method-select"
+              className="input-field"
+              value={billingMethodOverride}
+              onChange={(e) => {
+                setBillingMethodOverride(e.target.value);
+                setSelectedUserIds(null);
+                setSelectedRoleIds(null);
+              }}
+            >
+              <option value="">Company Default</option>
+              <option value="GLOBAL">User-wise (Global)</option>
+              <option value="PER_ERP">User-wise (Per ERP)</option>
+              <option value="ROLE_WISE">Role-wise</option>
+              <option value="COMPANY_WISE">Company-wise (Flat Fee)</option>
+            </select>
+          </div>
+          <div className="lg:col-span-2">
+            <label htmlFor="preview-base-override" className="label-text">
+              {(billingMethodOverride || preview?.billingMethod) === 'COMPANY_WISE' ? 'Flat Fee (₹/mo)' : 'Base Fee (₹)'}
+            </label>
+            <input
+              id="preview-base-override"
+              type="number"
+              min="0"
+              step="0.01"
+              placeholder={preview ? String((preview.customer?.baseFeePaise || 0) / 100) : '0'}
+              className="input-field tabular-nums"
+              value={baseFeeOverrideRupees}
+              onChange={(e) => setBaseFeeOverrideRupees(e.target.value)}
+            />
+          </div>
+          <div className="flex justify-end lg:col-span-3">
+            {preview && (
+              <button type="button" disabled={busy} onClick={handleGenerateSingle} className="btn-primary w-full lg:w-auto">
+                <FileText className="h-4 w-4" />
+                Create ({formatINR(preview.totalPaise, { decimals: 2 })})
+              </button>
+            )}
+          </div>
         </div>
+
+        {/* Selective Checkboxes */}
+        {preview && (billingMethodOverride || preview.billingMethod) === 'ROLE_WISE' && (preview.availableRoles || []).length > 0 && (
+          <div className="mb-4 rounded-lg border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-700 dark:bg-slate-800/50">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">
+                Select Roles to Include
+              </span>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => setSelectedRoleIds(null)} className="font-semibold text-brand-600 hover:underline">
+                  Select All
+                </button>
+                <button type="button" onClick={() => setSelectedRoleIds([])} className="font-semibold text-slate-500 hover:underline">
+                  Clear
+                </button>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {preview.availableRoles.map((r) => {
+                const checked = !Array.isArray(selectedRoleIds) || selectedRoleIds.includes(r.id);
+                return (
+                  <label
+                    key={r.id}
+                    className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                      checked
+                        ? 'border-brand-500 bg-blue-50 text-brand-800 dark:border-brand-500/70 dark:bg-brand-600/20 dark:text-blue-200'
+                        : 'border-slate-200 bg-white text-slate-500 dark:border-slate-700 dark:bg-slate-900'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleRoleSelection(r.id)}
+                      className="h-3.5 w-3.5 rounded text-brand-600"
+                    />
+                    {r.name} ({r.seatCount}) — {r.monthlyPricePaise === 0 ? 'Free' : formatINR(r.monthlyPricePaise)}
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {preview &&
+          ['GLOBAL', 'PER_ERP'].includes(billingMethodOverride || preview.billingMethod) &&
+          (preview.availableUsers || []).length > 0 && (
+            <div className="mb-4 rounded-lg border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-700 dark:bg-slate-800/50">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">
+                  Selective User Billing ({Array.isArray(selectedUserIds) ? selectedUserIds.length : preview.availableUsers.length}/{preview.availableUsers.length} selected)
+                </span>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => setSelectedUserIds(null)} className="font-semibold text-brand-600 hover:underline">
+                    Select All
+                  </button>
+                  <button type="button" onClick={() => setSelectedUserIds([])} className="font-semibold text-slate-500 hover:underline">
+                    Clear
+                  </button>
+                </div>
+              </div>
+              <div className="grid max-h-40 gap-1.5 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
+                {preview.availableUsers.map((u) => {
+                  const checked = !Array.isArray(selectedUserIds) || selectedUserIds.includes(u.id);
+                  return (
+                    <label
+                      key={u.id}
+                      className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition ${
+                        checked
+                          ? 'border-brand-400 bg-white text-slate-900 dark:border-brand-500/60 dark:bg-slate-900 dark:text-slate-100'
+                          : 'border-slate-200 bg-slate-100/70 text-slate-400 dark:border-slate-700 dark:bg-slate-800/40'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleUserSelection(u.id)}
+                        className="h-3.5 w-3.5 shrink-0 rounded text-brand-600"
+                      />
+                      <span className="truncate font-semibold">{u.fullName}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
         {previewLoading ? (
           <div className="py-8 text-center text-sm text-slate-500">Calculating preview…</div>
@@ -324,7 +503,7 @@ export function BillingPage() {
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg bg-slate-50 px-4 py-2.5 text-xs text-slate-700">
               <Badge tone="indigo">{preview.billingCycle}</Badge>
-              <Badge tone="slate">{preview.billingMethod === 'PER_ERP' ? 'Per ERP' : 'Global (Highest Role)'}</Badge>
+              <Badge tone="slate">{billingMethodLabel(preview.billingMethod)}</Badge>
               <span className="whitespace-nowrap">
                 Period: <strong>{formatDate(preview.periodStart)}</strong> &ndash;{' '}
                 <strong>{formatDate(preview.periodEnd)}</strong>
@@ -445,7 +624,7 @@ export function BillingPage() {
                   </td>
                 </tr>
               ) : (
-                invoices.map((inv) => (
+                invoices.slice((invPage - 1) * invPageSize, invPage * invPageSize).map((inv) => (
                   <tr key={inv.id} className="hover:bg-slate-50/70">
                     <td className="px-4 py-3.5 whitespace-nowrap">
                       <div className="font-semibold text-slate-900">{inv.invoiceNumber}</div>
@@ -541,7 +720,7 @@ export function BillingPage() {
           ) : invoices.length === 0 ? (
             <div className="p-8 text-center text-sm text-slate-500">No invoices generated yet.</div>
           ) : (
-            invoices.map((inv) => (
+            invoices.slice((invPage - 1) * invPageSize, invPage * invPageSize).map((inv) => (
               <div key={inv.id} className="space-y-2.5 p-4">
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -585,6 +764,23 @@ export function BillingPage() {
           )}
         </div>
       </div>
+
+      {!invoicesLoading && invoices.length > 0 && (
+        <div className="card overflow-hidden">
+          <Pagination
+            totalItems={invoices.length}
+            page={invPage}
+            pageSize={invPageSize}
+            pageSizeOptions={[5, 10, 25]}
+            onPageChange={setInvPage}
+            onPageSizeChange={(n) => {
+              setInvPageSize(n);
+              setInvPage(1);
+            }}
+            label="invoices"
+          />
+        </div>
+      )}
 
       {/* Invoice Detail / Print Modal */}
       <Modal

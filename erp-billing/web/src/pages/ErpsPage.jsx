@@ -1,15 +1,19 @@
 import { useEffect, useState } from 'react';
-import { Plus, KeyRound, Pencil, Server, Copy, Check, ShieldAlert, ExternalLink } from 'lucide-react';
+import { Plus, KeyRound, Pencil, Server, Copy, Check, ShieldAlert, ExternalLink, Search } from 'lucide-react';
 import { api, getApiError } from '../lib/api';
 import { formatDateTime } from '../lib/format';
 import { Badge, statusTone } from '../components/Badge';
 import { Modal } from '../components/Modal';
+import { Pagination } from '../components/Pagination';
 import { useToast } from '../context/ToastContext';
 
 export function ErpsPage() {
   const [erps, setErps] = useState([]);
   const [industries, setIndustries] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(6);
 
   const [erpModalOpen, setErpModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -139,13 +143,26 @@ export function ErpsPage() {
     setTimeout(() => setCopied(false), 2500);
   };
 
+  const filteredErps = erps.filter((erp) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return [erp.name, erp.code, erp.hostingUrl, erp.industry?.name, erp.dbRefNote]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase()
+      .includes(q);
+  });
+  const totalPages = Math.max(1, Math.ceil(filteredErps.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedErps = filteredErps.slice((safePage - 1) * pageSize, safePage * pageSize);
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-slate-900">ERP Hosting &amp; API Keys</h2>
           <p className="text-sm text-slate-500">
-            Manage isolated ERP deployments (add 4th, 5th, or more anytime). Keys are stored hashed only.
+            Manage isolated ERP deployments (add 2nd, 3rd, 4th or more anytime). Keys are stored hashed only.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -160,11 +177,32 @@ export function ErpsPage() {
         </div>
       </div>
 
+      <div className="card p-4">
+        <div className="relative max-w-md">
+          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <input
+            type="text"
+            aria-label="Search ERP hostings"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Search ERP name, industry, code or URL…"
+            className="input-field pl-9"
+          />
+        </div>
+      </div>
+
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {loading ? (
           <div className="card h-48 animate-pulse bg-slate-100 md:col-span-2 xl:col-span-3" />
+        ) : pagedErps.length === 0 ? (
+          <div className="card p-10 text-center text-sm text-slate-500 md:col-span-2 xl:col-span-3">
+            No ERP hostings match your search.
+          </div>
         ) : (
-          erps.map((erp) => (
+          pagedErps.map((erp) => (
             <div key={erp.id} className="card flex flex-col p-5">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
@@ -233,6 +271,23 @@ export function ErpsPage() {
           ))
         )}
       </div>
+
+      {!loading && filteredErps.length > 0 && (
+        <div className="card overflow-hidden">
+          <Pagination
+            totalItems={filteredErps.length}
+            page={safePage}
+            pageSize={pageSize}
+            pageSizeOptions={[3, 6, 12]}
+            onPageChange={setPage}
+            onPageSizeChange={(n) => {
+              setPageSize(n);
+              setPage(1);
+            }}
+            label="ERP hostings"
+          />
+        </div>
+      )}
 
       {/* Add/Edit ERP Modal */}
       <Modal

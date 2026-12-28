@@ -29,7 +29,7 @@ const customerBodySchema = z.object({
     .optional()
     .nullable(),
   billingCycle: z.enum(['MONTHLY', 'YEARLY']).default('MONTHLY'),
-  billingMethod: z.enum(['GLOBAL', 'PER_ERP']).default('GLOBAL'),
+  billingMethod: z.enum(['GLOBAL', 'PER_ERP', 'ROLE_WISE', 'COMPANY_WISE']).default('GLOBAL'),
   baseFeeRupees: z.coerce.number().min(0).max(10000000).optional(),
   baseFeePaise: z.coerce.number().int().min(0).optional(),
   yearlyDiscountPercent: z.coerce.number().min(0).max(100).default(0),

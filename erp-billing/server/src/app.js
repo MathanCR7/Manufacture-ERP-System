@@ -21,6 +21,7 @@ const erpsRoutes = require('./routes/erps.routes');
 const billingRoutes = require('./routes/billing.routes');
 const paymentsRoutes = require('./routes/payments.routes');
 const auditRoutes = require('./routes/audit.routes');
+const searchRoutes = require('./routes/search.routes');
 
 const app = express();
 
@@ -77,6 +78,7 @@ app.use('/api/erps', apiLimiter, requireAuth, erpsRoutes);
 app.use('/api/billing', apiLimiter, requireAuth, billingRoutes);
 app.use('/api/payments', apiLimiter, requireAuth, paymentsRoutes);
 app.use('/api/audit-logs', apiLimiter, requireAuth, auditRoutes);
+app.use('/api/search', apiLimiter, requireAuth, searchRoutes);
 
 app.use('/api', notFoundHandler);
 

@@ -1,7 +1,7 @@
 const prisma = require('../lib/prisma');
 const { env } = require('../config/env');
 const { calculateInvoice } = require('../lib/billingEngine');
-const { buildActivePeriodKey, startOfDayUTC } = require('../lib/dates');
+const { buildActivePeriodKey, getEffectiveUserStatus, startOfDayUTC } = require('../lib/dates');
 const { logAudit } = require('../lib/audit');
 
 function getIssuerInfo() {
@@ -15,7 +15,7 @@ function getIssuerInfo() {
 }
 
 async function loadCustomerForBilling(customerId, tx = prisma) {
-  const customer = await tx.customer.findUnique({
+  return tx.customer.findUnique({
     where: { id: customerId },
     include: {
       users: {
@@ -31,7 +31,6 @@ async function loadCustomerForBilling(customerId, tx = prisma) {
       },
     },
   });
-  return customer;
 }
 
 async function allocateInvoiceNumber(tx, issueDate) {
@@ -55,20 +54,59 @@ async function allocateInvoiceNumber(tx, issueDate) {
   return `${prefix}${String(nextSeq).padStart(4, '0')}`;
 }
 
-async function previewCustomerInvoice(customerId, { periodStart } = {}) {
+async function previewCustomerInvoice(
+  customerId,
+  { periodStart, billingMethodOverride, selectedUserIds, selectedRoleIds, baseFeeOverridePaise } = {}
+) {
   const customer = await loadCustomerForBilling(customerId);
   if (!customer) {
     const err = new Error('Company not found');
     err.status = 404;
     throw err;
   }
+  const now = new Date();
   const calc = calculateInvoice({
     customer,
     users: customer.users,
     gstPercent: env.GST_PERCENT,
     periodStart: periodStart || customer.nextBillingDate || customer.startDate,
+    evaluationDate: now,
     issuer: getIssuerInfo(),
+    billingMethodOverride,
+    selectedUserIds,
+    selectedRoleIds,
+    baseFeeOverridePaise,
   });
+
+  // Expose selectable active users and roles for the Billing page selective checkboxes
+  const availableUsers = customer.users
+    .filter((u) => getEffectiveUserStatus(u, now) !== 'INACTIVE')
+    .map((u) => ({
+      id: u.id,
+      fullName: u.fullName,
+      email: u.email,
+      status: getEffectiveUserStatus(u, now),
+      roles: (u.userAccesses || [])
+        .filter((a) => a.isActive)
+        .map((a) => `${a.erpInstance?.name}: ${a.role?.name}`),
+    }));
+
+  const roleMap = new Map();
+  for (const u of customer.users) {
+    if (getEffectiveUserStatus(u, now) === 'INACTIVE') continue;
+    for (const ua of u.userAccesses || []) {
+      if (!ua.isActive || !ua.role) continue;
+      if (!roleMap.has(ua.role.id)) {
+        roleMap.set(ua.role.id, {
+          id: ua.role.id,
+          name: ua.role.name,
+          monthlyPricePaise: ua.role.monthlyPricePaise,
+          seatCount: 0,
+        });
+      }
+      roleMap.get(ua.role.id).seatCount += 1;
+    }
+  }
 
   return {
     customer: {
@@ -79,16 +117,31 @@ async function previewCustomerInvoice(customerId, { periodStart } = {}) {
       status: customer.status,
       billingCycle: customer.billingCycle,
       billingMethod: customer.billingMethod,
+      baseFeePaise: customer.baseFeePaise,
       userLimit: customer.userLimit,
       graceDays: customer.graceDays,
       nextBillingDate: customer.nextBillingDate,
     },
+    availableUsers,
+    availableRoles: [...roleMap.values()].sort((a, b) => b.monthlyPricePaise - a.monthlyPricePaise),
     ...calc,
   };
 }
 
-async function generateCustomerInvoice(customerId, { periodStart, notes, admin = null, req = null } = {}) {
-  const created = await prisma.$transaction(async (tx) => {
+async function generateCustomerInvoice(
+  customerId,
+  {
+    periodStart,
+    notes,
+    admin = null,
+    req = null,
+    billingMethodOverride = null,
+    selectedUserIds = null,
+    selectedRoleIds = null,
+    baseFeeOverridePaise = null,
+  } = {}
+) {
+  return prisma.$transaction(async (tx) => {
     const customer = await loadCustomerForBilling(customerId, tx);
     if (!customer) {
       const err = new Error('Company not found');
@@ -105,7 +158,12 @@ async function generateCustomerInvoice(customerId, { periodStart, notes, admin =
       gstPercent: env.GST_PERCENT,
       periodStart: targetStart,
       issueDate,
+      evaluationDate: new Date(),
       issuer: getIssuerInfo(),
+      billingMethodOverride,
+      selectedUserIds,
+      selectedRoleIds,
+      baseFeeOverridePaise,
     });
 
     const activePeriodKey = buildActivePeriodKey(customer.id, calc.periodStart, calc.periodEnd);
@@ -152,7 +210,6 @@ async function generateCustomerInvoice(customerId, { periodStart, notes, admin =
       },
     });
 
-    // Advance nextBillingDate only if this invoice covers the current/latest nextBillingDate.
     const updates = {};
     const currentNext = startOfDayUTC(customer.nextBillingDate);
     if (calc.periodStart.getTime() >= currentNext.getTime()) {
@@ -165,10 +222,7 @@ async function generateCustomerInvoice(customerId, { periodStart, notes, admin =
       }
     }
     if (Object.keys(updates).length > 0) {
-      await tx.customer.update({
-        where: { id: customer.id },
-        data: updates,
-      });
+      await tx.customer.update({ where: { id: customer.id }, data: updates });
     }
 
     await logAudit({
@@ -184,6 +238,7 @@ async function generateCustomerInvoice(customerId, { periodStart, notes, admin =
         billingMethod: invoice.billingMethod,
         totalPaise: invoice.totalPaise,
         billableUsers: calc.billableUserCount,
+        selective: Boolean(selectedUserIds || selectedRoleIds || billingMethodOverride),
         auto: !admin && !req,
       },
       tx,
@@ -191,17 +246,12 @@ async function generateCustomerInvoice(customerId, { periodStart, notes, admin =
 
     return invoice;
   });
-
-  return created;
 }
 
 async function generateDueInvoices({ admin = null, req = null, asOfDate = new Date() } = {}) {
   const cutoff = startOfDayUTC(asOfDate);
   const dueCustomers = await prisma.customer.findMany({
-    where: {
-      status: 'ACTIVE',
-      nextBillingDate: { lte: cutoff },
-    },
+    where: { status: 'ACTIVE', nextBillingDate: { lte: cutoff } },
     select: { id: true, name: true, nextBillingDate: true },
     orderBy: { nextBillingDate: 'asc' },
   });

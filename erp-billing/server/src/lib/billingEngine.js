@@ -24,17 +24,22 @@ function compareAccessForHighestRole(a, b) {
   return String(a.erpInstance.name || '').localeCompare(String(b.erpInstance.name || ''));
 }
 
+const VALID_BILLING_METHODS = ['GLOBAL', 'PER_ERP', 'ROLE_WISE', 'COMPANY_WISE'];
+
 /**
  * Pure invoice calculation engine. All amounts are integer paise.
  *
- * Rules:
- * - Uses manual per-user per-ERP overridePricePaise when set (null = role price, 0 = free).
- * - Excludes inactive users AND users whose scheduled inactiveFrom date (start of day IST)
- *   has been reached as of evaluationDate.
- * - GLOBAL (default): each active user is charged ONCE at their highest-priced active access.
- * - PER_ERP: each active ERP access row is charged separately.
- * - MONTHLY: 1x monthly prices. YEARLY: 12x monthly prices minus yearlyDiscountPercent.
- * - Subtotal = baseFee + userCharges - discount. Total = subtotal + GST.
+ * Billing methods:
+ * - GLOBAL (default): user-wise, once per active user at highest-priced active access.
+ * - PER_ERP: user-wise, charged separately for each active ERP access.
+ * - ROLE_WISE: grouped by role (each active access charged at role price, or manual override).
+ * - COMPANY_WISE: flat company base fee only (active users included at ₹0 extra).
+ *
+ * Selective options (optional):
+ * - billingMethodOverride: override company default method for this invoice.
+ * - selectedUserIds: array of user IDs to include (null/undefined = all active users).
+ * - selectedRoleIds: array of role IDs to include (null/undefined = all active roles).
+ * - baseFeeOverridePaise: override monthly base fee for this invoice.
  */
 function calculateInvoice({
   customer,
@@ -44,9 +49,14 @@ function calculateInvoice({
   issueDate = new Date(),
   evaluationDate = new Date(),
   issuer = {},
+  billingMethodOverride = null,
+  selectedUserIds = null,
+  selectedRoleIds = null,
+  baseFeeOverridePaise = null,
 }) {
   const billingCycle = customer.billingCycle === 'YEARLY' ? 'YEARLY' : 'MONTHLY';
-  const billingMethod = customer.billingMethod === 'PER_ERP' ? 'PER_ERP' : 'GLOBAL';
+  const rawMethod = billingMethodOverride || customer.billingMethod || 'GLOBAL';
+  const billingMethod = VALID_BILLING_METHODS.includes(rawMethod) ? rawMethod : 'GLOBAL';
   const multiplier = billingCycle === 'YEARLY' ? 12 : 1;
   const yearlyDiscountPercent =
     billingCycle === 'YEARLY' ? Number(customer.yearlyDiscountPercent || 0) : 0;
@@ -56,6 +66,9 @@ function calculateInvoice({
   const { periodEnd, nextBillingDate } = computeBillingPeriod(effectivePeriodStart, billingCycle);
   const effectiveIssueDate = startOfDayUTC(issueDate);
   const dueDate = effectivePeriodStart;
+
+  const userFilterSet = Array.isArray(selectedUserIds) ? new Set(selectedUserIds.map(String)) : null;
+  const roleFilterSet = Array.isArray(selectedRoleIds) ? new Set(selectedRoleIds.map(String)) : null;
 
   const userLines = [];
   const skippedUsers = [];
@@ -80,12 +93,25 @@ function calculateInvoice({
       continue;
     }
 
-    const activeAccesses = (user.userAccesses || []).filter(
+    if (userFilterSet && !userFilterSet.has(String(user.id))) {
+      skippedUsers.push({ userId: user.id, fullName: user.fullName, reason: 'Excluded by selection' });
+      continue;
+    }
+
+    let activeAccesses = (user.userAccesses || []).filter(
       (ua) => ua && ua.isActive && ua.role && ua.erpInstance
     );
 
+    if (roleFilterSet) {
+      activeAccesses = activeAccesses.filter((ua) => roleFilterSet.has(String(ua.role.id)));
+    }
+
     if (activeAccesses.length === 0) {
-      skippedUsers.push({ userId: user.id, fullName: user.fullName, reason: 'No active ERP access' });
+      skippedUsers.push({
+        userId: user.id,
+        fullName: user.fullName,
+        reason: roleFilterSet ? 'Role not selected' : 'No active ERP access',
+      });
       continue;
     }
 
@@ -102,7 +128,55 @@ function calculateInvoice({
       erpMap.set(ua.erpInstance.id, existingErp);
     }
 
-    if (billingMethod === 'GLOBAL') {
+    if (billingMethod === 'COMPANY_WISE') {
+      // Flat company fee: list active users as included at ₹0 extra.
+      billableSeatCount += activeAccesses.length;
+      userLines.push({
+        lineType: 'COMPANY_INCLUDED_USER',
+        userId: user.id,
+        fullName: user.fullName,
+        email: user.email || null,
+        effectiveStatus: status,
+        inactiveFrom: user.inactiveFrom ? formatDateISTISO(user.inactiveFrom) : null,
+        chargedRoleId: null,
+        chargedRoleCode: null,
+        chargedRoleName: 'Included in flat fee',
+        chargedErpId: null,
+        chargedErpName: activeAccesses.map((a) => a.erpInstance.name).join(', '),
+        isOverride: false,
+        monthlyPricePaise: 0,
+        periodPricePaise: 0,
+        assignedAccesses: activeAccesses.map((ua) => ({
+          erpId: ua.erpInstance.id,
+          erpCode: ua.erpInstance.code,
+          erpName: ua.erpInstance.name,
+          roleId: ua.role.id,
+          roleCode: ua.role.code,
+          roleName: ua.role.name,
+          externalUserId: ua.externalUserId,
+          roleMonthlyPricePaise: Number(ua.role.monthlyPricePaise || 0),
+          monthlyPricePaise: 0,
+          isOverride: false,
+          isCharged: false,
+        })),
+      });
+
+      for (const ua of activeAccesses) {
+        const roleEntry = roleMap.get(ua.role.id) || {
+          roleId: ua.role.id,
+          roleCode: ua.role.code,
+          roleName: ua.role.name,
+          monthlyUnitPricePaise: 0,
+          periodUnitPricePaise: 0,
+          count: 0,
+          amountPaise: 0,
+          hasOverride: false,
+          sortOrder: ua.role.sortOrder ?? 100,
+        };
+        roleEntry.count += 1;
+        roleMap.set(ua.role.id, roleEntry);
+      }
+    } else if (billingMethod === 'GLOBAL') {
       const sortedAccesses = [...activeAccesses].sort(compareAccessForHighestRole);
       const winning = sortedAccesses[0];
       const monthlyPaise = getEffectiveAccessPricePaise(winning);
@@ -164,6 +238,7 @@ function calculateInvoice({
       if (isOverride) roleEntry.hasOverride = true;
       roleMap.set(winning.role.id, roleEntry);
     } else {
+      // PER_ERP and ROLE_WISE both charge each active access assignment at effective role/override price
       const sortedAccesses = [...activeAccesses].sort((a, b) =>
         String(a.erpInstance.name || '').localeCompare(String(b.erpInstance.name || ''))
       );
@@ -212,7 +287,7 @@ function calculateInvoice({
       }
 
       userLines.push({
-        lineType: 'PER_ERP_USER',
+        lineType: billingMethod === 'ROLE_WISE' ? 'ROLE_USER' : 'PER_ERP_USER',
         userId: user.id,
         fullName: user.fullName,
         email: user.email || null,
@@ -231,7 +306,10 @@ function calculateInvoice({
     }
   }
 
-  const monthlyBaseFeePaise = Number(customer.baseFeePaise || 0);
+  const monthlyBaseFeePaise =
+    baseFeeOverridePaise !== null && baseFeeOverridePaise !== undefined
+      ? Math.max(0, Number(baseFeeOverridePaise))
+      : Number(customer.baseFeePaise || 0);
   const baseFeePaise = monthlyBaseFeePaise * multiplier;
   const userChargesPaise = monthlyUserChargesPaise * multiplier;
   const grossPaise = baseFeePaise + userChargesPaise;
@@ -249,7 +327,7 @@ function calculateInvoice({
   const erpBreakdown = [...erpMap.values()].sort((a, b) => a.erpName.localeCompare(b.erpName));
 
   const priceSnapshot = {
-    version: 2,
+    version: 3,
     generatedAt: new Date().toISOString(),
     issuer: {
       name: issuer.name || '',
@@ -278,6 +356,9 @@ function calculateInvoice({
       dueDate: formatDateISO(dueDate),
       yearlyDiscountPercent,
       gstPercent: effectiveGstPercent,
+      selectiveFilterApplied: Boolean(userFilterSet || roleFilterSet),
+      selectedUserIds: userFilterSet ? [...userFilterSet] : null,
+      selectedRoleIds: roleFilterSet ? [...roleFilterSet] : null,
     },
     amounts: {
       monthlyBaseFeePaise,
@@ -332,4 +413,5 @@ module.exports = {
   calculateInvoice,
   compareAccessForHighestRole,
   getEffectiveAccessPricePaise,
+  VALID_BILLING_METHODS,
 };

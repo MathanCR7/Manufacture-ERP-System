@@ -218,6 +218,23 @@ router.post('/', validate(createUserSchema), async (req, res, next) => {
         throw err;
       }
 
+      if (data.email) {
+        const dupEmail = await tx.user.findFirst({
+          where: {
+            customerId: customer.id,
+            email: { equals: data.email, mode: 'insensitive' },
+          },
+          select: { id: true, fullName: true },
+        });
+        if (dupEmail) {
+          const err = new Error(
+            `Duplicate user: "${dupEmail.fullName}" already uses ${data.email} in ${customer.name}.`
+          );
+          err.status = 409;
+          throw err;
+        }
+      }
+
       if (candidateActive) {
         const activeCount = await countEffectiveActiveUsers(tx, customer.id, now);
         if (activeCount >= customer.userLimit) {

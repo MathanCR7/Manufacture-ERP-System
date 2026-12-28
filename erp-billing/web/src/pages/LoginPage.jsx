@@ -110,7 +110,7 @@ export function LoginPage() {
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200/10 bg-white p-5 shadow-2xl sm:p-8">
+        <div className="rounded-2xl border border-slate-200/10 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900 sm:p-8">
           <div className="mb-5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-brand-700">
             <ShieldCheck className="h-4 w-4 shrink-0" />
             <span>

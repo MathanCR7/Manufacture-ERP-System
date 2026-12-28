@@ -222,4 +222,47 @@ describe('Billing Engine Calculations', () => {
     expect(onCutoff.userChargesPaise).toBe(140000);
     expect(onCutoff.skippedUsers[0].fullName).toBe('Kumar');
   });
+
+  test('COMPANY_WISE flat fee bills base fee only and includes active users at ₹0', () => {
+    const { customer, users } = buildSampleData({
+      billingMethod: 'COMPANY_WISE',
+      billingCycle: 'MONTHLY',
+      baseFeePaise: 250000, // ₹2,500 flat/month
+    });
+    const inv = calculateInvoice({ customer, users, gstPercent: 18, periodStart: '2026-12-01' });
+    expect(inv.baseFeePaise).toBe(250000);
+    expect(inv.userChargesPaise).toBe(0);
+    expect(inv.subtotalPaise).toBe(250000);
+    expect(inv.gstAmountPaise).toBe(45000);
+    expect(inv.totalPaise).toBe(295000);
+    expect(inv.billableUserCount).toBe(3);
+  });
+
+  test('ROLE_WISE and selective user/role filters calculate exact subtotal', () => {
+    const { customer, users, roles } = buildSampleData({ billingMethod: 'GLOBAL', billingCycle: 'MONTHLY' });
+
+    // Selective user filter: include only Arun & Priya (₹600 + ₹800 = ₹1,400)
+    const userSel = calculateInvoice({
+      customer,
+      users,
+      gstPercent: 18,
+      periodStart: '2026-12-01',
+      selectedUserIds: ['u1', 'u3'],
+    });
+    expect(userSel.billableUserCount).toBe(2);
+    expect(userSel.userChargesPaise).toBe(140000);
+
+    // ROLE_WISE with selected roles: Supervisor (₹600) + Purchase Accountant (₹500) = ₹1,100
+    const roleSel = calculateInvoice({
+      customer,
+      users,
+      gstPercent: 18,
+      periodStart: '2026-12-01',
+      billingMethodOverride: 'ROLE_WISE',
+      selectedRoleIds: [roles.SUPERVISOR.id, roles.PURCHASE_ACCOUNTANT.id],
+    });
+    expect(roleSel.billingMethod).toBe('ROLE_WISE');
+    expect(roleSel.userChargesPaise).toBe(110000);
+    expect(roleSel.billableSeatCount).toBe(2);
+  });
 });

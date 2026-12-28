@@ -1,6 +1,7 @@
 const express = require('express');
 const { z } = require('zod');
 const prisma = require('../lib/prisma');
+const { rupeesToPaise } = require('../lib/money');
 const { parseDateInput, startOfDayUTC, addDaysUTC } = require('../lib/dates');
 const { logAudit } = require('../lib/audit');
 const { validate } = require('../middlewares/validate');
@@ -14,9 +15,15 @@ const { sendInvoiceEmail } = require('../services/mailer');
 
 const router = express.Router();
 
+const billingMethodEnum = z.enum(['GLOBAL', 'PER_ERP', 'ROLE_WISE', 'COMPANY_WISE']);
+
 const generateBodySchema = z.object({
   periodStart: z.string().optional().nullable(),
   notes: z.string().trim().max(1000).optional().nullable(),
+  billingMethodOverride: billingMethodEnum.optional().nullable(),
+  selectedUserIds: z.array(z.string()).optional().nullable(),
+  selectedRoleIds: z.array(z.string()).optional().nullable(),
+  baseFeeOverrideRupees: z.coerce.number().min(0).max(10000000).optional().nullable(),
 });
 
 const voidBodySchema = z.object({
@@ -40,7 +47,30 @@ function formatInvoice(inv) {
 router.get('/preview/:customerId', async (req, res, next) => {
   try {
     const periodStart = req.query.periodStart ? parseDateInput(String(req.query.periodStart)) : undefined;
-    const preview = await previewCustomerInvoice(req.params.customerId, { periodStart });
+    const rawMethod = req.query.billingMethod ? String(req.query.billingMethod).toUpperCase() : null;
+    const validMethods = ['GLOBAL', 'PER_ERP', 'ROLE_WISE', 'COMPANY_WISE'];
+    const billingMethodOverride = rawMethod && validMethods.includes(rawMethod) ? rawMethod : null;
+
+    const selectedUserIds =
+      req.query.selectedUserIds !== undefined
+        ? String(req.query.selectedUserIds).split(',').map((s) => s.trim()).filter(Boolean)
+        : null;
+    const selectedRoleIds =
+      req.query.selectedRoleIds !== undefined
+        ? String(req.query.selectedRoleIds).split(',').map((s) => s.trim()).filter(Boolean)
+        : null;
+    const baseFeeOverridePaise =
+      req.query.baseFeeOverrideRupees !== undefined && req.query.baseFeeOverrideRupees !== ''
+        ? rupeesToPaise(Number(req.query.baseFeeOverrideRupees))
+        : null;
+
+    const preview = await previewCustomerInvoice(req.params.customerId, {
+      periodStart,
+      billingMethodOverride,
+      selectedUserIds,
+      selectedRoleIds,
+      baseFeeOverridePaise,
+    });
     return res.json({ preview });
   } catch (err) {
     return next(err);
@@ -120,14 +150,19 @@ router.get('/invoices/:id', async (req, res, next) => {
 
 router.post('/invoices/generate/:customerId', validate(generateBodySchema), async (req, res, next) => {
   try {
-    const periodStart = req.validated.body.periodStart
-      ? parseDateInput(req.validated.body.periodStart)
-      : undefined;
+    const b = req.validated.body;
+    const periodStart = b.periodStart ? parseDateInput(b.periodStart) : undefined;
+    const baseFeeOverridePaise =
+      typeof b.baseFeeOverrideRupees === 'number' ? rupeesToPaise(b.baseFeeOverrideRupees) : null;
     const invoice = await generateCustomerInvoice(req.params.customerId, {
       periodStart,
-      notes: req.validated.body.notes,
+      notes: b.notes,
       admin: req.admin,
       req,
+      billingMethodOverride: b.billingMethodOverride || null,
+      selectedUserIds: b.selectedUserIds || null,
+      selectedRoleIds: b.selectedRoleIds || null,
+      baseFeeOverridePaise,
     });
     return res.status(201).json({ invoice: formatInvoice(invoice) });
   } catch (err) {

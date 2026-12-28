@@ -4,6 +4,7 @@ import { api, getApiError } from '../lib/api';
 import { formatINR, paiseToRupeeInput } from '../lib/format';
 import { Badge, statusTone } from '../components/Badge';
 import { Modal } from '../components/Modal';
+import { Pagination } from '../components/Pagination';
 import { useToast } from '../context/ToastContext';
 
 export function UsersPage() {
@@ -16,6 +17,8 @@ export function UsersPage() {
   const [customerId, setCustomerId] = useState('');
   const [erpFilter, setErpFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [createForm, setCreateForm] = useState({
@@ -81,6 +84,7 @@ export function UsersPage() {
   }, []);
 
   useEffect(() => {
+    setPage(1);
     const t = setTimeout(loadUsers, 200);
     return () => clearTimeout(t);
   }, [search, customerId, erpFilter, statusFilter]);
@@ -395,7 +399,7 @@ export function UsersPage() {
                   </td>
                 </tr>
               ) : (
-                users.map((u) => (
+                users.slice((page - 1) * pageSize, page * pageSize).map((u) => (
                   <tr key={u.id} className="hover:bg-slate-50/70">
                     <td className="px-4 py-3.5">
                       <div className="font-semibold text-slate-900">{u.fullName}</div>
@@ -453,7 +457,7 @@ export function UsersPage() {
           ) : users.length === 0 ? (
             <div className="p-8 text-center text-sm text-slate-500">No users match your filters.</div>
           ) : (
-            users.map((u) => (
+            users.slice((page - 1) * pageSize, page * pageSize).map((u) => (
               <div key={u.id} className="space-y-3 p-4">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -486,6 +490,20 @@ export function UsersPage() {
             ))
           )}
         </div>
+        {!loading && users.length > 0 && (
+          <Pagination
+            totalItems={users.length}
+            page={page}
+            pageSize={pageSize}
+            pageSizeOptions={[10, 20, 50]}
+            onPageChange={setPage}
+            onPageSizeChange={(n) => {
+              setPageSize(n);
+              setPage(1);
+            }}
+            label="users"
+          />
+        )}
       </div>
 
       {/* Create User Modal */}

@@ -28,14 +28,19 @@ import {
 import { api, getApiError } from '../lib/api';
 import { downloadCsv, formatDate, formatINR } from '../lib/format';
 import { Badge, statusTone } from '../components/Badge';
+import { Pagination } from '../components/Pagination';
 import { useToast } from '../context/ToastContext';
+import { useTheme } from '../context/ThemeContext';
 
 export function DashboardPage() {
+  const { isDark } = useTheme();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [reportSearch, setReportSearch] = useState('');
   const [reportStatus, setReportStatus] = useState('');
   const [reportCompany, setReportCompany] = useState('');
+  const [reportPage, setReportPage] = useState(1);
+  const [reportPageSize, setReportPageSize] = useState(10);
   const { showToast } = useToast();
 
   const load = async () => {
@@ -260,7 +265,13 @@ export function DashboardPage() {
                 <Tooltip
                   separator=": "
                   formatter={(value) => `₹${Number(value).toLocaleString('en-IN')}`}
-                  contentStyle={{ borderRadius: 10, borderColor: '#e2e8f0', fontSize: 12 }}
+                  contentStyle={{
+                    borderRadius: 10,
+                    borderColor: isDark ? '#334155' : '#e2e8f0',
+                    backgroundColor: isDark ? '#0f172a' : '#ffffff',
+                    color: isDark ? '#f1f5f9' : '#0f172a',
+                    fontSize: 12,
+                  }}
                 />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
                 <Bar dataKey="Billed" fill="#93c5fd" radius={[6, 6, 0, 0]} />
@@ -286,11 +297,19 @@ export function DashboardPage() {
                   dataKey="name"
                   width={150}
                   interval={0}
-                  tick={{ fontSize: 11, fill: '#334155' }}
+                  tick={{ fontSize: 11, fill: isDark ? '#cbd5e1' : '#334155' }}
                   axisLine={false}
                   tickLine={false}
                 />
-                <Tooltip contentStyle={{ borderRadius: 8, fontSize: 12 }} />
+                <Tooltip
+                  contentStyle={{
+                    borderRadius: 8,
+                    borderColor: isDark ? '#334155' : '#e2e8f0',
+                    backgroundColor: isDark ? '#0f172a' : '#ffffff',
+                    color: isDark ? '#f1f5f9' : '#0f172a',
+                    fontSize: 12,
+                  }}
+                />
                 <Bar dataKey="activeUsers" name="Active Users" fill="#4f46e5" radius={[0, 6, 6, 0]} barSize={20} minPointSize={2}>
                   <LabelList
                     dataKey="activeUsers"
@@ -398,7 +417,7 @@ export function DashboardPage() {
                   </td>
                 </tr>
               ) : (
-                filteredReport.map((u) => (
+                filteredReport.slice((reportPage - 1) * reportPageSize, reportPage * reportPageSize).map((u) => (
                   <tr key={u.userId} className="hover:bg-slate-50/70">
                     <td className="px-4 py-3">
                       <div className="font-semibold text-slate-900">{u.fullName}</div>
@@ -439,7 +458,7 @@ export function DashboardPage() {
           {filteredReport.length === 0 ? (
             <div className="p-6 text-center text-sm text-slate-500">No users found.</div>
           ) : (
-            filteredReport.map((u) => (
+            filteredReport.slice((reportPage - 1) * reportPageSize, reportPage * reportPageSize).map((u) => (
               <div key={u.userId} className="space-y-2 p-4">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -470,6 +489,20 @@ export function DashboardPage() {
             ))
           )}
         </div>
+        {filteredReport.length > 0 && (
+          <Pagination
+            totalItems={filteredReport.length}
+            page={reportPage}
+            pageSize={reportPageSize}
+            pageSizeOptions={[10, 20, 50]}
+            onPageChange={setReportPage}
+            onPageSizeChange={(n) => {
+              setReportPageSize(n);
+              setReportPage(1);
+            }}
+            label="users"
+          />
+        )}
       </div>
 
       {/* Overdue / Expired / Suspended / Renewing in 7 Days */}
