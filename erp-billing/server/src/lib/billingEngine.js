@@ -1,8 +1,21 @@
 const { percentOfPaise } = require('./money');
-const { computeBillingPeriod, formatDateISO, startOfDayUTC } = require('./dates');
+const {
+  computeBillingPeriod,
+  formatDateISO,
+  formatDateISTISO,
+  getEffectiveUserStatus,
+  startOfDayUTC,
+} = require('./dates');
+
+function getEffectiveAccessPricePaise(userAccess) {
+  if (userAccess?.overridePricePaise !== null && userAccess?.overridePricePaise !== undefined) {
+    return Number(userAccess.overridePricePaise);
+  }
+  return Number(userAccess?.role?.monthlyPricePaise || 0);
+}
 
 function compareAccessForHighestRole(a, b) {
-  const priceDiff = (b.role.monthlyPricePaise || 0) - (a.role.monthlyPricePaise || 0);
+  const priceDiff = getEffectiveAccessPricePaise(b) - getEffectiveAccessPricePaise(a);
   if (priceDiff !== 0) return priceDiff;
   const orderDiff = (a.role.sortOrder ?? 100) - (b.role.sortOrder ?? 100);
   if (orderDiff !== 0) return orderDiff;
@@ -15,14 +28,13 @@ function compareAccessForHighestRole(a, b) {
  * Pure invoice calculation engine. All amounts are integer paise.
  *
  * Rules:
- * - GLOBAL (default): each active user with >=1 active ERP access is charged ONCE
- *   at their highest-priced role across all assigned ERPs.
- * - PER_ERP: each active ERP access row is charged separately at that row's role price.
- * - MONTHLY: 1x monthly prices.
- * - YEARLY: 12x monthly prices, minus the company's yearlyDiscountPercent.
- * - Subtotal = baseFee + userCharges - discount.
- * - Total = subtotal + GST (computed on subtotal).
- * - Produces an immutable priceSnapshot to persist on the Invoice record.
+ * - Uses manual per-user per-ERP overridePricePaise when set (null = role price, 0 = free).
+ * - Excludes inactive users AND users whose scheduled inactiveFrom date (start of day IST)
+ *   has been reached as of evaluationDate.
+ * - GLOBAL (default): each active user is charged ONCE at their highest-priced active access.
+ * - PER_ERP: each active ERP access row is charged separately.
+ * - MONTHLY: 1x monthly prices. YEARLY: 12x monthly prices minus yearlyDiscountPercent.
+ * - Subtotal = baseFee + userCharges - discount. Total = subtotal + GST.
  */
 function calculateInvoice({
   customer,
@@ -30,6 +42,7 @@ function calculateInvoice({
   gstPercent = 18,
   periodStart,
   issueDate = new Date(),
+  evaluationDate = new Date(),
   issuer = {},
 }) {
   const billingCycle = customer.billingCycle === 'YEARLY' ? 'YEARLY' : 'MONTHLY';
@@ -42,7 +55,6 @@ function calculateInvoice({
   const effectivePeriodStart = startOfDayUTC(periodStart || customer.nextBillingDate || customer.startDate);
   const { periodEnd, nextBillingDate } = computeBillingPeriod(effectivePeriodStart, billingCycle);
   const effectiveIssueDate = startOfDayUTC(issueDate);
-  // Advance billing: invoice is due at the start of the billing period.
   const dueDate = effectivePeriodStart;
 
   const userLines = [];
@@ -59,8 +71,12 @@ function calculateInvoice({
   );
 
   for (const user of sortedUsers) {
-    if (!user.isActive) {
-      skippedUsers.push({ userId: user.id, fullName: user.fullName, reason: 'User deactivated' });
+    const status = getEffectiveUserStatus(user, evaluationDate);
+    if (status === 'INACTIVE') {
+      const reason = !user.isActive
+        ? 'User deactivated'
+        : `Scheduled inactive from ${formatDateISTISO(user.inactiveFrom)}`;
+      skippedUsers.push({ userId: user.id, fullName: user.fullName, reason });
       continue;
     }
 
@@ -89,8 +105,10 @@ function calculateInvoice({
     if (billingMethod === 'GLOBAL') {
       const sortedAccesses = [...activeAccesses].sort(compareAccessForHighestRole);
       const winning = sortedAccesses[0];
-      const monthlyPaise = Number(winning.role.monthlyPricePaise || 0);
+      const monthlyPaise = getEffectiveAccessPricePaise(winning);
       const periodPaise = monthlyPaise * multiplier;
+      const isOverride =
+        winning.overridePricePaise !== null && winning.overridePricePaise !== undefined;
 
       monthlyUserChargesPaise += monthlyPaise;
       billableSeatCount += 1;
@@ -100,38 +118,50 @@ function calculateInvoice({
         userId: user.id,
         fullName: user.fullName,
         email: user.email || null,
+        effectiveStatus: status,
+        inactiveFrom: user.inactiveFrom ? formatDateISTISO(user.inactiveFrom) : null,
         chargedRoleId: winning.role.id,
         chargedRoleCode: winning.role.code,
         chargedRoleName: winning.role.name,
         chargedErpId: winning.erpInstance.id,
         chargedErpName: winning.erpInstance.name,
+        isOverride,
         monthlyPricePaise: monthlyPaise,
         periodPricePaise: periodPaise,
-        assignedAccesses: sortedAccesses.map((ua) => ({
-          erpId: ua.erpInstance.id,
-          erpCode: ua.erpInstance.code,
-          erpName: ua.erpInstance.name,
-          roleId: ua.role.id,
-          roleCode: ua.role.code,
-          roleName: ua.role.name,
-          externalUserId: ua.externalUserId,
-          monthlyPricePaise: Number(ua.role.monthlyPricePaise || 0),
-          isCharged: ua.id === winning.id,
-        })),
+        assignedAccesses: sortedAccesses.map((ua) => {
+          const accMonthly = getEffectiveAccessPricePaise(ua);
+          const accOverride = ua.overridePricePaise !== null && ua.overridePricePaise !== undefined;
+          return {
+            erpId: ua.erpInstance.id,
+            erpCode: ua.erpInstance.code,
+            erpName: ua.erpInstance.name,
+            roleId: ua.role.id,
+            roleCode: ua.role.code,
+            roleName: ua.role.name,
+            externalUserId: ua.externalUserId,
+            roleMonthlyPricePaise: Number(ua.role.monthlyPricePaise || 0),
+            monthlyPricePaise: accMonthly,
+            isOverride: accOverride,
+            isCharged: ua.id === winning.id,
+          };
+        }),
       });
 
+      const roleMonthlyUnit = Number(winning.role.monthlyPricePaise || 0);
       const roleEntry = roleMap.get(winning.role.id) || {
         roleId: winning.role.id,
         roleCode: winning.role.code,
         roleName: winning.role.name,
-        monthlyUnitPricePaise: monthlyPaise,
-        periodUnitPricePaise: periodPaise,
+        monthlyUnitPricePaise: roleMonthlyUnit,
+        periodUnitPricePaise: roleMonthlyUnit * multiplier,
         count: 0,
         amountPaise: 0,
+        hasOverride: false,
         sortOrder: winning.role.sortOrder ?? 100,
       };
       roleEntry.count += 1;
       roleEntry.amountPaise += periodPaise;
+      if (isOverride) roleEntry.hasOverride = true;
       roleMap.set(winning.role.id, roleEntry);
     } else {
       const sortedAccesses = [...activeAccesses].sort((a, b) =>
@@ -141,8 +171,9 @@ function calculateInvoice({
       let userMonthlyTotal = 0;
 
       for (const ua of sortedAccesses) {
-        const monthlyPaise = Number(ua.role.monthlyPricePaise || 0);
+        const monthlyPaise = getEffectiveAccessPricePaise(ua);
         const periodPaise = monthlyPaise * multiplier;
+        const isOverride = ua.overridePricePaise !== null && ua.overridePricePaise !== undefined;
         userMonthlyTotal += monthlyPaise;
         monthlyUserChargesPaise += monthlyPaise;
         billableSeatCount += 1;
@@ -155,23 +186,28 @@ function calculateInvoice({
           roleCode: ua.role.code,
           roleName: ua.role.name,
           externalUserId: ua.externalUserId,
+          roleMonthlyPricePaise: Number(ua.role.monthlyPricePaise || 0),
           monthlyPricePaise: monthlyPaise,
           periodPricePaise: periodPaise,
+          isOverride,
           isCharged: true,
         });
 
+        const roleMonthlyUnit = Number(ua.role.monthlyPricePaise || 0);
         const roleEntry = roleMap.get(ua.role.id) || {
           roleId: ua.role.id,
           roleCode: ua.role.code,
           roleName: ua.role.name,
-          monthlyUnitPricePaise: monthlyPaise,
-          periodUnitPricePaise: periodPaise,
+          monthlyUnitPricePaise: roleMonthlyUnit,
+          periodUnitPricePaise: roleMonthlyUnit * multiplier,
           count: 0,
           amountPaise: 0,
+          hasOverride: false,
           sortOrder: ua.role.sortOrder ?? 100,
         };
         roleEntry.count += 1;
         roleEntry.amountPaise += periodPaise;
+        if (isOverride) roleEntry.hasOverride = true;
         roleMap.set(ua.role.id, roleEntry);
       }
 
@@ -180,11 +216,14 @@ function calculateInvoice({
         userId: user.id,
         fullName: user.fullName,
         email: user.email || null,
+        effectiveStatus: status,
+        inactiveFrom: user.inactiveFrom ? formatDateISTISO(user.inactiveFrom) : null,
         chargedRoleId: null,
         chargedRoleCode: null,
         chargedRoleName: `${sortedAccesses.length} ERP role${sortedAccesses.length === 1 ? '' : 's'}`,
         chargedErpId: null,
         chargedErpName: sortedAccesses.map((a) => a.erpInstance.name).join(', '),
+        isOverride: accessDetails.some((d) => d.isOverride),
         monthlyPricePaise: userMonthlyTotal,
         periodPricePaise: userMonthlyTotal * multiplier,
         assignedAccesses: accessDetails,
@@ -210,7 +249,7 @@ function calculateInvoice({
   const erpBreakdown = [...erpMap.values()].sort((a, b) => a.erpName.localeCompare(b.erpName));
 
   const priceSnapshot = {
-    version: 1,
+    version: 2,
     generatedAt: new Date().toISOString(),
     issuer: {
       name: issuer.name || '',
@@ -289,4 +328,8 @@ function calculateInvoice({
   };
 }
 
-module.exports = { calculateInvoice, compareAccessForHighestRole };
+module.exports = {
+  calculateInvoice,
+  compareAccessForHighestRole,
+  getEffectiveAccessPricePaise,
+};

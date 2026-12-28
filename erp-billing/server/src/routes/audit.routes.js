@@ -8,7 +8,7 @@ router.get('/', async (req, res, next) => {
     const search = String(req.query.search || '').trim();
     const action = req.query.action ? String(req.query.action).trim() : undefined;
     const entityType = req.query.entityType ? String(req.query.entityType).trim() : undefined;
-    const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 500);
+    const limit = Math.min(Math.max(Number(req.query.limit) || 200, 1), 500);
 
     const where = {
       ...(action ? { action } : {}),

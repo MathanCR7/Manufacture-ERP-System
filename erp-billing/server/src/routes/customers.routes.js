@@ -2,7 +2,7 @@ const express = require('express');
 const { z } = require('zod');
 const prisma = require('../lib/prisma');
 const { rupeesToPaise } = require('../lib/money');
-const { parseDateInput, startOfDayUTC } = require('../lib/dates');
+const { parseDateInput, startOfDayUTC, isUserEffectivelyActive } = require('../lib/dates');
 const { logAudit } = require('../lib/audit');
 const { validate } = require('../middlewares/validate');
 
@@ -93,9 +93,10 @@ router.get('/', async (req, res, next) => {
           select: {
             id: true,
             isActive: true,
+            inactiveFrom: true,
             userAccesses: {
               where: { isActive: true },
-              select: { id: true, role: { select: { monthlyPricePaise: true } } },
+              select: { id: true, overridePricePaise: true, role: { select: { monthlyPricePaise: true } } },
             },
           },
         },
@@ -106,9 +107,10 @@ router.get('/', async (req, res, next) => {
       },
     });
 
-    const today = startOfDayUTC(new Date());
+    const now = new Date();
+    const today = startOfDayUTC(now);
     const result = customers.map((c) => {
-      const activeUsers = c.users.filter((u) => u.isActive).length;
+      const activeUsers = c.users.filter((u) => isUserEffectivelyActive(u, now)).length;
       const pendingBalancePaise = c.invoices.reduce(
         (sum, inv) => sum + Math.max(0, inv.totalPaise - inv.paidPaise),
         0
@@ -164,11 +166,12 @@ router.get('/:id', async (req, res, next) => {
 
     if (!customer) return res.status(404).json({ error: 'Company not found' });
 
+    const now = new Date();
     return res.json({
       customer: {
         ...customer,
         yearlyDiscountPercent: Number(customer.yearlyDiscountPercent),
-        activeUsers: customer.users.filter((u) => u.isActive).length,
+        activeUsers: customer.users.filter((u) => isUserEffectivelyActive(u, now)).length,
       },
     });
   } catch (err) {
@@ -236,9 +239,11 @@ router.put('/:id', validate(customerUpdateSchema), async (req, res, next) => {
     if (!existing) return res.status(404).json({ error: 'Company not found' });
 
     const data = req.validated.body;
-    const activeUserCount = await prisma.user.count({
+    const existingUsers = await prisma.user.findMany({
       where: { customerId: existing.id, isActive: true },
+      select: { id: true, isActive: true, inactiveFrom: true },
     });
+    const activeUserCount = existingUsers.filter((u) => isUserEffectivelyActive(u)).length;
     if (typeof data.userLimit === 'number' && data.userLimit < activeUserCount) {
       return res.status(400).json({
         error: `Cannot reduce user limit to ${data.userLimit} because ${activeUserCount} active users exist. Deactivate users first.`,

@@ -24,7 +24,7 @@ async function requireAuth(req, res, next) {
     if (!admin || !admin.isActive) {
       res.clearCookie(env.COOKIE_NAME, {
         httpOnly: true,
-        sameSite: 'lax',
+        sameSite: 'strict',
         secure: env.COOKIE_SECURE,
         path: '/',
       });

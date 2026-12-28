@@ -30,6 +30,7 @@ export function BillingPage() {
   const [invoices, setInvoices] = useState([]);
   const [invoicesLoading, setInvoicesLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('');
+  const [cycleFilter, setCycleFilter] = useState('');
   const [search, setSearch] = useState('');
 
   const [activeInvoice, setActiveInvoice] = useState(null);
@@ -50,7 +51,11 @@ export function BillingPage() {
     setInvoicesLoading(true);
     try {
       const { data } = await api.get('/billing/invoices', {
-        params: { status: statusFilter || undefined, search: search || undefined },
+        params: {
+          status: statusFilter || undefined,
+          billingCycle: cycleFilter || undefined,
+          search: search || undefined,
+        },
       });
       setInvoices(data.invoices || []);
     } catch (err) {
@@ -88,7 +93,7 @@ export function BillingPage() {
   useEffect(() => {
     const t = setTimeout(loadInvoices, 200);
     return () => clearTimeout(t);
-  }, [statusFilter, search]);
+  }, [statusFilter, cycleFilter, search]);
 
   const handleGenerateSingle = async () => {
     if (!selectedCustomerId) return;
@@ -243,6 +248,11 @@ export function BillingPage() {
                           {(u.assignedAccesses || []).map((a, i) => (
                             <div key={i}>
                               {a.erpName}: <strong>{a.roleName}</strong> (ID: {a.externalUserId}){' '}
+                              {a.isOverride && (
+                                <span className="rounded bg-amber-50 px-1 text-[10px] font-semibold text-amber-800">
+                                  Manual
+                                </span>
+                              )}{' '}
                               {a.isCharged ? (
                                 <span className="whitespace-nowrap font-semibold text-brand-600">• Billed</span>
                               ) : (
@@ -393,10 +403,22 @@ export function BillingPage() {
               <option value="PAID">Paid</option>
               <option value="VOID">Void</option>
             </select>
+            <select
+              id="invoice-cycle-filter"
+              aria-label="Filter invoices by billing cycle"
+              className="input-field w-full sm:w-36"
+              value={cycleFilter}
+              onChange={(e) => setCycleFilter(e.target.value)}
+            >
+              <option value="">All cycles</option>
+              <option value="MONTHLY">Monthly</option>
+              <option value="YEARLY">Yearly</option>
+            </select>
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Desktop Table */}
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[900px] text-left text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
               <tr>
@@ -510,6 +532,57 @@ export function BillingPage() {
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* Mobile Cards */}
+        <div className="divide-y divide-slate-100 md:hidden">
+          {invoicesLoading ? (
+            <div className="p-8 text-center text-sm text-slate-500">Loading invoices…</div>
+          ) : invoices.length === 0 ? (
+            <div className="p-8 text-center text-sm text-slate-500">No invoices generated yet.</div>
+          ) : (
+            invoices.map((inv) => (
+              <div key={inv.id} className="space-y-2.5 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="whitespace-nowrap font-semibold text-slate-900">{inv.invoiceNumber}</div>
+                    <div className="text-xs text-slate-600">{inv.customer?.name}</div>
+                  </div>
+                  <Badge tone={statusTone(inv.status)}>{inv.status}</Badge>
+                </div>
+                <div className="text-xs text-slate-500">
+                  {inv.billingCycle} • {inv.billingMethod === 'PER_ERP' ? 'Per ERP' : 'Global'} • Due{' '}
+                  <span className={inv.isPastGrace ? 'font-semibold text-rose-600' : ''}>
+                    {formatDate(inv.dueDate)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="tabular-nums font-bold text-slate-900">
+                    Total: {formatINR(inv.totalPaise, { decimals: 2 })}
+                  </span>
+                  <span className={`tabular-nums font-bold ${inv.balancePaise > 0 ? 'text-rose-700' : 'text-slate-400'}`}>
+                    Bal: {formatINR(inv.balancePaise, { decimals: 2 })}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5 border-t border-slate-100 pt-2">
+                  <button type="button" onClick={() => openInvoiceDetail(inv.id)} className="btn-secondary px-2.5 py-1 text-xs">
+                    <Eye className="h-3.5 w-3.5" /> View
+                  </button>
+                  <a href={`/api/billing/invoices/${inv.id}/pdf`} target="_blank" rel="noreferrer" className="btn-secondary px-2.5 py-1 text-xs">
+                    <Download className="h-3.5 w-3.5" /> PDF
+                  </a>
+                  <button type="button" disabled={busy} onClick={() => handleEmailInvoice(inv)} className="btn-secondary px-2.5 py-1 text-xs text-brand-700">
+                    <Mail className="h-3.5 w-3.5" /> Email
+                  </button>
+                  {inv.status !== 'PAID' && inv.status !== 'VOID' && (
+                    <button type="button" onClick={() => navigate(`/payments?invoiceId=${inv.id}`)} className="btn-secondary px-2.5 py-1 text-xs text-emerald-700">
+                      <CreditCard className="h-3.5 w-3.5" /> Pay
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
         </div>
       </div>
 

@@ -51,12 +51,15 @@ router.get('/invoices', async (req, res, next) => {
   try {
     const search = String(req.query.search || '').trim();
     const status = req.query.status ? String(req.query.status).toUpperCase() : undefined;
+    const billingCycle = req.query.billingCycle ? String(req.query.billingCycle).toUpperCase() : undefined;
     const customerId = req.query.customerId ? String(req.query.customerId) : undefined;
     const validStatuses = ['DRAFT', 'UNPAID', 'PARTIAL', 'PAID', 'VOID'];
+    const validCycles = ['MONTHLY', 'YEARLY'];
 
     const where = {
       ...(customerId ? { customerId } : {}),
       ...(status && validStatuses.includes(status) ? { status } : {}),
+      ...(billingCycle && validCycles.includes(billingCycle) ? { billingCycle } : {}),
       ...(search
         ? {
             OR: [

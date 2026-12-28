@@ -30,6 +30,7 @@ export function statusTone(status) {
       return 'red';
     case 'MAINTENANCE':
     case 'PARTIAL':
+    case 'SCHEDULED':
       return 'amber';
     case 'UNPAID':
       return 'blue';

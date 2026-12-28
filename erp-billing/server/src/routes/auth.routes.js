@@ -30,7 +30,7 @@ function setSessionCookie(res, token) {
   res.cookie(env.COOKIE_NAME, token, {
     httpOnly: true,
     secure: env.COOKIE_SECURE,
-    sameSite: 'lax',
+    sameSite: 'strict',
     maxAge: 8 * 60 * 60 * 1000,
     path: '/',
   });
@@ -333,7 +333,7 @@ router.post('/logout', async (req, res) => {
     res.clearCookie(env.COOKIE_NAME, {
       httpOnly: true,
       secure: env.COOKIE_SECURE,
-      sameSite: 'lax',
+      sameSite: 'strict',
       path: '/',
     });
   }

@@ -2,33 +2,41 @@
  * Drop-in License Check Middleware for isolated ERP Express backends (Node 20.11+).
  * Zero external dependencies — uses built-in fetch() and AbortSignal.timeout().
  *
+ * Caching & Outage Behavior:
+ *   - Fresh cache: 60 seconds (BILLING_CACHE_TTL_MS=60000).
+ *   - Fallback cache: up to 15 minutes (BILLING_FALLBACK_TTL_MS=900000) if the central
+ *     billing server is unreachable or times out AND the user's last known decision
+ *     was allowed: true. After 15 minutes (or with no cached allow), denies access (503).
+ *   - Invalid API key (401): ALWAYS fails closed (503 BILLING_AUTH_FAILED).
+ *
  * Environment variables required on EACH ERP backend:
- *   BILLING_URL=https://billing.yourdomain.com
+ *   BILLING_URL=https://billing.leonex.net
  *   BILLING_API_KEY=ebk_...
  *   BILLING_CACHE_TTL_MS=60000          (optional, default 60s)
+ *   BILLING_FALLBACK_TTL_MS=900000      (optional, default 15 min)
  *   BILLING_TIMEOUT_MS=4000             (optional, default 4s)
  *   BILLING_MAX_CACHE_ENTRIES=5000      (optional, bounded memory)
- *   BILLING_FAIL_OPEN=false             (optional, default false = fail-closed)
- *
- * Usage:
- *   const { requireLicense } = require('./license');
- *   app.use('/api', yourExistingAuthMiddleware, requireLicense, yourErpRoutes);
  */
 
-const CACHE_TTL_MS = Math.max(5000, Number(process.env.BILLING_CACHE_TTL_MS || 60000));
-const REQUEST_TIMEOUT_MS = Math.max(1000, Number(process.env.BILLING_TIMEOUT_MS || 4000));
-const MAX_CACHE_ENTRIES = Math.max(100, Number(process.env.BILLING_MAX_CACHE_ENTRIES || 5000));
-const FAIL_OPEN = ['true', '1', 'yes'].includes(String(process.env.BILLING_FAIL_OPEN || 'false').toLowerCase());
+function getConfig() {
+  return {
+    cacheTtlMs: Math.max(5000, Number(process.env.BILLING_CACHE_TTL_MS || 60000)),
+    fallbackTtlMs: Math.max(0, Number(process.env.BILLING_FALLBACK_TTL_MS ?? 900000)),
+    timeoutMs: Math.max(1000, Number(process.env.BILLING_TIMEOUT_MS || 4000)),
+    maxCacheEntries: Math.max(100, Number(process.env.BILLING_MAX_CACHE_ENTRIES || 5000)),
+  };
+}
 
 const cache = new Map();
 
-function pruneCacheIfNeeded() {
-  if (cache.size <= MAX_CACHE_ENTRIES) return;
+function pruneCacheIfNeeded(maxEntries, fallbackTtlMs) {
+  if (cache.size <= maxEntries) return;
   const now = Date.now();
   for (const [key, entry] of cache.entries()) {
-    if (entry.expiresAt <= now) cache.delete(key);
+    const staleDeadline = entry.fetchedAt + Math.max(entry.ttlMs, fallbackTtlMs);
+    if (staleDeadline <= now) cache.delete(key);
   }
-  while (cache.size > MAX_CACHE_ENTRIES) {
+  while (cache.size > maxEntries) {
     const oldestKey = cache.keys().next().value;
     cache.delete(oldestKey);
   }
@@ -47,6 +55,7 @@ function clearLicenseCache(externalUserId) {
 }
 
 async function checkLicenseRemote(externalUserId) {
+  const { timeoutMs } = getConfig();
   const billingUrl = String(process.env.BILLING_URL || '').replace(/\/+$/, '');
   const apiKey = String(process.env.BILLING_API_KEY || '');
 
@@ -61,7 +70,7 @@ async function checkLicenseRemote(externalUserId) {
       'x-api-key': apiKey,
     },
     body: JSON.stringify({ externalUserId: String(externalUserId) }),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   });
 
   const data = await response.json().catch(() => null);
@@ -87,10 +96,12 @@ function createLicenseMiddleware({ extractUserId = defaultExtractUserId } = {}) 
       });
     }
 
+    const { cacheTtlMs, fallbackTtlMs, maxCacheEntries } = getConfig();
     const externalUserId = String(rawUserId).trim();
     const now = Date.now();
     const cached = cache.get(externalUserId);
 
+    // 1. Fresh 60-second cache hit
     if (cached && cached.expiresAt > now) {
       if (!cached.decision.allowed) {
         return res.status(403).json(cached.decision);
@@ -99,12 +110,15 @@ function createLicenseMiddleware({ extractUserId = defaultExtractUserId } = {}) 
       return next();
     }
 
+    // 2. Call central billing API
     try {
       const decision = await checkLicenseRemote(externalUserId);
-      pruneCacheIfNeeded();
+      pruneCacheIfNeeded(maxCacheEntries, fallbackTtlMs);
       cache.set(externalUserId, {
         decision,
-        expiresAt: now + CACHE_TTL_MS,
+        fetchedAt: now,
+        ttlMs: cacheTtlMs,
+        expiresAt: now + cacheTtlMs,
       });
 
       if (!decision.allowed) {
@@ -113,9 +127,9 @@ function createLicenseMiddleware({ extractUserId = defaultExtractUserId } = {}) 
       req.license = decision;
       return next();
     } catch (err) {
-      // Central billing server is unreachable, timed out, or returned an invalid API key error.
+      // Invalid API key always fails closed immediately
       if (err.status === 401 || err.reason === 'INVALID_API_KEY') {
-        console.error('[LICENSE] Invalid BILLING_API_KEY or unauthorized request:', err.message);
+        console.error('[LICENSE] Invalid BILLING_API_KEY:', err.message);
         return res.status(503).json({
           allowed: false,
           reason: 'BILLING_AUTH_FAILED',
@@ -123,13 +137,23 @@ function createLicenseMiddleware({ extractUserId = defaultExtractUserId } = {}) 
         });
       }
 
-      if (FAIL_OPEN) {
-        console.warn(`[LICENSE] Billing server unreachable (${err.message}); BILLING_FAIL_OPEN=true -> allowing user ${externalUserId}`);
-        req.license = { allowed: true, reason: 'FAIL_OPEN_OUTAGE', degraded: true };
+      // 3. 15-minute stale-allow fallback when central billing server is unreachable
+      if (
+        cached &&
+        cached.decision?.allowed === true &&
+        fallbackTtlMs > 0 &&
+        now - cached.fetchedAt <= fallbackTtlMs
+      ) {
+        console.warn(
+          `[LICENSE] Billing server unreachable (${err.message}); serving cached allow for user ${externalUserId} (within ${Math.round(
+            fallbackTtlMs / 60000
+          )}m fallback window).`
+        );
+        req.license = { ...cached.decision, staleFallback: true };
         return next();
       }
 
-      console.error(`[LICENSE] Billing server unreachable (${err.message}); denying user ${externalUserId} (fail-closed).`);
+      console.error(`[LICENSE] Billing server unreachable (${err.message}); denying user ${externalUserId}.`);
       return res.status(503).json({
         allowed: false,
         reason: 'BILLING_UNREACHABLE',

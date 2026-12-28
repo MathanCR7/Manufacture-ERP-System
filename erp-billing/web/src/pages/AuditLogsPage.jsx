@@ -72,7 +72,7 @@ export function AuditLogsPage() {
       </div>
 
       <div className="card overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[760px] text-left text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
               <tr>
@@ -141,6 +141,41 @@ export function AuditLogsPage() {
               )}
             </tbody>
           </table>
+        </div>
+
+        <div className="divide-y divide-slate-100 md:hidden">
+          {loading ? (
+            <div className="p-8 text-center text-sm text-slate-500">Loading audit logs…</div>
+          ) : logs.length === 0 ? (
+            <div className="p-8 text-center text-sm text-slate-500">No audit entries found.</div>
+          ) : (
+            logs.map((log) => (
+              <div key={log.id} className="space-y-1.5 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <Badge
+                    tone={
+                      log.action.includes('FAILED') || log.action.includes('VOID') || log.action.includes('SUSPEND')
+                        ? 'red'
+                        : log.action.includes('PAYMENT') || log.action.includes('SUCCESS')
+                        ? 'green'
+                        : 'slate'
+                    }
+                  >
+                    {log.action}
+                  </Badge>
+                  {log.details && (
+                    <button type="button" onClick={() => setSelected(log)} className="text-xs font-semibold text-brand-600">
+                      Details
+                    </button>
+                  )}
+                </div>
+                <div className="text-xs font-medium text-slate-800">
+                  {log.admin?.displayName || log.adminUsername || 'System'} • {log.entityType}
+                </div>
+                <div className="text-[11px] text-slate-500">{formatDateTime(log.createdAt)}</div>
+              </div>
+            ))
+          )}
         </div>
       </div>
 

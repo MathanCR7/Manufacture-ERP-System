@@ -165,7 +165,7 @@ export function PaymentsPage() {
             ))}
           </select>
         </div>
-        <div className="overflow-x-auto">
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[760px] text-left text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
               <tr>
@@ -214,6 +214,32 @@ export function PaymentsPage() {
               )}
             </tbody>
           </table>
+        </div>
+
+        <div className="divide-y divide-slate-100 md:hidden">
+          {loading ? (
+            <div className="p-8 text-center text-sm text-slate-500">Loading payments…</div>
+          ) : payments.length === 0 ? (
+            <div className="p-8 text-center text-sm text-slate-500">No payments recorded yet.</div>
+          ) : (
+            payments.map((p) => (
+              <div key={p.id} className="space-y-1.5 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="font-semibold text-slate-900">{p.customer?.name}</div>
+                    <div className="font-mono text-xs text-slate-500">{p.invoice?.invoiceNumber}</div>
+                  </div>
+                  <span className="tabular-nums font-bold text-emerald-700">
+                    {formatINR(p.amountPaise, { decimals: 2 })}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                  <span>{formatDate(p.paymentDate)}{p.referenceNo ? ` • ${p.referenceNo}` : ''}</span>
+                  <Badge tone="indigo">{p.method}</Badge>
+                </div>
+              </div>
+            ))
+          )}
         </div>
       </div>
 

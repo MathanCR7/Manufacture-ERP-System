@@ -172,33 +172,36 @@ model Customer {
 }
 
 model User {
-  id         String   @id @default(cuid())
-  customerId String   @map("customer_id")
-  fullName   String   @map("full_name")
-  email      String?
-  phone      String?
-  isActive   Boolean  @default(true) @map("is_active")
-  notes      String?
-  createdAt  DateTime @default(now()) @map("created_at")
-  updatedAt  DateTime @updatedAt @map("updated_at")
+  id           String    @id @default(cuid())
+  customerId   String    @map("customer_id")
+  fullName     String    @map("full_name")
+  email        String?
+  phone        String?
+  isActive     Boolean   @default(true) @map("is_active")
+  inactiveFrom DateTime? @map("inactive_from")
+  notes        String?
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
 
   customer     Customer     @relation(fields: [customerId], references: [id], onDelete: Restrict)
   userAccesses UserAccess[]
 
   @@index([customerId, isActive])
+  @@index([inactiveFrom])
   @@index([fullName])
   @@map("users")
 }
 
 model UserAccess {
-  id             String   @id @default(cuid())
-  userId         String   @map("user_id")
-  erpInstanceId  String   @map("erp_instance_id")
-  roleId         String   @map("role_id")
-  externalUserId String   @map("external_user_id")
-  isActive       Boolean  @default(true) @map("is_active")
-  createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  id                 String   @id @default(cuid())
+  userId             String   @map("user_id")
+  erpInstanceId      String   @map("erp_instance_id")
+  roleId             String   @map("role_id")
+  externalUserId     String   @map("external_user_id")
+  overridePricePaise Int?     @map("override_price_paise")
+  isActive           Boolean  @default(true) @map("is_active")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
 
   user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   erpInstance ErpInstance @relation(fields: [erpInstanceId], references: [id], onDelete: Restrict)

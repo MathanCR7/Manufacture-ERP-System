@@ -2,6 +2,7 @@ const express = require('express');
 const { z } = require('zod');
 const prisma = require('../lib/prisma');
 const { generateApiKey, looksLikeDbSecret } = require('../lib/crypto');
+const { isUserEffectivelyActive } = require('../lib/dates');
 const { logAudit } = require('../lib/audit');
 const { validate } = require('../middlewares/validate');
 
@@ -107,12 +108,19 @@ router.get('/', async (_req, res, next) => {
       orderBy: { name: 'asc' },
       include: {
         industry: true,
-        _count: {
-          select: { userAccesses: { where: { isActive: true, user: { isActive: true } } } },
+        userAccesses: {
+          where: { isActive: true },
+          select: { user: { select: { isActive: true, inactiveFrom: true } } },
         },
       },
     });
-    return res.json({ erps: erps.map(sanitizeErp) });
+    const now = new Date();
+    return res.json({
+      erps: erps.map((e) => ({
+        ...sanitizeErp(e),
+        activeUserCount: e.userAccesses.filter((ua) => isUserEffectivelyActive(ua.user, now)).length,
+      })),
+    });
   } catch (err) {
     return next(err);
   }

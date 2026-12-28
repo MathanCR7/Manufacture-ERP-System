@@ -171,4 +171,55 @@ describe('Billing Engine Calculations', () => {
     expect(period.periodEnd.toISOString().slice(0, 10)).toBe('2026-12-31');
     expect(period.nextBillingDate.toISOString().slice(0, 10)).toBe('2027-01-01');
   });
+
+  test('Manual per-user per-ERP price override (custom amount and 0=free) overrides role price', () => {
+    const { customer, users } = buildSampleData({ billingMethod: 'GLOBAL', billingCycle: 'MONTHLY' });
+    // Override Priya (Main Admin ₹800) to ₹0 (free)
+    users[2].userAccesses[0].overridePricePaise = 0;
+    // Override Arun Food ERP (Purchase Accountant ₹500) to ₹900 (higher than Supervisor ₹600!)
+    users[0].userAccesses[1].overridePricePaise = 90000;
+
+    const inv = calculateInvoice({ customer, users, gstPercent: 18, periodStart: '2026-12-01' });
+    // Arun ₹900 + Kumar ₹400 + Priya ₹0 = ₹1,300
+    expect(inv.userChargesPaise).toBe(130000);
+    expect(inv.userLines.find((l) => l.fullName === 'Arun')).toMatchObject({
+      periodPricePaise: 90000,
+      isOverride: true,
+      chargedRoleCode: 'PURCHASE_ACCOUNTANT',
+    });
+    expect(inv.userLines.find((l) => l.fullName === 'Priya')).toMatchObject({
+      periodPricePaise: 0,
+      isOverride: true,
+    });
+  });
+
+  test('Scheduled inactiveFrom (IST start of day) keeps user billed before date and excludes on/after date', () => {
+    const { startOfDayIST } = require('../src/lib/dates');
+    const { customer, users } = buildSampleData({ billingMethod: 'GLOBAL', billingCycle: 'MONTHLY' });
+    users[1].inactiveFrom = startOfDayIST('2026-12-10'); // Kumar scheduled inactive 10 Dec 2026 00:00 IST
+
+    // 09 Dec 2026 23:59 IST (= 2026-12-09T18:29:00Z) -> Kumar still SCHEDULED & billed
+    const before = calculateInvoice({
+      customer,
+      users,
+      gstPercent: 18,
+      periodStart: '2026-12-01',
+      evaluationDate: new Date('2026-12-09T18:29:00.000Z'),
+    });
+    expect(before.billableUserCount).toBe(3);
+    expect(before.userChargesPaise).toBe(180000);
+    expect(before.userLines.find((l) => l.fullName === 'Kumar').effectiveStatus).toBe('SCHEDULED');
+
+    // 10 Dec 2026 00:00 IST (= 2026-12-09T18:30:00Z) -> Kumar is INACTIVE & excluded
+    const onCutoff = calculateInvoice({
+      customer,
+      users,
+      gstPercent: 18,
+      periodStart: '2026-12-01',
+      evaluationDate: new Date('2026-12-09T18:30:00.000Z'),
+    });
+    expect(onCutoff.billableUserCount).toBe(2);
+    expect(onCutoff.userChargesPaise).toBe(140000);
+    expect(onCutoff.skippedUsers[0].fullName).toBe('Kumar');
+  });
 });

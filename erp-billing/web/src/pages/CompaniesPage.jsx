@@ -168,7 +168,7 @@ export function CompaniesPage() {
       </div>
 
       <div className="card overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[900px] text-left text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
               <tr>
@@ -270,6 +270,48 @@ export function CompaniesPage() {
               )}
             </tbody>
           </table>
+        </div>
+
+        <div className="divide-y divide-slate-100 md:hidden">
+          {loading ? (
+            <div className="p-8 text-center text-sm text-slate-500">Loading companies…</div>
+          ) : companies.length === 0 ? (
+            <div className="p-8 text-center text-sm text-slate-500">No companies found.</div>
+          ) : (
+            companies.map((c) => (
+              <div key={c.id} className="space-y-2.5 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-slate-900">{c.name}</div>
+                    <div className="truncate text-xs text-slate-500">{c.email}</div>
+                  </div>
+                  <Badge tone={statusTone(c.status)}>{c.status}</Badge>
+                </div>
+                <div className="flex flex-wrap gap-1.5 text-xs">
+                  <Badge tone="indigo">{c.billingCycle}</Badge>
+                  <Badge tone="slate">{c.billingMethod === 'PER_ERP' ? 'Per ERP' : 'Global'}</Badge>
+                  <Badge tone="blue">{c.activeUsers}/{c.userLimit} seats</Badge>
+                </div>
+                <div className="flex items-center justify-between text-xs text-slate-600">
+                  <span>Next bill: {formatDate(c.nextBillingDate)}</span>
+                  <span className={`tabular-nums font-bold ${c.pendingBalancePaise > 0 ? 'text-rose-700' : 'text-slate-500'}`}>
+                    {formatINR(c.pendingBalancePaise, { decimals: 2 })}
+                  </span>
+                </div>
+                <div className="flex gap-2 border-t border-slate-100 pt-2">
+                  <button type="button" onClick={() => navigate(`/billing?customerId=${c.id}`)} className="btn-secondary flex-1 py-1.5 text-xs">
+                    <FileText className="h-3.5 w-3.5" /> Bill
+                  </button>
+                  <button type="button" onClick={() => openEdit(c)} className="btn-secondary flex-1 py-1.5 text-xs">
+                    <Pencil className="h-3.5 w-3.5" /> Edit
+                  </button>
+                  <button type="button" onClick={() => toggleStatus(c)} className="btn-secondary px-2.5 py-1.5 text-xs">
+                    <Power className={`h-3.5 w-3.5 ${c.status === 'ACTIVE' ? 'text-rose-600' : 'text-emerald-600'}`} />
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
         </div>
       </div>
 

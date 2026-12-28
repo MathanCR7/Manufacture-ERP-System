@@ -1,4 +1,47 @@
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const IST_OFFSET_MS = 330 * 60 * 1000; // UTC+05:30
+
+function startOfDayIST(input) {
+  if (typeof input === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(input.trim())) {
+    const [y, m, d] = input.trim().split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d) - IST_OFFSET_MS);
+  }
+  const d = input instanceof Date ? new Date(input.getTime()) : new Date(input);
+  if (Number.isNaN(d.getTime())) {
+    throw new Error(`Invalid date value: ${input}`);
+  }
+  const shifted = new Date(d.getTime() + IST_OFFSET_MS);
+  return new Date(Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()) - IST_OFFSET_MS);
+}
+
+function formatDateISTISO(input) {
+  if (!input) return null;
+  const d = input instanceof Date ? new Date(input.getTime()) : new Date(input);
+  if (Number.isNaN(d.getTime())) return null;
+  const shifted = new Date(d.getTime() + IST_OFFSET_MS);
+  const y = shifted.getUTCFullYear();
+  const m = String(shifted.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(shifted.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+/**
+ * Evaluates a user's real-time status without any cron job:
+ * - isActive === false -> INACTIVE
+ * - inactiveFrom reached (start of day IST) -> INACTIVE
+ * - inactiveFrom in the future -> SCHEDULED
+ * - otherwise -> ACTIVE
+ */
+function getEffectiveUserStatus(user, now = new Date()) {
+  if (!user || !user.isActive) return 'INACTIVE';
+  if (!user.inactiveFrom) return 'ACTIVE';
+  const effectiveCutoff = startOfDayIST(user.inactiveFrom).getTime();
+  return now.getTime() >= effectiveCutoff ? 'INACTIVE' : 'SCHEDULED';
+}
+
+function isUserEffectivelyActive(user, now = new Date()) {
+  return getEffectiveUserStatus(user, now) !== 'INACTIVE';
+}
 
 function startOfDayUTC(input) {
   const d = input instanceof Date ? new Date(input.getTime()) : new Date(input);
@@ -88,7 +131,12 @@ function buildActivePeriodKey(customerId, periodStart, periodEnd) {
 
 module.exports = {
   MS_PER_DAY,
+  IST_OFFSET_MS,
   startOfDayUTC,
+  startOfDayIST,
+  formatDateISTISO,
+  getEffectiveUserStatus,
+  isUserEffectivelyActive,
   parseDateInput,
   formatDateISO,
   formatDateDisplay,

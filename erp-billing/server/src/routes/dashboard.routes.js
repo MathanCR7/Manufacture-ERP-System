@@ -1,34 +1,45 @@
 const express = require('express');
 const prisma = require('../lib/prisma');
 const { env } = require('../config/env');
-const { calculateInvoice } = require('../lib/billingEngine');
-const { addDaysUTC, diffDaysUTC, startOfDayUTC } = require('../lib/dates');
+const { calculateInvoice, getEffectiveAccessPricePaise } = require('../lib/billingEngine');
+const {
+  addDaysUTC,
+  diffDaysUTC,
+  formatDateISTISO,
+  getEffectiveUserStatus,
+  startOfDayUTC,
+} = require('../lib/dates');
 
 const router = express.Router();
 
 router.get('/', async (_req, res, next) => {
   try {
-    const today = startOfDayUTC(new Date());
-    const in30Days = addDaysUTC(today, 30);
+    const now = new Date();
+    const today = startOfDayUTC(now);
+    const in7Days = addDaysUTC(today, 7);
 
-    const [customers, erps, openInvoices, allPayments6m, allInvoices6m] = await Promise.all([
+    const [customers, erps, openInvoices, allPayments6m, allInvoices6m, allPaidInvoices] = await Promise.all([
       prisma.customer.findMany({
         include: {
           users: {
             include: {
               userAccesses: {
-                where: { isActive: true },
                 include: { role: true, erpInstance: true },
               },
             },
+            orderBy: { fullName: 'asc' },
           },
         },
+        orderBy: { name: 'asc' },
       }),
       prisma.erpInstance.findMany({
         include: {
           industry: true,
-          _count: {
-            select: { userAccesses: { where: { isActive: true, user: { isActive: true } } } },
+          userAccesses: {
+            where: { isActive: true },
+            select: {
+              user: { select: { isActive: true, inactiveFrom: true } },
+            },
           },
         },
         orderBy: { name: 'asc' },
@@ -57,40 +68,125 @@ router.get('/', async (_req, res, next) => {
         },
         select: { totalPaise: true, issueDate: true },
       }),
+      prisma.invoice.findMany({
+        where: { status: 'PAID' },
+        select: { customerId: true, periodEnd: true },
+      }),
     ]);
 
     const activeCompanies = customers.filter((c) => c.status === 'ACTIVE');
-    const suspendedCompanies = customers.length - activeCompanies.length;
+    const suspendedList = customers
+      .filter((c) => c.status === 'SUSPENDED')
+      .map((c) => ({ customerId: c.id, customerName: c.name, email: c.email }));
 
+    const maxPaidByCustomer = new Map();
+    for (const p of allPaidInvoices) {
+      const end = startOfDayUTC(p.periodEnd);
+      const prev = maxPaidByCustomer.get(p.customerId);
+      if (!prev || end.getTime() > prev.getTime()) maxPaidByCustomer.set(p.customerId, end);
+    }
+
+    const openCustomerIds = new Set(openInvoices.map((i) => i.customerId));
+
+    let totalActiveUsers = 0;
+    let totalScheduledUsers = 0;
+    let totalInactiveUsers = 0;
     let totalBillableUsers = 0;
     let mrrPaise = 0;
 
-    const upcomingRenewals = [];
-    for (const c of activeCompanies) {
+    const renewingIn7Days = [];
+    const expiredCompanies = [];
+    const userReport = [];
+
+    for (const c of customers) {
+      const isCompanyActive = c.status === 'ACTIVE';
       const calc = calculateInvoice({
         customer: c,
         users: c.users,
         gstPercent: env.GST_PERCENT,
         periodStart: c.nextBillingDate || c.startDate,
+        evaluationDate: now,
       });
-      totalBillableUsers += calc.billableUserCount;
-      // MRR is normalized recurring revenue (ex-GST) per month.
-      mrrPaise += c.billingCycle === 'YEARLY' ? Math.round(calc.subtotalPaise / 12) : calc.subtotalPaise;
 
-      const renewalDate = startOfDayUTC(c.nextBillingDate);
-      if (renewalDate.getTime() <= in30Days.getTime()) {
-        upcomingRenewals.push({
-          customerId: c.id,
-          customerName: c.name,
-          billingCycle: c.billingCycle,
-          nextBillingDate: c.nextBillingDate,
-          daysUntilRenewal: diffDaysUTC(renewalDate, today),
-          estimatedTotalPaise: calc.totalPaise,
-          billableUsers: calc.billableUserCount,
+      const chargeByUserId = new Map();
+      for (const line of calc.userLines) {
+        chargeByUserId.set(line.userId, {
+          monthlyChargePaise: line.monthlyPricePaise,
+          cycleChargePaise: line.periodPricePaise,
+          isOverride: Boolean(line.isOverride),
         });
       }
+
+      for (const u of c.users) {
+        const status = getEffectiveUserStatus(u, now);
+        if (status === 'ACTIVE') totalActiveUsers += 1;
+        else if (status === 'SCHEDULED') totalScheduledUsers += 1;
+        else totalInactiveUsers += 1;
+
+        const charge = chargeByUserId.get(u.id) || { monthlyChargePaise: 0, cycleChargePaise: 0, isOverride: false };
+        const erpRoles = (u.userAccesses || []).map((ua) => ({
+          erpName: ua.erpInstance?.name || '-',
+          roleName: ua.role?.name || '-',
+          externalUserId: ua.externalUserId,
+          isActive: ua.isActive,
+          effectivePricePaise: getEffectiveAccessPricePaise(ua),
+          isOverride: ua.overridePricePaise !== null && ua.overridePricePaise !== undefined,
+        }));
+
+        userReport.push({
+          userId: u.id,
+          fullName: u.fullName,
+          email: u.email || '',
+          phone: u.phone || '',
+          companyId: c.id,
+          companyName: c.name,
+          billingCycle: c.billingCycle,
+          billingMethod: c.billingMethod,
+          status,
+          inactiveFrom: u.inactiveFrom ? formatDateISTISO(u.inactiveFrom) : null,
+          erpRoles,
+          monthlyChargePaise: status === 'INACTIVE' ? 0 : charge.monthlyChargePaise,
+          cycleChargePaise: status === 'INACTIVE' ? 0 : charge.cycleChargePaise,
+          isOverride: charge.isOverride,
+        });
+      }
+
+      if (isCompanyActive) {
+        totalBillableUsers += calc.billableUserCount;
+        mrrPaise += c.billingCycle === 'YEARLY' ? Math.round(calc.subtotalPaise / 12) : calc.subtotalPaise;
+
+        const renewalDate = startOfDayUTC(c.nextBillingDate);
+        if (renewalDate.getTime() <= in7Days.getTime()) {
+          renewingIn7Days.push({
+            customerId: c.id,
+            customerName: c.name,
+            billingCycle: c.billingCycle,
+            nextBillingDate: c.nextBillingDate,
+            daysUntilRenewal: diffDaysUTC(renewalDate, today),
+            estimatedTotalPaise: calc.totalPaise,
+            billableUsers: calc.billableUserCount,
+          });
+        }
+
+        const coveredThrough = c.paidThroughDate
+          ? startOfDayUTC(c.paidThroughDate)
+          : maxPaidByCustomer.get(c.id) || null;
+        if (coveredThrough && !openCustomerIds.has(c.id)) {
+          const graceEnd = addDaysUTC(coveredThrough, c.graceDays);
+          if (today.getTime() > graceEnd.getTime()) {
+            expiredCompanies.push({
+              customerId: c.id,
+              customerName: c.name,
+              expiredOn: coveredThrough,
+              daysExpired: diffDaysUTC(today, coveredThrough),
+            });
+          }
+        }
+      }
     }
-    upcomingRenewals.sort((a, b) => a.daysUntilRenewal - b.daysUntilRenewal);
+
+    renewingIn7Days.sort((a, b) => a.daysUntilRenewal - b.daysUntilRenewal);
+    userReport.sort((a, b) => a.companyName.localeCompare(b.companyName) || a.fullName.localeCompare(b.fullName));
 
     const pendingPaymentsPaise = openInvoices.reduce(
       (sum, inv) => sum + Math.max(0, inv.totalPaise - inv.paidPaise),
@@ -116,7 +212,6 @@ router.get('/', async (_req, res, next) => {
       })
       .sort((a, b) => b.daysOverdue - a.daysOverdue);
 
-    // 6-month collection series
     const monthLabels = [];
     const monthBuckets = new Map();
     for (let i = 5; i >= 0; i--) {
@@ -146,7 +241,7 @@ router.get('/', async (_req, res, next) => {
       name: e.name,
       industry: e.industry.name,
       status: e.status,
-      activeUsers: e._count.userAccesses,
+      activeUsers: e.userAccesses.filter((ua) => getEffectiveUserStatus(ua.user, now) !== 'INACTIVE').length,
       lastCheckedAt: e.lastCheckedAt,
     }));
 
@@ -154,7 +249,10 @@ router.get('/', async (_req, res, next) => {
       kpis: {
         totalCompanies: customers.length,
         activeCompanies: activeCompanies.length,
-        suspendedCompanies,
+        suspendedCompanies: suspendedList.length,
+        activeUsers: totalActiveUsers,
+        scheduledUsers: totalScheduledUsers,
+        inactiveUsers: totalInactiveUsers,
         billableUsers: totalBillableUsers,
         mrrPaise,
         pendingPaymentsPaise,
@@ -164,8 +262,12 @@ router.get('/', async (_req, res, next) => {
       },
       collectionSeries,
       usersPerErp,
-      upcomingRenewals,
+      upcomingRenewals: renewingIn7Days,
       overdueAlerts,
+      expiredCompanies,
+      suspendedCompaniesList: suspendedList,
+      userReport,
+      companyOptions: customers.map((c) => ({ id: c.id, name: c.name })),
       meta: {
         gstPercent: env.GST_PERCENT,
         autoInvoice: env.AUTO_INVOICE,

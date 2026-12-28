@@ -1,14 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Building2,
   Users,
+  UserCheck,
+  UserX,
+  CalendarClock,
   TrendingUp,
   AlertTriangle,
-  CalendarClock,
   Server,
-  ArrowRight,
+  Download,
+  Search,
   RefreshCw,
+  ShieldAlert,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -22,13 +26,16 @@ import {
   LabelList,
 } from 'recharts';
 import { api, getApiError } from '../lib/api';
-import { formatDate, formatINR } from '../lib/format';
+import { downloadCsv, formatDate, formatINR } from '../lib/format';
 import { Badge, statusTone } from '../components/Badge';
 import { useToast } from '../context/ToastContext';
 
 export function DashboardPage() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [reportSearch, setReportSearch] = useState('');
+  const [reportStatus, setReportStatus] = useState('');
+  const [reportCompany, setReportCompany] = useState('');
   const { showToast } = useToast();
 
   const load = async () => {
@@ -47,9 +54,55 @@ export function DashboardPage() {
     load();
   }, []);
 
+  const filteredReport = useMemo(() => {
+    const rows = data?.userReport || [];
+    const q = reportSearch.trim().toLowerCase();
+    return rows.filter((u) => {
+      if (reportStatus && u.status !== reportStatus) return false;
+      if (reportCompany && u.companyId !== reportCompany) return false;
+      if (q) {
+        const hay = [
+          u.fullName,
+          u.email,
+          u.companyName,
+          ...(u.erpRoles || []).map((r) => `${r.erpName} ${r.roleName} ${r.externalUserId}`),
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [data, reportSearch, reportStatus, reportCompany]);
+
+  const handleExportCsv = () => {
+    const headers = [
+      'Name',
+      'Email',
+      'Company',
+      'ERP & Role',
+      'Status',
+      'Inactive From (IST)',
+      'Billing Cycle',
+      'Charge Per Cycle (INR)',
+    ];
+    const rows = filteredReport.map((u) => [
+      u.fullName,
+      u.email,
+      u.companyName,
+      (u.erpRoles || []).map((r) => `${r.erpName}: ${r.roleName} (ID:${r.externalUserId})`).join(' | '),
+      u.status,
+      u.inactiveFrom || '',
+      u.billingCycle,
+      (Number(u.cycleChargePaise || 0) / 100).toFixed(2),
+    ]);
+    downloadCsv(`erp-billing-users-${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
+    showToast(`Exported ${rows.length} user(s) to CSV`);
+  };
+
   if (loading && !data) {
     return (
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[1, 2, 3, 4].map((i) => (
           <div key={i} className="card h-28 animate-pulse bg-slate-100" />
         ))}
@@ -63,10 +116,7 @@ export function DashboardPage() {
     Billed: Number((row.billedPaise / 100).toFixed(2)),
     Collected: Number((row.collectedPaise / 100).toFixed(2)),
   }));
-  const maxChartValue = chartData.reduce(
-    (max, r) => Math.max(max, r.Billed, r.Collected),
-    0
-  );
+  const maxChartValue = chartData.reduce((m, r) => Math.max(m, r.Billed, r.Collected), 0);
   const formatYAxis = (v) => {
     const n = Number(v || 0);
     if (n === 0) return '₹0';
@@ -79,7 +129,7 @@ export function DashboardPage() {
 
   const erpData = data?.usersPerErp || [];
 
-  const cards = [
+  const kpiCards = [
     {
       title: 'Companies',
       value: kpis.totalCompanies ?? 0,
@@ -89,12 +139,36 @@ export function DashboardPage() {
       to: '/companies',
     },
     {
+      title: 'Active Users',
+      value: kpis.activeUsers ?? 0,
+      sub: 'Currently allowed & consuming seats',
+      icon: UserCheck,
+      tone: 'bg-emerald-50 text-emerald-700',
+      to: '/users',
+    },
+    {
+      title: 'Scheduled Inactive',
+      value: kpis.scheduledUsers ?? 0,
+      sub: 'Future inactive-from date (IST)',
+      icon: CalendarClock,
+      tone: 'bg-amber-50 text-amber-700',
+      to: '/users',
+    },
+    {
+      title: 'Inactive Users',
+      value: kpis.inactiveUsers ?? 0,
+      sub: 'Deactivated or past inactive date',
+      icon: UserX,
+      tone: 'bg-rose-50 text-rose-700',
+      to: '/users',
+    },
+    {
       title: 'Billable Users',
       value: kpis.billableUsers ?? 0,
       sub: 'Active users with assigned ERP roles',
       icon: Users,
       tone: 'bg-indigo-50 text-indigo-700',
-      to: '/users',
+      to: '/billing',
     },
     {
       title: 'Monthly Recurring Revenue',
@@ -114,13 +188,16 @@ export function DashboardPage() {
     },
   ];
 
+  const expiredCompanies = data?.expiredCompanies || [];
+  const suspendedCompaniesList = data?.suspendedCompaniesList || [];
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-slate-900">Portfolio Overview</h2>
           <p className="text-sm text-slate-500">
-            Centralized billing &amp; access status across all connected ERPs
+            Centralized user licensing, revenue &amp; access alerts across all connected ERPs
           </p>
         </div>
         <button type="button" onClick={load} className="btn-secondary">
@@ -129,14 +206,20 @@ export function DashboardPage() {
         </button>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {cards.map((c) => {
+      {/* 7 KPI Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {kpiCards.map((c, idx) => {
           const Icon = c.icon;
           return (
-            <Link key={c.title} to={c.to} className="card group p-5 transition hover:border-brand-500/40">
+            <Link
+              key={c.title}
+              to={c.to}
+              className={`card group p-4 transition hover:border-brand-500/40 sm:p-5 ${
+                idx === 5 ? 'lg:col-span-2' : idx === 6 ? 'lg:col-span-1' : ''
+              }`}
+            >
               <div className="flex items-start justify-between gap-3">
-                <div>
+                <div className="min-w-0">
                   <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                     {c.title}
                   </div>
@@ -144,14 +227,11 @@ export function DashboardPage() {
                     {c.value}
                   </div>
                 </div>
-                <div className={`rounded-xl p-2.5 ${c.tone}`}>
+                <div className={`shrink-0 rounded-xl p-2.5 ${c.tone}`}>
                   <Icon className="h-5 w-5" />
                 </div>
               </div>
-              <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
-                <span>{c.sub}</span>
-                <ArrowRight className="h-3.5 w-3.5 opacity-0 transition group-hover:translate-x-0.5 group-hover:opacity-100" />
-              </div>
+              <div className="mt-2.5 text-xs text-slate-500">{c.sub}</div>
             </Link>
           );
         })}
@@ -160,11 +240,9 @@ export function DashboardPage() {
       {/* Charts */}
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="card p-5 lg:col-span-2">
-          <div className="mb-4 flex items-center justify-between">
-            <div>
-              <h3 className="text-base font-bold text-slate-900">6-Month Billing vs Collections</h3>
-              <p className="text-xs text-slate-500">Amounts in INR (including GST)</p>
-            </div>
+          <div className="mb-4">
+            <h3 className="text-base font-bold text-slate-900">6-Month Money Received vs Billed</h3>
+            <p className="text-xs text-slate-500">Amounts in INR (including GST)</p>
           </div>
           <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
@@ -243,26 +321,199 @@ export function DashboardPage() {
         </div>
       </div>
 
-      {/* Alerts & Renewals */}
+      {/* Detailed User Report + Safe CSV Export */}
+      <div className="card overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
+          <div>
+            <h3 className="text-base font-bold text-slate-900">User Billing Report</h3>
+            <p className="text-xs text-slate-500">
+              {filteredReport.length} user(s) shown &bull; Formula-safe CSV export
+            </p>
+          </div>
+          <button type="button" onClick={handleExportCsv} className="btn-secondary">
+            <Download className="h-4 w-4" />
+            Download CSV
+          </button>
+        </div>
+
+        <div className="grid gap-3 border-b border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-3">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            <input
+              id="report-search"
+              type="text"
+              value={reportSearch}
+              onChange={(e) => setReportSearch(e.target.value)}
+              placeholder="Search name, email, role, ERP ID…"
+              aria-label="Search user report"
+              className="input-field pl-9"
+            />
+          </div>
+          <select
+            id="report-status"
+            aria-label="Filter report by status"
+            className="input-field"
+            value={reportStatus}
+            onChange={(e) => setReportStatus(e.target.value)}
+          >
+            <option value="">All statuses</option>
+            <option value="ACTIVE">Active</option>
+            <option value="SCHEDULED">Scheduled Inactive</option>
+            <option value="INACTIVE">Inactive</option>
+          </select>
+          <select
+            id="report-company"
+            aria-label="Filter report by company"
+            className="input-field"
+            value={reportCompany}
+            onChange={(e) => setReportCompany(e.target.value)}
+          >
+            <option value="">All companies</option>
+            {(data?.companyOptions || []).map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Desktop Table */}
+        <div className="hidden overflow-x-auto md:block">
+          <table className="w-full min-w-[880px] text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+              <tr>
+                <th className="px-4 py-3">User</th>
+                <th className="px-4 py-3">Company</th>
+                <th className="px-4 py-3">ERP &amp; Role</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Inactive From</th>
+                <th className="px-4 py-3 text-right">Charge / Cycle</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filteredReport.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                    No users found matching your filters.
+                  </td>
+                </tr>
+              ) : (
+                filteredReport.map((u) => (
+                  <tr key={u.userId} className="hover:bg-slate-50/70">
+                    <td className="px-4 py-3">
+                      <div className="font-semibold text-slate-900">{u.fullName}</div>
+                      <div className="text-xs text-slate-500">{u.email || u.phone || '—'}</div>
+                    </td>
+                    <td className="px-4 py-3 text-slate-700">
+                      <div className="font-medium">{u.companyName}</div>
+                      <div className="text-[11px] text-slate-500">{u.billingCycle}</div>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-700">
+                      {(u.erpRoles || []).map((r, i) => (
+                        <div key={i}>
+                          <strong>{r.erpName}</strong>: {r.roleName}{' '}
+                          {r.isOverride && (
+                            <span className="rounded bg-amber-50 px-1 text-[10px] font-semibold text-amber-800">
+                              Manual
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                    </td>
+                    <td className="px-4 py-3">
+                      <Badge tone={statusTone(u.status)}>{u.status}</Badge>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-600">{u.inactiveFrom || '—'}</td>
+                    <td className="px-4 py-3 text-right tabular-nums font-semibold text-slate-900">
+                      {formatINR(u.cycleChargePaise, { decimals: 2 })}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Mobile Cards */}
+        <div className="divide-y divide-slate-100 md:hidden">
+          {filteredReport.length === 0 ? (
+            <div className="p-6 text-center text-sm text-slate-500">No users found.</div>
+          ) : (
+            filteredReport.map((u) => (
+              <div key={u.userId} className="space-y-2 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-slate-900">{u.fullName}</div>
+                    <div className="truncate text-xs text-slate-500">{u.email || u.phone || '—'}</div>
+                  </div>
+                  <Badge tone={statusTone(u.status)}>{u.status}</Badge>
+                </div>
+                <div className="text-xs text-slate-600">
+                  <strong>{u.companyName}</strong> &bull; {u.billingCycle}
+                </div>
+                <div className="space-y-0.5 text-xs text-slate-700">
+                  {(u.erpRoles || []).map((r, i) => (
+                    <div key={i}>
+                      {r.erpName}: <strong>{r.roleName}</strong>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex items-center justify-between border-t border-slate-100 pt-2 text-xs">
+                  <span className="text-slate-500">
+                    {u.inactiveFrom ? `Inactive from ${u.inactiveFrom}` : 'No scheduled stop'}
+                  </span>
+                  <span className="tabular-nums font-bold text-slate-900">
+                    {formatINR(u.cycleChargePaise, { decimals: 2 })}
+                  </span>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+
+      {/* Overdue / Expired / Suspended / Renewing in 7 Days */}
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="card overflow-hidden">
           <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
             <div className="flex items-center gap-2">
               <AlertTriangle className="h-4 w-4 text-rose-600" />
-              <h3 className="text-base font-bold text-slate-900">Overdue Alerts</h3>
+              <h3 className="text-base font-bold text-slate-900">Overdue, Expired &amp; Suspended</h3>
             </div>
             <Link to="/billing" className="text-xs font-semibold text-brand-600 hover:underline">
               View Invoices
             </Link>
           </div>
-          {(data?.overdueAlerts || []).length === 0 ? (
+          {(data?.overdueAlerts || []).length === 0 &&
+          expiredCompanies.length === 0 &&
+          suspendedCompaniesList.length === 0 ? (
             <div className="p-8 text-center text-sm text-slate-500">
-              No overdue invoices. All active accounts are within terms.
+              All active companies are healthy and within terms.
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
-              {data.overdueAlerts.map((a) => (
-                <div key={a.invoiceId} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5">
+              {suspendedCompaniesList.map((s) => (
+                <div key={`s-${s.customerId}`} className="flex items-center justify-between gap-2 px-5 py-3">
+                  <div>
+                    <div className="font-semibold text-slate-900">{s.customerName}</div>
+                    <div className="text-xs text-slate-500">{s.email}</div>
+                  </div>
+                  <Badge tone="red">SUSPENDED</Badge>
+                </div>
+              ))}
+              {expiredCompanies.map((ex) => (
+                <div key={`e-${ex.customerId}`} className="flex items-center justify-between gap-2 px-5 py-3">
+                  <div>
+                    <div className="font-semibold text-slate-900">{ex.customerName}</div>
+                    <div className="text-xs text-slate-500">
+                      Expired {formatDate(ex.expiredOn)} ({ex.daysExpired}d ago)
+                    </div>
+                  </div>
+                  <Badge tone="red">EXPIRED</Badge>
+                </div>
+              ))}
+              {(data?.overdueAlerts || []).map((a) => (
+                <div key={a.invoiceId} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
                   <div>
                     <div className="font-semibold text-slate-900">{a.customerName}</div>
                     <div className="text-xs text-slate-500">
@@ -274,7 +525,7 @@ export function DashboardPage() {
                       {formatINR(a.balancePaise, { decimals: 2 })}
                     </span>
                     <Badge tone={a.isBlocked ? 'red' : 'amber'}>
-                      {a.isBlocked ? 'ERP Blocked' : 'Grace Window'}
+                      {a.isBlocked ? 'OVERDUE • BLOCKED' : 'GRACE WINDOW'}
                     </Badge>
                   </div>
                 </div>
@@ -286,8 +537,8 @@ export function DashboardPage() {
         <div className="card overflow-hidden">
           <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
             <div className="flex items-center gap-2">
-              <CalendarClock className="h-4 w-4 text-brand-600" />
-              <h3 className="text-base font-bold text-slate-900">Upcoming Renewals (30 Days)</h3>
+              <ShieldAlert className="h-4 w-4 text-brand-600" />
+              <h3 className="text-base font-bold text-slate-900">Renewing Within 7 Days</h3>
             </div>
             <Link to="/billing" className="text-xs font-semibold text-brand-600 hover:underline">
               Generate Due
@@ -295,7 +546,7 @@ export function DashboardPage() {
           </div>
           {(data?.upcomingRenewals || []).length === 0 ? (
             <div className="p-8 text-center text-sm text-slate-500">
-              No renewals scheduled in the next 30 days.
+              No companies renewing within the next 7 days.
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
