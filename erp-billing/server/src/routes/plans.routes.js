@@ -5,6 +5,7 @@ const { env } = require('../config/env');
 const { rupeesToPaise } = require('../lib/money');
 const { getEffectiveUserStatus } = require('../lib/dates');
 const { calculateInvoice } = require('../lib/billingEngine');
+const { generatePricingProposalPdfBuffer } = require('../services/pricingProposalPdf');
 const { validate } = require('../middlewares/validate');
 
 const router = express.Router();
@@ -264,6 +265,59 @@ router.post('/calculate', validate(calcSchema), async (req, res, next) => {
       },
       predictions,
     });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// Public dynamic Executive Technical Audit & Commercial Pricing Proposal PDF
+router.get('/proposal-pdf', async (_req, res, next) => {
+  try {
+    const now = new Date();
+    const [settings, roles, rules, activeErps] = await Promise.all([
+      prisma.billingSettings.findUnique({ where: { id: 'default' } }),
+      prisma.role.findMany({
+        where: { isActive: true },
+        orderBy: [{ sortOrder: 'asc' }, { monthlyPricePaise: 'desc' }],
+        include: {
+          userAccesses: {
+            where: { isActive: true },
+            select: { user: { select: { isActive: true, inactiveFrom: true } } },
+          },
+        },
+      }),
+      prisma.discountRule.findMany({
+        where: { isActive: true, category: 'ADVANCE_DURATION' },
+        orderBy: [{ sortOrder: 'asc' }],
+      }),
+      prisma.erpInstance.count({ where: { status: 'ACTIVE' } }),
+    ]);
+
+    const rolePayload = roles.map((r) => ({
+      code: r.code,
+      name: r.name,
+      monthlyPricePaise: r.monthlyPricePaise,
+      activeSeatCount: (r.userAccesses || []).filter(
+        (ua) => ua.user && getEffectiveUserStatus(ua.user, now) !== 'INACTIVE'
+      ).length,
+    }));
+
+    const buffer = await generatePricingProposalPdfBuffer({
+      brand: {
+        name: env.COMPANY_NAME || 'ERP Billing Console',
+        email: env.SUPPORT_EMAIL || 'mathansethupathy@gmail.com',
+        phone: env.SUPPORT_PHONE || '9360163523',
+      },
+      roles: rolePayload,
+      durationSlabs: rules.map((r) => ({ billingCycle: r.billingCycle, value: Number(r.value) })),
+      gstPercent: Number(settings?.gstPercent ?? env.GST_PERCENT ?? 18),
+      activeErps,
+    });
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'inline; filename="ERP-Technical-Audit-and-Pricing-Proposal.pdf"');
+    res.setHeader('Content-Length', buffer.length);
+    return res.end(buffer);
   } catch (err) {
     return next(err);
   }

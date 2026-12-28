@@ -11,6 +11,7 @@ import {
   Users,
   Layers,
   Tag,
+  Download,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { formatINR } from '../lib/format';
@@ -173,6 +174,15 @@ export function PricingCalculatorPage({ isPublic = false }) {
                   <Share2 className="h-4 w-4" />
                   Share Live Link
                 </button>
+                <a
+                  href="/api/plans/proposal-pdf"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-4 py-2 text-xs font-extrabold text-slate-950 shadow-lg transition hover:bg-amber-300"
+                >
+                  <Download className="h-4 w-4" />
+                  Download Full Pricing PDF
+                </a>
               </div>
             </div>
 
