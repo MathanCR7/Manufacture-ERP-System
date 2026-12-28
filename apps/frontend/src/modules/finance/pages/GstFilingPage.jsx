@@ -29,7 +29,6 @@ import {
   Building2,
   Filter,
   Link2,
-  Lock,
   ArrowLeft,
   Save,
   Trash2,
@@ -415,20 +414,15 @@ export default function GstFilingPage() {
         setViewTab('invoices');
         setPage(1);
 
-        // Enforce initial module matching CREDIT -> Sales, DEBIT -> Purchase/Expense/Asset
-        const targetModule =
-          txn.direction === 'CREDIT'
-            ? 'sales'
-            : savedLinks.length > 0 && ['purchase', 'expense', 'asset'].includes(savedLinks[0].module)
-              ? savedLinks[0].module
+        // Restore primary module from saved links if present; otherwise suggest Sales (CREDIT) or Purchase (DEBIT)
+        const preferredMod =
+          savedLinks.length > 0 && ['sales', 'purchase', 'expense', 'asset'].includes(savedLinks[0].module)
+            ? savedLinks[0].module
+            : txn.direction === 'CREDIT'
+              ? 'sales'
               : 'purchase';
         setActiveModule((prev) => {
-          const nextMod =
-            txn.direction === 'CREDIT'
-              ? 'sales'
-              : prev === 'sales'
-                ? targetModule
-                : prev;
+          const nextMod = savedLinks.length > 0 ? preferredMod : prev || preferredMod;
           if (!fetchedKeysRef.current.has(`${nextMod}#0`)) {
             setLoadingModule(nextMod);
           }
@@ -452,11 +446,7 @@ export default function GstFilingPage() {
   const linkLoading = Boolean(bankTxnId && linkLoadedForId !== bankTxnId);
   const activeLinkTxn = bankTxnId && linkTxn && String(linkTxn.id) === String(bankTxnId) ? linkTxn : null;
   const inLinkMode = Boolean(activeLinkTxn);
-  const allowedLinkModules = useMemo(
-    () => (activeLinkTxn ? new Set(activeLinkTxn.allowedModules || []) : null),
-    [activeLinkTxn]
-  );
-  const isModuleAllowedForLink = (modId) => !inLinkMode || !allowedLinkModules || allowedLinkModules.has(modId);
+  const isModuleAllowedForLink = () => true;
   const showLinkCheckboxes = inLinkMode && viewTab === 'invoices' && isModuleAllowedForLink(activeModule);
 
   const selectedLinksList = useMemo(() => Array.from(selectedLinksMap.values()), [selectedLinksMap]);
@@ -1166,7 +1156,6 @@ export default function GstFilingPage() {
           {MODULES.map((m) => {
             const Icon = m.icon;
             const active = activeModule === m.id;
-            const locked = inLinkMode && !isModuleAllowedForLink(m.id);
             const count = cache[m.id]?.count;
             return (
               <button
@@ -1174,26 +1163,17 @@ export default function GstFilingPage() {
                 type="button"
                 role="tab"
                 aria-selected={active}
-                disabled={locked}
                 onClick={() => handleSelectModule(m.id)}
-                title={
-                  locked
-                    ? activeLinkTxn?.direction === 'CREDIT'
-                      ? 'Credit bank transactions can only be linked to Sales documents'
-                      : 'Debit bank transactions can only be linked to Purchase, Expense, or Asset documents'
-                    : m.subtitle
-                }
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
-                  locked
-                    ? 'cursor-not-allowed bg-white/5 text-white/35 opacity-55'
-                    : active
-                      ? 'cursor-pointer bg-[#F5B400] text-slate-950 shadow-sm'
-                      : 'cursor-pointer bg-white/10 text-white/85 hover:bg-white/20 hover:text-white'
+                title={m.subtitle}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all cursor-pointer ${
+                  active
+                    ? 'bg-[#F5B400] text-slate-950 shadow-sm'
+                    : 'bg-white/10 text-white/85 hover:bg-white/20 hover:text-white'
                 }`}
               >
-                {locked ? <Lock className="h-3 w-3" /> : <Icon className="h-3.5 w-3.5" />}
+                <Icon className="h-3.5 w-3.5" />
                 <span>{m.label}</span>
-                {typeof count === 'number' && !locked && (
+                {typeof count === 'number' && (
                   <span
                     className={`rounded-full px-1.5 py-0.5 text-[9.5px] font-extrabold tabular-nums leading-none ${
                       active ? 'bg-slate-950/15 text-slate-950' : 'bg-white/15 text-white'
@@ -1209,8 +1189,8 @@ export default function GstFilingPage() {
             <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[10.5px] font-bold text-[#FFE082]">
               <Link2 className="h-3 w-3" />
               {activeLinkTxn.direction === 'CREDIT'
-                ? 'CREDIT → Sales only'
-                : 'DEBIT → Purchase, Expense & Asset'}
+                ? 'CREDIT · Link Sales, Purchase, Expense or Asset'
+                : 'DEBIT · Link Sales, Purchase, Expense or Asset'}
             </span>
           )}
         </div>
@@ -1253,8 +1233,8 @@ export default function GstFilingPage() {
                     >
                       <Link2 className="h-3 w-3" />
                       {activeLinkTxn.direction === 'CREDIT'
-                        ? 'CREDIT · Link Sales Only'
-                        : 'DEBIT · Link Purchase / Expense / Asset'}
+                        ? 'CREDIT · All Modules Allowed'
+                        : 'DEBIT · All Modules Allowed'}
                     </span>
                     <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[10.5px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
                       {activeLinkTxn.txn_date_display}

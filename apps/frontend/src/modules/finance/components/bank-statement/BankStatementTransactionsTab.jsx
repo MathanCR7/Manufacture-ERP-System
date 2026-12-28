@@ -484,7 +484,7 @@ export default function BankStatementTransactionsTab({
     const linkedTotal = Number(r.linked_total || 0);
     const deviation = Number(r.link_deviation || 0);
     const absDev = Math.abs(deviation);
-    const dirLabel = r.credit > 0 ? 'Sales' : 'Purchase / Expense / Asset';
+    const dirLabel = 'Sales, Purchase, Expense or Asset';
 
     if (count > 0 && status === 'TALLIED') {
       return (

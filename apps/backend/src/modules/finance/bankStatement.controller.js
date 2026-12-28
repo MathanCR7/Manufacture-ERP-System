@@ -4481,11 +4481,9 @@ async function getTransactionLinks(req, res) {
             ? 'DEBIT'
             : 'NONE';
     const bankAmountPaise = direction === 'CREDIT' ? creditPaise : debitPaise;
-    const allowedModules = direction === 'CREDIT'
-      ? ['sales']
-      : direction === 'DEBIT'
-        ? ['purchase', 'expense', 'asset']
-        : [];
+    const allowedModules = direction !== 'NONE'
+      ? ['sales', 'purchase', 'expense', 'asset']
+      : [];
 
     const allocRows = await prisma.$queryRawUnsafe(`
       SELECT
@@ -4633,17 +4631,6 @@ async function saveTransactionLinks(req, res) {
           throw err;
         }
 
-        if (direction === 'CREDIT' && meta.module !== 'sales') {
-          const err = new Error('Credit bank transactions can only be linked to Sales documents.');
-          err.statusCode = 400;
-          throw err;
-        }
-        if (direction === 'DEBIT' && !['purchase', 'expense', 'asset'].includes(meta.module)) {
-          const err = new Error('Debit bank transactions can only be linked to Purchase, Expense, or Asset documents.');
-          err.statusCode = 400;
-          throw err;
-        }
-
         const invoiceId = item?.invoiceId || item?.invoice_id ? String(item.invoiceId || item.invoice_id).trim() : null;
         const invoiceNo = String(item?.invoiceNo || item?.invoice_no || '').trim() || (invoiceId ? `${meta.canonical}-${invoiceId}` : '');
         if (!invoiceNo) {
@@ -4771,12 +4758,20 @@ async function saveTransactionLinks(req, res) {
       let primaryGstin = '';
 
       if (normalized.length > 0) {
+        const allSales = normalized.every((n) => n.module === 'sales');
         const allAsset = normalized.every((n) => n.module === 'asset');
-        nextTreatment = direction === 'CREDIT'
-          ? 'Sales receipt'
-          : allAsset
-            ? 'Asset / Capital Goods (ITC to verify)'
-            : 'Purchase: ITC to verify';
+        const hasSales = normalized.some((n) => n.module === 'sales');
+        if (allSales) {
+          nextTreatment = direction === 'CREDIT'
+            ? 'Sales receipt'
+            : 'Customer refund / Sales return (Cr Note)';
+        } else if (allAsset) {
+          nextTreatment = 'Asset / Capital Goods (ITC to verify)';
+        } else if (direction === 'CREDIT' && !hasSales) {
+          nextTreatment = 'Supplier refund / Purchase return (Dr Note)';
+        } else {
+          nextTreatment = 'Purchase: ITC to verify';
+        }
         isReviewed = true;
         // Partial or over-allocated links stay flagged for re-check until fully tallied
         needsRecheck = tally.status !== 'TALLIED';

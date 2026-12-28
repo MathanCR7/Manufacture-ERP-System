@@ -95,48 +95,67 @@ describe('Bank Statement <-> /finance/gst Multi-Select Linking & Tally', () => {
     expect(gstUpserts[0][2]).toBe('Sales receipt');
   });
 
-  test('CREDIT transaction rejects Purchase / Expense / Asset links', async () => {
+  test('CREDIT transaction also allows Purchase, Expense, and Asset links (e.g. refunds / returns)', async () => {
+    const inserted = [];
+    const gstUpserts = [];
     jest.spyOn(prisma, '$transaction').mockImplementation(async (cb) => cb({
       $queryRawUnsafe: jest.fn(async (sql) => {
         if (sql.includes('FROM bank_txn t')) {
-          return [{ id: TXN_ID, debit: '0.00', credit: '5000.00', description: 'Receipt' }];
+          return [{ id: TXN_ID, debit: '0.00', credit: '5000.00', description: 'Vendor refund' }];
         }
         return [];
       }),
-      $executeRawUnsafe: jest.fn(async () => 1),
+      $executeRawUnsafe: jest.fn(async (sql, ...args) => {
+        if (sql.includes('INSERT INTO bank_txn_invoice_allocations')) inserted.push(args);
+        if (sql.includes('INSERT INTO bank_txn_gst')) gstUpserts.push(args);
+        return 1;
+      }),
     }));
 
     const res = mockRes();
     await bankCtrl.saveTransactionLinks(makeReq({
       body: {
-        links: [{ sourceType: 'EXPENSE', invoiceId: 'e1', invoiceNo: 'EXP-1', allocatedAmount: 5000 }],
+        links: [
+          { sourceType: 'EXPENSE', invoiceId: 'e1', invoiceNo: 'EXP-1', allocatedAmount: 2000, invoiceTotal: 2000 },
+          { sourceType: 'PURCHASE_PO', invoiceId: 'p1', invoiceNo: 'PO-1', allocatedAmount: 1500, invoiceTotal: 1500 },
+          { sourceType: 'ASSET_PO', invoiceId: 'a1', invoiceNo: 'APO-1', allocatedAmount: 1500, invoiceTotal: 1500 },
+        ],
       },
     }), res);
 
-    expect(res.statusCode).toBe(400);
-    expect(res.body.error).toMatch(/Credit bank transactions can only be linked to Sales/i);
+    expect(res.statusCode).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(inserted.map((r) => r[2])).toEqual(['EXPENSE', 'PURCHASE_ORDER', 'ASSET_PO']);
+    expect(res.body.data.tally.status).toBe('TALLIED');
+    expect(gstUpserts[0][2]).toBe('Supplier refund / Purchase return (Dr Note)');
   });
 
-  test('DEBIT transaction rejects Sales links', async () => {
+  test('DEBIT transaction also allows Sales links (e.g. customer refund / sales return)', async () => {
+    const gstUpserts = [];
     jest.spyOn(prisma, '$transaction').mockImplementation(async (cb) => cb({
       $queryRawUnsafe: jest.fn(async (sql) => {
         if (sql.includes('FROM bank_txn t')) {
-          return [{ id: TXN_ID, debit: '5000.00', credit: '0.00', description: 'Vendor payout' }];
+          return [{ id: TXN_ID, debit: '5000.00', credit: '0.00', description: 'Customer refund' }];
         }
         return [];
       }),
-      $executeRawUnsafe: jest.fn(async () => 1),
+      $executeRawUnsafe: jest.fn(async (sql, ...args) => {
+        if (sql.includes('INSERT INTO bank_txn_gst')) gstUpserts.push(args);
+        return 1;
+      }),
     }));
 
     const res = mockRes();
     await bankCtrl.saveTransactionLinks(makeReq({
       body: {
-        links: [{ sourceType: 'SALES_INVOICE', invoiceId: 's1', invoiceNo: 'INV-1', allocatedAmount: 5000 }],
+        links: [{ sourceType: 'SALES_INVOICE', invoiceId: 's1', invoiceNo: 'INV-1', allocatedAmount: 5000, invoiceTotal: 5000 }],
       },
     }), res);
 
-    expect(res.statusCode).toBe(400);
-    expect(res.body.error).toMatch(/Debit bank transactions can only be linked to Purchase, Expense, or Asset/i);
+    expect(res.statusCode).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.data.tally.status).toBe('TALLIED');
+    expect(gstUpserts[0][2]).toBe('Customer refund / Sales return (Cr Note)');
   });
 
   test('DEBIT multi-select Purchase + Expense + Asset saves PARTIAL state with deviation and needsRecheck=true', async () => {
@@ -253,7 +272,7 @@ describe('Bank Statement <-> /finance/gst Multi-Select Linking & Tally', () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.body.data.transaction.direction).toBe('DEBIT');
-    expect(res.body.data.transaction.allowedModules).toEqual(['purchase', 'expense', 'asset']);
+    expect(res.body.data.transaction.allowedModules).toEqual(['sales', 'purchase', 'expense', 'asset']);
     expect(res.body.data.tally.status).toBe('PARTIAL');
     expect(res.body.data.tally.remainingAmount).toBe(4100);
     expect(res.body.data.links[0].module).toBe('purchase');
