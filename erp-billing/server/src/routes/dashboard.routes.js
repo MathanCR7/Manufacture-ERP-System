@@ -19,7 +19,15 @@ router.get('/', async (_req, res, next) => {
     const today = startOfDayUTC(now);
     const in7Days = addDaysUTC(today, 7);
 
-    const [customers, erps, openInvoices, allPayments6m, allInvoices6m, allPaidInvoices] = await Promise.all([
+    const [
+      customers,
+      erps,
+      allInvoices,
+      allPayments,
+      allPaidInvoices,
+      discountRules,
+      roles,
+    ] = await Promise.all([
       prisma.customer.findMany({
         include: {
           users: {
@@ -46,34 +54,54 @@ router.get('/', async (_req, res, next) => {
         orderBy: { name: 'asc' },
       }),
       prisma.invoice.findMany({
-        where: { status: { in: ['UNPAID', 'PARTIAL'] } },
         include: {
           customer: { select: { id: true, name: true, email: true, graceDays: true, status: true } },
         },
-        orderBy: { dueDate: 'asc' },
+        orderBy: { invoiceNumber: 'asc' },
       }),
       prisma.payment.findMany({
-        where: {
-          paymentDate: {
-            gte: new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 5, 1)),
-          },
+        include: {
+          customer: { select: { id: true, name: true } },
+          invoice: { select: { id: true, invoiceNumber: true } },
         },
-        select: { amountPaise: true, paymentDate: true },
-      }),
-      prisma.invoice.findMany({
-        where: {
-          status: { not: 'VOID' },
-          issueDate: {
-            gte: new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 5, 1)),
-          },
-        },
-        select: { totalPaise: true, issueDate: true },
+        orderBy: { paymentDate: 'desc' },
       }),
       prisma.invoice.findMany({
         where: { status: 'PAID' },
         select: { customerId: true, periodEnd: true },
       }),
+      prisma.discountRule.findMany({
+        where: { isActive: true, category: 'ADVANCE_DURATION' },
+        orderBy: [{ sortOrder: 'asc' }, { value: 'asc' }],
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          billingCycle: true,
+          kind: true,
+          value: true,
+          description: true,
+        },
+      }),
+      prisma.role.findMany({
+        where: { isActive: true },
+        orderBy: [{ sortOrder: 'asc' }, { monthlyPricePaise: 'desc' }],
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          monthlyPricePaise: true,
+          sortOrder: true,
+        },
+      }),
     ]);
+
+    const openInvoices = allInvoices.filter((inv) => inv.status === 'UNPAID' || inv.status === 'PARTIAL');
+    const sixMonthsAgo = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 5, 1));
+    const allPayments6m = allPayments.filter((p) => new Date(p.paymentDate) >= sixMonthsAgo);
+    const allInvoices6m = allInvoices.filter(
+      (i) => i.status !== 'VOID' && i.status !== 'DRAFT' && new Date(i.issueDate) >= sixMonthsAgo
+    );
 
     const activeCompanies = customers.filter((c) => c.status === 'ACTIVE');
     const suspendedList = customers
@@ -98,6 +126,7 @@ router.get('/', async (_req, res, next) => {
     const renewingIn7Days = [];
     const expiredCompanies = [];
     const userReport = [];
+    const companyComparison = [];
 
     for (const c of customers) {
       const isCompanyActive = c.status === 'ACTIVE';
@@ -115,18 +144,32 @@ router.get('/', async (_req, res, next) => {
           monthlyChargePaise: line.monthlyPricePaise,
           cycleChargePaise: line.periodPricePaise,
           isOverride: Boolean(line.isOverride),
+          primaryRoleName: line.chargedRoleName || null,
+          primaryRoleId: line.chargedRoleId || null,
         });
       }
 
+      let cActive = 0;
       for (const u of c.users) {
         const status = getEffectiveUserStatus(u, now);
-        if (status === 'ACTIVE') totalActiveUsers += 1;
-        else if (status === 'SCHEDULED') totalScheduledUsers += 1;
+        if (status === 'ACTIVE') {
+          totalActiveUsers += 1;
+          cActive += 1;
+        } else if (status === 'SCHEDULED') totalScheduledUsers += 1;
         else totalInactiveUsers += 1;
 
-        const charge = chargeByUserId.get(u.id) || { monthlyChargePaise: 0, cycleChargePaise: 0, isOverride: false };
+        const charge = chargeByUserId.get(u.id) || {
+          monthlyChargePaise: 0,
+          cycleChargePaise: 0,
+          isOverride: false,
+          primaryRoleName: null,
+          primaryRoleId: null,
+        };
         const erpRoles = (u.userAccesses || []).map((ua) => ({
+          erpId: ua.erpInstanceId,
           erpName: ua.erpInstance?.name || '-',
+          erpCode: ua.erpInstance?.code || '-',
+          roleId: ua.roleId,
           roleName: ua.role?.name || '-',
           externalUserId: ua.externalUserId,
           isActive: ua.isActive,
@@ -145,6 +188,8 @@ router.get('/', async (_req, res, next) => {
           billingMethod: c.billingMethod,
           status,
           inactiveFrom: u.inactiveFrom ? formatDateISTISO(u.inactiveFrom) : null,
+          primaryRoleName: charge.primaryRoleName || erpRoles[0]?.roleName || '-',
+          primaryRoleId: charge.primaryRoleId || erpRoles[0]?.roleId || null,
           erpRoles,
           monthlyChargePaise: status === 'INACTIVE' ? 0 : charge.monthlyChargePaise,
           cycleChargePaise: status === 'INACTIVE' ? 0 : charge.cycleChargePaise,
@@ -152,10 +197,37 @@ router.get('/', async (_req, res, next) => {
         });
       }
 
+      const cycleMonths = Math.max(1, getCycleMonths(c.billingCycle, c.customBillingMonths));
+      const companyMrrPaise = isCompanyActive
+        ? Math.round(Math.max(0, calc.recurringGrossPaise - calc.discountPaise) / cycleMonths)
+        : 0;
+      const coveredThrough = c.paidThroughDate
+        ? startOfDayUTC(c.paidThroughDate)
+        : maxPaidByCustomer.get(c.id) || null;
+
+      companyComparison.push({
+        id: c.id,
+        code: c.code,
+        name: c.name,
+        email: c.email,
+        status: c.status,
+        billingCycle: c.billingCycle,
+        billingMethod: c.billingMethod,
+        userLimit: c.userLimit,
+        activeUsers: cActive,
+        billableUsers: isCompanyActive ? calc.billableUserCount : 0,
+        mrrPaise: companyMrrPaise,
+        baseFeePaise: c.baseFeePaise,
+        graceDays: c.graceDays,
+        startDate: c.startDate,
+        nextBillingDate: c.nextBillingDate,
+        paidThroughDate: coveredThrough,
+        advanceBalancePaise: Number(c.advanceBalancePaise || 0),
+      });
+
       if (isCompanyActive) {
         totalBillableUsers += calc.billableUserCount;
-        const cycleMonths = Math.max(1, getCycleMonths(c.billingCycle, c.customBillingMonths));
-        mrrPaise += Math.round(Math.max(0, calc.recurringGrossPaise - calc.discountPaise) / cycleMonths);
+        mrrPaise += companyMrrPaise;
 
         const renewalDate = startOfDayUTC(c.nextBillingDate);
         if (renewalDate.getTime() <= in7Days.getTime()) {
@@ -170,9 +242,6 @@ router.get('/', async (_req, res, next) => {
           });
         }
 
-        const coveredThrough = c.paidThroughDate
-          ? startOfDayUTC(c.paidThroughDate)
-          : maxPaidByCustomer.get(c.id) || null;
         if (coveredThrough && !openCustomerIds.has(c.id)) {
           const graceEnd = addDaysUTC(coveredThrough, c.graceDays);
           if (today.getTime() > graceEnd.getTime()) {
@@ -270,11 +339,59 @@ router.get('/', async (_req, res, next) => {
       expiredCompanies,
       suspendedCompaniesList: suspendedList,
       userReport,
+      companies: companyComparison,
+      invoices: allInvoices.map((inv) => ({
+        id: inv.id,
+        invoiceNumber: inv.invoiceNumber,
+        customerId: inv.customerId,
+        customerName: inv.customer?.name || '-',
+        graceDays: inv.customer?.graceDays ?? 7,
+        billingCycle: inv.billingCycle,
+        billingMethod: inv.billingMethod,
+        periodStart: inv.periodStart,
+        periodEnd: inv.periodEnd,
+        issueDate: inv.issueDate,
+        dueDate: inv.dueDate,
+        baseFeePaise: inv.baseFeePaise,
+        userChargesPaise: inv.userChargesPaise,
+        discountPaise: inv.discountPaise,
+        subtotalPaise: inv.subtotalPaise,
+        gstPercent: Number(inv.gstPercent ?? env.GST_PERCENT),
+        gstAmountPaise: inv.gstAmountPaise,
+        totalPaise: inv.totalPaise,
+        paidPaise: inv.paidPaise,
+        balancePaise: inv.status === 'VOID' ? 0 : Math.max(0, inv.totalPaise - inv.paidPaise),
+        status: inv.status,
+        voidReason: inv.voidReason,
+        emailedAt: inv.emailedAt,
+      })),
+      payments: allPayments.map((p) => ({
+        id: p.id,
+        invoiceId: p.invoiceId,
+        invoiceNumber: p.invoice?.invoiceNumber || '-',
+        customerId: p.customerId,
+        customerName: p.customer?.name || '-',
+        amountPaise: p.amountPaise,
+        method: p.method,
+        referenceNo: p.referenceNo,
+        paymentDate: p.paymentDate,
+      })),
+      discountSlabs: discountRules.map((r) => ({
+        id: r.id,
+        code: r.code,
+        name: r.name,
+        billingCycle: r.billingCycle,
+        kind: r.kind,
+        value: Number(r.value),
+        description: r.description,
+      })),
+      roles,
       companyOptions: customers.map((c) => ({ id: c.id, name: c.name })),
       meta: {
         gstPercent: env.GST_PERCENT,
         autoInvoice: env.AUTO_INVOICE,
         companyName: env.COMPANY_NAME,
+        updatedAt: now.toISOString(),
       },
     });
   } catch (err) {
