@@ -79,13 +79,24 @@ async function createAndDispatchOtp(admin, req, { isResend = false } = {}) {
 
 async function handleRequestOtp(req, res, next) {
   try {
-    const username = req.validated.body.username.toLowerCase();
-    const admin = await prisma.admin.findUnique({ where: { username } });
+    const identifier = req.validated.body.username.toLowerCase();
+    let admin = await prisma.admin.findUnique({ where: { username: identifier } });
+
+    // Also allow entering the registered OTP_EMAIL (resolves to primary admin account).
+    if (!admin && env.OTP_EMAIL && identifier === env.OTP_EMAIL.trim().toLowerCase()) {
+      const primaryUsername = (env.ADMIN1_USERNAME || '').trim().toLowerCase();
+      if (primaryUsername) {
+        admin = await prisma.admin.findUnique({ where: { username: primaryUsername } });
+      }
+      if (!admin) {
+        admin = await prisma.admin.findFirst({ where: { isActive: true }, orderBy: { createdAt: 'asc' } });
+      }
+    }
 
     if (!admin || !admin.isActive) {
       await logAudit({
         req,
-        adminUsername: username,
+        adminUsername: identifier,
         action: 'AUTH_OTP_REQUEST_FAILED',
         entityType: 'Admin',
         entityId: admin?.id || null,

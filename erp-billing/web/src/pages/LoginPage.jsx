@@ -135,7 +135,7 @@ export function LoginPage() {
             <form onSubmit={handleRequestOtp} className="space-y-4">
               <div>
                 <label htmlFor="username" className="label-text">
-                  Admin Username
+                  Admin Username or Email
                 </label>
                 <div className="relative">
                   <UserRound className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
@@ -148,7 +148,7 @@ export function LoginPage() {
                     autoComplete="username"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    placeholder="e.g. Mathan"
+                    placeholder="Mathan or registered email"
                     className="input-field py-2.5 pl-9"
                   />
                 </div>

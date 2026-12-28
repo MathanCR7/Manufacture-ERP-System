@@ -3,6 +3,8 @@ process.env.JWT_SECRET = 'test_jwt_secret_key_for_unit_tests_only_123456';
 process.env.COOKIE_SECURE = 'false';
 process.env.OTP_TTL_SECONDS = '60';
 process.env.OTP_RESEND_COOLDOWN_SECONDS = '30';
+process.env.OTP_EMAIL = 'mathansethupathy@gmail.com';
+process.env.ADMIN1_USERNAME = 'Mathan';
 
 const request = require('supertest');
 
@@ -38,6 +40,11 @@ jest.mock('../src/lib/prisma', () => ({
       if (state.admin && state.admin.id === where.id) {
         state.admin = { ...state.admin, ...data };
       }
+      return state.admin;
+    }),
+    findFirst: jest.fn(async ({ where }) => {
+      if (!state.admin) return null;
+      if (where.isActive !== undefined && state.admin.isActive !== where.isActive) return null;
       return state.admin;
     }),
   },
@@ -110,6 +117,15 @@ describe('Passwordless 1-Minute Email OTP Auth Flow', () => {
     const res = await request(app).post('/api/auth/request-otp').send({ username: 'stranger' });
     expect(res.status).toBe(401);
     expect(sentOtp).toBeNull();
+  });
+
+  test('allows requesting OTP using registered OTP_EMAIL', async () => {
+    const res = await request(app)
+      .post('/api/auth/request-otp')
+      .send({ username: 'mathansethupathy@gmail.com' });
+    expect(res.status).toBe(200);
+    expect(res.body.username).toBe('mathan');
+    expect(sentOtp).toMatch(/^\d{6}$/);
   });
 
   test('completes passwordless username -> 1-min OTP -> httpOnly JWT cookie -> /me -> logout', async () => {
