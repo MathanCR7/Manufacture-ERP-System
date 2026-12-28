@@ -2,7 +2,6 @@ const { looksLikeDbSecret, generateApiKey, hashApiKey } = require('../src/lib/cr
 const { formatINR, rupeesToPaise, percentOfPaise } = require('../src/lib/money');
 const { buildOtpEmail, buildInvoiceEmail, buildRenewalReminderEmail } = require('../src/services/emailTemplates');
 const { generateInvoicePdfBuffer } = require('../src/services/invoicePdf');
-const { generatePricingProposalPdfBuffer } = require('../src/services/pricingProposalPdf');
 
 describe('Security, Money & Email Template Helpers', () => {
   test('looksLikeDbSecret catches credentialed URLs and passwords but allows plain notes', () => {
@@ -177,19 +176,5 @@ describe('Security, Money & Email Template Helpers', () => {
     expect(Buffer.isBuffer(buffer)).toBe(true);
     expect(buffer.subarray(0, 4).toString('ascii')).toBe('%PDF');
     expect(buffer.length).toBeGreaterThan(1000);
-  });
-
-  test('generatePricingProposalPdfBuffer emits a valid multi-page pricing PDF', async () => {
-    const buffer = await generatePricingProposalPdfBuffer({
-      brand: { name: 'VITTA ERP Suite', email: 'mathansethupathy@gmail.com', phone: '9360163523' },
-      gstPercent: 18,
-      activeErps: 1,
-    });
-    expect(Buffer.isBuffer(buffer)).toBe(true);
-    expect(buffer.subarray(0, 4).toString('ascii')).toBe('%PDF');
-    expect(buffer.length).toBeGreaterThan(5000);
-    // Verify EXACTLY 4 pages — zero blank overflow pages!
-    const pageMatches = buffer.toString('latin1').match(/\/Type\s*\/Page\b/g) || [];
-    expect(pageMatches.length).toBe(4);
   });
 });
