@@ -1,0 +1,101 @@
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+function startOfDayUTC(input) {
+  const d = input instanceof Date ? new Date(input.getTime()) : new Date(input);
+  if (Number.isNaN(d.getTime())) {
+    throw new Error(`Invalid date value: ${input}`);
+  }
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+}
+
+function parseDateInput(value) {
+  if (!value) throw new Error('Date is required');
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
+    const [y, m, d] = value.trim().split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d));
+  }
+  return startOfDayUTC(value);
+}
+
+function formatDateISO(input) {
+  const d = startOfDayUTC(input);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function formatDateDisplay(input) {
+  if (!input) return '—';
+  const d = startOfDayUTC(input);
+  return d.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+function addDaysUTC(input, days) {
+  const d = startOfDayUTC(input);
+  d.setUTCDate(d.getUTCDate() + Number(days));
+  return d;
+}
+
+function daysInMonthUTC(year, monthIndex) {
+  return new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+}
+
+function addMonthsUTC(input, months) {
+  const d = startOfDayUTC(input);
+  const origDay = d.getUTCDate();
+  const totalMonths = d.getUTCFullYear() * 12 + d.getUTCMonth() + Number(months);
+  const targetYear = Math.floor(totalMonths / 12);
+  const targetMonth = ((totalMonths % 12) + 12) % 12;
+  const maxDay = daysInMonthUTC(targetYear, targetMonth);
+  return new Date(Date.UTC(targetYear, targetMonth, Math.min(origDay, maxDay)));
+}
+
+function addYearsUTC(input, years) {
+  return addMonthsUTC(input, Number(years) * 12);
+}
+
+function diffDaysUTC(laterDate, earlierDate) {
+  const a = startOfDayUTC(laterDate).getTime();
+  const b = startOfDayUTC(earlierDate).getTime();
+  return Math.round((a - b) / MS_PER_DAY);
+}
+
+/**
+ * Computes an inclusive advance billing period [periodStart, periodEnd]
+ * and the following cycle's nextBillingDate.
+ */
+function computeBillingPeriod(startInput, billingCycle) {
+  const periodStart = startOfDayUTC(startInput);
+  const nextBillingDate =
+    billingCycle === 'YEARLY' ? addYearsUTC(periodStart, 1) : addMonthsUTC(periodStart, 1);
+  const periodEnd = addDaysUTC(nextBillingDate, -1);
+  return {
+    periodStart,
+    periodEnd,
+    nextBillingDate,
+  };
+}
+
+function buildActivePeriodKey(customerId, periodStart, periodEnd) {
+  return `${customerId}:${formatDateISO(periodStart)}:${formatDateISO(periodEnd)}`;
+}
+
+module.exports = {
+  MS_PER_DAY,
+  startOfDayUTC,
+  parseDateInput,
+  formatDateISO,
+  formatDateDisplay,
+  addDaysUTC,
+  addMonthsUTC,
+  addYearsUTC,
+  diffDaysUTC,
+  computeBillingPeriod,
+  buildActivePeriodKey,
+};

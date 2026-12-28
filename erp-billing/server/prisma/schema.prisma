@@ -1,0 +1,294 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ErpStatus {
+  ACTIVE
+  MAINTENANCE
+  INACTIVE
+}
+
+enum BillingCycle {
+  MONTHLY
+  YEARLY
+}
+
+enum BillingMethod {
+  GLOBAL
+  PER_ERP
+}
+
+enum CustomerStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum InvoiceStatus {
+  DRAFT
+  UNPAID
+  PARTIAL
+  PAID
+  VOID
+}
+
+enum PaymentMethod {
+  UPI
+  BANK
+  CASH
+  CARD
+  CHEQUE
+}
+
+enum OtpPurpose {
+  LOGIN
+}
+
+model Admin {
+  id           String     @id @default(cuid())
+  username     String     @unique
+  passwordHash String     @map("password_hash")
+  displayName  String     @map("display_name")
+  isActive     Boolean    @default(true) @map("is_active")
+  lastLoginAt  DateTime?  @map("last_login_at")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+
+  otps             Otp[]
+  createdInvoices  Invoice[]  @relation("InvoiceCreatedBy")
+  recordedPayments Payment[]  @relation("PaymentRecordedBy")
+  auditLogs        AuditLog[]
+
+  @@map("admins")
+}
+
+model Otp {
+  id                String     @id @default(cuid())
+  adminId           String     @map("admin_id")
+  purpose           OtpPurpose @default(LOGIN)
+  codeHash          String     @map("code_hash")
+  attempts          Int        @default(0)
+  maxAttempts       Int        @default(5) @map("max_attempts")
+  expiresAt         DateTime   @map("expires_at")
+  usedAt            DateTime?  @map("used_at")
+  resendAvailableAt DateTime   @map("resend_available_at")
+  requestIp         String?    @map("request_ip")
+  createdAt         DateTime   @default(now()) @map("created_at")
+
+  admin Admin @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId, createdAt])
+  @@index([expiresAt])
+  @@map("otps")
+}
+
+model Industry {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String   @unique
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  erpInstances ErpInstance[]
+
+  @@map("industries")
+}
+
+model ErpInstance {
+  id              String    @id @default(cuid())
+  code            String    @unique
+  name            String
+  industryId      String    @map("industry_id")
+  hostingUrl      String    @map("hosting_url")
+  dbRefNote       String?   @map("db_ref_note")
+  status          ErpStatus @default(ACTIVE)
+  apiKeyHash      String    @unique @map("api_key_hash")
+  apiKeyPrefix    String    @map("api_key_prefix")
+  apiKeyRotatedAt DateTime? @map("api_key_rotated_at")
+  lastCheckedAt   DateTime? @map("last_checked_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  industry     Industry     @relation(fields: [industryId], references: [id], onDelete: Restrict)
+  userAccesses UserAccess[]
+
+  @@index([industryId])
+  @@index([status])
+  @@map("erp_instances")
+}
+
+model Role {
+  id                String   @id @default(cuid())
+  code              String   @unique
+  name              String   @unique
+  description       String?
+  monthlyPricePaise Int      @default(0) @map("monthly_price_paise")
+  isSystem          Boolean  @default(false) @map("is_system")
+  isActive          Boolean  @default(true) @map("is_active")
+  sortOrder         Int      @default(100) @map("sort_order")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  userAccesses UserAccess[]
+
+  @@index([isActive, sortOrder])
+  @@map("roles")
+}
+
+model Customer {
+  id                    String         @id @default(cuid())
+  code                  String         @unique
+  name                  String
+  email                 String
+  phone                 String?
+  address               String?
+  gstin                 String?
+  billingCycle          BillingCycle   @default(MONTHLY) @map("billing_cycle")
+  billingMethod         BillingMethod  @default(GLOBAL) @map("billing_method")
+  baseFeePaise          Int            @default(0) @map("base_fee_paise")
+  yearlyDiscountPercent Decimal        @default(0) @db.Decimal(5, 2) @map("yearly_discount_percent")
+  userLimit             Int            @default(10) @map("user_limit")
+  graceDays             Int            @default(7) @map("grace_days")
+  startDate             DateTime       @map("start_date")
+  nextBillingDate       DateTime       @map("next_billing_date")
+  paidThroughDate       DateTime?      @map("paid_through_date")
+  status                CustomerStatus @default(ACTIVE)
+  notes                 String?
+  createdAt             DateTime       @default(now()) @map("created_at")
+  updatedAt             DateTime       @updatedAt @map("updated_at")
+
+  users    User[]
+  invoices Invoice[]
+  payments Payment[]
+
+  @@index([status])
+  @@index([nextBillingDate])
+  @@map("customers")
+}
+
+model User {
+  id         String   @id @default(cuid())
+  customerId String   @map("customer_id")
+  fullName   String   @map("full_name")
+  email      String?
+  phone      String?
+  isActive   Boolean  @default(true) @map("is_active")
+  notes      String?
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  customer     Customer     @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  userAccesses UserAccess[]
+
+  @@index([customerId, isActive])
+  @@index([fullName])
+  @@map("users")
+}
+
+model UserAccess {
+  id             String   @id @default(cuid())
+  userId         String   @map("user_id")
+  erpInstanceId  String   @map("erp_instance_id")
+  roleId         String   @map("role_id")
+  externalUserId String   @map("external_user_id")
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  erpInstance ErpInstance @relation(fields: [erpInstanceId], references: [id], onDelete: Restrict)
+  role        Role        @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, erpInstanceId])
+  @@unique([erpInstanceId, externalUserId])
+  @@index([roleId])
+  @@index([erpInstanceId, isActive])
+  @@map("user_access")
+}
+
+model Invoice {
+  id               String        @id @default(cuid())
+  invoiceNumber    String        @unique @map("invoice_number")
+  customerId       String        @map("customer_id")
+  periodStart      DateTime      @map("period_start")
+  periodEnd        DateTime      @map("period_end")
+  activePeriodKey  String?       @unique @map("active_period_key")
+  issueDate        DateTime      @map("issue_date")
+  dueDate          DateTime      @map("due_date")
+  billingCycle     BillingCycle  @map("billing_cycle")
+  billingMethod    BillingMethod @map("billing_method")
+  baseFeePaise     Int           @default(0) @map("base_fee_paise")
+  userChargesPaise Int           @default(0) @map("user_charges_paise")
+  discountPaise    Int           @default(0) @map("discount_paise")
+  subtotalPaise    Int           @default(0) @map("subtotal_paise")
+  gstPercent       Decimal       @default(18) @db.Decimal(5, 2) @map("gst_percent")
+  gstAmountPaise   Int           @default(0) @map("gst_amount_paise")
+  totalPaise       Int           @default(0) @map("total_paise")
+  paidPaise        Int           @default(0) @map("paid_paise")
+  status           InvoiceStatus @default(UNPAID)
+  priceSnapshot    Json          @map("price_snapshot")
+  notes            String?
+  voidReason       String?       @map("void_reason")
+  voidedAt         DateTime?     @map("voided_at")
+  emailedAt        DateTime?     @map("emailed_at")
+  createdByAdminId String?       @map("created_by_admin_id")
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  customer       Customer  @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  createdByAdmin Admin?    @relation("InvoiceCreatedBy", fields: [createdByAdminId], references: [id], onDelete: SetNull)
+  payments       Payment[]
+
+  @@index([customerId, status])
+  @@index([dueDate, status])
+  @@index([issueDate])
+  @@map("invoices")
+}
+
+model Payment {
+  id                String        @id @default(cuid())
+  invoiceId         String        @map("invoice_id")
+  customerId        String        @map("customer_id")
+  amountPaise       Int           @map("amount_paise")
+  method            PaymentMethod
+  referenceNo       String?       @map("reference_no")
+  paymentDate       DateTime      @map("payment_date")
+  notes             String?
+  recordedByAdminId String?       @map("recorded_by_admin_id")
+  createdAt         DateTime      @default(now()) @map("created_at")
+
+  invoice         Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  customer        Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  recordedByAdmin Admin?   @relation("PaymentRecordedBy", fields: [recordedByAdminId], references: [id], onDelete: SetNull)
+
+  @@index([invoiceId])
+  @@index([customerId, paymentDate])
+  @@index([paymentDate])
+  @@map("payments")
+}
+
+model AuditLog {
+  id            String   @id @default(cuid())
+  adminId       String?  @map("admin_id")
+  adminUsername String?  @map("admin_username")
+  action        String
+  entityType    String   @map("entity_type")
+  entityId      String?  @map("entity_id")
+  details       Json?
+  ipAddress     String?  @map("ip_address")
+  userAgent     String?  @map("user_agent")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  admin Admin? @relation(fields: [adminId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([action])
+  @@index([entityType, entityId])
+  @@index([adminId])
+  @@map("audit_logs")
+}
