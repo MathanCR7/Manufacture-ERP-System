@@ -639,10 +639,33 @@ export default function SalesOrderPage() {
     });
   }, [docRowSort.key, docRowSort.dir, orderMode]);
 
+  const FROZEN_LEFT_COLS = ['rowNo', 'itemType', 'systemCode', 'productName', 'category', 'subcategory'];
+  const LAST_FROZEN_COL = 'subcategory';
+  const frozenLeftOffsets = useMemo(() => {
+    const offsets = {};
+    let acc = 0;
+    for (const k of FROZEN_LEFT_COLS) {
+      offsets[k] = acc;
+      acc += Number(colWidths[k] || DEFAULT_SAP_DOC_COL_WIDTHS[k] || 0);
+    }
+    return offsets;
+  }, [colWidths]);
+
+  const getFrozenTdProps = (colKey, rowBgClass) => {
+    const left = frozenLeftOffsets[colKey];
+    const isLast = colKey === LAST_FROZEN_COL;
+    return {
+      style: { left: `${left}px` },
+      className: `sticky z-20 ${rowBgClass} ${isLast ? 'shadow-[3px_0_6px_-2px_rgba(15,23,42,0.16)] border-r-2 border-r-slate-300 dark:border-r-slate-600' : ''}`,
+    };
+  };
+
   const renderTh = (colKey, label, align = 'left', tooltip = null) => {
     const width = colWidths[colKey] || DEFAULT_SAP_DOC_COL_WIDTHS[colKey];
     const isResizingThis = resizingCol === colKey;
     const isLastCol = colKey === 'actions';
+    const isFrozen = FROZEN_LEFT_COLS.includes(colKey);
+    const isLastFrozen = colKey === LAST_FROZEN_COL;
     const isSortable = colKey !== 'rowNo' && colKey !== 'actions';
     const isSorted = isSortable && docRowSort.key === colKey;
     const sortDir = isSorted ? docRowSort.dir : null;
@@ -657,9 +680,20 @@ export default function SalesOrderPage() {
     return (
       <th
         key={colKey}
-        style={{ width: `${width}px`, minWidth: `${width}px`, maxWidth: `${width}px` }}
+        style={{
+          width: `${width}px`,
+          minWidth: `${width}px`,
+          maxWidth: `${width}px`,
+          ...(isFrozen ? { left: `${frozenLeftOffsets[colKey]}px` } : {}),
+        }}
         onClick={isSortable ? () => handleDocRowSort(colKey) : undefined}
-        className={`relative py-1 px-1.5 ${!isLastCol ? 'border-r border-[var(--sap-border-inner)]' : ''} ${isSortable ? 'cursor-pointer hover:bg-slate-200/70 dark:hover:bg-slate-700/60 transition-colors' : ''} select-none group/th overflow-hidden`}
+        className={`sticky top-0 ${isFrozen ? 'z-30' : 'z-10'} bg-[var(--sap-header-bg)] py-1 px-1.5 ${
+          isLastFrozen
+            ? 'border-r-2 border-r-slate-300 dark:border-r-slate-600 shadow-[3px_0_6px_-2px_rgba(15,23,42,0.16)]'
+            : !isLastCol
+            ? 'border-r border-[var(--sap-border-inner)]'
+            : ''
+        } ${isSortable ? 'cursor-pointer hover:bg-slate-200/90 dark:hover:bg-slate-600/90 transition-colors' : ''} select-none group/th overflow-hidden`}
         title={sortHint}
       >
         <div className={`truncate flex items-center gap-0.5 ${align === 'center' ? 'justify-center' : (align === 'right' ? 'justify-end' : 'justify-start')} w-full ${!isLastCol ? 'pr-1' : ''} font-bold text-[10.5px]`}>
@@ -915,6 +949,17 @@ export default function SalesOrderPage() {
   const [isRMLotModalOpen, setIsRMLotModalOpen] = useState(false);
   const [catalogScope, setCatalogScope] = useState('PRODUCTS'); // 'PRODUCTS' | 'RAW_MATERIALS'
   const [gridSearchScope, setGridSearchScope] = useState('PRODUCTS'); // 'PRODUCTS' | 'RAW_MATERIALS'
+
+  // Multi-Select State inside "Select Item for Row #..." Floating Picker
+  const [gridSelectedProducts, setGridSelectedProducts] = useState([]);
+  const [gridSelectedRawMaterials, setGridSelectedRawMaterials] = useState([]);
+
+  useEffect(() => {
+    if (!activeGridSearchLineId) {
+      setGridSelectedProducts([]);
+      setGridSelectedRawMaterials([]);
+    }
+  }, [activeGridSearchLineId]);
 
   // Stock Synchronization State & Feedback
   const [isSyncingStock, setIsSyncingStock] = useState(false);
@@ -2255,6 +2300,187 @@ export default function SalesOrderPage() {
       type: 'ready',
       text: `✔ Added Raw Material "${rm.name}" (${rm.code}) @ ₹${price.toFixed(2)} • Live Stock: ${liveStock} ${rm.unitId || 'kg'}`
     });
+  };
+
+  // Multi-select helpers for the floating "Select Item for Row #..." picker
+  const toggleGridProductSelection = (product) => {
+    if (!product) return;
+    setGridSelectedProducts((prev) =>
+      prev.some((p) => p.id === product.id) ? prev.filter((p) => p.id !== product.id) : [...prev, product]
+    );
+  };
+
+  const toggleGridRawMaterialSelection = (rm, asPacking = false) => {
+    if (!rm) return;
+    setGridSelectedRawMaterials((prev) => {
+      const existing = prev.find((x) => x.rm.id === rm.id);
+      if (existing) {
+        if (asPacking && !existing.asPacking) {
+          return prev.map((x) => (x.rm.id === rm.id ? { ...x, asPacking: true } : x));
+        }
+        return prev.filter((x) => x.rm.id !== rm.id);
+      }
+      return [...prev, { rm, asPacking }];
+    });
+  };
+
+  const toggleSelectAllGridProducts = () => {
+    const visibleIds = new Set(gridFilteredProducts.map((p) => p.id));
+    const allSelected = gridFilteredProducts.length > 0 && gridFilteredProducts.every((p) => gridSelectedProducts.some((s) => s.id === p.id));
+    if (allSelected) {
+      setGridSelectedProducts((prev) => prev.filter((s) => !visibleIds.has(s.id)));
+    } else {
+      setGridSelectedProducts((prev) => {
+        const map = new Map(prev.map((s) => [s.id, s]));
+        gridFilteredProducts.forEach((p) => map.set(p.id, p));
+        return [...map.values()];
+      });
+    }
+  };
+
+  const toggleSelectAllGridRawMaterials = () => {
+    const visibleIds = new Set(gridFilteredRawMaterials.map((r) => r.id));
+    const allSelected = gridFilteredRawMaterials.length > 0 && gridFilteredRawMaterials.every((r) => gridSelectedRawMaterials.some((s) => s.rm.id === r.id));
+    if (allSelected) {
+      setGridSelectedRawMaterials((prev) => prev.filter((s) => !visibleIds.has(s.rm.id)));
+    } else {
+      setGridSelectedRawMaterials((prev) => {
+        const map = new Map(prev.map((s) => [s.rm.id, s]));
+        gridFilteredRawMaterials.forEach((rm) => {
+          if (!map.has(rm.id)) map.set(rm.id, { rm, asPacking: false });
+        });
+        return [...map.values()];
+      });
+    }
+  };
+
+  const handleAddMultiItemsFromGridSearch = () => {
+    if (isDocumentLocked) return;
+    const totalCount = gridSelectedProducts.length + gridSelectedRawMaterials.length;
+    if (totalCount === 0) return;
+
+    const buildProductPatch = (product) => {
+      const price = getProductSalePrice(product);
+      const gstPct = (Number(product.cgst || 0) + Number(product.sgst || 0)) || Number(product.igst || 0) || 5;
+      const taxCd = isInterState
+        ? (gstPct === 18 ? 'IGST18' : (gstPct === 12 ? 'IGST12' : (gstPct === 28 ? 'IGST28' : (gstPct === 9 ? 'IGST9' : (gstPct === 0 ? 'EXEMPT' : 'IGST5')))))
+        : (gstPct === 18 ? 'SCG18' : (gstPct === 12 ? 'SCG12' : (gstPct === 28 ? 'SCG28' : (gstPct === 9 ? 'SCG9' : (gstPct === 0 ? 'EXEMPT' : 'SCG5')))));
+      return {
+        productId: product.id,
+        rawMaterialId: null,
+        itemType: 'PRODUCT',
+        systemCode: getProductSystemCode(product),
+        itemDescription: getProductName(product),
+        category: getProductCategory(product),
+        baseCategory: getProductBaseCategory(product),
+        subcategory: getProductSubcategory(product),
+        unitOfSale: getProductUnitOfSale(product),
+        unitPrice: isSampleMode ? 0 : price,
+        discountPercent: 0,
+        taxCode: isSampleMode ? 'EXEMPT' : taxCd,
+        gstRate: isSampleMode ? 0 : gstPct,
+        stock: getProductLiveStock(product),
+        rawProduct: product,
+        rawMaterial: null,
+        isPackingCharge: false,
+        batchAllocations: [],
+      };
+    };
+
+    const buildRawMaterialPatch = ({ rm, asPacking }) => {
+      const price = isSampleMode ? 0 : Number(rm.ratePerUnit || 0);
+      const gstPct = isSampleMode ? 0 : 18;
+      const taxCd = isSampleMode ? 'EXEMPT' : (isInterState ? 'IGST18' : 'SCG18');
+      const isPack = isSampleMode
+        ? false
+        : (asPacking || (rm.category?.name || '').toUpperCase().includes('PACKING') || (rm.name || '').toUpperCase().includes('BOX') || (rm.name || '').toUpperCase().includes('ICE'));
+      return {
+        productId: null,
+        rawMaterialId: rm.id,
+        itemType: 'RAW_MATERIAL',
+        systemCode: rm.code || 'RM',
+        itemDescription: rm.printName || rm.name,
+        category: rm.category?.name || rm.category || (isPack ? 'Packing Items' : 'Raw Material'),
+        baseCategory: 'Raw Material',
+        subcategory: '-',
+        unitOfSale: rm.unitId || 'kg',
+        unitPrice: price,
+        discountPercent: 0,
+        taxCode: taxCd,
+        gstRate: gstPct,
+        stock: Number(rm.currentStock || 0),
+        rawMaterial: rm,
+        rawProduct: null,
+        isPackingCharge: isPack,
+        batchAllocations: [],
+      };
+    };
+
+    const patches = [
+      ...gridSelectedProducts.map(buildProductPatch),
+      ...gridSelectedRawMaterials.map(buildRawMaterialPatch),
+    ];
+    const hasPackingItem = patches.some((p) => p.isPackingCharge);
+
+    setLines((prev) => {
+      const next = [...prev];
+      let patchIdx = 0;
+
+      // Prefer filling the active row first ONLY if it is empty
+      const activeIdx = next.findIndex((l) => l.id === activeGridSearchLineId);
+      if (activeIdx >= 0 && !next[activeIdx].productId && !next[activeIdx].rawMaterialId && patchIdx < patches.length) {
+        next[activeIdx] = { ...next[activeIdx], ...patches[patchIdx++] };
+      }
+
+      // Fill any remaining empty rows before appending new ones
+      for (let i = 0; i < next.length && patchIdx < patches.length; i++) {
+        if (!next[i].productId && !next[i].rawMaterialId) {
+          next[i] = { ...next[i], ...patches[patchIdx++] };
+        }
+      }
+
+      // Append fresh rows for remaining selected items
+      while (patchIdx < patches.length) {
+        const newLine = createEmptyLine(next.length + 1);
+        next.push({ ...newLine, ...patches[patchIdx++] });
+      }
+
+      // Ensure one empty trailing row for quick next entry
+      const last = next[next.length - 1];
+      if (!last || last.productId || last.rawMaterialId) {
+        next.push(createEmptyLine(next.length + 1));
+      }
+
+      let finalLines = next.map((l, idx) => ({ ...l, rowNo: idx + 1 }));
+      if (hasPackingItem) {
+        let targetPackingAmt = 0;
+        if (packingPercent > 0 && goodsBaseTotal > 0) {
+          targetPackingAmt = round2(goodsBaseTotal * (packingPercent / 100));
+        } else if (packingCharges > 0) {
+          targetPackingAmt = packingCharges;
+        }
+        if (targetPackingAmt > 0) {
+          setPackingCharges(targetPackingAmt);
+          finalLines = distributePackingAcrossLines(finalLines, targetPackingAmt, packingTaxCode);
+        } else {
+          const totalPack = round2(
+            finalLines
+              .filter((l) => l.isPackingCharge)
+              .reduce((sum, l) => sum + Number(l.quantity || 1) * Number(l.unitPrice || 0), 0)
+          );
+          if (totalPack > 0) setPackingCharges(totalPack);
+        }
+      }
+      return finalLines;
+    });
+
+    setStatusMessage({
+      type: 'ready',
+      text: `✔ Added ${totalCount} item(s): ${gridSelectedProducts.length} Product(s), ${gridSelectedRawMaterials.length} Raw Material(s)`,
+    });
+    setGridSelectedProducts([]);
+    setGridSelectedRawMaterials([]);
+    setActiveGridSearchLineId(null);
   };
 
   // Add Raw Material from Catalog modal
@@ -5999,7 +6225,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
               <div className="hidden lg:block w-full flex-1 border border-[var(--sap-border-inner)] bg-[var(--sap-input-bg)] overflow-x-auto max-h-[500px] shadow-sm relative">
                 <table
                   style={{ tableLayout: 'fixed', width: '100%', minWidth: `${totalTableWidth}px` }}
-                  className="w-full border-collapse text-[11.5px] select-text"
+                  className="w-full border-separate border-spacing-0 text-[11.5px] select-text"
                 >
                   <colgroup>
                     <col style={{ width: `${colWidths.rowNo}px` }} />
@@ -6022,7 +6248,7 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                     <col style={{ width: `${colWidths.actions}px` }} />
                   </colgroup>
                   <thead>
-                    <tr className="bg-[var(--sap-header-bg)] text-[var(--sap-text)] border-b border-[var(--sap-border-inner)] sticky top-0 z-10 font-bold select-none text-[11px] h-[30px]">
+                    <tr className="bg-[var(--sap-header-bg)] text-[var(--sap-text)] [&>th]:border-b [&>th]:border-[var(--sap-border-inner)] font-bold select-none text-[11px] h-[30px]">
                       {renderTh('rowNo', '#', 'center')}
                       {renderTh('itemType', 'Item Type', 'center')}
                       {renderTh('systemCode', 'System Code *', 'left')}
@@ -6044,24 +6270,40 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                     </tr>
                   </thead>
                 <tbody>
-                  {computedLines.map((line, idx) => (
+                  {computedLines.map((line, idx) => {
+                    const rowBgSolid =
+                      line.productId && !line.isSufficient && (orderMode === 'INVOICE' || orderMode === 'SAMPLE')
+                        ? 'bg-rose-50 dark:bg-rose-950'
+                        : line.productId && line.shortfallQty > 0 && orderMode === 'STANDARD'
+                        ? 'bg-amber-50 dark:bg-amber-950'
+                        : idx % 2 === 1
+                        ? 'bg-[var(--sap-grid-alt)]'
+                        : 'bg-[var(--sap-input-bg)]';
+                    const fRowNo = getFrozenTdProps('rowNo', rowBgSolid);
+                    const fItemType = getFrozenTdProps('itemType', rowBgSolid);
+                    const fSysCode = getFrozenTdProps('systemCode', rowBgSolid);
+                    const fProdName = getFrozenTdProps('productName', rowBgSolid);
+                    const fCat = getFrozenTdProps('category', rowBgSolid);
+                    const fSubCat = getFrozenTdProps('subcategory', rowBgSolid);
+
+                    return (
                     <tr
                       key={line.id}
-                      className={`h-[26px] border-b border-[var(--sap-border-inner)] transition-colors ${
-                        line.productId && !line.isSufficient && (orderMode === 'INVOICE' || orderMode === 'SAMPLE')
-                          ? 'bg-rose-50/80 dark:bg-rose-950/40'
-                          : line.productId && line.shortfallQty > 0 && orderMode === 'STANDARD'
-                          ? 'bg-amber-50/70 dark:bg-amber-950/40'
-                          : idx % 2 === 1 ? 'bg-[var(--sap-grid-alt)]' : 'bg-[var(--sap-input-bg)]'
-                      } hover:bg-amber-50/40 dark:hover:bg-blue-950/20`}
+                      className={`h-[26px] [&>td]:border-b [&>td]:border-[var(--sap-border-inner)] transition-colors ${rowBgSolid} hover:bg-amber-50 dark:hover:bg-blue-950 group/row`}
                     >
-                      {/* Row # */}
-                      <td className="border-r border-[var(--sap-border-inner)] text-center text-[var(--sap-text-muted)] font-mono text-[11px]">
+                      {/* Row # (FROZEN) */}
+                      <td
+                        style={fRowNo.style}
+                        className={`${fRowNo.className} group-hover/row:bg-amber-50 dark:group-hover/row:bg-blue-950 border-r border-[var(--sap-border-inner)] text-center text-[var(--sap-text-muted)] font-mono text-[11px]`}
+                      >
                         {line.rowNo}
                       </td>
 
-                      {/* Item Type (Product or Raw Material) */}
-                      <td className="border-r border-[var(--sap-border-inner)] p-0 text-center">
+                      {/* Item Type (Product or Raw Material) (FROZEN) */}
+                      <td
+                        style={fItemType.style}
+                        className={`${fItemType.className} group-hover/row:bg-amber-50 dark:group-hover/row:bg-blue-950 border-r border-[var(--sap-border-inner)] p-0 text-center`}
+                      >
                         <div className="flex items-center justify-center h-full px-1">
                           <SearchableSelect
                             value={line.rawMaterialId || line.itemType === 'RAW_MATERIAL' ? 'RAW_MATERIAL' : 'PRODUCT'}
@@ -6080,8 +6322,11 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                         </div>
                       </td>
 
-                      {/* System Code with Fixed Search and Orange Drill-down */}
-                      <td className="border-r border-[var(--sap-border-inner)] p-0 overflow-hidden">
+                      {/* System Code with Fixed Search and Orange Drill-down (FROZEN) */}
+                      <td
+                        style={fSysCode.style}
+                        className={`${fSysCode.className} group-hover/row:bg-amber-50 dark:group-hover/row:bg-blue-950 border-r border-[var(--sap-border-inner)] p-0 overflow-hidden`}
+                      >
                         <div className="flex items-center h-full w-full px-1 min-w-0 gap-0.5">
                           <input
                             type="text"
@@ -6143,8 +6388,11 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                         </div>
                       </td>
 
-                      {/* Product Name * with Fixed Docked Search Icon */}
-                      <td className="border-r border-[var(--sap-border-inner)] p-0 overflow-hidden">
+                      {/* Product Name * with Fixed Docked Search Icon (FROZEN) */}
+                      <td
+                        style={fProdName.style}
+                        className={`${fProdName.className} group-hover/row:bg-amber-50 dark:group-hover/row:bg-blue-950 border-r border-[var(--sap-border-inner)] p-0 overflow-hidden`}
+                      >
                         <div className="flex items-center h-full w-full px-1 min-w-0 gap-1">
                           <input
                             type="text"
@@ -6177,13 +6425,19 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                         </div>
                       </td>
 
-                      {/* Category * */}
-                      <td className="border-r border-[var(--sap-border-inner)] px-1 text-[11px] text-[var(--sap-text-muted)] truncate">
+                      {/* Category * (FROZEN) */}
+                      <td
+                        style={fCat.style}
+                        className={`${fCat.className} group-hover/row:bg-amber-50 dark:group-hover/row:bg-blue-950 border-r border-[var(--sap-border-inner)] px-1 text-[11px] text-[var(--sap-text-muted)] truncate`}
+                      >
                         {line.category || '-'}
                       </td>
 
-                      {/* Base / Subcategory */}
-                      <td className="border-r border-[var(--sap-border-inner)] px-1 text-[10.5px] text-[var(--sap-text-muted)] truncate">
+                      {/* Base / Subcategory (LAST FROZEN COLUMN) */}
+                      <td
+                        style={fSubCat.style}
+                        className={`${fSubCat.className} group-hover/row:bg-amber-50 dark:group-hover/row:bg-blue-950 px-1 text-[10.5px] text-[var(--sap-text-muted)] truncate`}
+                      >
                         {line.baseCategory ? `${line.baseCategory}${line.subcategory && line.subcategory !== '-' ? ` • ${line.subcategory}` : ''}` : '-'}
                       </td>
 
@@ -6396,7 +6650,8 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                         </button>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
               </div>
@@ -6423,6 +6678,14 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                       <span className="font-bold text-xs">
                         Select Item for Row #{lines.find(l => l.id === activeGridSearchLineId)?.rowNo || 1}
                       </span>
+                      {(gridSelectedProducts.length > 0 || gridSelectedRawMaterials.length > 0) && (
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-black">
+                          {gridSelectedProducts.length + gridSelectedRawMaterials.length} selected
+                          {gridSelectedProducts.length > 0 && gridSelectedRawMaterials.length > 0
+                            ? ` (${gridSelectedProducts.length}P + ${gridSelectedRawMaterials.length}RM)`
+                            : ''}
+                        </span>
+                      )}
                       <div className="flex flex-wrap items-center bg-slate-900 rounded p-0.5 sm:ml-2 border border-slate-700 gap-0.5">
                         <button
                           type="button"
@@ -6573,14 +6836,23 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
 
                       {/* Products Table Grid in Popup */}
                       <div className="flex-1 overflow-y-auto overflow-x-auto max-h-[250px] divide-y divide-slate-100 dark:divide-slate-800">
-                        <div className="min-w-[540px] sm:min-w-0 grid grid-cols-12 gap-1.5 px-3 py-1 bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-500 uppercase tracking-wider sticky top-0 z-10 border-b border-slate-200 dark:border-slate-700">
-                          <div className="col-span-2">System Code *</div>
-                          <div className="col-span-3">Product Name *</div>
-                          <div className="col-span-2">Category *</div>
-                          <div className="col-span-2">Base / Subcategory</div>
-                          <div className="col-span-1 text-center">Unit *</div>
-                          <div className="col-span-1 text-right">{isSampleMode ? 'Type' : 'Sale Price *'}</div>
-                          <div className="col-span-1 text-center">Stock</div>
+                        <div className="min-w-[580px] sm:min-w-0 grid grid-cols-[30px_1fr_1.6fr_1fr_1.2fr_55px_75px_65px] gap-1.5 px-3 py-1 bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-500 uppercase tracking-wider sticky top-0 z-10 border-b border-slate-200 dark:border-slate-700 items-center">
+                          <div className="flex items-center justify-center">
+                            <input
+                              type="checkbox"
+                              checked={gridFilteredProducts.length > 0 && gridFilteredProducts.every(p => gridSelectedProducts.some(s => s.id === p.id))}
+                              onChange={toggleSelectAllGridProducts}
+                              className="w-3.5 h-3.5 accent-amber-500 cursor-pointer"
+                              title="Select / deselect all visible products"
+                            />
+                          </div>
+                          <div>System Code *</div>
+                          <div>Product Name *</div>
+                          <div>Category *</div>
+                          <div>Base / Subcategory</div>
+                          <div className="text-center">Unit *</div>
+                          <div className="text-right">{isSampleMode ? 'Type' : 'Sale Price *'}</div>
+                          <div className="text-center">Stock</div>
                         </div>
 
                         {gridFilteredProducts.map(p => {
@@ -6592,39 +6864,56 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                           const unitOfSale = getProductUnitOfSale(p);
                           const price = getProductSalePrice(p);
                           const liveStock = getProductLiveStock(p);
+                          const isChecked = gridSelectedProducts.some(s => s.id === p.id);
+                          const hasMultiSelection = gridSelectedProducts.length > 0 || gridSelectedRawMaterials.length > 0;
 
                           return (
                             <div
                               key={p.id}
                               onClick={() => {
-                                handleSelectProductForLine(activeGridSearchLineId, p);
-                                setActiveGridSearchLineId(null);
+                                if (hasMultiSelection) {
+                                  toggleGridProductSelection(p);
+                                } else {
+                                  handleSelectProductForLine(activeGridSearchLineId, p);
+                                  setActiveGridSearchLineId(null);
+                                }
                               }}
-                              className="min-w-[540px] sm:min-w-0 grid grid-cols-12 gap-1.5 px-3 py-1.5 hover:bg-amber-50 dark:hover:bg-slate-800 cursor-pointer items-center transition-colors group text-[11px]"
+                              className={`min-w-[580px] sm:min-w-0 grid grid-cols-[30px_1fr_1.6fr_1fr_1.2fr_55px_75px_65px] gap-1.5 px-3 py-1.5 cursor-pointer items-center transition-colors group text-[11px] ${
+                                isChecked ? 'bg-amber-100/80 dark:bg-amber-900/40' : 'hover:bg-amber-50 dark:hover:bg-slate-800'
+                              }`}
                             >
-                              <div className="col-span-2 font-mono font-bold text-amber-700 dark:text-amber-400 truncate">
+                              <div className="flex items-center justify-center" onClick={(e) => e.stopPropagation()}>
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={() => toggleGridProductSelection(p)}
+                                  className="w-3.5 h-3.5 accent-amber-500 cursor-pointer"
+                                  aria-label={`Select ${pName}`}
+                                />
+                              </div>
+                              <div className="font-mono font-bold text-amber-700 dark:text-amber-400 truncate">
                                 {sysCode}
                               </div>
-                              <div className="col-span-3 font-bold text-slate-900 dark:text-white group-hover:text-amber-600 transition-colors truncate">
+                              <div className="font-bold text-slate-900 dark:text-white group-hover:text-amber-600 transition-colors truncate">
                                 {pName}
                               </div>
-                              <div className="col-span-2 text-slate-600 dark:text-slate-300 font-medium truncate text-[10.5px]">
+                              <div className="text-slate-600 dark:text-slate-300 font-medium truncate text-[10.5px]">
                                 {cat}
                               </div>
-                              <div className="col-span-2 text-slate-500 text-[10px] truncate">
+                              <div className="text-slate-500 text-[10px] truncate">
                                 {baseCat} {subcat && subcat !== '-' ? `• ${subcat}` : ''}
                               </div>
-                              <div className="col-span-1 text-center text-slate-700 dark:text-slate-300 font-medium">
+                              <div className="text-center text-slate-700 dark:text-slate-300 font-medium">
                                 {unitOfSale}
                               </div>
-                              <div className="col-span-1 text-right font-bold text-slate-900 dark:text-white">
+                              <div className="text-right font-bold text-slate-900 dark:text-white">
                                 {isSampleMode ? (
                                   <span className="text-[10px] font-bold text-teal-600 dark:text-teal-400">Free</span>
                                 ) : (
                                   <>₹{price.toFixed(0)}</>
                                 )}
                               </div>
-                              <div className="col-span-1 text-center">
+                              <div className="text-center">
                                 <span className={`px-1.5 py-0.2 rounded-xs font-mono font-bold text-[9.5px] inline-flex items-center gap-1 ${
                                   liveStock > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'
                                 }`}>
@@ -6660,48 +6949,75 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                   {/* RAW MATERIALS SCOPE */}
                   {gridSearchScope === 'RAW_MATERIALS' && (
                     <div className="flex-1 overflow-y-auto overflow-x-auto max-h-[290px] divide-y divide-slate-100 dark:divide-slate-800">
-                      <div className="min-w-[540px] sm:min-w-0 grid grid-cols-12 gap-1.5 px-3 py-1 bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-500 uppercase tracking-wider sticky top-0 z-10 border-b border-slate-200 dark:border-slate-700">
-                        <div className="col-span-2">RM Code</div>
-                        <div className="col-span-4">Raw Material Name</div>
-                        <div className="col-span-2">Category</div>
-                        <div className="col-span-1 text-center">UOM</div>
-                        <div className="col-span-1 text-right">{isSampleMode ? 'Mode' : 'Unit Rate'}</div>
-                        <div className="col-span-1 text-center">Stock</div>
-                        <div className="col-span-1 text-center">Action</div>
+                      <div className="min-w-[580px] sm:min-w-0 grid grid-cols-[30px_1fr_2fr_1.1fr_50px_75px_65px_68px] gap-1.5 px-3 py-1 bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-500 uppercase tracking-wider sticky top-0 z-10 border-b border-slate-200 dark:border-slate-700 items-center">
+                        <div className="flex items-center justify-center">
+                          <input
+                            type="checkbox"
+                            checked={gridFilteredRawMaterials.length > 0 && gridFilteredRawMaterials.every(r => gridSelectedRawMaterials.some(s => s.rm.id === r.id))}
+                            onChange={toggleSelectAllGridRawMaterials}
+                            className="w-3.5 h-3.5 accent-amber-500 cursor-pointer"
+                            title="Select / deselect all visible raw materials"
+                          />
+                        </div>
+                        <div>RM Code</div>
+                        <div>Raw Material Name</div>
+                        <div>Category</div>
+                        <div className="text-center">UOM</div>
+                        <div className="text-right">{isSampleMode ? 'Mode' : 'Unit Rate'}</div>
+                        <div className="text-center">Stock</div>
+                        <div className="text-center">Action</div>
                       </div>
 
                       {gridFilteredRawMaterials.map(rm => {
                         const price = Number(rm.ratePerUnit || 0);
                         const liveStock = Number(rm.currentStock || 0);
+                        const selEntry = gridSelectedRawMaterials.find(s => s.rm.id === rm.id);
+                        const isChecked = Boolean(selEntry);
+                        const hasMultiSelection = gridSelectedProducts.length > 0 || gridSelectedRawMaterials.length > 0;
                         return (
                           <div
                             key={rm.id}
                             onClick={() => {
-                              handleSelectRawMaterialForLine(activeGridSearchLineId, rm, false);
-                              setActiveGridSearchLineId(null);
+                              if (hasMultiSelection) {
+                                toggleGridRawMaterialSelection(rm, false);
+                              } else {
+                                handleSelectRawMaterialForLine(activeGridSearchLineId, rm, false);
+                                setActiveGridSearchLineId(null);
+                              }
                             }}
-                            className="grid grid-cols-12 gap-1.5 px-3 py-1.5 hover:bg-amber-50 dark:hover:bg-slate-800 cursor-pointer items-center transition-colors group text-[11px]"
+                            className={`min-w-[580px] sm:min-w-0 grid grid-cols-[30px_1fr_2fr_1.1fr_50px_75px_65px_68px] gap-1.5 px-3 py-1.5 cursor-pointer items-center transition-colors group text-[11px] ${
+                              isChecked ? 'bg-amber-100/80 dark:bg-amber-900/40' : 'hover:bg-amber-50 dark:hover:bg-slate-800'
+                            }`}
                           >
-                            <div className="col-span-2 font-mono font-bold text-amber-700 dark:text-amber-400 truncate">
+                            <div className="flex items-center justify-center" onClick={(e) => e.stopPropagation()}>
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() => toggleGridRawMaterialSelection(rm, false)}
+                                className="w-3.5 h-3.5 accent-amber-500 cursor-pointer"
+                                aria-label={`Select ${rm.printName || rm.name}`}
+                              />
+                            </div>
+                            <div className="font-mono font-bold text-amber-700 dark:text-amber-400 truncate">
                               {rm.code}
                             </div>
-                            <div className="col-span-4 font-bold text-slate-900 dark:text-white group-hover:text-amber-600 transition-colors truncate">
+                            <div className="font-bold text-slate-900 dark:text-white group-hover:text-amber-600 transition-colors truncate">
                               {rm.printName || rm.name}
                             </div>
-                            <div className="col-span-2 text-slate-600 dark:text-slate-300 font-medium truncate text-[10.5px]">
+                            <div className="text-slate-600 dark:text-slate-300 font-medium truncate text-[10.5px]">
                               {rm.category?.name || rm.category || 'Raw Material'}
                             </div>
-                            <div className="col-span-1 text-center text-slate-700 dark:text-slate-300 font-medium">
+                            <div className="text-center text-slate-700 dark:text-slate-300 font-medium">
                               {rm.unitId || 'kg'}
                             </div>
-                            <div className="col-span-1 text-right font-bold text-slate-900 dark:text-white">
+                            <div className="text-right font-bold text-slate-900 dark:text-white">
                               {isSampleMode ? (
                                 <span className="text-[10px] font-bold text-teal-600 dark:text-teal-400">Free</span>
                               ) : (
                                 <>₹{price.toFixed(2)}</>
                               )}
                             </div>
-                            <div className="col-span-1 text-center">
+                            <div className="text-center">
                               <span className={`px-1.5 py-0.2 rounded-xs font-mono font-bold text-[9.5px] inline-flex items-center gap-1 ${
                                 liveStock > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'
                               }`}>
@@ -6709,13 +7025,17 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                                 {liveStock}
                               </span>
                             </div>
-                            <div className="col-span-1 text-center flex items-center justify-center gap-1" onClick={(e) => e.stopPropagation()}>
+                            <div className="text-center flex items-center justify-center gap-1" onClick={(e) => e.stopPropagation()}>
                               {isSampleMode ? (
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    handleSelectRawMaterialForLine(activeGridSearchLineId, rm, false);
-                                    setActiveGridSearchLineId(null);
+                                    if (hasMultiSelection) {
+                                      toggleGridRawMaterialSelection(rm, false);
+                                    } else {
+                                      handleSelectRawMaterialForLine(activeGridSearchLineId, rm, false);
+                                      setActiveGridSearchLineId(null);
+                                    }
                                   }}
                                   className="px-1.5 py-0.5 bg-teal-600 hover:bg-teal-700 text-white text-[9px] font-bold rounded cursor-pointer"
                                   title="Add as Free Sample Line"
@@ -6726,10 +7046,18 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    handleSelectRawMaterialForLine(activeGridSearchLineId, rm, true);
-                                    setActiveGridSearchLineId(null);
+                                    if (hasMultiSelection) {
+                                      toggleGridRawMaterialSelection(rm, true);
+                                    } else {
+                                      handleSelectRawMaterialForLine(activeGridSearchLineId, rm, true);
+                                      setActiveGridSearchLineId(null);
+                                    }
                                   }}
-                                  className="px-1.5 py-0.5 bg-blue-100 hover:bg-blue-200 text-blue-800 dark:bg-blue-900/60 dark:text-blue-200 text-[9px] font-bold rounded cursor-pointer"
+                                  className={`px-1.5 py-0.5 text-[9px] font-bold rounded cursor-pointer ${
+                                    selEntry?.asPacking
+                                      ? 'bg-blue-600 text-white'
+                                      : 'bg-blue-100 hover:bg-blue-200 text-blue-800 dark:bg-blue-900/60 dark:text-blue-200'
+                                  }`}
                                   title="Add as Packing Line"
                                 >
                                   📦 Pack
@@ -6749,15 +7077,40 @@ For queries, contact ${liveCompany?.companyMobile || '+91 99404 54154'}`;
                   )}
 
                   {/* Footer */}
-                  <div className="px-3 py-1 bg-slate-100 dark:bg-slate-800 text-[10px] text-slate-500 border-t border-slate-200 dark:border-slate-700 flex justify-between items-center">
-                    <span>Click any row to select into grid • Esc to close</span>
-                    <button
-                      type="button"
-                      onClick={() => setActiveGridSearchLineId(null)}
-                      className="text-amber-600 font-bold hover:underline cursor-pointer"
-                    >
-                      Done
-                    </button>
+                  <div className="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 text-[10px] text-slate-500 border-t border-slate-200 dark:border-slate-700 flex flex-wrap justify-between items-center gap-2">
+                    <span>
+                      Check multiple Products &amp; Raw Materials to add together • Click row for single add • Esc to close
+                    </span>
+                    <div className="flex items-center gap-2">
+                      {(gridSelectedProducts.length > 0 || gridSelectedRawMaterials.length > 0) && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setGridSelectedProducts([]);
+                              setGridSelectedRawMaterials([]);
+                            }}
+                            className="px-2 py-0.5 rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 font-semibold hover:bg-slate-50 cursor-pointer"
+                          >
+                            Clear ({gridSelectedProducts.length + gridSelectedRawMaterials.length})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleAddMultiItemsFromGridSearch}
+                            className="px-3 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] shadow-xs cursor-pointer transition-colors"
+                          >
+                            + Add Selected ({gridSelectedProducts.length + gridSelectedRawMaterials.length})
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setActiveGridSearchLineId(null)}
+                        className="text-amber-600 font-bold hover:underline cursor-pointer px-1"
+                      >
+                        Done
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
