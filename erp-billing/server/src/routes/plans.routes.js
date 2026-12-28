@@ -3,26 +3,37 @@ const { z } = require('zod');
 const prisma = require('../lib/prisma');
 const { env } = require('../config/env');
 const { rupeesToPaise } = require('../lib/money');
+const { getEffectiveUserStatus } = require('../lib/dates');
 const { calculateInvoice } = require('../lib/billingEngine');
 const { validate } = require('../middlewares/validate');
 
 const router = express.Router();
 
+// Only the two real optional add-on modules present in the ERP codebase (HRM & CRM)
 const DEFAULT_ADDON_CATALOG = [
-  { key: 'hr', name: 'HR & Attendance Module', monthlyPriceRupees: 1000 },
-  { key: 'payroll', name: 'Payroll & Compliance', monthlyPriceRupees: 1200 },
-  { key: 'crm', name: 'Sales CRM & Drive Sync', monthlyPriceRupees: 1500 },
-  { key: 'analytics', name: 'Executive BI Analytics', monthlyPriceRupees: 900 },
-  { key: 'integrations', name: 'API & Webhook Integrations', monthlyPriceRupees: 750 },
+  {
+    key: 'hrm',
+    name: 'HRM Module',
+    description: 'Employee master, attendance tracking, leave approvals, operations & HR reports',
+    monthlyPriceRupees: 1000,
+  },
+  {
+    key: 'crm',
+    name: 'CRM Module',
+    description: 'Sales pipeline, activities, campaigns, workflows & Google/Zoho Drive documents sync',
+    monthlyPriceRupees: 1500,
+  },
 ];
+
+const PREDICTION_CYCLES = ['MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY', 'TWO_YEARLY', 'THREE_YEARLY'];
 
 const calcSchema = z.object({
   billingCycle: z
     .enum(['MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY', 'TWO_YEARLY', 'THREE_YEARLY', 'CUSTOM'])
-    .default('YEARLY'),
+    .default('MONTHLY'),
   customMonths: z.coerce.number().int().min(1).max(60).optional().default(18),
   billingMethod: z.enum(['GLOBAL', 'PER_ERP', 'ROLE_WISE', 'COMPANY_WISE']).default('GLOBAL'),
-  baseFeeRupees: z.coerce.number().min(0).max(10000000).default(3000),
+  baseFeeRupees: z.coerce.number().min(0).max(10000000).default(0),
   setupFeeRupees: z.coerce.number().min(0).max(10000000).default(0),
   hostingFeeRupees: z.coerce.number().min(0).max(10000000).default(0),
   storageAddonRupees: z.coerce.number().min(0).max(10000000).default(0),
@@ -44,15 +55,21 @@ const calcSchema = z.object({
   proRataTotalDays: z.coerce.number().int().min(1).max(31).optional().nullable(),
 });
 
-// Public live pricing & advertisement endpoint (no PII or customer records exposed!)
+// Public live pricing & advertisement endpoint (aggregated counts only — zero PII!)
 router.get('/public', async (_req, res, next) => {
   try {
+    const now = new Date();
     const [settings, roles, rules, activeErpCount, activeUsersCount] = await Promise.all([
       prisma.billingSettings.findUnique({ where: { id: 'default' } }),
       prisma.role.findMany({
         where: { isActive: true },
         orderBy: [{ sortOrder: 'asc' }, { monthlyPricePaise: 'desc' }],
-        select: { id: true, code: true, name: true, description: true, monthlyPricePaise: true },
+        include: {
+          userAccesses: {
+            where: { isActive: true },
+            select: { user: { select: { isActive: true, inactiveFrom: true } } },
+          },
+        },
       }),
       prisma.discountRule.findMany({
         where: { isActive: true },
@@ -74,6 +91,17 @@ router.get('/public', async (_req, res, next) => {
       prisma.user.count({ where: { isActive: true } }),
     ]);
 
+    const roleList = roles.map((r) => ({
+      id: r.id,
+      code: r.code,
+      name: r.name,
+      description: r.description,
+      monthlyPricePaise: r.monthlyPricePaise,
+      activeSeatCount: (r.userAccesses || []).filter(
+        (ua) => ua.user && getEffectiveUserStatus(ua.user, now) !== 'INACTIVE'
+      ).length,
+    }));
+
     return res.json({
       brand: {
         name: env.COMPANY_NAME || 'ERP Billing Console',
@@ -84,13 +112,14 @@ router.get('/public', async (_req, res, next) => {
       stats: {
         activeErps: activeErpCount,
         activeUsers: activeUsersCount,
-        activeRoles: roles.length,
+        activeRoles: roleList.length,
         gstPercent: Number(settings?.gstPercent ?? env.GST_PERCENT ?? 18),
         defaultTrialDays: settings?.defaultTrialDays ?? 14,
         defaultGraceDays: settings?.defaultGraceDays ?? 7,
         allowDiscountStacking: Boolean(settings?.allowDiscountStacking),
+        defaultBaseFeeRupees: 0,
       },
-      roles,
+      roles: roleList,
       durationSlabs: rules
         .filter((r) => r.category === 'ADVANCE_DURATION')
         .map((r) => ({ ...r, value: Number(r.value) })),
@@ -104,7 +133,7 @@ router.get('/public', async (_req, res, next) => {
   }
 });
 
-// Public live pricing calculator endpoint backed by the real billing engine
+// Public live pricing calculator & multi-cycle prediction endpoint backed by the real billing engine
 router.post('/calculate', validate(calcSchema), async (req, res, next) => {
   try {
     const b = req.validated.body;
@@ -143,46 +172,65 @@ router.post('/calculate', validate(calcSchema), async (req, res, next) => {
       }
     }
 
-    const calc = calculateInvoice({
-      customer: {
-        id: 'calc',
-        code: 'ESTIMATE',
-        name: 'Estimate',
-        email: '',
-        billingCycle: b.billingCycle,
-        customBillingMonths: b.customMonths,
-        billingMethod: b.billingMethod,
-        baseFeePaise: rupeesToPaise(b.baseFeeRupees),
-        setupFeePaise: rupeesToPaise(b.setupFeeRupees),
-        setupFeeBilled: false,
-        includedUsers: b.includedUsers,
-        extraUserRatePaise: rupeesToPaise(b.extraUserRateRupees),
-        hostingFeePaise: rupeesToPaise(b.hostingFeeRupees),
-        storageAddonPaise: rupeesToPaise(b.storageAddonRupees),
-        addonModulesJson: b.selectedAddons.map((a) => ({
-          name: a.name,
-          monthlyPricePaise: rupeesToPaise(a.monthlyPriceRupees),
-        })),
-        yearlyDiscountPercent: 0,
-        userLimit: 10000,
-        graceDays: settings?.defaultGraceDays ?? 7,
-        startDate: new Date(),
-        nextBillingDate: new Date(),
-      },
-      users: fakeUsers,
-      gstPercent: Number(settings?.gstPercent ?? env.GST_PERCENT ?? 18),
-      periodStart: new Date(),
-      includeSetupFee: b.setupFeeRupees > 0,
-      proRataDays: b.proRataDays || null,
-      proRataTotalDays: b.proRataTotalDays || null,
-      discountRules: rules,
-      couponCode: b.couponCode || null,
-      allowDiscountStacking: Boolean(settings?.allowDiscountStacking),
-    });
+    const gstPercent = Number(settings?.gstPercent ?? env.GST_PERCENT ?? 18);
+    const allowDiscountStacking = Boolean(settings?.allowDiscountStacking);
+    const addonModulesJson = b.selectedAddons.map((a) => ({
+      name: a.name,
+      monthlyPricePaise: rupeesToPaise(a.monthlyPriceRupees),
+    }));
 
-    // Also compute equivalent monthly full-price total for savings comparison
-    const monthlyBaseline = calc.recurringGrossPaise;
-    const savingsPaise = calc.discountPaise;
+    const runCalcForCycle = (targetCycle, targetCustomMonths = b.customMonths) =>
+      calculateInvoice({
+        customer: {
+          id: 'calc',
+          code: 'ESTIMATE',
+          name: 'Estimate',
+          email: '',
+          billingCycle: targetCycle,
+          customBillingMonths: targetCustomMonths,
+          billingMethod: b.billingMethod,
+          baseFeePaise: rupeesToPaise(b.baseFeeRupees),
+          setupFeePaise: rupeesToPaise(b.setupFeeRupees),
+          setupFeeBilled: false,
+          includedUsers: b.includedUsers,
+          extraUserRatePaise: rupeesToPaise(b.extraUserRateRupees),
+          hostingFeePaise: rupeesToPaise(b.hostingFeeRupees),
+          storageAddonPaise: rupeesToPaise(b.storageAddonRupees),
+          addonModulesJson,
+          yearlyDiscountPercent: 0,
+          userLimit: 10000,
+          graceDays: settings?.defaultGraceDays ?? 7,
+          startDate: new Date(),
+          nextBillingDate: new Date(),
+        },
+        users: fakeUsers,
+        gstPercent,
+        periodStart: new Date(),
+        includeSetupFee: b.setupFeeRupees > 0,
+        proRataDays: b.proRataDays || null,
+        proRataTotalDays: b.proRataTotalDays || null,
+        discountRules: rules,
+        couponCode: b.couponCode || null,
+        allowDiscountStacking,
+      });
+
+    const calc = runCalcForCycle(b.billingCycle, b.customMonths);
+
+    const predictions = PREDICTION_CYCLES.map((cy) => {
+      const p = runCalcForCycle(cy);
+      return {
+        billingCycle: cy,
+        months: p.multiplier,
+        recurringGrossPaise: p.recurringGrossPaise,
+        discountPaise: p.discountPaise,
+        effectiveDiscountPercent: p.effectiveDiscountPercent,
+        subtotalPaise: p.subtotalPaise,
+        gstAmountPaise: p.gstAmountPaise,
+        firstInvoiceTotalPaise: p.totalPaise,
+        recurringTotalPaise: p.recurringTotalPaise,
+        monthlyEquivalentPaise: p.monthlyEquivalentTotalPaise,
+      };
+    });
 
     return res.json({
       estimate: {
@@ -197,9 +245,9 @@ router.post('/calculate', validate(calcSchema), async (req, res, next) => {
         storageAddonPaise: calc.storageAddonPaise,
         addonsPaise: calc.addonsPaise,
         setupFeePaise: calc.setupFeePaise,
-        recurringGrossPaise: monthlyBaseline,
+        recurringGrossPaise: calc.recurringGrossPaise,
         grossPaise: calc.grossPaise,
-        discountPaise: savingsPaise,
+        discountPaise: calc.discountPaise,
         effectiveDiscountPercent: calc.effectiveDiscountPercent,
         appliedDiscounts: calc.appliedDiscounts,
         couponError: calc.couponError,
@@ -214,6 +262,7 @@ router.post('/calculate', validate(calcSchema), async (req, res, next) => {
         roleSummary: calc.roleSummary,
         extraLines: calc.extraLines,
       },
+      predictions,
     });
   } catch (err) {
     return next(err);

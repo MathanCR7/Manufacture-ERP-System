@@ -29,21 +29,22 @@ const CYCLE_META = [
 
 export function PricingCalculatorPage({ isPublic = false }) {
   const [catalog, setCatalog] = useState(null);
-  const [cycle, setCycle] = useState('YEARLY');
+  const [cycle, setCycle] = useState('MONTHLY');
   const [customMonths, setCustomMonths] = useState(18);
   const [billingMethod, setBillingMethod] = useState('GLOBAL');
-  const [baseFeeRupees, setBaseFeeRupees] = useState(3000);
-  const [setupFeeRupees, setSetupFeeRupees] = useState(5000);
+  const [baseFeeRupees, setBaseFeeRupees] = useState(0);
+  const [setupFeeRupees, setSetupFeeRupees] = useState(0);
   const [hostingFeeRupees, setHostingFeeRupees] = useState(0);
   const [storageAddonRupees, setStorageAddonRupees] = useState(0);
   const [erpCount, setErpCount] = useState(1);
   const [includedUsers, setIncludedUsers] = useState(10);
   const [extraUserRateRupees, setExtraUserRateRupees] = useState(300);
   const [roleQty, setRoleQty] = useState({});
-  const [selectedAddonKeys, setSelectedAddonKeys] = useState(['hr']);
+  const [selectedAddonKeys, setSelectedAddonKeys] = useState([]);
   const [couponCode, setCouponCode] = useState('');
   const [proRataDays, setProRataDays] = useState(30);
   const [estimate, setEstimate] = useState(null);
+  const [predictions, setPredictions] = useState([]);
   const [calculating, setCalculating] = useState(false);
   const { showToast } = useToast();
 
@@ -52,9 +53,11 @@ export function PricingCalculatorPage({ isPublic = false }) {
       .get('/plans/public')
       .then((res) => {
         setCatalog(res.data);
+        setBaseFeeRupees(Number(res.data.stats?.defaultBaseFeeRupees || 0));
+        setErpCount(Math.max(1, Number(res.data.stats?.activeErps || 1)));
         const initQty = {};
-        (res.data.roles || []).forEach((r, idx) => {
-          initQty[r.id] = idx === 0 ? 1 : idx < 3 ? 2 : 0;
+        (res.data.roles || []).forEach((r) => {
+          initQty[r.id] = Number(r.activeSeatCount || 0);
         });
         setRoleQty(initQty);
       })
@@ -87,6 +90,7 @@ export function PricingCalculatorPage({ isPublic = false }) {
           ...(proRataDays < 30 ? { proRataDays: Number(proRataDays), proRataTotalDays: 30 } : {}),
         });
         setEstimate(data.estimate);
+        setPredictions(data.predictions || []);
       } catch {
         // ignore transient inputs
       } finally {
@@ -333,19 +337,24 @@ export function PricingCalculatorPage({ isPublic = false }) {
               </div>
             </div>
 
-            {/* Optional Add-on Modules */}
+            {/* Optional Add-on Modules — HRM & CRM only */}
             <div className="card space-y-3 p-5">
-              <div className="text-sm font-bold text-slate-900">4. Optional Add-on Modules</div>
-              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-sm font-bold text-slate-900">4. Optional Add-on Modules (HRM &amp; CRM)</div>
+                <span className="text-[11px] font-medium text-slate-500">
+                  Live modules from your ERP system
+                </span>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
                 {(catalog?.addonCatalog || []).map((a) => {
                   const checked = selectedAddonKeys.includes(a.key);
                   return (
                     <label
                       key={a.key}
-                      className={`flex cursor-pointer items-center gap-2.5 rounded-xl border p-3 text-xs transition ${
+                      className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 text-xs transition ${
                         checked
-                          ? 'border-brand-500 bg-blue-50 text-brand-900 dark:bg-brand-600/20 dark:text-blue-200'
-                          : 'border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900'
+                          ? 'border-brand-500 bg-blue-50 text-brand-900 ring-1 ring-brand-500/30 dark:bg-brand-600/20 dark:text-blue-200'
+                          : 'border-slate-200 bg-white text-slate-700 hover:border-brand-300 dark:border-slate-700 dark:bg-slate-900'
                       }`}
                     >
                       <input
@@ -356,17 +365,88 @@ export function PricingCalculatorPage({ isPublic = false }) {
                             checked ? prev.filter((k) => k !== a.key) : [...prev, a.key]
                           )
                         }
-                        className="h-4 w-4 rounded text-brand-600"
+                        className="mt-0.5 h-4 w-4 shrink-0 rounded text-brand-600"
                       />
-                      <div>
-                        <div className="font-semibold">{a.name}</div>
-                        <div className="text-[11px] opacity-80">₹{a.monthlyPriceRupees}/mo</div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-bold">{a.name}</span>
+                          <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-800 dark:bg-slate-800 dark:text-slate-100">
+                            ₹{a.monthlyPriceRupees}/mo
+                          </span>
+                        </div>
+                        {a.description && (
+                          <p className="mt-1 text-[11px] leading-snug opacity-80">{a.description}</p>
+                        )}
                       </div>
                     </label>
                   );
                 })}
               </div>
             </div>
+
+            {/* Live Multi-Cycle Amount Prediction Table */}
+            {predictions.length > 0 && (
+              <div className="card overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3.5">
+                  <div className="text-sm font-bold text-slate-900">
+                    5. Predicted Pricing by Duration (Live Data &amp; Discounts)
+                  </div>
+                  <span className="text-[11px] text-slate-500">Click any row to apply cycle</span>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[600px] text-left text-xs">
+                    <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                      <tr>
+                        <th className="px-4 py-2.5">Cycle</th>
+                        <th className="px-4 py-2.5 text-right">Gross</th>
+                        <th className="px-4 py-2.5 text-right">Discount / Save</th>
+                        <th className="px-4 py-2.5 text-right">GST ({estimate?.gstPercent ?? 18}%)</th>
+                        <th className="px-4 py-2.5 text-right">Recurring Total</th>
+                        <th className="px-4 py-2.5 text-right">Effective / mo</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {predictions.map((p) => {
+                        const isSelected = p.billingCycle === cycle;
+                        return (
+                          <tr
+                            key={p.billingCycle}
+                            onClick={() => setCycle(p.billingCycle)}
+                            className={`cursor-pointer transition ${
+                              isSelected
+                                ? 'bg-blue-50/90 font-semibold dark:bg-brand-600/20'
+                                : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                            }`}
+                          >
+                            <td className="px-4 py-2.5">
+                              <span className="font-bold text-slate-900">{p.billingCycle.replace('_', ' ')}</span>
+                              <span className="ml-1.5 text-slate-400">({p.months}m)</span>
+                            </td>
+                            <td className="px-4 py-2.5 text-right tabular-nums text-slate-600">
+                              {formatINR(p.recurringGrossPaise)}
+                            </td>
+                            <td className="px-4 py-2.5 text-right tabular-nums text-emerald-700">
+                              {p.discountPaise > 0
+                                ? `-${formatINR(p.discountPaise)} (${p.effectiveDiscountPercent}%)`
+                                : '—'}
+                            </td>
+                            <td className="px-4 py-2.5 text-right tabular-nums text-slate-600">
+                              {formatINR(p.gstAmountPaise, { decimals: 2 })}
+                            </td>
+                            <td className="px-4 py-2.5 text-right tabular-nums font-bold text-slate-900">
+                              {formatINR(p.recurringTotalPaise, { decimals: 2 })}
+                            </td>
+                            <td className="px-4 py-2.5 text-right tabular-nums font-bold text-brand-700">
+                              {formatINR(p.monthlyEquivalentPaise, { decimals: 2 })}/mo
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Sticky Live Quote Breakdown */}
