@@ -155,6 +155,61 @@ async function runDueRenewalReminders({ now = new Date() } = {}) {
   return { sent, skipped, errors };
 }
 
+async function runPreDebitNotices({ now = new Date() } = {}) {
+  const settings = await prisma.billingSettings.findUnique({ where: { id: 'default' } }).catch(() => null);
+  const hoursWindow = Number(settings?.preDebitNoticeHours ?? 24);
+  const noticeCutoff = new Date(now.getTime() + hoursWindow * 3600000);
+
+  const invoices = await prisma.invoice.findMany({
+    where: {
+      status: { in: ['UNPAID', 'PARTIAL'] },
+      preDebitNoticedAt: null,
+      dueDate: { lte: noticeCutoff },
+    },
+    include: {
+      customer: {
+        include: {
+          users: { include: { userAccesses: { include: { role: true, erpInstance: true } } } },
+        },
+      },
+    },
+    orderBy: { dueDate: 'asc' },
+  });
+
+  const sent = [];
+  const errors = [];
+  for (const inv of invoices) {
+    if (!inv.customer || inv.customer.status !== 'ACTIVE') continue;
+    try {
+      const payload = await buildReminderPayloadForCustomer(inv.customer, { invoice: inv, now });
+      const recipients = [...new Set([inv.customer.email, env.SUPPORT_EMAIL].filter(Boolean))];
+      await sendRenewalReminderEmail({
+        to: recipients.join(', '),
+        payload: { ...payload, isPreDebitNotice: true },
+      });
+      await prisma.$transaction([
+        prisma.invoice.update({ where: { id: inv.id }, data: { preDebitNoticedAt: now } }),
+        prisma.dunningAttempt.create({
+          data: {
+            invoiceId: inv.id,
+            customerId: inv.customerId,
+            attemptNo: 0,
+            rail: inv.recommendedRail || inv.customer.preferredMandateRail || 'UPI_AUTOPAY',
+            status: 'SENT_NOTICE',
+            scheduledFor: now,
+            executedAt: now,
+            notes: `RBI ${hoursWindow}h pre-debit notice sent to ${recipients.join(', ')}`,
+          },
+        }),
+      ]);
+      sent.push({ invoiceId: inv.id, invoiceNumber: inv.invoiceNumber, recipients });
+    } catch (err) {
+      errors.push({ invoiceId: inv.id, error: err.message });
+    }
+  }
+  return { hoursWindow, checked: invoices.length, sent, errors };
+}
+
 function startAutoInvoiceScheduler() {
   const intervalMs = Math.max(60000, env.AUTO_INVOICE_INTERVAL_MS || 3600000);
 
@@ -170,6 +225,17 @@ function startAutoInvoiceScheduler() {
       } catch (err) {
         console.error('[AUTO_INVOICE] Failed:', err.message);
       }
+    }
+
+    try {
+      const preDebit = await runPreDebitNotices();
+      if (preDebit.sent.length > 0 || preDebit.errors.length > 0) {
+        console.log(
+          `[PRE_DEBIT_NOTICE] Sent ${preDebit.sent.length}, errors ${preDebit.errors.length}`
+        );
+      }
+    } catch (err) {
+      console.error('[PRE_DEBIT_NOTICE] Failed:', err.message);
     }
 
     try {
@@ -204,5 +270,6 @@ module.exports = {
   stopAutoInvoiceScheduler,
   sendCustomerRenewalReminder,
   runDueRenewalReminders,
+  runPreDebitNotices,
   buildReminderPayloadForCustomer,
 };

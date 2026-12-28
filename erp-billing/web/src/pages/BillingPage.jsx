@@ -1007,6 +1007,16 @@ export function BillingPage() {
                 <Printer className="h-4 w-4" />
                 Print
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveInvoice(null);
+                  navigate('/compliance');
+                }}
+                className="btn-secondary"
+              >
+                Credit Note / Dunning
+              </button>
               <a
                 href={`/api/billing/invoices/${activeInvoice.id}/pdf`}
                 target="_blank"
@@ -1040,6 +1050,26 @@ export function BillingPage() {
                 <div className="mt-1 text-xs text-slate-300">
                   {formatDate(activeInvoice.periodStart)} &ndash; {formatDate(activeInvoice.periodEnd)} • Due{' '}
                   {formatDate(activeInvoice.dueDate)}
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5 text-[10.5px]">
+                  <span className="rounded-full bg-white/15 px-2 py-0.5 font-semibold text-blue-100">
+                    {activeInvoice.supplyType === 'INTER_STATE'
+                      ? 'IGST (Inter-State)'
+                      : activeInvoice.supplyType === 'EXPORT_ZERO_RATED'
+                      ? 'Export (0% LUT)'
+                      : 'CGST + SGST (Intra-State)'}
+                  </span>
+                  <span className="rounded-full bg-white/15 px-2 py-0.5 font-semibold text-blue-100">
+                    SAC: {activeInvoice.sacCode || activeInvoice.priceSnapshot?.terms?.sacCode || '998314'}
+                  </span>
+                  <span className="rounded-full bg-white/15 px-2 py-0.5 font-semibold text-amber-200">
+                    Rail: {(activeInvoice.recommendedRail || (activeInvoice.totalPaise > 1500000 ? 'ENACH' : 'UPI_AUTOPAY')) === 'ENACH' ? 'eNACH (>₹15k)' : 'UPI AutoPay (≤₹15k)'}
+                  </span>
+                  {activeInvoice.preDebitNoticedAt && (
+                    <span className="rounded-full bg-emerald-500/25 px-2 py-0.5 font-semibold text-emerald-200">
+                      24h Notice Sent
+                    </span>
+                  )}
                 </div>
               </div>
               <div className="text-right">

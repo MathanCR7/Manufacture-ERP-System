@@ -91,6 +91,70 @@ enum OtpPurpose {
   LOGIN
 }
 
+enum SupplyType {
+  INTRA_STATE
+  INTER_STATE
+  EXPORT_ZERO_RATED
+}
+
+enum MandateRail {
+  UPI_AUTOPAY
+  ENACH
+  CARD_EMANDATE
+  MANUAL
+}
+
+enum MandateStatus {
+  NONE
+  PENDING_AUTH
+  ACTIVE
+  PAUSED
+  REVOKED
+  EXPIRED
+}
+
+enum ChurnType {
+  VOLUNTARY
+  INVOLUNTARY
+}
+
+enum CreditNoteStatus {
+  ISSUED
+  APPLIED
+  VOID
+}
+
+enum CreditNoteReason {
+  PRORATION_DOWNGRADE
+  REFUND
+  BILLING_ERROR
+  GOODWILL
+  PLAN_CHANGE
+}
+
+enum DunningStatus {
+  SCHEDULED
+  SENT_NOTICE
+  SUCCEEDED
+  FAILED
+  OPTED_OUT
+  SKIPPED
+}
+
+enum PlanChangeType {
+  UPGRADE
+  DOWNGRADE
+  SEAT_ADD
+  SEAT_REMOVE
+  CYCLE_CHANGE
+}
+
+enum PlanChangeTiming {
+  IMMEDIATE
+  NEXT_INVOICE
+  CYCLE_END
+}
+
 model Admin {
   id           String     @id @default(cuid())
   username     String     @unique
@@ -193,6 +257,18 @@ model Customer {
   phone                 String?
   address               String?
   gstin                 String?
+  stateCode             String?         @map("state_code")
+  isExport              Boolean         @default(false) @map("is_export")
+  lutNumber             String?         @map("lut_number")
+  preferredMandateRail  MandateRail     @default(UPI_AUTOPAY) @map("preferred_mandate_rail")
+  mandateStatus         MandateStatus   @default(NONE) @map("mandate_status")
+  mandateMaxPaise       Int?            @map("mandate_max_paise")
+  mandateExpiresAt      DateTime?       @map("mandate_expires_at")
+  churnType             ChurnType?      @map("churn_type")
+  churnReason           String?         @map("churn_reason")
+  churnedAt             DateTime?       @map("churned_at")
+  portalEmail           String?         @map("portal_email")
+  portalEnabled         Boolean         @default(true) @map("portal_enabled")
   billingCycle          BillingCycle    @default(MONTHLY) @map("billing_cycle")
   customBillingMonths   Int             @default(1) @map("custom_billing_months")
   billingMethod         BillingMethod   @default(GLOBAL) @map("billing_method")
@@ -221,10 +297,14 @@ model Customer {
   createdAt             DateTime        @default(now()) @map("created_at")
   updatedAt             DateTime        @updatedAt @map("updated_at")
 
-  users          User[]
-  invoices       Invoice[]
-  payments       Payment[]
-  paymentAdvices PaymentAdvice[]
+  users             User[]
+  invoices          Invoice[]
+  payments          Payment[]
+  paymentAdvices    PaymentAdvice[]
+  creditNotes       CreditNote[]
+  dunningAttempts   DunningAttempt[]
+  planChangeEvents  PlanChangeEvent[]
+  portalOtps        CustomerPortalOtp[]
 
   @@index([status])
   @@index([nextBillingDate])
@@ -288,10 +368,20 @@ model Invoice {
   baseFeePaise     Int           @default(0) @map("base_fee_paise")
   userChargesPaise Int           @default(0) @map("user_charges_paise")
   discountPaise    Int           @default(0) @map("discount_paise")
-  subtotalPaise    Int           @default(0) @map("subtotal_paise")
-  gstPercent       Decimal       @default(18) @db.Decimal(5, 2) @map("gst_percent")
-  gstAmountPaise   Int           @default(0) @map("gst_amount_paise")
-  totalPaise       Int           @default(0) @map("total_paise")
+  subtotalPaise          Int           @default(0) @map("subtotal_paise")
+  gstPercent             Decimal       @default(18) @db.Decimal(5, 2) @map("gst_percent")
+  gstAmountPaise         Int           @default(0) @map("gst_amount_paise")
+  supplyType             SupplyType    @default(INTRA_STATE) @map("supply_type")
+  placeOfSupplyStateCode String?       @map("place_of_supply_state_code")
+  sacCode                String?       @map("sac_code")
+  cgstPaise              Int           @default(0) @map("cgst_paise")
+  sgstPaise              Int           @default(0) @map("sgst_paise")
+  igstPaise              Int           @default(0) @map("igst_paise")
+  recommendedRail        MandateRail   @default(UPI_AUTOPAY) @map("recommended_rail")
+  preDebitNoticedAt      DateTime?     @map("pre_debit_noticed_at")
+  razorpayOrderId        String?       @map("razorpay_order_id")
+  razorpayPaymentId      String?       @map("razorpay_payment_id")
+  totalPaise             Int           @default(0) @map("total_paise")
   paidPaise        Int           @default(0) @map("paid_paise")
   status           InvoiceStatus @default(UNPAID)
   priceSnapshot    Json          @map("price_snapshot")
@@ -303,9 +393,11 @@ model Invoice {
   createdAt        DateTime      @default(now()) @map("created_at")
   updatedAt        DateTime      @updatedAt @map("updated_at")
 
-  customer       Customer  @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  createdByAdmin Admin?    @relation("InvoiceCreatedBy", fields: [createdByAdminId], references: [id], onDelete: SetNull)
-  payments       Payment[]
+  customer        Customer         @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  createdByAdmin  Admin?           @relation("InvoiceCreatedBy", fields: [createdByAdminId], references: [id], onDelete: SetNull)
+  payments        Payment[]
+  creditNotes     CreditNote[]
+  dunningAttempts DunningAttempt[]
 
   @@index([customerId, status])
   @@index([dueDate, status])
@@ -371,6 +463,13 @@ model BillingSettings {
   loyaltyDiscountPercent      Decimal       @default(5) @db.Decimal(5, 2) @map("loyalty_discount_percent")
   earlyRenewalDiscountPercent Decimal       @default(3) @db.Decimal(5, 2) @map("early_renewal_discount_percent")
   defaultLateFeePaise         Int           @default(0) @map("default_late_fee_paise")
+  issuerStateCode             String        @default("33") @map("issuer_state_code")
+  issuerGstin                 String?       @map("issuer_gstin")
+  defaultSacCode              String        @default("998314") @map("default_sac_code")
+  preDebitNoticeHours         Int           @default(24) @map("pre_debit_notice_hours")
+  maxDunningRetries           Int           @default(3) @map("max_dunning_retries")
+  dunningRetryIntervalHours   Int           @default(48) @map("dunning_retry_interval_hours")
+  upiAutopayLimitPaise        Int           @default(1500000) @map("upi_autopay_limit_paise")
   updatedAt                   DateTime      @updatedAt @map("updated_at")
 
   @@map("billing_settings")
@@ -427,4 +526,101 @@ model PaymentAdvice {
   @@index([customerId, adviceDate])
   @@index([adviceType, adviceDate])
   @@map("payment_advices")
+}
+
+model CreditNote {
+  id               String           @id @default(cuid())
+  creditNoteNumber String           @unique @map("credit_note_number")
+  invoiceId        String           @map("invoice_id")
+  customerId       String           @map("customer_id")
+  issueDate        DateTime         @map("issue_date")
+  reason           CreditNoteReason @default(PRORATION_DOWNGRADE)
+  notes            String?
+  supplyType       SupplyType       @default(INTRA_STATE) @map("supply_type")
+  sacCode          String?          @map("sac_code")
+  subtotalPaise    Int              @default(0) @map("subtotal_paise")
+  gstPercent       Decimal          @default(18) @db.Decimal(5, 2) @map("gst_percent")
+  cgstPaise        Int              @default(0) @map("cgst_paise")
+  sgstPaise        Int              @default(0) @map("sgst_paise")
+  igstPaise        Int              @default(0) @map("igst_paise")
+  totalPaise       Int              @default(0) @map("total_paise")
+  appliedPaise     Int              @default(0) @map("applied_paise")
+  appliedMode      String?          @map("applied_mode")
+  status           CreditNoteStatus @default(ISSUED)
+  createdByAdminId String?          @map("created_by_admin_id")
+  createdAt        DateTime         @default(now()) @map("created_at")
+
+  invoice  Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
+  @@index([invoiceId])
+  @@index([customerId, issueDate])
+  @@map("credit_notes")
+}
+
+model DunningAttempt {
+  id            String        @id @default(cuid())
+  invoiceId     String        @map("invoice_id")
+  customerId    String        @map("customer_id")
+  attemptNo     Int           @default(1) @map("attempt_no")
+  rail          MandateRail   @default(UPI_AUTOPAY)
+  status        DunningStatus @default(SCHEDULED)
+  failureReason String?       @map("failure_reason")
+  scheduledFor  DateTime      @map("scheduled_for")
+  executedAt    DateTime?     @map("executed_at")
+  resolvedAt    DateTime?     @map("resolved_at")
+  notes         String?
+  createdAt     DateTime      @default(now()) @map("created_at")
+
+  invoice  Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
+  @@index([invoiceId, attemptNo])
+  @@index([status, scheduledFor])
+  @@map("dunning_attempts")
+}
+
+model PlanChangeEvent {
+  id               String           @id @default(cuid())
+  customerId       String           @map("customer_id")
+  changeType       PlanChangeType   @map("change_type")
+  timing           PlanChangeTiming @default(IMMEDIATE)
+  effectiveDate    DateTime         @map("effective_date")
+  cycleDays        Int              @default(30) @map("cycle_days")
+  remainingDays    Int              @default(0) @map("remaining_days")
+  oldMonthlyPaise  Int              @default(0) @map("old_monthly_paise")
+  newMonthlyPaise  Int              @default(0) @map("new_monthly_paise")
+  creditPaise      Int              @default(0) @map("credit_paise")
+  chargePaise      Int              @default(0) @map("charge_paise")
+  netDeltaPaise    Int              @default(0) @map("net_delta_paise")
+  gstPaise         Int              @default(0) @map("gst_paise")
+  totalDeltaPaise  Int              @default(0) @map("total_delta_paise")
+  invoiceId        String?          @map("invoice_id")
+  creditNoteId     String?          @map("credit_note_id")
+  summary          String
+  createdByAdminId String?          @map("created_by_admin_id")
+  createdAt        DateTime         @default(now()) @map("created_at")
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
+  @@index([customerId, effectiveDate])
+  @@map("plan_change_events")
+}
+
+model CustomerPortalOtp {
+  id          String    @id @default(cuid())
+  customerId  String    @map("customer_id")
+  email       String
+  codeHash    String    @map("code_hash")
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5) @map("max_attempts")
+  expiresAt   DateTime  @map("expires_at")
+  usedAt      DateTime? @map("used_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, createdAt])
+  @@index([email, createdAt])
+  @@map("customer_portal_otps")
 }

@@ -7,6 +7,7 @@ const {
   getEffectiveUserStatus,
   startOfDayUTC,
 } = require('./dates');
+const { determineGstSplit, recommendMandateRail } = require('./gstStates');
 
 function getEffectiveAccessPricePaise(userAccess) {
   if (userAccess?.overridePricePaise !== null && userAccess?.overridePricePaise !== undefined) {
@@ -320,6 +321,9 @@ function calculateInvoice({
   negotiatedDiscountPercent = 0,
   overrideDiscountPercent = null,
   allowDiscountStacking = false,
+  issuerStateCode = null,
+  sacCode = null,
+  upiAutopayLimitPaise = 1500000,
 }) {
   const rawCycle = billingCycleOverride || customer.billingCycle || 'MONTHLY';
   const billingCycle = VALID_BILLING_CYCLES.includes(rawCycle) ? rawCycle : 'MONTHLY';
@@ -737,16 +741,30 @@ function calculateInvoice({
   }
 
   const subtotalPaise = Math.max(0, grossPaise - discountPaise);
-  const gstAmountPaise = percentOfPaise(subtotalPaise, effectiveGstPercent);
-  const cgstPaise = Math.round(gstAmountPaise / 2);
-  const sgstPaise = gstAmountPaise - cgstPaise;
+  const resolvedIssuerState = issuerStateCode || issuer.stateCode || '33';
+  const resolvedSacCode = sacCode || issuer.sacCode || '998314';
+  const gstSplit = determineGstSplit({
+    subtotalPaise,
+    gstPercent: effectiveGstPercent,
+    issuerStateCode: resolvedIssuerState,
+    customerStateCode: customer.stateCode || null,
+    customerGstin: customer.gstin || null,
+    isExport: Boolean(customer.isExport),
+  });
+  const gstAmountPaise = gstSplit.gstAmountPaise;
+  const cgstPaise = gstSplit.cgstPaise;
+  const sgstPaise = gstSplit.sgstPaise;
+  const igstPaise = gstSplit.igstPaise;
+  const supplyType = gstSplit.supplyType;
+  const placeOfSupplyStateCode = gstSplit.placeOfSupplyStateCode;
   const totalBeforeCreditPaise = subtotalPaise + gstAmountPaise;
   const creditAppliedPaise = Math.min(totalBeforeCreditPaise, Math.max(0, Math.round(Number(creditAdjustmentPaise || 0))));
   const totalPaise = Math.max(0, totalBeforeCreditPaise - creditAppliedPaise);
+  const recommendedRail = recommendMandateRail(totalPaise, upiAutopayLimitPaise);
 
   // Compute recurring-only invoice total (excludes one-time setup/late fee)
   const recurringSubtotalPaise = Math.max(0, recurringGrossPaise - discountPaise);
-  const recurringGstPaise = percentOfPaise(recurringSubtotalPaise, effectiveGstPercent);
+  const recurringGstPaise = percentOfPaise(recurringSubtotalPaise, gstSplit.gstPercent);
   const recurringTotalPaise = recurringSubtotalPaise + recurringGstPaise;
 
   const monthlyEquivalentTotalPaise =
@@ -769,6 +787,8 @@ function calculateInvoice({
       phone: issuer.phone || '',
       address: issuer.address || '',
       gstin: issuer.gstin || '',
+      stateCode: resolvedIssuerState,
+      sacCode: resolvedSacCode,
     },
     customer: {
       id: customer.id,
@@ -778,6 +798,9 @@ function calculateInvoice({
       phone: customer.phone || '',
       address: customer.address || '',
       gstin: customer.gstin || '',
+      stateCode: placeOfSupplyStateCode,
+      isExport: Boolean(customer.isExport),
+      lutNumber: customer.lutNumber || '',
       userLimit: customer.userLimit,
       graceDays: customer.graceDays,
       paymentTerms: customer.paymentTerms || 'PREPAID',
@@ -794,7 +817,12 @@ function calculateInvoice({
       yearlyDiscountPercent: billingCycle === 'YEARLY' ? Number(customer.yearlyDiscountPercent || 0) : 0,
       effectiveDiscountPercent,
       couponCode: couponCode ? String(couponCode).trim().toUpperCase() : null,
-      gstPercent: effectiveGstPercent,
+      gstPercent: gstSplit.gstPercent,
+      supplyType,
+      placeOfSupplyStateCode,
+      placeOfSupplyLabel: gstSplit.placeOfSupplyLabel,
+      sacCode: resolvedSacCode,
+      recommendedRail,
       proRataApplied: hasProRata,
       proRataDays: hasProRata ? Number(proRataDays) : null,
       proRataTotalDays: hasProRata ? Number(proRataTotalDays || 30) : null,
@@ -824,6 +852,7 @@ function calculateInvoice({
       gstAmountPaise,
       cgstPaise,
       sgstPaise,
+      igstPaise,
       creditAppliedPaise,
       totalPaise,
       recurringTotalPaise,
@@ -868,10 +897,16 @@ function calculateInvoice({
     appliedDiscounts,
     couponError,
     subtotalPaise,
-    gstPercent: effectiveGstPercent,
+    gstPercent: gstSplit.gstPercent,
+    supplyType,
+    placeOfSupplyStateCode,
+    placeOfSupplyLabel: gstSplit.placeOfSupplyLabel,
+    sacCode: resolvedSacCode,
+    recommendedRail,
     gstAmountPaise,
     cgstPaise,
     sgstPaise,
+    igstPaise,
     creditAppliedPaise,
     totalPaise,
     recurringTotalPaise,

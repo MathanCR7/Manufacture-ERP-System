@@ -28,6 +28,20 @@ const customerBodySchema = z.object({
     .refine((v) => !v || gstinRegex.test(v), 'Invalid GSTIN format (15 characters)')
     .optional()
     .nullable(),
+  stateCode: z
+    .string()
+    .trim()
+    .refine((v) => !v || /^\d{2}$/.test(v), 'State code must be 2 digits')
+    .optional()
+    .nullable(),
+  isExport: z.boolean().optional().default(false),
+  lutNumber: z.string().trim().max(60).optional().nullable(),
+  preferredMandateRail: z.enum(['UPI_AUTOPAY', 'ENACH', 'CARD_EMANDATE', 'MANUAL']).optional().default('UPI_AUTOPAY'),
+  mandateStatus: z.enum(['NONE', 'PENDING_AUTH', 'ACTIVE', 'PAUSED', 'REVOKED', 'EXPIRED']).optional().default('NONE'),
+  mandateMaxRupees: z.coerce.number().min(0).max(100000000).optional().nullable(),
+  mandateExpiresAt: z.string().optional().nullable(),
+  portalEmail: z.string().trim().email('Invalid portal email').optional().nullable().or(z.literal('')),
+  portalEnabled: z.boolean().optional().default(true),
   billingCycle: z
     .enum(['MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY', 'TWO_YEARLY', 'THREE_YEARLY', 'CUSTOM'])
     .default('MONTHLY'),
@@ -60,6 +74,7 @@ const customerUpdateSchema = customerBodySchema.partial();
 const statusSchema = z.object({
   status: z.enum(['ACTIVE', 'SUSPENDED']),
   reason: z.string().trim().max(300).optional(),
+  churnType: z.enum(['VOLUNTARY', 'INVOLUNTARY']).optional().nullable(),
 });
 
 function generateCompanyCode(name) {
@@ -209,6 +224,15 @@ router.post('/', validate(customerBodySchema), async (req, res, next) => {
         phone: data.phone || null,
         address: data.address || null,
         gstin: data.gstin || null,
+        stateCode: data.stateCode || null,
+        isExport: Boolean(data.isExport),
+        lutNumber: data.lutNumber || null,
+        preferredMandateRail: data.preferredMandateRail || 'UPI_AUTOPAY',
+        mandateStatus: data.mandateStatus || 'NONE',
+        mandateMaxPaise: typeof data.mandateMaxRupees === 'number' ? rupeesToPaise(data.mandateMaxRupees) : null,
+        mandateExpiresAt: data.mandateExpiresAt ? parseDateInput(data.mandateExpiresAt) : null,
+        portalEmail: data.portalEmail || null,
+        portalEnabled: data.portalEnabled ?? true,
         billingCycle: data.billingCycle,
         customBillingMonths: data.customBillingMonths ?? 1,
         billingMethod: data.billingMethod,
@@ -285,6 +309,19 @@ router.put('/:id', validate(customerUpdateSchema), async (req, res, next) => {
         ...(data.phone !== undefined ? { phone: data.phone || null } : {}),
         ...(data.address !== undefined ? { address: data.address || null } : {}),
         ...(data.gstin !== undefined ? { gstin: data.gstin || null } : {}),
+        ...(data.stateCode !== undefined ? { stateCode: data.stateCode || null } : {}),
+        ...(data.isExport !== undefined ? { isExport: Boolean(data.isExport) } : {}),
+        ...(data.lutNumber !== undefined ? { lutNumber: data.lutNumber || null } : {}),
+        ...(data.preferredMandateRail !== undefined ? { preferredMandateRail: data.preferredMandateRail } : {}),
+        ...(data.mandateStatus !== undefined ? { mandateStatus: data.mandateStatus } : {}),
+        ...(data.mandateMaxRupees !== undefined
+          ? { mandateMaxPaise: data.mandateMaxRupees === null ? null : rupeesToPaise(data.mandateMaxRupees) }
+          : {}),
+        ...(data.mandateExpiresAt !== undefined
+          ? { mandateExpiresAt: data.mandateExpiresAt ? parseDateInput(data.mandateExpiresAt) : null }
+          : {}),
+        ...(data.portalEmail !== undefined ? { portalEmail: data.portalEmail || null } : {}),
+        ...(data.portalEnabled !== undefined ? { portalEnabled: Boolean(data.portalEnabled) } : {}),
         ...(data.billingCycle !== undefined ? { billingCycle: data.billingCycle } : {}),
         ...(data.customBillingMonths !== undefined ? { customBillingMonths: data.customBillingMonths } : {}),
         ...(data.billingMethod !== undefined ? { billingMethod: data.billingMethod } : {}),
@@ -346,10 +383,23 @@ router.patch('/:id/status', validate(statusSchema), async (req, res, next) => {
     const existing = await prisma.customer.findUnique({ where: { id: req.params.id } });
     if (!existing) return res.status(404).json({ error: 'Company not found' });
 
-    const { status, reason } = req.validated.body;
+    const { status, reason, churnType } = req.validated.body;
     const updated = await prisma.customer.update({
       where: { id: existing.id },
-      data: { status },
+      data: {
+        status,
+        ...(status === 'SUSPENDED'
+          ? {
+              churnType: churnType || 'VOLUNTARY',
+              churnReason: reason || null,
+              churnedAt: new Date(),
+            }
+          : {
+              churnType: null,
+              churnReason: null,
+              churnedAt: null,
+            }),
+      },
     });
 
     await logAudit({

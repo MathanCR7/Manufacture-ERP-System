@@ -4,13 +4,15 @@ const { calculateInvoice } = require('../lib/billingEngine');
 const { buildActivePeriodKey, getEffectiveUserStatus, startOfDayUTC } = require('../lib/dates');
 const { logAudit } = require('../lib/audit');
 
-function getIssuerInfo() {
+function getIssuerInfo(settings = null) {
   return {
     name: env.COMPANY_NAME,
     email: env.COMPANY_EMAIL,
     phone: env.COMPANY_PHONE,
     address: env.COMPANY_ADDRESS,
-    gstin: env.COMPANY_GSTIN,
+    gstin: settings?.issuerGstin || env.COMPANY_GSTIN || '',
+    stateCode: settings?.issuerStateCode || '33',
+    sacCode: settings?.defaultSacCode || '998314',
   };
 }
 
@@ -64,6 +66,9 @@ async function loadBillingContext(tx = prisma) {
     discountRules: Array.isArray(discountRules) ? discountRules : [],
     gstPercent: Number(settings?.gstPercent ?? env.GST_PERCENT ?? 18),
     allowDiscountStacking: Boolean(settings?.allowDiscountStacking),
+    issuerStateCode: settings?.issuerStateCode || '33',
+    defaultSacCode: settings?.defaultSacCode || '998314',
+    upiAutopayLimitPaise: Number(settings?.upiAutopayLimitPaise ?? 1500000),
   };
 }
 
@@ -107,7 +112,10 @@ async function previewCustomerInvoice(
     gstPercent: ctx.gstPercent,
     periodStart: periodStart || customer.nextBillingDate || customer.startDate,
     evaluationDate: now,
-    issuer: getIssuerInfo(),
+    issuer: getIssuerInfo(ctx.settings),
+    issuerStateCode: ctx.issuerStateCode,
+    sacCode: ctx.defaultSacCode,
+    upiAutopayLimitPaise: ctx.upiAutopayLimitPaise,
     billingCycleOverride,
     customMonthsOverride,
     billingMethodOverride,
@@ -238,7 +246,10 @@ async function generateCustomerInvoice(
       periodStart: targetStart,
       issueDate,
       evaluationDate: new Date(),
-      issuer: getIssuerInfo(),
+      issuer: getIssuerInfo(ctx.settings),
+      issuerStateCode: ctx.issuerStateCode,
+      sacCode: ctx.defaultSacCode,
+      upiAutopayLimitPaise: ctx.upiAutopayLimitPaise,
       billingCycleOverride,
       customMonthsOverride,
       billingMethodOverride,
@@ -292,6 +303,13 @@ async function generateCustomerInvoice(
         subtotalPaise: calc.subtotalPaise,
         gstPercent: calc.gstPercent,
         gstAmountPaise: calc.gstAmountPaise,
+        supplyType: calc.supplyType,
+        placeOfSupplyStateCode: calc.placeOfSupplyStateCode,
+        sacCode: calc.sacCode,
+        cgstPaise: calc.cgstPaise,
+        sgstPaise: calc.sgstPaise,
+        igstPaise: calc.igstPaise,
+        recommendedRail: calc.recommendedRail,
         totalPaise: calc.totalPaise,
         paidPaise: 0,
         status: isZeroTotal ? 'PAID' : 'UNPAID',

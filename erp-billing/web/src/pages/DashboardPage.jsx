@@ -1056,7 +1056,12 @@ export function DashboardPage() {
       <div className="grid gap-4 lg:grid-cols-3">
         {/* Needs attention */}
         <div className="card space-y-3 p-5">
-          <h3 className="text-sm font-bold text-slate-900">Needs attention</h3>
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-slate-900">Needs attention</h3>
+            <Link to="/compliance" className="text-[11px] font-semibold text-indigo-600 hover:underline dark:text-indigo-400">
+              GST &amp; Dunning
+            </Link>
+          </div>
           <div className="space-y-2">
             {[
               {

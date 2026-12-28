@@ -14,6 +14,14 @@ const emptyForm = () => ({
   phone: '',
   address: '',
   gstin: '',
+  stateCode: '33',
+  isExport: false,
+  lutNumber: '',
+  preferredMandateRail: 'UPI_AUTOPAY',
+  mandateStatus: 'NONE',
+  mandateMaxRupees: '',
+  portalEmail: '',
+  portalEnabled: true,
   billingCycle: 'MONTHLY',
   customBillingMonths: '18',
   billingMethod: 'GLOBAL',
@@ -80,6 +88,14 @@ export function CompaniesPage() {
       phone: c.phone || '',
       address: c.address || '',
       gstin: c.gstin || '',
+      stateCode: c.stateCode || '33',
+      isExport: Boolean(c.isExport),
+      lutNumber: c.lutNumber || '',
+      preferredMandateRail: c.preferredMandateRail || 'UPI_AUTOPAY',
+      mandateStatus: c.mandateStatus || 'NONE',
+      mandateMaxRupees: c.mandateMaxPaise !== null && c.mandateMaxPaise !== undefined ? paiseToRupeeInput(c.mandateMaxPaise) : '',
+      portalEmail: c.portalEmail || '',
+      portalEnabled: c.portalEnabled ?? true,
       billingCycle: c.billingCycle || 'MONTHLY',
       customBillingMonths: String(c.customBillingMonths ?? 18),
       billingMethod: c.billingMethod || 'GLOBAL',
@@ -113,6 +129,14 @@ export function CompaniesPage() {
         phone: form.phone || null,
         address: form.address || null,
         gstin: form.gstin || null,
+        stateCode: form.stateCode || null,
+        isExport: Boolean(form.isExport),
+        lutNumber: form.lutNumber || null,
+        preferredMandateRail: form.preferredMandateRail,
+        mandateStatus: form.mandateStatus,
+        mandateMaxRupees: form.mandateMaxRupees === '' ? null : Number(form.mandateMaxRupees),
+        portalEmail: form.portalEmail || null,
+        portalEnabled: Boolean(form.portalEnabled),
         billingCycle: form.billingCycle,
         customBillingMonths: Number(form.customBillingMonths || 1),
         billingMethod: form.billingMethod,
@@ -157,9 +181,18 @@ export function CompaniesPage() {
         : `Reactivate "${c.name}"?`
     );
     if (!ok) return;
+    let churnType = null;
+    let reason = undefined;
+    if (nextStatus === 'SUSPENDED') {
+      const isInvoluntary = window.confirm(
+        'Was this suspension caused by failed/unpaid payment (Involuntary churn)?\nOK = Involuntary (payment failure)\nCancel = Voluntary (customer chose to cancel/pause)'
+      );
+      churnType = isInvoluntary ? 'INVOLUNTARY' : 'VOLUNTARY';
+      reason = window.prompt('Optional churn / suspension reason:', '') || undefined;
+    }
     try {
-      await api.patch(`/customers/${c.id}/status`, { status: nextStatus });
-      showToast(nextStatus === 'SUSPENDED' ? 'Company suspended' : 'Company reactivated');
+      await api.patch(`/customers/${c.id}/status`, { status: nextStatus, churnType, reason });
+      showToast(nextStatus === 'SUSPENDED' ? `Company suspended (${churnType})` : 'Company reactivated');
       load();
     } catch (err) {
       showToast(getApiError(err), 'error');
@@ -613,6 +646,99 @@ export function CompaniesPage() {
               value={form.graceDays}
               onChange={(e) => setForm({ ...form, graceDays: e.target.value })}
             />
+          </div>
+          <div className="sm:col-span-2 grid gap-3 rounded-xl border border-indigo-200/70 bg-indigo-50/40 p-3.5 dark:border-indigo-900/60 dark:bg-indigo-950/20 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="sm:col-span-2 lg:col-span-3 text-xs font-bold uppercase tracking-wide text-indigo-800 dark:text-indigo-300">
+              GST Place of Supply, RBI Mandate &amp; Customer Portal
+            </div>
+            <div>
+              <label className="label-text">State Code (2-digit GST)</label>
+              <input
+                maxLength={2}
+                placeholder="33 (TN)"
+                className="input-field tabular-nums"
+                value={form.stateCode}
+                onChange={(e) => setForm({ ...form, stateCode: e.target.value.replace(/\D/g, '').slice(0, 2) })}
+              />
+            </div>
+            <div>
+              <label className="label-text">Preferred Mandate Rail</label>
+              <SearchableSelect
+                className="input-field w-full"
+                value={form.preferredMandateRail}
+                onChange={(e) => setForm({ ...form, preferredMandateRail: e.target.value })}
+              >
+                <option value="UPI_AUTOPAY">UPI AutoPay (≤₹15k)</option>
+                <option value="ENACH">eNACH (&gt;₹15k / Annual)</option>
+                <option value="CARD_EMANDATE">Card e-Mandate</option>
+                <option value="MANUAL">Manual</option>
+              </SearchableSelect>
+            </div>
+            <div>
+              <label className="label-text">Mandate Status</label>
+              <SearchableSelect
+                className="input-field w-full"
+                value={form.mandateStatus}
+                onChange={(e) => setForm({ ...form, mandateStatus: e.target.value })}
+              >
+                <option value="NONE">None</option>
+                <option value="PENDING_AUTH">Pending Auth</option>
+                <option value="ACTIVE">Active</option>
+                <option value="PAUSED">Paused</option>
+                <option value="REVOKED">Revoked</option>
+                <option value="EXPIRED">Expired</option>
+              </SearchableSelect>
+            </div>
+            <div>
+              <label className="label-text">Mandate Ceiling (INR)</label>
+              <input
+                type="number"
+                min="0"
+                placeholder="e.g. 15000"
+                className="input-field tabular-nums"
+                value={form.mandateMaxRupees}
+                onChange={(e) => setForm({ ...form, mandateMaxRupees: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="label-text">Portal Login Email</label>
+              <input
+                type="email"
+                placeholder="Same as billing email"
+                className="input-field"
+                value={form.portalEmail}
+                onChange={(e) => setForm({ ...form, portalEmail: e.target.value })}
+              />
+            </div>
+            <div className="flex flex-col justify-end gap-1.5 text-xs">
+              <label className="flex items-center gap-2 font-medium text-slate-700 dark:text-slate-200">
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.isExport)}
+                  onChange={(e) => setForm({ ...form, isExport: e.target.checked })}
+                />
+                Zero-Rated Export (LUT)
+              </label>
+              <label className="flex items-center gap-2 font-medium text-slate-700 dark:text-slate-200">
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.portalEnabled)}
+                  onChange={(e) => setForm({ ...form, portalEnabled: e.target.checked })}
+                />
+                Customer Portal Enabled
+              </label>
+            </div>
+            {form.isExport && (
+              <div className="sm:col-span-2 lg:col-span-3">
+                <label className="label-text">LUT Number (Export Reference)</label>
+                <input
+                  className="input-field"
+                  placeholder="AD33..."
+                  value={form.lutNumber}
+                  onChange={(e) => setForm({ ...form, lutNumber: e.target.value })}
+                />
+              </div>
+            )}
           </div>
           <div className="sm:col-span-2">
             <label className="label-text">Address</label>

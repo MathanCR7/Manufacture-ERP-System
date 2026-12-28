@@ -25,6 +25,8 @@ const searchRoutes = require('./routes/search.routes');
 const discountsRoutes = require('./routes/discounts.routes');
 const paymentAdviceRoutes = require('./routes/paymentAdvice.routes');
 const plansRoutes = require('./routes/plans.routes');
+const complianceRoutes = require('./routes/compliance.routes');
+const portalRoutes = require('./routes/portal.routes');
 
 const app = express();
 
@@ -71,6 +73,7 @@ app.get('/api/health', (_req, res) => {
 // Public / server-to-server routes
 app.use('/api/license', licenseRoutes);
 app.use('/api/plans', apiLimiter, plansRoutes);
+app.use('/api/portal', apiLimiter, portalRoutes);
 app.use('/api/auth', apiLimiter, authRoutes);
 
 // Protected admin routes
@@ -83,6 +86,7 @@ app.use('/api/billing', apiLimiter, requireAuth, billingRoutes);
 app.use('/api/payments', apiLimiter, requireAuth, paymentsRoutes);
 app.use('/api/payment-advice', apiLimiter, requireAuth, paymentAdviceRoutes);
 app.use('/api/discounts', apiLimiter, requireAuth, discountsRoutes);
+app.use('/api/compliance', apiLimiter, requireAuth, complianceRoutes);
 app.use('/api/audit-logs', apiLimiter, requireAuth, auditRoutes);
 app.use('/api/search', apiLimiter, requireAuth, searchRoutes);
 
