@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const bcrypt = require('bcrypt');
 const { PrismaClient } = require('@prisma/client');
 const { env } = require('../src/config/env');
@@ -107,31 +108,34 @@ async function seedAdmins() {
 
   let seededCount = 0;
   for (const spec of adminSpecs) {
-    if (!spec.username || !spec.password) {
-      console.warn(`⚠️  Skipping admin seed entry (missing username/password in .env)`);
+    if (!spec.username) {
+      console.warn('⚠️  Skipping admin seed entry (missing username in .env)');
       continue;
     }
-    const passwordHash = await bcrypt.hash(spec.password, 12);
+    const normalizedUsername = spec.username.trim().toLowerCase();
+    // Passwordless OTP login: if no password is configured, store a random unusable bcrypt hash.
+    const secretMaterial = spec.password || crypto.randomBytes(32).toString('hex');
+    const passwordHash = await bcrypt.hash(secretMaterial, 12);
     await prisma.admin.upsert({
-      where: { username: spec.username.trim().toLowerCase() },
+      where: { username: normalizedUsername },
       update: {
-        passwordHash,
+        ...(spec.password ? { passwordHash } : {}),
         displayName: spec.displayName,
         isActive: true,
       },
       create: {
-        username: spec.username.trim().toLowerCase(),
+        username: normalizedUsername,
         passwordHash,
         displayName: spec.displayName,
         isActive: true,
       },
     });
     seededCount += 1;
-    console.log(`✅ Admin synced: ${spec.username.trim().toLowerCase()} (bcrypt hash stored)`);
+    console.log(`✅ Admin synced: ${normalizedUsername} (OTP login enabled)`);
   }
 
   if (seededCount === 0) {
-    throw new Error('No admins seeded. Set ADMIN1_USERNAME/ADMIN1_PASSWORD and ADMIN2_USERNAME/ADMIN2_PASSWORD in .env');
+    throw new Error('No admins seeded. Set ADMIN1_USERNAME and ADMIN2_USERNAME in .env');
   }
 }
 

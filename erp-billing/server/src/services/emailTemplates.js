@@ -10,52 +10,108 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
-function wrapEmailLayout({ title, preheader, accentColor = '#1e3a8a', bodyHtml, footerNote }) {
+function formatDateTimeIST(date) {
+  const d = date instanceof Date ? date : new Date(date);
+  if (Number.isNaN(d.getTime())) return '—';
+  return `${d.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true,
+    timeZone: 'Asia/Kolkata',
+  })} IST`;
+}
+
+function formatDurationLabel(seconds) {
+  const sec = Math.max(1, Number(seconds || 60));
+  if (sec % 60 === 0) {
+    const mins = sec / 60;
+    return mins === 1 ? '1 minute' : `${mins} minutes`;
+  }
+  return `${sec} seconds`;
+}
+
+function parseDeviceLabel(userAgent) {
+  const ua = String(userAgent || '');
+  if (!ua) return 'Unknown device';
+
+  let os = 'Device';
+  if (/iPhone/i.test(ua)) os = 'iPhone';
+  else if (/iPad/i.test(ua)) os = 'iPad';
+  else if (/Android/i.test(ua)) os = 'Android';
+  else if (/Windows/i.test(ua)) os = 'Windows';
+  else if (/Macintosh|Mac OS X/i.test(ua)) os = 'macOS';
+  else if (/Linux/i.test(ua)) os = 'Linux';
+
+  let browser = 'Browser';
+  if (/Edg\//i.test(ua)) browser = 'Edge';
+  else if (/CriOS|Chrome\//i.test(ua)) browser = 'Chrome';
+  else if (/FxiOS|Firefox\//i.test(ua)) browser = 'Firefox';
+  else if (/Safari\//i.test(ua) && !/Chrome/i.test(ua)) browser = 'Safari';
+  else if (/curl\//i.test(ua)) browser = 'curl';
+
+  return `${os} • ${browser}`;
+}
+
+function wrapEmailLayout({ title, preheader, accentColor = '#2563eb', bodyHtml, footerNote }) {
   const safeTitle = escapeHtml(title);
   const safePreheader = escapeHtml(preheader || title);
-  const safeFooter = escapeHtml(footerNote || 'Sent by ERP Billing Portal. Please do not reply with sensitive credentials.');
+  const safeFooter = escapeHtml(
+    footerNote || 'Sent by ERP Billing Console. Do not forward or share security codes.'
+  );
 
   return `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en">
 <head>
   <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="supported-color-schemes" content="light dark" />
   <meta name="x-apple-disable-message-reformatting" />
   <title>${safeTitle}</title>
   <!--[if mso]>
   <style type="text/css">
-    body, table, td { font-family: Arial, Helvetica, sans-serif !important; }
+    body, table, td, div, span, p, a { font-family: Arial, Helvetica, sans-serif !important; }
   </style>
   <![endif]-->
   <style type="text/css">
-    body { margin: 0; padding: 0; width: 100% !important; background-color: #f1f5f9; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+    body { margin: 0; padding: 0; width: 100% !important; background-color: #eef2f7; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
     table { border-collapse: collapse; mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
     img { border: 0; line-height: 100%; outline: none; text-decoration: none; }
+    a { color: #2563eb; }
     @media only screen and (max-width: 620px) {
-      .email-container { width: 100% !important; }
+      .outer-pad { padding: 12px 8px !important; }
+      .email-container { width: 100% !important; border-radius: 10px !important; }
       .px-mobile { padding-left: 18px !important; padding-right: 18px !important; }
-      .otp-code { font-size: 28px !important; letter-spacing: 8px !important; }
+      .header-title { font-size: 20px !important; line-height: 26px !important; }
+      .otp-box { padding: 20px 10px !important; }
+      .otp-code { font-size: 30px !important; letter-spacing: 6px !important; line-height: 36px !important; }
+      .detail-label { display: block !important; width: 100% !important; padding-bottom: 2px !important; }
+      .detail-val { display: block !important; width: 100% !important; text-align: left !important; padding-top: 0 !important; padding-bottom: 10px !important; }
       .stack-col { display: block !important; width: 100% !important; padding-bottom: 12px !important; text-align: left !important; }
       .amount-cell { text-align: left !important; }
     }
   </style>
 </head>
-<body style="margin:0;padding:0;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
-  <div style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#f1f5f9;">${safePreheader}</div>
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f1f5f9;width:100%;">
+<body style="margin:0;padding:0;background-color:#eef2f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#eef2f7;">${safePreheader}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#eef2f7;width:100%;">
     <tr>
-      <td align="center" style="padding:24px 12px;">
+      <td class="outer-pad" align="center" style="padding:28px 12px;">
         <!--[if mso]>
         <table role="presentation" align="center" border="0" cellspacing="0" cellpadding="0" width="600"><tr><td>
         <![endif]-->
-        <table role="presentation" class="email-container" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background-color:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0;">
+        <table role="presentation" class="email-container" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background-color:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #dbe2ea;box-shadow:0 4px 18px rgba(15,23,42,0.06);">
           <tr>
-            <td style="height:6px;background-color:${accentColor};line-height:6px;font-size:6px;">&nbsp;</td>
+            <td style="height:5px;background-color:${accentColor};line-height:5px;font-size:5px;">&nbsp;</td>
           </tr>
           ${bodyHtml}
           <tr>
             <td class="px-mobile" style="background-color:#f8fafc;border-top:1px solid #e2e8f0;padding:18px 32px;text-align:center;">
-              <p style="margin:0;font-size:12px;line-height:18px;color:#64748b;">${safeFooter}</p>
+              <p style="margin:0;font-size:11px;line-height:17px;color:#64748b;">${safeFooter}</p>
             </td>
           </tr>
         </table>
@@ -69,56 +125,123 @@ function wrapEmailLayout({ title, preheader, accentColor = '#1e3a8a', bodyHtml, 
 </html>`;
 }
 
-function buildOtpEmail({ companyName, adminUsername, otpCode, expiresMinutes = 5, ipAddress }) {
-  const safeCompany = escapeHtml(companyName || 'ERP Billing Portal');
-  const safeAdmin = escapeHtml(adminUsername);
+function buildDetailRow(label, value, isLast = false) {
+  const border = isLast ? 'none' : '1px solid #e2e8f0';
+  return `
+    <tr>
+      <td class="detail-label" valign="top" style="padding:9px 0;border-bottom:${border};font-size:12px;font-weight:600;color:#64748b;width:40%;">${escapeHtml(label)}</td>
+      <td class="detail-val" valign="top" align="right" style="padding:9px 0;border-bottom:${border};font-size:12px;font-weight:600;color:#0f172a;text-align:right;word-break:break-word;">${escapeHtml(value)}</td>
+    </tr>`;
+}
+
+function buildOtpEmail({
+  companyName,
+  adminUsername,
+  adminDisplayName,
+  otpCode,
+  expiresSeconds = 60,
+  maxAttempts = 5,
+  resendCooldownSeconds = 30,
+  issuedAt = new Date(),
+  expiresAt = new Date(Date.now() + expiresSeconds * 1000),
+  portalUrl = '',
+  ipAddress,
+  userAgent,
+  isResend = false,
+}) {
+  const brand = companyName || 'ERP Billing Console';
+  const displayName = adminDisplayName || adminUsername;
+  const durationLabel = formatDurationLabel(expiresSeconds);
+  const deviceLabel = parseDeviceLabel(userAgent);
+  const safeBrand = escapeHtml(brand);
+  const safeDisplay = escapeHtml(displayName);
   const safeOtp = escapeHtml(otpCode);
-  const safeIp = ipAddress ? escapeHtml(ipAddress) : 'Unavailable';
+  const safePortalUrl = portalUrl && /^https?:\/\//i.test(portalUrl) ? portalUrl : '';
 
   const bodyHtml = `
     <tr>
-      <td class="px-mobile" style="padding:28px 32px 16px 32px;background-color:#0f172a;">
+      <td class="px-mobile" style="padding:26px 32px 24px 32px;background-color:#0f172a;background-image:linear-gradient(135deg,#0f172a 0%,#1e3a8a 100%);">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
           <tr>
-            <td style="font-size:12px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:#93c5fd;">${safeCompany}</td>
-            <td align="right" style="font-size:11px;font-weight:600;color:#cbd5e1;text-transform:uppercase;letter-spacing:0.8px;">Security Verification</td>
+            <td valign="middle" style="width:44px;">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td align="center" valign="middle" style="width:38px;height:38px;background-color:#2563eb;border-radius:9px;font-size:15px;font-weight:800;color:#ffffff;font-family:Arial,Helvetica,sans-serif;">EB</td>
+                </tr>
+              </table>
+            </td>
+            <td valign="middle" style="padding-left:6px;">
+              <div style="font-size:11px;font-weight:700;letter-spacing:1.3px;text-transform:uppercase;color:#93c5fd;">${safeBrand}</div>
+              <div style="font-size:11px;color:#cbd5e1;">One-Time Sign-In Security</div>
+            </td>
+            <td align="right" valign="middle">
+              <span style="display:inline-block;padding:4px 10px;border-radius:999px;background-color:rgba(255,255,255,0.12);border:1px solid rgba(147,197,253,0.35);font-size:10px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;color:#ffffff;">${isResend ? 'Resent OTP' : 'Sign-In OTP'}</span>
+            </td>
           </tr>
           <tr>
-            <td colspan="2" style="padding-top:10px;font-size:22px;font-weight:700;line-height:28px;color:#ffffff;">Your one-time sign-in code</td>
+            <td colspan="3" class="header-title" style="padding-top:18px;font-size:23px;font-weight:800;line-height:30px;color:#ffffff;">Your ${escapeHtml(durationLabel)} verification code</td>
+          </tr>
+          <tr>
+            <td colspan="3" style="padding-top:4px;font-size:13px;line-height:20px;color:#cbd5e1;">Hello <strong style="color:#ffffff;">${safeDisplay}</strong>, use the code below to finish signing in.</td>
           </tr>
         </table>
       </td>
     </tr>
     <tr>
-      <td class="px-mobile" style="padding:28px 32px 24px 32px;">
-        <p style="margin:0 0 16px 0;font-size:15px;line-height:24px;color:#334155;">
-          A sign-in attempt was initiated for administrator account <strong style="color:#0f172a;">${safeAdmin}</strong>. Enter the 6-digit verification code below to finish signing in.
-        </p>
-
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0;">
+      <td class="px-mobile" style="padding:26px 32px 24px 32px;">
+        <!-- OTP Card -->
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 18px 0;">
           <tr>
-            <td align="center" style="background-color:#eff6ff;border:2px dashed #2563eb;border-radius:10px;padding:22px 16px;">
-              <div style="font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#1d4ed8;margin-bottom:8px;">One-Time Password</div>
-              <div class="otp-code" style="font-family:'Courier New',Courier,monospace;font-size:36px;font-weight:800;letter-spacing:10px;color:#0f172a;line-height:42px;mso-line-height-rule:exactly;">${safeOtp}</div>
-              <div style="font-size:12px;color:#475569;margin-top:10px;">Expires in <strong>${expiresMinutes} minutes</strong> &bull; Single use only</div>
+            <td class="otp-box" align="center" style="background-color:#eff6ff;border:2px dashed #2563eb;border-radius:12px;padding:24px 16px;">
+              <div style="font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:#1d4ed8;margin-bottom:10px;">One-Time Password (6 Digits)</div>
+              <div class="otp-code" style="font-family:'Courier New',Courier,monospace;font-size:40px;font-weight:800;letter-spacing:10px;color:#0f172a;line-height:46px;mso-line-height-rule:exactly;user-select:all;-webkit-user-select:all;">${safeOtp}</div>
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:14px;">
+                <tr>
+                  <td align="center" style="background-color:#fef3c7;border:1px solid #f59e0b;border-radius:999px;padding:5px 14px;font-size:12px;font-weight:700;color:#92400e;">
+                    &#9201; Expires in ${escapeHtml(durationLabel)} &bull; Single use only
+                  </td>
+                </tr>
+              </table>
             </td>
           </tr>
         </table>
 
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:20px;">
+        <!-- Full Sign-In Details -->
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:18px;">
           <tr>
-            <td style="padding:14px 18px;font-size:13px;line-height:20px;color:#475569;">
-              <strong style="color:#0f172a;">Account:</strong> ${safeAdmin}<br />
-              <strong style="color:#0f172a;">Request IP:</strong> ${safeIp}<br />
-              <strong style="color:#0f172a;">Attempt limit:</strong> 5 attempts maximum
+            <td style="padding:14px 18px;">
+              <div style="font-size:10px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;color:#475569;margin-bottom:6px;">Sign-In Request Details</div>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                ${buildDetailRow('Admin Account', `${displayName} (@${adminUsername})`)}
+                ${safePortalUrl ? buildDetailRow('Portal', safePortalUrl) : ''}
+                ${buildDetailRow('Requested At', formatDateTimeIST(issuedAt))}
+                ${buildDetailRow('Expires At', formatDateTimeIST(expiresAt))}
+                ${buildDetailRow('IP Address', ipAddress || 'Unavailable')}
+                ${buildDetailRow('Device / Browser', deviceLabel)}
+                ${buildDetailRow('Security Rules', `Max ${maxAttempts} attempts • ${resendCooldownSeconds}s resend cooldown`, true)}
+              </table>
             </td>
           </tr>
         </table>
 
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#fef2f2;border-left:4px solid #dc2626;border-radius:4px;">
+        ${
+          safePortalUrl
+            ? `
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:18px;">
           <tr>
-            <td style="padding:12px 16px;font-size:13px;line-height:20px;color:#991b1b;">
-              <strong>Didn't request this?</strong> Do not share this code with anyone. Change the admin password in your server <code>.env</code> and re-run <code>npm run db:seed</code> immediately.
+            <td align="center">
+              <a href="${escapeHtml(safePortalUrl)}" target="_blank" style="display:inline-block;padding:11px 24px;border-radius:8px;background-color:#2563eb;color:#ffffff;font-size:13px;font-weight:700;text-decoration:none;">Open Billing Console</a>
+            </td>
+          </tr>
+        </table>`
+            : ''
+        }
+
+        <!-- Security Alert -->
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#fef2f2;border:1px solid #fecaca;border-left:4px solid #dc2626;border-radius:6px;">
+          <tr>
+            <td style="padding:12px 16px;font-size:12px;line-height:19px;color:#991b1b;">
+              <strong>Didn't request this code?</strong> Do not share it with anyone — our team will never ask for your OTP. This code automatically expires in <strong>${escapeHtml(durationLabel)}</strong>. Review the Audit Logs page after signing in if this looks unexpected.
             </td>
           </tr>
         </table>
@@ -127,26 +250,37 @@ function buildOtpEmail({ companyName, adminUsername, otpCode, expiresMinutes = 5
   `;
 
   const html = wrapEmailLayout({
-    title: `${companyName || 'ERP Billing'} Sign-In OTP`,
-    preheader: `Your 6-digit verification code is valid for ${expiresMinutes} minutes.`,
+    title: `${brand} — Sign-In OTP`,
+    preheader: `Your 6-digit code expires in ${durationLabel} (${formatDateTimeIST(expiresAt)}).`,
     accentColor: '#2563eb',
     bodyHtml,
-    footerNote: `This automated security email was sent by ${companyName || 'ERP Billing Portal'}. Never forward or share OTP codes.`,
+    footerNote: `Automated security message from ${brand}. Single-use OTP valid until ${formatDateTimeIST(expiresAt)}.`,
   });
 
   const text = [
-    `${companyName || 'ERP Billing Portal'} — Sign-In OTP`,
+    `${brand} — ${isResend ? 'Resent ' : ''}Sign-In OTP`,
     '',
-    `Account: ${adminUsername}`,
-    `Your 6-digit verification code: ${otpCode}`,
-    `Expires in: ${expiresMinutes} minutes (single use, max 5 attempts)`,
-    `Request IP: ${ipAddress || 'Unavailable'}`,
+    `Hello ${displayName},`,
     '',
-    'If you did not request this sign-in, ignore this email and rotate your admin password immediately.',
-  ].join('\n');
+    `Your 6-digit one-time code: ${otpCode}`,
+    `Valid for: ${durationLabel} (single use only)`,
+    '',
+    'Sign-In Request Details:',
+    `  Account: ${displayName} (@${adminUsername})`,
+    safePortalUrl ? `  Portal: ${safePortalUrl}` : '',
+    `  Requested At: ${formatDateTimeIST(issuedAt)}`,
+    `  Expires At: ${formatDateTimeIST(expiresAt)}`,
+    `  IP Address: ${ipAddress || 'Unavailable'}`,
+    `  Device / Browser: ${deviceLabel}`,
+    `  Security Rules: Max ${maxAttempts} attempts, ${resendCooldownSeconds}s resend cooldown`,
+    '',
+    `Didn't request this code? Never share your OTP. It expires automatically in ${durationLabel}.`,
+  ]
+    .filter((line) => line !== undefined)
+    .join('\n');
 
   return {
-    subject: `${otpCode} is your ${companyName || 'ERP Billing'} sign-in code`,
+    subject: `${otpCode} is your ${brand} login code (expires in ${durationLabel})`,
     html,
     text,
   };
@@ -342,7 +476,7 @@ function buildInvoiceEmail({ invoice, issuer }) {
     preheader: `Invoice ${invoice.invoiceNumber} for ${formatINR(invoice.totalPaise)} due ${formatDateDisplay(invoice.dueDate)}.`,
     accentColor: statusColor,
     bodyHtml,
-    footerNote: `${issuerName}${issuer?.email ? ` • ${issuer.email}` : ''}${issuer?.phone ? ` • ${issuer.phone}` : ''} — Note: Billing statement only; verify certified GST tax invoice requirements with your accountant.`,
+    footerNote: `${issuerName}${issuer?.email ? ` • ${issuer.email}` : ''}${issuer?.phone ? ` • ${issuer.phone}` : ''} — Billing statement only; verify certified GST tax invoice requirements with your accountant.`,
   });
 
   const text = [
@@ -371,4 +505,10 @@ function buildInvoiceEmail({ invoice, issuer }) {
   };
 }
 
-module.exports = { buildOtpEmail, buildInvoiceEmail, escapeHtml };
+module.exports = {
+  buildOtpEmail,
+  buildInvoiceEmail,
+  escapeHtml,
+  formatDateTimeIST,
+  parseDeviceLabel,
+};

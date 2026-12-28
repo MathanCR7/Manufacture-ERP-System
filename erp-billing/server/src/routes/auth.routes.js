@@ -13,12 +13,8 @@ const { loginLimiter, otpVerifyLimiter, otpResendLimiter } = require('../middlew
 
 const router = express.Router();
 
-// Precomputed dummy hash for constant-time comparison when username does not exist.
-const DUMMY_HASH = '$2b$12$C6UzMDM.H6dfI/f/IKcEe.uoJ5K0qM5F0n5t8l2pY8k1r8rG6lG8K';
-
-const loginSchema = z.object({
+const requestOtpSchema = z.object({
   username: z.string().trim().min(1, 'Username is required').max(100),
-  password: z.string().min(1, 'Password is required').max(200),
 });
 
 const verifyOtpSchema = z.object({
@@ -40,7 +36,7 @@ function setSessionCookie(res, token) {
   });
 }
 
-async function createAndDispatchOtp(admin, req) {
+async function createAndDispatchOtp(admin, req, { isResend = false } = {}) {
   const now = new Date();
   const expiresAt = new Date(now.getTime() + env.OTP_TTL_SECONDS * 1000);
   const resendAvailableAt = new Date(now.getTime() + env.OTP_RESEND_COOLDOWN_SECONDS * 1000);
@@ -69,35 +65,49 @@ async function createAndDispatchOtp(admin, req) {
   await sendOtpEmail({
     to: env.OTP_EMAIL,
     adminUsername: admin.username,
+    adminDisplayName: admin.displayName,
     otpCode,
+    issuedAt: now,
+    expiresAt,
     ipAddress: getClientIp(req),
+    userAgent: req.headers?.['user-agent'] || '',
+    isResend,
   });
 
   return record;
 }
 
-router.post('/login', loginLimiter, validate(loginSchema), async (req, res, next) => {
+async function handleRequestOtp(req, res, next) {
   try {
     const username = req.validated.body.username.toLowerCase();
-    const { password } = req.validated.body;
-
     const admin = await prisma.admin.findUnique({ where: { username } });
-    const hashToCheck = admin ? admin.passwordHash : DUMMY_HASH;
-    const passwordMatches = await bcrypt.compare(password, hashToCheck);
 
-    if (!admin || !admin.isActive || !passwordMatches) {
+    if (!admin || !admin.isActive) {
       await logAudit({
         req,
         adminUsername: username,
-        action: 'AUTH_LOGIN_FAILED',
+        action: 'AUTH_OTP_REQUEST_FAILED',
         entityType: 'Admin',
         entityId: admin?.id || null,
-        details: { reason: !admin ? 'USER_NOT_FOUND' : !admin.isActive ? 'INACTIVE' : 'BAD_PASSWORD' },
+        details: { reason: !admin ? 'USER_NOT_FOUND' : 'INACTIVE' },
       });
-      return res.status(401).json({ error: 'Invalid username or password' });
+      return res.status(401).json({ error: 'Admin account not found or inactive.' });
     }
 
-    const challenge = await createAndDispatchOtp(admin, req);
+    // Enforce per-admin cooldown so repeated /login calls cannot flood the OTP inbox.
+    const latestOtp = await prisma.otp.findFirst({
+      where: { adminId: admin.id, purpose: 'LOGIN' },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (latestOtp && latestOtp.resendAvailableAt.getTime() > Date.now()) {
+      const waitSec = Math.ceil((latestOtp.resendAvailableAt.getTime() - Date.now()) / 1000);
+      return res.status(429).json({
+        error: `Please wait ${waitSec} second(s) before requesting a new OTP.`,
+        retryAfterSeconds: waitSec,
+      });
+    }
+
+    const challenge = await createAndDispatchOtp(admin, req, { isResend: false });
 
     await logAudit({
       req,
@@ -105,20 +115,27 @@ router.post('/login', loginLimiter, validate(loginSchema), async (req, res, next
       action: 'AUTH_OTP_SENT',
       entityType: 'Otp',
       entityId: challenge.id,
-      details: { maskedEmail: maskEmail(env.OTP_EMAIL) },
+      details: { maskedEmail: maskEmail(env.OTP_EMAIL), ttlSeconds: env.OTP_TTL_SECONDS },
     });
 
     return res.json({
       challengeId: challenge.id,
+      username: admin.username,
+      displayName: admin.displayName,
       maskedEmail: maskEmail(env.OTP_EMAIL),
       expiresInSeconds: env.OTP_TTL_SECONDS,
       resendCooldownSeconds: env.OTP_RESEND_COOLDOWN_SECONDS,
+      maxAttempts: env.OTP_MAX_ATTEMPTS,
       message: `A 6-digit verification code has been sent to ${maskEmail(env.OTP_EMAIL)}.`,
     });
   } catch (err) {
     return next(err);
   }
-});
+}
+
+// Passwordless OTP request routes (both /request-otp and /login supported)
+router.post('/request-otp', loginLimiter, validate(requestOtpSchema), handleRequestOtp);
+router.post('/login', loginLimiter, validate(requestOtpSchema), handleRequestOtp);
 
 router.post('/resend-otp', otpResendLimiter, validate(resendOtpSchema), async (req, res, next) => {
   try {
@@ -129,13 +146,14 @@ router.post('/resend-otp', otpResendLimiter, validate(resendOtpSchema), async (r
     });
 
     if (!existing || !existing.admin || !existing.admin.isActive) {
-      return res.status(400).json({ error: 'OTP challenge not found. Please sign in again.' });
+      return res.status(400).json({ error: 'OTP session not found. Enter your username again.' });
     }
 
-    if (existing.usedAt) {
-      return res.status(400).json({ error: 'This verification session has expired. Please sign in again.' });
+    // Allow resending if expired (usedAt === null) or locked out after max attempts,
+    // while blocking replay of a challenge that already succeeded in signing in.
+    if (existing.usedAt && existing.attempts < existing.maxAttempts) {
+      return res.status(400).json({ error: 'This verification session has ended. Enter your username again.' });
     }
-
     const now = Date.now();
     const waitMs = existing.resendAvailableAt.getTime() - now;
     if (waitMs > 0) {
@@ -146,7 +164,16 @@ router.post('/resend-otp', otpResendLimiter, validate(resendOtpSchema), async (r
       });
     }
 
-    const nextChallenge = await createAndDispatchOtp(existing.admin, req);
+    // Reject resend only if a newer challenge has already replaced this one and is still used/active.
+    const latest = await prisma.otp.findFirst({
+      where: { adminId: existing.admin.id, purpose: 'LOGIN' },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (latest && latest.id !== existing.id) {
+      return res.status(400).json({ error: 'A newer OTP has already been issued. Please use the latest code.' });
+    }
+
+    const nextChallenge = await createAndDispatchOtp(existing.admin, req, { isResend: true });
 
     await logAudit({
       req,
@@ -154,14 +181,17 @@ router.post('/resend-otp', otpResendLimiter, validate(resendOtpSchema), async (r
       action: 'AUTH_OTP_RESENT',
       entityType: 'Otp',
       entityId: nextChallenge.id,
-      details: { previousChallengeId: existing.id },
+      details: { previousChallengeId: existing.id, ttlSeconds: env.OTP_TTL_SECONDS },
     });
 
     return res.json({
       challengeId: nextChallenge.id,
+      username: existing.admin.username,
+      displayName: existing.admin.displayName,
       maskedEmail: maskEmail(env.OTP_EMAIL),
       expiresInSeconds: env.OTP_TTL_SECONDS,
       resendCooldownSeconds: env.OTP_RESEND_COOLDOWN_SECONDS,
+      maxAttempts: env.OTP_MAX_ATTEMPTS,
       message: `A new 6-digit code has been sent to ${maskEmail(env.OTP_EMAIL)}.`,
     });
   } catch (err) {
@@ -182,15 +212,18 @@ router.post('/verify-otp', otpVerifyLimiter, validate(verifyOtpSchema), async (r
     }
 
     if (record.usedAt) {
-      return res.status(401).json({ error: 'This OTP has already been used. Please sign in again.' });
+      return res.status(401).json({ error: 'This OTP has already been used. Please click Resend OTP or sign in again.' });
     }
 
     if (record.expiresAt.getTime() < Date.now()) {
-      return res.status(401).json({ error: 'OTP has expired. Please request a new code or sign in again.' });
+      return res.status(401).json({
+        error: 'This OTP has expired (1-minute limit). Click Resend OTP to receive a new code.',
+        expired: true,
+      });
     }
 
     if (record.attempts >= record.maxAttempts) {
-      return res.status(429).json({ error: 'Maximum OTP attempts exceeded. Please sign in again.' });
+      return res.status(429).json({ error: 'Maximum OTP attempts exceeded. Please request a new code.' });
     }
 
     const matches = await bcrypt.compare(otp, record.codeHash);
@@ -212,7 +245,7 @@ router.post('/verify-otp', otpVerifyLimiter, validate(verifyOtpSchema), async (r
 
       if (remaining === 0) {
         await prisma.otp.update({ where: { id: record.id }, data: { usedAt: new Date() } });
-        return res.status(429).json({ error: 'Maximum OTP attempts reached. Please sign in again.' });
+        return res.status(429).json({ error: 'Maximum OTP attempts reached. Click Resend OTP for a new code.' });
       }
       return res.status(401).json({
         error: `Invalid OTP code. ${remaining} attempt(s) remaining.`,
@@ -220,7 +253,7 @@ router.post('/verify-otp', otpVerifyLimiter, validate(verifyOtpSchema), async (r
       });
     }
 
-    // Atomic single-use claim to block concurrent replay attacks.
+    // Atomic single-use claim to prevent concurrent replay attacks.
     const claimed = await prisma.otp.updateMany({
       where: { id: record.id, usedAt: null },
       data: { usedAt: new Date() },
@@ -252,6 +285,7 @@ router.post('/verify-otp', otpVerifyLimiter, validate(verifyOtpSchema), async (r
       action: 'AUTH_LOGIN_SUCCESS',
       entityType: 'Admin',
       entityId: record.admin.id,
+      details: { method: 'EMAIL_OTP' },
     });
 
     return res.json({

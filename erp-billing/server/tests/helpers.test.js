@@ -24,18 +24,36 @@ describe('Security, Money & Email Template Helpers', () => {
     expect(formatINR(212400)).toContain('2,124');
   });
 
-  test('OTP and Invoice emails escape HTML and render responsive table markup', () => {
+  test('OTP and Invoice emails escape HTML and include full responsive request details', () => {
+    const issuedAt = new Date('2026-12-28T07:00:00.000Z');
+    const expiresAt = new Date('2026-12-28T07:01:00.000Z');
     const otpMail = buildOtpEmail({
       companyName: 'Test <Co>',
-      adminUsername: 'admin1',
+      adminUsername: 'mathan',
+      adminDisplayName: 'Mathan',
       otpCode: '123456',
-      expiresMinutes: 5,
+      expiresSeconds: 60,
+      maxAttempts: 5,
+      resendCooldownSeconds: 30,
+      issuedAt,
+      expiresAt,
+      portalUrl: 'https://billing.leonex.net',
       ipAddress: '127.0.0.1',
+      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile Safari/604.1',
+      isResend: true,
     });
+    expect(otpMail.subject).toContain('1 minute');
     expect(otpMail.html).toContain('123456');
     expect(otpMail.html).toContain('Test &lt;Co&gt;');
+    expect(otpMail.html).toContain('Mathan');
+    expect(otpMail.html).toContain('https://billing.leonex.net');
+    expect(otpMail.html).toContain('Expires in 1 minute');
+    expect(otpMail.html).toContain('IST');
+    expect(otpMail.html).toContain('iPhone');
+    expect(otpMail.html).toContain('Resent OTP');
     expect(otpMail.html).toContain('<!--[if mso]>');
     expect(otpMail.text).toContain('123456');
+    expect(otpMail.text).toContain('1 minute');
 
     const invMail = buildInvoiceEmail({
       issuer: { name: 'Billing Co', email: 'b@co.com' },

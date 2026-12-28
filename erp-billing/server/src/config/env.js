@@ -35,6 +35,7 @@ const env = {
   COMPANY_ADDRESS: process.env.COMPANY_ADDRESS || '',
   COMPANY_GSTIN: process.env.COMPANY_GSTIN || '',
   GST_PERCENT: toNumber(process.env.GST_PERCENT, 18),
+  PORTAL_URL: process.env.PORTAL_URL || (process.env.FRONTEND_URL || 'http://localhost:5173').split(',')[0].trim(),
 
   AUTO_INVOICE: toBool(process.env.AUTO_INVOICE, false),
   AUTO_INVOICE_INTERVAL_MS: toNumber(process.env.AUTO_INVOICE_INTERVAL_MS, 3600000),
@@ -47,9 +48,9 @@ const env = {
   ADMIN2_NAME: process.env.ADMIN2_NAME || 'Operations Admin',
 
   OTP_EMAIL: process.env.OTP_EMAIL || 'mathansethupathy@gmail.com',
-  OTP_TTL_SECONDS: 300,
-  OTP_MAX_ATTEMPTS: 5,
-  OTP_RESEND_COOLDOWN_SECONDS: 30,
+  OTP_TTL_SECONDS: Math.max(30, toNumber(process.env.OTP_TTL_SECONDS, 60)),
+  OTP_MAX_ATTEMPTS: Math.max(1, toNumber(process.env.OTP_MAX_ATTEMPTS, 5)),
+  OTP_RESEND_COOLDOWN_SECONDS: Math.max(10, toNumber(process.env.OTP_RESEND_COOLDOWN_SECONDS, 30)),
 
   SMTP_HOST: process.env.SMTP_HOST || 'smtp.gmail.com',
   SMTP_PORT: toNumber(process.env.SMTP_PORT, 465),

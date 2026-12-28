@@ -29,13 +29,31 @@ function getFromHeader() {
   return `"${name.replace(/"/g, '')}" <${env.SMTP_USER || 'no-reply@localhost'}>`;
 }
 
-async function sendOtpEmail({ to, adminUsername, otpCode, ipAddress }) {
+async function sendOtpEmail({
+  to,
+  adminUsername,
+  adminDisplayName,
+  otpCode,
+  issuedAt,
+  expiresAt,
+  ipAddress,
+  userAgent,
+  isResend = false,
+}) {
   const message = buildOtpEmail({
     companyName: env.COMPANY_NAME,
     adminUsername,
+    adminDisplayName,
     otpCode,
-    expiresMinutes: Math.round(env.OTP_TTL_SECONDS / 60),
+    expiresSeconds: env.OTP_TTL_SECONDS,
+    maxAttempts: env.OTP_MAX_ATTEMPTS,
+    resendCooldownSeconds: env.OTP_RESEND_COOLDOWN_SECONDS,
+    issuedAt,
+    expiresAt,
+    portalUrl: env.PORTAL_URL,
     ipAddress,
+    userAgent,
+    isResend,
   });
 
   if (!isSmtpConfigured()) {
@@ -44,7 +62,7 @@ async function sendOtpEmail({ to, adminUsername, otpCode, ipAddress }) {
     }
     console.log('\n================================================');
     console.log(`🔐 [DEV OTP] Admin: ${adminUsername} | To: ${to}`);
-    console.log(`   OTP CODE: ${otpCode}  (valid 5 minutes)`);
+    console.log(`   OTP CODE: ${otpCode}  (valid ${env.OTP_TTL_SECONDS}s)`);
     console.log('================================================\n');
     return { delivered: false, devLogged: true };
   }
