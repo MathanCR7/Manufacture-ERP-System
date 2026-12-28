@@ -15,6 +15,7 @@ import { AuditLogsPage } from './pages/AuditLogsPage';
 import { DiscountsPage } from './pages/DiscountsPage';
 import { PaymentAdvicePage } from './pages/PaymentAdvicePage';
 import { PricingCalculatorPage } from './pages/PricingCalculatorPage';
+import { ProposalPage } from './pages/ProposalPage';
 
 function ProtectedRoutes() {
   const { admin, loading } = useAuth();
@@ -59,6 +60,7 @@ export default function App() {
           <AuthProvider>
             <Routes>
               <Route path="/plans" element={<PricingCalculatorPage isPublic />} />
+              <Route path="/proposal" element={<ProposalPage />} />
               <Route path="*" element={<ProtectedRoutes />} />
             </Routes>
           </AuthProvider>

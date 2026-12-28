@@ -188,5 +188,8 @@ describe('Security, Money & Email Template Helpers', () => {
     expect(Buffer.isBuffer(buffer)).toBe(true);
     expect(buffer.subarray(0, 4).toString('ascii')).toBe('%PDF');
     expect(buffer.length).toBeGreaterThan(5000);
+    // Verify EXACTLY 4 pages — zero blank overflow pages!
+    const pageMatches = buffer.toString('latin1').match(/\/Type\s*\/Page\b/g) || [];
+    expect(pageMatches.length).toBe(4);
   });
 });
